@@ -139,8 +139,8 @@ export type CanvasWalk = {
 };
 
 export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) => void = (run) => requestAnimationFrame(run)): CanvasWalk {
-	/** Where the focus is going, while the step is still being drawn. */
-	let going: Stop | null = null;
+	/** Where the focus is going while the step is still being drawn, and where it `landed` while the view still moves. */
+	let going: { stop: Stop; landed: boolean } | null = null;
 	let tabbed: 1 | -1 | 0 = 0;
 
 	const stopOf = (target: EventTarget | null): Stop | null => {
@@ -168,29 +168,41 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 	};
 	const same = (left: Stop | null, right: Stop | null) => left !== null && right !== null && left.kind === right.kind && left.id === right.id;
 
+	const frame = () => new Promise<void>((done) => nextFrame(done));
+
 	/** Focuses the stop at `index`, or the nearest one past it that can be: a wire whose port is gone is not drawn at all. */
 	async function go(stops: Stop[], index: number, direction: 1 | -1): Promise<void> {
 		for (let at = index; stops[at]; at += direction) {
 			const stop = stops[at]!;
-			going = stop;
-			const node = stop.kind === 'node' ? stop.id : host.sourceOf(stop.id);
+			const mine = { stop, landed: false };
+			going = mine;
 			const drawn = itemOf(stop) !== null;
-			if (node && (stop.kind === 'node' || !drawn)) {
-				// In view already is the usual case, and there the focus moves within
-				// the key press, as the browser's own would.
-				const moving = host.reveal(node, drawn);
-				if (!drawn) await moving;
+			const node = stop.kind === 'node' ? stop.id : drawn ? null : host.sourceOf(stop.id);
+			// In view already is the usual case, and there the focus moves within
+			// the key press, as the browser's own would.
+			let moving = true;
+			const moved = Promise.resolve(node ? host.reveal(node, drawn) : undefined).finally(() => (moving = false));
+			if (!drawn) await moved;
+			for (let tries = stop.kind === 'edge' ? 2 : SETTLE_FRAMES; going === mine && !take(stop, direction) && tries > 0; tries -= 1) await frame();
+			if (going !== mine) return;
+			if (!holds(stop)) continue;
+			// As steps come into view the page puts them in order, and one that is
+			// moved in it loses the focus to nothing. It gets it back.
+			mine.landed = true;
+			for (let still = 0; still < 2; still = moving ? 0 : still + 1) {
+				await frame();
+				if (going !== mine) return;
+				if (focusIsNowhere()) take(stop, direction);
 			}
-			if (going !== stop) return;
-			for (let frame = 0; !take(stop, direction); frame += 1) {
-				if (frame >= (stop.kind === 'edge' ? 2 : SETTLE_FRAMES)) break;
-				await new Promise<void>((done) => nextFrame(done));
-				if (going !== stop) return;
-			}
-			if (partsOf(stop).some((part) => part === part.ownerDocument.activeElement)) break;
+			break;
 		}
 		going = null;
 	}
+	const holds = (stop: Stop) => partsOf(stop).some((part) => part === part.ownerDocument.activeElement);
+	const focusIsNowhere = () => {
+		const page = host.region()?.ownerDocument;
+		return page !== undefined && (page.activeElement === null || page.activeElement === page.body);
+	};
 
 	/**
 	 * Puts the focus on a mark at the canvas's edge, so that the browser's own
@@ -213,9 +225,9 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 		owns: (target) => stopOf(target) !== null || (going !== null && (target === host.region() || target === host.region()?.ownerDocument.body)),
 		tab(event) {
 			const direction = event.shiftKey ? -1 : 1;
-			const from = going ?? stopOf(event.target);
+			const from = (going?.landed ? stopOf(event.target) : null) ?? going?.stop ?? stopOf(event.target);
 			if (!from) return;
-			if (!going) {
+			if (!going || going.landed) {
 				const parts = partsOf(from);
 				const part = parts[parts.indexOf(event.target as HTMLElement) + direction];
 				if (parts.includes(event.target as HTMLElement) && part) {
@@ -252,7 +264,7 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 		enter(event) {
 			const direction = tabbed;
 			const from = event.relatedTarget;
-			if (direction === 0 || going || !stopOf(event.target)) return;
+			if (direction === 0 || (going && !going.landed) || !stopOf(event.target)) return;
 			if (from instanceof Element && from.closest(VIEWPORT) && host.region()?.contains(from)) return;
 			const stops = host.stops();
 			const selected = direction < 0 ? host.selected() : null;

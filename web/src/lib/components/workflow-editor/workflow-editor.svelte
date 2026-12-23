@@ -2153,7 +2153,7 @@
 
 		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth, above }));
 		await tick();
-		await flow?.fitView({ padding: fitPadding(narrow.current), maxZoom: 1, duration: canvasDuration() });
+		await flow?.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
 	}
 
 	/** The room a node takes, for the ones placed around it. */
@@ -2523,7 +2523,7 @@
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: fitPadding(narrow.current), maxZoom: 1, duration: canvasDuration() });
+				void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -3244,7 +3244,7 @@
 				{nodeTypes}
 				{edgeTypes}
 				fitView
-				fitViewOptions={{ padding: fitPadding(narrow.current), maxZoom: 1 }}
+				fitViewOptions={{ padding: fitPadding(), maxZoom: 1 }}
 				minZoom={MIN_ZOOM}
 				maxZoom={MAX_ZOOM}
 				panOnScroll
@@ -3279,7 +3279,7 @@
 			>
 				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
 				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
-				<EditorControls locked={locked} narrow={narrow.current} onTidy={tidyUp} />
+				<EditorControls locked={locked} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
 				     needs and renders nothing. -->

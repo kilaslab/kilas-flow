@@ -137,7 +137,7 @@
 		</Handle>
 		{#if rows}
 			<!-- On the wire and on the canvas's own ground, as in the editor. -->
-			<span data-output-label={port.name} class="pointer-events-none absolute left-full ml-6 max-w-20 -translate-y-1/2 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground" style={`top: ${top}`}>{portLabel(port)}</span>
+			<span data-output-label={port.name} class="pointer-events-none absolute left-full ml-6 max-w-24 -translate-y-1/2 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground" style={`top: ${top}`}>{portLabel(port)}</span>
 		{:else if showOutputLabels}
 			<!-- Above the wire, as in the editor: centred on the handle the outgoing
 			     edge struck the label through. -->
