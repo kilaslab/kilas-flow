@@ -513,7 +513,7 @@ var endpoints = map[string]time.Duration{
 	"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
 	"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
 	"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
-	"sale": 500 * time.Millisecond, "upload": 500 * time.Millisecond,
+	"sale": 500 * time.Millisecond, "upload": time.Second,
 }
 
 // asked are the endpoints this scenario has.
@@ -778,7 +778,7 @@ func (ledger *ledger) start(ctx context.Context) {
 		"job":    {250 * time.Millisecond, hook("job")},
 		"pause":  {time.Second, hook("pause")},
 		"review": {time.Second, hook("review")},
-		"once":   {500 * time.Millisecond, ledger.sendOnce},
+		"once":   {time.Second, ledger.sendOnce},
 		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
 		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
 	} {
