@@ -28,7 +28,6 @@
 		}
 	],
 	"common_request_failed": "The request could not be completed.",
-	"common_unreachable": "KilasFlow could not be reached. Check your connection and try again.",
 	"common_today_at": "Today, {time}",
 	"common_server_unreachable": "The server could not be reached. Check your connection and try again.",
 	"common_error_missing_title": "This page does not exist",

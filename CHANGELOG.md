@@ -67,6 +67,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Stop a run from the canvas.** The run button becomes Stop while a run
+  goes.
+- **Move a wire by its end.** Drag either end to another step, or drop a wire
+  anywhere on a node to connect it. The canvas, wires and selections have
+  their own right-click menus, and a double click writes on a sticky note in
+  place.
+- **Forms, approvals and the hosted chat speak the visitor's language**,
+  English or Indonesian, and have light and dark looks.
+- **Tables, rules, struck-through text and plain links in chat replies**, in
+  the hosted chat, the widget and the editor.
 - **Choose the model per item.** Put the new **Model Selector** node between
   several chat models and an agent or a chain, and its rules decide which model
   answers each item: a cheap one for short questions, a strong one for the rest.
@@ -1980,6 +1990,29 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The dashboard keeps its place.** The executions list keeps its rows while
+  it filters or refreshes, says when it is not being updated, and Back returns
+  to the same rows. A run is titled by its workflow and its canvas fits the
+  window.
+- **Editing a data table keeps your place.** A cell opens with its value
+  selected, yes or no and options are picked from a list, times are edited in
+  a date field, a column has one menu, and a page holds 50 rows.
+- **The canvas reads whole and stays still.** Agent slot labels and step names
+  are shown whole, messages float over the canvas instead of pushing it down,
+  and dropping a node in a large workflow no longer redraws every node.
+- **Node forms show only what the chosen operation uses.** Switch rules,
+  Summarize fields, reminders and trigger intervals are rows instead of JSON,
+  and the HTTP Request asks once how it signs in.
+- **The node panel keeps what you type** and suggests fields where the caret
+  is, and the node picker opens with the steps most workflows need.
+- **Hosted forms and dead ends are pages a person can read.** A form sent with
+  something missing comes back filled in with the field named, and a form or
+  chat address with no active workflow shows a page in a browser; programs
+  still get JSON.
+- **The API reference follows the reader's theme** and no longer links to
+  Scalar's hosted client.
+- **Dates in the dashboard follow the app's language**, and a new schedule
+  starts in your own time zone.
 - **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
   now runs at once in the process that took the request, instead of through the
   queue, and is saved right before the first node that may write, send or call
@@ -2504,6 +2537,25 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- While the server restarts, the app keeps its navigation and opens the page
+  you asked for once it is back; an embedded editor can load again after an
+  error and recovers when its host renews the session.
+- The dialog that shows a new key once cut off its Copy button, and one long
+  variable made Settings wider than the window.
+- An edit in a data table went back to the first page, and a search without a
+  match said the table had no rows.
+- JSON typed in a node's field is saved by Ctrl+S from inside the field.
+- Google Drive's Share and Delete act on the folder named in the step, not on
+  the incoming item's `id`.
+- Gmail's Search and Filters work together, and dates without an offset use
+  the workflow's time zone.
+- A trigger with several poll intervals uses the most frequent one.
+- Forms accept decimals in number fields, and turning off the attribution also
+  applies to the thank-you page.
+- Focus returns to where it was after dialogs, renames and the shortcut list,
+  which now closes on Escape.
+- A refused activation lists each problem once, and pasted or added steps land
+  clear of others and in view.
 - **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
   its own, such as the Vector Store Tool, left those calls out of the run's AI
   log when an MCP client called it, so usage metering missed their tokens.
