@@ -12,7 +12,7 @@ Ranked by views on 2026-12-15.
 | --- | ---: | ---: |
 | measured | 498 | 100% |
 | imported | 497 | 99.8% |
-| **ready** (only credentials to attach) | **343** | **68.9%** |
+| **ready** (only credentials to attach) | **336** | **67.5%** |
 | clean (no blocking issue, no credential) | 69 | 13.9% |
 
 A template never carries its author's credentials, so attaching your own is the step every template import ends with, in n8n too. Ready counts a credential as attachable only when KilasFlow has that credential type and the imported node accepts it.
@@ -25,36 +25,36 @@ Each row is the node type that turns the most remaining templates ready once the
 
 | # | n8n node type | Unlocks | Ready after |
 | ---: | --- | ---: | ---: |
-| 1 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 13 | 356 (71.5%) |
-| 2 | `@n8n/n8n-nodes-langchain.openAi` | 10 | 366 (73.5%) |
-| 3 | `@n8n/n8n-nodes-langchain.toolWorkflow` | 8 | 374 (75.1%) |
-| 4 | `n8n-nodes-base.twitter` | 6 | 380 (76.3%) |
-| 5 | `n8n-nodes-base.executeWorkflow` | 4 | 384 (77.1%) |
-| 6 | `n8n-nodes-base.localFileTrigger` | 4 | 388 (77.9%) |
-| 7 | `n8n-nodes-base.code (Python)` | 3 | 391 (78.5%) |
-| 8 | `n8n-nodes-base.n8nTrainingCustomerDatastore` | 3 | 394 (79.1%) |
-| 9 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | 3 | 397 (79.7%) |
-| 10 | `n8n-nodes-mcp.mcpClientTool` | 2 | 399 (80.1%) |
-| 11 | `n8n-nodes-base.googleDrive` | 2 | 401 (80.5%) |
-| 12 | `n8n-nodes-base.googleSheets` | 2 | 403 (80.9%) |
-| 13 | `n8n-nodes-base.mongoDb` | 2 | 405 (81.3%) |
-| 14 | `@blotato/n8n-nodes-blotato.blotato` | 2 | 407 (81.7%) |
-| 15 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | 2 | 409 (82.1%) |
-| 16 | `n8n-nodes-base.postgres` | 2 | 411 (82.5%) |
-| 17 | `n8n-nodes-base.httpRequest` | 1 | 412 (82.7%) |
-| 18 | `n8n-nodes-base.extractFromFile` | 1 | 413 (82.9%) |
-| 19 | `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 415 (83.3%) |
-| 20 | `@n8n/n8n-nodes-langchain.mcpClientTool` | 1 | 416 (83.5%) |
-| 21 | `n8n-nodes-base.airtop` | 1 | 417 (83.7%) |
-| 22 | `n8n-nodes-base.baserow` | 1 | 418 (83.9%) |
-| 23 | `n8n-nodes-base.baserowTool` | 2 | 420 (84.3%) |
-| 24 | `n8n-nodes-base.code` | 1 | 421 (84.5%) |
-| 25 | `n8n-nodes-base.set` | 1 | 422 (84.7%) |
-| 26 | `n8n-nodes-base.discord` | 1 | 423 (84.9%) |
-| 27 | `n8n-nodes-base.ftp` | 1 | 424 (85.1%) |
-| 28 | `n8n-nodes-base.googleSheetsTool` | 1 | 425 (85.3%) |
-| 29 | `n8n-nodes-base.hubspot` | 1 | 426 (85.5%) |
-| 30 | `n8n-nodes-base.jira` | 1 | 427 (85.7%) |
+| 1 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 11 | 347 (69.7%) |
+| 2 | `@n8n/n8n-nodes-langchain.openAi` | 10 | 357 (71.7%) |
+| 3 | `@n8n/n8n-nodes-langchain.informationExtractor` | 9 | 366 (73.5%) |
+| 4 | `@n8n/n8n-nodes-langchain.toolWorkflow` | 8 | 374 (75.1%) |
+| 5 | `n8n-nodes-base.twitter` | 5 | 379 (76.1%) |
+| 6 | `n8n-nodes-base.executeWorkflow` | 4 | 383 (76.9%) |
+| 7 | `n8n-nodes-base.localFileTrigger` | 4 | 387 (77.7%) |
+| 8 | `n8n-nodes-base.code (Python)` | 3 | 390 (78.3%) |
+| 9 | `n8n-nodes-base.n8nTrainingCustomerDatastore` | 3 | 393 (78.9%) |
+| 10 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | 3 | 396 (79.5%) |
+| 11 | `n8n-nodes-mcp.mcpClientTool` | 2 | 398 (79.9%) |
+| 12 | `n8n-nodes-base.googleDrive` | 2 | 400 (80.3%) |
+| 13 | `n8n-nodes-base.googleSheets` | 2 | 402 (80.7%) |
+| 14 | `n8n-nodes-base.mongoDb` | 2 | 404 (81.1%) |
+| 15 | `@blotato/n8n-nodes-blotato.blotato` | 2 | 406 (81.5%) |
+| 16 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | 2 | 408 (81.9%) |
+| 17 | `n8n-nodes-base.postgres` | 2 | 410 (82.3%) |
+| 18 | `n8n-nodes-base.extractFromFile` | 1 | 411 (82.5%) |
+| 19 | `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 413 (82.9%) |
+| 20 | `@n8n/n8n-nodes-langchain.mcpClientTool` | 1 | 414 (83.1%) |
+| 21 | `n8n-nodes-base.airtop` | 1 | 415 (83.3%) |
+| 22 | `n8n-nodes-base.baserow` | 1 | 416 (83.5%) |
+| 23 | `n8n-nodes-base.baserowTool` | 2 | 418 (83.9%) |
+| 24 | `n8n-nodes-base.code` | 1 | 419 (84.1%) |
+| 25 | `n8n-nodes-base.discord` | 1 | 420 (84.3%) |
+| 26 | `n8n-nodes-base.ftp` | 1 | 421 (84.5%) |
+| 27 | `n8n-nodes-base.googleSheetsTool` | 1 | 422 (84.7%) |
+| 28 | `n8n-nodes-base.hubspot` | 1 | 423 (84.9%) |
+| 29 | `n8n-nodes-base.jira` | 1 | 424 (85.1%) |
+| 30 | `n8n-nodes-base.merge` | 1 | 425 (85.3%) |
 
 ## Blocking node types
 
@@ -62,17 +62,18 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 
 | n8n node type | Templates | Only blocker | Instances | Blocked on | Operations |
 | --- | ---: | ---: | ---: | --- | --- |
-| `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 22 | 13 | 23 | `jsonData` 23 | `(default)` 23 |
+| `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | 15 | 11 | 15 | `dataType` 15 | `(default)` 15 |
 | `@n8n/n8n-nodes-langchain.openAi` | 12 | 10 | 16 | `node type` 11, `imageUrls` 3, `options.returnImageUrls` 1, +1 more | `resource=assistant` 7, `resource=image operation=analyze` 3, `resource=assistant operation=create` 2, +3 more |
 | `@n8n/n8n-nodes-langchain.toolWorkflow` | 12 | 8 | 30 | `workflowId` 26, `workflowJson` 4 | `(default)` 30 |
-| `n8n-nodes-base.twitter` | 11 | 5 | 11 | `node type` 11 | `(default)` 10, `operation=search` 1 |
+| `@n8n/n8n-nodes-langchain.informationExtractor` | 11 | 8 | 29 | `inputSchema` 9, `attributes.attributes[0].description` 2, `attributes.attributes[0].name` 2, +8 more | `(default)` 29 |
+| `n8n-nodes-base.twitter` | 11 | 4 | 11 | `node type` 11 | `(default)` 10, `operation=search` 1 |
 | `n8n-nodes-base.executeWorkflow` | 7 | 3 | 10 | `workflowId` 10 | `(default)` 8, `mode=each` 2 |
 | `n8n-nodes-base.httpRequest` | 6 | 0 | 14 | `nodeCredentialType` 6, `topology` 4, `credential zoomOAuth2Api` 3, +1 more | `(default)` 14 |
-| `n8n-nodes-base.code (Python)` | 5 | 1 | 5 | `pythonCode` 5 | `(default)` 4, `mode=runOnceForEachItem` 1 |
-| `n8n-nodes-base.localFileTrigger` | 5 | 2 | 5 | `node type` 5 | `(default)` 5 |
+| `n8n-nodes-base.code (Python)` | 5 | 2 | 5 | `pythonCode` 5 | `(default)` 4, `mode=runOnceForEachItem` 1 |
+| `n8n-nodes-base.localFileTrigger` | 5 | 4 | 5 | `node type` 5 | `(default)` 5 |
 | `n8n-nodes-base.n8nTrainingCustomerDatastore` | 4 | 3 | 4 | `node type` 4 | `operation=getAllPeople` 4 |
 | `n8n-nodes-mcp.mcpClientTool` | 4 | 2 | 10 | `connectionType` 5, `credential mcpClientApi` 5 | `operation=executeTool` 10 |
-| `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | 3 | 1 | 7 | `qdrantCollection.value` 5, `prompt` 2 | `mode=load` 4, `mode=insert` 2, `(default)` 1 |
+| `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | 3 | 0 | 7 | `qdrantCollection.value` 5, `prompt` 2 | `mode=load` 4, `mode=insert` 2, `(default)` 1 |
 | `n8n-nodes-base.extractFromFile` | 3 | 1 | 3 | `operation` 2, `options` 1 | `operation=xls` 2, `(default)` 1 |
 | `n8n-nodes-base.googleDrive` | 3 | 2 | 6 | `credential googleApi` 5, `parents[0]` 1 | `(default)` 3, `operation=download` 3 |
 | `n8n-nodes-base.googleSheets` | 3 | 2 | 4 | `value` 2, `sheetId` 1, `topology` 1 | `operation=update` 2, `(default)` 1, `operation=append` 1 |
@@ -81,7 +82,7 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `@blotato/n8n-nodes-blotato.blotato` | 2 | 2 | 12 | `node type` 12 | `(default)` 10, `resource=media` 2 |
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | 2 | 2 | 2 | `model` 2 | `(default)` 2 |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | 2 | 0 | 2 | `endpointUrl` 2 | `(default)` 2 |
-| `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 0 | 4 | `node type` 4 | `mode=insert` 2, `mode=retrieve-as-tool` 2 |
+| `@n8n/n8n-nodes-langchain.vectorStoreMongoDBAtlas` | 2 | 1 | 4 | `node type` 4 | `mode=insert` 2, `mode=retrieve-as-tool` 2 |
 | `n8n-nodes-base.airtop` | 2 | 1 | 3 | `node type` 3 | `(default)` 1, `resource=extraction operation=query` 1, `resource=window` 1 |
 | `n8n-nodes-base.baserow` | 2 | 1 | 7 | `node type` 7 | `(default)` 6, `operation=update` 1 |
 | `n8n-nodes-base.baserowTool` | 2 | 1 | 4 | `node type` 4 | `(default)` 2, `operation=create` 2 |
@@ -89,6 +90,7 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `n8n-nodes-base.discord` | 2 | 1 | 4 | `node type` 4 | `(default)` 4 |
 | `n8n-nodes-base.ftp` | 2 | 1 | 3 | `node type` 3 | `(default)` 1, `operation=list` 1, `operation=upload` 1 |
 | `n8n-nodes-base.googleSheetsTool` | 2 | 1 | 3 | `columns` 2, `operation` 1 | `operation=append` 1, `operation=clear` 1, `operation=update` 1 |
+| `n8n-nodes-base.googleSheetsTrigger` | 2 | 0 | 4 | `documentId.value` 2, `sheetName.value` 2 | `(default)` 4 |
 | `n8n-nodes-base.hubspot` | 2 | 1 | 5 | `node type` 5 | `resource=contact operation=update` 2, `operation=search` 1, `resource=contact operation=create` 1, +1 more |
 | `n8n-nodes-base.jira` | 2 | 1 | 9 | `node type` 9 | `resource=issueComment` 4, `operation=update` 2, `(default)` 1, +2 more |
 | `n8n-nodes-base.merge` | 2 | 1 | 2 | `mode` 2 | `mode=combineBySql` 1, `mode=passThrough` 1 |
@@ -109,7 +111,7 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `@n8n/n8n-nodes-langchain.retrieverWorkflow` | 1 | 1 | 1 | `node type` 1 | `(default)` 1 |
 | `@n8n/n8n-nodes-langchain.toolWolframAlpha` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
 | `@n8n/n8n-nodes-langchain.vectorStorePinecone` | 1 | 0 | 1 | `pineconeIndex` 1 | `mode=retrieve-as-tool` 1 |
-| `@n8n/n8n-nodes-langchain.vectorStoreWeaviate` | 1 | 0 | 2 | `node type` 2 | `mode=insert` 1, `mode=retrieve-as-tool` 1 |
+| `@n8n/n8n-nodes-langchain.vectorStoreWeaviate` | 1 | 1 | 2 | `node type` 2 | `mode=insert` 1, `mode=retrieve-as-tool` 1 |
 | `@searchapi/n8n-nodes-searchapi.searchApiTool` | 1 | 1 | 1 | `node type` 1 | `resource=google operation=search` 1 |
 | `CUSTOM.scrapeNinja` | 1 | 1 | 3 | `node type` 3 | `(default)` 1, `operation=cleanup-html` 1, `operation=extract-custom` 1 |
 | `n8n-nodes-base.airtableTrigger` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
@@ -120,10 +122,8 @@ Templates touched, templates it alone blocks, node instances, what blocked them,
 | `n8n-nodes-base.calendlyTrigger` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
 | `n8n-nodes-base.clearbit` | 1 | 1 | 1 | `node type` 1 | `(default)` 1 |
 | `n8n-nodes-base.clickUp` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
-| `n8n-nodes-base.compareDatasets` | 1 | 0 | 1 | `node type` 1 | `(default)` 1 |
-| `n8n-nodes-base.debugHelper` | 1 | 1 | 1 | `node type` 1 | `(default)` 1 |
 
-67 more types block fewer templates; coverage.json lists them all.
+71 more types block fewer templates; coverage.json lists them all.
 
 ## Refused by the importer
 
