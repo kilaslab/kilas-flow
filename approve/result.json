@@ -9,15 +9,15 @@
    "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
   ],
   "tabs": [
-   "input[Decided by] outline @401,245",
-   "textarea[Note] outline @401,305",
-   "button[Approve] outline @401,385",
-   "button[Reject] outline @476,385",
-   "BODY"
+   "input[Your name (optional)] outline @457,380",
+   "textarea[Note (optional)] outline @457,452",
+   "button[Approve] outline @457,552",
+   "button[Reject] outline @644,552",
+   "summary[Details for support] outline @457,600"
   ]
  },
- "en-dark-1280-answered": "KILASFLOW APPROVAL\n\nAlready answered\n\napproval request was already answered\n\nTry again",
- "en-dark-1280-wrong": "KILASFLOW APPROVAL\n\nApproval not found\n\napproval request was not found\n\nTry again",
+ "en-dark-1280-answered": "Already answered\n\nSomeone has already decided this. There is nothing left for you to do.",
+ "en-dark-1280-wrong": "Request not found\n\nThe link may be incomplete. Copy the whole link from the message and try again.",
  "id-light-1280": {
   "audit": {},
   "title": "Persetujuan · KilasFlow",
@@ -28,15 +28,15 @@
    "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
   ],
   "tabs": [
-   "input[Diputuskan oleh] outline @401,245",
-   "textarea[Catatan] outline @401,305",
-   "button[Setujui] outline @401,385",
-   "button[Tolak] outline @468,385",
-   "BODY"
+   "input[Nama Anda (opsional)] outline @457,392",
+   "textarea[Catatan (opsional)] outline @457,464",
+   "button[Setujui] outline @457,564",
+   "button[Tolak] outline @644,564",
+   "summary[Detail untuk tim bantuan] outline @457,612"
   ]
  },
- "id-light-1280-answered": "PERSETUJUAN KILASFLOW\n\nSudah dijawab\n\napproval request was already answered\n\nCoba lagi",
- "id-light-1280-wrong": "PERSETUJUAN KILASFLOW\n\nPersetujuan tidak ditemukan\n\napproval request was not found\n\nCoba lagi",
+ "id-light-1280-answered": "Sudah dijawab\n\nPermintaan ini sudah diputuskan. Tidak ada lagi yang perlu Anda lakukan.",
+ "id-light-1280-wrong": "Permintaan tidak ditemukan\n\nTautannya mungkin terpotong. Salin seluruh tautan dari pesan, lalu coba lagi.",
  "en-light-390": {
   "audit": {},
   "title": "Approval · KilasFlow",
@@ -47,14 +47,14 @@
    "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
   ],
   "tabs": [
-   "input[Decided by] outline @49,281",
-   "textarea[Note] outline @49,341",
-   "button[Approve] outline @49,421",
-   "button[Reject] outline @124,421",
-   "BODY"
+   "input[Your name (optional)] outline @41,233",
+   "textarea[Note (optional)] outline @41,305",
+   "button[Approve] outline @41,405",
+   "button[Reject] outline @199,405",
+   "summary[Details for support] outline @41,453"
   ]
  },
- "en-light-390-answered": "KILASFLOW APPROVAL\n\nAlready answered\n\napproval request was already answered\n\nTry again",
- "en-light-390-wrong": "KILASFLOW APPROVAL\n\nApproval not found\n\napproval request was not found\n\nTry again",
- "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a0ac-5cb1-7ad2-a8c4-d5cfd1a54e6e\",\"workflowId\":\"wf_01a2a0ac-5caf-7378-b530-072d90fefe03\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T02:13:00.212521604Z\"}\n"
+ "en-light-390-answered": "Already answered\n\nSomeone has already decided this. There is nothing left for you to do.",
+ "en-light-390-wrong": "Request not found\n\nThe link may be incomplete. Copy the whole link from the message and try again.",
+ "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a0bf-5b62-73b4-b397-2f25bf161998\",\"workflowId\":\"wf_01a2a0bf-5b5e-7b3f-adb5-532be97df20d\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T02:33:45.062022999Z\"}\n"
 }

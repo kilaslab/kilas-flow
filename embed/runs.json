@@ -11,8 +11,8 @@
    "div[Is it big? input main] under div[]"
   ]
  },
- "embed/runs-en-light-wide-focus": "BODY",
- "embed/runs-en-light-wide-focus-back": "BODY ",
+ "embed/runs-en-light-wide-focus": "BUTTON",
+ "embed/runs-en-light-wide-focus-back": "BUTTON Open the run that started Dec 23, 09:36:26 AM",
  "embed/runs-id-dark-wide": {},
  "embed/runs-id-dark-wide-trace": {
   "cut": [
@@ -25,14 +25,14 @@
    "div[Is it big? masukan main] under div[]"
   ]
  },
- "embed/runs-id-dark-wide-focus": "BODY",
- "embed/runs-id-dark-wide-focus-back": "BODY ",
+ "embed/runs-id-dark-wide-focus": "BUTTON",
+ "embed/runs-id-dark-wide-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 09.36.26",
  "embed/runs-id-light-narrow": {},
  "embed/runs-id-light-narrow-trace": {
   "cut": [
    "div[Eksekusi Warung Sari Ops] 185>1"
   ]
  },
- "embed/runs-id-light-narrow-focus": "BODY",
- "embed/runs-id-light-narrow-focus-back": "BODY "
+ "embed/runs-id-light-narrow-focus": "BUTTON",
+ "embed/runs-id-light-narrow-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 09.36.26"
 }

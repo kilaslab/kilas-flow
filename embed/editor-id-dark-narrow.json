@@ -1,10 +1,7 @@
 {
  "errors": [],
- "ready": 1089,
+ "ready": 1197,
  "audit": {
-  "pageOverflow": [
-   "page is 455px wide in 420px"
-  ],
   "small": [
    "button[Alur kerja aktif] 24x14"
   ]

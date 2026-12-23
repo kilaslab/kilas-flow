@@ -16,16 +16,17 @@
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
-  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:25509/_app/immutable/nodes/9.DuAp12S2.js",
+  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:20208/_app/immutable/nodes/10.G6FQe7Iq.js",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED"
  ],
  "out": {
-  "credentials-500": "500\n\nInternal Error\n\nOverview · KilasFlow",
-  "credentials-4000": "500\n\nInternal Error\n\nOverview · KilasFlow",
-  "credentials-9000": "500\n\nInternal Error\n\nOverview · KilasFlow",
+  "credentials-500": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nCredentials\nK\nThe server is not answering\n\nIt may be restarting. This page opens by itself as soon as the server is back.\n\nTry again\nBack to workflows\n\nThe server is not answering · KilasFlow",
+  "credentials-4000": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nCredentials\nK\nThe server is not answering\n\nIt may be restarting. This page opens by itself as soon as the server is back.\n\nTry again\nBack to workflows\n\nThe server is not answering · KilasFlow",
+  "credentials-9000": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nCredentials\nK\nThe server is not answering\n\nIt may be restarting. This page opens by itself as soon as the server is back.\n\nTry again\nBack to workflows\n\nThe server is not answering · KilasFlow",
   "retry": "TimeoutError: locator.click: Timeout 2000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /try aga",
-  "back": "500\n\nInternal Error\n\nOverview · KilasFlow",
-  "loaded": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nWorkflows\nWorkflows\n\nAutomation flows your product exposes\n\nImport n8n\nNew workflow\n\nSearch\nState\nAll\nSort\nRecently updated\nWorkflows could not be loaded\n\nFailed to fetch\n\nTry again\nWorkflows · KilasFlow"
+  "back": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nCredentials\nCredentials\n\nSecrets are encrypted before storage and never returned once saved. Scope a credential to the hosts it may be sent to.\n\nNew credential\nNo credentials yet\n\nAdd one to authenticate HTTP Request nodes without putting a secret in a workflow.",
+  "loaded": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nWorkflows\nWorkflows\n\nAutomation flows your product exposes\n\nImport n8n\nNew workflow\n\nSearch\nState\nAll\nSort\nRecently updated\nWorkflows could not be loaded\n\nThe server could not be reached. Check your connection and try again.\n\nTry again\nWorkflows · KilasFlow"
  }
 }

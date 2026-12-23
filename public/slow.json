@@ -1,62 +1,41 @@
 {
  "/overview": {
   "paint": [
-   "first-paint 1092",
-   "first-contentful-paint 4448"
+   "first-paint 1124",
+   "first-contentful-paint 4804"
   ],
-  "bytes": 341863,
-  "files": 70,
+  "bytes": 345963,
+  "files": 75,
   "perf": {
    "long": [
     {
-     "at": 4363,
+     "at": 4719,
      "ms": 69
     }
    ],
-   "shift": [
-    {
-     "at": 4905,
-     "value": 0.0004,
-     "input": false,
-     "who": [
-      "#text  500->499",
-      "#text  159->158",
-      "A text-xs text-(--kf-accent-text) underline underline-offset-2 158->158"
-     ]
-    }
-   ],
+   "shift": [],
    "event": []
   }
  },
  "/login": {
   "paint": [
-   "first-paint 1096",
-   "first-contentful-paint 5636"
+   "first-paint 1100",
+   "first-contentful-paint 6012"
   ],
-  "bytes": 378312,
-  "files": 88,
+  "bytes": 381193,
+  "files": 91,
   "perf": {
    "long": [],
-   "shift": [
-    {
-     "at": 6102,
-     "value": 0.0002,
-     "input": false,
-     "who": [
-      "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 112->112",
-      "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 242->242"
-     ]
-    }
-   ],
+   "shift": [],
    "event": []
   }
  },
- "/app/workflows/wf_01a2a0ac-6018-7beb-bf4a-975125caa35c": {
+ "/app/workflows/wf_01a2a0bf-5f10-7536-a21f-84c743c40f35": {
   "paint": [
-   "first-paint 1096"
+   "first-paint 1100"
   ],
-  "bytes": 410290,
-  "files": 90,
+  "bytes": 445676,
+  "files": 93,
   "perf": {
    "long": [],
    "shift": [],
@@ -65,11 +44,11 @@
  },
  "/approve/x": {
   "paint": [
-   "first-paint 1096",
-   "first-contentful-paint 2180"
+   "first-paint 1192",
+   "first-contentful-paint 2536"
   ],
-  "bytes": 171346,
-  "files": 31,
+  "bytes": 176782,
+  "files": 36,
   "perf": {
    "long": [],
    "shift": [],

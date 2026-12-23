@@ -9,11 +9,11 @@
  ],
  "audit": {},
  "frames": {
-  "count": 90,
+  "count": 91,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 1500
+  "ms": 1517
  },
  "perf": {
   "long": [],

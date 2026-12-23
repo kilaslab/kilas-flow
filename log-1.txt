@@ -9,4 +9,4 @@ Running 8 tests using 3 workers, shard 1 of 4
 [6/8] sweep/chat.spec.ts:142:2 › widget light 1280
 [7/8] sweep/chat.spec.ts:142:2 › widget dark 390
 [8/8] sweep/embed.spec.ts:44:2 › embed editor en dark full
-  8 passed (18.9s)
+  8 passed (19.1s)

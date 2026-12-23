@@ -15,11 +15,39 @@
   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
-  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:29890/_app/immutable/nodes/9.DuAp12S2.js"
+  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:25023/_app/immutable/nodes/10.G6FQe7Iq.js",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "pageerror: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:25023/_app/immutable/entry/start.De_ejwEP.js",
+  "error: TypeError: Spread syntax requires ...iterable[Symbol.iterator] to be a function\n    at r (http://127.0.0.1:25023/_app/immutable/chunks/COO7xXc9.js:1:322)\n    at async H (http://127.0.0.1:25023/_app/immutable/nodes/7.D3YvhQGK.js:2:8386)"
  ],
  "out": {
-  "stale": "500\n\nInternal Error\n\nOverview · KilasFlow",
-  "staleUrl": "http://127.0.0.1:29890/credentials",
-  "crash": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nLight\nEnglish\nWorkflows\nWorkflows\n\nAutomation flows your product exposes\n\nImport n8n\nNew workflow\n\nSearch\nState\nAll\nSort\nRecently updated\nWorkflows could not be loaded\n\nSpread syntax requires ...iterable[Symbol.iterator] to be a function\n\nTry again"
+  "stale": "",
+  "staleUrl": "http://127.0.0.1:25023/credentials",
+  "crash": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nLight\nEnglish\nWorkflows\nWorkflows\n\nAutomation flows your product exposes\n\nImport n8n\nNew workflow\n\nSearch\nState\nAll\nSort\nRecently updated\nWorkflows could not be loaded\n\nThe request could not be completed.\n\nTry again"
  }
 }

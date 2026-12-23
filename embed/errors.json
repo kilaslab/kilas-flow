@@ -12,11 +12,10 @@
   ]
  ],
  "bad-token": [
-  "Warung Sari Ops\nThis workflow could not be loaded\n\nThe embed session is not valid.",
+  "Warung Sari Ops\nThis workflow could not be loaded\n\nThe embed session is not valid.\n\nTry again",
   [
    "kilasflow:embed-ready ",
    "kilasflow:unauthorized ",
-   "kilasflow:error load-failed",
    "kilasflow:error load-failed"
   ]
  ],
@@ -27,7 +26,7 @@
   ]
  ],
  "expired-save": [
-  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nSave failed: embed session expired\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
+  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nSave failed: your session has ended. Your changes are still here; save again in a moment.\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
   [
    "kilasflow:embed-ready ",
    "kilasflow:dirty-changed ",
@@ -37,7 +36,7 @@
   ]
  ],
  "refreshed": [
-  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nSave failed: embed session expired\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
+  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
   [
    "kilasflow:embed-ready ",
    "kilasflow:dirty-changed ",
@@ -48,10 +47,24 @@
   ]
  ],
  "server-down": [
-  "Warung Sari Ops\nThis workflow could not be loaded\n\nFailed to fetch",
+  "Warung Sari Ops\nThis workflow could not be loaded\n\nThe server could not be reached. Check your connection and try again.\n\nTry again",
   [
    "kilasflow:embed-ready ",
    "kilasflow:error load-failed"
+  ]
+ ],
+ "server-back": [
+  "Warung Sari Ops\nAdd step\nSave\nExecute\nAll changes saved\n\nManual Trigger\n\nPrepare order\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
+  [
+   "kilasflow:embed-ready ",
+   "kilasflow:error load-failed",
+   "kilasflow:dirty-changed "
+  ]
+ ],
+ "waiting-second-visit": [
+  "Waiting for the host application…",
+  [
+   "kilasflow:embed-ready "
   ]
  ]
 }

@@ -1,6 +1,6 @@
 {
  "auditBoth-light": {},
- "after": "Got it, thanks\n\nYour response has been recorded.\n\nThis form was created with KilasFlow.",
- "again": "Already answered\n\nA response to this message has already been recorded.\n\nThis form was created with KilasFlow.",
+ "after": "Got it, thanks\n\nYour response has been recorded.\n\nThis message was sent automatically with KilasFlow.",
+ "again": "Already answered\n\nA response to this message has already been recorded.\n\nThis message was sent automatically with KilasFlow.",
  "auditBoth-dark": {}
 }
