@@ -20,5 +20,7 @@ Guide: [Vector search](/guides/vector-search/).
 
 | Name | Key | Kind | Default | Description |
 | --- | --- | --- | --- | --- |
+| Text | `text` | string |  | The document text for each item, such as `{{ $json.body.text }}`. An object or a list is written as JSON. Left empty, the text comes from Text field. |
 | Text field | `textField` | string | `text` | JSON field holding the document text. Also accepts pageContent and content. |
+| Metadata | `metadata` | fixedCollection |  | Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |
 | Metadata field | `metadataField` | string | `metadata` | JSON object copied onto every produced document as metadata. |
