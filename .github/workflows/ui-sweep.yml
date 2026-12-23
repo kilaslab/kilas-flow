@@ -1,0 +1,114 @@
+# Lab only, never merged: drives the whole UI on a runner and commits what it
+# saw (pictures, measurements) to the branch lab-out/<name>.
+name: UI sweep
+on:
+  push:
+    branches: ['lab/ui-sweep-*']
+permissions:
+  contents: read
+concurrency:
+  group: ui-sweep-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          n="$(cat e2e/sweep/SHARDS)"
+          echo "shards=$(seq -s, 1 "$n" | sed 's/^/[/;s/$/]/')" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: make build-all
+        env:
+          KILASFLOW_DESIGN_HARNESS: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin
+          path: bin/
+          retention-days: 1
+  sweep:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: e2e
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+        working-directory: e2e
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin
+          path: bin/
+      - run: chmod +x bin/*
+      - name: Sweep
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          mkdir -p sweep/output
+          pnpm exec playwright test -c playwright.sweep.config.ts --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) 2>&1 | tee sweep/output/log-${{ matrix.shard }}.txt
+      - name: Neighbouring e2e specs
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          pnpm exec playwright test $(cat sweep/E2E) --reporter=line --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) 2>&1 | tee sweep/output/e2e-${{ matrix.shard }}.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.shard }}
+          path: e2e/sweep/output/
+          retention-days: 1
+  collect:
+    needs: sweep
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          branch="lab-out/${REF#lab/}"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          if ! git clone --quiet --depth 1 --branch "$branch" --single-branch "$remote" dest 2>/dev/null; then
+            rm -rf dest; git init --quiet -b "$branch" dest; git -C dest remote add origin "$remote"
+          fi
+          find dest -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R out/. dest/ 2>/dev/null || true
+          echo "${{ github.sha }}" > dest/SOURCE_SHA
+          git -C dest add -A
+          git -C dest commit --quiet --allow-empty -m "sweep output of ${{ github.sha }}"
+          git -C dest push --quiet origin "$branch"
