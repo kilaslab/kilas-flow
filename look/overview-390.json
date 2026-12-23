@@ -6,13 +6,13 @@
  "perf": {
   "long": [
    {
-    "at": 222,
-    "ms": 92
+    "at": 185,
+    "ms": 111
    }
   ],
   "shift": [
    {
-    "at": 366,
+    "at": 317,
     "value": 0,
     "input": false,
     "who": [

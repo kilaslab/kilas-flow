@@ -35,7 +35,7 @@
  },
  {
   "name": "load-more",
-  "ms": 1089,
+  "ms": 1061,
   "result": 200,
   "focus": "button#[Load more]",
   "scroll": "0->4928",
@@ -44,7 +44,7 @@
   "shift": 0.8884,
   "who": [
    {
-    "at": 1198,
+    "at": 1207,
     "value": 0.7486,
     "input": true,
     "who": [
@@ -54,7 +54,7 @@
     ]
    },
    {
-    "at": 1620,
+    "at": 1600,
     "value": 0.114,
     "input": true,
     "who": [
@@ -64,7 +64,7 @@
     ]
    },
    {
-    "at": 1911,
+    "at": 1869,
     "value": 0.0258,
     "input": true,
     "who": [
@@ -74,23 +74,19 @@
   ],
   "long": [
    {
-    "at": 1103,
-    "ms": 74
+    "at": 1113,
+    "ms": 73
    },
    {
-    "at": 1521,
-    "ms": 75
-   },
-   {
-    "at": 1835,
-    "ms": 53
+    "at": 1526,
+    "ms": 56
    }
   ],
   "slow": []
  },
  {
   "name": "cell-edit",
-  "ms": 84,
+  "ms": 81,
   "focus": "input#[Edit customer in row 51]",
   "scroll": "4928->1632",
   "toast": [],
@@ -102,12 +98,12 @@
  },
  {
   "name": "cell-save",
-  "ms": 296,
+  "ms": 306,
   "result": {
    "skeletonFrames": 0,
    "rows": 200
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "focus": "button#[Edit customer in row 51: Edited name]",
   "scroll": "1632->1632",
   "toast": [],
   "alerts": [],
@@ -118,7 +114,7 @@
  },
  {
   "name": "sort",
-  "ms": 351,
+  "ms": 316,
   "result": {
    "skeletonFrames": 0
   },
@@ -129,7 +125,7 @@
   "shift": 0.0044,
   "who": [
    {
-    "at": 1071,
+    "at": 1054,
     "value": 0.0044,
     "input": true,
     "who": [
@@ -144,7 +140,7 @@
  },
  {
   "name": "search",
-  "ms": 521,
+  "ms": 518,
   "focus": "input#datastore-search[]",
   "scroll": "0->0",
   "toast": [],
@@ -152,7 +148,7 @@
   "shift": 0.4208,
   "who": [
    {
-    "at": 2379,
+    "at": 2287,
     "value": 0.4208,
     "input": true,
     "who": [
@@ -162,17 +158,12 @@
     ]
    }
   ],
-  "long": [
-   {
-    "at": 2294,
-    "ms": 68
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "search-none",
-  "ms": 706,
+  "ms": 707,
   "focus": "input#datastore-search[]",
   "scroll": "0->0",
   "toast": [],
@@ -180,7 +171,7 @@
   "shift": 0.001,
   "who": [
    {
-    "at": 3067,
+    "at": 2961,
     "value": 0.001,
     "input": false,
     "who": [
@@ -195,7 +186,7 @@
  },
  {
   "name": "filter-panel",
-  "ms": 408,
+  "ms": 401,
   "focus": "button#[Add condition]",
   "scroll": "0->0",
   "toast": [],
@@ -203,7 +194,7 @@
   "shift": 0.1014,
   "who": [
    {
-    "at": 3949,
+    "at": 3836,
     "value": 0.0686,
     "input": true,
     "who": [
@@ -212,7 +203,7 @@
     ]
    },
    {
-    "at": 4212,
+    "at": 4094,
     "value": 0.0009,
     "input": true,
     "who": [
@@ -222,7 +213,7 @@
     ]
    },
    {
-    "at": 4308,
+    "at": 4185,
     "value": 0.0319,
     "input": true,
     "who": [
@@ -237,7 +228,7 @@
  },
  {
   "name": "add-row",
-  "ms": 65,
+  "ms": 79,
   "focus": "input#row-field-customer[]",
   "scroll": "0->0",
   "toast": [],
@@ -249,7 +240,7 @@
  },
  {
   "name": "add-column",
-  "ms": 238,
+  "ms": 257,
   "focus": "input#column-name[]",
   "scroll": "0->0",
   "toast": [],
@@ -273,7 +264,7 @@
  },
  {
   "name": "import",
-  "ms": 190,
+  "ms": 213,
   "focus": "input#transfer-file[]",
   "scroll": "0->0",
   "toast": [],
@@ -281,14 +272,7 @@
   "shift": 0,
   "who": [],
   "long": [],
-  "slow": [
-   {
-    "type": "keyup",
-    "at": 6473,
-    "ms": 104,
-    "target": "BUTTON"
-   }
-  ]
+  "slow": []
  },
  {
   "name": "export",
@@ -300,18 +284,11 @@
   "shift": 0,
   "who": [],
   "long": [],
-  "slow": [
-   {
-    "type": "keyup",
-    "at": 7126,
-    "ms": 104,
-    "target": "BUTTON"
-   }
-  ]
+  "slow": []
  },
  {
   "name": "create-api",
-  "ms": 224,
+  "ms": 263,
   "focus": "input#restapi-resource[]",
   "scroll": "0->0",
   "toast": [],
@@ -323,7 +300,7 @@
  },
  {
   "name": "select-row",
-  "ms": 264,
+  "ms": 184,
   "focus": "button#bits-c130[Select row 1]",
   "scroll": "0->0",
   "toast": [],
@@ -331,7 +308,7 @@
   "shift": 0.028,
   "who": [
    {
-    "at": 8847,
+    "at": 8600,
     "value": 0.028,
     "input": true,
     "who": [
@@ -344,7 +321,7 @@
  },
  {
   "name": "bool-edit",
-  "ms": 65,
+  "ms": 67,
   "focus": "div#bits-c201[Edit paid in row 4]",
   "scroll": "0->0",
   "toast": [],
@@ -356,7 +333,7 @@
  },
  {
   "name": "date-edit",
-  "ms": 54,
+  "ms": 57,
   "focus": "input#[Edit ordered_at in row 4]",
   "scroll": "0->0",
   "toast": [],
@@ -368,7 +345,7 @@
  },
  {
   "name": "column-menu",
-  "ms": 70,
+  "ms": 69,
   "focus": "div#bits-c83[Actions for column total]",
   "scroll": "0->0",
   "toast": [],
@@ -404,7 +381,7 @@
  },
  {
   "name": "types-options-edit",
-  "ms": 245,
+  "ms": 194,
   "focus": "div#bits-c58[Edit status in row 1]",
   "scroll": "0->0",
   "toast": [],
@@ -412,11 +389,18 @@
   "shift": 0,
   "who": [],
   "long": [],
-  "slow": []
+  "slow": [
+   {
+    "type": "keyup",
+    "at": 1402,
+    "ms": 104,
+    "target": "BUTTON"
+   }
+  ]
  },
  {
   "name": "types-json-edit",
-  "ms": 37,
+  "ms": 36,
   "focus": "input#[Edit payload in row 1]",
   "scroll": "0->0",
   "toast": [],
@@ -428,15 +412,15 @@
  },
  {
   "name": "wide-scroll",
-  "ms": 991,
+  "ms": 982,
   "result": {
-   "count": 45,
+   "count": 44,
    "worst": 33,
    "over34": 0,
    "over100": 0,
-   "ms": 983
+   "ms": 967
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

@@ -1,18 +1,18 @@
 {
- "useful": 593,
+ "useful": 654,
  "height": 1110,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 303,
-    "ms": 163
+    "at": 246,
+    "ms": 261
    }
   ],
   "shift": [
    {
-    "at": 503,
+    "at": 545,
     "value": 0.0014,
     "input": false,
     "who": [
@@ -22,13 +22,23 @@
     ]
    },
    {
-    "at": 586,
-    "value": 0.0577,
+    "at": 579,
+    "value": 0.0124,
     "input": false,
     "who": [
-     "SECTION rounded-xl border border-border bg-card p-4 422->502",
+     "SECTION rounded-xl border border-border bg-card p-4 422->450",
      "SECTION rounded-xl border border-border bg-card p-4 206->210",
-     "SECTION rounded-xl border border-border bg-card p-4 722->854"
+     "SECTION rounded-xl border border-border bg-card p-4 722->750"
+    ]
+   },
+   {
+    "at": 662,
+    "value": 0.0299,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 450->502",
+     "SECTION rounded-xl border border-border bg-card p-4 750->854",
+     "SECTION rounded-xl border border-border bg-card p-4 888->0"
     ]
    }
   ],

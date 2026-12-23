@@ -1,28 +1,36 @@
 {
- "useful": 406,
+ "useful": 361,
  "height": 2403,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 178,
-    "ms": 99
+    "at": 189,
+    "ms": 78
    }
   ],
   "shift": [
    {
-    "at": 385,
-    "value": 0.2035,
+    "at": 276,
+    "value": 0.0021,
     "input": false,
     "who": [
-     "DIV mt-6 318->0",
-     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76",
-     "#text  739->738"
+     "DIV mt-2 410->390",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 318->318",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76"
     ]
    },
    {
-    "at": 408,
+    "at": 343,
+    "value": 0.1794,
+    "input": false,
+    "who": [
+     "DIV mt-6 318->0"
+    ]
+   },
+   {
+    "at": 355,
     "value": 0.0001,
     "input": false,
     "who": [

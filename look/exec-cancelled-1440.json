@@ -1,10 +1,10 @@
 {
- "useful": 1499,
+ "useful": 1155,
  "height": 900,
  "errors": [],
  "audit": {
   "small": [
-   "button[exec_01a2a0c6-2fa5-733b-8cc0-fa52d3be9389] 176x16"
+   "button[exec_01a2a0d8-fed6-7262-9b56-6ab3a5fd15dd] 176x16"
   ],
   "covered": [
    "div[Wait a day input main] under div[]",
@@ -14,29 +14,25 @@
  "perf": {
   "long": [
    {
-    "at": 238,
-    "ms": 90
+    "at": 204,
+    "ms": 52
    },
    {
-    "at": 559,
-    "ms": 378
+    "at": 452,
+    "ms": 165
    },
    {
-    "at": 1078,
-    "ms": 73
+    "at": 665,
+    "ms": 56
    },
    {
-    "at": 1234,
-    "ms": 138
-   },
-   {
-    "at": 1377,
-    "ms": 67
+    "at": 771,
+    "ms": 70
    }
   ],
   "shift": [
    {
-    "at": 1016,
+    "at": 646,
     "value": 0,
     "input": false,
     "who": [

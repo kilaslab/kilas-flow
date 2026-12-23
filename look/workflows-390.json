@@ -1,5 +1,5 @@
 {
- "useful": 524,
+ "useful": 413,
  "height": 1403,
  "errors": [],
  "audit": {
@@ -25,41 +25,41 @@
    "button[Active: Daily order summary] 32x18",
    "input[Select Notify about reviews in the warehouse] 14x14",
    "button[Active: Notify about reviews in the warehouse] 32x18",
-   "input[Select Export reviews every morning] 14x14",
-   "button[Active: Export reviews every morning] 32x18",
    "input[Select Clean up reviews from the website form] 14x14",
    "button[Active: Clean up reviews from the website form] 32x18",
-   "input[Select Export payments to Google Sheets] 14x14",
-   "button[Active: Export payments to Google Sheets] 32x18",
+   "input[Select Check reviews from the website form] 14x14",
+   "button[Active: Check reviews from the website form] 32x18",
+   "input[Select Export reviews every morning] 14x14",
+   "button[Active: Export reviews every morning] 32x18",
+   "input[Select Score reviews for the Jakarta team] 14x14",
+   "button[Active: Score reviews for the Jakarta team] 32x18",
    "input[Select Import reviews to Google Sheets] 14x14",
    "button[Active: Import reviews to Google Sheets] 32x18",
    "input[Select Enrich reviews from Shopify] 14x14",
    "button[Active: Enrich reviews from Shopify] 32x18",
-   "input[Select Check reviews from the website form] 14x14",
-   "button[Active: Check reviews from the website form] 32x18",
-   "input[Select Score reviews for the Jakarta team] 14x14",
-   "button[Active: Score reviews for the Jakarta team] 32x18",
    "input[Select Archive reviews to the CRM] 14x14",
    "button[Active: Archive reviews to the CRM] 32x18",
-   "input[Select Clean up payments in the warehouse] 14x14",
-   "button[Active: Clean up payments in the warehouse] 32x18",
-   "input[Select Sync reviews for the Jakarta team] 14x14"
+   "input[Select Export payments to Google Sheets] 14x14",
+   "button[Active: Export payments to Google Sheets] 32x18",
+   "input[Select Send reviews every morning] 14x14",
+   "button[Active: Send reviews every morning] 32x18",
+   "input[Select Clean up payments in the warehouse] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 267,
-    "ms": 94
+    "at": 226,
+    "ms": 77
    },
    {
-    "at": 378,
-    "ms": 107
+    "at": 312,
+    "ms": 77
    }
   ],
   "shift": [
    {
-    "at": 374,
+    "at": 309,
     "value": 0.0001,
     "input": false,
     "who": [
@@ -67,7 +67,7 @@
     ]
    },
    {
-    "at": 503,
+    "at": 402,
     "value": 0.0025,
     "input": false,
     "who": [

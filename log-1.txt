@@ -2,8 +2,8 @@
 Running 17 tests using 3 workers, shard 1 of 4
 
 [1/17] sweep/auth.spec.ts:4:1 › sign in, wrong password, session gone, sign out
-[2/17] sweep/flows.spec.ts:56:1 › workflows small
-[3/17] sweep/flows.spec.ts:36:1 › workflows big
+[2/17] sweep/flows.spec.ts:36:1 › workflows big
+[3/17] sweep/flows.spec.ts:56:1 › workflows small
 [4/17] sweep/flows.spec.ts:83:1 › executions
 [5/17] sweep/flows.spec.ts:111:1 › executions live
 [6/17] sweep/flows.spec.ts:125:1 › execution detail

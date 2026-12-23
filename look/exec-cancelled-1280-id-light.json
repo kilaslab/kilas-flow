@@ -1,10 +1,10 @@
 {
- "useful": 1520,
+ "useful": 873,
  "height": 800,
  "errors": [],
  "audit": {
   "small": [
-   "button[exec_01a2a0c5-fbab-71f7-8050-4058f8147093] 176x16"
+   "button[exec_01a2a0e3-8dc9-79b3-82a4-f26111d037ea] 176x16"
   ],
   "covered": [
    "div[Manual Trigger port output main] under div[]",
@@ -16,37 +16,21 @@
  "perf": {
   "long": [
    {
-    "at": 282,
-    "ms": 60
+    "at": 395,
+    "ms": 147
    },
    {
-    "at": 560,
-    "ms": 60
+    "at": 647,
+    "ms": 67
    },
    {
-    "at": 655,
-    "ms": 410
-   },
-   {
-    "at": 1132,
-    "ms": 74
-   },
-   {
-    "at": 1244,
-    "ms": 157
-   },
-   {
-    "at": 1426,
-    "ms": 94
-   },
-   {
-    "at": 1520,
-    "ms": 57
+    "at": 736,
+    "ms": 109
    }
   ],
   "shift": [
    {
-    "at": 1092,
+    "at": 567,
     "value": 0,
     "input": false,
     "who": [

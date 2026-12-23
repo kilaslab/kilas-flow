@@ -1,22 +1,22 @@
 {
- "useful": 317,
+ "useful": 511,
  "height": 2600,
  "errors": [],
  "audit": {
   "cut": [
-   "p[ee51dace26f8 · created today, 9:43 AM · 120 a minu] 304>296"
+   "p[3caad1852d5b · created today, 10:10 AM · 120 a min] 309>296"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 158,
-    "ms": 69
+    "at": 274,
+    "ms": 120
    }
   ],
   "shift": [
    {
-    "at": 302,
+    "at": 485,
     "value": 0.7787,
     "input": false,
     "who": [
@@ -26,7 +26,7 @@
     ]
    },
    {
-    "at": 312,
+    "at": 500,
     "value": 0.0002,
     "input": false,
     "who": [

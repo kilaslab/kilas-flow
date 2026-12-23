@@ -1,10 +1,10 @@
 {
- "useful": 295,
+ "useful": 321,
  "height": 900,
  "errors": [],
  "audit": {
   "small": [
-   "button[exec_01a2a0c9-eed3-77f8-8857-ff9a3cac4ff1] 176x16"
+   "button[exec_01a2a0e3-faec-770c-b921-b8d472039888] 176x16"
   ],
   "covered": [
    "div[Load orders input main] under div[]",
@@ -14,13 +14,13 @@
  "perf": {
   "long": [
    {
-    "at": 165,
-    "ms": 55
+    "at": 163,
+    "ms": 50
    }
   ],
   "shift": [
    {
-    "at": 259,
+    "at": 219,
     "value": 0,
     "input": false,
     "who": [

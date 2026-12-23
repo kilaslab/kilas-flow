@@ -1,8 +1,8 @@
 
 Running 17 tests using 3 workers, shard 3 of 4
 
-[1/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-waiting
-[2/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-running
+[1/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-running
+[2/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-waiting
 [3/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-cancelled
 [4/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-big
 [5/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-custom
@@ -18,4 +18,4 @@ Running 17 tests using 3 workers, shard 3 of 4
 [15/17] sweep/look.spec.ts:33:4 › 390 › overview
 [16/17] sweep/look.spec.ts:33:4 › 390 › workflows
 [17/17] sweep/look.spec.ts:33:4 › 390 › executions
-  17 passed (52.6s)
+  17 passed (51.3s)

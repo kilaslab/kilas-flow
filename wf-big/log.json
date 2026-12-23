@@ -1,16 +1,16 @@
 [
  {
   "name": "type-search",
-  "ms": 579,
-  "result": "http://127.0.0.1:25095/app/workflows?q=invoices",
+  "ms": 704,
+  "result": "http://127.0.0.1:24573/app/workflows?q=invoices",
   "focus": "input#workflow-search[]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.2907,
+  "shift": 0.2617,
   "who": [
    {
-    "at": 1336,
+    "at": 1274,
     "value": 0.0538,
     "input": true,
     "who": [
@@ -20,18 +20,18 @@
     ]
    },
    {
-    "at": 1436,
-    "value": 0.2122,
+    "at": 1398,
+    "value": 0.1822,
     "input": true,
     "who": [
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->214",
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 501->255",
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 583->296"
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 665->296"
     ]
    },
    {
-    "at": 1540,
-    "value": 0.0247,
+    "at": 1550,
+    "value": 0.0257,
     "input": true,
     "who": [
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->214"
@@ -40,19 +40,44 @@
   ],
   "long": [
    {
-    "at": 1378,
-    "ms": 56
+    "at": 1316,
+    "ms": 80
    },
    {
-    "at": 1478,
-    "ms": 61
+    "at": 1442,
+    "ms": 106
    }
   ],
-  "slow": []
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 1440,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 1440,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 1442,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 1443,
+    "ms": 120,
+    "target": "INPUT"
+   }
+  ]
  },
  {
   "name": "no-match",
-  "ms": 27,
+  "ms": 32,
   "focus": "input#workflow-search[]",
   "scroll": "0->0",
   "toast": [],
@@ -64,30 +89,25 @@
  },
  {
   "name": "clear-filters",
-  "ms": 129,
+  "ms": 81,
   "focus": "button#workflow-active[All]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [
-   {
-    "at": 2779,
-    "ms": 70
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "scroll",
-  "ms": 679,
+  "ms": 675,
   "result": {
-   "count": 37,
+   "count": 36,
    "worst": 33,
    "over34": 0,
    "over100": 0,
-   "ms": 667
+   "ms": 650
   },
   "focus": "button#workflow-active[All]",
   "scroll": "0->403",
@@ -100,8 +120,8 @@
  },
  {
   "name": "next-page-bottom",
-  "ms": 105,
-  "result": "http://127.0.0.1:25095/app/workflows?page=2",
+  "ms": 113,
+  "result": "http://127.0.0.1:24573/app/workflows?page=2",
   "focus": "button#[Next]",
   "scroll": "403->403",
   "toast": [],
@@ -110,23 +130,23 @@
   "who": [],
   "long": [
    {
-    "at": 4445,
-    "ms": 60
+    "at": 4454,
+    "ms": 77
    }
   ],
   "slow": []
  },
  {
   "name": "open-row",
-  "ms": 54,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 70,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "403->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0261,
   "who": [
    {
-    "at": 5043,
+    "at": 5094,
     "value": 0.0261,
     "input": true,
     "who": [
@@ -136,24 +156,24 @@
   ],
   "long": [
    {
-    "at": 5093,
-    "ms": 71
+    "at": 5128,
+    "ms": 68
    }
   ],
   "slow": []
  },
  {
   "name": "back",
-  "ms": 125,
-  "result": "http://127.0.0.1:25095/app/workflows?page=2",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 113,
+  "result": "http://127.0.0.1:24573/app/workflows?page=2",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0008,
   "who": [
    {
-    "at": 5549,
+    "at": 5582,
     "value": 0.0008,
     "input": true,
     "who": [
@@ -163,43 +183,38 @@
   ],
   "long": [
    {
-    "at": 5481,
-    "ms": 59
-   }
-  ],
-  "slow": []
- },
- {
-  "name": "state-draft",
-  "ms": 619,
-  "focus": "button#workflow-active[Draft]",
-  "scroll": "0->0",
-  "toast": [],
-  "alerts": [],
-  "shift": 0.1276,
-  "who": [
-   {
-    "at": 6422,
-    "value": 0.1276,
-    "input": true,
-    "who": [
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->0",
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->0",
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 337->0"
-    ]
-   }
-  ],
-  "long": [
-   {
-    "at": 6359,
+    "at": 5514,
     "ms": 60
    }
   ],
   "slow": []
  },
  {
+  "name": "state-draft",
+  "ms": 564,
+  "focus": "button#workflow-active[Draft]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1458,
+  "who": [
+   {
+    "at": 6419,
+    "value": 0.1458,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 214->0",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->0",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->0"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
   "name": "state-open",
-  "ms": 62,
+  "ms": 49,
   "focus": "button#workflow-sort[Recently updated]",
   "scroll": "0->0",
   "toast": [],
@@ -211,16 +226,16 @@
  },
  {
   "name": "reload",
-  "ms": 212,
-  "result": "http://127.0.0.1:25095/app/workflows?active=draft",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 227,
+  "result": "http://127.0.0.1:24573/app/workflows?active=draft",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0008,
   "who": [
    {
-    "at": 203,
+    "at": 219,
     "value": 0.0008,
     "input": false,
     "who": [
@@ -230,8 +245,8 @@
   ],
   "long": [
    {
-    "at": 75,
-    "ms": 63
+    "at": 68,
+    "ms": 68
    }
   ],
   "slow": []

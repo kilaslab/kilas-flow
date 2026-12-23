@@ -1,250 +1,64 @@
-    Locator:  getByRole('table').locator('tbody tr')
-    Expected: 3
-    Received: 0
 
-    Call log:
-      - Expect "toHaveCount" getByRole('table').locator('tbody tr') with timeout 15000ms
-      - waiting for getByRole('table').locator('tbody tr')
-        5 × locator resolved to 0 elements
-          - unexpected value "0"
-      - Test ended.
+Running 59 tests using 2 workers
 
-
-      129 | 	await expect(page.getByRole('columnheader', { name: /points/ })).toBeVisible();
-      130 | 	await page.getByRole('button', { name: 'Clear search and filters' }).click();
-    > 131 | 	await expect(rows(page)).toHaveCount(3);
-          | 	                         ^
-      132 | 	await expect(page.getByLabel('Search rows')).toHaveValue('');
-      133 | 	await expect(page.getByLabel('Search rows')).toBeFocused();
-      134 | });
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:131:27
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/attachments/kilasflow-server-log-0a819119704324f8f5625279676d608318c7f99b.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[44/83] [chromium] › tests/datastore-grid.spec.ts:136:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
-[45/83] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
-[46/83] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
-[47/83] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
-[48/83] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
-[49/83] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
-[50/83] (retries) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason (retry #1)
-[51/83] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
-[52/83] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
-[53/83] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
-[54/83] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
-[55/83] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
-[56/83] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
-[57/83] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
-[58/83] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
-[59/83] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
-[60/83] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
-[61/83] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
-[62/83] (retries) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason (retry #2)
-[63/83] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
-[64/83] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
-[65/83] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
-[66/83] [chromium] › tests/i18n.spec.ts:31:1 › the embedded editor follows the locale its host sends
-[67/83] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
-[68/83] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
-[69/83] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
-[70/83] [chromium] › tests/row-actions.spec.ts:58:1 › a credential is deleted through its row menu with the keyboard
-[71/83] [chromium] › tests/row-actions.spec.ts:69:1 › a data table is deleted through its row menu with the keyboard
-[72/83] [chromium] › tests/row-actions.spec.ts:77:1 › an API key is revoked through its row menu with the keyboard, and its row then has no menu
-[73/83] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
-[74/83] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
-[75/83] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
-  4) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByText('points needs a number.')
-    Expected: 0
-    Received: 1
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByText('points needs a number.') with timeout 15000ms
-      - waiting for getByText('points needs a number.')
-        34 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      107 | 	await field.press('Escape');
-      108 | 	await expect(cell(page, 'points', 1)).toHaveText('1');
-    > 109 | 	await expect(page.getByText('points needs a number.')).toHaveCount(0);
-          | 	                                                       ^
-      110 | });
-      111 |
-      112 | test('a sort and a search keep the table on screen, and a search that finds nothing offers the way back', async ({ page, server }) => {
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:109:57
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/attachments/kilasflow-server-log-42359429f88aed226f98267e9ae54f2e6e3f12ff.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByText('points needs a number.')
-    Expected: 0
-    Received: 1
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByText('points needs a number.') with timeout 15000ms
-      - waiting for getByText('points needs a number.')
-        34 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      107 | 	await field.press('Escape');
-      108 | 	await expect(cell(page, 'points', 1)).toHaveText('1');
-    > 109 | 	await expect(page.getByText('points needs a number.')).toHaveCount(0);
-          | 	                                                       ^
-      110 | });
-      111 |
-      112 | test('a sort and a search keep the table on screen, and a search that finds nothing offers the way back', async ({ page, server }) => {
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:109:57
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/attachments/kilasflow-server-log-0cdaa9651bb94acc287b65498ad98b0c7069312b.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByText('points needs a number.')
-    Expected: 0
-    Received: 1
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByText('points needs a number.') with timeout 15000ms
-      - waiting for getByText('points needs a number.')
-        34 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      107 | 	await field.press('Escape');
-      108 | 	await expect(cell(page, 'points', 1)).toHaveText('1');
-    > 109 | 	await expect(page.getByText('points needs a number.')).toHaveCount(0);
-          | 	                                                       ^
-      110 | });
-      111 |
-      112 | test('a sort and a search keep the table on screen, and a search that finds nothing offers the way back', async ({ page, server }) => {
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:109:57
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/attachments/kilasflow-server-log-c2d8050f5ec09b121fea3e9096389856be849b60.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[76/83] [chromium] › tests/row-actions.spec.ts:137:1 › ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row
-[77/83] [chromium] › tests/row-actions.spec.ts:182:1 › a waiting run is stopped from its row, which then offers the menu of a finished one
-[78/83] [chromium] › tests/row-actions.spec.ts:218:1 › every list draws its row actions as 24 px icon buttons with a tooltip, and at most one filled or outlined button a row
-[79/83] [chromium] › tests/row-actions.spec.ts:264:1 › a destructive item is neutral until it has focus, then takes the danger colour
-[80/83] [chromium] › tests/row-actions.spec.ts:284:1 › the duration column is right-aligned under a right-aligned header
-[81/83] [chromium] › tests/skeletons.spec.ts:122:2 › with motion › the editor loads behind a skeleton of itself, and the editor lands without shifting the layout
-[82/83] [chromium] › tests/skeletons.spec.ts:155:2 › with motion › an execution loads behind a skeleton of its detail, and the detail lands without shifting the layout
-[83/83] [chromium] › tests/skeletons.spec.ts:183:2 › with motion › an execution’s graph loads behind a canvas skeleton
-[84/83] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
-[85/83] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
-[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
-[skeletons] webhook address (saved, its default width): card 140 to 140 px, cls 0.0000 []
-
-[86/83] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
-[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
-[skeletons] webhook address (live, its default width): card 124 to 124 px, cls 0.0000 []
-
-[87/83] [chromium] › tests/skeletons.spec.ts:264:2 › with reduced motion › the skeletons stand still
-[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
-[skeletons] webhook address (saved, its widest): card 108 to 108 px, cls 0.0000 []
-
-[88/83] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
-[89/83] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
-[90/83] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
-[91/83] [chromium] › tests/toasts.spec.ts:66:1 › a name that fails validation does not toast
-  4 failed
-    [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows 
-    [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock 
-    [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason 
-    [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back 
+[1/59] [chromium] › tests/dashboard-lists.spec.ts:45:1 › a run is opened from its row, retried, filtered by start date and deleted
+[2/59] [chromium] › tests/dashboard-lists.spec.ts:29:1 › the executions list pages by cursor and says what it holds
+[3/59] [chromium] › tests/dashboard-lists.spec.ts:124:1 › the execution page retries on either revision, links the run it retries and deletes
+[4/59] [chromium] › tests/dashboard-lists.spec.ts:147:1 › the editor links to its own workflow's executions
+[5/59] [chromium] › tests/dashboard-lists.spec.ts:162:1 › auto-refresh keeps working while more pages exist
+[6/59] [chromium] › tests/dashboard-lists.spec.ts:185:1 › auto-refresh does not cut a list that was loaded to its end
+[7/59] [chromium] › tests/dashboard-lists.spec.ts:229:1 › auto-refresh pauses while the tab is hidden and resumes when it is shown
+[8/59] [chromium] › tests/dashboard-lists.spec.ts:261:1 › auto-refresh keeps running after a poll that finds nothing new
+[9/59] [chromium] › tests/dashboard-lists.spec.ts:286:1 › the workflows heading counts the workspace and the list header counts the search
+[10/59] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
+[11/59] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
+[12/59] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
+[13/59] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
+[14/59] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
+[15/59] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+[16/59] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
+[17/59] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
+[18/59] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
+[19/59] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
+[20/59] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
+[21/59] [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window
+[22/59] [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away
+[23/59] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
+[24/59] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
+[25/59] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
+[26/59] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
+[27/59] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[28/59] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[29/59] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[30/59] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[31/59] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[32/59] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
+[33/59] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
+[34/59] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
+[35/59] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
+[36/59] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
+[37/59] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
+[38/59] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[39/59] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
+[40/59] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
+[41/59] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
+[42/59] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[43/59] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
+[44/59] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[45/59] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
+[46/59] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[47/59] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[48/59] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
+[49/59] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
+[50/59] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
+[51/59] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
+[52/59] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
+[53/59] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
+[54/59] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
+[55/59] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
+[56/59] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
+[57/59] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
+[58/59] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
+[59/59] [chromium] › tests/toasts.spec.ts:66:1 › a name that fails validation does not toast
   4 skipped
-  75 passed (2.9m)
+  55 passed (1.2m)

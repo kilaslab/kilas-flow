@@ -1,36 +1,22 @@
 {
- "useful": 1304,
+ "useful": 1319,
  "height": 800,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 255,
-    "ms": 87
+    "at": 304,
+    "ms": 99
    },
    {
-    "at": 607,
-    "ms": 150
-   },
-   {
-    "at": 790,
-    "ms": 52
+    "at": 557,
+    "ms": 230
    }
   ],
   "shift": [
    {
-    "at": 854,
-    "value": 0,
-    "input": false,
-    "who": [
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 76->76",
-     "#text  739->738",
-     "SPAN text-xs font-normal 738->738"
-    ]
-   },
-   {
-    "at": 874,
+    "at": 880,
     "value": 0.0004,
     "input": false,
     "who": [

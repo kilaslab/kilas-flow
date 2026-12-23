@@ -1,7 +1,7 @@
 [
  {
   "name": "node-click",
-  "ms": 337,
+  "ms": 323,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
   "toast": [],
@@ -15,7 +15,7 @@
  },
  {
   "name": "node-click-full",
-  "ms": 0,
+  "ms": 1,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
   "toast": [],
@@ -29,7 +29,7 @@
  },
  {
   "name": "wheel-over-canvas",
-  "ms": 356,
+  "ms": 377,
   "result": 0,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
@@ -44,7 +44,7 @@
  },
  {
   "name": "retry-menu",
-  "ms": 61,
+  "ms": 58,
   "focus": "div#bits-c12[Retry with original workflow Retry with current wo]",
   "scroll": "0->0",
   "toast": [],
@@ -58,7 +58,7 @@
  },
  {
   "name": "delete-dialog",
-  "ms": 277,
+  "ms": 299,
   "focus": "button#[Cancel]",
   "scroll": "0->0",
   "toast": [],
@@ -84,51 +84,37 @@
   "long": [],
   "slow": [
    {
+    "type": "keydown",
+    "at": 4369,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
     "type": "keyup",
-    "at": 4430,
-    "ms": 176,
+    "at": 4375,
+    "ms": 112,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "retry",
-  "ms": 1842,
-  "result": "http://127.0.0.1:20460/executions/exec_01a2a0ca-6bf8-7480-9b14-b1c5178b27ad",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 1858,
+  "result": "http://127.0.0.1:21653/executions/exec_01a2a0e4-4b88-74b9-b38f-fa385ce6dc8a",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [
    "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
   ],
-  "shift": 0.0702,
+  "shift": 0.0001,
   "who": [
    {
-    "at": 5146,
+    "at": 5125,
     "value": 0.0001,
     "input": true,
     "who": [
      "DIV flex flex-wrap items-center gap-2 96->96"
-    ]
-   },
-   {
-    "at": 5214,
-    "value": 0.0021,
-    "input": true,
-    "who": [
-     "DIV flex flex-wrap items-center gap-2 96->96",
-     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
-     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129"
-    ]
-   },
-   {
-    "at": 5233,
-    "value": 0.068,
-    "input": true,
-    "who": [
-     "DIV grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)] 158->304",
-     "DIV svelte-flow__panel svelte-flow__controls vertical bottom lef 0->768",
-     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129"
     ]
    }
   ],
@@ -137,9 +123,9 @@
  },
  {
   "name": "debug",
-  "ms": 2556,
-  "result": "http://127.0.0.1:20460/app/workflows/wf_01a2a0ca-4b0b-71da-a363-3b498230313a",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 2566,
+  "result": "http://127.0.0.1:21653/app/workflows/wf_01a2a0e4-2924-7844-a7ba-53b80ddb061f",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [
    "   Loaded 2 node outputs from the run as pinned data. Execute replays them; save to keep them.   "
@@ -148,7 +134,7 @@
   "shift": 0.0262,
   "who": [
    {
-    "at": 7203,
+    "at": 7184,
     "value": 0.0261,
     "input": true,
     "who": [
@@ -156,7 +142,7 @@
     ]
    },
    {
-    "at": 7271,
+    "at": 7255,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -171,7 +157,7 @@
  },
  {
   "name": "big-node",
-  "ms": 309,
+  "ms": 351,
   "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
   "scroll": "0->0",
   "toast": [],
@@ -183,13 +169,13 @@
  },
  {
   "name": "big-scroll",
-  "ms": 1031,
+  "ms": 1023,
   "result": {
-   "count": 61,
+   "count": 60,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 1017
+   "ms": 1000
   },
   "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
   "scroll": "0->0",
@@ -202,8 +188,8 @@
  },
  {
   "name": "not-found",
-  "ms": 0,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 1,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

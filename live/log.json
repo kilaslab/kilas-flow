@@ -1,15 +1,15 @@
 [
  {
   "name": "new-runs-arrive",
-  "ms": 9042,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
-  "scroll": "300->516",
+  "ms": 9036,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->516",
   "toast": [],
   "alerts": [],
   "shift": 0.124,
   "who": [
    {
-    "at": 5893,
+    "at": 5595,
     "value": 0.062,
     "input": false,
     "who": [
@@ -19,7 +19,7 @@
     ]
    },
    {
-    "at": 10914,
+    "at": 10623,
     "value": 0.062,
     "input": false,
     "who": [
@@ -29,19 +29,14 @@
     ]
    }
   ],
-  "long": [
-   {
-    "at": 5821,
-    "ms": 66
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "poll-idle-requests",
-  "ms": 12004,
+  "ms": 12006,
   "result": 2,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
@@ -52,8 +47,8 @@
  },
  {
   "name": "server-away",
-  "ms": 12006,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 12005,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
@@ -64,7 +59,7 @@
  },
  {
   "name": "server-away-refresh",
-  "ms": 54,
+  "ms": 51,
   "focus": "button#[Refresh]",
   "scroll": "516->0",
   "toast": [],
@@ -76,7 +71,7 @@
  },
  {
   "name": "back-again",
-  "ms": 8009,
+  "ms": 8006,
   "focus": "button#[Refresh]",
   "scroll": "0->0",
   "toast": [],

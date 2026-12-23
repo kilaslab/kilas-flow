@@ -13,7 +13,7 @@
  },
  {
   "name": "schedule-empty",
-  "ms": 106,
+  "ms": 59,
   "focus": "input#schedule-workflow[]",
   "scroll": "0->0",
   "toast": [],
@@ -21,7 +21,7 @@
   "shift": 0.0015,
   "who": [
    {
-    "at": 2466,
+    "at": 2402,
     "value": 0.0015,
     "input": true,
     "who": [
@@ -36,7 +36,7 @@
  },
  {
   "name": "schedule-save",
-  "ms": 1318,
+  "ms": 1341,
   "focus": "button#[New schedule]",
   "scroll": "0->0",
   "toast": [
@@ -46,7 +46,7 @@
   "shift": 0.0027,
   "who": [
    {
-    "at": 3393,
+    "at": 3318,
     "value": 0.0025,
     "input": true,
     "who": [
@@ -56,7 +56,7 @@
     ]
    },
    {
-    "at": 3493,
+    "at": 3436,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -64,7 +64,7 @@
     ]
    },
    {
-    "at": 3587,
+    "at": 3512,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -77,34 +77,34 @@
   "slow": [
    {
     "type": "pointerout",
-    "at": 3480,
-    "ms": 152
+    "at": 3424,
+    "ms": 128
    },
    {
     "type": "pointerleave",
-    "at": 3480,
-    "ms": 152
+    "at": 3424,
+    "ms": 128
    },
    {
     "type": "pointerleave",
-    "at": 3480,
-    "ms": 152
+    "at": 3424,
+    "ms": 128
    },
    {
     "type": "pointerleave",
-    "at": 3480,
-    "ms": 152
+    "at": 3424,
+    "ms": 128
    },
    {
     "type": "pointerleave",
-    "at": 3480,
-    "ms": 152
+    "at": 3424,
+    "ms": 128
    }
   ]
  },
  {
   "name": "schedule-tz",
-  "ms": 779,
+  "ms": 768,
   "focus": "input#schedule-timezone[]",
   "scroll": "0->0",
   "toast": [
@@ -115,37 +115,37 @@
   "who": [],
   "long": [
    {
-    "at": 5330,
-    "ms": 117
+    "at": 5275,
+    "ms": 110
    }
   ],
   "slow": [
    {
     "type": "pointerout",
-    "at": 5329,
-    "ms": 184,
+    "at": 5274,
+    "ms": 152,
     "target": "DIV"
    },
    {
     "type": "pointerleave",
-    "at": 5329,
-    "ms": 184
+    "at": 5274,
+    "ms": 152
    },
    {
     "type": "pointerover",
-    "at": 5329,
-    "ms": 184,
+    "at": 5274,
+    "ms": 152,
     "target": "INPUT"
    },
    {
     "type": "pointerenter",
-    "at": 5329,
-    "ms": 184
+    "at": 5274,
+    "ms": 152
    },
    {
     "type": "pointerenter",
-    "at": 5329,
-    "ms": 184
+    "at": 5274,
+    "ms": 152
    }
   ]
  },
@@ -163,55 +163,19 @@
  },
  {
   "name": "cred-types",
-  "ms": 183,
+  "ms": 114,
   "focus": "button#credential-type[Airtable Personal Access Token]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [
-   {
-    "at": 1536,
-    "ms": 64
-   }
-  ],
-  "slow": [
-   {
-    "type": "pointerdown",
-    "at": 1534,
-    "ms": 112,
-    "target": "BUTTON"
-   },
-   {
-    "type": "mousedown",
-    "at": 1534,
-    "ms": 112,
-    "target": "BUTTON"
-   },
-   {
-    "type": "pointerup",
-    "at": 1536,
-    "ms": 112,
-    "target": "BUTTON"
-   },
-   {
-    "type": "mouseup",
-    "at": 1536,
-    "ms": 112,
-    "target": "BUTTON"
-   },
-   {
-    "type": "click",
-    "at": 1536,
-    "ms": 112,
-    "target": "BUTTON"
-   }
-  ]
+  "long": [],
+  "slow": []
  },
  {
   "name": "cred-edit",
-  "ms": 63,
+  "ms": 64,
   "focus": "input#credential-name[]",
   "scroll": "0->0",
   "toast": [],
@@ -223,7 +187,7 @@
  },
  {
   "name": "cred-delete",
-  "ms": 314,
+  "ms": 336,
   "focus": "button#[Cancel]",
   "scroll": "0->0",
   "toast": [],
@@ -235,8 +199,8 @@
  },
  {
   "name": "cred-delete-500",
-  "ms": 37,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
+  "ms": 36,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1iwgekc = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [
@@ -245,7 +209,7 @@
   "shift": 0.0007,
   "who": [
    {
-    "at": 1614,
+    "at": 1659,
     "value": 0,
     "input": true,
     "who": [
@@ -253,7 +217,7 @@
     ]
    },
    {
-    "at": 1665,
+    "at": 1711,
     "value": 0.0007,
     "input": true,
     "who": [
@@ -266,7 +230,7 @@
  },
  {
   "name": "table-new",
-  "ms": 68,
+  "ms": 59,
   "focus": "input#datastore-name[]",
   "scroll": "0->0",
   "toast": [],
@@ -278,8 +242,8 @@
  },
  {
   "name": "table-create",
-  "ms": 327,
-  "result": "http://127.0.0.1:20460/datastores",
+  "ms": 300,
+  "result": "http://127.0.0.1:21653/datastores",
   "focus": "button#[New data table]",
   "scroll": "0->0",
   "toast": [
@@ -289,7 +253,7 @@
   "shift": 0.0074,
   "who": [
    {
-    "at": 1502,
+    "at": 1483,
     "value": 0.0074,
     "input": true,
     "who": [
@@ -304,7 +268,7 @@
  },
  {
   "name": "api-pick-route",
-  "ms": 62,
+  "ms": 45,
   "focus": "button#[GET /v1/products]",
   "scroll": "0->0",
   "toast": [],
@@ -312,7 +276,7 @@
   "shift": 0.3326,
   "who": [
    {
-    "at": 942,
+    "at": 936,
     "value": 0,
     "input": true,
     "who": [
@@ -320,7 +284,7 @@
     ]
    },
    {
-    "at": 966,
+    "at": 964,
     "value": 0.3326,
     "input": true,
     "who": [
@@ -335,7 +299,7 @@
  },
  {
   "name": "api-1h",
-  "ms": 32,
+  "ms": 18,
   "focus": "button#[Last hour]",
   "scroll": "0->0",
   "toast": [],
@@ -347,7 +311,7 @@
  },
  {
   "name": "ekey-new",
-  "ms": 42,
+  "ms": 48,
   "focus": "input#endpoint-key-name[]",
   "scroll": "0->257",
   "toast": [],
@@ -359,7 +323,7 @@
  },
  {
   "name": "ekey-empty",
-  "ms": 104,
+  "ms": 97,
   "focus": "input#endpoint-key-name[]",
   "scroll": "257->257",
   "toast": [],
@@ -367,7 +331,7 @@
   "shift": 0.0005,
   "who": [
    {
-    "at": 2394,
+    "at": 2338,
     "value": 0.0005,
     "input": true,
     "who": [
@@ -380,7 +344,7 @@
  },
  {
   "name": "ekey-create",
-  "ms": 693,
+  "ms": 715,
   "focus": "button#[Copy]",
   "scroll": "257->257",
   "toast": [],
@@ -388,7 +352,7 @@
   "shift": 0.0059,
   "who": [
    {
-    "at": 2922,
+    "at": 2816,
     "value": 0.0017,
     "input": true,
     "who": [
@@ -398,7 +362,7 @@
     ]
    },
    {
-    "at": 2975,
+    "at": 2924,
     "value": 0,
     "input": true,
     "who": [
@@ -406,7 +370,7 @@
     ]
    },
    {
-    "at": 3047,
+    "at": 2998,
     "value": 0.0042,
     "input": true,
     "who": [
@@ -419,7 +383,7 @@
  },
  {
   "name": "ekey-copy",
-  "ms": 34,
+  "ms": 23,
   "focus": "button#[Copy]",
   "scroll": "257->257",
   "toast": [
@@ -433,7 +397,7 @@
  },
  {
   "name": "key-new",
-  "ms": 104,
+  "ms": 68,
   "focus": "input#api-key-label[]",
   "scroll": "0->0",
   "toast": [],
@@ -445,7 +409,7 @@
  },
  {
   "name": "key-create",
-  "ms": 512,
+  "ms": 520,
   "focus": "button#[Copy]",
   "scroll": "0->0",
   "toast": [],
@@ -453,7 +417,7 @@
   "shift": 0.0193,
   "who": [
    {
-    "at": 1491,
+    "at": 1433,
     "value": 0.0193,
     "input": true,
     "who": [
@@ -468,7 +432,7 @@
  },
  {
   "name": "key-closed",
-  "ms": 1,
+  "ms": 0,
   "focus": "button#bits-c5[New API key]",
   "scroll": "0->0",
   "toast": [],
@@ -480,7 +444,7 @@
  },
  {
   "name": "var-bad",
-  "ms": 11,
+  "ms": 8,
   "focus": "input#variable-new-key[]",
   "scroll": "0->0",
   "toast": [],
@@ -488,7 +452,7 @@
   "shift": 0.0032,
   "who": [
    {
-    "at": 2829,
+    "at": 2764,
     "value": 0.0032,
     "input": true,
     "who": [
@@ -501,33 +465,26 @@
  },
  {
   "name": "var-add",
-  "ms": 32,
+  "ms": 13,
   "focus": "input#variable-new-value[]",
   "scroll": "0->0",
   "toast": [
    "   Saved “GOOD”   "
   ],
   "alerts": [],
-  "shift": 0.0075,
+  "shift": 0.0076,
   "who": [
    {
-    "at": 3231,
-    "value": 0.0032,
+    "at": 3164,
+    "value": 0.0033,
     "input": true,
     "who": [
-     "DIV mt-4 743->715"
-    ]
-   },
-   {
-    "at": 3248,
-    "value": 0,
-    "input": true,
-    "who": [
+     "DIV mt-4 743->715",
      "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 671->671"
     ]
    },
    {
-    "at": 3279,
+    "at": 3181,
     "value": 0.0043,
     "input": true,
     "who": [

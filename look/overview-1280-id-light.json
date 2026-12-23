@@ -1,31 +1,16 @@
 {
- "useful": 507,
+ "useful": 540,
  "height": 800,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 131,
-    "ms": 57
-   },
-   {
-    "at": 302,
-    "ms": 135
+    "at": 300,
+    "ms": 107
    }
   ],
-  "shift": [
-   {
-    "at": 490,
-    "value": 0,
-    "input": false,
-    "who": [
-     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 68->68",
-     "#text  739->738",
-     "SPAN text-xs font-normal 738->738"
-    ]
-   }
-  ],
+  "shift": [],
   "event": []
  }
 }
