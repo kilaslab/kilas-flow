@@ -1,168 +1,25 @@
 
-Running 18 tests using 2 workers, shard 1 of 3
+Running 21 tests using 2 workers, shard 1 of 1
 
-[1/18] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
-[2/18] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light)
-[3/18] [chromium] › tests/accessibility.spec.ts:183:1 › a workflow is read, connected and left with the keyboard alone
-[4/18] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
-[5/18] [chromium] › tests/activation-switch.spec.ts:39:1 › two switches pressed one after the other both take
-[6/18] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
-[7/18] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
-[8/18] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
-[9/18] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
-[10/18] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
-[11/18] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
-[12/18] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[13/18] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
-[14/18] [chromium] › tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
-[15/18] [chromium] › tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
-[16/18] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
-[17/18] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
-[18/18] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
-[19/18] (retries) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back (retry #1)
-[20/18] (retries) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back (retry #2)
-  1) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-    Expected: 2
-    Received: 3
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ }) with timeout 15000ms
-      - waiting for getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-        34 × locator resolved to 3 elements
-           - unexpected value "3"
-
-
-      185 |
-      186 | 	await page.getByTestId('undo-toolbar').click();
-    > 187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
-          | 	                                                                      ^
-      188 | 	await page.getByTestId('undo-toolbar').click();
-      189 | 	await expect(edges(page)).toHaveCount(5);
-      190 | 	await saved(page, server.baseURL, workflow.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:187:72
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/attachments/kilasflow-server-log-1889709e726e6de5de6ce169abed9567c11bcbe5.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-    Expected: 2
-    Received: 3
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ }) with timeout 15000ms
-      - waiting for getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-        34 × locator resolved to 3 elements
-           - unexpected value "3"
-
-
-      185 |
-      186 | 	await page.getByTestId('undo-toolbar').click();
-    > 187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
-          | 	                                                                      ^
-      188 | 	await page.getByTestId('undo-toolbar').click();
-      189 | 	await expect(edges(page)).toHaveCount(5);
-      190 | 	await saved(page, server.baseURL, workflow.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:187:72
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/attachments/kilasflow-server-log-d8559a9575e8ae06a9b54d11f278264d41cfc3aa.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-    Expected: 2
-    Received: 3
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveCount" getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ }) with timeout 15000ms
-      - waiting for getByRole('region', { name: 'By grade properties' }).getByRole('button', { name: /^Remove Rule \d$/ })
-        34 × locator resolved to 3 elements
-           - unexpected value "3"
-
-
-      185 |
-      186 | 	await page.getByTestId('undo-toolbar').click();
-    > 187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
-          | 	                                                                      ^
-      188 | 	await page.getByTestId('undo-toolbar').click();
-      189 | 	await expect(edges(page)).toHaveCount(5);
-      190 | 	await saved(page, server.baseURL, workflow.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:187:72
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/attachments/kilasflow-server-log-7d90b3f6364d8699f051e0b711f42df0b3214f8d.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-  1 failed
-    [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back 
-  17 passed (1.2m)
+[1/21] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[2/21] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[3/21] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[4/21] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[5/21] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[6/21] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[7/21] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[8/21] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[9/21] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[10/21] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[11/21] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[12/21] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[13/21] [chromium] › tests/page-errors.spec.ts:9:1 › an unknown address names the problem and leads back
+[14/21] [chromium] › tests/page-errors.spec.ts:22:1 › a click while the server restarts keeps the navigation and opens the page once it is back
+[15/21] [chromium] › tests/page-errors.spec.ts:45:1 › a file that keeps failing on a healthy server is tried once more, not for ever
+[16/21] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[17/21] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[18/21] [chromium] › tests/panel-fields.spec.ts:113:1 › the panel says that there are unsaved changes, and saves them
+[19/21] [chromium] › tests/panel-fields.spec.ts:131:1 › a condition fits the panel, and a new row is ready to type in
+[20/21] [chromium] › tests/panel-fields.spec.ts:172:1 › HTTP Request asks once how it signs in
+[21/21] [chromium] › tests/panel-fields.spec.ts:203:1 › an operation follows its resource
+  21 passed (35.5s)
