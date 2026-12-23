@@ -660,3 +660,49 @@ func TestABrokerThatRefusesIsAskedLessAndLess(t *testing.T) {
 		t.Errorf("log = %s, want one line of bounded length for the failures and one for their end", log)
 	}
 }
+
+// A failure somebody has to act on comes again at each try, and each try has
+// the broker take back what it handed out.
+func TestAFailureThatLastsIsTriedAgainSlowly(t *testing.T) {
+	fixture := consumertest.New(t, "sqlite")
+	broker := newMemoryBroker()
+	broker.refuse = func(claim consumer.Claim) error {
+		if queueOf(claim) == "slow" {
+			return fmt.Errorf("consume: %w", consumer.TooLarge(claim.MaxMessageBytes+1, claim.MaxMessageBytes))
+		}
+		return errors.New("the broker is away")
+	}
+	tries := func(queue string) (count int) {
+		for _, claim := range broker.subscriptions() {
+			if queueOf(claim) == queue {
+				count++
+			}
+		}
+		return count
+	}
+	own := fixture.Credential(fixture.Tenant, rabbitCredential("own"))
+	fixture.Publish(fixture.Tenant, "", trigger("in", "fast", fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID))
+	fixture.Publish(fixture.Tenant, "wf_slow", trigger("in", "slow", own.ID))
+	fixture.Start(broker.handlers(), func(options *consumer.Options) {
+		options.MaxMessageBytes = 5000
+		options.Retry = consumer.Backoff{First: 10 * time.Millisecond, Most: 20 * time.Millisecond}
+		options.LastingRetry = consumer.Backoff{First: time.Hour, Most: 2 * time.Hour}
+	})
+	fixture.WaitFor("many tries of the other one", func() bool { return tries("fast") > 20 })
+	if got := tries("slow"); got != 1 {
+		t.Errorf("tried %d times, want once in the first hour", got)
+	}
+	if log := fixture.Log.String(); !strings.Contains(log, "5001 bytes is larger than the 5000") || !strings.Contains(log, "webhook.max_body_bytes") || !strings.Contains(log, "next_try=1h") {
+		t.Errorf("log = %s, want the size, the setting and when it is tried again", log)
+	}
+
+	// What somebody does about it takes effect at once.
+	if _, err := fixture.Credentials.Update(context.Background(), fixture.Tenant, own.ID, credentials.Record{
+		Name: "own", Type: nodes.RabbitMQCredentialType, Fields: map[string]string{"password": "s3cret-new"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fixture.WaitFor("the edited credential to be tried", func() bool { return tries("slow") == 2 })
+	fixture.Publish(fixture.Tenant, "wf_slow", trigger("in", "slow", own.ID))
+	fixture.WaitFor("the new version to be tried", func() bool { return tries("slow") == 3 })
+}

@@ -569,7 +569,8 @@ Webhook bounds one inbound trigger request.
 - Environment: `KILASFLOW_WEBHOOK_MAX_BODY_BYTES`
 - Required: no
 
-MaxBodyBytes is the largest inbound delivery accepted, in bytes.
+MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
+also the largest message a trigger takes from a message broker.
 
 ### webhook.response_timeout
 

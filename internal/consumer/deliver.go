@@ -42,14 +42,19 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
+		return err
+	}
+	release, err := held.service.storing.Acquire(ctx, held.row.TenantID, storingCopies*encodedSize(message.JSON))
+	if err != nil {
+		return err
+	}
+	defer release()
 	payload, err := json.Marshal(message.JSON)
 	if err != nil {
 		return fmt.Errorf("encode the message: %w", err)
 	}
-	if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
-		return err
-	}
-	// The wait can have been long, and the lease can have ended in it.
+	// The waits can have been long, and the lease can have ended in them.
 	if err := ctx.Err(); err != nil {
 		return err
 	}

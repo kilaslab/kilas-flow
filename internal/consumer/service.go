@@ -37,6 +37,8 @@ const (
 	// configured.
 	DefaultPerTenant  = 50
 	DefaultPerProcess = 1000
+	// DefaultMaxMessageBytes is what webhook.max_body_bytes is unless set.
+	DefaultMaxMessageBytes = 1 << 20
 	// databaseTimeout bounds one question to the database.
 	databaseTimeout = 5 * time.Second
 )
@@ -63,12 +65,21 @@ type Options struct {
 	// StopWithin bounds Close: how long consumers may take to store what they
 	// hold and leave their brokers. Zero is a third of the lease.
 	StopWithin time.Duration
+	// MaxMessageBytes is the largest message a run may start with. Zero is
+	// DefaultMaxMessageBytes.
+	MaxMessageBytes int64
+	// Budget is shared by every consumer of the process. Nil is one of
+	// DefaultBudget.
+	Budget *Budget
 	// Interval and Lease are DefaultInterval and DefaultLease unless a test
 	// cannot wait that long. The queue's times follow from Interval's.
 	Interval, Lease time.Duration
 	// AskQueueEvery and QueuePatience are how often a full queue is asked
 	// again, and how long a message waits for it on an open connection.
 	AskQueueEvery, QueuePatience time.Duration
+	// Retry is the wait after a failure, and LastingRetry after one that is
+	// marked with Lasting. A test can have them shorter.
+	Retry, LastingRetry Backoff
 }
 
 // Service runs one consumer for each trigger this process has the lease of.
@@ -77,6 +88,8 @@ type Service struct {
 	owner   string
 	log     *slog.Logger
 	queue   *queueGate
+	// storing bounds the messages being encoded and stored.
+	storing *Budget
 
 	// held is touched by the loop's goroutine only.
 	held map[string]*consumer
@@ -120,6 +133,18 @@ func New(options Options) (*Service, error) {
 	if options.QueuePatience <= 0 {
 		options.QueuePatience = time.Minute
 	}
+	if options.MaxMessageBytes <= 0 {
+		options.MaxMessageBytes = DefaultMaxMessageBytes
+	}
+	if options.Budget == nil {
+		options.Budget = NewBudget(DefaultBudget)
+	}
+	if options.Retry.First <= 0 {
+		options.Retry = defaultRetry
+	}
+	if options.LastingRetry.First <= 0 {
+		options.LastingRetry = defaultLastingRetry
+	}
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
@@ -138,8 +163,9 @@ func New(options Options) (*Service, error) {
 	}
 	return &Service{
 		options: options, owner: worker + "/" + hex.EncodeToString(random[:]), log: options.Logger,
-		queue: newQueueGate(options.Queue.AdmitWebhook, options.AskQueueEvery),
-		held:  map[string]*consumer{}, crowded: map[string]bool{},
+		queue:   newQueueGate(options.Queue.AdmitWebhook, options.AskQueueEvery),
+		storing: NewBudget(storingBudget),
+		held:    map[string]*consumer{}, crowded: map[string]bool{},
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
 	}, nil
 }
