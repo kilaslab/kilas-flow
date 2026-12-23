@@ -84,7 +84,7 @@
 
 <script lang="ts">
 	import { shortcutsBridge } from '#lib/workflow-editor/shortcuts-bridge.svelte.js';
-	import { tick, untrack, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 
 	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
 	import History from '@lucide/svelte/icons/history';
@@ -2486,28 +2486,36 @@
 		}
 	}
 
-	/** The save this editor asked for and its host has not answered yet. */
-	let pendingSave: Promise<void> | null = null;
+	/** The save this editor asked for and its host has not answered yet, with what it sent. */
+	let pendingSave: { draft: typeof draft; answered: Promise<void> } | null = null;
+	let gone = false;
+	onDestroy(() => (gone = true));
 
 	async function save() {
 		// Execute, a chat message or a leave right after Save counts on the save
 		// that is on its way. Finding it busy and giving up lost the run without
 		// a word.
-		while (pendingSave) {
-			await pendingSave;
+		for (let awaited = pendingSave; awaited; awaited = pendingSave) {
+			await awaited.answered;
 			await tick();
+			// The editor was left meanwhile, or that save was refused and the page
+			// says why: sending the same again could write what nobody wants.
+			if (gone || (dirty && draft === awaited.draft)) return;
 		}
 		if (locked || !dirty || saving) return;
-		const answer = Promise.resolve(onSave(toWorkflowInput(draft)));
-		const settled = answer.then(
-			() => undefined,
-			() => undefined
-		);
-		pendingSave = settled;
+		const answer = onSave(toWorkflowInput(draft));
+		const mine = {
+			draft,
+			answered: answer.then(
+				() => undefined,
+				() => undefined
+			)
+		};
+		pendingSave = mine;
 		try {
 			await answer;
 		} finally {
-			if (pendingSave === settled) pendingSave = null;
+			if (pendingSave === mine) pendingSave = null;
 		}
 	}
 
@@ -2540,7 +2548,7 @@
 		if (dirty) {
 			await save();
 			await tick();
-			if (dirty) return;
+			if (dirty || gone) return;
 		}
 		return await run();
 	}
@@ -2884,7 +2892,7 @@
 		if (dirty) {
 			await save();
 			await tick();
-			if (dirty) throw new Error(m.editor_chat_save_failed());
+			if (dirty || gone) throw new Error(m.editor_chat_save_failed());
 		}
 		const execution = await trackedRun({ triggerNodeId: trigger.id, input: payload, onEvent, chat: true });
 		if (!execution) {
