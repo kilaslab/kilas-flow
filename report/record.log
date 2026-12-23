@@ -5,90 +5,24 @@
 
 Running 91 tests using 2 workers
 
-[1/91] [dark-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it
-[2/91] [dark-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table
-  1) [dark-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table ─────────────
+[1/91] [dark-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
+[2/91] [dark-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
+[dark-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/embed.spec.ts/embed-datastore-id.png, writing actual.
 
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  locator('#frame').contentFrame().locator('html')
-    Expected: "id"
-    Received: ""
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveAttribute" locator('#frame').contentFrame().locator('html') with timeout 15000ms
-      - waiting for locator('#frame').contentFrame().locator('html')
-        34 × locator resolved to <html>…</html>
-           - unexpected value "null"
-
-
-      47 | 	await page.goto(`${EMBED_HOST}/`);
-      48 | 	const frame = page.frameLocator('#frame');
-    > 49 | 	await expect(frame.locator('html')).toHaveAttribute('lang', 'id');
-         | 	                                    ^
-      50 | 	return frame;
-      51 | }
-      52 |
-        at openEmbed (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:49:38)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:84:16
-
-    Error Context: test-results-visual/embed-an-embedded-data-table-reads-as-a-table-dark-1440/error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results-visual/embed-an-embedded-data-table-reads-as-a-table-dark-1440/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results-visual/embed-an-embedded-data-table-reads-as-a-table-dark-1440/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-  2) [dark-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  locator('#frame').contentFrame().locator('html')
-    Expected: "id"
-    Received: ""
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveAttribute" locator('#frame').contentFrame().locator('html') with timeout 15000ms
-      - waiting for locator('#frame').contentFrame().locator('html')
-        34 × locator resolved to <html>…</html>
-           - unexpected value "null"
-
-
-      47 | 	await page.goto(`${EMBED_HOST}/`);
-      48 | 	const frame = page.frameLocator('#frame');
-    > 49 | 	await expect(frame.locator('html')).toHaveAttribute('lang', 'id');
-         | 	                                    ^
-      50 | 	return frame;
-      51 | }
-      52 |
-        at openEmbed (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:49:38)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:63:16
-
-    Error Context: test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-dark-1440/error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-dark-1440/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-dark-1440/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
+[dark-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/embed.spec.ts/embed-editor-id.png, writing actual.
 
 [3/91] [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
-[4/91] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/embed.spec.ts/embed-node-id.png, writing actual.
 
-[5/91] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[4/91] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
+
+[5/91] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
 
 [6/91] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
@@ -221,95 +155,29 @@ DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/datastore-detail.png, writing actual.
 
+[32/91] [light-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
 [dark-1440] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-[32/91] [light-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/surfaces.spec.ts/settings.png, writing actual.
 
-[33/91] [light-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table
-  3) [light-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it 
+[33/91] [light-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
+[light-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/embed.spec.ts/embed-editor-id.png, writing actual.
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/embed.spec.ts/embed-node-id.png, writing actual.
 
-    Locator:  locator('#frame').contentFrame().locator('html')
-    Expected: "id"
-    Received: ""
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveAttribute" locator('#frame').contentFrame().locator('html') with timeout 15000ms
-      - waiting for locator('#frame').contentFrame().locator('html')
-        34 × locator resolved to <html>…</html>
-           - unexpected value "null"
-
-
-      47 | 	await page.goto(`${EMBED_HOST}/`);
-      48 | 	const frame = page.frameLocator('#frame');
-    > 49 | 	await expect(frame.locator('html')).toHaveAttribute('lang', 'id');
-         | 	                                    ^
-      50 | 	return frame;
-      51 | }
-      52 |
-        at openEmbed (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:49:38)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:63:16
-
-    Error Context: test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-light-1440/error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-light-1440/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results-visual/embed-an-embedded-editor-a-bdc46-ial-and-a-node-opened-in-it-light-1440/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
+[light-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/embed.spec.ts/embed-datastore-id.png, writing actual.
 
 [34/91] [light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
-  4) [light-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table ────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  locator('#frame').contentFrame().locator('html')
-    Expected: "id"
-    Received: ""
-    Timeout:  15000ms
-
-    Call log:
-      - Expect "toHaveAttribute" locator('#frame').contentFrame().locator('html') with timeout 15000ms
-      - waiting for locator('#frame').contentFrame().locator('html')
-        34 × locator resolved to <html>…</html>
-           - unexpected value "null"
-
-
-      47 | 	await page.goto(`${EMBED_HOST}/`);
-      48 | 	const frame = page.frameLocator('#frame');
-    > 49 | 	await expect(frame.locator('html')).toHaveAttribute('lang', 'id');
-         | 	                                    ^
-      50 | 	return frame;
-      51 | }
-      52 |
-        at openEmbed (/home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:49:38)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/embed.spec.ts:84:16
-
-    Error Context: test-results-visual/embed-an-embedded-data-table-reads-as-a-table-light-1440/error-context.md
-
-    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results-visual/embed-an-embedded-data-table-reads-as-a-table-light-1440/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results-visual/embed-an-embedded-data-table-reads-as-a-table-light-1440/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
 [35/91] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
-[light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
-
-[36/91] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/button.png, writing actual.
+
+[36/91] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
+[light-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
 
 [37/91] [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [light-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
@@ -348,10 +216,10 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
 
 [46/91] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
-[47/91] [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state.png, writing actual.
 
+[47/91] [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
 
 [48/91] [light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
@@ -623,10 +491,4 @@ DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
 
-  4 failed
-    [dark-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it 
-    [dark-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table ──────────────
-    [light-1440] › visual/embed.spec.ts:61:1 › an embedded editor after a failed trial, and a node opened in it 
-    [light-1440] › visual/embed.spec.ts:79:1 › an embedded data table reads as a table ─────────────
-  87 passed (2.1m)
- ELIFECYCLE  Command failed with exit code 1.
+  91 passed (1.5m)
