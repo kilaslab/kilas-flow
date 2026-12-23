@@ -1,6 +1,6 @@
 # Visual baselines for feat/ui-sweep
 
-Recorded by the Visual baselines workflow from b575cc1114f567dd11da76f5061ff96f8da2c68c.
+Recorded by the Visual baselines workflow from 2e7901cf1ee298ced0a4636e88c1cc34cdc2eda7.
 Flake check (three reruns against these baselines): success.
 
 Copy them into a checkout with `scripts/pull-visual-baselines.sh feat/ui-sweep`.
