@@ -1,1 +1,1 @@
-tests/node-forms.spec.ts
+tests/node-forms.spec.ts tests/fields-not-json.spec.ts tests/node-coverage.spec.ts tests/panel-fields.spec.ts
