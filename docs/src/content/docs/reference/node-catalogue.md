@@ -2157,6 +2157,7 @@ Parameters:
 | `name` | string | no | — | What the result is called. Empty keeps the name it has, or the incoming item's. |
 | `content` | string | no | — | The text the file holds. |
 | `folderId` | string | no | — | To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
+| `folderNoRootId` | string | no | — | The folder an imported workflow deletes. It is used instead of Folder ID. |
 | `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
 | `binaryPropertyName` | string | no | `data` | The name of the item's file: the one to upload, or the one a download makes. |
 | `type` | options | no | `user` |  Options: `user`, `group`, `domain`, `anyone`. |

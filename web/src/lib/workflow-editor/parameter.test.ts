@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
 
 
 describe('parameter mode', () => {
@@ -140,5 +140,16 @@ describe('choiceAfterMove', () => {
 		expect(choiceAfterMove('', chat)).toBeUndefined();
 		expect(choiceAfterMove({ mode: 'expression', value: '{{ $json.op }}' }, chat)).toBeUndefined();
 		expect(choiceAfterMove('sendMessage', [])).toBeUndefined();
+	});
+});
+
+describe('shownText', () => {
+	it('reads the ID out of a locator an import kept', () => {
+		expect(shownText({ __rl: true, mode: 'list', value: 'folder-1', cachedResultName: 'Invoices' })).toBe('folder-1');
+		expect(shownText({ __rl: true, mode: 'id', value: { mode: 'expression', value: '{{ $json.id }}' } })).toBe('{{ $json.id }}');
+		expect(shownText({ __rl: true, mode: 'list' })).toBe('');
+	});
+	it('leaves every other value as it was shown', () => {
+		expect([shownText('a'), shownText(3), shownText(undefined), shownText(null)]).toEqual(['a', '3', '', '']);
 	});
 });
