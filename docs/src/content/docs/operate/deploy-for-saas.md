@@ -140,6 +140,7 @@ the others:
 | `ratelimit.run_per_minute` | 120 | Runs, retries and tool calls over the API get `429` |
 | `ratelimit.events_per_minute` | 600 | Published events get `429` |
 | `execution.max_queued_per_tenant` | 10,000 | Deliveries and tool calls get `429` until the queue shrinks |
+| `execution.max_consumers_per_tenant` | 50 | Further [message queue](/guides/message-queues/) triggers wait |
 | `ai.max_memory_messages_per_tenant` | 100,000 | The customer's oldest agent conversations are deleted |
 
 All of them count for each tenant. With several `api` or `both` processes, set

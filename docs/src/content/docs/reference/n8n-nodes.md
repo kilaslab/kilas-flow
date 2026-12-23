@@ -44,6 +44,7 @@ export writes another n8n type. Your own server has the live list in
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
 | `n8n-nodes-base.googleSheetsTrigger` (1) | `kilasflow.googleSheetsTrigger` |
 | `n8n-nodes-base.rssFeedReadTrigger` (1) | `kilasflow.rssFeedReadTrigger` |
+| `n8n-nodes-base.rabbitmqTrigger` | `kilasflow.rabbitmqTrigger` |
 
 ### Webhook and Form Trigger
 
@@ -105,6 +106,13 @@ Not in the report: with **Simplify** off, the item is Gmail's own message, with 
 
 Attachments are not stored, and custom search rules are not carried. Filter after the
 trigger.
+
+### RabbitMQ Trigger
+
+- It takes a message off the queue once its run is stored. Set to delete messages when the
+  run ends or later in the workflow, it becomes a placeholder.
+- A limit on parallel messages, binary content and binding the queue to an exchange make
+  it a placeholder too.
 
 ## Core and flow control
 

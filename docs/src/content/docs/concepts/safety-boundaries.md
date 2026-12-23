@@ -39,8 +39,9 @@ lists an editor loads:
   [credential](/concepts/credentials/#where-a-credential-may-be-sent) goes only to the hosts
   that credential allows.
 
-Mail, Redis and SQL hosts pass the host list and the address check too. A name with a
-public and a private address is reached over the public one.
+Mail, Redis, RabbitMQ and SQL hosts pass the host list and the address check too. If a name has
+a public and a private address, these connections are refused. An HTTP request goes to the public
+one.
 
 Refused addresses:
 

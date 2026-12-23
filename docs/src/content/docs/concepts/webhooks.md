@@ -45,6 +45,7 @@ except the Manual Trigger and the Error Trigger need the workflow to be active.
 | **Schedule** | a [time comes due](#scheduling) |
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service [delivers an event](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **RabbitMQ** trigger | a message arrives in a [queue](/guides/message-queues/) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
