@@ -299,6 +299,38 @@ func TestASpecialistsToolWaitsForAPerson(t *testing.T) {
 	}
 }
 
+// A specialist's own specialist waits the same way: the answer finds its way
+// back through both of them.
+func TestASpecialistOfASpecialistWaitsForAPerson(t *testing.T) {
+	boss := openaitest.New(t, openaitest.Calls(delegate("clerk", "Refund 1042")), openaitest.Text("All done."))
+	clerk := openaitest.New(t, openaitest.Calls(delegate("cashier", "Pay back 1042")), openaitest.Text("The cashier did it."))
+	cashier := openaitest.New(t, refund(40), openaitest.Text("Handled."))
+	service := newLedger(t)
+	graph := bossGraph(boss, nil).specialist("agent", "clerk", clerk, nil).specialist("clerk", "cashier", cashier, nil)
+	graph.attachTo("cashier", workflow.Node{ID: "review", Name: "Ask the boss", Type: nodes.HumanReviewNodeType, Parameters: map[string]any{}}, workflow.ConnectionTool, "tool", "tools")
+	graph.attachTo("review", ledgerTool("refund", service), workflow.ConnectionTool, "tool", "tools")
+
+	run := startReview(t, graph, nil).mustAsk(t)
+	if calls := service.made(); len(calls) != 0 {
+		t.Fatalf("the tool ran before anyone said yes: %v", calls)
+	}
+	run.answer(t, approved())
+	if output := run.output(t)[0]; output["output"] != "All done." {
+		t.Errorf("output = %v", output)
+	}
+	if calls := service.made(); !slices.Equal(calls, []string{"refund?amount=40"}) {
+		t.Errorf("calls = %v", calls)
+	}
+	for name, model := range map[string]*openaitest.Server{"boss": boss, "clerk": clerk, "cashier": cashier} {
+		if asked := len(model.Requests()); asked != 2 {
+			t.Errorf("the %s model was asked %d times, want 2", name, asked)
+		}
+	}
+	if results := clerk.Requests()[1].Results(); !slices.Equal(results, []string{"Handled."}) {
+		t.Errorf("the clerk was told %q", results)
+	}
+}
+
 // A model asked for a specialist is not trusted with what it writes: its task
 // is text, whatever it looks like.
 func TestATaskIsNeverEvaluated(t *testing.T) {
