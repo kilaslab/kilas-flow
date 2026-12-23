@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { Definition, Document } from '#lib/api/generated/models/index.js';
 
 import {
+	BRANCH_COLUMN,
+	COLUMN,
+	columnAfter,
 	upstreamNodeNames,
 	createWorkflowNode,
 	mintedPathKey,
@@ -148,6 +151,15 @@ describe('workflow editor document helpers', () => {
 		expect(third.y).toBeGreaterThan(second.y + 100);
 		// A node a column away is not in the way.
 		expect(positionFree(centre, [{ x: 400 + 152, y: 300 }])).toEqual(centre);
+	});
+
+	it('starts the next column past a wide tile, so a step after an agent does not land on it', () => {
+		// A 68px tile keeps the ordinary pitch, as does one not measured yet.
+		expect(columnAfter(68, false)).toBe(COLUMN);
+		expect(columnAfter(0, false)).toBe(COLUMN);
+		expect(columnAfter(68, true)).toBe(BRANCH_COLUMN);
+		// The gap after a hub is the gap after a tile.
+		expect(columnAfter(192, false) - 192).toBe(COLUMN - 68);
 	});
 
 	it('keeps a new sticky note clear of the steps it would cover', () => {

@@ -59,7 +59,9 @@
 	// leaving is delayed long enough for the trip — otherwise the buttons
 	// vanish as the pointer arrives.
 	let hovered = $state(false);
-	const showActions = $derived(editable && (hovered || selected));
+	// Selecting everything selects the wires too: their actions on every one of
+	// them at once hid the graph and offered nothing anyone was after.
+	const showActions = $derived(editable && (hovered || (selected && (actions?.isSelectedAlone(id) ?? false))));
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 	function enter() {
 		clearTimeout(hideTimer);

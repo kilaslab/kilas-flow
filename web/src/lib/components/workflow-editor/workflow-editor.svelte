@@ -97,7 +97,6 @@
 	import Save from '@lucide/svelte/icons/save';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
 
@@ -113,8 +112,7 @@
 		duplicateNodes,
 		freeOffset,
 		nextNodePosition,
-		BRANCH_COLUMN,
-		COLUMN,
+		columnAfter,
 		pinnedNames,
 		positionAfter,
 		positionBelow,
@@ -754,6 +752,11 @@
 		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
+		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
+		writeNote: (nodeID, content) => {
+			if (locked || (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content === content) return;
+			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content));
+		},
 		resize: (nodeID, width, height) => {
 			if (locked) return;
 			replaceDraft(updateNodeSize(draft, nodeID, width, height));
@@ -1155,7 +1158,7 @@
 								existing.map((candidate) => candidate.position),
 								// A labelled source (IF, Switch) carries its output names to
 								// the right of the tile; the ordinary column lands inside them.
-								hasLabelledOutputs(source, definitions) ? BRANCH_COLUMN : COLUMN
+								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, hasLabelledOutputs(source, definitions))
 							)
 						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
@@ -1749,8 +1752,6 @@
 		}
 
 		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth }));
-		// Both Tidy buttons have to land the user on the result, and the toolbar
-		// one used to leave the view where it was.
 		await tick();
 		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
 	}
@@ -2536,18 +2537,11 @@
 			</button>
 		{/if}
 		{#if !locked}
-			<!-- Undo/redo sit beside Tidy because they are what makes Tidy safe to
-			     press on an imported template. -->
 			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={withShortcut(m.editor_undo(), 'undo', macKeys)} aria-label={m.editor_undo()} aria-keyshortcuts={ariaKeyShortcuts('undo', macKeys)} data-testid="undo-toolbar" onclick={undo}>
 				<Undo2 aria-hidden="true" class="size-3.5" />
 			</button>
 			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canRedo} title={withShortcut(m.editor_redo(), 'redo', macKeys)} aria-label={m.editor_redo()} aria-keyshortcuts={ariaKeyShortcuts('redo', macKeys)} data-testid="redo-toolbar" onclick={redo}>
 				<Redo2 aria-hidden="true" class="size-3.5" />
-			</button>
-		{/if}
-		{#if !locked}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_tidy_up(), 'tidy', macKeys)} aria-label={m.editor_tidy_up()} aria-keyshortcuts={ariaKeyShortcuts('tidy', macKeys)} data-testid="tidy-up-toolbar" onclick={tidyUp}>
-				<WandSparkles aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
 		{#if !locked && !hideSave}
@@ -2570,7 +2564,7 @@
 			     one stays for the keyboard and for hosts that hide the canvas
 			     button's space, so it stays outlined: the toolbar's one filled
 			     button is Save, while there are changes to save. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			<button type="button" data-testid="toolbar-run" class="hidden h-7 sm:inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2594,7 +2588,10 @@
 				<History aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
-		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
+		<!-- Not on a phone, which has no keys to learn; nor is the toolbar's
+		     Execute above, whose twin is on the canvas in reach of a thumb. The
+		     room goes to the workflow's name. -->
+		<button type="button" class="hidden size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 sm:grid" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
 			<Keyboard aria-hidden="true" class="size-3.5" />
 		</button>
 

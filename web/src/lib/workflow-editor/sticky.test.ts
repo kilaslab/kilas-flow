@@ -62,6 +62,11 @@ describe('markdownRuns', () => {
 		expect(markdownRuns('![](https://example.com/x.png)')[0].text).toBe('image');
 	});
 
+	it('keeps the numbers of an ordered list, which the steps of a setup note are counted by', () => {
+		const items = markdownRuns('1. first\n2) second\n- third').filter((run) => run.bullet);
+		expect(items.map((run) => run.marker)).toEqual(['1.', '2.', undefined]);
+	});
+
 	it('marks list items so the canvas can print its own bullet', () => {
 		const runs = markdownRuns('- first\n* second\n1. third');
 		const bullets = runs.filter((run) => run.bullet);

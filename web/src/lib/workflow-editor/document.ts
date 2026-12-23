@@ -82,6 +82,16 @@ const ROW = 136;
 /** The pitch a step after a labelled output uses: one label width wider, so
  *  the new tile clears the true/false or branch names its source prints. */
 export const BRANCH_COLUMN = COLUMN + 24;
+/** The tile the pitch is made for (`w-17`); what is over it is the gap between two. */
+const TILE_WIDTH = 68;
+
+/**
+ * The pitch to the step after a tile `width` wide. A hub is two to three tiles
+ * wide, so the ordinary column put the next step against its edge or under it.
+ */
+export function columnAfter(width: number, labelled: boolean): number {
+	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (labelled ? BRANCH_COLUMN - COLUMN : 0);
+}
 
 export function nextNodePosition(index: number): { x: number; y: number } {
 	return { x: 60 + (index % 4) * COLUMN, y: 60 + Math.floor(index / 4) * ROW };
