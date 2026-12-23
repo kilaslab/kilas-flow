@@ -133,6 +133,46 @@ To log out, send the same cookie, empty and with `Max-Age=0`.
   [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
   on, an endpoint set to None is refused, so use the header.
 
+### Stay logged in with a second cookie
+
+Give the session cookie 15 minutes, and add a refresh cookie that lasts 30 days. The browser
+sends the refresh cookie to one address only, which answers with a new session.
+
+Make a second **JWT Auth** credential with another secret for the refresh token. With the same
+secret, a refresh token would also pass as a session.
+
+Change the end of the log in workflow to **JWT** → **JWT** → **Respond to Webhook**:
+
+1. JWT: **Sign** as before, with *Expires In* `900` and the first credential.
+2. JWT: **Sign** the same claims, with *Expires In* `2592000`, *Property Name* `refreshToken`
+   and the second credential.
+3. Respond with **No data** and a row for each cookie under *Headers*:
+
+   | Name | Value |
+   | --- | --- |
+   | `Set-Cookie` | `session={{ $json.token }}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax` |
+   | `Set-Cookie` | `refresh={{ $json.refreshToken }}; Path=/endpoints/<handle>/v1/refresh; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict` |
+
+   *Path* is the address of the next endpoint as the browser sees it. If your proxy changes that
+   address, use the changed one.
+
+Then build **API Endpoint** `POST /v1/refresh` → **JWT** → **JWT** → **Respond to Webhook**, with
+*Authentication* **None**:
+
+1. JWT: **Verify** with the second credential, and answer its error output with `401`. The *Token*
+   is:
+
+   ```
+   {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('refresh='))?.slice(8) }}
+   ```
+
+2. JWT: **Sign**, with *Claims* `{{ { sub: $json.claims.sub } }}`, *Expires In* `900` and the first
+   credential. If you keep a `session_version`, check it before this step.
+3. Respond with **No data** and the `session` cookie from above.
+
+When a request gets a `401`, your page calls this address and sends the request again. To log out,
+send both cookies empty, each with `Max-Age=0` and the *Path* it was set with.
+
 ## Keep passwords out of the runs
 
 A stored run holds what the caller sent, the password included. In the settings of the

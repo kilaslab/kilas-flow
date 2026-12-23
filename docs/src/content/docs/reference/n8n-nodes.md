@@ -162,6 +162,8 @@ Not in the report:
 
 - The JWT mode is `blocking`. Sign the token with a [JWT
   node](/guides/sign-up-and-log-in/#log-in) first, and respond with text.
+- A response header listed twice is `lossy`, here and on a Webhook. n8n sends only the last
+  one, and KilasFlow sends both. Remove the one the caller should not get.
 
 Not in the report:
 

@@ -117,9 +117,9 @@ does a very large pattern such as `[a-z]{1000}`. Query and path schemas have `"t
 | **Streaming AI output as it is generated** | [A stream of events](#streaming-ai-output) |
 
 *Response Code*, under *Options*, sets the status when no Respond to Webhook node does.
-Set a cookie or another header under *Headers* of the Respond to Webhook node. [Four ways
-to answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run
-answers.
+Set a cookie or another header under *Headers* of the Respond to Webhook node, with [a row
+for each cookie](/concepts/webhooks/#one-header-several-times). [Four ways to
+answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run answers.
 
 A run that has not answered after `webhook.response_timeout`, 30 seconds by default, gives
 a `504` and goes on. Each request is listed under Executions with the trigger `webhook`.

@@ -102,7 +102,8 @@ and a filter can answer before any of them.
 **Immediately** suits work that takes longer than the sender will wait. Under
 *Options*, *Response Code* sets the status (100 to 599) and *Response Headers* adds
 headers. *Response Data* sends your own text as `text/html`, and *No Response Body*
-sends only the status.
+sends only the status. To send a header more than once, [name it on several
+rows](#one-header-several-times).
 
 **When the last node finishes** shapes its answer by *Response data*: the first item
 as an object, all entries as an array, or the status with an empty body. If no node
@@ -128,6 +129,22 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 
 In both waiting modes a failed run answers `500 {"message":"Error in workflow"}`. The
 run has the error itself.
+
+### One header several times
+
+Add a row for each value, with the same name. A login that sets two cookies has two rows
+named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and under
+*Response Headers* of a trigger. In the workflow's JSON it is a list:
+
+```json
+"responseHeaders": {
+  "Set-Cookie": ["session=…; Path=/; HttpOnly", "refresh=…; Path=/v1/refresh; HttpOnly"]
+}
+```
+
+A header that can hold only one value is sent once, with the value of the last row. Among
+these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
+headers such as `Strict-Transport-Security`.
 
 ### Trigger filters
 
