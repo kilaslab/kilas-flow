@@ -372,19 +372,37 @@ the run resolved and evaluates nothing itself.
   as its next page), submitting the trigger's page waits for the run to reach
   its first page (up to `webhook.response_timeout`) and answers with a `303` to
   it; each page's submission does the same for the next. A run still working
-  when the bound passes answers with a page that reloads from the spent token,
-  which follows to wherever the run stopped, until the spent page's own
-  deadline. After that it leads nowhere. The trigger's own first submission has
-  no token to reload from: if the run has not reached its first page within the
-  bound, the person sees the acknowledgement, and the page is reachable only at
-  `$execution.resumeFormUrl`. A run that ends without an ending answers with a
-  confirmation, or with "Problem submitting response" if it failed.
+  when the bound passes answers with a page that says so and asks again by
+  itself, with no script, until the next page is there: every two seconds at
+  first and every ten later on. After ten minutes the person reads the
+  acknowledgement instead. It asks at the spent token, which follows to wherever
+  the run stopped, until the spent page's own deadline. After that it leads
+  nowhere. The trigger's own first submission has no token, so it is sent on to
+  an address made for it: the run and the time, sealed with a key every server
+  of the installation derives. It answers only that question, for ten minutes,
+  and then with the acknowledgement. A run that ends without an ending answers
+  with a confirmation, or with "Problem submitting response" if it failed. A run
+  that is no longer stored counts as one that ended well. One run is asked about 30 times a minute at
+  most, whatever the number of open tabs; past that the same page answers `429`
+  and asks again ten seconds later.
+- **A short pause in between.** A Wait of up to two minutes between two pages,
+  or before the ending, keeps the person on the same page that asks again, and
+  then shows the next page or the ending. Its requests are short and timed by
+  the pause, so nobody holds a connection open. After ten minutes of pauses in
+  a row, for a longer one, and for a pause that no page of the form comes after,
+  the person reads the acknowledgement at once. So they do when the run comes
+  from a pause to a Wait set to resume on a form: that form is taken for somebody
+  else's, such as a manager's. A run that comes straight to it, with no pause
+  since the page they submitted, still takes them there.
 - **Spent pages stay spent.** A second submission of a page (a double click,
   the back button) resumes nothing; it is sent on to where the run is now.
-- **The ending.** An ending is shown once and the run then goes on with the
-  items that reached it. If nobody arrives to see it, it passes through after
-  five minutes, so an abandoned browser never fails a finished form. A redirect
-  ending follows only an absolute `http` or `https` address.
+- **The ending.** Showing an ending lets the run go on with the items that
+  reached it. A reload within five minutes shows the ending again. If nobody
+  arrives to see it, it passes through after five minutes, so an abandoned
+  browser never fails a finished form. If the run is stopped before anybody
+  opened the ending, the person reads "Problem submitting response" there, since
+  what the ending says may not be so. A redirect ending follows only an
+  absolute `http` or `https` address.
 - **The same page model.** Every page is KilasFlow's own markup under the
   policy above, with every value escaped. A Custom HTML field is shown as its
   text only: its tags are removed and the contents of `script` and `style` are
@@ -395,9 +413,9 @@ the run resolved and evaluates nothing itself.
 
 A Wait node set to resume on a form uses the same pages: with fields of its own
 it is served at `$execution.resumeFormUrl` and the submission becomes its
-output. A form trigger in the same workflow sends the person on to it; a form
-Wait meant for somebody else belongs in a workflow its own link reaches, not
-behind a form trigger, exactly as on n8n.
+output. A form trigger in the same workflow sends the person on to it, unless
+the run paused on the way. A form Wait meant for somebody else belongs in a
+workflow its own link reaches, not behind a form trigger, exactly as on n8n.
 
 ### Send and wait
 
