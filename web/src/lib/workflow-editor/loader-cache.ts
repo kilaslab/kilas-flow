@@ -61,9 +61,11 @@ export function loadSoon<T>(options: {
 	/** What to show when the loader refuses; `reason` is the server's own message. */
 	fail: (reason: string) => T;
 	cache?: Map<string, T>;
+	/** Whether an answer is worth remembering. An empty list is not: what is missing from it may be made next. */
+	keep?: (result: T) => boolean;
 	delay?: number;
 }): () => void {
-	const { key, load, apply, fail, cache, delay = LOAD_DEBOUNCE_MS } = options;
+	const { key, load, apply, fail, cache, keep = () => true, delay = LOAD_DEBOUNCE_MS } = options;
 	if (key === '') return () => {};
 
 	const remembered = cache?.get(key);
@@ -77,7 +79,7 @@ export function loadSoon<T>(options: {
 		void load()
 			.then((result) => {
 				if (cancelled) return;
-				if (cache) {
+				if (cache && keep(result)) {
 					// A failure is deliberately not cached: the next visit should try
 					// again rather than replay a 502 forever.
 					cache.set(key, result);
@@ -94,4 +96,13 @@ export function loadSoon<T>(options: {
 		cancelled = true;
 		clearTimeout(timer);
 	};
+}
+
+/**
+ * Whether a loader lists what this server itself holds: its data tables, its
+ * workflows. The person may have made one a moment ago in another tab, so such
+ * a list is asked for each time and never remembered.
+ */
+export function listsOwnRecords(loader: OptionsLoader | undefined): boolean {
+	return loader?.source === 'internal' && !loader.credentialType;
 }

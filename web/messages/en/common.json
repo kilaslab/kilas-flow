@@ -28,11 +28,24 @@
 		}
 	],
 	"common_request_failed": "The request could not be completed.",
+	"common_today_at": "Today, {time}",
+	"common_server_unreachable": "The server could not be reached. Check your connection and try again.",
+	"common_error_missing_title": "This page does not exist",
+	"common_error_missing_body": "The address may be mistyped, or the page has moved.",
+	"common_error_unreachable_title": "The server is not answering",
+	"common_error_unreachable_body": "It may be restarting. This page opens by itself as soon as the server is back.",
+	"common_error_failed_title": "This page could not be opened",
+	"common_error_failed_body": "Something went wrong while opening it. Try again, or go back to your workflows.",
+	"common_error_still_away": "Still no answer. We keep checking.",
+	"common_error_page_title": "{title} · KilasFlow",
+	"common_error_back": "Back to workflows",
 	"common_list_cursor_stalled": "The list cursor stopped advancing before the last page",
 	"common_copied": "Copied to clipboard",
 	"common_copy_failed": "Couldn’t copy. Select the text and copy it by hand.",
 	"common_close": "Close",
 	"common_actions_for": "Actions for {name}",
 	"common_choose_file": "Choose file",
-	"common_no_file_chosen": "No file chosen"
+	"common_no_file_chosen": "No file chosen",
+	"common_skip_to_content": "Skip to content",
+	"common_notifications": "Notifications"
 }

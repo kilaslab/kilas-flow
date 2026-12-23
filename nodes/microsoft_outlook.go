@@ -266,11 +266,11 @@ func microsoftOutlookNode() node.Definition {
 	listedOutput := outlookShown(outlookListedMessages, OutlookOperationGet, OutlookOperationGetAll)
 	options := make([]node.PropertyOption, 0, len(OutlookMessageFields))
 	for _, field := range OutlookMessageFields {
-		options = append(options, node.PropertyOption{Label: field, Value: field})
+		options = append(options, node.PropertyOption{Label: plainLabel(field), Value: field})
 	}
 	folderOptions := make([]node.PropertyOption, 0, len(outlookFolderFields))
 	for _, field := range outlookFolderFields {
-		folderOptions = append(folderOptions, node.PropertyOption{Label: field, Value: field})
+		folderOptions = append(folderOptions, node.PropertyOption{Label: plainLabel(field), Value: field})
 	}
 	return node.Definition{
 		Type:        MicrosoftOutlookNodeType,
@@ -298,8 +298,7 @@ func microsoftOutlookNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: OutlookOperationSend,
-				Description: "Message: get, getAll, update, move, delete, reply, send. Draft: create, send. Folder and Folder Message: getAll.",
-				Options: []node.PropertyOption{
+				Options: offeredBy(operationLists(outlookOperations), []node.PropertyOption{
 					{Label: "Create", Value: OutlookOperationCreate},
 					{Label: "Delete", Value: OutlookOperationDelete},
 					{Label: "Get", Value: OutlookOperationGet},
@@ -308,7 +307,7 @@ func microsoftOutlookNode() node.Definition {
 					{Label: "Reply", Value: OutlookOperationReply},
 					{Label: "Send", Value: OutlookOperationSend},
 					{Label: "Update", Value: OutlookOperationUpdate},
-				},
+				}),
 			},
 			outlookLocator("messageId", "Message", "message", false, outlookShown(outlookMessageOnly, byMessage...), true),
 			outlookLocator("draftId", "Draft", "draft", false, outlookShown(outlookDraftOnly, OutlookOperationSend), true),

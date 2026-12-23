@@ -274,7 +274,7 @@ func batchSizeOption(provider providerEmbeddings) node.PropertyDefinition {
 func stripNewLinesOption() node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "stripNewLines", Label: "Strip New Lines", Kind: node.PropertyBoolean, Default: true,
-		Description: "Replace every line break with a space before the text is embedded, as n8n does.",
+		Description: "Replace every line break with a space before the text is embedded.",
 	}
 }
 
@@ -290,7 +290,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields: []node.PropertyDefinition{
 					batchSizeOption(provider),
 					stripNewLinesOption(),
@@ -327,7 +327,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields:      []node.PropertyDefinition{batchSizeOption(provider), stripNewLinesOption()},
 			},
 		}
@@ -339,7 +339,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "endpointUrl", Label: "Custom Inference Endpoint", Kind: node.PropertyString,

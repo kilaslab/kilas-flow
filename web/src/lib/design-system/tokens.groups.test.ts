@@ -25,7 +25,7 @@ const statuses = ['success', 'warning', 'danger', 'info'].flatMap((s) => [
 const TOKEN_GROUPS: Record<string, string[]> = {
 	surfaces: ['--kf-canvas', '--kf-bg', '--kf-panel', '--kf-raised', '--kf-overlay'],
 	interaction: ['--kf-hover', '--kf-pressed', '--kf-scrim', '--kf-skeleton'],
-	borders: ['--kf-border-subtle', '--kf-border', '--kf-border-strong'],
+	borders: ['--kf-border-subtle', '--kf-border', '--kf-border-strong', '--kf-border-field'],
 	text: ['--kf-fg', '--kf-fg-muted', '--kf-fg-subtle', '--kf-fg-disabled'],
 	accent: [
 		'--kf-accent-src',

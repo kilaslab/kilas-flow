@@ -1,5 +1,5 @@
 import { getCredential } from '#lib/api/generated/credentials/credentials.js';
-import type { Definition } from '#lib/api/generated/models/index.js';
+import type { Definition, PropertyDefinition } from '#lib/api/generated/models/index.js';
 import { ApiError } from '#lib/api/http.js';
 import { withDefaults } from './visibility';
 
@@ -87,6 +87,73 @@ function credentialRequirementVisible(
 		(merged[condition.key] ??= []).push(condition.equals);
 	}
 	return Object.entries(merged).every(([key, values]) => values.some((candidate) => parameters[key] === candidate));
+}
+
+/**
+ * The setting that decides which of a node's credentials applies (Slack's or a
+ * webhook's Authentication), or null when none does: every requirement always
+ * applies, or they follow different settings.
+ */
+export function credentialGate(definition: Definition | undefined): string | null {
+	const requirements = definition?.credentials ?? [];
+	if (requirements.length === 0) return null;
+	const keys = new Set(requirements.map((requirement) => (requirement.visibleWhen?.length === 1 || new Set(requirement.visibleWhen?.map((condition) => condition.key)).size === 1 ? requirement.visibleWhen![0].key : '')));
+	const [key] = keys;
+	if (keys.size !== 1 || !key) return null;
+	return (definition?.parameters ?? []).some((property) => property.key === key && property.kind === 'options') ? key : null;
+}
+
+/** The way to sign in that uses the saved credential of a service (OpenAI, Slack), not a generic one. */
+export const SIGN_IN_WITH_SERVICE = ':service';
+
+/** The HTTP Request's own parameters for how it signs in, named as n8n names them. */
+const AUTHENTICATION = 'authentication';
+const GENERIC_TYPE = 'genericAuthType';
+const GENERIC = 'genericCredentialType';
+const PREDEFINED = 'predefinedCredentialType';
+
+export interface SignInWay {
+	/** '' for none, a generic credential type, or SIGN_IN_WITH_SERVICE. */
+	way: string;
+	/** The generic credential types it may be. */
+	types: string[];
+	/** The parameter that names the service's credential type. */
+	service: PropertyDefinition | undefined;
+	/** The parameters this one answer stands in for. */
+	replaces: string[];
+}
+
+/**
+ * How a node that can call any service signs in, as one answer.
+ *
+ * The HTTP Request stores it in three parameters and an attached credential,
+ * and showing each let them contradict one another: "None" above, "Generic
+ * credential type" and an empty type below. Null for a node without those
+ * parameters, and for one where an expression holds any of them, which only
+ * its own field can show.
+ */
+export function signInWay(definition: Definition | undefined, parameters: Record<string, unknown>, attached?: Record<string, string>): SignInWay | null {
+	const named = definition?.credentialTypeParameter?.parameter;
+	const properties = definition?.parameters ?? [];
+	if (!named || ![AUTHENTICATION, GENERIC_TYPE, named].every((key) => properties.some((property) => property.key === key))) return null;
+	const filled = withDefaults(properties, parameters);
+	if ([AUTHENTICATION, GENERIC_TYPE, named].some((key) => filled[key] != null && typeof filled[key] !== 'string')) return null;
+	const types = (definition?.credentials ?? []).map((requirement) => requirement.type);
+	const authentication = filled[AUTHENTICATION];
+	const generic = (filled[GENERIC_TYPE] as string | undefined)?.trim() || types.find((type) => attached?.[type]) || '';
+	return {
+		way: authentication === PREDEFINED ? SIGN_IN_WITH_SERVICE : authentication === GENERIC ? generic : '',
+		types,
+		service: properties.find((property) => property.key === named),
+		replaces: [AUTHENTICATION, GENERIC_TYPE, named]
+	};
+}
+
+/** What picking a way writes. */
+export function signInParameters(way: string): Record<string, unknown> {
+	if (way === '') return { [AUTHENTICATION]: 'none' };
+	if (way === SIGN_IN_WITH_SERVICE) return { [AUTHENTICATION]: PREDEFINED };
+	return { [AUTHENTICATION]: GENERIC, [GENERIC_TYPE]: way };
 }
 
 /**

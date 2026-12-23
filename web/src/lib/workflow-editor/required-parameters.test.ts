@@ -235,6 +235,14 @@ describe('mergeRequiredIssues', () => {
 		expect(list).toHaveLength(1);
 	});
 
+	it('lists an empty field once when the node\'s validator refused it too', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const invalid = { code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: url must be a non-empty string' };
+		const other = { code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: method is not one of GET, POST' };
+		const { list } = mergeRequiredIssues([invalid, other, serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list.map((issue) => issue.message)).toEqual([`Call API: ${other.message.split('invalid: ')[1]}`, 'Call API: URL is required']);
+	});
+
 	it('does not list a field only the live check found, which the server has not been asked about', () => {
 		const doc = document([node({ method: 'GET' })]);
 		const { list, canvas } = mergeRequiredIssues([], requiredParameterIssues(doc, [http]), doc, [http]);
@@ -242,7 +250,7 @@ describe('mergeRequiredIssues', () => {
 		expect(canvas).toHaveLength(1);
 	});
 
-	it('keeps every other server issue as the server wrote it, on the list and on the node', () => {
+	it('keeps every other server issue, with the node on the canvas named once and in front', () => {
 		const doc = document([node({ method: 'GET' })]);
 		const live = requiredParameterIssues(doc, [http]);
 		const other: CanvasValidationIssue[] = [
@@ -256,8 +264,33 @@ describe('mergeRequiredIssues', () => {
 		const unknownType = node({}, { id: 'n2', name: 'Unknown', type: 'test.gone' });
 		const withUnknown = document([node({ method: 'GET' }), unknownType]);
 		const { list, canvas } = mergeRequiredIssues(other, live, withUnknown, [http]);
-		expect(list).toEqual(other);
-		expect(canvas).toEqual([...live, ...other]);
+		const reason = { ...other[0], message: 'url must use http or https' };
+		const missing = { ...other[4], message: 'url is required' };
+		expect(list).toEqual([{ ...reason, message: `Call API: ${reason.message}` }, ...other.slice(1, 4), { ...missing, message: 'Unknown: url is required' }]);
+		expect(canvas).toEqual([...live, reason, ...other.slice(1, 4), missing]);
+	});
+
+	it('says a missing credential, an empty slot and an unconnected node once each, in words', () => {
+		const doc = document([node({ method: 'GET', url: 'x' }), node({ method: 'GET', url: 'x' }, { id: 'n2', name: 'Agent' })]);
+		const refused: CanvasValidationIssue[] = [
+			{ code: 'config.required', nodeID: 'n1', credential: 'postgres', message: 'node "Call API" requires a postgres credential' },
+			{ code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: a postgres credential pointing at the database is required' },
+			{ code: 'port.required', nodeID: 'n2', message: 'node "Agent" requires a connection on port "Chat Model"' },
+			{ code: 'workflow.invalid_topology', nodeID: 'n2', message: 'workflow node "Agent" requires an incoming "main" connection' },
+			{ code: 'workflow.invalid_topology', nodeID: 'n2', message: 'workflow node "Agent" is disconnected from the trigger' }
+		];
+		const gone = { code: 'node.unknown_type', nodeID: 'n1', message: 'node type "x.gone" version 1 is not registered' };
+		expect(mergeRequiredIssues([gone, gone], [], doc, [http]).list.map((issue) => issue.message)).toEqual(['Call API: This server does not have this node. Replace it, or install its pack.']);
+		// Refused by a run and again by an activation.
+		const { list, canvas } = mergeRequiredIssues([...refused, ...refused], [], doc, [http], () => 'PostgreSQL');
+		expect(list.map((issue) => issue.message)).toEqual([
+			'Call API: Choose a PostgreSQL credential',
+			'Agent: Chat Model is still empty. Add one with the + under the node.',
+			'Agent: Nothing leads to this node yet. Connect it, or delete it.'
+		]);
+		expect(canvas).toHaveLength(3);
+		const chosen = document([node({ method: 'GET', url: 'x' }, { credentials: { postgres: 'cred' } })]);
+		expect(mergeRequiredIssues(refused.slice(0, 1), [], chosen, [http]).list).toEqual([]);
 	});
 
 	// Activation compiles without pins, so it refuses a pinned node's empty
@@ -286,14 +319,14 @@ describe('mergeRequiredIssues', () => {
 		expect(canvas).toHaveLength(1);
 	});
 
-	it('keeps a refusal for a field the catalogue does not declare as the server wrote it, and one it does not ask for readably', () => {
+	it('keeps a refusal for a field the catalogue does not declare in the server words for it, and one it does not ask for readably', () => {
 		const doc = document([node({ method: 'GET', url: 'x' })]);
 		const live = requiredParameterIssues(doc, [http]);
 		const undeclared = serverRequired('timeout');
 		// `retries` is declared with a default, so the live check never asks for it.
 		const defaulted = serverRequired('retries');
 		const { list, canvas } = mergeRequiredIssues([undeclared, defaulted], live, doc, [http]);
-		expect(list).toEqual([undeclared, { code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'retries', message: 'Call API: RETRIES is required' }]);
+		expect(list).toEqual([{ ...undeclared, message: 'Call API: timeout is required' }, { code: SERVER_REQUIRED_CODE, nodeID: 'n1', parameter: 'retries', message: 'Call API: RETRIES is required' }]);
 		expect(canvas).toHaveLength(2);
 	});
 

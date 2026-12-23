@@ -10,6 +10,8 @@
 	"schedules_trigger_managed": "Managed by a Schedule Trigger node —",
 	"schedules_open_in_editor": "open in editor",
 	"schedules_active": "Active",
+	"schedules_saved_toast": "Schedule saved",
+	"schedules_deleted_toast": "Schedule deleted",
 	"schedules_paused": "Paused",
 	"schedules_delete": "Delete",
 	"schedules_form_description": "The workflow must be activated before a schedule can start it.",

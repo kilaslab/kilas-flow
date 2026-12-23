@@ -71,7 +71,8 @@ test('a Gmail node looks failed only when it failed, on the editor canvas and on
 
 	await page.getByTestId('toolbar-run').click();
 	await expect(node(canvas, 'read').getByRole('img', { name: 'Failed' })).toBeVisible();
-	expect(await signals(node(canvas, 'read'))).toEqual(FAILED);
+	// The badge grows in as the run settles; it is judged at its full size.
+	await expect.poll(() => signals(node(canvas, 'read'))).toEqual(FAILED);
 	expect(await signals(node(canvas, 'archive'))).toEqual(HEALTHY);
 
 	const execution = await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
@@ -79,7 +80,7 @@ test('a Gmail node looks failed only when it failed, on the editor canvas and on
 	await page.goto(`${server.baseURL}/executions/${execution.id}`);
 	const replay = page.locator('[data-testid="execution-canvas"]');
 	await expect(node(replay, 'read').getByRole('img', { name: 'Failed' })).toBeVisible();
-	expect(await signals(node(replay, 'read'))).toEqual(FAILED);
+	await expect.poll(() => signals(node(replay, 'read'))).toEqual(FAILED);
 	expect(await signals(node(replay, 'archive'))).toEqual(HEALTHY);
 	await expect(node(replay, 'read')).toHaveAttribute('aria-label', /^Read order: Failed/);
 	await expect(node(replay, 'archive')).not.toHaveAttribute('aria-label', /Failed/);

@@ -60,7 +60,7 @@ test('the editor says when saved changes are not live, and puts them live in one
 	expect(await live(server.baseURL, id)).toEqual({ current: true, reply: 'after' });
 
 	// An edit alone changes nothing that is live, and is announced as unsaved.
-	await page.getByTestId('tidy-up-toolbar').click();
+	await page.getByTestId('tidy-up').click();
 	await expect(header).toContainText('Unsaved changes');
 	await expect(note).toHaveCount(0);
 	await page.getByTestId('toolbar-save').click();
@@ -125,7 +125,7 @@ test('a run that did not save every field says which, in the editor and on its o
 	const warnings = page.getByTestId('run-warnings');
 	await expect(warnings).toContainText('Save the answers: Not saved, because the data table has no column with this name: phone', { timeout: 30_000 });
 
+	const opened = page.context().waitForEvent('page');
 	await page.getByRole('link', { name: 'View execution' }).click();
-	await expect(page).toHaveURL(/\/executions\//);
-	await expect(warnings).toContainText('phone');
+	await expect((await opened).getByTestId('run-warnings')).toContainText('phone');
 });

@@ -1317,8 +1317,18 @@ func legacySwitchUnusedOutput() map[string]any {
 	}
 }
 
+// groupedRows are the rows of a list kept as it is, as an import writes it,
+// or under "values", as the editor does.
+func groupedRows(value any) []any {
+	if wrapper, wrapped := value.(map[string]any); wrapped {
+		value = wrapper["values"]
+	}
+	rows, _ := value.([]any)
+	return rows
+}
+
 func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	rules, _ := node.Parameters["rules"].([]any)
+	rules := groupedRows(node.Parameters["rules"])
 	values := make([]any, 0, len(rules))
 	for _, entry := range rules {
 		rule, ok := entry.(map[string]any)
@@ -5535,7 +5545,7 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	columns, _ := node.Parameters["fieldsToSummarize"].([]any)
+	columns := groupedRows(node.Parameters["fieldsToSummarize"])
 	values := make([]any, 0, len(columns))
 	for _, entry := range columns {
 		row, _ := entry.(map[string]any)
@@ -8380,8 +8390,17 @@ func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
 // cross as themselves, and the read node's ignoreSSL note applies here too.
+//
+// An export leaves out a value that is the default, and n8n's trigger starts
+// on n8n's own feed. The node here starts empty, so the address is written out.
 func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	if _, named := converted["feedUrl"]; !named {
+		converted["feedUrl"] = "https://blog.n8n.io/rss/"
+	}
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {

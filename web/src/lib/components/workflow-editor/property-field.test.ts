@@ -91,6 +91,27 @@ describe('an options property', () => {
 		expect(markup).toContain('<option value="mailbox">Mailbox</option>');
 	});
 
+	it('says a choice is still to be made, rather than nothing', () => {
+		expect(html(RESOURCE, undefined)).toContain('<option value="" selected="">Choose…</option>');
+		expect(html(RESOURCE, 'mailbox')).not.toContain('Choose…');
+	});
+
+	it('keeps the name of a stored value the other settings no longer offer', () => {
+		const operation: PropertyDefinition = {
+			key: 'operation',
+			label: 'Operation',
+			kind: 'options',
+			required: false,
+			options: [
+				{ label: 'Get', value: 'get' },
+				{ label: 'Move to Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+			]
+		};
+		const markup = html(operation, 'trash');
+		expect(markup).toContain('<option value="trash" selected="">Move to Trash</option>');
+		expect(html(operation, 'get')).not.toContain('Move to Trash');
+	});
+
 	it('an options property fed by a loader shows its current value until the loader answers', () => {
 		const loaded: PropertyDefinition = {
 			key: 'operation',
@@ -547,13 +568,48 @@ describe('a Set field row', () => {
 	});
 });
 
+describe('a text area', () => {
+	it('shows the rows its field asks for, and more for longer text, up to a limit', () => {
+		const rows = (markup: string) => Number(markup.match(/<textarea[^>]*rows="(\d+)"/)?.[1]);
+		const SQL: PropertyDefinition = { key: 'query', label: 'Query', kind: 'string', required: false, typeOptions: { rows: 5 } };
+		expect(rows(html(SQL, 'select 1'))).toBe(5);
+		expect(rows(html(SQL, Array(9).fill('and a = 1').join('\n')))).toBe(9);
+		expect(rows(html(SQL, Array(80).fill('and a = 1').join('\n')))).toBe(16);
+		// A fixed height beats rows, and drew every one of them a line high.
+		expect(html(SQL, 'select 1')).not.toMatch(/<textarea[^>]*class="(?:[^"]* )?h-7[ "]/);
+	});
+});
+
+describe('a JSON property', () => {
+	const CLAIMS: PropertyDefinition = { key: 'claims', label: 'Claims', kind: 'json', required: false };
+
+	it('shows text that is not JSON yet as it was typed, and says so', () => {
+		const markup = html(CLAIMS, '{"a": ');
+		expect(markup).toContain('{"a": ');
+		expect(markup).toContain('This is not valid JSON yet.');
+		expect(html(CLAIMS, { a: 1 })).not.toContain('not valid JSON');
+		expect(html(CLAIMS, '')).not.toContain('not valid JSON');
+	});
+});
+
+describe('a number property', () => {
+	const LIMIT: PropertyDefinition = { key: 'limit', label: 'Limit', kind: 'number', required: false };
+
+	it('says when what it holds is no number, and not while one is being typed', () => {
+		expect(html(LIMIT, 'ten')).toContain('This has to be a number.');
+		for (const value of [10, '10', '-', '', undefined]) expect(html(LIMIT, value)).not.toContain('has to be a number');
+	});
+});
+
 describe('a boolean property', () => {
 	const FLAG: PropertyDefinition = { key: 'flag', label: 'Send headers', kind: 'boolean', required: false };
 
-	it('reads On or Off, the state of the switch rather than a node being disabled', () => {
-		expect(html(FLAG, true)).toContain('<span>On</span>');
-		expect(html(FLAG, false)).toContain('<span>Off</span>');
-		expect(html(FLAG, false)).not.toContain('Disabled');
+	it('is one line: its name with the switch beside it, and no word for the state', () => {
+		const markup = html(FLAG, true);
+		const row = markup.slice(markup.indexOf('<div class="flex justify-between'), markup.indexOf('</button>'));
+		expect(row).toContain('Send headers');
+		expect(row).toContain('role="switch"');
+		expect(markup.replace(/<[^>]*>/g, ' ').trim()).toBe('Send headers');
 	});
 
 	it('is a switch named by the property’s label, with no box around it', () => {
@@ -733,7 +789,7 @@ describe('value fonts follow fixed and expression mode', () => {
 	it('sets each condition side by its own mode', () => {
 		const CONDITIONS: PropertyDefinition = { key: 'conditions', label: 'Conditions', kind: 'conditions', required: false };
 		const body = html(CONDITIONS, { combinator: 'and', conditions: [{ leftValue: { mode: 'expression', value: '{{ $json.n }}' }, operator: { type: 'number', operation: 'gt' }, rightValue: '5' }], options: { caseSensitive: true } });
-		const fonts = [...body.matchAll(/<input[^>]*class="([^"]*)"[^>]*oninput|<input[^>]*class="([^"]*)"/g)].map((m) => m[1] ?? m[2]).filter((c) => /font-(mono|sans)/.test(c) && /flex-1/.test(c));
+		const fonts = [...body.matchAll(/<input[^>]*class="([^"]*)"[^>]*oninput|<input[^>]*class="([^"]*)"/g)].map((m) => m[1] ?? m[2]).filter((c) => /font-(mono|sans)/.test(c));
 		expect(fonts.map((c) => (c.includes('font-mono') ? 'mono' : 'sans'))).toEqual(['mono', 'sans']);
 	});
 });

@@ -132,8 +132,7 @@ func microsoftExcelNode() node.Definition {
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: ExcelOperationGetAll,
-			Description: "Workbook: getAll, addWorksheet. Sheet: getAll, readRows, append. Table: append, getRows, getColumns, lookup.",
-			Options: []node.PropertyOption{
+			Options: offeredBy(operationLists(excelOperations), []node.PropertyOption{
 				{Label: "Add Sheet", Value: ExcelOperationAddWorksheet},
 				{Label: "Append", Value: ExcelOperationAppend},
 				{Label: "Get Columns", Value: ExcelOperationGetColumns},
@@ -141,7 +140,7 @@ func microsoftExcelNode() node.Definition {
 				{Label: "Get Rows", Value: ExcelOperationGetRows},
 				{Label: "Get Sheet Rows", Value: ExcelOperationReadRows},
 				{Label: "Lookup", Value: ExcelOperationLookup},
-			},
+			}),
 		},
 		// Every operation but the workbook listing names a workbook. The
 		// editor's conditions cannot say "all but that one", so the field

@@ -1050,6 +1050,8 @@ export const FieldKind = {
 export interface PropertyOption {
   label: string;
   value: string;
+  /** @nullable */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 export interface Field {
@@ -1297,6 +1299,7 @@ export interface OptionsLoader {
 }
 
 export interface ResourceMapperDeclaration {
+  matchesLoosely?: boolean;
   matchingColumnsRequired?: boolean;
   modelDefinable?: boolean;
   schema: OptionsLoader;
@@ -1356,6 +1359,7 @@ export interface PropertyDefinition {
   fields?: PropertyDefinition[] | null;
   /** @nullable */
   groups?: PropertyGroup[] | null;
+  initial?: unknown;
   key: string;
   kind: string;
   label: string;

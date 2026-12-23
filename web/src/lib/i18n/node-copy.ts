@@ -23,10 +23,13 @@ import indonesian from './node-copy/id.json';
  * fields the server adds to a pack. A text nobody translated, a pack's own
  * included, reads as it was written.
  *
+ * `words` is what the search finds a type by besides: the everyday words of
+ * somebody who does not know the node's name ("tabel", "simpan").
+ *
  * nodes/node_copy_test.go holds the file to the registry: every text of every
  * listed type is in it, and nothing in it is a text the registry no longer has.
  */
-export type NodeCopy = { shared: Record<string, string>; types: string[]; nodes: Record<string, string> };
+export type NodeCopy = { shared: Record<string, string>; types: string[]; nodes: Record<string, string>; words: Partial<Record<string, string[]>> };
 
 const COPY: Partial<Record<string, NodeCopy>> = { id: indonesian };
 
@@ -73,7 +76,9 @@ export function localizeDefinitions(definitions: Definition[], locale: string = 
 	if (!copy) return definitions;
 	return definitions.map((definition) => {
 		const translate = translated(copy, definition.type);
-		const alias = translate(definition.displayName);
+		const name = translate(definition.displayName);
+		// The word for the node first, so that the row says that one.
+		const words = [...new Set([...(name === definition.displayName ? [] : [name]), ...(copy.words[definition.type] ?? [])])];
 		return {
 			...definition,
 			description: definition.description && translate(definition.description),
@@ -82,9 +87,7 @@ export function localizeDefinitions(definitions: Definition[], locale: string = 
 			outputs: walk(definition.outputs, translate),
 			parameters: walk(definition.parameters, translate),
 			sharedSettings: walk(definition.sharedSettings, translate),
-			...(alias === definition.displayName
-				? {}
-				: { codex: { ...definition.codex, aliases: [...(definition.codex?.aliases ?? []), alias] } })
+			...(words.length === 0 ? {} : { codex: { ...definition.codex, aliases: [...(definition.codex?.aliases ?? []), ...words] } })
 		};
 	});
 }
