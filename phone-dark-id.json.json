@@ -1,0 +1,16 @@
+[
+ "13 GET 200 /webhook/5fc31d19643dc29 refresh=-",
+ "158 POST 303 /webhook/5fc31d19643dc29 refresh=-",
+ "159 GET 200 /form-waiting/akH97KeVVJ refresh=-",
+ "273 POST 202 /form-waiting/akH97KeVVJ refresh=4; url=/",
+ "- main:\n  - heading \"Tunggu sebentar\" [level=1]\n  - status: Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini lanjut sendiri.\n  - paragraph:\n    - link \"Cek sekarang\":\n      - /url: /form-waiting/akH97KeVVJFezEMsUIzk4w",
+ "6263 GET 303 /form-waiting/akH97KeVVJ refresh=-",
+ "6266 GET 200 /form-waiting/mqC905N5M9 refresh=-",
+ "title Your table is ready",
+ "10046 GET 200 /form-waiting/mqC905N5M9 refresh=-",
+ "reload Your table is ready",
+ "10063 GET 200 /form-waiting/akH97KeVVJ refresh=-",
+ "back Formulir terkirim /form-waiting/akH97K",
+ "10082 GET 200 /webhook/5fc31d19643dc29 refresh=-",
+ "back again Book a table /webhook/5fc31d19643"
+]

@@ -1,0 +1,16 @@
+[
+ "11 GET 200 /webhook/c036e85ab927845 refresh=-",
+ "159 POST 303 /webhook/c036e85ab927845 refresh=-",
+ "160 GET 200 /form-waiting/nnuhatcmAv refresh=-",
+ "275 POST 202 /form-waiting/nnuhatcmAv refresh=4; url=/",
+ "- main:\n  - heading \"One moment\" [level=1]\n  - status: Your answers were received and the next step is being prepared. This page continues by itself.\n  - paragraph:\n    - link \"Check now\":\n      - /url: /form-waiting/nnuhatcmAvtXO2S_injpqw",
+ "6267 GET 303 /form-waiting/nnuhatcmAv refresh=-",
+ "6271 GET 200 /form-waiting/jwX1De799K refresh=-",
+ "title Your table is ready",
+ "10081 GET 200 /form-waiting/jwX1De799K refresh=-",
+ "reload Your table is ready",
+ "10104 GET 200 /form-waiting/nnuhatcmAv refresh=-",
+ "back Form submitted /form-waiting/nnuhat",
+ "10125 GET 200 /webhook/c036e85ab927845 refresh=-",
+ "back again Book a table /webhook/c036e85ab92"
+]
