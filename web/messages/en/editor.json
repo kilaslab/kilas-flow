@@ -34,8 +34,6 @@
 	"editor_save_failed": "Save failed: {error}",
 	"editor_dismiss": "Dismiss",
 	"editor_validation_issues_aria": "Workflow validation issues",
-	"editor_issue_node": "(node)",
-	"editor_issue_connection": "(connection)",
 	"editor_run_failed": "Run failed: {error}",
 	"editor_view_execution": "View execution",
 	"editor_previewing_note": "Previewing revision {revision}. Your unsaved draft is untouched.",
@@ -289,5 +287,7 @@
 				"countPlural=other": "Replaced with {type}. {count} connections had no matching port on it and were removed. Undo brings the old node back."
 			}
 		}
-	]
+	],
+	"editor_stop_run": "Stop run",
+	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:"
 }
