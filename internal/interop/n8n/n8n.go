@@ -533,6 +533,11 @@ var mappings = []mapping{
 		toKilas: readWriteFileToKilas, toN8N: readWriteFileToN8N,
 		refuseKilas: refuseUnsupportedReadWriteFile,
 	},
+	// Commands on the server's own machine, for its owner's workspace.
+	{
+		n8nType: executeCommandN8NType, kilasType: ExecuteCommandNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: executeCommandToKilas, toN8N: executeCommandToN8N,
+	},
 	{
 		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: editImageToKilas, toN8N: editImageToN8N,
@@ -1824,9 +1829,9 @@ func (refusal deliberateRefusal) cause(nodeType string) string {
 
 // deliberatelyUnavailable is the reason table for the server-local nodes:
 // the ones whose whole job is to touch the machine the engine runs on. They
-// are not gaps to be filled — a hosted, multi-tenant engine that ran shell
-// commands or read its own disk for a workflow would be handing every tenant
-// the host — so the diagnostic says that, and points at the nodes that do the
+// are not gaps to be filled — a hosted, multi-tenant engine that read its own disk
+// for a workflow would be handing every tenant the host — so the diagnostic says
+// that, and points at the nodes that do the
 // legitimate part of the work through a boundary the engine controls: Google
 // Drive for files, HTTP Request for services, and the Data table for records.
 //
@@ -1835,10 +1840,6 @@ func (refusal deliberateRefusal) cause(nodeType string) string {
 // node covers part of it, an entry in replacements), so this table never
 // excuses a gap.
 var deliberatelyUnavailable = map[string]deliberateRefusal{
-	"n8n-nodes-base.executeCommand": {
-		does:    "runs shell commands on the machine that hosts the engine",
-		exposes: "shell",
-	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",
 		exposes: "filesystem",
@@ -2115,7 +2116,15 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 				converted.TypeVersion = version
 			}
 		}
-		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
+		if restricted, known := catalog.(workflow.RestrictedCatalog); known && restricted.Restricted(converted.Type) {
+			// The compiler refuses it too; said here, the reader of the report
+			// learns why before running anything.
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityBlocking, NodeName: name, NodeID: id, Field: "type",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+				Reason: "this workspace may not use this node, so the workflow cannot run here with it. Whoever runs this server decides which nodes a workspace has",
+			})
+		} else if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)
 		}
 		// A covered MCP listing is imported switched off, so it runs nothing and

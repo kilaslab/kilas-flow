@@ -165,7 +165,9 @@ func confineThread(allowed domain, isolated bool, socket int) error {
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {
 		return fmt.Errorf("the domain was refused (%w)", errno)
 	}
-	listener, err := filterThread(reach{unixSockets: unixSockets != 0, signals: signals, ipc: isolated})
+	listener, err := filterThread(reach{
+		unixSockets: unixSockets != 0, signals: signals, ipc: isolated && !allowed.CountedMemory, memoryFiles: !allowed.CountedMemory,
+	})
 	if err != nil {
 		return err
 	}

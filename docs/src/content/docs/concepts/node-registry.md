@@ -11,7 +11,7 @@ You need the details below when you write a node or a node pack, or want to know
 which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 160 distinct node types across 169 type-and-version pairs: 156 types (163 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 161 distinct node types across 170 type-and-version pairs: 157 types (164 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. To see what your own server has,
@@ -331,9 +331,11 @@ called once from `main.go` before the registry is shared, the same contract as
 whose only consumers today are tests. Built-ins can never be scoped to a tenant
 list, because the engine names some of them.
 
-Built-ins have their own, separate mechanism: allow and deny lists
-(`ApplyAvailability`, the `nodes.allow` and `nodes.deny` config keys and a
-tenant's `nodes` settings section). They feed the same visibility check, so
+Built-ins have their own, separate mechanism: allow, deny and grant lists
+(`ApplyAvailability`, the `nodes.allow`, `nodes.deny` and `nodes.grant` config
+keys and a tenant's `nodes` settings section). A definition marked `HomeOnly`, as
+Execute Command is, is visible in the server's own workspace (`SetHome`) and to
+the tenants a grant names. They feed the same visibility check, so
 `VisibleTo`, `ListFor`, `ResolveFor` and `ForTenant` all honour them and a hidden
 built-in is `node.not_available` at compile, activation and claim exactly like a
 scoped pack node. The engine-required types, the error trigger and the

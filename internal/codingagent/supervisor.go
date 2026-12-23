@@ -56,6 +56,11 @@ type command struct {
 	// Domain confines the program. Nil runs it with this user's own reach,
 	// which only an operator can ask for.
 	Domain *domain `json:"domain,omitempty"`
+	// Program marks one of the Execute Command node, which the kernel ends
+	// before the server when memory runs out. With a Domain it is a customer's,
+	// and has at most Processes processes.
+	Program   bool `json:"program,omitempty"`
+	Processes int  `json:"processes,omitempty"`
 	// User and Group are who starts it.
 	User  int `json:"user"`
 	Group int `json:"group"`
@@ -428,6 +433,14 @@ func launch() int {
 	}
 	syscall.Umask(0o077)
 	runtime.LockOSThread()
+	if run.Program {
+		endFirst()
+	}
+	if run.Program && run.Domain != nil && run.Isolate && run.User != 0 {
+		if err := limitProcesses(run.Processes); err != nil {
+			return fail(err)
+		}
+	}
 	if run.Domain != nil {
 		if err := confineThread(*run.Domain, run.Isolate, warden); err != nil {
 			return fail(fmt.Errorf("the agent could not be confined: %w", err))

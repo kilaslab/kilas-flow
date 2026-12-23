@@ -13,7 +13,7 @@ It takes what the AI Agent node takes: a [memory](#memory), the workflow's own
 [skills](#skills). It runs on an API key, or on
 [your own subscription](#your-own-subscription).
 
-It is the one node that runs somebody else's program on a machine, so it is off
+It gives a program that acts on what it reads a place on a machine, so it is off
 until the server's operator switches it on, and it is not in the node picker
 before then.
 

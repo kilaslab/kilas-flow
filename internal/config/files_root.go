@@ -103,6 +103,9 @@ func (c Config) dataFolders() []configuredPath {
 		{"sidecar.packages_dir", c.Sidecar.PackagesDir},
 		{"packs.dir", c.Packs.Dir},
 	}
+	if c.CommandsRun() {
+		folders = append(folders, configuredPath{"commands.root", c.Commands.Root})
+	}
 	// Their defaults name folders nothing uses while the node is off.
 	if c.CodingAgent.Mode != CodingAgentOff {
 		folders = append(folders, c.CodingAgent.folders()...)

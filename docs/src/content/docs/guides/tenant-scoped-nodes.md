@@ -223,6 +223,24 @@ entries it applied:
 level=info msg="built-in node types are denied" entries="[kilasflow.code=acme kilasflow.sqlite]"
 ```
 
+### Built-ins of the server's own workspace
+
+One built-in is the other way around. [Execute Command](/guides/execute-command/)
+(`kilasflow.executeCommand`) runs programs on the server, so it is hidden from
+every tenant but the server's own workspace (`auth.bootstrap_tenant`), with
+nothing to configure. `nodes.grant` gives it to a tenant by name:
+
+```yaml
+nodes:
+  grant:
+    - kilasflow.executeCommand=acme
+```
+
+An entry always names its tenant, and only such a type can be granted. An allow
+list does not grant it, so one written before the node existed hands out nothing,
+and deny wins here too. A tenant made after an upgrade, by the API or for an
+embedded editor, is without it like the others.
+
 ### In a tenant's settings
 
 The operator can also set the lists per tenant, live, through the
@@ -235,8 +253,8 @@ curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
   -d '{"settings":{"nodes":{"deny":["kilasflow.sqlite","kilasflow.code"]}}}'
 ```
 
-Both fields are lists of node types (no `=tenant`: the tenant is the one in the
-path), and a list is replaced whole by a patch that sets it. They are **added to
+`allow`, `deny` and `grant` are lists of node types (no `=tenant`: the tenant is
+the one in the path), and a list is replaced whole by a patch that sets it. They are **added to
 the deployment's lists**, so a tenant's `deny` adds to `nodes.deny`, its `allow`
 adds to the deployment's allow entries, and deny still wins: a tenant setting can
 narrow what the deployment offers and can never lift a `nodes.deny` entry.

@@ -210,6 +210,10 @@ type Definition struct {
 	// Tagged json:"-" deliberately: the catalogue is served to every tenant, and
 	// which tenants a node is reserved for is not theirs to read.
 	VisibleTo []string `json:"-"`
+	// HomeOnly keeps a built-in that reaches the server's own machine in the
+	// server's own workspace: every other tenant is without it until the
+	// operator grants it by name; see home.go.
+	HomeOnly bool `json:"-"`
 	// ToolFormOf names the node type this one is the agent-tool form of. A
 	// tool form runs its base's executor with its base's credentials, so it
 	// can never be visible where its base is not: the registry refuses one
@@ -460,6 +464,10 @@ type Registry struct {
 	// availability is the built-in allow and deny state (availability.go). Nil
 	// when no rule and no per-tenant source is configured, which is the default.
 	availability *availability
+	// home is the server's own workspace and homeOnly the types that are its
+	// alone; see home.go.
+	home     string
+	homeOnly map[string]struct{}
 }
 
 type definitionKey struct {
@@ -550,6 +558,12 @@ func (registry *Registry) register(definition Definition, source Source) error {
 	}
 	registry.definitions[key] = cloneDefinition(definition)
 	registry.indexScope(definition.Type, tenants)
+	if definition.HomeOnly {
+		if registry.homeOnly == nil {
+			registry.homeOnly = map[string]struct{}{}
+		}
+		registry.homeOnly[definition.Type] = struct{}{}
+	}
 	return nil
 }
 

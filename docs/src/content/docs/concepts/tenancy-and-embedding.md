@@ -460,7 +460,9 @@ deployment forbids. Node-pack visibility (`packs.visible_to`) stays deployment
 configuration. The `nodes` section is the one that adds rather than replaces: a
 tenant's allow and deny lists are united with the deployment's `nodes.allow` and
 `nodes.deny`, and deny wins, so a tenant setting can hide more built-ins from
-that tenant but can never lift a deployment deny.
+that tenant but can never lift a deployment deny. Its `grant` list is how the
+operator gives one tenant [Execute Command](/guides/execute-command/), which is
+otherwise in the server's own workspace alone.
 
 Each section is registered by the code that reads it and validated by that
 code, so a key no consumer registered is refused with

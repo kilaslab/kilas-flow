@@ -293,7 +293,19 @@ func (executor ReadWriteFileExecutor) DeleteTenantFolder(tenantID string) error 
 	}
 	for _, entry := range entries {
 		if entry.Name() == tenantID {
-			if err := base.RemoveAll(entry.Name()); err != nil {
+			err := base.RemoveAll(entry.Name())
+			if err != nil {
+				// A command of the tenant's may have closed a folder in it to the
+				// user this process shares with it.
+				_ = fs.WalkDir(base.FS(), entry.Name(), func(path string, found fs.DirEntry, _ error) error {
+					if found != nil && found.IsDir() {
+						_ = base.Chmod(path, 0o700)
+					}
+					return nil
+				})
+				err = base.RemoveAll(entry.Name())
+			}
+			if err != nil {
 				return fmt.Errorf("remove the tenant's folder under files.root: %w", err)
 			}
 			return nil

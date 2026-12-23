@@ -108,6 +108,7 @@ import StickyNote from '@lucide/svelte/icons/sticky-note';
 import Table from '@lucide/svelte/icons/table';
 import TableProperties from '@lucide/svelte/icons/table-properties';
 import Tags from '@lucide/svelte/icons/tags';
+import Terminal from '@lucide/svelte/icons/terminal';
 import TreePine from '@lucide/svelte/icons/tree-pine';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import Type from '@lucide/svelte/icons/type';
@@ -382,6 +383,7 @@ const GLYPHS: Record<string, Component> = {
 	table: Table,
 	'table-properties': TableProperties,
 	tags: Tags,
+	terminal: Terminal,
 	'tree-pine': TreePine,
 	type: Type,
 	ungroup: Ungroup,

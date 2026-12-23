@@ -68,6 +68,8 @@ type reach struct {
 	signals bool
 	// ipc says that the run has System V and POSIX queues of its own.
 	ipc bool
+	// memoryFiles says that files that are memory alone may be made.
+	memoryFiles bool
 }
 
 // callFilter lets a program open TCP sockets, ask about the machine's network
@@ -228,6 +230,9 @@ func callFilter(run reach) []unix.SockFilter {
 			unix.SYS_SEMGET, unix.SYS_SEMOP, unix.SYS_SEMTIMEDOP, unix.SYS_SEMCTL,
 			unix.SYS_MSGGET, unix.SYS_MSGSND, unix.SYS_MSGRCV, unix.SYS_MSGCTL,
 			unix.SYS_MQ_OPEN, unix.SYS_MQ_UNLINK)
+	}
+	if !run.memoryFiles {
+		answer(filterNone, unix.SYS_MEMFD_CREATE, unix.SYS_MEMFD_SECRET)
 	}
 	return append(program, filterReturn(filterAllow))
 }

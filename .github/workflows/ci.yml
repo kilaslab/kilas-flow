@@ -532,6 +532,10 @@ jobs:
       # stays on this runner: nothing here publishes one.
       - run: make smoke-agent-runner
 
+      # Builds the image that runs commands on that same image, and has the
+      # Execute Command node make a video in it. This one is not published either.
+      - run: make smoke-commands
+
   smoke-postgres:
     name: Smoke (PostgreSQL)
     runs-on: ubuntu-latest

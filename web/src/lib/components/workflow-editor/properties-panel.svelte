@@ -385,6 +385,11 @@
 	     covers the editable fields only. The webhook address is something to
 	     read and copy, and a read-only viewer needs it as much as an editor. -->
 	<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-2" role="tabpanel" id="node-tabpanel" aria-labelledby={`node-tab-${activeTab}`}>
+		{#if definition.unavailable}
+			<!-- The picker leaves such a node out, so whoever reads this has one from
+			     an import or from before the server changed. -->
+			<p class="rounded-md border border-warning/40 bg-warning/10 px-2 py-1 text-2xs leading-4 wrap-anywhere" role="note" data-node-unavailable>{m.properties_node_unavailable({ reason: definition.unavailable })}</p>
+		{/if}
 		{#if activeTab === 'parameters' && webhookView}
 			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}

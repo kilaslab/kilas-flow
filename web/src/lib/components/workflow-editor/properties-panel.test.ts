@@ -414,6 +414,14 @@ describe('making a credential from the picker', () => {
 	});
 });
 
+describe('a node that does not run on this server', () => {
+	it('says why, and nothing where it runs', () => {
+		const reason = 'its operator switched commands off';
+		expect(html({ client: seededClient(), definition: { ...WEBHOOK_DEFINITION, unavailable: reason } })).toContain(`This node does not run on this server: ${reason}`);
+		expect(html({ client: seededClient() })).not.toContain('data-node-unavailable');
+	});
+});
+
 describe('a required field left empty', () => {
 	it('is outlined and says it is required, on the Parameters tab', () => {
 		const empty = webhookNode('');

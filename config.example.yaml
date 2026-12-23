@@ -687,6 +687,17 @@ nodes:
   # registered built-in refuses the boot too, so a typo fails closed.
   # Env: KILASFLOW_NODES_DENY
   deny: []
+  # Grant gives a tenant a built-in that is otherwise only in the server's own
+  # workspace (auth.bootstrap_tenant), as `"<node type>=<tenant id>"` list
+  # entries. `kilasflow.executeCommand` is the one such type: it runs programs
+  # on the server's machine, so a tenant made for a customer is without it
+  # until it is named here or in that tenant's own nodes.grant settings, which
+  # only the operator writes. nodes.allow does not grant it, and nodes.deny
+  # takes it away again.
+  #
+  # Give every process the same value, as with nodes.deny.
+  # Env: KILASFLOW_NODES_GRANT
+  grant: []
 
 google:
   # ClientID is the platform Google Cloud OAuth client id. Empty means every
@@ -1037,3 +1048,48 @@ codingagent:
   # RunnerListen is the address `kilasflow agent-runner` listens on.
   # Env: KILASFLOW_CODINGAGENT_RUNNER_LISTEN
   runner_listen: '127.0.0.1:8090'
+
+commands:
+  # Mode says whether commands may run: `auto`, `on` or `off`.
+  #
+  # `auto` runs them where people have to sign in. Without that the server
+  # takes everybody who reaches its port for its owner, and a page open in the
+  # owner's browser reaches it too, so each of them would have a shell on this
+  # machine. `on` runs them there as well: choose it only where nobody else
+  # can reach the port. `off` runs none.
+  # Env: KILASFLOW_COMMANDS_MODE
+  mode: 'auto'
+  # Root holds each tenant's folder that commands start in where files.root is
+  # not set. With files.root they start in the tenant's folder there, so a
+  # command and the Read/Write Files from Disk node see the same files. The
+  # temporary folders of confined commands are always here.
+  # Env: KILASFLOW_COMMANDS_ROOT
+  root: './data/commands'
+  # Variables names variables of the server's own environment that commands in its
+  # own workspace also get. Without it they get PATH, HOME, USER, LOGNAME,
+  # LANG, LC_ALL, TZ and TMPDIR. A name that starts with KILASFLOW_, or that
+  # another setting reads a secret from, is refused.
+  # Env: KILASFLOW_COMMANDS_VARIABLES
+  variables: []
+  # Timeout ends one command, and everything it started. A node can ask for
+  # less, and the workflow's own time limit ends it too, which is
+  # execution.default_timeout, two minutes, unless its settings name another.
+  # Env: KILASFLOW_COMMANDS_TIMEOUT
+  timeout: 30m0s
+  # MaxOutputBytes is how much a command may print. One that prints more to its
+  # standard output is ended; of its standard error the end is kept.
+  # Env: KILASFLOW_COMMANDS_MAX_OUTPUT_BYTES
+  max_output_bytes: 1048576
+  # MaxMemoryMB is the memory a command and everything it started may hold
+  # together, looked at a few times a second. Zero sets no limit.
+  # Env: KILASFLOW_COMMANDS_MAX_MEMORY_MB
+  max_memory_mb: 2048
+  # MaxProcesses is how many processes a command may have at once, looked at
+  # with the memory.
+  # Env: KILASFLOW_COMMANDS_MAX_PROCESSES
+  max_processes: 256
+  # MaxConcurrent is how many commands of the server's own workspace run at
+  # once in this process, and how many of all other tenants together, of which
+  # one tenant gets half at most. The next one waits.
+  # Env: KILASFLOW_COMMANDS_MAX_CONCURRENT
+  max_concurrent: 4

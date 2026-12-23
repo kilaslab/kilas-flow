@@ -1,0 +1,32 @@
+# KilasFlow in an image that can run commands: a shell, FFmpeg and fonts for the
+# Execute Command node. An overlay on compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.commands.yaml up -d --build
+#
+# It builds the image here, from KILASFLOW_IMAGE and Dockerfile.commands. Without
+# a released image, build the server's first:
+# docker compose -f compose.yaml -f compose.build.yaml build
+#
+# Whoever can edit a workflow in the server's own workspace can run commands in
+# this container, as its user, and reach what it reaches: the data volume and the
+# network. The node works once people sign in to the server, or with
+# KILASFLOW_COMMANDS_MODE=on in .env where nobody else can reach it. See
+# docs/src/content/docs/guides/execute-command.md.
+
+services:
+  kilasflow:
+    image: kilasflow-commands:local
+    build:
+      context: .
+      dockerfile: Dockerfile.commands
+      args:
+        KILASFLOW_IMAGE: ${KILASFLOW_IMAGE:-kilasflow:local}
+        # More Debian packages, as in: imagemagick python3
+        EXTRA_PACKAGES: ${KILASFLOW_COMMANDS_PACKAGES:-}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # What a runaway command may take of the machine, the server included.
+    pids_limit: 1024
+    mem_limit: ${KILASFLOW_COMMANDS_MEMORY:-4g}

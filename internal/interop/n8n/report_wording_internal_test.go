@@ -82,10 +82,10 @@ func TestThePlaceholderReportReasonIsPinned(t *testing.T) {
 				"It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.",
 		},
 		{
-			name: "a node absent on purpose", nodeType: "n8n-nodes-base.executeCommand",
-			wantReason: `KilasFlow deliberately does not offer the n8n node "n8n-nodes-base.executeCommand". ` +
-				"It runs shell commands on the machine that hosts the engine, and a workflow here runs inside a shared, multi-tenant engine " +
-				"that must not hand its host's shell to any one workflow. " +
+			name: "a node absent on purpose", nodeType: "n8n-nodes-base.ssh",
+			wantReason: `KilasFlow deliberately does not offer the n8n node "n8n-nodes-base.ssh". ` +
+				"It opens an SSH session from the engine's host to another machine and runs commands there, and a workflow here runs inside a shared, multi-tenant engine " +
+				"that must not hand its host's network position and keys to any one workflow. " +
 				"It was imported as an unsupported placeholder: the workflow can be edited, but it cannot run until this node is replaced.",
 			wantType: "kilasflow.httpRequest",
 		},

@@ -1,0 +1,184 @@
+//go:build linux
+
+package hostcommand_test
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/kilaslab/kilas-flow/internal/hostcommand"
+)
+
+// The kernel lets a program change a file's mode, owner, times and attributes, and
+// another process's limits, wherever both are the same user's, and no landlock
+// domain says otherwise. A customer's command and the server are the same user's.
+
+const probeVariable = "HOSTCOMMAND_TEST_PROBE"
+
+// probe is a customer's program that makes each of those calls. target is
+// "<file> <process>"; what the kernel let through is printed.
+func probe(target string) {
+	file, process, _ := strings.Cut(target, " ")
+	pid, _ := strconv.Atoi(process)
+	path, _ := unix.BytePtrFromString(file)
+	name, _ := unix.BytePtrFromString("user.kf")
+	value := []byte("x")
+	at, text := unix.AT_FDCWD, uintptr(unsafe.Pointer(path))
+	attribute, data := uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&value[0]))
+	here := uintptr(at)
+	var times [2]unix.Timespec
+	limit := unix.Rlimit{Cur: 1, Max: 1}
+	var zero [128]byte
+	empty := uintptr(unsafe.Pointer(&zero[0]))
+	watch, _ := unix.InotifyInit()
+	opened, _ := unix.Open(file, unix.O_PATH, 0)
+	nothing, _ := unix.BytePtrFromString("")
+	of := uintptr(unsafe.Pointer(nothing))
+	tries := []struct {
+		what   string
+		number uintptr
+		with   [6]uintptr
+	}{
+		{"fchmodat", unix.SYS_FCHMODAT, [6]uintptr{here, text, 0}},
+		{"fchmodat2", unix.SYS_FCHMODAT2, [6]uintptr{here, text, 0, 0}},
+		{"fchmodat2 through a handle", unix.SYS_FCHMODAT2, [6]uintptr{uintptr(opened), of, 0, unix.AT_EMPTY_PATH}},
+		{"fchmod of a handle", unix.SYS_FCHMOD, [6]uintptr{uintptr(opened), 0}},
+		{"fchownat", unix.SYS_FCHOWNAT, [6]uintptr{here, text, uintptr(os.Getuid()), uintptr(os.Getgid()), 0}},
+		{"utimensat", unix.SYS_UTIMENSAT, [6]uintptr{here, text, uintptr(unsafe.Pointer(&times[0])), 0}},
+		{"utimensat of a handle", unix.SYS_UTIMENSAT, [6]uintptr{uintptr(opened), 0, uintptr(unsafe.Pointer(&times[0])), 0}},
+		{"setxattr", unix.SYS_SETXATTR, [6]uintptr{text, attribute, data, 1, 0}},
+		{"lsetxattr", unix.SYS_LSETXATTR, [6]uintptr{text, attribute, data, 1, 0}},
+		{"removexattr", unix.SYS_REMOVEXATTR, [6]uintptr{text, attribute}},
+		{"inotify", unix.SYS_INOTIFY_ADD_WATCH, [6]uintptr{uintptr(watch), text, unix.IN_ALL_EVENTS}},
+		{"prlimit", unix.SYS_PRLIMIT64, [6]uintptr{uintptr(pid), unix.RLIMIT_CORE, uintptr(unsafe.Pointer(&limit)), 0}},
+		{"setpriority", unix.SYS_SETPRIORITY, [6]uintptr{unix.PRIO_PROCESS, uintptr(pid), 0}},
+		{"setpriority of the user", unix.SYS_SETPRIORITY, [6]uintptr{unix.PRIO_USER, 0, 0}},
+		{"ioprio_set", unix.SYS_IOPRIO_SET, [6]uintptr{1, uintptr(pid), 0}},
+		{"sched_setaffinity", unix.SYS_SCHED_SETAFFINITY, [6]uintptr{uintptr(pid), 8, uintptr(unsafe.Pointer(&affinity))}},
+		{"sched_setscheduler", unix.SYS_SCHED_SETSCHEDULER, [6]uintptr{uintptr(pid), unix.SCHED_NORMAL, empty}},
+		{"shmget", unix.SYS_SHMGET, [6]uintptr{0, 4096, unix.IPC_CREAT | 0o600}},
+		{"msgget", unix.SYS_MSGGET, [6]uintptr{0, unix.IPC_CREAT | 0o600}},
+		{"semget", unix.SYS_SEMGET, [6]uintptr{0, 1, unix.IPC_CREAT | 0o600}},
+		{"memfd_create", unix.SYS_MEMFD_CREATE, [6]uintptr{attribute, 0}},
+		{"kill", unix.SYS_KILL, [6]uintptr{uintptr(pid), 0}},
+	}
+	if runtime.GOARCH == "amd64" {
+		tries = append(tries, []struct {
+			what   string
+			number uintptr
+			with   [6]uintptr
+		}{
+			{"chmod", 90, [6]uintptr{text, 0}},
+			{"chown", 92, [6]uintptr{text, uintptr(os.Getuid()), uintptr(os.Getgid())}},
+			{"lchown", 94, [6]uintptr{text, uintptr(os.Getuid()), uintptr(os.Getgid())}},
+			{"utime", 132, [6]uintptr{text, 0}},
+			{"utimes", 235, [6]uintptr{text, 0}},
+			{"futimesat", 261, [6]uintptr{here, text, 0}},
+		}...)
+	}
+	for _, try := range tries {
+		if _, _, errno := unix.Syscall6(try.number, try.with[0], try.with[1], try.with[2], try.with[3], try.with[4], try.with[5]); errno == 0 {
+			fmt.Println("allowed:", try.what)
+		}
+	}
+	runtime.KeepAlive(path)
+	runtime.KeepAlive(name)
+	runtime.KeepAlive(nothing)
+}
+
+var affinity uint64 = 1
+
+func TestACustomersCommandLeavesOtherFilesAndProcessesAsTheyAre(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	s.must(t, "acme", "true")
+	source, err := os.Open("/proc/self/exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	program, err := os.OpenFile(s.file("acme", "probe"), os.O_CREATE|os.O_WRONLY, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(program, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := program.Close(); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(s.root, "commands", "database.db")
+	if err := os.WriteFile(outside, []byte("the database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "./probe",
+		Variables: []hostcommand.Variable{{Name: probeVariable, Value: fmt.Sprintf("%s %d", outside, os.Getpid())}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExitCode != 0 || strings.TrimSpace(result.Stdout) != "" {
+		t.Errorf("exit code %d, and the kernel let through:\n%s%s", result.ExitCode, result.Stdout, result.Stderr)
+	}
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("the file is now %v, %v", info, err)
+	}
+	// With its own files it may do all of that, and no more through a link: git and
+	// tar work.
+	s.must(t, "acme", "echo x > a && touch -d 2020-01-01 a && cp -p a b && chmod 600 b && chown $(id -u) b && mv b c && nice -n 1 true && rm a c")
+	s.must(t, "acme", fmt.Sprintf("ln -s %q link; ! chmod 777 link && ! touch -d 2020-01-01 link", outside))
+	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o644 || info.ModTime().Year() == 2020 {
+		t.Errorf("through a link, the file is now %v, %v", info, err)
+	}
+}
+
+// What a command shut away in its temporary folder does not stay there.
+func TestACommandLeavesNothingInItsTemporaryFolder(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	s.must(t, "acme", `mkdir -p "$TMPDIR/shut/in" && echo x > "$TMPDIR/shut/in/file" && chmod 000 "$TMPDIR/shut/in" "$TMPDIR/shut"`)
+	if left, err := os.ReadDir(filepath.Join(s.root, "commands", ".tmp")); err != nil || len(left) != 0 {
+		t.Errorf("left behind: %v, %v", left, err)
+	}
+}
+
+// The kernel holds a customer's processes to a number, between the looks taken.
+func TestACustomersForkBombStaysSmall(t *testing.T) {
+	confines(t)
+	s := newServer(t, func(options *hostcommand.Options) { options.MaxProcesses = 8 })
+	if result, err := s.line(t, "acme", `b() { b | b & }; b; sleep 5`); err == nil && result.ExitCode == 0 {
+		t.Logf("it ended by itself: %+v", result)
+	}
+	s.must(t, "acme", "true")
+}
+
+// The walls leave a customer what the node is mostly for. The image for commands
+// runs this test too; see scripts/smoke-commands.sh.
+func TestACustomerRendersAVideo(t *testing.T) {
+	confines(t)
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg here")
+	}
+	s := newServer(t, func(options *hostcommand.Options) {
+		options.MaxProcesses, options.MaxMemory, options.Timeout = 256, 2<<30, time.Minute
+	})
+	if _, err := s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "ffmpeg", Arguments: []string{
+		"-y", "-v", "error", "-f", "lavfi", "-i", "color=navy:s=270x480:d=1", "-f", "lavfi", "-i", "sine=d=1",
+		"-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart", "out.mp4",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(s.file("acme", "out.mp4")); err != nil || info.Size() < 1000 {
+		t.Errorf("the video: %v, %v", info, err)
+	}
+}

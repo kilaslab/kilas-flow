@@ -561,6 +561,30 @@ workflow can do here. Every process of a run is treated as hostile.
 Agents of one machine share its user, its disk and its memory. The
 [guide](/guides/coding-agent/#what-does-not) says what is left open and when.
 
+## The Execute Command node
+
+[Execute Command](/guides/execute-command/) (`kilasflow.executeCommand`) runs a
+command on the server. In the server's own workspace that is a shell for its
+owner, with the server user's own reach, and the boundary is who has an account
+there: it runs nothing until people have to sign in (`commands.mode`), and embed
+sessions and scoped API keys never have it. Every other tenant is without it
+until the operator grants it by name, and its commands are then treated as
+hostile.
+
+| Layer | What it takes away, in a customer's workspace |
+| --- | --- |
+| Landlock | Every file but the tenant's folder, a temporary folder and the system's own programs; signals to, and tracing of, other processes. Refused below Linux 6.12 |
+| Network | All of it: an empty network namespace, or no TCP port on any address where the kernel gives none |
+| System call filter, the one of the Coding Agent | Every other kind of socket, io_uring and the kernel's keyrings; changing the mode, owner or times of a file outside its folder; another process's limits and priority; memory that no process is counted for |
+| Supervisor, in every workspace | Outliving the command: all it started ends with it, at a limit, a cancel or the server's death |
+| Limits, in every workspace | Time, output, memory, processes, and commands at once |
+| The environment, in every workspace | The server's own variables |
+
+It is refused when the server runs as root. Disk space and processor time are the
+operator's to bound, as the [guide](/guides/execute-command/#give-it-to-a-customers-workspace)
+says. An expression in a command line is read by the shell; the node's variables
+and arguments are not.
+
 ## Expressions
 
 A node parameter cannot become code. The [expression grammar](/concepts/expressions/)

@@ -70,6 +70,7 @@ type Config struct {
 	Code          Code          `koanf:"code"`
 	AI            AI            `koanf:"ai"`
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
+	Commands      Commands      `koanf:"commands"`
 }
 
 // Server holds HTTP listener settings.
@@ -1089,6 +1090,17 @@ type Nodes struct {
 	// registered built-in refuses the boot too, so a typo fails closed.
 	// Env: KILASFLOW_NODES_DENY. Default: [].
 	Deny []string `koanf:"deny"`
+	// Grant gives a tenant a built-in that is otherwise only in the server's own
+	// workspace (auth.bootstrap_tenant), as `"<node type>=<tenant id>"` list
+	// entries. `kilasflow.executeCommand` is the one such type: it runs programs
+	// on the server's machine, so a tenant made for a customer is without it
+	// until it is named here or in that tenant's own nodes.grant settings, which
+	// only the operator writes. nodes.allow does not grant it, and nodes.deny
+	// takes it away again.
+	//
+	// Give every process the same value, as with nodes.deny.
+	// Env: KILASFLOW_NODES_GRANT. Default: [].
+	Grant []string `koanf:"grant"`
 }
 
 // Sidecar configures the opt-in JavaScript sidecar that runs programmatic
@@ -1306,6 +1318,63 @@ const (
 // backtracking regular expression can overrun a script's limit by about this
 // long, so the ceiling is kept to minutes.
 const MaxJavaScriptTimeout = 5 * time.Minute
+
+// Commands configures the Execute Command node, which runs a program on the
+// machine, or in the container, that KilasFlow itself runs in.
+//
+// It is there for the owner of the server: in the server's own workspace
+// (auth.bootstrap_tenant), whose commands run as KilasFlow's own user and reach
+// what that user reaches. Any other tenant has it only where nodes.grant names
+// it, and its commands are then confined by the kernel to that tenant's folder,
+// with no network. An embed session and a scoped API key never have it.
+//
+// The published image holds no shell and no programs, so there is nothing for
+// the node to run in it; Dockerfile.commands builds one that has them.
+type Commands struct {
+	// Mode says whether commands may run: `auto`, `on` or `off`.
+	//
+	// `auto` runs them where people have to sign in. Without that the server
+	// takes everybody who reaches its port for its owner, and a page open in the
+	// owner's browser reaches it too, so each of them would have a shell on this
+	// machine. `on` runs them there as well: choose it only where nobody else
+	// can reach the port. `off` runs none.
+	// Env: KILASFLOW_COMMANDS_MODE. Default: "auto".
+	Mode string `koanf:"mode"`
+	// Root holds each tenant's folder that commands start in where files.root is
+	// not set. With files.root they start in the tenant's folder there, so a
+	// command and the Read/Write Files from Disk node see the same files. The
+	// temporary folders of confined commands are always here.
+	// Env: KILASFLOW_COMMANDS_ROOT. Default: "./data/commands".
+	Root string `koanf:"root"`
+	// Variables names variables of the server's own environment that commands in its
+	// own workspace also get. Without it they get PATH, HOME, USER, LOGNAME,
+	// LANG, LC_ALL, TZ and TMPDIR. A name that starts with KILASFLOW_, or that
+	// another setting reads a secret from, is refused.
+	// Env: KILASFLOW_COMMANDS_VARIABLES (comma separated). Default: [].
+	Variables []string `koanf:"variables"`
+	// Timeout ends one command, and everything it started. A node can ask for
+	// less, and the workflow's own time limit ends it too, which is
+	// execution.default_timeout, two minutes, unless its settings name another.
+	// Env: KILASFLOW_COMMANDS_TIMEOUT. Default: "30m".
+	Timeout time.Duration `koanf:"timeout"`
+	// MaxOutputBytes is how much a command may print. One that prints more to its
+	// standard output is ended; of its standard error the end is kept.
+	// Env: KILASFLOW_COMMANDS_MAX_OUTPUT_BYTES. Default: 1048576 (1 MiB).
+	MaxOutputBytes int64 `koanf:"max_output_bytes"`
+	// MaxMemoryMB is the memory a command and everything it started may hold
+	// together, looked at a few times a second. Zero sets no limit.
+	// Env: KILASFLOW_COMMANDS_MAX_MEMORY_MB. Default: 2048.
+	MaxMemoryMB int `koanf:"max_memory_mb"`
+	// MaxProcesses is how many processes a command may have at once, looked at
+	// with the memory.
+	// Env: KILASFLOW_COMMANDS_MAX_PROCESSES. Default: 256.
+	MaxProcesses int `koanf:"max_processes"`
+	// MaxConcurrent is how many commands of the server's own workspace run at
+	// once in this process, and how many of all other tenants together, of which
+	// one tenant gets half at most. The next one waits.
+	// Env: KILASFLOW_COMMANDS_MAX_CONCURRENT. Default: 4.
+	MaxConcurrent int `koanf:"max_concurrent"`
+}
 
 // CodingAgent configures the Coding Agent node, which gives Claude Code or
 // OpenCode a task to do in a folder. It is the one node that starts a program
@@ -1657,6 +1726,15 @@ func Default() Config {
 			MaxProcesses:   16,
 			MaxOutputBytes: 4 << 20,
 		},
+		Commands: Commands{
+			Mode:           CommandsAuto,
+			Root:           "./data/commands",
+			Timeout:        30 * time.Minute,
+			MaxOutputBytes: 1 << 20,
+			MaxMemoryMB:    2048,
+			MaxProcesses:   256,
+			MaxConcurrent:  4,
+		},
 		CodingAgent: CodingAgent{
 			// Off, and the narrowest useful ceilings for when it is not.
 			Mode:                      "off",
@@ -1903,6 +1981,8 @@ const (
 // the port somebody has just moved reads as if moving it had failed.
 var composeVariables = map[string]bool{
 	"KILASFLOW_AGENT_RUNNER_MEMORY": true,
+	"KILASFLOW_COMMANDS_MEMORY":     true,
+	"KILASFLOW_COMMANDS_PACKAGES":   true,
 	"KILASFLOW_HOST_ADDRESS":        true,
 	"KILASFLOW_HOST_PORT":           true,
 	"KILASFLOW_IMAGE":               true,
@@ -2310,6 +2390,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.validateFilesRoot(); err != nil {
+		return err
+	}
+	if err := c.validateCommands(); err != nil {
 		return err
 	}
 	if err := c.validateCodingAgent(); err != nil {

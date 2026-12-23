@@ -32,6 +32,9 @@ type TenantSettings struct {
 	Allow []string `json:"allow,omitempty"`
 	// Deny hides these built-ins from the tenant.
 	Deny []string `json:"deny,omitempty"`
+	// Grant gives the tenant built-ins that are otherwise only in the server's
+	// own workspace, such as Execute Command.
+	Grant []string `json:"grant,omitempty"`
 }
 
 // RegisterSettings adds the nodes section to a tenant-settings registry. The
