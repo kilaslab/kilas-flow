@@ -2223,11 +2223,13 @@
 	 * On a node or a wire that only has focus it moves on: with every Tab
 	 * opening the picker, nobody without a mouse got past the first node to
 	 * the ones after it, the zoom, Execute and the panel. The same on a page
-	 * that was just opened, where nothing has focus yet.
+	 * that was just opened, where nothing has focus yet; once the canvas was
+	 * pressed, Tab with no focus is meant for it.
 	 */
+	let canvasPressed = false;
 	function tabMovesOn(target: EventTarget | null): boolean {
 		if (!(target instanceof Element)) return false;
-		if (target === globalThis.document.body) return true;
+		if (target === globalThis.document.body) return !canvasPressed;
 		const item = target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge');
 		return item !== null && !selectedNodeIDs.includes(item.dataset.id ?? '');
 	}
@@ -2983,7 +2985,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
