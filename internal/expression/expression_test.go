@@ -505,11 +505,13 @@ func TestRootsAndFunctionsAreServedNotDuplicated(t *testing.T) {
 	}
 	// Every advertised root must actually resolve, or the editor accepts what
 	// the server refuses. The callable roots are covered separately.
+	ctx := nodeContext()
+	ctx.Tool = map[string]any{"name": "refund"}
 	for _, root := range roots {
 		if expression.IsCallableRoot(root) {
 			continue
 		}
-		if _, err := expression.Evaluate("{{ "+root+" }}", nodeContext()); err != nil {
+		if _, err := expression.Evaluate("{{ "+root+" }}", ctx); err != nil {
 			t.Errorf("advertised root %q does not resolve: %v", root, err)
 		}
 	}
@@ -774,5 +776,28 @@ func TestTemplateLiteralsNestToABoundedDepth(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 15*time.Second {
 		t.Fatalf("refusing 16,000 nested templates took %s", elapsed)
+	}
+}
+
+// $tool is the call a person is asked about. Anywhere else it says so rather
+// than reading as nothing, which would send an empty question.
+func TestToolRootReadsTheCallBeingAskedAbout(t *testing.T) {
+	t.Parallel()
+
+	ctx := nodeContext()
+	if _, err := expression.Evaluate("{{ $tool.name }}", ctx); err == nil || !strings.Contains(err.Error(), "Human Review") {
+		t.Errorf("outside a review: error = %v", err)
+	}
+	ctx.Tool = map[string]any{"name": "refund", "parameters": map[string]any{"amount": 40.0, "note": "{{ $env.SECRET }}"}}
+	for source, want := range map[string]any{
+		"{{ $tool.name }}":                            "refund",
+		"{{ $tool.parameters.amount }}":               40.0,
+		"{{ $tool.parameters.note }}":                 "{{ $env.SECRET }}",
+		"{{ $tool.parameters.toJsonString() }}":       `{"amount":40,"note":"{{ $env.SECRET }}"}`,
+		"May it use {{ $tool.name }}? {{ $tool.id }}": "May it use refund? ",
+	} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
+		}
 	}
 }

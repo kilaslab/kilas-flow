@@ -9,6 +9,7 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
+	import { Button } from '#lib/components/ui/button/index.js';
 	import type { Definition, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
@@ -41,7 +42,8 @@
 		nodeName,
 		selectedNodeId = null,
 		onSelectNode,
-		emptyText
+		emptyText,
+		asking = null
 	}: {
 		rows: RunRow[];
 		/** The run the rows are of, once it has a record; null while it is live. */
@@ -61,6 +63,8 @@
 		onSelectNode: (id: string) => void;
 		/** What the AI logs say once a run is over and made no call. */
 		emptyText: string;
+		/** What the run waits for somebody to decide, and the page they do it on. */
+		asking?: { question: string; url?: string } | null;
 	} = $props();
 
 	const byId = $derived(new Map(nodes.map((node) => [node.id, node])));
@@ -112,8 +116,20 @@
 	{/if}
 {/snippet}
 
-<div class="h-full min-h-0" bind:clientWidth={width}>
-	<div class="flex h-full min-h-0 {sideBySide ? 'flex-row' : 'flex-col'}" data-layout={sideBySide ? 'side-by-side' : 'stacked'}>
+<div class="flex h-full min-h-0 flex-col" bind:clientWidth={width}>
+	{#if asking}
+		<div class="flex shrink-0 items-start gap-3 border-b border-info/30 bg-(--kf-info-subtle) px-3 py-2" role="status" data-testid="run-question">
+			<Clock aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-(--kf-info)" />
+			<div class="min-w-0 flex-1 text-xs leading-5">
+				<p class="font-medium">{m.executions_waiting_question()}</p>
+				<p class="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">{asking.question}</p>
+			</div>
+			{#if asking.url}
+				<Button size="xs" href={asking.url} target="_blank" rel="noopener">{m.executions_open_review_page()}</Button>
+			{/if}
+		</div>
+	{/if}
+	<div class="flex min-h-0 flex-1 {sideBySide ? 'flex-row' : 'flex-col'}" data-layout={sideBySide ? 'side-by-side' : 'stacked'}>
 		{#if overview}
 			<div class="min-h-0 overflow-y-auto {calls > 0 ? `shrink-0 border-border ${sideBySide ? 'w-64 border-r' : 'max-h-[45%] border-b'}` : 'flex-1'}">
 				{#if rows.length === 0}

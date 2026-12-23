@@ -420,7 +420,7 @@ func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
 // the same rules and never leaves the server.
 func (found *codingAgentAttached) offer(asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, index int) {
 	bound := map[string]ai.Tool{}
-	for _, tool := range bindToolsToItem(found.tools, item) {
+	for _, tool := range bindToolsToItem(found.tools, item, index) {
 		definition := tool.Definition()
 		schema, _ := json.Marshal(definition.Parameters)
 		if definition.Parameters == nil {

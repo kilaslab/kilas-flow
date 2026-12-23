@@ -37,6 +37,7 @@ func TestEveryPublishedEventNameIsRegistered(t *testing.T) {
 		events.Type(ai.EventToolStarted),
 		events.Type(ai.EventToolCompleted),
 		events.Type(ai.EventToolFailed),
+		events.Type(ai.EventToolWaiting),
 		events.Type(ai.EventAgentCompleted),
 		events.Type(ai.EventAgentFailed),
 	}

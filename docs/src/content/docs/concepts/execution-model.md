@@ -670,9 +670,9 @@ exceptions: `node.started`, which only says that a node is running, and nested
 progress from inside a long-running node, which is published as it happens
 and therefore carries no state a consumer may treat as authoritative. The AI
 agent node uses this to report its model turns and tool calls, which arrive on
-the same stream under eight further names: `ai.model.started`, `ai.model.delta`,
+the same stream under ten further names: `ai.model.started`, `ai.model.delta`,
 `ai.model.completed`, `ai.model.failed`, `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`,
-`ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
+`ai.tool.waiting`, `ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
 its code printed as `code.console`, which is also kept on the node's run record.
 Together with `execution.waiting` from the suspension section above and
 `webhook.response`, each of them reaches the stream as a named frame, so an
