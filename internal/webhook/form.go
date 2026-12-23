@@ -394,16 +394,15 @@ func renderFormEnding(language string, ending FormEnding) []byte {
 }
 
 // renderFormWorking builds the page shown while the run between two pages is
-// still working: it reloads itself from the address it names, which the
-// caller keeps scoped to the execution. A meta refresh rather than script, so
-// it works in a browser that runs none.
-func renderFormWorking(language, refresh string) []byte {
+// still working or pausing. The caller has the browser ask again at address by
+// itself (see answerStep); the link is for one that is set not to.
+func renderFormWorking(language, address string) []byte {
 	var builder strings.Builder
-	openPage(&builder, language, pageWord(language, "One moment"),
-		"<meta http-equiv=\"refresh\" content=\"2;url="+html.EscapeString(refresh)+"\">\n")
+	openPage(&builder, language, pageWord(language, "One moment"), "")
 	builder.WriteString("<p class=\"description\" role=\"status\">" + html.EscapeString(pageWord(language,
-		"Your answers were received and the next step is being prepared. This page reloads on its own.")) + "</p>\n")
+		"Your answers were received and the next step is being prepared. This page continues by itself.")) + "</p>\n")
 	builder.WriteString("<div class=\"working\" aria-hidden=\"true\"></div>\n")
+	builder.WriteString("<p class=\"again\"><a href=\"" + html.EscapeString(address) + "\">" + html.EscapeString(pageWord(language, "Check now")) + "</a></p>\n")
 	closePage(&builder, "")
 	return []byte(builder.String())
 }

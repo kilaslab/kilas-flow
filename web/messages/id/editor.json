@@ -147,6 +147,7 @@
 	"editor_shortcut_select_all": "Pilih semua node",
 	"editor_shortcut_save": "Simpan otomasi",
 	"editor_shortcut_add_step": "Tambah langkah",
+	"editor_shortcut_first_step": "Ke langkah pertama / terakhir",
 	"editor_shortcut_tidy": "Rapikan",
 	"editor_shortcut_fit_view": "Sesuaikan tampilan",
 	"editor_shortcut_reset_zoom": "Setel ulang zoom",

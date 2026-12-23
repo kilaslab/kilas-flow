@@ -5,7 +5,9 @@ import type { Edge as FlowEdge, MarkerType, Node as FlowNode } from '@xyflow/sve
 import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import { decodeEscapes, hasPlaceholder } from './expression-escapes';
-import { isAnnotation } from './node-visual';
+import { UNSUPPORTED_TYPE } from './catalog';
+import { isAnnotation, mainPorts, nodeShape, placeholderDefinition, portsInRows, tallTile } from './node-visual';
+import { resolvedPorts } from './ports';
 import type { CanvasValidationIssue } from './validation';
 
 export type PropertyScope = 'parameters' | 'settings';
@@ -98,8 +100,9 @@ const TILE_WIDTH = 68;
  * The pitch to the step after a tile `width` wide. A hub is two to three tiles
  * wide, so the ordinary column put the next step against its edge or under it.
  */
-export function columnAfter(width: number, labelled: boolean): number {
-	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (labelled ? BRANCH_COLUMN - COLUMN : 0);
+export function columnAfter(width: number, outputs: number): number {
+	const labels = outputs > 1 ? BRANCH_COLUMN - COLUMN : 0;
+	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (portsInRows(outputs) ? 3 * labels : labels);
 }
 
 export function nextNodePosition(index: number): { x: number; y: number } {
@@ -127,8 +130,8 @@ export function positionAfter(source: { x: number; y: number }, occupied: Occupi
 	return candidate;
 }
 
-/** A node already on the canvas: where its corner is, and its width when it is wider than a tile. */
-export type Occupied = { x: number; y: number; width?: number };
+/** A node already on the canvas: where its corner is, its width when it is wider than a tile, and how far a tall one reaches above that corner, which is as far as it reaches below. */
+export type Occupied = { x: number; y: number; width?: number; above?: number };
 
 /**
  * Whether a tile put at `candidate` would sit on `node`, or on its name.
@@ -140,7 +143,7 @@ export type Occupied = { x: number; y: number; width?: number };
  */
 function inTheWay(node: Occupied, candidate: { x: number; y: number }, clear: { x: number; y: number } = { x: 128, y: 120 }): boolean {
 	const right = candidate.x - node.x;
-	return right > -clear.x && right < Math.max(clear.x, (node.width ?? 0) + clear.x - TILE_WIDTH) && Math.abs(node.y - candidate.y) < clear.y;
+	return right > -clear.x && right < Math.max(clear.x, (node.width ?? 0) + clear.x - TILE_WIDTH) && Math.abs(node.y - candidate.y) < clear.y + (node.above ?? 0);
 }
 
 /**
@@ -285,7 +288,7 @@ export function reconcileCanvas(
 		const current = heldNodes.get(workflowNode.id);
 		const origin = current ? projectedFrom.get(current.data) : undefined;
 		const fresh =
-			current && origin && origin.source === workflowNode && origin.definitions === definitions && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned
+			current && origin && origin.source === workflowNode && origin.definitions === definitions && sameTile(current, workflowNode, document) && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned
 				? current
 				: projectNode(workflowNode, document, definitions, message, isPinned);
 		return withSelected(fresh, selection.nodeIDs.has(workflowNode.id));
@@ -353,6 +356,7 @@ function projectNode(
 	// what made one keystroke cost a full-canvas copy. Only the annotation
 	// geometry below is derived, and it is derived from the parameters.
 	const annotation = isAnnotation(definition);
+	const tall = annotation ? null : tallTileOf(workflowNode, definition, document.connections ?? []);
 	const data: EditorNodeData = { definition, workflowNode, validationMessage };
 	if (pinned) data.pinned = true;
 	// A placeholder's ports are read off the document's connections, so it is
@@ -370,6 +374,9 @@ function projectNode(
 					zIndex: -1
 				}
 			: {}),
+		// A tile with many ports is centred on the place an ordinary one has. Its
+		// height is known before it is drawn, so that it is never seen to jump.
+		...(tall ? { origin: [0, tall.above / tall.height] as [number, number], initialHeight: tall.height } : {}),
 		data,
 		ariaLabel: validationMessage ? `${workflowNode.name}: ${validationMessage}` : workflowNode.name,
 		// What a screen reader says after the name: what the node is and what the
@@ -377,6 +384,29 @@ function projectNode(
 		// Flow's own line on which keys work here ("1" is its default flow id).
 		domAttributes: { 'aria-describedby': `${nodeDescriptionID(workflowNode.id)} svelte-flow__node-desc-1` }
 	};
+}
+
+/** An import's placeholder draws the ports its wires use, so a new wire can change its tile. */
+function portsFollowWires(node: WorkflowNode): boolean {
+	return node.type === UNSUPPORTED_TYPE;
+}
+
+/** Whether the tile on screen is still the one this node is cut from. Anything else that shapes it changes the node itself. */
+function sameTile(held: EditorFlowNode, node: WorkflowNode, document: Document): boolean {
+	return !portsFollowWires(node) || (held.initialHeight ?? null) === (tallTileOf(node, held.data.definition, document.connections ?? [])?.height ?? null);
+}
+
+/** The tall tile of a node with many main ports, from the same ports the tile draws (canvas-node.svelte). */
+function tallTileOf(node: WorkflowNode, definition: Definition, connections: Connection[]): ReturnType<typeof tallTile> {
+	const drawn = portsFollowWires(node)
+		? placeholderDefinition(
+				definition,
+				new Set(connections.filter((wire) => wire.target.nodeId === node.id).map((wire) => wire.target.port)),
+				new Set(connections.filter((wire) => wire.source.nodeId === node.id).map((wire) => wire.source.port))
+			)
+		: definition;
+	const ports = resolvedPorts(node, drawn);
+	return tallTile(nodeShape(drawn, ports), mainPorts(ports.inputs).length, mainPorts(ports.outputs).length);
 }
 
 /** The id of the element that describes a node to a screen reader (canvas-node.svelte). */
@@ -416,6 +446,11 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 	};
 }
 
+function tidyNumber(value: number): number {
+	const rounded = Math.round(value);
+	return Math.abs(value - rounded) < 1e-6 ? rounded : value;
+}
+
 export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges: EditorFlowEdge[]): Document {
 	// A node or wire that did not change is carried over by reference, as every
 	// other edit does it. Copying them all made letting go of one node of 300
@@ -425,7 +460,9 @@ export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges:
 	const wireByID = new Map((base.connections ?? []).map((wire) => [wire.id, wire]));
 	return {
 		...base,
-		nodes: nodes.map(({ id, position, data }) => {
+		nodes: nodes.map(({ id, position: drawn, data }) => {
+			// A tile that grows around its middle hands back sums such as -56.00000000000001.
+			const position = { x: tidyNumber(drawn.x), y: tidyNumber(drawn.y) };
 			const held = nodeByID.get(id) ?? data.workflowNode;
 			return held.position.x === position.x && held.position.y === position.y ? held : { ...held, position: { x: position.x, y: position.y } };
 		}),

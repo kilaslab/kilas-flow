@@ -272,4 +272,40 @@ describe('tidy with attachments, annotations and real sizes', () => {
 		// least their width, which the 72px default could never guarantee.
 		expect(Math.abs(positions.a.y - positions.b.y)).toBeGreaterThanOrEqual(56);
 	});
+
+	it('saves a tall tile by the middle of its place, so that the steps in line with it are in line', () => {
+		const node = (id: string) => ({ id, name: id, type: 'x', typeVersion: 1, position: { x: 0, y: 0 } });
+		const wire = (source: string, port: string, target: string) => ({ id: `${source}${target}`, kind: 'main', source: { nodeId: source, port }, target: { nodeId: target, port: 'main' } });
+		const document = { schemaVersion: 1, name: 'w', nodes: ['start', 'switch', 'only'].map(node), connections: [wire('start', 'main', 'switch'), wire('switch', '0', 'only')], settings: {} } as unknown as Parameters<typeof tidyDocument>[0];
+		const small = { width: 68, height: 68 };
+		const tidied = tidyDocument(document, { sizes: { start: small, switch: { width: 68, height: 168 }, only: small }, above: { switch: 50 } });
+		const y = Object.fromEntries(tidied.nodes!.map((entry) => [entry.id, entry.position.y]));
+		expect(y.switch).toBe(y.start);
+		expect(y.only).toBe(y.start);
+	});
+
+	it('takes the order of outputs with names from the tile', () => {
+		const step = (id: string) => ({ id, name: id, type: 't', typeVersion: 1, position: { x: 0, y: 0 } });
+		const wire = (port: string, target: string) => ({ id: port, kind: 'main', source: { nodeId: 'each', port }, target: { nodeId: target, port: 'main' } });
+		for (const connections of [[wire('loop', 'work'), wire('done', 'end')], [wire('done', 'end'), wire('loop', 'work')]]) {
+			const tidied = tidyDocument({ nodes: ['each', 'work', 'end'].map(step), connections } as never, { outputs: { each: ['done', 'loop'] } });
+			const y = (id: string) => tidied.nodes!.find((node) => node.id === id)!.position.y;
+			expect(y('end')).toBeLessThan(y('work'));
+		}
+	});
+
+	it('stacks the branches of a node in the order of its outputs, however they were wired', () => {
+		const down = (source: string, ports: string[]) => {
+			const node = (id: string) => ({ id, name: id, type: 'x', typeVersion: 1, position: { x: 0, y: 0 } });
+			const connections = ports.map((port) => ({ id: port, kind: 'main', source: { nodeId: source, port }, target: { nodeId: port, port: 'main' } }));
+			const document = { schemaVersion: 1, name: 'w', nodes: [source, ...ports].map(node), connections, settings: {} } as unknown as Parameters<typeof tidyDocument>[0];
+			return tidyDocument(document)
+				.nodes!.filter((entry) => entry.id !== source)
+				.sort((left, right) => left.position.y - right.position.y)
+				.map((entry) => entry.id);
+		};
+		expect(down('switch', ['0', '1', '2', '3', '4'])).toEqual(['0', '1', '2', '3', '4']);
+		expect(down('switch', ['10', 'error', '2', '0'])).toEqual(['0', '2', '10', 'error']);
+		expect(down('if', ['false', 'true'])).toEqual(['true', 'false']);
+	});
 });
