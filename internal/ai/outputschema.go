@@ -487,10 +487,10 @@ func ValidateValue(schema map[string]any, value any, path string) error {
 }
 
 // decodedSchema is a schema in the types encoding/json decodes into, which are
-// the only ones the checks read. A tool declares its own schema as a Go literal,
-// with []string lists and int bounds in it: its enum refused every value, and
-// its required names and bounds were skipped. A schema that is already decoded,
-// which is every one a workflow author wrote, is returned as it is.
+// the ones the checks read. A tool declares its own schema as a Go literal, and
+// an enum written as []string refused every value; a bound written as an int
+// would have been skipped. A schema that is already decoded, which is every one
+// a workflow author wrote, is returned as it is.
 func decodedSchema(schema map[string]any) map[string]any {
 	if isDecoded(schema) {
 		return schema

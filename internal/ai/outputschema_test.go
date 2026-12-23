@@ -333,8 +333,8 @@ func TestParseOutputSchemaRejectsAnUnreadableSchemaValue(t *testing.T) {
 }
 
 // A tool written in Go declares its schema as a literal, with []string lists and
-// int bounds. It has to mean what its published JSON means: its enum used to
-// refuse every value, and its required names and bounds were not read at all.
+// int bounds. It has to mean what its published JSON means: an enum written that
+// way used to refuse every value, and an int bound was not read.
 func TestValidateValueReadsASchemaWrittenInGoAsItsJSON(t *testing.T) {
 	written := map[string]any{
 		"type": "object", "additionalProperties": false, "required": []string{"column"},
