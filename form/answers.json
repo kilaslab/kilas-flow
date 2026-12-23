@@ -1,8 +1,8 @@
 {
- "lastnode": "{\"Item\":\"Kopi\",\"formMode\":\"production\",\"note\":\"ok\",\"submittedAt\":\"2026-12-23T01:56:30Z\"}\n",
- "noattribution": "Form submitted\n\nYour response has been recorded.\n\nThis form was created with KilasFlow.",
- "failing": "{\"message\":\"Error in workflow\"}\n",
+ "lastnode": "Form submitted\n\nYour response has been recorded.\n\nThis form was created with KilasFlow.",
+ "noattribution": "Form submitted\n\nYour response has been recorded.",
+ "failing": "Problem submitting response\n\nYour answers were received, but the workflow behind this form did not finish.\n\nThis form was created with KilasFlow.",
  "message": "Form submitted\n\nTerima kasih! Tim kami akan menghubungi Anda.\n\nThis form was created with KilasFlow.",
- "off": "404 {\"detail\":\"No active workflow is bound to this webhook.\",\"status\":404,\"title\":\"Not Found\"}\n",
- "wrong": "404 {\"detail\":\"No active workflow is bound to this webhook.\",\"status\":404,\"title\":\"Not Found\"}\n"
+ "off": "404 Nothing here right now\n\nNo active workflow answers this address. The link may be wrong, or the workflow behind it is switched off.",
+ "wrong": "404 Nothing here right now\n\nNo active workflow answers this address. The link may be wrong, or the workflow behind it is switched off."
 }

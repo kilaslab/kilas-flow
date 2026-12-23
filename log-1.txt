@@ -1,12 +1,12 @@
 
 Running 8 tests using 3 workers, shard 1 of 4
 
-[1/8] sweep/chat.spec.ts:26:2 › hosted chat light 1280
-[2/8] sweep/chat.spec.ts:26:2 › hosted chat dark 1280
+[1/8] sweep/chat.spec.ts:26:2 › hosted chat dark 1280
+[2/8] sweep/chat.spec.ts:26:2 › hosted chat light 1280
 [3/8] sweep/chat.spec.ts:26:2 › hosted chat light 390
 [4/8] sweep/chat.spec.ts:26:2 › hosted chat dark 390
 [5/8] sweep/chat.spec.ts:95:1 › chat errors and reconnect
 [6/8] sweep/chat.spec.ts:142:2 › widget light 1280
 [7/8] sweep/chat.spec.ts:142:2 › widget dark 390
 [8/8] sweep/embed.spec.ts:44:2 › embed editor en dark full
-  8 passed (17.4s)
+  8 passed (18.9s)

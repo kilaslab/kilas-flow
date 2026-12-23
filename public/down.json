@@ -16,7 +16,7 @@
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
-  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:23357/_app/immutable/nodes/9.DuAp12S2.js",
+  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:25509/_app/immutable/nodes/9.DuAp12S2.js",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
   "error: Failed to load resource: net::ERR_CONNECTION_REFUSED"
  ],

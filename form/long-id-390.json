@@ -1,9 +1,4 @@
 {
- "audit": {
-  "small": [
-   "input[] 13x13",
-   "input[] 13x13"
-  ]
- },
+ "audit": {},
  "lang": "en"
 }

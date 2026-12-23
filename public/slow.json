@@ -1,21 +1,21 @@
 {
  "/overview": {
   "paint": [
-   "first-paint 1108",
-   "first-contentful-paint 4456"
+   "first-paint 1092",
+   "first-contentful-paint 4448"
   ],
   "bytes": 341863,
   "files": 70,
   "perf": {
    "long": [
     {
-     "at": 4385,
-     "ms": 62
+     "at": 4363,
+     "ms": 69
     }
    ],
    "shift": [
     {
-     "at": 4920,
+     "at": 4905,
      "value": 0.0004,
      "input": false,
      "who": [
@@ -30,16 +30,16 @@
  },
  "/login": {
   "paint": [
-   "first-paint 1120",
-   "first-contentful-paint 5692"
+   "first-paint 1096",
+   "first-contentful-paint 5636"
   ],
-  "bytes": 378317,
+  "bytes": 378312,
   "files": 88,
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 6156,
+     "at": 6102,
      "value": 0.0002,
      "input": false,
      "who": [
@@ -51,7 +51,7 @@
    "event": []
   }
  },
- "/app/workflows/wf_01a2a09c-46d3-7eaf-88ef-4610bf952a62": {
+ "/app/workflows/wf_01a2a0ac-6018-7beb-bf4a-975125caa35c": {
   "paint": [
    "first-paint 1096"
   ],
@@ -65,8 +65,8 @@
  },
  "/approve/x": {
   "paint": [
-   "first-paint 1104",
-   "first-contentful-paint 2188"
+   "first-paint 1096",
+   "first-contentful-paint 2180"
   ],
   "bytes": 171346,
   "files": 31,

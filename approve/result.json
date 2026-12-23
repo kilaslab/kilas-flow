@@ -56,5 +56,5 @@
  },
  "en-light-390-answered": "KILASFLOW APPROVAL\n\nAlready answered\n\napproval request was already answered\n\nTry again",
  "en-light-390-wrong": "KILASFLOW APPROVAL\n\nApproval not found\n\napproval request was not found\n\nTry again",
- "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a09c-433b-7bc9-b412-d9afa343a3c2\",\"workflowId\":\"wf_01a2a09c-4338-78a1-81af-6205cf3ca1b5\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T01:55:25.120235344Z\"}\n"
+ "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a0ac-5cb1-7ad2-a8c4-d5cfd1a54e6e\",\"workflowId\":\"wf_01a2a0ac-5caf-7378-b530-072d90fefe03\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T02:13:00.212521604Z\"}\n"
 }

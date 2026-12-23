@@ -1,6 +1,6 @@
 {
  "sendDisabledWhileWaiting": true,
  "keptDraft": "Typed while waiting",
- "off": "404 {\"detail\":\"No active workflow is bound to this webhook.\",\"status\":404,\"title\":\"Not Found\"}\n",
+ "off": "404 Nothing here right now\n\nNo active workflow answers this address. The link may be wrong, or the workflow behind it is switched off.",
  "signIn": "401 Sign in to chat\n\nThis chat is open to people signed in to KilasFlow. Sign in and you are brought back to it.\n\nSign in to KilasFlow"
 }
