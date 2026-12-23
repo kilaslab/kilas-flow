@@ -1,0 +1,222 @@
+{
+ "open": {
+  "wall": 1159,
+  "perf": {
+   "long": [
+    {
+     "at": 247,
+     "ms": 56
+    },
+    {
+     "at": 320,
+     "ms": 59
+    }
+   ],
+   "shift": [
+    {
+     "at": 309,
+     "value": 0,
+     "input": false,
+     "who": [
+      "#text  839->838",
+      "SPAN text-xs font-normal 838->838"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "time to tiles": 209,
+ "wheel pan": {
+  "count": 121,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 2017
+ },
+ "wheel zoom": {
+  "count": 179,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 2978
+ },
+ "mouse pan": {
+  "f": {
+   "count": 125,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 2077
+  },
+  "moved": true
+ },
+ "fit": {
+  "count": 29,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 483
+ },
+ "select opens inspector": {
+  "f": {
+   "count": 67,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1107
+  },
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 5805,
+     "value": 0.002,
+     "input": true,
+     "who": [
+      "DIV flex gap-2 846->846"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "select another": {
+  "count": 77,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1280
+ },
+ "drag a node": {
+  "f": {
+   "count": 63,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1050
+  },
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 7635,
+     "value": 0.0001,
+     "input": true,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "typing in the inspector": {
+  "f": {
+   "count": 105,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1736
+  },
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  }
+ },
+ "open node view": {
+  "count": 86,
+  "worst": 67,
+  "over34": 12,
+  "over100": 0,
+  "ms": 1974
+ },
+ "close node view": {
+  "count": 22,
+  "worst": 67,
+  "over34": 3,
+  "over100": 0,
+  "ms": 500
+ },
+ "open picker": {
+  "count": 65,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1081
+ },
+ "close picker": {
+  "count": 77,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1269
+ },
+ "select all": {
+  "count": 33,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 550
+ },
+ "drag all": {
+  "count": 89,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1478
+ },
+ "undo": {
+  "count": 56,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 927
+ },
+ "tidy": {
+  "count": 183,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 3048
+ },
+ "execute": {
+  "f": {
+   "count": 1209,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 20144
+  },
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 13400,
+     "value": 0.0004,
+     "input": true,
+     "who": [
+      "BUTTON pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items 846->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    },
+    {
+     "at": 13435,
+     "value": 0.2022,
+     "input": true,
+     "who": [
+      "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+      "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 0->550",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "errors": []
+}

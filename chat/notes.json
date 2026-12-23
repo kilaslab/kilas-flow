@@ -1,0 +1,152 @@
+{
+ "open chat": "textarea[workflow-chat-input|]",
+ "send": {
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 1940,
+     "value": 0.0001,
+     "input": true,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    },
+    {
+     "at": 1979,
+     "value": 0.0142,
+     "input": true,
+     "who": [
+      "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+      "DIV svelte-flow__panel svelte-flow__attribution bottom right 0->560"
+     ]
+    },
+    {
+     "at": 2205,
+     "value": 0.0038,
+     "input": true,
+     "who": [
+      "SECTION space-y-2 677->697",
+      "DIV flex gap-1 649->669",
+      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
+     ]
+    },
+    {
+     "at": 2234,
+     "value": 0.0001,
+     "input": true,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    }
+   ],
+   "event": []
+  },
+  "focus": "textarea[workflow-chat-input|]"
+ },
+ "long": {
+  "at": [
+   2380,
+   2380
+  ],
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 5485,
+     "value": 0.0144,
+     "input": true,
+     "who": [
+      "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 65->40",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    },
+    {
+     "at": 5515,
+     "value": 0.0142,
+     "input": true,
+     "who": [
+      "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+      "DIV svelte-flow__panel svelte-flow__attribution bottom right 0->560"
+     ]
+    },
+    {
+     "at": 6517,
+     "value": 0,
+     "input": false,
+     "who": [
+      "A font-medium text-(--kf-accent-text) underline underline-offs 44->44"
+     ]
+    },
+    {
+     "at": 12679,
+     "value": 0.0043,
+     "input": false,
+     "who": [
+      "SECTION space-y-2 677->697",
+      "DIV flex gap-1 649->669",
+      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
+     ]
+    },
+    {
+     "at": 12702,
+     "value": 0.0001,
+     "input": false,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "audit": {
+  "cut": [
+   "p[When chat message received] 165>128",
+   "p[Is the customer a VIP member?] 178>128",
+   "p[Tell the VIP desk about it] 144>128",
+   "pre[ai-call-text] 332>332"
+  ],
+  "small": [
+   "button[Rename workflow: Customer support agent] 176x16",
+   "button[Workflow active] 24x14",
+   "button[workflow-chat-show-run] 62x16",
+   "button[workflow-chat-show-run] 62x16",
+   "button[Show all] 44x16"
+  ],
+  "covered": [
+   "div[Chat model provides model] under button[Session 1620d…, copy the full session ID]",
+   "div[Conversation memory provides memory] under button[Logs Calls: 1]",
+   "div[Calculator provides tool] under button[Logs Calls: 1]"
+  ]
+ },
+ "scroll up while streaming": {
+  "a": 784,
+  "b": 784
+ },
+ "escape": "button[workflow-chat-button|Open chat]",
+ "resize dock": {
+  "x": 208,
+  "y": 316,
+  "width": 1232,
+  "height": 584
+ },
+ "narrow 1280": "ok",
+ "blocked": "ok",
+ "phone": {
+  "small": [
+   "button[Rename workflow: Blocked chat] 8x16",
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

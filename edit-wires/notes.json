@@ -1,0 +1,63 @@
+{
+ "connect": 3,
+ "connect dropped on the body of a node": {
+  "edges": 3,
+  "picker": 1
+ },
+ "hover wire": "ok",
+ "click wire": {
+  "sel": 0,
+  "focus": "input[node-picker-search|]"
+ },
+ "reconnect end": {
+  "before": 3,
+  "after": 3,
+  "dialog": 0
+ },
+ "delete wire": {
+  "before": 3,
+  "after": 3,
+  "focus": "input[node-picker-search|]"
+ },
+ "context node": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id=\"b\"]')\u001b[22m\n\u001b[2m    - locator resolved to <div data-id=\"b\" tabindex=\"0\" role=\"group\" aria-roledescription=\"node\" aria-describedby=\"svelte-flow__node-desc-1\" aria-label=\"First: Fields to Set is required\" class=\"svelte-flow__node svelte-flow__node-wo",
+ "context pane": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas')\u001b[22m\n\u001b[2m    - locator resolved to <div tabindex=\"-1\" data-testid=\"workflow-canvas\" class=\"focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]\">…</div>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[",
+ "context wire": {
+  "browserMenuOpens": true,
+  "menus": 0
+ },
+ "context selection": {
+  "sel": 5,
+  "browserMenuOpens": true,
+  "menus": 0
+ },
+ "tidy": {
+  "a": "48,104",
+  "b": "196,104",
+  "c": "344,160",
+  "d": "344,48",
+  "e": "48,216"
+ },
+ "sticky": {
+  "focus": "aside[node-inspector|Node name  kilasflow.stickyNot]",
+  "notes": 1
+ },
+ "sticky dblclick": "button[Execute step Sticky Note|Execute step]",
+ "zoom keys": [
+  "+ translate(160px, 230.8px) scale(1.2)",
+  "- translate(236px, 264px) scale(1)",
+  "0 translate(236px, 264px) scale(1)",
+  "1 translate(284px, 124px) scale(1)"
+ ],
+ "shortcuts dialog": {
+  "f": "div[workflow-canvas|Manual Trigger              ! ]",
+  "escapeCloses": false,
+  "after": "BODY"
+ },
+ "shortcuts from the button": {
+  "f": "button[Keyboard shortcuts|]",
+  "t": "g[Manual Trigger main to First main|]",
+  "still": 1,
+  "after": "BODY"
+ },
+ "errors": []
+}

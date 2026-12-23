@@ -1,0 +1,260 @@
+{
+ "open": {
+  "wall": 1274,
+  "perf": {
+   "long": [
+    {
+     "at": 178,
+     "ms": 52
+    },
+    {
+     "at": 249,
+     "ms": 201
+    },
+    {
+     "at": 450,
+     "ms": 57
+    }
+   ],
+   "shift": [
+    {
+     "at": 237,
+     "value": 0,
+     "input": false,
+     "who": [
+      "#text  839->838",
+      "SPAN text-xs font-normal 838->838"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "time to tiles": 382,
+ "wheel pan": {
+  "count": 122,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 2033
+ },
+ "wheel zoom": {
+  "count": 177,
+  "worst": 33,
+  "over34": 0,
+  "over100": 0,
+  "ms": 2980
+ },
+ "mouse pan": {
+  "f": {
+   "count": 161,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 2678
+  },
+  "moved": true
+ },
+ "fit": {
+  "count": 115,
+  "worst": 33,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1979
+ },
+ "select opens inspector": {
+  "f": {
+   "count": 169,
+   "worst": 33,
+   "over34": 0,
+   "over100": 0,
+   "ms": 2886
+  },
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 6184,
+     "value": 0.002,
+     "input": true,
+     "who": [
+      "DIV flex gap-2 846->846"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "select another": {
+  "count": 161,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 2677
+ },
+ "drag a node": {
+  "f": {
+   "count": 692,
+   "worst": 67,
+   "over34": 7,
+   "over100": 0,
+   "ms": 11875
+  },
+  "perf": {
+   "long": [
+    {
+     "at": 8662,
+     "ms": 52
+    }
+   ],
+   "shift": [
+    {
+     "at": 8678,
+     "value": 0.0001,
+     "input": true,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    }
+   ],
+   "event": [
+    {
+     "type": "pointerup",
+     "at": 8624,
+     "ms": 104,
+     "target": "svg"
+    },
+    {
+     "type": "mouseup",
+     "at": 8624,
+     "ms": 104,
+     "target": "svg"
+    },
+    {
+     "type": "click",
+     "at": 8624,
+     "ms": 104,
+     "target": "svg"
+    }
+   ]
+  }
+ },
+ "typing in the inspector": {
+  "f": {
+   "count": 60,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1000
+  },
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  }
+ },
+ "open node view": {
+  "count": 53,
+  "worst": 67,
+  "over34": 12,
+  "over100": 0,
+  "ms": 1372
+ },
+ "close node view": {
+  "count": 18,
+  "worst": 67,
+  "over34": 3,
+  "over100": 0,
+  "ms": 450
+ },
+ "open picker": {
+  "count": 69,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1135
+ },
+ "close picker": {
+  "count": 77,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1280
+ },
+ "select all": {
+  "count": 135,
+  "worst": 117,
+  "over34": 4,
+  "over100": 4,
+  "ms": 2775
+ },
+ "drag all": {
+  "count": 82,
+  "worst": 117,
+  "over34": 2,
+  "over100": 1,
+  "ms": 1500
+ },
+ "undo": {
+  "count": 39,
+  "worst": 100,
+  "over34": 2,
+  "over100": 0,
+  "ms": 802
+ },
+ "tidy": {
+  "count": 137,
+  "worst": 83,
+  "over34": 3,
+  "over100": 0,
+  "ms": 2471
+ },
+ "execute": {
+  "f": {
+   "count": 238,
+   "worst": 33,
+   "over34": 0,
+   "over100": 0,
+   "ms": 4050
+  },
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 15763,
+     "value": 0.0004,
+     "input": true,
+     "who": [
+      "BUTTON pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items 846->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    },
+    {
+     "at": 15788,
+     "value": 0.0142,
+     "input": true,
+     "who": [
+      "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+      "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 0->875",
+      "DIV svelte-flow__panel svelte-flow__attribution bottom right 0->880"
+     ]
+    },
+    {
+     "at": 15877,
+     "value": 0.0086,
+     "input": true,
+     "who": [
+      "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 875->550",
+      "DIV flex gap-2 856->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "errors": []
+}

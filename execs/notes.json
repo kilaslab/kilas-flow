@@ -1,0 +1,89 @@
+{
+ "list": {
+  "a": {
+   "cut": [
+    "p[Load orders from the shop] 149>128",
+    "div[Fails halfway · Executions · KilasFlow] 258>1"
+   ],
+   "small": [
+    "input[workflow-runs-auto-refresh] 14x14"
+   ],
+   "covered": [
+    "div[Manual Trigger output main] under div[]",
+    "div[Load orders from the shop input main] under div[]",
+    "div[Load orders from the shop output main] under div[]",
+    "div[Push to ledger input main] under div[]",
+    "div[Push to ledger output main] under div[]",
+    "div[Mark synced input main] under div[]"
+   ]
+  },
+  "focus": "BODY",
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 132,
+     "value": 0.0003,
+     "input": false,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "SPAN mx-1 h-4 w-px shrink-0 bg-border 12->12"
+     ]
+    },
+    {
+     "at": 132,
+     "value": 0.0003,
+     "input": false,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "SPAN mx-1 h-4 w-px shrink-0 bg-border 12->12"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "pick another": {
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  },
+  "focus": "a[workflow-run|Dec 23, 08:45:11 AM  Failed in]"
+ },
+ "select node": "ok",
+ "scroll over replay canvas": {
+  "v": "transform: translate(50px, 329.797px) scale(0.447137);",
+  "after": "transform: translate(57.6627px, 288.45px) scale(0.378611);"
+ },
+ "filter none": "button[workflow-runs-status|Running]",
+ "buttons": [
+  "All workflows",
+  "Editor",
+  "Executions",
+  "All statuses",
+  "Refresh runs",
+  "Dec 23, 08:45:11 AM Failed in 59 ms",
+  "Dec 23, 08:45:11 AM Failed in 20 ms",
+  "Dec 23, 08:45:11 AM Failed in 20 ms",
+  "Dec 23, 08:45:11 AM Failed in 20 ms",
+  "Dec 23, 08:45:11 AM Failed in 21 ms",
+  "Dec 23, 08:45:11 AM Failed in 74 ms",
+  "Retry",
+  "Delete",
+  "Open on its own page",
+  "Debug in editor",
+  "Copy error",
+  "Svelte Flow attribution",
+  "Zoom In",
+  "Zoom Out",
+  "Fit View"
+ ],
+ "debug in editor": {
+  "url": "http://127.0.0.1:28967/app/workflows/wf_01a2a092-e035-70b5-829a-d8528d68fe6e",
+  "top": 40
+ },
+ "retry": "ok",
+ "phone": "ok",
+ "errors": []
+}

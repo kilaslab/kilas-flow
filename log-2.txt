@@ -1,0 +1,76 @@
+
+Running 5 tests using 3 workers, shard 2 of 4
+
+[1/5] sweep/look.spec.ts:13:2 › look dark-1440
+[2/5] sweep/edit.spec.ts:80:1 › wires and menus
+[3/5] sweep/edit.spec.ts:47:1 › move select copy
+  1) sweep/look.spec.ts:13:2 › look dark-1440 ──────────────────────────────────────────────────────
+
+    Error: POST /workflows: status 422, want 201 (body: {"$schema":"http://127.0.0.1:24007/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"unexpected property","location":"body.nodes[9].notes"},{"message":"unexpected property","location":"body.nodes[9].notesInFlow"}]}
+    )
+
+       at ../helpers/seed.ts:25
+
+      23 | 	});
+      24 | 	if (response.status !== wantStatus) {
+    > 25 | 		throw new Error(`${method} ${path}: status ${response.status}, want ${wantStatus} (body: ${await response.text()})`);
+         | 		      ^
+      26 | 	}
+      27 | 	if (response.status === 204) return null;
+      28 | 	return response.json();
+        at api (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
+        at createWorkflow (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:203:18)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/look.spec.ts:24:15
+
+    Error Context: sweep/test-results/look-look-dark-1440/error-context.md
+
+
+[4/5] sweep/look.spec.ts:13:2 › look light-1440
+  2) sweep/look.spec.ts:13:2 › look light-1440 ─────────────────────────────────────────────────────
+
+    Error: POST /workflows: status 422, want 201 (body: {"$schema":"http://127.0.0.1:21857/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"unexpected property","location":"body.nodes[9].notes"},{"message":"unexpected property","location":"body.nodes[9].notesInFlow"}]}
+    )
+
+       at ../helpers/seed.ts:25
+
+      23 | 	});
+      24 | 	if (response.status !== wantStatus) {
+    > 25 | 		throw new Error(`${method} ${path}: status ${response.status}, want ${wantStatus} (body: ${await response.text()})`);
+         | 		      ^
+      26 | 	}
+      27 | 	if (response.status === 204) return null;
+      28 | 	return response.json();
+        at api (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
+        at createWorkflow (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:203:18)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/look.spec.ts:24:15
+
+    Error Context: sweep/test-results/look-look-light-1440/error-context.md
+
+
+[5/5] sweep/look.spec.ts:13:2 › look dark-1280-id
+  3) sweep/look.spec.ts:13:2 › look dark-1280-id ───────────────────────────────────────────────────
+
+    Error: POST /workflows: status 422, want 201 (body: {"$schema":"http://127.0.0.1:26522/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"unexpected property","location":"body.nodes[9].notes"},{"message":"unexpected property","location":"body.nodes[9].notesInFlow"}]}
+    )
+
+       at ../helpers/seed.ts:25
+
+      23 | 	});
+      24 | 	if (response.status !== wantStatus) {
+    > 25 | 		throw new Error(`${method} ${path}: status ${response.status}, want ${wantStatus} (body: ${await response.text()})`);
+         | 		      ^
+      26 | 	}
+      27 | 	if (response.status === 204) return null;
+      28 | 	return response.json();
+        at api (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
+        at createWorkflow (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:203:18)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/look.spec.ts:24:15
+
+    Error Context: sweep/test-results/look-look-dark-1280-id/error-context.md
+
+
+  3 failed
+    sweep/look.spec.ts:13:2 › look dark-1440 ───────────────────────────────────────────────────────
+    sweep/look.spec.ts:13:2 › look light-1440 ──────────────────────────────────────────────────────
+    sweep/look.spec.ts:13:2 › look dark-1280-id ────────────────────────────────────────────────────
+  2 passed (35.1s)

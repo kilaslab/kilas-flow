@@ -1,0 +1,1045 @@
+{
+ "drag one": {
+  "a": {
+   "manual": "0,0",
+   "load": "280,0",
+   "shape": "560,0",
+   "done": "840,0"
+  },
+  "b": {
+   "manual": "0,0",
+   "load": "280,0",
+   "shape": "595,105",
+   "done": "840,0"
+  },
+  "focus": "div[Shape them|Shape them]",
+  "inspector": 1
+ },
+ "undo drag": {
+  "manual": "0,0",
+  "load": "280,0",
+  "shape": "560,0",
+  "done": "840,0"
+ },
+ "click without moving makes no history": "FAILED Error: locator.innerText: Error: strict mode violation: locator('header') resolved to 2 elements:\n    1) <header class=\"sticky top-0 z-20 flex h-11 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur lg:hidden\">…</header> aka locator('header').filter({ hasText: 'Workflows' })\n    2) <header class=\"flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-borde",
+ "box select with shift": {
+  "selected": 2,
+  "inspector": 1,
+  "focus": "div[|]"
+ },
+ "drag many": {
+  "a": {
+   "shape": "560,0",
+   "done": "840,0",
+   "load": "280,0"
+  },
+  "b": {
+   "shape": "560,53",
+   "done": "840,53",
+   "load": "280,0"
+  },
+  "undone": {
+   "shape": "560,0",
+   "done": "840,0",
+   "load": "280,0"
+  }
+ },
+ "plain drag on the pane": {
+  "before": "translate(-438px, 396px) scale(1)",
+  "after": "translate(-278px, 496px) scale(1)",
+  "selected": 2
+ },
+ "copy": {
+  "canvasMoved": 25,
+  "clip": "{\"kind\":\"kilasflow.node-fragment\",\"version\":1,\"nodes\":[{\"id\":\"manual\",\"name\":\"Ma"
+ },
+ "paste": {
+  "count": 6,
+  "edges": 4,
+  "selected": 3,
+  "moved": 25
+ },
+ "undo paste": {
+  "count": 4,
+  "moved": 0,
+  "selected": 0
+ },
+ "duplicate": {
+  "count": 5,
+  "selected": 1,
+  "moved": 25
+ },
+ "cut": {
+  "count": 4,
+  "focus": "div[workflow-canvas|Load orders  GET http://127.0.]"
+ },
+ "paste in another tab": 2,
+ "delete middle bridges": {
+  "count": 3,
+  "edges": 2,
+  "focus": "div[workflow-canvas|Load orders  GET http://127.0.]",
+  "moved": 25
+ },
+ "undo delete": {
+  "count": 4,
+  "edges": 3
+ },
+ "disable D": 1,
+ "pin P": {
+  "f": "div[Items (JSON)|[]]",
+  "after": "div[Shape them|Shape them(disabled)]"
+ },
+ "rename F2": {
+  "focus": "div[workflow-canvas|Load orders  GET http://127.0.]",
+  "name": "All finished"
+ },
+ "rename title": "BODY",
+ "save": "FAILED Error: locator.innerText: Error: strict mode violation: locator('header') resolved to 2 elements:\n    1) <header class=\"sticky top-0 z-20 flex h-11 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur lg:hidden\">…</header> aka locator('header').filter({ hasText: 'Workflows' })\n    2) <header class=\"flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-borde",
+ "perf": {
+  "long": [
+   {
+    "at": 567,
+    "ms": 176
+   },
+   {
+    "at": 801,
+    "ms": 157
+   }
+  ],
+  "shift": [
+   {
+    "at": 765,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   },
+   {
+    "at": 1968,
+    "value": 0.002,
+    "input": true,
+    "who": []
+   },
+   {
+    "at": 2000,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 2393,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 2803,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "SPAN min-w-0 flex-1 truncate 880->880"
+    ]
+   },
+   {
+    "at": 3278,
+    "value": 0.0045,
+    "input": true,
+    "who": [
+     "DIV flex gap-2 846->846",
+     "DIV svelte-flow__panel svelte-flow__attribution bottom right 880->880"
+    ]
+   },
+   {
+    "at": 3795,
+    "value": 0.002,
+    "input": true,
+    "who": []
+   },
+   {
+    "at": 4414,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 4866,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 5765,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "SPAN min-w-0 flex-1 truncate 880->880"
+    ]
+   },
+   {
+    "at": 6193,
+    "value": 0.0142,
+    "input": true,
+    "who": [
+     "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+     "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 0->875",
+     "DIV svelte-flow__panel svelte-flow__attribution bottom right 0->880"
+    ]
+   },
+   {
+    "at": 6590,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 6995,
+    "value": 0.2087,
+    "input": true,
+    "who": [
+     "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 65->40",
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12"
+    ]
+   },
+   {
+    "at": 7392,
+    "value": 0.2087,
+    "input": true,
+    "who": [
+     "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 40->65",
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12"
+    ]
+   },
+   {
+    "at": 7806,
+    "value": 0.009,
+    "input": true,
+    "who": [
+     "DIV flex gap-2 846->846",
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12"
+    ]
+   },
+   {
+    "at": 9856,
+    "value": 0.0013,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 10259,
+    "value": 0.0145,
+    "input": true,
+    "who": [
+     "DIV relative flex min-h-0 flex-1 flex-col overflow-x-clip lg:gri 65->40",
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12"
+    ]
+   },
+   {
+    "at": 10673,
+    "value": 0.0042,
+    "input": true,
+    "who": [
+     "DIV flex gap-2 846->846",
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12"
+    ]
+   },
+   {
+    "at": 11958,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "SPAN min-w-0 flex-1 truncate 880->880"
+    ]
+   },
+   {
+    "at": 13239,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   },
+   {
+    "at": 13256,
+    "value": 0.0002,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   }
+  ],
+  "event": [
+   {
+    "type": "pointerout",
+    "at": 1789,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1789,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 1789,
+    "ms": 64
+   },
+   {
+    "type": "pointerover",
+    "at": 1789,
+    "ms": 64,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1789,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1789,
+    "ms": 64,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1826,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerover",
+    "at": 1826,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1826,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 1826,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 1826,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 1826,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 1842,
+    "ms": 56,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1842,
+    "ms": 56
+   },
+   {
+    "type": "pointerleave",
+    "at": 1842,
+    "ms": 56
+   },
+   {
+    "type": "pointerover",
+    "at": 1842,
+    "ms": 56,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1842,
+    "ms": 56,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1842,
+    "ms": 56,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1861,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerover",
+    "at": 1861,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1861,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 1861,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 1861,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 1861,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 1883,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1883,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 1883,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 1883,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1883,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1883,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1909,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerover",
+    "at": 1909,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1909,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 1909,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 1909,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 1909,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 1917,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1917,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 1917,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 1917,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1917,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1917,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1935,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1935,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 1935,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 1935,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1935,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1935,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1952,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1952,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 1952,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 1952,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1952,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1952,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 1961,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerover",
+    "at": 1961,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1961,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 1961,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 1961,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 1961,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 1968,
+    "ms": 56,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 1968,
+    "ms": 56,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 1968,
+    "ms": 56,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 1990,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 1990,
+    "ms": 40
+   },
+   {
+    "type": "pointerover",
+    "at": 1990,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseout",
+    "at": 1990,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 1990,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 2779,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerover",
+    "at": 2779,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2779,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 2779,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 2779,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "pointerdown",
+    "at": 2779,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "mousedown",
+    "at": 2779,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "pointerup",
+    "at": 2780,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "mouseup",
+    "at": 2780,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "click",
+    "at": 2780,
+    "ms": 40,
+    "target": "path"
+   },
+   {
+    "type": "pointerup",
+    "at": 4397,
+    "ms": 40
+   },
+   {
+    "type": "mouseup",
+    "at": 4397,
+    "ms": 40
+   },
+   {
+    "type": "pointerover",
+    "at": 4397,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "mouseover",
+    "at": 4397,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "keydown",
+    "at": 4850,
+    "ms": 40
+   },
+   {
+    "type": "keydown",
+    "at": 4853,
+    "ms": 40
+   },
+   {
+    "type": "keyup",
+    "at": 5769,
+    "ms": 40,
+    "target": "DIV"
+   },
+   {
+    "type": "keydown",
+    "at": 11065,
+    "ms": 80,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerout",
+    "at": 11099,
+    "ms": 48,
+    "target": "path"
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 11099,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 11099,
+    "ms": 48
+   },
+   {
+    "type": "mouseout",
+    "at": 11099,
+    "ms": 48,
+    "target": "path"
+   },
+   {
+    "type": "mouseover",
+    "at": 11099,
+    "ms": 48,
+    "target": "DIV"
+   },
+   {
+    "type": "keyup",
+    "at": 11099,
+    "ms": 120,
+    "target": "DIV"
+   },
+   {
+    "type": "keydown",
+    "at": 11565,
+    "ms": 56
+   },
+   {
+    "type": "keyup",
+    "at": 11576,
+    "ms": 40,
+    "target": "DIV"
+   }
+  ]
+ },
+ "errors": []
+}

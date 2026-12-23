@@ -1,0 +1,40 @@
+{
+ "settings": {
+  "f": "input[workflow-setting-timeout|]",
+  "a": {
+   "small": [
+    "input[] 16x16"
+   ]
+  },
+  "after": "button[Pengaturan alur kerja|]"
+ },
+ "settings apply": {
+  "enterApplied": true,
+  "after": "button[Pengaturan alur kerja|]"
+ },
+ "export": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('header button').filter({ hasText: /export|ekspor/i }).first()\u001b[22m\n",
+ "discard": "ok",
+ "history": "button[bits-c47|Versi]",
+ "history pick": {
+  "rows": 3,
+  "a": {}
+ },
+ "history publish ask": {
+  "f": "input[|]",
+  "after": "BODY"
+ },
+ "history restore": {
+  "focus": "BODY",
+  "nodes": 3
+ },
+ "timeline": "button[Riwayat|]",
+ "leave guard": {
+  "f": "button[|Batal]",
+  "a": "a[Semua alur kerja|]",
+  "again": 1
+ },
+ "save and leave": "http://127.0.0.1:22772/app/workflows/wf_01a2a092-d411-7581-8e6e-20d6f4b8aa5e/executions",
+ "errors": [
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration"
+ ]
+}

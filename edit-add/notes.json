@@ -1,0 +1,61 @@
+{
+ "empty focus": "BODY",
+ "open picker": "input[node-picker-search|]",
+ "escape picker": "button[Add first workflow step|]",
+ "pick manual": {
+  "focus": "div[workflow-canvas|Manual Trigger              Sv]",
+  "count": 1
+ },
+ "plus of port": {
+  "focus": "aside[node-inspector|Node name  kilasflow.set  Para]",
+  "count": 2,
+  "edges": 1,
+  "vp": "translate(0px, 0px) scale(1)"
+ },
+ "drop a wire": {
+  "focus": "aside[node-inspector|Node name  kilasflow.noOp  Par]",
+  "count": 3,
+  "edges": 2
+ },
+ "tab adds after selection": {
+  "f": "input[node-picker-search|]",
+  "after": "div[No Operation|No Operation]"
+ },
+ "undo all": [
+  [
+   2,
+   1
+  ],
+  [
+   1,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ]
+ ],
+ "redo all": [
+  [
+   1,
+   0
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   3,
+   2
+  ],
+  [
+   3,
+   2
+  ]
+ ],
+ "errors": []
+}
