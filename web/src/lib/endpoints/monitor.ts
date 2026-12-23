@@ -1,4 +1,4 @@
-import type { EndpointResource, EndpointStatsResource } from '#lib/api/generated/models/index.js';
+import type { EndpointRequestGapResource, EndpointRequestResource, EndpointResource, EndpointStatsResource } from '#lib/api/generated/models/index.js';
 
 /**
  * The API page's arithmetic, kept out of the component so it can be tested.
@@ -74,4 +74,23 @@ export function errorShare(stats: EndpointStatsResource): number {
 	const errors = stats.clientErrors + stats.serverErrors;
 	if (errors === 0) return 0;
 	return Math.max(1, Math.round((errors / stats.requests) * 100));
+}
+
+/** A line of the request list: a request, or how many are missing at that place. */
+export type RequestLine = { request: EndpointRequestResource; gap?: undefined } | { gap: EndpointRequestGapResource; request?: undefined };
+
+/**
+ * The request list with its gaps in place, newest first: each before the first
+ * request that arrived before it, or at the end.
+ */
+export function withGaps(requests: readonly EndpointRequestResource[], gaps: readonly EndpointRequestGapResource[]): RequestLine[] {
+	const lines: RequestLine[] = [];
+	let next = 0;
+	for (const request of requests) {
+		const at = Date.parse(request.at);
+		for (; next < gaps.length && Date.parse(gaps[next].from) > at; next++) lines.push({ gap: gaps[next] });
+		lines.push({ request });
+	}
+	for (; next < gaps.length; next++) lines.push({ gap: gaps[next] });
+	return lines;
 }

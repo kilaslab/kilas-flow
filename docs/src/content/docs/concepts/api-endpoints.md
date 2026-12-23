@@ -676,7 +676,10 @@ queued, such as a `401` or a `429`, has no run.
 The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
 `outcome=success|clientError|serverError`, paged with `before`), and the SDK's
-`getEndpointStats()` and `listEndpointRequests()`.
+`getEndpointStats()` and `listEndpointRequests()`. In the first, `missing` is the
+number of requests of the window that could not be logged. In the second, `gaps`
+holds the same for the page's stretch of time: `from`, `to` and `requests`. Both
+count every route, whichever filter is set, and are `0` and empty as a rule.
 
 What is recorded, and what is not:
 
@@ -689,15 +692,19 @@ What is recorded, and what is not:
 - A caller that hangs up before the answer is logged with status `499`.
 - `HEAD` is its own row, beside the `GET` route that answers it.
 - Requests are kept for **seven days**, then deleted by an hourly sweep.
-- The log is written off the request path, in batches. When the database falls
-  behind and the queue (4,096 requests) is full, requests are left out of the
-  log rather than slowing the endpoint; the server logs how many. One
-  workspace may hold at most a quarter of the queue at once, so a flood of
-  calls to one workspace's URLs (anyone can call them, and refused calls are
-  logged too) cannot push other workspaces' requests out of the log.
-- Requests answered while the server shuts down are still written.
+- The log is written off the request path, in batches, about a second after the
+  answer. Requests wait in memory while the database is busy or away for a
+  moment, so a short stop loses none.
+- When the database stays behind, that memory fills up (131,072 requests, some
+  30 MB, of which one workspace may hold a quarter). Further requests are then
+  answered as usual but not logged. The page says how many, above the figures of
+  the period and in the list at the place they are missing from. The quarter
+  keeps a flood of calls to one workspace's URLs (anyone can call them, and
+  refused calls are logged too) from pushing other workspaces' requests out.
+- Requests answered while the server shuts down are still written. A crash can
+  lose about the last second of the log; the runs themselves are not affected.
 - With more than 20,000 requests in the period, the latency figures come from
-  the newest 20,000 and the page says so; the counts are always exact.
+  the newest 20,000 and the page says so; the counts are of every logged request.
 - Deleting a workspace deletes its log. A request still being answered at
   that moment may be logged just after; it is deleted by the sweep with the
   rest of that day.

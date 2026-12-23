@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ func newEndpointRequestStore(t *testing.T, db *database.DB, tenants ...string) *
 	t.Cleanup(func() {
 		for _, tenant := range tenants {
 			db.DB.Exec("DELETE FROM endpoint_requests WHERE tenant_id = ?", tenant)
+			db.DB.Exec("DELETE FROM endpoint_request_gaps WHERE tenant_id = ?", tenant)
 		}
 	})
 	return repository.NewEndpointRequestStore(db.DB)
@@ -214,6 +216,11 @@ func TestEndpointRequestsArePrunedPastTheCutoff(t *testing.T) {
 		if err := store.RecordEndpointRequests(ctx, calls); err != nil {
 			t.Fatal(err)
 		}
+		if err := store.RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{
+			{TenantID: acme.ID, At: old, Requests: 1}, {TenantID: acme.ID, At: old.Add(time.Hour), Requests: 2},
+		}); err != nil {
+			t.Fatal(err)
+		}
 		deleted, err := store.PruneEndpointRequests(ctx, old.Add(30*time.Minute), 3)
 		if err != nil || deleted != 7 {
 			t.Fatalf("PruneEndpointRequests() = %d, %v; want 7", deleted, err)
@@ -221,6 +228,130 @@ func TestEndpointRequestsArePrunedPastTheCutoff(t *testing.T) {
 		rows, err := store.EndpointRequests(ctx, acme, repository.EndpointRequestFilter{})
 		if err != nil || len(rows) != 1 || rows[0].Pattern != "/v1/new" {
 			t.Errorf("left = %+v, %v; want only the newer row", rows, err)
+		}
+		if gaps, err := store.EndpointRequestGaps(ctx, acme, repository.EndpointRequestSpan{}); err != nil || len(gaps) != 1 || gaps[0].Requests != 2 {
+			t.Errorf("gaps left = %+v, %v; want only the newer one", gaps, err)
+		}
+	})
+}
+
+// A batch larger than one statement is stored whole or not at all, and a row in
+// it is found again by what it holds.
+func TestEndpointRequestsAreStoredTogetherAndFoundAgain(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		acme := repository.TenantScope{ID: "drv-epr5-acme"}
+		store := newEndpointRequestStore(t, db, acme.ID)
+		// More digits than PostgreSQL keeps.
+		at := time.Date(2026, 12, 23, 10, 0, 0, 123456789, time.UTC)
+		calls := make([]repository.EndpointRequest, 450)
+		for i := range calls {
+			calls[i] = endpointCall(acme.ID, "GET", "/v1/a", 200, int64(i), at)
+			calls[i].ExecutionID = fmt.Sprint("exec-", i)
+		}
+		count := func() (rows int64) {
+			t.Helper()
+			if err := db.DB.Raw("SELECT COUNT(*) FROM endpoint_requests WHERE tenant_id = ?", acme.ID).Scan(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		// The last row is refused, by a rule only this test has.
+		refuse := []string{"CREATE TRIGGER drv_epr5 BEFORE INSERT ON endpoint_requests WHEN NEW.execution_id = 'exec-449' AND NEW.tenant_id = 'drv-epr5-acme' BEGIN SELECT RAISE(ABORT, 'refused'); END"}
+		accept := []string{"DROP TRIGGER drv_epr5"}
+		if db.DB.Name() == "postgres" {
+			refuse = []string{"ALTER TABLE endpoint_requests ADD CONSTRAINT drv_epr5 CHECK (execution_id <> 'exec-449' OR tenant_id <> 'drv-epr5-acme') NOT VALID"}
+			accept = []string{"ALTER TABLE endpoint_requests DROP CONSTRAINT IF EXISTS drv_epr5"}
+		}
+		run := func(statements []string) {
+			t.Helper()
+			for _, statement := range statements {
+				if err := db.DB.Exec(statement).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		run(refuse)
+		err := store.RecordEndpointRequests(ctx, calls)
+		run(accept)
+		if err == nil || !database.RowRefused(err) || count() != 0 {
+			t.Fatalf("a batch with a refused row: %v, with %d rows stored; want it refused whole", err, count())
+		}
+
+		if found, err := store.EndpointRequestRecorded(ctx, calls[7]); err != nil || found {
+			t.Errorf("found before it was stored: %v, %v", found, err)
+		}
+		if err := store.RecordEndpointRequests(ctx, calls); err != nil || count() != 450 {
+			t.Fatalf("RecordEndpointRequests() = %v with %d rows", err, count())
+		}
+		if found, err := store.EndpointRequestRecorded(ctx, calls[7]); err != nil || !found {
+			t.Errorf("not found once stored: %v, %v", found, err)
+		}
+		other := calls[7]
+		other.ExecutionID = "exec-other"
+		if found, err := store.EndpointRequestRecorded(ctx, other); err != nil || found {
+			t.Errorf("another request of the same moment was taken for it: %v, %v", found, err)
+		}
+	})
+}
+
+// What several processes left out of a minute adds up, is the tenant's own, is
+// in the figures of the window and goes with the requests of its time.
+func TestEndpointRequestGapsAddUpInTheirTenant(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		acme, globex := repository.TenantScope{ID: "drv-epr6-acme"}, repository.TenantScope{ID: "drv-epr6-globex"}
+		store := newEndpointRequestStore(t, db, acme.ID, globex.ID)
+		now := time.Now().UTC().Truncate(time.Minute)
+		var processes sync.WaitGroup
+		for range 4 {
+			processes.Go(func() {
+				for range 5 {
+					if err := store.RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{
+						{TenantID: globex.ID, At: now, Requests: 1000},
+						{TenantID: acme.ID, At: now.Add(20 * time.Second), Requests: 2},
+						{TenantID: acme.ID, At: now.Add(-2 * time.Hour), Requests: 1},
+					}); err != nil {
+						t.Errorf("RecordEndpointRequestGaps() error = %v", err)
+					}
+				}
+			})
+		}
+		processes.Wait()
+
+		gapsOf := func(span repository.EndpointRequestSpan) string {
+			t.Helper()
+			gaps, err := store.EndpointRequestGaps(ctx, acme, span)
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := []string{}
+			for _, gap := range gaps {
+				said = append(said, fmt.Sprint(gap.At.Sub(now), " ", gap.Requests))
+			}
+			return strings.Join(said, ", ")
+		}
+		for _, test := range []struct {
+			span repository.EndpointRequestSpan
+			want string
+		}{
+			{repository.EndpointRequestSpan{}, "0s 40, -2h0m0s 20"},
+			{repository.EndpointRequestSpan{From: now.Add(-2 * time.Hour)}, "0s 40"},
+			{repository.EndpointRequestSpan{To: now.Add(-2 * time.Hour)}, "-2h0m0s 20"},
+			{repository.EndpointRequestSpan{To: now}, "0s 40, -2h0m0s 20"},
+		} {
+			if got := gapsOf(test.span); got != test.want {
+				t.Errorf("gaps of %+v = %s, want %s", test.span, got, test.want)
+			}
+		}
+		for window, want := range map[time.Duration]int64{time.Hour: 40, 24 * time.Hour: 60} {
+			summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-window))
+			if err != nil || summary.Missing != want {
+				t.Errorf("missing in %v = %d, %v; want %d", window, summary.Missing, err, want)
+			}
+		}
+		if _, err := store.EndpointRequestGaps(ctx, repository.TenantScope{}, repository.EndpointRequestSpan{}); err == nil {
+			t.Error("gaps without a tenant did not fail")
 		}
 	})
 }

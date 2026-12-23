@@ -1613,6 +1613,15 @@ export interface EndpointListResource {
   items: EndpointResource[] | null;
 }
 
+export interface EndpointRequestGapResource {
+  /** Start of the first minute with requests missing */
+  from: string;
+  /** How many are missing */
+  requests: number;
+  /** End of the last one */
+  to: string;
+}
+
 export interface EndpointRequestResource {
   /** When the request arrived */
   at: string;
@@ -1637,6 +1646,11 @@ export interface EndpointRequestResource {
 export interface EndpointRequestListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route
+     * @nullable
+     */
+  gaps: EndpointRequestGapResource[] | null;
   /** @nullable */
   items: EndpointRequestResource[] | null;
   /**
@@ -1685,7 +1699,9 @@ export interface EndpointStatsListResource {
      * @nullable
      */
   items: EndpointStatsResource[] | null;
-  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact */
+  /** Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still */
+  missing: number;
+  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled */
   sampled: boolean;
   /** Start of the window */
   since: string;
@@ -7050,7 +7066,7 @@ export const getListEndpointRequestsUrl = (params?: ListEndpointRequestsParams,)
 }
 
 /**
- * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
  * @summary List requests API endpoints answered
  */
 export const listEndpointRequests = async (params?: ListEndpointRequestsParams, options?: RequestInit): Promise<listEndpointRequestsResponse> => {
@@ -7108,7 +7124,7 @@ export const getGetEndpointStatsUrl = (params?: GetEndpointStatsParams,) => {
 }
 
 /**
- * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
  * @summary Get each API endpoint's request stats
  */
 export const getEndpointStats = async (params?: GetEndpointStatsParams, options?: RequestInit): Promise<getEndpointStatsResponse> => {

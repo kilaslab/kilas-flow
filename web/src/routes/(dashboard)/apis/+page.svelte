@@ -7,6 +7,7 @@
 	import { createGetEndpointStats, createListEndpoints, listEndpointRequests } from '#lib/api/generated/endpoints/endpoints.js';
 	import type {
 		EndpointListResource,
+		EndpointRequestGapResource,
 		EndpointRequestResource,
 		EndpointStatsListResource,
 		GetEndpointStatsWindow,
@@ -15,10 +16,11 @@
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
-	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import EndpointKeys from '#lib/endpoints/endpoint-keys.svelte';
-	import { errorShare, formatDuration, mergeRoutes, routeKey, statusFamily, type RouteRow } from '#lib/endpoints/monitor.js';
+	import { errorShare, formatDuration, mergeRoutes, routeKey, type RouteRow } from '#lib/endpoints/monitor.js';
+	import RequestLog from '#lib/endpoints/request-log.svelte';
+	import StatsNotes from '#lib/endpoints/stats-notes.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { exactly, when } from '#lib/dashboard/when.js';
 
@@ -80,6 +82,7 @@
 	// The request list pages by id, newest first. A change of filter starts it
 	// again; an answer for a filter that has since changed is dropped.
 	let requests = $state<EndpointRequestResource[]>([]);
+	let gaps = $state<EndpointRequestGapResource[]>([]);
 	let next = $state<number | null>(null);
 	let loadingRequests = $state(false);
 	let requestsFailed = $state(false);
@@ -99,7 +102,9 @@
 			if (mine !== generation) return;
 			if (response.status !== 200) throw new Error(m.endpoints_error());
 			const items = response.data.items ?? [];
+			const missing = response.data.gaps ?? [];
 			requests = more ? [...requests, ...items] : items;
+			gaps = more ? [...gaps, ...missing] : missing;
 			next = response.data.next ?? null;
 		} catch {
 			if (mine === generation) requestsFailed = true;
@@ -185,9 +190,7 @@
 							{/each}
 						</div>
 					</div>
-					{#if stats.data?.sampled}
-						<p class="mt-1 text-xs text-muted-foreground">{m.endpoints_sampled()}</p>
-					{/if}
+					<StatsNotes sampled={stats.data?.sampled ?? false} missing={stats.data?.missing ?? 0} />
 					<div class="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
 						<Table.Root class="min-w-[40rem]" data-testid="api-routes">
 							<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
@@ -273,29 +276,8 @@
 						<!-- Holds the place of the first requests, so what is under them stays put. -->
 						<div class="mt-2 h-(--kf-row-h-2line) kf-skeleton rounded-lg" aria-hidden="true"></div>
 					{/if}
-					{#if requests.length > 0}
-						<ul aria-busy={loadingRequests} class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" data-testid="api-requests">
-							{#each requests as request (request.id)}
-								<li class="flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
-									<StatusBadge status={statusFamily(request.status)} label={String(request.status)} />
-									<!-- On a phone the path has the first line to itself. -->
-									<span class="order-first min-w-0 basis-full truncate font-mono sm:order-none sm:flex-1" title={`${request.method} ${request.pattern}`}>
-										<span class="font-semibold">{request.method}</span>
-										{request.pattern}
-									</span>
-									<span class="tabular-nums">{formatDuration(request.durationMs)}</span>
-									{#if request.keyPrefix}
-										<span class="font-mono text-muted-foreground">{m.endpoints_request_key({ prefix: request.keyPrefix })}</span>
-									{/if}
-									<span class="tabular-nums text-muted-foreground" title={exactly(request.at)}>{when(request.at)}</span>
-									{#if request.executionId}
-										<a class="text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${request.executionId}`}>{m.endpoints_request_run()}</a>
-									{:else}
-										<span class="text-muted-foreground">{m.endpoints_request_no_run()}</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
+					{#if requests.length > 0 || gaps.length > 0}
+						<RequestLog {requests} {gaps} busy={loadingRequests} />
 					{/if}
 					{#if next !== null}
 						<Button variant="outline" class="mt-2" disabled={loadingRequests} onclick={() => void loadRequests(true)}>

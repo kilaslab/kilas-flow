@@ -121,3 +121,90 @@ func TestEndpointRequestLogAPIWithoutAStore(t *testing.T) {
 		}
 	}
 }
+
+// Requests that could not be logged are told of: in the figures as a number,
+// and in the list at the place they are missing from, each on one page, to the
+// workspace they are missing for and nobody else.
+func TestEndpointRequestLogSaysWhatIsMissing(t *testing.T) {
+	var store *repository.GORMEndpointRequestStore
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		store = deps.EndpointRequests.(*repository.GORMEndpointRequestStore)
+	}, "acme", "globex")
+	base := time.Now().UTC().Truncate(time.Minute).Add(-time.Hour)
+	at := func(minute int) time.Time { return base.Add(time.Duration(minute) * time.Minute) }
+	var rows []repository.EndpointRequest
+	for _, minute := range []int{10, 20, 30, 40} {
+		rows = append(rows, repository.EndpointRequest{TenantID: "acme", Method: "GET", Pattern: "/v1/a", Status: 200, At: at(minute).Add(30 * time.Second)})
+	}
+	if err := store.RecordEndpointRequests(context.Background(), rows); err != nil {
+		t.Fatal(err)
+	}
+	var gaps []repository.EndpointRequestGap
+	for minute, count := range map[int]int64{5: 1, 20: 10, 25: 100, 26: 200, 30: 1000, 45: 5000} {
+		gaps = append(gaps, repository.EndpointRequestGap{TenantID: "acme", At: at(minute), Requests: count})
+	}
+	if err := store.RecordEndpointRequestGaps(context.Background(), gaps); err != nil {
+		t.Fatal(err)
+	}
+
+	type page struct {
+		Missing *int64 `json:"missing"`
+		Next    *int64 `json:"next"`
+		Items   []struct {
+			At time.Time `json:"at"`
+		} `json:"items"`
+		Gaps []struct {
+			From, To time.Time
+			Requests int64
+		} `json:"gaps"`
+	}
+	read := func(path, key string) (body page) {
+		t.Helper()
+		recorder := server.call(t, http.MethodGet, "/api/v1/endpoints"+path, key, nil)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s answered %d (%s)", path, recorder.Code, recorder.Body)
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	said := func(body page) string {
+		out := []string{}
+		for _, gap := range body.Gaps {
+			out = append(out, fmt.Sprintf("%v-%v:%d", gap.From.Sub(base).Minutes(), gap.To.Sub(base).Minutes(), gap.Requests))
+		}
+		return fmt.Sprint(out)
+	}
+
+	if missing := read("/stats", keys["acme"]).Missing; missing == nil || *missing != 6311 {
+		t.Errorf("missing = %v, want 6311", missing)
+	}
+	if missing := read("/stats", keys["globex"]).Missing; missing == nil || *missing != 0 {
+		t.Errorf("another workspace's missing = %v, want 0", missing)
+	}
+	if got := read("/requests", keys["globex"]); len(got.Gaps) != 0 || got.Gaps == nil {
+		t.Errorf("another workspace's gaps = %+v, want an empty list", got.Gaps)
+	}
+	// One page: a gap for each place, minutes with no request between them as one.
+	if got := said(read("/requests", keys["acme"])); got != "[45-46:5000 25-31:1300 20-21:10 5-6:1]" {
+		t.Errorf("gaps = %s", got)
+	}
+	// Pages of one cover the same, each gap once.
+	path, pages := "/requests?limit=1", []string{}
+	for {
+		body := read(path, keys["acme"])
+		pages = append(pages, said(body))
+		if body.Next == nil {
+			break
+		}
+		path = fmt.Sprintf("/requests?limit=1&before=%d", *body.Next)
+	}
+	if got := fmt.Sprint(pages); got != "[[45-46:5000] [] [25-31:1300] [20-21:10 5-6:1]]" {
+		t.Errorf("gaps by page = %s", got)
+	}
+	// With nothing to list the gaps are still told of.
+	if got := said(read("/requests?outcome=serverError", keys["acme"])); got != "[5-46:6311]" {
+		t.Errorf("gaps of an empty list = %s", got)
+	}
+}

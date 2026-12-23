@@ -85,7 +85,7 @@ Embed: Deny — `403` “This embed session cannot list the workspace's endpoint
 
 `GET /api/v1/endpoints/stats`
 
-Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
 
 Parameters:
 
@@ -105,7 +105,8 @@ Fields of the `EndpointStatsListResource` body:
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
 | `items` | yes | `array or null` | One row for each route called in the window, ordered by pattern then method |
-| `sampled` | yes | `boolean` | True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact |
+| `missing` | yes | `integer` | Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still |
+| `sampled` | yes | `boolean` | True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled |
 | `since` | yes | `string` | Start of the window |
 | `window` | yes | `string` | — |
 
@@ -127,6 +128,7 @@ Response (skeleton — every field, placeholder values):
       "workflowId": "string"
     }
   ],
+  "missing": 0,
   "sampled": false,
   "since": "2026-01-02T15:04:05Z",
   "window": "1h"
@@ -144,7 +146,7 @@ Embed: Deny — `403` “This embed session cannot list the workspace's endpoint
 
 `GET /api/v1/endpoints/requests`
 
-Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
 
 Parameters:
 
@@ -167,6 +169,7 @@ Fields of the `EndpointRequestListResource` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
+| `gaps` | yes | `array or null` | Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route |
 | `items` | yes | `array or null` | — |
 | `next` | yes | `integer or null` | Pass as before for the next, older page; null on the last page |
 
@@ -174,6 +177,13 @@ Response (skeleton — every field, placeholder values):
 
 ```json
 {
+  "gaps": [
+    {
+      "from": "2026-01-02T15:04:05Z",
+      "requests": 0,
+      "to": "2026-01-02T15:04:05Z"
+    }
+  ],
   "items": [
     {
       "at": "2026-01-02T15:04:05Z",

@@ -5,11 +5,17 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { EndpointRequestGapResource } from './endpointRequestGapResource';
 import type { EndpointRequestResource } from './endpointRequestResource';
 
 export interface EndpointRequestListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route
+     * @nullable
+     */
+  gaps: EndpointRequestGapResource[] | null;
   /** @nullable */
   items: EndpointRequestResource[] | null;
   /**
