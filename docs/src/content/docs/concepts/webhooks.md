@@ -639,6 +639,11 @@ delivery and the endpoint refuses anything that does not match, so a leaked URL
 is not enough to inject updates. Telegram accepts only HTTPS; activation says so
 by name rather than passing along the Bot API's own error.
 
+Publishing a revision from the version panel registers its triggers the same
+way, so going back to an older revision also brings back the deliveries that
+revision needs. When the service refuses, the revision is not published and the
+one that was running keeps running.
+
 To use it from a laptop, put a tunnel in front:
 
 ```sh

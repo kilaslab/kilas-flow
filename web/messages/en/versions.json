@@ -87,5 +87,6 @@
 	"versions_unexpected_events_response": "Unexpected publish-events response",
 	"versions_unexpected_version_response": "Unexpected workflow-version response",
 	"versions_unexpected_restore_response": "Unexpected workflow-restore response",
-	"versions_unexpected_publish_response": "Unexpected workflow-publish response"
+	"versions_unexpected_publish_response": "Unexpected workflow-publish response",
+	"versions_publish_trigger_failed": "A trigger of this revision could not register with its service, so it was not published — {error}"
 }

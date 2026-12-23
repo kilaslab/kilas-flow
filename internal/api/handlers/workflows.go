@@ -571,7 +571,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.ListVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "publish-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/publish",
-		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.PublishVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "restore-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/restore",
@@ -855,11 +855,33 @@ func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVers
 	// references a node this tenant may not use is refused here, before it
 	// becomes the version production traffic runs.
 	tenant := handler.tenant(ctx)
-	stored, err := handler.workflows.PublishVersion(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, workflow.CatalogFor(handler.catalog, tenant.ID), input.reason())
+	// Through the lifecycle, so that a trigger only this revision has is
+	// registered with its service, as an activation registers it.
+	stored, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
+	if problem := triggerProblem(err); problem != nil {
+		return nil, problem
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
+}
+
+// triggerProblem answers an activation or a publish whose trigger could not
+// register, and nil for any other error.
+//
+// Half-registered is worse than inactive, because the user believes the
+// workflow is listening, so it was rolled back.
+func triggerProblem(err error) error {
+	var triggerErr *activation.TriggerError
+	if !errors.As(err, &triggerErr) {
+		return nil
+	}
+	if !triggerErr.RolledBack {
+		return huma.Error500InternalServerError(
+			"a trigger could not register and the workflow could not be rolled back", triggerErr.Err)
+	}
+	return huma.Error502BadGateway(triggerErr.Err.Error())
 }
 
 // RestoreVersion appends a new revision carrying an older snapshot's document.
@@ -1004,15 +1026,8 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 	// the workflow is active but the service has not been told is harmless:
 	// an unregistered webhook delivers nothing.
 	stored, notices, err := handler.lifecycle().Activate(audited(ctx, input.SkillsUsed), tenant, input.ID)
-	var triggerErr *activation.TriggerError
-	if errors.As(err, &triggerErr) {
-		// Half-registered is worse than inactive, because the user believes
-		// the workflow is listening, so it was rolled back.
-		if !triggerErr.RolledBack {
-			return nil, huma.Error500InternalServerError(
-				"a trigger could not register and the workflow could not be rolled back", triggerErr.Err)
-		}
-		return nil, huma.Error502BadGateway(triggerErr.Err.Error())
+	if problem := triggerProblem(err); problem != nil {
+		return nil, problem
 	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
