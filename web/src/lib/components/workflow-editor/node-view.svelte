@@ -7,9 +7,9 @@
 
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { errorDetail, errorTitle } from '#lib/workflow-editor/execution.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
 
 	/**
@@ -127,10 +127,7 @@
 					{#if runPicker}{@render runPicker()}{/if}
 					{#if run?.error}
 						<div class="shrink-0 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2">
-							<p class="text-xs font-medium break-words text-destructive">{errorTitle(run.error)}</p>
-							{#if errorDetail(run.error)}
-								<p class="mt-1 text-xs leading-5 break-words text-muted-foreground">{errorDetail(run.error)}</p>
-							{/if}
+							<RecordedError error={run.error} recordClass="max-h-40 bg-background" />
 						</div>
 					{/if}
 					{#if run}

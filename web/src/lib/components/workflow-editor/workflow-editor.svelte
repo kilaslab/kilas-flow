@@ -220,6 +220,7 @@
 		readOnly = false,
 		hideRun = false,
 		testRunsOnly = false,
+		toolbarRun = true,
 		hideSave = false,
 		saving = false,
 		running = false,
@@ -268,6 +269,12 @@
 		hideRun?: boolean;
 		/** Every run from here is a test run, and test mode cannot be turned off: a host's choice for its embedded editor. */
 		testRunsOnly?: boolean;
+		/**
+		 * Draw Execute in the toolbar too, beside the one at the bottom of the
+		 * canvas. An embedded editor draws one: its reader did not come to learn
+		 * the editor, and two buttons for one thing read as two things.
+		 */
+		toolbarRun?: boolean;
 		hideSave?: boolean;
 		saving?: boolean;
 		running?: boolean;
@@ -2743,10 +2750,17 @@
 				<Save aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{saving ? m.editor_saving() : m.common_save()}</span>
 			</button>
 		{/if}
-		{#if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} aria-disabled={testRunsOnly || undefined} title={testRunsOnly ? m.editor_test_runs_only() : testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => { if (!testRunsOnly) testMode = !testMode; }}>
+		{#if !hideRun && testRunsOnly}
+			<!-- The host decided it, so this says so and is not a control. -->
+			<span data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap px-1 text-xs text-muted-foreground" title={m.editor_test_runs_only()}>
+				<FlaskConical aria-hidden="true" class="size-3.5" />{m.editor_test_runs()}
+			</span>
+		{:else if !hideRun}
+			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
 				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
 			</button>
+		{/if}
+		{#if !hideRun && toolbarRun}
 			<!-- Running is refused while a past revision is on screen: the run
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
@@ -3019,6 +3033,8 @@
 								: 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary'}"
 							disabled={!canStop && (running || previewing)}
 							aria-disabled={(canStop && stopping) || undefined}
+							title={toolbarRun || canStop ? undefined : withShortcut(m.editor_execute_workflow(), 'execute', macKeys)}
+							aria-keyshortcuts={toolbarRun || canStop ? undefined : ariaKeyShortcuts('execute', macKeys)}
 							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
 							onclick={() => (canStop ? void stopRun() : execute())}
 						>
@@ -3077,7 +3093,9 @@
 							{/if}
 							<p class="min-w-0 break-words">
 								{runError ? m.editor_run_failed({ error: runError }) : runMessage}
-								{#if lastExecutionId}
+								<!-- The run's page is the dashboard's: a framed editor has no way
+								     there, so only the dashboard, which passes a header, links it. -->
+								{#if header && lastExecutionId}
 									<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 								{/if}
 							</p>

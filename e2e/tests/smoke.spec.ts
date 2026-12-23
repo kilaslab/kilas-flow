@@ -183,7 +183,7 @@ test('the embedded editor saves and runs from a host page on another origin', as
 	const stream = page.waitForResponse(
 		(response) => /\/api\/v1\/executions\/[^/]+\/events$/.test(new URL(response.url()).pathname) && Boolean(response.request().headers()['x-kilasflow-embed'])
 	);
-	await frame.getByTestId('toolbar-run').click();
+	await frame.getByTestId('canvas-execute').click();
 	expect((await stream).status()).toBe(200);
 	await expect
 		.poll(async () => (await hostEvents(page, 'kilasflow:execution-finished'))[0]?.status, {
