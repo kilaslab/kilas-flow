@@ -15,6 +15,7 @@ import {
 	positionFree,
 	freeOffset,
 	documentFromCanvas,
+	documentFromFlow,
 	duplicateNodes,
 	renameNode,
 	resolveDefinition,
@@ -533,6 +534,17 @@ describe('canvas authoring helpers', () => {
 		expect(next.nodes?.[0]).toBe(original.nodes?.[0]);
 		expect(next.nodes?.[1]).not.toBe(original.nodes?.[1]);
 		expect(updateNodeProperty(original, 'missing', 'parameters', 'x', 1)).toBe(original);
+	});
+
+	it('carries over every node a drag did not move, so letting go redraws only what moved', () => {
+		const at = (id: string, x: number): Document['nodes'] => [{ id, name: id, type: manual.type, typeVersion: 1, position: { x, y: 0 } }];
+		const document = { id: 'wf', name: 'Drag', schemaVersion: 1, nodes: [...at('a', 0)!, ...at('b', 200)!], connections: [], settings: {} } as unknown as Document;
+		const canvas = documentFromCanvas(document, [manual]);
+		const moved = canvas.nodes.map((node) => (node.id === 'b' ? { ...node, position: { x: 260, y: 40 } } : node));
+		const next = documentFromFlow(document, moved, canvas.edges);
+		expect(next.nodes?.[0]).toBe(document.nodes![0]);
+		expect(next.nodes?.[1]).toEqual({ ...document.nodes![1], position: { x: 260, y: 40 } });
+		expect(document.nodes![1]!.position).toEqual({ x: 200, y: 0 });
 	});
 
 	it('draws a sticky note as a sized rectangle behind the graph, and names its edges' + ' by node name', () => {

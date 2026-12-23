@@ -385,17 +385,24 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 }
 
 export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges: EditorFlowEdge[]): Document {
+	// A node or wire that did not change is carried over by reference, as every
+	// other edit does it. Copying them all made letting go of one node of 300
+	// redraw every tile: a 270 ms frame at the end of each drag. The held one is
+	// the document's own; what the canvas carries in `data` is a copy.
+	const nodeByID = new Map((base.nodes ?? []).map((node) => [node.id, node]));
+	const wireByID = new Map((base.connections ?? []).map((wire) => [wire.id, wire]));
 	return {
-		...clone(base),
-		nodes: nodes.map(({ position, data }) => ({
-			...clone(data.workflowNode),
-			position: { x: position.x, y: position.y }
-		})),
-		connections: edges.map(({ data, source, sourceHandle, target, targetHandle }) => ({
-			...clone(data.connection),
-			source: { nodeId: source, port: sourceHandle ?? data.connection.source.port },
-			target: { nodeId: target, port: targetHandle ?? data.connection.target.port }
-		}))
+		...base,
+		nodes: nodes.map(({ id, position, data }) => {
+			const held = nodeByID.get(id) ?? data.workflowNode;
+			return held.position.x === position.x && held.position.y === position.y ? held : { ...held, position: { x: position.x, y: position.y } };
+		}),
+		connections: edges.map(({ id, data, source, sourceHandle, target, targetHandle }) => {
+			const held = wireByID.get(id) ?? data.connection;
+			const next = { source: { nodeId: source, port: sourceHandle ?? held.source.port }, target: { nodeId: target, port: targetHandle ?? held.target.port } };
+			const same = held.source.nodeId === next.source.nodeId && held.source.port === next.source.port && held.target.nodeId === next.target.nodeId && held.target.port === next.target.port;
+			return same ? held : { ...held, ...next };
+		})
 	};
 }
 
