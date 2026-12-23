@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -32,6 +33,8 @@ import (
 // rather than on this type, so the ORM stays swappable.
 type DB struct {
 	*gorm.DB
+	// readers is SQLite's pool of read-only connections; nil without one.
+	readers *sql.DB
 }
 
 // Open connects to the configured database and verifies it is reachable.
@@ -79,15 +82,45 @@ func Open(ctx context.Context, cfg config.Database, log *slog.Logger) (*DB, erro
 	}
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
-	db := &DB{gormDB}
+	db := &DB{DB: gormDB}
 
 	if err := db.Ping(ctx); err != nil {
 		return nil, err
 	}
 
+	if cfg.Driver == "sqlite" {
+		if err := db.openReaders(cfg.DSN); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
+
 	log.Info("database connected", "driver", cfg.Driver)
 
 	return db, nil
+}
+
+// openReaders gives a SQLite file its read-only connections. A database in
+// memory exists in its one connection only, and a caller that wrote the whole
+// URI may have chosen a mode in which readers and the writer block each other.
+func (db *DB) openReaders(dsn string) error {
+	path, err := SQLitePath(dsn)
+	if err != nil || path == "" || strings.HasPrefix(dsn, "file:") {
+		return err
+	}
+	uri, err := sqliteDSN(dsn)
+	if err != nil {
+		return err
+	}
+	pool, err := sql.Open(sqlite.DriverName, uri+"&_pragma=query_only(1)")
+	if err != nil {
+		return fmt.Errorf("open the read connections: %w", err)
+	}
+	pool.SetMaxOpenConns(sqliteReaders)
+	pool.SetMaxIdleConns(sqliteReaders)
+	pool.SetConnMaxLifetime(time.Hour)
+	db.readers = pool
+	return db.Use(readers{pool: pool, writer: db.ConnPool})
 }
 
 // Ping reports whether the database is reachable. It backs the /ready probe.
@@ -106,6 +139,13 @@ func (db *DB) Ping(ctx context.Context) error {
 
 // Close releases the connection pool.
 func (db *DB) Close() error {
+	if db.readers != nil {
+		// First, so that the writer is the last to go and folds the WAL back
+		// into the file.
+		if err := db.readers.Close(); err != nil {
+			return err
+		}
+	}
 	sqlDB, err := db.DB.DB()
 	if err != nil {
 		return err

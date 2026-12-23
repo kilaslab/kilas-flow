@@ -48,8 +48,8 @@ deleted in the last of them.
   takes `ACCESS EXCLUSIVE` locks, which is one of the reasons the deletion is
   not one giant transaction: a long one would hold those locks across every
   other tenant's reads for the whole run.
-- On **SQLite**, DDL is transactional too, and there is a single connection.
-  A single deletion-wide transaction would block the entire application for its
+- On **SQLite**, DDL is transactional too, and a single connection writes.
+  A single deletion-wide transaction would hold up every run for its
   duration, so per-step transactions are the difference between a slow deletion
   and a stalled server.
 - The `datastores` step reads the tenant's catalogue and drops exactly the

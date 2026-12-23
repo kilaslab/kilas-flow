@@ -39,6 +39,9 @@ func confinementStatus() (covers string, err error) {
 	if filterArch == 0 {
 		return "", errors.New("no system call filter is written for this processor architecture")
 	}
+	if !hasWarden() {
+		return "", errors.New("this machine does not let one process answer another's system calls (seccomp user notification)")
+	}
 	layers := []string{"files"}
 	switch {
 	case isolates():
@@ -48,9 +51,7 @@ func confinementStatus() (covers string, err error) {
 	default:
 		layers = append(layers, "network other than TCP")
 	}
-	if abi >= 6 {
-		layers = append(layers, "signals")
-	}
+	layers = append(layers, "signals")
 	return strings.Join(layers, ", "), nil
 }
 
@@ -99,8 +100,9 @@ func netAccess(abi int) uint64 {
 
 // confineThread puts the calling thread in the domain. The caller has locked
 // itself to the thread and replaces the process from it: a domain belongs to a
-// thread, and the one that calls exec is the one that is kept.
-func confineThread(allowed domain) error {
+// thread, and the one that calls exec is the one that is kept. The socket is where
+// the supervisor waits for the calls it answers.
+func confineThread(allowed domain, isolated bool, socket int) error {
 	abi := landlockABI()
 	if abi < minimumLandlock {
 		return errors.New("this kernel cannot confine it")
@@ -113,8 +115,12 @@ func confineThread(allowed domain) error {
 	if abi >= 5 {
 		attr.Handled_access_fs |= unix.LANDLOCK_ACCESS_FS_IOCTL_DEV
 	}
-	if abi >= 6 {
-		attr.Scoped = unix.LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | unix.LANDLOCK_SCOPE_SIGNAL
+	signals := abi >= signalLandlock && !allowed.AskSignals
+	if abi >= signalLandlock {
+		attr.Scoped = unix.LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+	}
+	if signals {
+		attr.Scoped |= unix.LANDLOCK_SCOPE_SIGNAL
 	}
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {
@@ -159,8 +165,20 @@ func confineThread(allowed domain) error {
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {
 		return fmt.Errorf("the domain was refused (%w)", errno)
 	}
-	return filterThread(unixSockets != 0)
+	listener, err := filterThread(reach{unixSockets: unixSockets != 0, signals: signals, ipc: isolated})
+	if err != nil {
+		return err
+	}
+	defer unix.Close(listener)
+	if err := unix.Sendmsg(socket, []byte{1}, unix.UnixRights(listener), nil, 0); err != nil {
+		return fmt.Errorf("its supervisor could not be told (%w)", err)
+	}
+	return nil
 }
+
+// signalLandlock is the landlock ABI that keeps signals in the domain, of Linux
+// 6.12. Before it the supervisor does.
+const signalLandlock = 6
 
 // dropCapabilities leaves an agent run by root only what lets root work on a
 // folder that is somebody else's; the domain bounds which. The rest, tracing
