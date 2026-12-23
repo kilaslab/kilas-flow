@@ -18,7 +18,7 @@ jobs:
       - run: |
           status=0
           scripts/template-corpus-sync.sh --lenient || status=$?
-          test "$status" = 0
+          echo "status $status"; ls internal/interop/n8n/templates/fixtures | wc -l; test "$status" = 0
           D=internal/interop/n8n/templates
           cp lab/dump_test.go.txt $D/lab_dump_test.go
           export KILASFLOW_TEMPLATE_CORPUS_DIR=$PWD/$D/fixtures CGO_ENABLED=0

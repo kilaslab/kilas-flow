@@ -100,7 +100,8 @@ def get(url):
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            if error.code == 404:
+            if error.code in (400, 404):
+                if error.code == 400: print('400', url, error.read()[:200], file=sys.stderr)
                 raise LookupError(url)
             last = error
         except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as error:
