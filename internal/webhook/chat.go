@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1019,28 +1020,28 @@ func chatReply(record execution.Record, triggerNodeID string) (reply map[string]
 // lastExecutedOutput is the output of the last node that ran: the succeeded
 // run with the highest sequence, whether it put out items or not. Skipped
 // runs (an untaken branch, or a node after one that put out nothing) never
-// ran, so they are passed over. ran is false when no node succeeded, or when
-// the last one's output cannot be read.
+// ran, so they are passed over, and so is a sub-node (see configuresANode).
+// ran is false when no node succeeded, or when the last one's output cannot be
+// read.
 func lastExecutedOutput(record execution.Record) (nodeID string, items []workflow.Item, ran bool) {
-	runs := record.NodeRuns
-	last := -1
-	for index, run := range runs {
+	ordered := append([]execution.NodeRun(nil), record.NodeRuns...)
+	sort.SliceStable(ordered, func(left, right int) bool {
+		return ordered[left].Sequence > ordered[right].Sequence
+	})
+	for _, run := range ordered {
 		if run.Status != execution.StatusSucceeded {
 			continue
 		}
-		if last < 0 || run.Sequence > runs[last].Sequence {
-			last = index
+		items, stored := nodeRunItems(record, run)
+		if configuresANode(items) {
+			continue
 		}
+		if !stored {
+			return "", nil, false
+		}
+		return run.NodeID, items, true
 	}
-	if last < 0 {
-		return "", nil, false
-	}
-	run := runs[last]
-	items, stored := nodeRunItems(record, run)
-	if !stored {
-		return "", nil, false
-	}
-	return run.NodeID, items, true
+	return "", nil, false
 }
 
 // chatReplyText is the text an item answers with: its `output`, else its

@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -546,8 +547,9 @@ func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage)
 	return output, nil
 }
 
-// newRequest builds the runner request runWithStack and resumeRun share,
-// including the execution links a workflow may compose before suspending.
+// newRequest builds the runner request that every way into a run shares: the
+// first pass, the one that goes on after a wait, and the fast paths, which wrap
+// parts of it. What a node may need belongs here, so that no path can miss it.
 func (service *Service) newRequest(record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) Request {
 	request := Request{
 		Execution: ExecutionContext{
@@ -576,6 +578,14 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 				NodeID: event.NodeID, Type: events.Type(event.Name), Data: event.Detail,
 			})
 		},
+	}
+	// Left nil when this server has no binary storage, so a node can ask
+	// whether storing a payload is even possible. Boxing a nil store in the
+	// interface would make that question unanswerable, and a node that has to
+	// attempt a write to find out is a node that fails where it could have
+	// degraded.
+	if service.binaries != nil {
+		request.Binaries = binary.For(service.binaries, record.TenantID, record.ID)
 	}
 	// Live progress for a top-level run. A nil writer (a sub-workflow call)
 	// leaves the sink off, because a child's trace is written by persistChild
