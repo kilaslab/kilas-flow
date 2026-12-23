@@ -11,6 +11,7 @@
 	import CanvasSkeleton from '#lib/components/workflow-editor/canvas-skeleton.svelte';
 	import ExecutionCanvas from '#lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '#lib/components/workflow-editor/node-console.svelte';
+	import RunWarnings from '#lib/components/workflow-editor/run-warnings.svelte';
 	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
 	import NodeRunData from '#lib/components/workflow-editor/node-run-data.svelte';
 	import RailGrip from '#lib/components/workflow-editor/rail-grip.svelte';
@@ -20,7 +21,7 @@
 	import { cn } from '#lib/utils.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { applyEvents, liveConsole, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, printsToConsole, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, printsToConsole, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	/**
@@ -169,6 +170,8 @@
 		<Button class="mt-2" variant="outline" onclick={() => copyToClipboard(prettyJSON(execution.error))}>{m.executions_copy_error()}</Button>
 	</div>
 {/if}
+
+<RunWarnings warnings={runWarnings(execution.nodeRuns, document?.nodes)} nodes={document?.nodes} onSelect={(nodeID) => (selectedNodeID = nodeID)} class="overflow-hidden rounded-lg border" />
 
 <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)]" style="--rail: {railWidth.px}px">
 	<div class={cn('flex h-[34rem] flex-col overflow-hidden rounded-lg border border-border lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem]', canvasClass)}>

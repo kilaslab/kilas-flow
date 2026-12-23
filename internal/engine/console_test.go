@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -389,6 +390,69 @@ func consoleExecutors(t *testing.T, print func(request engine.Request, nodeID st
 		t.Fatalf("Register(code): %v", err)
 	}
 	return executors
+}
+
+// A node that tolerates failures runs once per item, so what it prints for each
+// arrives as an event of its own, and a caller chooses how many items there are.
+func TestTheConsoleOfOneNodeRunIsBounded(t *testing.T) {
+	run := func(t *testing.T, print func(request engine.Request, nodeID string) error) (engine.ConsoleDetail, int) {
+		live := 0
+		result, err := engine.NewRunner(consoleExecutors(t, print)).Run(context.Background(), consoleIR(t, nil), engine.Request{
+			Events: func(event engine.NodeEvent) {
+				if event.Name == engine.ConsoleEventName {
+					live++
+				}
+			},
+		})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		return consoleOf(t, nodeRunNamed(t, result.NodeRuns, "code").Console), live
+	}
+	line := func(level, text string) engine.ConsoleDetail {
+		return engine.ConsoleDetail{Lines: []engine.ConsoleLine{{Level: level, Text: text, At: time.Now().UTC()}}}
+	}
+
+	t.Run("a warning is kept once, an ordinary line every time", func(t *testing.T) {
+		console, live := run(t, func(request engine.Request, nodeID string) error {
+			for range 2000 {
+				emitConsole(t, request, nodeID, line("warn", "not saved: phone"))
+			}
+			emitConsole(t, request, nodeID, line("warn", "not saved: name"))
+			emitConsole(t, request, nodeID, line("log", "tick"))
+			emitConsole(t, request, nodeID, line("log", "tick"))
+			return nil
+		})
+		if len(console.Lines) != 4 || live != 4 || console.Truncated {
+			t.Fatalf("kept %d lines, published %d, truncated %v: want 4, 4 and false", len(console.Lines), live, console.Truncated)
+		}
+	})
+
+	t.Run("warnings that all differ stop at the bound, and it says so", func(t *testing.T) {
+		console, live := run(t, func(request engine.Request, nodeID string) error {
+			for index := range 20_000 {
+				emitConsole(t, request, nodeID, line("warn", fmt.Sprintf("not saved: field %06d %s", index, strings.Repeat("x", 60))))
+			}
+			return nil
+		})
+		encoded, err := json.Marshal(console)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !console.Truncated || len(encoded) > 1<<20 || live != len(console.Lines) || live == 0 {
+			t.Fatalf("console of %d bytes and %d lines, published %d, truncated %v", len(encoded), len(console.Lines), live, console.Truncated)
+		}
+	})
+
+	t.Run("one event within its node's own bound is kept whole", func(t *testing.T) {
+		console, _ := run(t, func(request engine.Request, nodeID string) error {
+			emitConsole(t, request, nodeID, line("log", strings.Repeat("x", 3<<20)))
+			return nil
+		})
+		if len(console.Lines) != 1 || console.Truncated {
+			t.Fatalf("kept %d lines, truncated %v", len(console.Lines), console.Truncated)
+		}
+	})
 }
 
 func emitConsole(t *testing.T, request engine.Request, nodeID string, detail engine.ConsoleDetail) {

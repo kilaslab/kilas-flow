@@ -217,8 +217,12 @@ type responseCapture struct {
 	response json.RawMessage
 	console  ConsoleDetail
 	printed  bool
-	calls    ai.CallLog
-	called   bool
+	// warned holds the warnings kept so far, and consoleBytes how much console
+	// was: see keepConsole.
+	warned       map[string]struct{}
+	consoleBytes int
+	calls        ai.CallLog
+	called       bool
 	// item is the position of the item a per-item run is resolving. The
 	// executor is handed that item alone, so the calls it logs name item 0;
 	// the capture moves them to the item's place in the run, or every item's
@@ -251,10 +255,8 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 		}
 		if event.Name == ConsoleEventName && len(event.Detail) > 0 {
 			var detail ConsoleDetail
-			if json.Unmarshal(event.Detail, &detail) == nil {
-				capture.console.Lines = append(capture.console.Lines, detail.Lines...)
-				capture.console.Truncated = capture.console.Truncated || detail.Truncated
-				capture.printed = true
+			if json.Unmarshal(event.Detail, &detail) == nil && !capture.keepConsole(detail, len(event.Detail)) {
+				return
 			}
 		}
 		if strings.HasPrefix(event.Name, aiEventPrefix) && len(event.Detail) > 0 {
@@ -334,6 +336,43 @@ func (capture *responseCapture) aiLogOutput() json.RawMessage {
 	return credentials.ScrubResolved(encoded, capture.secretValues())
 }
 
+// maxCapturedConsole bounds the console kept for one node run when it arrives in
+// many events. A node bounds what it prints at a time (a Code node by
+// code.javascript_max_console_bytes), but one that tolerates failures runs once
+// per item, and the number of items is whatever a caller sent.
+const maxCapturedConsole = 1 << 20
+
+// keepConsole adds what a node printed to its run's console and reports whether
+// it did. A warning the run already carries is not repeated for each item it is
+// true of, and past the bound the console says it was cut. What is not kept is
+// not published live either, so the live view and the record agree. The first
+// event is always kept: it is within the node's own bound.
+func (capture *responseCapture) keepConsole(detail ConsoleDetail, size int) bool {
+	if len(detail.Lines) == 1 && detail.Lines[0].Level == "warn" {
+		if _, repeated := capture.warned[detail.Lines[0].Text]; repeated {
+			return false
+		}
+	}
+	if capture.printed && capture.consoleBytes+size > maxCapturedConsole {
+		capture.console.Truncated = true
+		return false
+	}
+	for _, line := range detail.Lines {
+		if line.Level != "warn" {
+			continue
+		}
+		if capture.warned == nil {
+			capture.warned = map[string]struct{}{}
+		}
+		capture.warned[line.Text] = struct{}{}
+	}
+	capture.console.Lines = append(capture.console.Lines, detail.Lines...)
+	capture.console.Truncated = capture.console.Truncated || detail.Truncated
+	capture.consoleBytes += size
+	capture.printed = true
+	return true
+}
+
 // takeAILog is aiLogOutput, after which the capture starts empty again, for
 // the reason takeConsole does: each attempt's row keeps its own calls.
 func (capture *responseCapture) takeAILog() json.RawMessage {
@@ -347,13 +386,14 @@ func (capture *responseCapture) takeAILog() json.RawMessage {
 // takeConsole is consoleOutput, after which the capture starts empty again:
 // a failed attempt's row keeps its own lines, and the next attempt's row
 // starts with none of them. runPerItem shares one capture across its items,
-// so a node split per item that printed and retried would move the earlier
-// items' lines onto the failed attempt's row; only whole-batch nodes print
-// today.
+// so a node split per item that printed and retried moves the earlier items'
+// lines onto the failed attempt's row. A Data table node's warnings are the one
+// case today, and they are read across every row of the node's run.
 func (capture *responseCapture) takeConsole() json.RawMessage {
 	output := capture.consoleOutput()
 	if capture != nil {
 		capture.console, capture.printed = ConsoleDetail{}, false
+		capture.warned, capture.consoleBytes = nil, 0
 	}
 	return output
 }
@@ -1632,8 +1672,11 @@ const expiredAnswerKey = "expired"
 // before it was suspended.
 func restoredCapture(response, console, aiLog json.RawMessage) *responseCapture {
 	capture := &responseCapture{response: response}
-	if len(console) > 0 && json.Unmarshal(console, &capture.console) == nil {
-		capture.printed = true
+	if len(console) > 0 {
+		var printed ConsoleDetail
+		if json.Unmarshal(console, &printed) == nil {
+			capture.keepConsole(printed, len(console))
+		}
 	}
 	if len(aiLog) > 0 && json.Unmarshal(aiLog, &capture.calls) == nil {
 		capture.called = true
