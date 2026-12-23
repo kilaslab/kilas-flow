@@ -211,7 +211,7 @@ func TestRenderedFormShowsTheFurtherFieldKindsSafely(t *testing.T) {
 		// Several choices are boxes to tick, posted under the same name.
 		`type="checkbox" id="Many-1" name="Many" value="y"`,
 		`type="password"`,
-		`Next &#34;&gt;&lt;b&gt;</button>`,
+		`Next &#34;&gt;&lt;b&gt;</span>`,
 	} {
 		if !strings.Contains(page, expected) {
 			t.Errorf("page is missing %q:\n%s", expected, page)

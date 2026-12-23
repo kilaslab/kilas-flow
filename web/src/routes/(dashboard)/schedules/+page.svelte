@@ -32,7 +32,7 @@
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { toast } from 'svelte-sonner';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { formatTimestamp } from '#lib/workflow-editor/run-words.js';
 
 	// Both lists are paged by the server, so one request is only the first page
 	// of each: the schedules are read to the end before they are shown, and so

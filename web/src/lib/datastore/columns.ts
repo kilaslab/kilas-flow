@@ -1,7 +1,7 @@
 import { currentLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { DatastoreColumnResource } from '#lib/api/generated/models/index.js';
-import { formatDay, formatTimestamp } from '#lib/workflow-editor/execution.js';
+import { formatDay, formatTimestamp } from '#lib/workflow-editor/run-words.js';
 
 /**
  * The datastore grid's column model.
@@ -563,4 +563,23 @@ export function columnNameProblem(name: string, existing: readonly string[]): st
 	const taken = existing.find((other) => other.toLowerCase() === lower);
 	if (taken !== undefined) return m.datastores_error_column_name_taken({ name: taken });
 	return null;
+}
+
+/**
+ * The nearest name the rule above takes for what somebody typed: "Nama
+ * lengkap" becomes nama_lengkap, "Prénom" prenom. Null when the text is a
+ * fine name already, or holds nothing to make one from.
+ */
+export function suggestedColumnName(text: string, existing: readonly string[]): string | null {
+	const typed = text.trim();
+	if (!typed || /^[a-zA-Z][a-zA-Z0-9_]*$/.test(typed)) return null;
+	const name = typed
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^[^a-z]+/, '')
+		.slice(0, 63)
+		.replace(/_+$/, '');
+	return name && columnNameProblem(name, existing) === null ? name : null;
 }

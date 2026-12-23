@@ -44,6 +44,7 @@ func pageLanguage(r *http.Request) string {
 // reads as one language.
 var indonesianPageWords = map[string]string{
 	"Submit":                 "Kirim",
+	"Sending…":               "Mengirim…",
 	"Choose…":                "Pilih…",
 	"Fill in this field.":    "Isi bagian ini.",
 	"Choose at least one.":   "Pilih minimal satu.",
@@ -219,6 +220,11 @@ button.quiet { background: transparent; border-color: var(--field-line); color: 
 button.quiet:hover { background: var(--page); }
 button:active { transform: translateY(1px); }
 .fields + button { margin-top: 28px; }
+.send { display: inline-grid; justify-items: center; align-items: center; }
+.send > span { grid-area: 1 / 1; }
+.send > span + span { visibility: hidden; }
+form:valid .send:focus:not(:focus-visible) > span { visibility: hidden; transition: visibility 0s 0.2s; }
+form:valid .send:focus:not(:focus-visible) > span + span { visibility: visible; }
 .question + .field { margin-top: 20px; }
 .field + .actions { margin-top: 16px; }
 .actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; }

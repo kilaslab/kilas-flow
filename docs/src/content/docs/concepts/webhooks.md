@@ -316,6 +316,12 @@ What a person filling a form in meets:
 - **The server's own words follow the browser's language**, English or Indonesian.
   Titles, labels, options and messages are shown as the author wrote them, and the
   default button ("Submit") counts as the server's.
+- **Sending twice** starts one run. Every copy of the page carries a one-time value,
+  so a second press of the button, or a reload of the thank-you page, is answered
+  with the same page as the first and starts nothing. It is remembered for 24
+  hours, by every server process on the database. Opening the form again, or
+  going back and changing an answer, is a new submission. So is every post from a
+  program that sends no such value.
 - **A form whose workflow is switched off** opens a page that says so (404). Every
   other caller gets the same uniform 404 problem document as before.
 

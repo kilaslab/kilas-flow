@@ -65,7 +65,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { toast } from 'svelte-sonner';
 	import type { Snapshot } from './$types';
-	import { formatDuration, statusLabel } from '#lib/workflow-editor/execution.js';
+	import { formatDuration, statusLabel } from '#lib/workflow-editor/run-words.js';
 
 	// Names, the filter's options and the "deleted" badge all come from the
 	// workflow listing, which the server pages: reading one page would put every

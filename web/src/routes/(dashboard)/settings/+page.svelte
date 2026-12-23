@@ -19,6 +19,7 @@
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
+	import LocaleSwitcher from '#lib/components/dashboard/locale-switcher.svelte';
 	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -223,6 +224,12 @@
 					{m.common_sign_out()}
 				</Button>
 			{/if}
+		</section>
+
+		<section aria-label={m.common_language()} class="rounded-xl border border-border bg-card p-4">
+			<h2 class="text-sm font-semibold">{m.common_language()}</h2>
+			<p class="mt-1 mb-3 text-xs leading-5 text-muted-foreground">{m.settings_language_body()}</p>
+			<LocaleSwitcher plain />
 		</section>
 
 		<section aria-label={m.settings_api_keys()} class="rounded-xl border border-border bg-card p-4">

@@ -1,4 +1,6 @@
-import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflow/svelte';
+// Types only: pages that never draw a canvas read documents too, and one value
+// from this package brings all of it along.
+import type { Edge as FlowEdge, MarkerType, Node as FlowNode } from '@xyflow/svelte';
 
 import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
@@ -393,7 +395,7 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 		id: connection.id,
 		type: attachment ? 'default' : 'smoothstep',
 		class: attachment ? 'kf-edge-attachment' : undefined,
-		...(attachment ? {} : { markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: 'var(--xy-edge-stroke)' } }),
+		...(attachment ? {} : { markerEnd: { type: 'arrowclosed' as MarkerType, width: 14, height: 14, color: 'var(--xy-edge-stroke)' } }),
 		source: connection.source.nodeId,
 		sourceHandle: connection.source.port,
 		target: connection.target.nodeId,

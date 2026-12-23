@@ -4,6 +4,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { baseLocale, strategy } from '#lib/paraglide/runtime.js';
 import {
 	applyDocumentLanguage,
+	browserLocale,
 	currentLocale,
 	localeOptions,
 	pickLocale,
@@ -86,5 +87,25 @@ describe('the locale layer', () => {
 	it('offers every shipped locale, with endonyms that read the same in both', () => {
 		expect(localeOptions().map((option) => option.value)).toEqual(['en', 'id']);
 		expect(localeOptions().map((option) => option.label)).toEqual(['English', 'Bahasa Indonesia']);
+	});
+});
+
+describe('the first visit', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const visit = (languages: string[], pathname = '/app/workflows') => {
+		vi.stubGlobal('window', { location: { pathname }, navigator: { languages } });
+		return browserLocale();
+	};
+
+	it('takes the first of the browser’s languages this build speaks', () => {
+		expect(visit(['id-ID', 'id', 'en-US'])).toBe('id');
+		expect(visit(['in'])).toBe('id');
+		expect(visit(['en-GB', 'id'])).toBe('en');
+		expect(visit(['fr-FR', 'id-ID'])).toBe('id');
+		expect(visit(['fr-FR'])).toBeNull();
+	});
+
+	it('leaves an embedded frame to its host', () => {
+		expect(visit(['id-ID'], '/embed/wf_1')).toBeNull();
 	});
 });

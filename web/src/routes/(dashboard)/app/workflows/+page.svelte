@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, preloadCode } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
@@ -194,6 +194,13 @@
 		createErrors.reset();
 	}
 
+	// The editor's own files, asked for as soon as somebody is about to need
+	// them: naming the workflow takes about as long as they do.
+	const warmEditor = () => void preloadCode('/(dashboard)/app/workflows/[id]').catch(() => {});
+	$effect(() => {
+		if (createOpen) warmEditor();
+	});
+
 	async function createNewWorkflow() {
 		const trimmedName = name.trim();
 		createErrors.reset();
@@ -214,9 +221,9 @@
 			};
 			const response = await createWorkflow(document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
-			await loadWorkflows();
-			createOpen = false;
-			resetCreateDialog();
+			// The dialog stays, busy, until the editor is there: on a slow
+			// connection it would otherwise close on a list where nothing
+			// happened. Leaving the page takes it away.
 			await goto(`/app/workflows/${response.data.id}`);
 		} catch (error) {
 			createErrors.fail(error);
@@ -232,6 +239,7 @@
 		if (sampleBusyKey) return;
 		sampleBusyKey = sample.key;
 		sampleError = null;
+		warmEditor();
 		try {
 			const response = await createWorkflow(sample.document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());

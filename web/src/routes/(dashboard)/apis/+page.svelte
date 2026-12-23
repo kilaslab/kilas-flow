@@ -108,6 +108,14 @@
 		}
 	}
 
+	// A filter leaves fewer requests, and what is under them would jump up to
+	// where the pointer is. The list keeps the height it has reached instead.
+	let requestsHeight = $state(0);
+	let requestsFloor = $state(0);
+	$effect(() => {
+		if (requestsHeight > requestsFloor) requestsFloor = requestsHeight;
+	});
+
 	$effect(() => {
 		// Read the filters so the effect runs again when one changes.
 		void outcome;
@@ -234,7 +242,10 @@
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="min-w-0">
 							<h2 id="api-requests" class="text-sm font-semibold">{m.endpoints_requests_heading()}</h2>
-							{#if route}
+							{#if !route}
+								<!-- The line is always there, so picking a route moves nothing. -->
+								<p class="text-xs text-muted-foreground">{m.endpoints_requests_showing_all()}</p>
+							{:else}
 								<p class="text-xs text-muted-foreground">
 									{m.endpoints_requests_for({ route: `${route.method} ${route.pattern}` })} ·
 									<button type="button" class="text-(--kf-accent-text) underline underline-offset-2" onclick={() => (route = null)}>{m.endpoints_requests_all_routes()}</button>
@@ -249,6 +260,7 @@
 							{/each}
 						</div>
 					</div>
+					<div bind:clientHeight={requestsHeight} style:min-height={requestsFloor ? `${requestsFloor}px` : undefined}>
 					{#if requestsFailed}
 						<p class="mt-2 text-xs text-destructive" role="alert">
 							{m.endpoints_error()}
@@ -290,6 +302,7 @@
 							{loadingRequests ? m.endpoints_loading_more() : m.endpoints_load_more()}
 						</Button>
 					{/if}
+					</div>
 				</section>
 			</div>
 		</ListStates>
