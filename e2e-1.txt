@@ -1,4 +1,55 @@
-Error: No tests found.
-Make sure that arguments are regular expressions matching test files.
-You may need to escape symbols like "$" or "*" and quote the arguments.
 
+Running 45 tests using 2 workers, shard 1 of 1
+
+[1/45] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
+[2/45] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
+[3/45] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
+[4/45] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[5/45] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[6/45] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[7/45] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[8/45] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[9/45] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[10/45] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[11/45] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[12/45] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[13/45] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
+[14/45] [chromium] › tests/control-shortcuts.spec.ts:19:1 › toolbar and canvas controls show their shortcut and carry it for assistive tech
+[15/45] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[16/45] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[17/45] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[18/45] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[19/45] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[20/45] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[21/45] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[22/45] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[23/45] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[24/45] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[25/45] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[26/45] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[27/45] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[28/45] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[29/45] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[30/45] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[31/45] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[32/45] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
+[33/45] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
+[34/45] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
+[35/45] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
+[36/45] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
+[37/45] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
+[38/45] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[39/45] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+[40/45] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[41/45] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[42/45] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[43/45] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[44/45] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[45/45] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 29 (worst 167 ms), 1 of 35 (worst 117 ms), 1 of 34 (worst 100 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 35 (worst 33 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+  45 passed (1.1m)

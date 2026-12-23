@@ -1,5 +1,6 @@
 
-Running 1 test using 1 worker
+Running 2 tests using 1 worker
 
-[1/1] sweep/select.spec.ts:11:1 › select all, by what is styled
-  1 passed (1.0m)
+[1/2] sweep/speed.spec.ts:78:2 › speed whole
+[2/2] sweep/speed.spec.ts:78:2 › speed close
+  2 passed (2.8m)
