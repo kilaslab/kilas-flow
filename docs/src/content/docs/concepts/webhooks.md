@@ -299,6 +299,20 @@ It needs no script, so it gets none; it loads nothing but its inline stylesheet;
 and the one thing the sandbox grants is the form submission the page exists for,
 which arrives with `Origin: null` like any other post from a sandboxed page.
 
+What a person filling a form in meets:
+
+- **A required field left out** brings the form back (400) with the answers kept,
+  the field marked and its name linked at the top. A password is not repeated and
+  a file has to be chosen again. Nothing runs.
+- **The answer is a page.** With `responseMode: lastNode` a browser reads that the
+  form was submitted, or that the workflow behind it did not finish. A program that
+  posts the form without asking for `text/html` still reads the last node's data.
+- **The server's own words follow the browser's language**, English or Indonesian.
+  Titles, labels, options and messages are shown as the author wrote them, and the
+  default button ("Submit") counts as the server's.
+- **A form whose workflow is switched off** opens a page that says so (404). Every
+  other caller gets the same uniform 404 problem document as before.
+
 ## Multi-page forms
 
 A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
