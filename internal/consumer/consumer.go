@@ -9,6 +9,7 @@ package consumer
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -25,6 +26,17 @@ type Message struct {
 	Repeat bool
 	// JSON is the item the run starts with.
 	JSON map[string]any
+	// Object is that item where the broker sent it as a JSON object, in place of
+	// JSON: it can wait for its turn, and taken apart it is ten times as large.
+	Object json.RawMessage
+}
+
+// Item is what the run starts with, whichever field holds it.
+func (message Message) Item() any {
+	if message.Object != nil {
+		return message.Object
+	}
+	return message.JSON
 }
 
 // Deliver stores a run for one message. It returns nil once the run is in the database, or

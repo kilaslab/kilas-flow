@@ -47,12 +47,12 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 			return err
 		}
 	}
-	release, err := held.service.storing.Acquire(ctx, held.row.TenantID, storingCopies*encodedSize(message.JSON))
+	release, err := held.service.storing.Acquire(ctx, held.row.TenantID, storingCopies*encodedSize(message.Item()))
 	if err != nil {
 		return err
 	}
 	defer release()
-	payload, err := json.Marshal(message.JSON)
+	payload, err := json.Marshal(message.Item())
 	if err != nil {
 		return fmt.Errorf("encode the message: %w", err)
 	}

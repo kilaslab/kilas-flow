@@ -251,15 +251,9 @@ func (trigger rabbitMQTrigger) message(delivery amqp.Delivery) consumer.Message 
 	content, encoded := rabbitMQContent(delivery.Body, trigger.parseBody)
 	message := consumer.Message{Key: rabbitMQKey(delivery), Repeat: delivery.Redelivered}
 	if trigger.onlyContent {
-		if raw, ok := content.(json.RawMessage); ok {
-			var object map[string]json.RawMessage
-			if json.Unmarshal(raw, &object) == nil && object != nil {
-				message.JSON = make(map[string]any, len(object))
-				for key, value := range object {
-					message.JSON[key] = value
-				}
-				return message
-			}
+		if raw, ok := content.(json.RawMessage); ok && raw[0] == '{' {
+			message.Object = raw
+			return message
 		}
 		message.JSON = map[string]any{"content": content}
 	} else {
