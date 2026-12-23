@@ -91,6 +91,27 @@ describe('an options property', () => {
 		expect(markup).toContain('<option value="mailbox">Mailbox</option>');
 	});
 
+	it('says a choice is still to be made, rather than nothing', () => {
+		expect(html(RESOURCE, undefined)).toContain('<option value="" selected="">Choose…</option>');
+		expect(html(RESOURCE, 'mailbox')).not.toContain('Choose…');
+	});
+
+	it('keeps the name of a stored value the other settings no longer offer', () => {
+		const operation: PropertyDefinition = {
+			key: 'operation',
+			label: 'Operation',
+			kind: 'options',
+			required: false,
+			options: [
+				{ label: 'Get', value: 'get' },
+				{ label: 'Move to Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+			]
+		};
+		const markup = html(operation, 'trash');
+		expect(markup).toContain('<option value="trash" selected="">Move to Trash</option>');
+		expect(html(operation, 'get')).not.toContain('Move to Trash');
+	});
+
 	it('an options property fed by a loader shows its current value until the loader answers', () => {
 		const loaded: PropertyDefinition = {
 			key: 'operation',

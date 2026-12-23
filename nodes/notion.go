@@ -138,7 +138,7 @@ func notionRichTextFields(shown node.Visibility) []node.PropertyDefinition {
 	}
 	return []node.PropertyDefinition{
 		{Key: "richText", Label: "Rich Text", Kind: node.PropertyBoolean, Default: false, DisplayOptions: shown},
-		{Key: "textContent", Label: "Text", Kind: node.PropertyString, Default: "", DisplayOptions: withRich(false)},
+		{Key: "textContent", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, Default: "", DisplayOptions: withRich(false)},
 		{
 			Key: "text", Label: "Text", Kind: node.PropertyFixedCollection,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add text"},
@@ -172,7 +172,7 @@ func notionRichTextFields(shown node.Visibility) []node.PropertyDefinition {
 func notionBlockUi(shown node.Visibility) node.PropertyDefinition {
 	options := make([]node.PropertyOption, 0, len(NotionBlockTypes))
 	for _, kind := range []string{"bulleted_list_item", "heading_1", "heading_2", "heading_3", "numbered_list_item", "paragraph", "quote", "to_do", "toggle"} {
-		options = append(options, node.PropertyOption{Label: kind, Value: kind})
+		options = append(options, node.PropertyOption{Label: plainLabel(kind), Value: kind})
 	}
 	fields := []node.PropertyDefinition{{Key: "type", Label: "Type", Kind: node.PropertyOptions, Default: "paragraph", Options: options}}
 	fields = append(fields, notionRichTextFields(node.Visibility{})...)
@@ -238,7 +238,7 @@ func notionPropertiesUi() node.PropertyDefinition {
 func notionFilters() node.PropertyDefinition {
 	conditions := make([]node.PropertyOption, 0, len(notionConditionsAll))
 	for _, condition := range notionConditionsAll {
-		conditions = append(conditions, node.PropertyOption{Label: condition, Value: condition})
+		conditions = append(conditions, node.PropertyOption{Label: plainLabel(condition), Value: condition})
 	}
 	return node.PropertyDefinition{
 		Key: "filters", Label: "Filters", Kind: node.PropertyFixedCollection,
@@ -288,8 +288,7 @@ func notionNode() node.Definition {
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: NotionOperationCreate,
-			Description: "Block: append, getAll. Database: get, getAll, search. Database Page: create, get, getAll, update. Page: create, get, archive, search.",
-			Options: []node.PropertyOption{
+			Options: offeredBy(operationLists(notionOperations), []node.PropertyOption{
 				{Label: "Append After", Value: NotionOperationAppend},
 				{Label: "Archive", Value: NotionOperationArchive},
 				{Label: "Create", Value: NotionOperationCreate},
@@ -297,7 +296,7 @@ func notionNode() node.Definition {
 				{Label: "Get Many", Value: NotionOperationGetAll},
 				{Label: "Search", Value: NotionOperationSearch},
 				{Label: "Update", Value: NotionOperationUpdate},
-			},
+			}),
 		},
 		notionLocator("blockId", "Block", "The block or page whose children are read or added to: its ID, or a link to it (a link to a block names it after the #).", notionShown(blocks)),
 		notionLocator("databaseId", "Database", "The database: its ID, a link to it, or the ID of one of its data sources.",

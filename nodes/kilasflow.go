@@ -111,14 +111,13 @@ func kilasFlowNode() node.Definition {
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: KilasFlowOperationGetAll,
-			Description: "Workflow: getAll, get, activate, deactivate. Execution: getAll, get, delete.",
-			Options: []node.PropertyOption{
+			Options: offeredBy(operationLists(kilasFlowOperations), []node.PropertyOption{
 				{Label: "Activate", Value: KilasFlowOperationActivate},
 				{Label: "Deactivate", Value: KilasFlowOperationDeactivate},
 				{Label: "Delete", Value: KilasFlowOperationDelete},
 				{Label: "Get", Value: KilasFlowOperationGet},
 				{Label: "Get Many", Value: KilasFlowOperationGetAll},
-			},
+			}),
 		},
 		{
 			Key: "workflowId", Label: "Workflow", Kind: node.PropertyResourceLocator, Required: true,

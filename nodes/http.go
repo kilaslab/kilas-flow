@@ -194,7 +194,7 @@ func httpRequestNode() node.Definition {
 				},
 			},
 			{
-				Key: "jsonQuery", Label: "Query parameters (JSON)", Kind: node.PropertyString,
+				Key: "jsonQuery", Label: "Query parameters (JSON)", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "A JSON object of query parameters, or an expression returning one, resolved for each item. " +
 					"A list is written as Array format says; a nested object is refused.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendQuery", Equals: true}, {Key: "specifyQuery", Equals: HTTPSpecifyJSON}},
@@ -281,16 +281,21 @@ func httpRequestNode() node.Definition {
 				}},
 			},
 			{
-				Key: "body", Label: "Body", Kind: node.PropertyString,
+				Key: "body", Label: "Body", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "JSON object, form fields as JSON, or raw text. Supports expressions.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}},
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "sendBody", Equals: true},
+					{Key: "bodyType", Equals: "json"}, {Key: "bodyType", Equals: "form"}, {Key: "bodyType", Equals: "raw"},
+				},
 			},
 			{
 				Key: "bodyFields", Label: "Body fields", Kind: node.PropertyKeyValue,
 				Description: "One field per row. Each value is resolved for the item being sent and the " +
 					"body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the " +
 					"template. Leave every row empty to use the Body field above instead.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "sendBody", Equals: true}},
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "sendBody", Equals: true}, {Key: "bodyType", Equals: "json"}, {Key: "bodyType", Equals: "form"},
+				},
 			},
 			{
 				Key: "rawContentType", Label: "Raw content type", Kind: node.PropertyString,
@@ -986,7 +991,13 @@ func requestBody(parameters map[string]any) (io.Reader, string, error) {
 	// whole point of holding them as a map: `{{ $json.id }}` reaches this
 	// function as the item's id, and the wire sees the value rather than the
 	// template that produced it.
-	if fields, present := objectValue(parameters["bodyFields"]); present && len(fields) > 0 {
+	fields, present := objectValue(parameters["bodyFields"])
+	if kind == "raw" && textValue(parameters["body"], "") != "" {
+		// Rows left from when the body was JSON are not on show for raw text,
+		// and must not go out in place of the text that is.
+		present = false
+	}
+	if present && len(fields) > 0 {
 		switch kind {
 		case "form":
 			form := url.Values{}

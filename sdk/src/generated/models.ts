@@ -987,6 +987,8 @@ export const FieldKind = {
 export interface PropertyOption {
   label: string;
   value: string;
+  /** @nullable */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 export interface Field {

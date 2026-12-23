@@ -101,16 +101,16 @@ func whatsAppNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: WhatsAppOperationSendTemplate,
-				Options: []node.PropertyOption{
+				Options: offeredBy(operationLists(whatsAppOperations), []node.PropertyOption{
 					{Label: "Send", Value: WhatsAppOperationSend},
 					{Label: "Send Template", Value: WhatsAppOperationSendTemplate},
 					{Label: "Upload Media", Value: WhatsAppOperationMediaUpload},
 					{Label: "Get Media URL", Value: WhatsAppOperationMediaURLGet},
 					{Label: "Download Media", Value: WhatsAppOperationMediaDownload},
 					{Label: "Delete Media", Value: WhatsAppOperationMediaDelete},
-				},
-				Description: "Message: Send or Send Template. Media: Upload, Get Media URL (Meta's short-lived address and details, which is what n8n's Download returns), " +
-					"Download (the file itself, as binary data) or Delete. A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote.",
+				}),
+				Description: "A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. " +
+					"Get Media URL gives Meta's short-lived address of a file, Download Media the file itself.",
 			},
 			{
 				Key: "phoneNumberId", Label: "Sender Phone Number ID", Kind: node.PropertyString, Required: true,
@@ -211,7 +211,7 @@ func whatsAppNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{Key: "previewUrl", Label: "Show URL Previews", Kind: node.PropertyBoolean, Default: false,
 						Description: "Send, text messages only."},
-					{Key: "mediaCaption", Label: "Caption", Kind: node.PropertyString,
+					{Key: "mediaCaption", Label: "Caption", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 						Description: "Send: image, video and document messages."},
 					{Key: "mediaFilename", Label: "Filename", Kind: node.PropertyString,
 						Description: "Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data."},

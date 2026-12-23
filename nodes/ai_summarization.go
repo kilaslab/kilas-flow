@@ -176,7 +176,7 @@ func chainSummarizationV2Node() node.Definition {
 					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
-				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString,
+				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "Optional. Supports expressions. Left empty, every text value in the item is summarized.",
 				VisibleWhen: fromItems,
 			},
@@ -229,8 +229,7 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "response", Value: SummaryOutputResponse},
 					{Label: "output", Value: SummaryOutputOutput},
 				},
-				Description: "The field the summary lands in: response as n8n's version 2 writes it, or output as its " +
-					"version 2.1 does. The summary is written twice under it, as text and as output_text, so " +
+				Description: "The field the summary lands in. The summary is written twice under it, as text and as output_text, so " +
 					"expressions written for any method (response.text, output.output_text) find it.",
 			},
 			{
