@@ -1034,9 +1034,11 @@ either way the table id is the per-tenant datastore the backend provisioned.
 
 ## Operator checklist
 
-- `KILASFLOW_AUTH_ENABLED=true` with a 32-byte auth signing key, or
-  every request resolves to the shared `default` tenant and the keys below
-  are theatre.
+- An owner account, so that the server asks for a sign-in: created in the
+  browser, with `kilasflow -create-owner`, or by the bootstrap variables. On a
+  server without a sign-in every request resolves to the shared `default` tenant
+  and the keys below are theatre. `KILASFLOW_AUTH_ENABLED=true` makes sure of it
+  whatever the database says.
 - `KILASFLOW_AUTH_OPERATOR_KEY` set to a `kfa1_<hex>_<secret>` key, if your
   product provisions tenants itself. Tenant rows, their users and their
   first API keys are minted through it, and without it there is no API path

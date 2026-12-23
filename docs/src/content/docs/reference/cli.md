@@ -53,6 +53,19 @@ kilasflow -config config.yaml  # serves with a named configuration file
 kilasflow version              # a CLI verb
 ```
 
+Three flags make the server binary do one thing on its database and exit. They read
+the server's configuration, and work while it runs:
+
+```bash
+kilasflow -create-owner you@example.com     # create the owner account, for a server without a browser
+kilasflow -reset-password you@example.com   # give an account a new password and end its sessions
+kilasflow -reseal-credentials               # after a key rotation
+```
+
+The first two ask for the password without showing it, or read it from the first
+line of standard input when that is not a terminal. In a container, put
+`docker compose exec kilasflow /app/kilasflow` in place of `kilasflow`.
+
 `kilasflow agent-runner` is a server too, not a CLI verb: it runs coding agents
 for a KilasFlow server elsewhere, as the [guide](/guides/coding-agent/) says.
 
@@ -296,7 +309,7 @@ $ kilasflow context --json
 | --- | --- |
 | `cli` | the binary's `version` |
 | `server` | `url`, `ready`, the `get-health` body, and `authEnabled` lifted from it (`null` when the server does not say) |
-| `identity` | `tenantId`, `kind`, `label`, `keyId`, `userId`, and for a scoped key its `scopes` and bound `workflowId`; `authDisabled: true` and nothing else when the instance runs with authentication off |
+| `identity` | `tenantId`, `kind`, `label`, `keyId`, `userId`, and for a scoped key its `scopes` and bound `workflowId`; `authDisabled: true` and nothing else when the instance asks nobody to sign in |
 | `workflows` | `count`, `items` (`id`, `name`, `active`), `truncated`, `approximate` |
 | `datastores` | `count`, `items` (`id`, `name`), `truncated`, `approximate` |
 | `credentials` | `count`, `items` (`id`, `name`, `type`), `truncated`, `approximate` |
@@ -671,7 +684,7 @@ kilasflow exec chat-reply "$EXECUTION_ID" --session chat-1 --message "Yes, ship 
   run the editor's test chat started. `--session` is the `sessionId` of the
   message that started the run. **The server takes the reply only from someone
   who can use that chat**: a signed-in member, the embedded editor's user who
-  started the run, or anyone on an instance with authentication off. An API key
+  started the run, or anyone on an instance that asks nobody to sign in. An API key
   gets `scope_denied`.
 
 ## `kilasflow event`

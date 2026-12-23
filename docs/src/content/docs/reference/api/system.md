@@ -28,7 +28,7 @@ Fields of the `HealthOutputBody` body:
 
 | Field | Required | Type | Description |
 | --- | --- | --- | --- |
-| `authEnabled` | yes | `boolean` | Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled |
+| `authEnabled` | yes | `boolean` | Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created |
 | `status` | yes | `string` | Always "ok" when the process is serving traffic |
 | `version` | yes | `string` | KilasFlow version |
 

@@ -201,8 +201,10 @@ disagree, because both are generated from the surfaces that implement them.
   new client, move work to it.
 - **No OAuth popup handling.** Google Connect is a browser flow the SDK
   deliberately leaves to the editor.
-- **One operation has no method**: `start-credential-oauth`, which is bound
-  to a browser nonce cookie and not callable from a backend.
+- **A few operations have no method**, because only a browser can use them:
+  `start-credential-oauth` is bound to a nonce cookie,
+  `reply-to-execution-chat` to a member's session, and `get-setup` and
+  `create-owner` are the page a new server opens with.
 
 The [examples in the SDK directory](https://github.com/kilaslab/kilas-flow/tree/main/sdk/examples)
 are complete runnable hosts: `host-page` is the minimal loop, and

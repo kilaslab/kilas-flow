@@ -103,6 +103,7 @@ func (d *agentDeployment) start(name string, env []string, args ...string) *agen
 		"KILASFLOW_ENCRYPTION_KEY=" + strings.Repeat("ab", 32),
 		"KILASFLOW_SERVER_HOST=127.0.0.1", fmt.Sprintf("KILASFLOW_SERVER_PORT=%d", d.port),
 		"KILASFLOW_DATABASE_DSN=" + filepath.Join(dir, "kilasflow.db"),
+		"KILASFLOW_AUTH_ENABLED=false",
 	}, env...)
 	if err := process.command.Start(); err != nil {
 		d.t.Fatal(err)
