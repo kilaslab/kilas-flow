@@ -2554,6 +2554,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- A custom node whose output panics as it is written no longer ends the server
+  from an endpoint or webhook that runs in the process that took the request:
+  its run fails, and the next one starts.
 - **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
   refused as an empty prompt, so a chat could not talk to the agent.
   `examples/workflows/coding-agent-chat.json` is a chat with one.
