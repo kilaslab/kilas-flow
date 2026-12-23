@@ -1584,7 +1584,7 @@ func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request 
 	}
 	call := ResumedCall{State: checkpoint.Reenter, Answer: map[string]any{}}
 	if item, found := firstItem(answer); found {
-		if expired, _ := item[expiredAnswerKey].(bool); expired {
+		if expired, _ := item[expiredAnswerKey].(bool); expired && len(item) == 1 {
 			call.Expired = true
 		} else {
 			call.Answer = item
@@ -1616,9 +1616,10 @@ func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request 
 }
 
 // expiredAnswerKey marks the answer the sweep gives a wait nobody answered in
-// time (SuspendError.Reenter). No surface that takes an answer from outside
-// can write it by itself: a hosted page answers under `data`, a resume URL
-// under `body`.
+// time (SuspendError.Reenter), where it is the only key. An answer from
+// outside never is: a hosted page answers under `data`, a resume URL under
+// `body`, and a chat's reply arrives on the item the node was given, which may
+// hold a field of this name, beside the reply's own fields.
 const expiredAnswerKey = "expired"
 
 // restoredCapture is a capture that starts with what a node run had collected

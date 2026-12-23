@@ -105,6 +105,10 @@ run's page shows the question and a **Review** button.
   chatting whether they meant it. Use another channel when somebody else has to
   agree. It needs a chat trigger whose response mode is *Using Respond to Chat
   nodes*.
+- **A yes is for one call, but a crash can repeat it.** When the server dies
+  while an approved tool is at work, the run goes on from the answer and the
+  tool runs again, as any step does. A tool that moves money should send a key
+  the other side uses to refuse a repeat, such as `{{ $execution.id }}`.
 - An agent with a review cannot run where a run may not stop: in a workflow that
   another workflow calls and waits for, or behind a fast endpoint. It says so
   before it asks the model anything.
