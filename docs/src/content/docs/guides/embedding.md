@@ -331,8 +331,6 @@ What `allow` does not change:
 - No session may use a KilasFlow node, which reaches the whole workspace, or a
   [Coding Agent](/guides/coding-agent/) node, which starts a program on the
   server's machine. That holds even when the published revision has one.
-- No session may use an [event stream](/guides/live-updates/) unless it was given
-  `workflows: 'tenant'`: a channel is shared by every workflow of the workspace.
 - A credential with no allowed domains is still refused on a node that sends
   requests, whatever the grant, because the guest can edit the URL. See
   [credentials in a confined caller's document](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).

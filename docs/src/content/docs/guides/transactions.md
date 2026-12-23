@@ -112,8 +112,7 @@ so one that fails for good ends the run.
 ## What it does not cover
 
 - **Requests and messages.** An email that a step sent stays sent, and a payment
-  stays charged. An event that **Send Event** sent is on the page already. Do these
-  after **Saved**.
+  stays charged. Do both after **Saved**.
 - **Data tables.** They live in KilasFlow's own database. See [writing to one
   table at once](/concepts/datastore-concurrency/).
 - **Another credential.** Its nodes save on their own, even when it names the

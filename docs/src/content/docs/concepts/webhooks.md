@@ -113,17 +113,14 @@ Nothing was accepted, and the sender should send the request again.
 | Bound | Default | Config key |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
-| Request with [files](#files-in-a-request) the trigger receives | 32 MiB | `webhook.max_upload_bytes` |
 | Response wait | 30 s | `webhook.response_timeout` |
 | Duplicate-delivery window | 5 minutes | not configurable |
 | Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
 An oversized body is `413`, not a truncated read. So is any other failure to
 read the delivery, since the handler maps every error from that step to the same
-status. Only a request with files the trigger receives gets
-[a status for each reason](/concepts/api-endpoints/#files). A workflow that does not
-finish inside the response timeout gets `504`; the execution keeps running, only the
-synchronous answer is abandoned.
+status. A workflow that does not finish inside the response timeout gets `504`;
+the execution keeps running, only the synchronous answer is abandoned.
 
 Where the server that receives a delivery also runs workers and has a place free,
 the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
@@ -166,7 +163,7 @@ the same transaction that stores the execution. So if the server or the database
 dies in between, the sender's retry finds a pending claim and queues the
 delivery under the name it holds, which only one request can do. Without that,
 every retry in the window would be answered as a duplicate of a run that does
-not exist. (A chat message or request that brings files is the exception: its claim names
+not exist. (A chat message that brings files is the exception: its claim names
 no execution until there is one.) A published event's claim works the same way.
 
 The five-minute deduplication window is a constant rather than a setting because
@@ -185,9 +182,7 @@ The trigger's `responseMode` parameter decides what the caller gets back.
 `options.responseCode` sets the status (100–599, otherwise `200`), and the
 legacy top-level `responseCode` is read too, so a workflow saved either way keeps
 answering with the code it was configured for. `options.responseHeaders` adds
-headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map; a name on
-two rows [is sent twice](#one-header-several-times), in n8n's shape only
-`Set-Cookie`.
+headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map.
 `options.responseData` sends that text instead of the JSON body, as
 `text/html; charset=utf-8`, which is what n8n's own HTTP layer does with a
 string. Like every webhook answer, it renders
@@ -249,29 +244,6 @@ certain event types answers `200 {"filtered": true, …}` for an update it was
 restricted away from. Filtering is not verification and the answer is different
 on purpose: the delivery was received correctly and deliberately not acted on, so
 the sender is told `200` and stops retrying.
-
-### One header several times
-
-A header list, of a trigger or of a Respond to Webhook node, may hold a name on two
-rows, and the answer then carries that header twice. `Set-Cookie` needs it: a login
-that sets a session and a refresh cookie sends two. In the document the values are a
-list under the name:
-
-```json
-"responseHeaders": {
-  "Set-Cookie": ["session=…; Path=/; HttpOnly", "refresh=…; Path=/v1/refresh; HttpOnly"]
-}
-```
-
-A list of numbers or objects is one value, sent as JSON. Headers that hold one value
-are sent once, with the value of the last row:
-`Content-Type`, `Content-Length`, `Content-Disposition`, `Location`, `ETag`,
-`Access-Control-Allow-Origin` and others like them. The security headers KilasFlow
-sets itself stay as they are, however often a workflow names them.
-
-n8n sends only the last value of a header listed twice. An import keeps that value,
-and for `Set-Cookie` every one of them, which its report says. An export writes them
-all and says that n8n will send the last.
 
 ### Trigger filters
 
@@ -617,32 +589,12 @@ written for:
 
 | Field | What it holds |
 | --- | --- |
-| `body` | The decoded body, by its `Content-Type`: a JSON value, the fields of a form (a repeated field is a list), an XML document as an object, or text. For a file, see [below](#files-in-a-request). |
+| `body` | The decoded body, by its `Content-Type`: a JSON value, the fields of a form (a repeated field is a list), an XML document as an object, or text. A file in a multipart form is `{fileName, mimeType, fileSize, data}` with `data` in base64. |
 | `headers` | The request headers, with lower-case names. |
 | `query` | The query string. |
 | `params` | The path parameters. Name them in the node's *Path*, such as `orders/:id`, and call the address with the values after the route: `/webhook/<route>/42` gives `{"id": "42"}`. Only the end of the path has to be given, and a literal segment has to match. Without any it is an empty object. |
 | `webhookUrl`, `executionMode` | The address that was called, and `production`. |
 | `jwtPayload` | The claims of the JWT the trigger verified. Absent otherwise. |
-
-### Files in a request
-
-An [API endpoint](/concepts/api-endpoints/#files) always hands a file to the
-workflow as a file. A Webhook node does so when you turn on **Receive Files**
-(`receiveFiles`) under its *Options*. The file is then in the binary property named
-after its form field, such as `photo`, or in `data` when the whole body is the
-file, and `body.photo` says its name, type and size. The names, the limits and
-everything else are as described there. **File Property Prefix**
-(`binaryPropertyName`) names the files of a form with a prefix and a number
-instead: with `doc` they are `doc0`, `doc1` and so on.
-
-With *Receive Files* off, the default, the contents are inside the item:
-`body.photo` is `{fileName, mimeType, fileSize, data}` with `data` in base64. The
-item is stored with the run, and the request may be no larger than
-`webhook.max_body_bytes`. Turning the option on changes what the workflow reads, so
-adapt the nodes that use `body.photo.data`.
-
-A webhook imported from n8n has *Receive Files* on, because n8n's Webhook works
-that way.
 
 A [form](#form) makes the submitted fields the item itself (`formSubmission`). A
 pack trigger names its shape: `bodyAsItem` makes the parsed body the item, and

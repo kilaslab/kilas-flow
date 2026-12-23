@@ -137,52 +137,6 @@ page on another site has to send the token in the `Authorization` header instead
 With [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
 on, an endpoint set to None is refused, and the header is the only way.
 
-### Stay logged in with a second cookie
-
-A session that lasts 15 minutes limits what a stolen cookie is good for, but nobody
-wants to log in every 15 minutes. So the log in sets two cookies: a short session,
-and a longer *refresh* cookie that the browser sends to one address only, where it
-is exchanged for a new session.
-
-Make a second **JWT Auth** credential with a secret of its own for the refresh
-token. With the same secret, the longer token would also pass as a session.
-
-In the log in workflow, after the check of the password:
-
-1. JWT, **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires In* `900`,
-   with the first credential.
-2. JWT, **Sign**, the same claims, *Expires In* `2592000` (30 days), *Property Name*
-   `refreshToken`, with the second credential.
-3. Respond to Webhook, **No data**, with a row for each cookie under *Headers*:
-
-   | Name | Value |
-   | --- | --- |
-   | `Set-Cookie` | `session={{ $json.token }}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax` |
-   | `Set-Cookie` | `refresh={{ $json.refreshToken }}; Path=/endpoints/<handle>/v1/refresh; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict` |
-
-   *Path* is the address of the next endpoint as the browser sees it. If your
-   reverse proxy publishes it under another one, use that.
-
-Then add **API Endpoint** `POST /v1/refresh` → **JWT** → **JWT** → **Respond to
-Webhook**, with *Authentication* **None**:
-
-1. JWT, **Verify**, with the second credential and *Token*
-
-   ```
-   {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('refresh='))?.slice(8) }}
-   ```
-
-   *On Error* continues on the error output, which answers `401`.
-2. JWT, **Sign**, *Claims* `{{ { sub: $json.claims.sub } }}`, *Expires In* `900`, with
-   the first credential.
-3. Respond with **No data** and the `session` cookie from above.
-
-The page calls this address when a request is answered `401`, and sends the request
-again. To log out, answer with both cookies, each empty, with `Max-Age=0` and the
-*Path* it was set with. This is also the place to check that a user may still come
-in: put the `session_version` into the claims of the refresh token as well, and
-compare it with the one in the database before the second step.
-
 ## What the runs keep
 
 Whoever opens a run sees `[redacted]` for a field named `password` or `token`, so

@@ -167,9 +167,8 @@ These behaviours make it work:
   quarter of it) settles normally; one still running when that window closes
   is interrupted and written as cancelled with its lease released, so
   nothing is left running with a lease held. Size the orchestrator's
-  termination grace period five seconds above `server.shutdown_timeout`: the
-  API endpoint request log is written for up to four seconds after it. Docker's
-  default is 10 s and Kubernetes' is 30 s, so `compose.yaml` sets
+  termination grace period above `server.shutdown_timeout`: Docker's default
+  is 10 s and Kubernetes' is 30 s, so `compose.yaml` sets
   `stop_grace_period: 20s` for the default 15 s window.
   A process that dies without settling (`kill -9`, power loss)
   leaves the lease held until it expires, and then another worker reclaims the
