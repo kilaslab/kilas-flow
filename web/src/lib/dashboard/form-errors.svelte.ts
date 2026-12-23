@@ -1,6 +1,7 @@
 import { tick } from 'svelte';
 
 import { fieldErrors, message } from '#lib/api/http.js';
+import { localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
 
 /**
  * Where a form's refusals are shown: under the field each is about, or in the
@@ -73,10 +74,10 @@ export class FormErrors<Field extends string> {
 			// A refusal inside a field (`tags[2]`, `settings.timezone`) is that
 			// field's: the form has one input for the whole of it.
 			const field = inputs.find((known) => path === known || path.startsWith(`${known}[`) || path.startsWith(`${known}.`));
-			if (field && placed[field] === undefined) placed[field] = text;
+			if (field && placed[field] === undefined) placed[field] = localizeServerMessage(text);
 		}
 		this.#fields = placed;
-		this.#form = Object.keys(placed).length === 0 ? message(error) : null;
+		this.#form = Object.keys(placed).length === 0 ? localizeServerMessage(message(error)) : null;
 	}
 
 	/**

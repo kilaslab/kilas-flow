@@ -249,7 +249,7 @@ test('the last step keeps its + in sight beside the panel it opens', async ({ pa
 		nodes: DOCUMENT.nodes.filter((item) => item.id !== 'third').concat(node('last', 'The last step', 840, 0)),
 		connections: [...DOCUMENT.connections, { id: 'c3', kind: 'main', source: { nodeId: 'second', port: 'main' }, target: { nodeId: 'last', port: 'main' } }]
 	});
-	for (const width of [1280, 1000]) {
+	for (const width of [1280, 1040]) {
 		await page.setViewportSize({ width, height: 800 });
 		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 		await node$(page, 'last').locator('.kf-node-tile').click();

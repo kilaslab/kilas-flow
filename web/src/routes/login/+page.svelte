@@ -10,6 +10,7 @@
 	import { authMode, isExposedPage, readSetup, safeNext } from '#lib/dashboard/auth-mode.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	/**
@@ -56,8 +57,9 @@
 			if (response.status !== 200) throw new Error(m.auth_error_unexpected_response());
 			await goto(next);
 		} catch (thrown) {
-			// The server writes this one without a capital, as its logs do.
-			const text = message(thrown);
+			// A sentence the table does not know comes without a capital, as the
+			// server's logs write it.
+			const text = localizeServerMessage(message(thrown));
 			error = text.charAt(0).toUpperCase() + text.slice(1);
 		} finally {
 			signingIn = false;
@@ -103,7 +105,7 @@
 				</Button>
 			</form>
 			<p class="mt-4 text-xs leading-5 text-muted-foreground">
-				{m.auth_lost_password()} <code class="font-mono text-2xs break-all">{RESET_COMMAND} {email.trim() || m.setup_email_placeholder()}</code>
+				{m.auth_lost_password()} <code class="font-mono text-2xs wrap-anywhere">{RESET_COMMAND} {email.trim() || m.setup_email_placeholder()}</code>
 			</p>
 		</section>
 	{/if}
