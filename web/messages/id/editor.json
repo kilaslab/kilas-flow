@@ -324,7 +324,7 @@
 	"server_setup_code_wrong": "Kode setup itu bukan milik server ini. Salin lagi dari log server",
 	"server_setup_code_missing": "Untuk membuat akun pemilik, isi kode setup dari log server",
 	"server_setup_changed": "Akun di server ini baru saja diubah orang lain. Coba lagi",
-	"server_setup_done": "Server ini sudah punya pemilik. Silakan masuk",
+	"server_setup_done": "Server ini sudah disiapkan. Silakan masuk",
 	"server_setup_email_taken": "Alamat itu sudah punya akun di server ini. Pakai kata sandinya, atau alamat lain",
 	"server_about_step": "\"{node}\": {message}",
 	"server_about_item": "Item {item}: {message}",

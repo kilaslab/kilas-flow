@@ -43,8 +43,13 @@
 	"versions_identical": "Identical to what is on the canvas.",
 	"versions_differences": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "1 difference",
 				"countPlural=other": "{count} differences"
@@ -53,8 +58,13 @@
 	],
 	"versions_differences_cosmetic": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "1 difference, all of them cosmetic — only where nodes sit.",
 				"countPlural=other": "{count} differences, all of them cosmetic — only where nodes sit."
@@ -88,5 +98,6 @@
 	"versions_unexpected_version_response": "Unexpected workflow-version response",
 	"versions_unexpected_restore_response": "Unexpected workflow-restore response",
 	"versions_unexpected_publish_response": "Unexpected workflow-publish response",
+	"versions_publish_trigger_failed": "A trigger of this revision could not register with its service, so it was not published: {error}",
 	"versions_restored_toast": "Revision restored to the canvas"
 }

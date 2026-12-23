@@ -56,9 +56,42 @@ as Caddy, nginx or Traefik, and tell KilasFlow the address they use:
 echo 'KILASFLOW_SERVER_PUBLIC_URL=https://flows.example.com' >> .env
 ```
 
-Then run the `docker compose` command from the top of this page again. Do this
-before you point the proxy at KilasFlow: with a public address, whoever creates the
-owner account has to have the server's setup code.
+Then run the `docker compose` command from the top of this page again, and point the
+proxy at port 8080. In a Caddyfile that takes this, and Caddy gets the certificate
+itself:
+
+```text title="Caddyfile"
+flows.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx needs its headers spelled out, and a certificate you already have:
+
+```nginx title="nginx"
+server {
+	listen 443 ssl;
+	server_name flows.example.com;
+	ssl_certificate /etc/ssl/flows.example.com.pem;
+	ssl_certificate_key /etc/ssl/flows.example.com.key;
+
+	client_max_body_size 100m;
+
+	location / {
+		proxy_pass http://127.0.0.1:8080;
+		proxy_http_version 1.1;
+		proxy_set_header Connection "";
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_read_timeout 10m;
+	}
+}
+```
+
+**Create the owner account first thing**, at the new address. It asks for the
+[setup code](#the-setup-code), so nobody who finds the server before you can take
+it.
 
 On a network you trust you can do without a proxy. Set
 `KILASFLOW_HOST_ADDRESS=0.0.0.0` in `.env`, and other computers reach port 8080

@@ -324,7 +324,7 @@
 	"server_setup_code_wrong": "That is not this server's setup code. Copy it again from the server's log",
 	"server_setup_code_missing": "Creating the owner account takes the setup code from the server's log",
 	"server_setup_changed": "Someone else changed the accounts of this server just now. Try again",
-	"server_setup_done": "This server already has an owner. Sign in instead",
+	"server_setup_done": "This server is already set up. Sign in instead",
 	"server_setup_email_taken": "This server already has an account with that address. Use its password, or another address",
 	"server_about_step": "\"{node}\": {message}",
 	"server_about_item": "Item {item}: {message}",
