@@ -3,7 +3,7 @@
 
 	import * as Dropdown from '#lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { cellDraft, rowInputKind, type GridColumn } from './columns.js';
+	import { cellDraft, figures, rowInputKind, type GridColumn } from './columns.js';
 
 	/**
 	 * One cell of the data table grid while it is being edited. It takes focus
@@ -100,6 +100,10 @@
 		</Dropdown.Content>
 	</Dropdown.Root>
 {:else}
+	<!-- The field lies over the cell, which keeps its text and so its width: a
+	     column that grew under the field would move the next cell away from the
+	     pointer that is about to press it. -->
+	<span aria-hidden="true" class="invisible block max-w-full truncate">{before === '' ? emptyText : textOf(value)}</span>
 	<Input
 		bind:ref={field}
 		bind:value={draft}
@@ -111,7 +115,7 @@
 		aria-describedby={invalid ? errorId : undefined}
 		aria-busy={saving}
 		readonly={saving}
-		class="h-6 min-w-28 px-1 text-xs"
+		class="absolute top-1/2 left-1 z-10 h-7 w-[calc(100%-0.5rem)] -translate-y-1/2 bg-card px-2 text-xs dark:bg-card {kind === 'datetime' ? 'min-w-48' : 'min-w-28'} {figures(column) ? 'text-right' : ''}"
 		onkeydown={(event) => {
 			if (event.key === 'Enter') finish(draft, true);
 			if (event.key === 'Escape' && !saving) onCancel(true);
