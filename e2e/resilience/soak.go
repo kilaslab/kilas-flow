@@ -27,7 +27,7 @@ type soakOptions struct {
 	Driver   string
 	Split    bool
 	Duration time.Duration
-	Rate     float64 // scales every arrival rate; 1 is about 15 runs a second
+	Rate     float64 // scales every arrival rate; 1 is about 17 runs a second
 	WorkDir  string
 	Out      string
 	Admin    *postgresAdmin
@@ -230,6 +230,8 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		{"failing", chain("Always fails", webhookNode("failing", "POST", "immediate"), node("stop", "kilasflow.stopAndError", object{"errorMessage": "on purpose"}))},
 		{"schedule", chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true}))},
 		{"endpoint", chain("Endpoint", endpointNode("/totals", "POST", ""), set("answer", object{"email": expr("$json.body.email")}))},
+		{"auto", chain("Automatic endpoint", endpointNode("/auto-orders", "POST", ""),
+			insertRow("row", tenant.Datastore, object{"email": expr("$json.body.email"), "total": expr("$json.body.total")}))},
 		{"durable", chain("Durable endpoint", endpointNode("/orders", "POST", "durable"),
 			insertRow("row", tenant.Datastore, object{"email": expr("$json.body.email"), "total": expr("$json.body.total")}))},
 		{"fast", chain("Fast endpoint", endpointNode("/fast-orders", "POST", "fast"),
@@ -302,6 +304,7 @@ func soakKinds(load *soakLoad) []kind {
 		{"light", 3, hook("light")},
 		{"answer", 2, hook("answer")},
 		{"endpoint", 1, endpoint("endpoint")},
+		{"auto", 2, endpoint("auto")},
 		{"durable", 1, endpoint("durable")},
 		{"fast", 3, endpoint("fast")},
 		{"lookup", 2, endpoint("lookup")},
@@ -511,7 +514,7 @@ func (sampler *sampler) sample(ctx context.Context, elapsed time.Duration, laten
 		row[label+".liveHeapMiB"] = sampler.liveHeap(process)
 	}
 	sampler.previous = now
-	for _, name := range []string{"answer", "endpoint", "durable", "fast", "lookup", "light", "chat", "rows", "read"} {
+	for _, name := range []string{"answer", "endpoint", "auto", "durable", "fast", "lookup", "light", "chat", "rows", "read"} {
 		row[name+".p50ms"], row[name+".p99ms"] = percentile(latencies[name], 50), percentile(latencies[name], 99)
 	}
 	err := sampler.database(ctx, row)

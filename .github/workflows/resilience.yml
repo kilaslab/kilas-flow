@@ -110,6 +110,7 @@ jobs:
       matrix:
         include:
           - { name: processes, only: kill- }
+          - { name: restart, only: restart- }
           - { name: database, only: -database }
           - { name: worker, only: cut-off-worker }
           - { name: clock, only: clock- }
