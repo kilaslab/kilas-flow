@@ -95,9 +95,101 @@ node gives:
 | `apiKey` | Which [endpoint key](#api-keys) called: `id`, `name` and `prefix`. Only with *Authentication* **API key** |
 | `jwtPayload` | The claims of the caller's token: `{{ $json.jwtPayload.sub }}`. Only with **JWT auth** |
 
-A file in a multipart form arrives inside `body` as `{fileName, mimeType,
-fileSize, data}`, with `data` in base64, and counts toward the request limit
-(`webhook.max_body_bytes`, 1 MiB by default; a larger request is a `413`).
+A request may be up to `webhook.max_body_bytes` large, 1 MiB by default. A larger
+one is a `413`. [Files](#files) have a limit of their own.
+
+## Files
+
+A file sent to an endpoint is a file in the workflow, on the item of the API
+Endpoint node. The nodes that read files find it there, in the binary property
+named after its form field:
+
+```sh
+curl https://flows.example/endpoints/k3v9x2m7qa/v1/claims \
+  -F title='Broken screen' \
+  -F photo=@front.jpg
+```
+
+Text fields are in `body` as usual. For a file, `body` says what it is, and not
+what is in it:
+
+```json
+{
+  "title": "Broken screen",
+  "photo": { "fileName": "front.jpg", "mimeType": "image/jpeg", "fileSize": 48211, "binaryKey": "photo" }
+}
+```
+
+`binaryKey` is the binary property that holds the file. Give it to the node that
+needs the file, for example as *Input binary field* of Extract From File.
+
+- **A field sent more than once** gives `photo0`, `photo1` and so on, and a list in
+  `body.photo`. The `[]` some clients add to a field's name is left out of the
+  property: one `photos[]` is `photos`.
+- **A request that is a file itself** gives one file, `data`. That is a body with the
+  type of a picture, audio, video, PDF, archive or office document, or
+  `application/octet-stream`. JSON, forms, XML and text, CSV too, stay in `body`.
+  To have a CSV as a file, send it as a form field, or make the Body Schema
+  `{"type": "string", "format": "binary"}`: then every body is the file, whatever
+  its type.
+- **The name and the type are what the caller said.** The name is reduced to a safe
+  one. The type is not checked against the contents, so check it yourself before
+  you rely on it.
+
+To say which files an endpoint takes, declare them in the [Body
+Schema](#request-validation). A file is a string of format `binary`, and
+`maxLength` is its largest size in bytes:
+
+```json
+{
+  "type": "object",
+  "required": ["title", "photo"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string" },
+    "photo": { "type": "string", "format": "binary", "maxLength": 5000000 }
+  }
+}
+```
+
+Only `"format": "binary"` guarantees a file, and it takes any type. To take pictures
+only, declare the field like this and check `{{ $json.body.photo.mimeType }}` in the
+workflow, for example with an IF node.
+
+| Limit | Default | Past it |
+| --- | --- | --- |
+| The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
+| One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
+| The text fields together, with the names and types of the files | 1 MiB, `webhook.max_body_bytes` | `413` |
+| Files in one request | 50 | `400` |
+| Parts of one form, text fields and files | 1,000 | `400` |
+| A request signed with [HMAC](#hmac-signatures) | 16 MiB, or the first limit if that is lower | `413` |
+| Time for the request to arrive | 30 minutes | `408` |
+| Silence while it arrives | 30 seconds, and after the first 30 at least 16 KiB a second on average | `408` |
+| Requests with files arriving at once | 32 for a workspace, 8 of them from one address, and 128 for the server | `503` with `Retry-After`, after waiting 5 seconds |
+| Signed requests over 1 MiB arriving at once | 4 for a workspace, 2 of them from one address | `503` with `Retry-After`, after waiting 5 seconds |
+
+A reverse proxy in front of the server has a limit too. nginx takes 1 MiB until
+you set `client_max_body_size`. The server counts addresses by the connection, so
+behind a proxy all callers share one. By default nginx hands a request on only once
+it has all of it, so slow callers do not take these places.
+
+The files are stored while they arrive and are not held in memory. A signed
+request is the exception, because its signature covers all of it. Nothing is
+stored for a caller who fails authentication, the allow-list or a rate limit. If
+the request is refused later, or the caller hangs up, its files are deleted. They
+belong to the run: they go when it is deleted, only its workspace can read them,
+and a retry gets copies. A request with files is always
+[durable](#durable-or-fast), also at an endpoint set to **Fast**.
+
+File uploads need binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot)).
+Without it a request with a file is a `415`. Where API and worker processes are
+separate, they have to share that directory.
+
+The sample request that the editor asks for when you press Execute is JSON and
+holds no file. To try the workflow with one, activate it and send a real request;
+the run shows its files under **Attachments**. **Execute step** does not have that
+request again, so after a change to the workflow send another one.
 
 ## Request validation
 
@@ -143,7 +235,7 @@ The schemas are a strict part of JSON Schema 2020-12:
 | Keywords | |
 | --- | --- |
 | Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
-| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri`, or `binary` for a [file](#files) |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
 | Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
@@ -245,7 +337,8 @@ What each one does:
 | A changed variable, credential or route | Next request; within 2 seconds where several servers share a database | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
 
 Choose Fast for writes the caller can safely repeat, where Automatic is not quick
-enough; for reads the two are much alike. Do not choose it where a lost request costs something: taking a payment,
+enough; for reads the two are much alike. A request with an
+[`Idempotency-Key`](#idempotent-requests) is run as a durable one there too. Do not choose it where a lost request costs something: taking a payment,
 sending a message, anything the caller will not send again. A node in a fast run
 does its work as surely as in a durable one; what a crash can lose is the rest
 of the run and the record that it happened. A caller whose request was signed
@@ -263,8 +356,8 @@ instead, which it shares with the workers.
 Both need a process that serves the API and runs workers; an API process without
 workers queues the request as usual. *Streaming* always uses the
 queue, and so does *Immediately* with Fast. An automatic endpoint that answers
-*Immediately* is saved before it does. One whose requests are signed or name their
-delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+*Immediately* is saved before it does. One whose requests are signed or carry an
+[`Idempotency-Key`](#idempotent-requests), whose workflow may wait, or whose tenant has a limit on concurrent runs
 goes through the queue.
 
 ### Streaming AI output
@@ -340,6 +433,115 @@ Treat the deltas as a preview and `done` as the answer:
 A plain Webhook trigger does not offer this mode. n8n's Webhook has a mode
 named "streaming" with a different wire format, so an imported workflow that
 uses it is refused rather than answered in a format its callers do not read.
+
+## Idempotent requests
+
+A caller that gets no answer, because the connection broke or the wait was over,
+cannot tell whether its request ran. If it sends an `Idempotency-Key` header, it
+can send the same request again: the workflow runs once, and the repeat gets the
+first answer. The workflow needs nothing for that.
+
+```bash
+curl -i -X POST "$KILASFLOW/endpoints/$HANDLE/v1/orders" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 7a1c9f0e-2f5b-4c3d-9e10-4b2f8d6a1c33' \
+  -d '{"sku":"A-9","quantity":2}'
+```
+
+Send it a second time and the status, headers and body are the same, with
+`Idempotent-Replayed: true` added. The caller makes up one key for each thing it
+wants done, stores it before the first try, and uses it for every retry. Make keys
+random, such as a UUID: a key that others can guess, like an order number, may
+get them the answer ([who gets it](#who-gets-the-answer)).
+
+*Idempotency Key*, under the node's *Options*, says what the endpoint does with
+the header:
+
+| | |
+| --- | --- |
+| **Accept** (default) | Used when a caller sends one. A request without it runs as always. |
+| **Require** | A request without one is answered `400`, and nothing runs. |
+| **Ignore** | The header is only data: `{{ $json.headers['idempotency-key'] }}`. |
+
+It works for `POST`, `PUT`, `PATCH` and `DELETE`. `GET` ignores the header.
+
+**What is given again.** Whatever the workflow answered, also when the run failed or
+was cancelled: it may already have sent or written something. To try once more after
+an error, send a new key. A request refused before its run started (`400`, `401`,
+`429`, `503`) has not used its key.
+
+**What makes a request the same.** The method, path parameters, query and body
+have to match, and so do the files. The order of JSON fields and query parameters does not matter.
+Headers are not compared, except those that say
+[who is calling](#who-gets-the-answer).
+
+| Answer | `code` | When |
+| --- | --- | --- |
+| `409` | `idempotency_key_reused` | The key was used for a different request. Send a new one. |
+| `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running. Ask again with the same key. |
+| `409` | `idempotency_key_other_cookies` | On an endpoint without authentication: the first request came with other cookies. Nothing runs again. |
+| `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer there. Nothing runs again. |
+| `422` | `idempotency_key_invalid` | A key is 1 to 255 printable ASCII characters, without spaces. |
+| `400` | `idempotency_key_required` | The endpoint requires a key. |
+| `503` with `Retry-After` | | The key could not be checked. Nothing ran. Try again with the same key. |
+
+**When the first caller got no answer.** The run goes on if the caller leaves or
+gets a `504`. Until it is done a retry gets the `409` above, and after that the
+run's answer. If the server dies in the middle of a run, another worker runs it
+again from the start, as it does with any run, which can be a few minutes later.
+
+**How long and how much.** An answer is kept for 24 hours
+([`idempotency.retention`](/operate/configuration-reference/#idempotencyretention)),
+after which the key counts as new, unless its run is still going: then the key
+stands until the run ends. An answer larger than 1 MiB is not kept. A retry
+reads it from the run instead, and gets the `410` once that run is deleted. The
+same goes for an answer the first caller never got. Answers are kept in the
+database as the caller got them, tokens and cookies included, also when the
+workflow does not save its runs. Only the endpoint gives them out, and only to the
+same caller; no other page or API call shows them. Deleting the workspace deletes
+them. Choose **Ignore** where that is not wanted.
+
+**Streams.** A retry of a [streaming](#streaming-ai-output) request gets the
+`done` or `error` event alone, without the text that came before it.
+
+**Signed requests.** The key does not replace the
+[replay guard](#hmac-signatures). Sign a retry again with a new timestamp to get
+the first answer. A signature that ran the workflow or got its answer is
+answered as a duplicate from then on; one that got a `409` can be sent again
+as it is.
+
+A request with a key goes through the queue, as with *Execution* **Durable**, so
+it takes a little longer. That is how it runs once even if the server dies.
+
+### Who gets the answer
+
+A key belongs to one endpoint and one caller. Two callers that pick the same key
+each get a run of their own. Who the caller is depends on *Authentication*:
+
+| *Authentication* | One caller is |
+| --- | --- |
+| **API key** | The endpoint key. |
+| **JWT auth** | The subject (`sub`) of the token, at its issuer. |
+| **Basic**, **Header**, **HMAC signature** | The credential. **Everybody who uses it is the same caller.** |
+| **None** | The `Authorization` header, if there is one. Everybody without it is the same caller. |
+
+Where many people are one caller, whoever sends the same key and the same request
+gets the first answer, and the workflow does not run, so it cannot check them
+either. That matters if one app calls the endpoint for all its users with one
+credential or endpoint key. Use random keys there, and put what tells the users
+apart, such as a user ID, in the path, query or body. Otherwise choose **Ignore**.
+
+If your workflow checks its callers itself, on an endpoint with **None**:
+
+- By the `Authorization` header: a request with another token is another caller.
+  A token that is renewed between the request and its retry makes the retry run
+  again.
+- By a cookie: a repeat with other cookies gets the `409`
+  `idempotency_key_other_cookies`. It is never run again and never gets the
+  answer. That can also happen to an honest retry, for example when the first
+  answer set a cookie or the browser got a new one from another page.
+- By any other header, such as `X-Api-Key`: the endpoint does not look at it. Use
+  the endpoint's own *Authentication*, or choose **Ignore**.
 
 ## Authentication, origins and addresses
 
@@ -535,7 +737,8 @@ meet:
   the query and path schemas from [Request validation](#request-validation);
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
-- the bodies it reads: JSON, URL-encoded forms and multipart forms;
+- the bodies it reads: JSON, URL-encoded forms and multipart forms, and files, as multipart fields or a whole body of format `binary`;
+- the `Idempotency-Key` header, where the endpoint uses it;
 - the refusals a caller can get: `400` with the failing fields when a schema
   is set, `401` and `403` for credentials, and `429` on every endpoint, since
   the workspace's own limit applies to all of them, with the endpoint's and

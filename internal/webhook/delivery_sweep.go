@@ -17,6 +17,22 @@ type DeliveryPruner interface {
 // identifier arrives again, and most never do: every signed request to an API
 // endpoint and every retried webhook leaves one behind.
 func SweepDeliveries(ctx context.Context, pruner DeliveryPruner, interval time.Duration, logger *slog.Logger, now func() time.Time) {
+	sweepExpired(ctx, "webhook delivery claim", pruner.PruneExpiredDeliveries, interval, logger, now)
+}
+
+// EndpointAnswerPruner deletes the answers kept for retries that expired
+// before a time, a batch at a time, and says how many went.
+type EndpointAnswerPruner interface {
+	PruneExpired(ctx context.Context, now time.Time, batch int) (int64, error)
+}
+
+// SweepEndpointAnswers is SweepDeliveries for the answers of API endpoints. An
+// expired one is no longer given to anybody; what the sweep frees is the space.
+func SweepEndpointAnswers(ctx context.Context, pruner EndpointAnswerPruner, interval time.Duration, logger *slog.Logger, now func() time.Time) {
+	sweepExpired(ctx, "endpoint answer", pruner.PruneExpired, interval, logger, now)
+}
+
+func sweepExpired(ctx context.Context, what string, prune func(context.Context, time.Time, int) (int64, error), interval time.Duration, logger *slog.Logger, now func() time.Time) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -26,12 +42,12 @@ func SweepDeliveries(ctx context.Context, pruner DeliveryPruner, interval time.D
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if deleted, err := pruner.PruneExpiredDeliveries(ctx, now(), 1000); err != nil {
+		if deleted, err := prune(ctx, now(), 1000); err != nil {
 			if ctx.Err() == nil {
-				logger.Warn("webhook delivery claim sweep failed", "error", err)
+				logger.Warn(what+" sweep failed", "error", err)
 			}
 		} else if deleted > 0 {
-			logger.Info("webhook delivery claims swept", "deleted", deleted)
+			logger.Info(what+"s swept", "deleted", deleted)
 		}
 		select {
 		case <-ctx.Done():

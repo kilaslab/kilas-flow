@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -2055,6 +2056,17 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		parameters["options"] = fromN8NTree(options)
 	}
+	if webhookTakesBody(parameters) {
+		// n8n's Webhook always hands a file over as binary data. This server's
+		// does so only when it is told to, because workflows saved before it
+		// could read the file from the body.
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		options[webhookReceivesFiles] = true
+		parameters["options"] = options
+	}
 
 	switch responseMode := stringParameter(node.Parameters, "responseMode"); responseMode {
 	case "responseNode":
@@ -2093,6 +2105,25 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// webhookReceivesFiles is this server's Webhook option that hands a file over as
+// a file. n8n has no such option: its Webhook always does.
+const webhookReceivesFiles = "receiveFiles"
+
+// webhookTakesBody reports whether a converted webhook answers a method that
+// sends a body. One that only answers GET is spared an option it cannot use.
+func webhookTakesBody(parameters map[string]any) bool {
+	methods, isList := parameters["httpMethods"].([]any)
+	if !isList {
+		methods = []any{parameters["httpMethod"]}
+	}
+	for _, method := range methods {
+		if method != "GET" && method != "HEAD" {
+			return true
+		}
+	}
+	return false
 }
 
 // webhookMinimumVersion is the oldest n8n Webhook typeVersion that can express
@@ -2151,6 +2182,8 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 		written["responseCode"] = toN8NTree(value)
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
+		options = maps.Clone(options)
+		delete(options, webhookReceivesFiles)
 		written["options"] = toN8NTree(options)
 	}
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {

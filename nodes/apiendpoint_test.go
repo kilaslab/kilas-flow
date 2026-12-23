@@ -97,6 +97,22 @@ func TestAnEndpointsRateLimitIsAWholeNumber(t *testing.T) {
 	}
 }
 
+// A choice the endpoint would not know, and so take for its default, is refused:
+// whoever misspells Require would have requests without a key accepted.
+func TestAnEndpointsIdempotencyChoiceIsOneItKnows(t *testing.T) {
+	t.Parallel()
+	endpoint, _ := apiEndpointDefinitions(t)
+	for _, check := range []struct {
+		choice any
+		ok     bool
+	}{{nil, true}, {"", true}, {"accept", true}, {"require", true}, {"ignore", true}, {"required", false}, {true, false}, {"{{ 'accept' }}", false}} {
+		parameters := map[string]any{"method": "POST", "path": "/orders", "options": map[string]any{"idempotencyKey": check.choice}}
+		if err := endpoint.Validate(workflow.Node{Parameters: parameters}); (err == nil) != check.ok {
+			t.Errorf("Validate(idempotencyKey %v) error = %v, want ok %v", check.choice, err, check.ok)
+		}
+	}
+}
+
 // The request schemas are checked when the workflow is saved, so a schema the
 // endpoint could not apply never goes live.
 func TestAnEndpointsRequestSchemasAreCheckedOnSave(t *testing.T) {
