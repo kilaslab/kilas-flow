@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,7 +27,7 @@ type soakOptions struct {
 	Driver   string
 	Split    bool
 	Duration time.Duration
-	Rate     float64 // scales every arrival rate; 1 is about 9 runs a second
+	Rate     float64 // scales every arrival rate; 1 is about 15 runs a second
 	WorkDir  string
 	Out      string
 	Admin    *postgresAdmin
@@ -48,6 +49,10 @@ type kind struct {
 // samplePeriod is how often every gauge is read, and the window latencies are
 // reduced over.
 const samplePeriod = 15 * time.Second
+
+// progressPeriod is how often the log says how it is going. A machine that
+// disappears takes its files along, but not the log of its job.
+const progressPeriod = 10 * time.Minute
 
 // runSoak puts a steady, mixed load on one installation for hours with every
 // retention setting on, and records what a leak would show up in. The rate is
@@ -121,6 +126,7 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 	started := time.Now()
 	ticker := time.NewTicker(samplePeriod)
 	defer ticker.Stop()
+	progressed := started
 	for loadCtx.Err() == nil {
 		select {
 		case <-loadCtx.Done():
@@ -128,6 +134,10 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 			if err := sampler.sample(ctx, time.Since(started), load.window()); err != nil {
 				sampler.unread++
 				fmt.Printf("  sample: %v\n", err)
+			}
+			if time.Since(progressed) >= progressPeriod {
+				progressed = time.Now()
+				fmt.Printf("  %s\n", load.progress(sampler.rows))
 			}
 			if alive := len(deployment.Processes()); alive != deployment.processCount() {
 				report.check("every process survived", fmt.Errorf("%d of %d are left; see %s", alive, deployment.processCount(), deployment.Dir))
@@ -219,9 +229,14 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		{"parent", chain("Parent", webhookNode("parent", "POST", "immediate"), set("call", object{}), set("end", object{"parent": "done"}))},
 		{"failing", chain("Always fails", webhookNode("failing", "POST", "immediate"), node("stop", "kilasflow.stopAndError", object{"errorMessage": "on purpose"}))},
 		{"schedule", chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true}))},
-		{"endpoint", chain("Endpoint", node("hook", "kilasflow.apiEndpoint", object{
-			"method": "POST", "version": "v1", "path": "/totals", "authentication": "none", "responseMode": "lastNode",
-		}), set("answer", object{"ok": true}))},
+		{"endpoint", chain("Endpoint", endpointNode("/totals", "POST", ""), set("answer", object{"email": expr("$json.body.email")}))},
+		{"durable", chain("Durable endpoint", endpointNode("/orders", "POST", "durable"),
+			insertRow("row", tenant.Datastore, object{"email": expr("$json.body.email"), "total": expr("$json.body.total")}))},
+		{"fast", chain("Fast endpoint", endpointNode("/fast-orders", "POST", "fast"),
+			insertRow("row", tenant.Datastore, object{"email": expr("$json.body.email"), "total": expr("$json.body.total")}))},
+		{"lookup", chain("Lookup endpoint", endpointNode("/lookup", "POST", ""),
+			findRows("rows", tenant.Datastore, "total", expr("$json.body.total"), 20),
+			set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
 		{"chat", agentChat(stub)},
 	}
 	for _, entry := range documents {
@@ -248,6 +263,7 @@ type soakLoad struct {
 	failures map[string]int64
 	examples map[string]string // the first failure of each kind
 	accepted sync.Map          // "name/key" of runs that must call the stub once
+	found    atomic.Int64      // lookups that found rows
 }
 
 func soakKinds(load *soakLoad) []kind {
@@ -261,10 +277,34 @@ func soakKinds(load *soakLoad) []kind {
 			return err
 		}
 	}
+	// Each answer has to be the one to its own request: many are in flight.
+	endpoint := func(name string) func(context.Context, *soakTenant, int64) error {
+		return func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			email := fmt.Sprintf("%s-%s-%d@example.com", name, tenant.ID, sequence)
+			reply, err := deliver(ctx, tenant.Tenant, name, object{"email": email, "total": sequence % 100})
+			if err == nil && text(reply.JSON(), "email") != email {
+				err = fmt.Errorf("the endpoint answered %s to %s", reply.text(), email)
+			}
+			if name != "lookup" || err != nil {
+				return err
+			}
+			// The table is cleared now and then, so none is an answer too.
+			if row := reply.JSON(); row["id"] != nil {
+				load.found.Add(1)
+				if row["total"] != float64(sequence%100) {
+					err = fmt.Errorf("the lookup of total %d answered %s", sequence%100, reply.text())
+				}
+			}
+			return err
+		}
+	}
 	return []kind{
 		{"light", 3, hook("light")},
 		{"answer", 2, hook("answer")},
-		{"endpoint", 1, hook("endpoint")},
+		{"endpoint", 1, endpoint("endpoint")},
+		{"durable", 1, endpoint("durable")},
+		{"fast", 3, endpoint("fast")},
+		{"lookup", 2, endpoint("lookup")},
 		{"store", 1, hook("store")},
 		{"slow", 0.7, hook("slow")},
 		{"pause", 0.4, hook("pause")},
@@ -373,6 +413,28 @@ func (load *soakLoad) window() map[string][]float64 {
 	return current
 }
 
+// progress is one line: requests and failures so far, and the latest gauges.
+func (load *soakLoad) progress(rows []map[string]float64) string {
+	load.mu.Lock()
+	defer load.mu.Unlock()
+	var sent, failed int64
+	for name, count := range load.counts {
+		sent, failed = sent+count, failed+load.failures[name]
+	}
+	line := fmt.Sprintf("%d requests, %d failed", sent, failed)
+	if len(rows) == 0 {
+		return line
+	}
+	last := rows[len(rows)-1]
+	line = fmt.Sprintf("%.0f minutes: %s", last["minutes"], line)
+	for _, column := range sortedKeys(last) {
+		if strings.HasSuffix(column, "rssMiB") || column == "db.sizeMiB" || column == "runs.queued" || column == "runs.unexpected" {
+			line += fmt.Sprintf(", %s %.0f", column, last[column])
+		}
+	}
+	return line
+}
+
 // followStreams opens a run's event stream over and over and leaves it, the
 // way browser tabs do.
 func (load *soakLoad) followStreams(ctx context.Context, tenants []*soakTenant) {
@@ -449,7 +511,7 @@ func (sampler *sampler) sample(ctx context.Context, elapsed time.Duration, laten
 		row[label+".liveHeapMiB"] = sampler.liveHeap(process)
 	}
 	sampler.previous = now
-	for _, name := range []string{"answer", "endpoint", "light", "chat", "rows", "read"} {
+	for _, name := range []string{"answer", "endpoint", "durable", "fast", "lookup", "light", "chat", "rows", "read"} {
 		row[name+".p50ms"], row[name+".p99ms"] = percentile(latencies[name], 50), percentile(latencies[name], 99)
 	}
 	err := sampler.database(ctx, row)
@@ -658,6 +720,11 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		}
 	}
 	report.check("no request failed", err)
+	err = nil
+	if found := load.found.Load(); found < counts["lookup"]/4 {
+		err = fmt.Errorf("%d of %d did", found, counts["lookup"])
+	}
+	report.check("lookups find rows", err)
 	report.check("the logs hold no error", scanLogs(deployment, options.Binary))
 	err = nil
 	for _, row := range sampler.rows {
