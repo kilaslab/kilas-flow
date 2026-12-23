@@ -31,6 +31,7 @@ type scenario struct {
 	workers  int  // 0 is one process that does everything
 	root     bool // needs root
 	clock    bool // needs the binary with a movable clock
+	bug      bool // needs the binary with a node that panics
 	starves  bool // takes the database or the disk away, so that a write may fail
 	kills    bool // ends the process that serves the API without a warning
 	settings map[string]object
@@ -53,6 +54,9 @@ type bench struct {
 	report   *Report
 	// rows are the data tables the endpoints of these names write to.
 	rows map[string]string
+	// bugs are the keys of the runs that were started to panic, one each of
+	// the three workflows that do.
+	bugs []string
 }
 
 // scenarios is the matrix. Leases are 30 seconds, the shortest the server
@@ -222,7 +226,39 @@ func scenarios() []scenario {
 				return bench.clocks[0].set(0)
 			},
 		},
+		{
+			name: "panic-in-one-process", breaks: "a node panics, in five runs a second", bug: true, act: panicForAWhile,
+		},
+		{
+			name: "panic-on-workers", breaks: "a node panics, in five runs a second", postgres: true, workers: 2, bug: true, act: panicForAWhile,
+		},
 	}
+}
+
+// panicForAWhile starts runs of the workflows whose node panics, each once, and
+// wants the server to go on.
+func panicForAWhile(ctx context.Context, bench *bench) error {
+	alive := len(bench.Processes())
+	client := bench.tenant.Client
+	for sequence := range 30 {
+		pause(ctx, 500*time.Millisecond)
+		key := fmt.Sprintf("bug-%04d", sequence)
+		if _, err := deliver(ctx, bench.tenant, "bugHook", object{"key": key}, "X-Delivery-Id", key); err != nil {
+			return err
+		}
+		if _, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+bench.tenant.Workflows["bugManual"]+"/run", object{"input": object{"key": key}}); err != nil {
+			return err
+		}
+		reply, err := deliver(ctx, bench.tenant, "bugEndpoint", object{"key": key})
+		if reply.Status != http.StatusInternalServerError {
+			return fmt.Errorf("the endpoint whose node panicked answered %d %s: %w", reply.Status, reply.text(), err)
+		}
+		bench.bugs = append(bench.bugs, key)
+		if now := len(bench.Processes()); now != alive {
+			return fmt.Errorf("%d processes of %d are running after a node panicked in %s", now, alive, key)
+		}
+	}
+	return nil
 }
 
 func crashDatabase(ctx context.Context, bench *bench) error {
@@ -341,6 +377,11 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		}
 		bench.clocks = append(bench.clocks, moved)
 		bench.Environment = []string{clockVariable + "=" + moved.path}
+	}
+	if scenario.bug {
+		if bench.binary, err = buildWithBug(ctx, bench.Dir); err != nil {
+			return nil, err
+		}
 	}
 	if scenario.prepare != nil {
 		if err := scenario.prepare(ctx, bench); err != nil {
@@ -480,11 +521,16 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			return [{json: {key, sent}}];`, stub.URL("/call")))),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
-		"fast":   chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
-		"review": reviewedAgent(stub, deduplicated("review"), fromHook),
-		"clock":  chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
+		"fast": chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
+		// Three whose second or third node panics in the panic scenarios. Nothing
+		// starts them in the others.
+		"bugHook":     chain("Bug behind a webhook", deduplicated("bug"), callStub("first", stub, "bug-first", fromHook, 0), node("bug", "kilasflow.noOp", object{}), callStub("last", stub, "bug-last", fromHook, 0)),
+		"bugManual":   chain("Bug in a manual run", node("manual", "kilasflow.manual", object{}), node("bug", "kilasflow.noOp", object{}), callStub("last", stub, "bug-last", runAndKey("$json.key"), 0)),
+		"bugEndpoint": chain("Bug behind an endpoint", endpointNode("/bug", "POST", ""), node("bug", "kilasflow.noOp", object{}), set("answer", object{"key": expr(fromHook)})),
+		"review":      reviewedAgent(stub, deduplicated("review"), fromHook),
+		"clock":       chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
 	} {
-		if err := saveWorkflow(ctx, tenant, name, body, name != "manual"); err != nil {
+		if err := saveWorkflow(ctx, tenant, name, body, name != "manual" && name != "bugManual"); err != nil {
 			return nil, err
 		}
 	}
@@ -817,6 +863,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 			}) {
 				continue
 			}
+			if slices.Contains(ledger.bench.bugWorkflows(), row["workflow_id"]) && row["status"] == "failed" {
+				continue
+			}
 			if row["status"] != "succeeded" {
 				odd = append(odd, fmt.Sprintf("%s is %s (%s, reclaimed %s times) %s", id, row["status"], row["trigger"], row["reclaim_count"], row["error"]))
 			}
@@ -882,6 +931,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
 	report.check("a tool behind a review runs after a yes, and only then", ledger.checkReviews())
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
+	if ledger.bench.scenario.bug {
+		report.check("a run whose node panicked failed, once, and says where", ledger.checkBugs(tables))
+	}
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
 }
@@ -1024,6 +1076,50 @@ func (ledger *ledger) checkDatabase(ctx context.Context) error {
 	return err
 }
 
+func (bench *bench) bugWorkflows() []string {
+	return []string{bench.tenant.Workflows["bugHook"], bench.tenant.Workflows["bugManual"], bench.tenant.Workflows["bugEndpoint"]}
+}
+
+// checkBugs wants one failed run for each that was started to panic, and
+// nothing done after the panic or twice before it.
+func (ledger *ledger) checkBugs(tables Tables) error {
+	var wrong []string
+	count := map[string]int{}
+	for id, row := range tables["executions"] {
+		if !slices.Contains(ledger.bench.bugWorkflows(), row["workflow_id"]) {
+			continue
+		}
+		count[row["workflow_id"]]++
+		if row["status"] != "failed" || row["error"] == "" || row["reclaim_count"] != "0" {
+			wrong = append(wrong, fmt.Sprintf("%s is %s, reclaimed %s times, with the error %q", id, row["status"], row["reclaim_count"], row["error"]))
+		}
+	}
+	started := len(ledger.bench.bugs)
+	for _, name := range []string{"bugHook", "bugManual", "bugEndpoint"} {
+		if runs := count[ledger.bench.tenant.Workflows[name]]; runs != started || started == 0 {
+			wrong = append(wrong, fmt.Sprintf("%s has %d runs, %d were started", name, runs, started))
+		}
+	}
+	first := ledger.runs("bug-first")
+	for _, key := range ledger.bench.bugs {
+		if len(first[key]) != 1 {
+			wrong = append(wrong, fmt.Sprintf("%s was begun by %d runs", key, len(first[key])))
+		}
+		for id, calls := range first[key] {
+			if calls != 1 {
+				wrong = append(wrong, fmt.Sprintf("%s made its first call %d times", id, calls))
+			}
+		}
+	}
+	if after := ledger.runs("bug-last"); len(after) > 0 {
+		wrong = append(wrong, fmt.Sprintf("%d runs went on after the panic", len(after)))
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(5, len(wrong))], "\n"))
+	}
+	return nil
+}
+
 func (ledger *ledger) checkPanics() error {
 	paths, err := filepath.Glob(filepath.Join(ledger.bench.Dir, "*.log"))
 	if err != nil {
@@ -1034,8 +1130,11 @@ func (ledger *ledger) checkPanics() error {
 		if err != nil {
 			return err
 		}
-		if index := strings.Index(string(content), "panic"); index >= 0 {
-			return fmt.Errorf("%s: %.300s", path, content[index:])
+		for line := range strings.Lines(string(content)) {
+			// A node's panic may be reported, and must not end the process.
+			if strings.HasPrefix(line, "panic") || strings.HasPrefix(line, "fatal error") || !ledger.bench.scenario.bug && strings.Contains(line, "panic") {
+				return fmt.Errorf("%s: %.300s", path, line)
+			}
 		}
 	}
 	return nil
