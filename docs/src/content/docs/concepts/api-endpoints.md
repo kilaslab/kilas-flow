@@ -225,10 +225,16 @@ Automatic runs share
 [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent)
 with the workers.
 
-Some requests go through the queue whatever you choose: streams, Fast endpoints that
+Some requests go through the queue whatever you choose: [streamed AI
+output](#streaming-ai-output), Fast endpoints that
 answer immediately, requests with an [`Idempotency-Key`](#idempotent-requests), and all
 requests to a server process without workers. So do Automatic requests with an HMAC
 signature, in a workflow that may wait, or of a tenant with a limit on concurrent runs.
+
+### Live updates
+
+A Respond to Webhook node set to **Event stream** keeps the caller connected, and other workflows send
+events to it. [Live updates](/guides/live-updates/) has an example.
 
 ### Streaming AI output
 
@@ -300,6 +306,7 @@ order of JSON fields and query parameters does not matter.
 | `409` | `idempotency_key_reused` | The key was used for another request. | Send a new key. |
 | `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running, also after a `504`. | Send the same key again later. |
 | `409` | `idempotency_key_other_cookies` | The first request had other cookies. Only without *Authentication*. | Nothing ran again. |
+| `409` | `idempotency_stream_over` | The first request opened an [event stream](/guides/live-updates/) more than an hour ago. | Send a new key. |
 | `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer kept. | Nothing ran again. |
 | `422` | `idempotency_key_invalid` | A key has 1 to 255 printable ASCII characters and no spaces. | Correct the key. |
 | `503` | none | The key could not be checked. Nothing ran. | Send the same key again. |
@@ -310,7 +317,7 @@ order of JSON fields and query parameters does not matter.
 - **Answers are kept in the database** as the caller got them, tokens and cookies included, even if the
   workflow saves no runs. Choose **Ignore** if you don't want that. An answer over 1 MiB is read from
   the run instead, and is a `410` once the run is deleted.
-- **A [stream](#streaming-ai-output)** is repeated as its `done` or `error` event only.
+- **[Streamed AI output](#streaming-ai-output)** is repeated as its `done` or `error` event only.
 - **A [signed](#hmac-signatures) request** needs a new timestamp and signature for the retry, with the same
   key.
 

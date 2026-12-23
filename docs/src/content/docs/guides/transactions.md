@@ -64,7 +64,8 @@ is taken back. Turn on *Always Output Data* there if no rows is fine.
 Database nodes with the same credential take part, also in a loop or a sub-workflow. Other nodes may
 stand between them. These are not taken back:
 
-- **Requests and messages.** Send mail and take payments after **Saved**.
+- **Requests, messages and [events](/guides/live-updates/).** Send them and take payments after
+  **Saved**.
 - **[Data tables](/guides/data-tables/)**, and database nodes with another credential, even for the
   same server.
 - **A sub-workflow started in the background.**

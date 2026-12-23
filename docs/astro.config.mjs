@@ -74,6 +74,7 @@ const sidebar = [
 			{ label: 'Vector search', slug: 'guides/vector-search' },
 			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
+			{ label: 'Live updates', slug: 'guides/live-updates' },
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
 			{ label: 'Execute Command', slug: 'guides/execute-command' },
