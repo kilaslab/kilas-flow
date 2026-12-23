@@ -269,9 +269,9 @@ func countedProcesses() (uint64, error) {
 		if answer == 0 {
 			// A kernel before 5.2 does not know the handle and made a process.
 			if made == 0 {
-				unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+				_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
 			}
-			unix.RawSyscall6(unix.SYS_WAIT4, made, 0, 0, 0, 0, 0)
+			_, _, _ = unix.RawSyscall6(unix.SYS_WAIT4, made, 0, 0, 0, 0, 0)
 			answer = unix.EFAULT
 		}
 		if answer == unix.EAGAIN {
