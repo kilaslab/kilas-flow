@@ -134,14 +134,15 @@ func TestAnInlineRunThatCannotBeStoredDoesNotAct(t *testing.T) {
 	}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 	active := h.activate(t, endpointDocument("Order", automaticEndpoint("/order", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
 	router, base := h.endpointServer(t)
-	if response := call(router, base+"/v1/order"); response.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d %s, want the failure told", response.Code, response.Body)
+	if response := call(router, base+"/v1/order"); response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+		t.Errorf("status = %d %s, want the caller told to come back", response.Code, response.Body)
 	}
 	if acts.calls.Load() != 0 {
 		t.Error("the node acted although a crash would have forgotten the run")
 	}
-	if record := h.stored(t, active.ID, 1)[0]; record.Status != execution.StatusFailed {
-		t.Errorf("the run is %s, want failed", record.Status)
+	settled()
+	if rows := h.rows(t, active.ID); len(rows) != 0 {
+		t.Errorf("a request that was not taken left %+v", rows)
 	}
 }
 
@@ -160,7 +161,7 @@ func TestAnInlineRunWhoseStoringWentUnconfirmedIsNotRunLater(t *testing.T) {
 				router, base := h.endpointServer(t)
 				status, calls, ended := http.StatusOK, int64(1), "succeeded"
 				if unreadable {
-					status, calls, ended = http.StatusInternalServerError, 0, "failed"
+					status, calls, ended = http.StatusServiceUnavailable, 0, "failed"
 				}
 				if response := call(router, base+"/v1/order"); response.Code != status {
 					t.Errorf("status = %d %s, want %d", response.Code, response.Body, status)

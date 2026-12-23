@@ -33,9 +33,6 @@ type FinishedRun struct {
 	// AILogs then.
 	Nodes  int
 	AILogs []json.RawMessage
-	// MaybeStored marks a run whose StoreRunning gave an error: it has a row,
-	// if the error was in the answer only, and is stored now otherwise.
-	MaybeStored bool
 	// Settled, if set, is told the status a run that was stored while it ran
 	// ended with, once that is written: its own, or cancelled if somebody asked
 	// for that first. It stays as it is when the run is another worker's by now.
@@ -59,7 +56,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 	outcomes := make([]executionModel, 0, len(runs))
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
-		if run.Keep && (run.Record.LeaseOwner == "" || run.MaybeStored) {
+		if run.Keep && run.Record.LeaseOwner == "" {
 			ids = append(ids, run.Record.ID)
 		}
 	}
@@ -95,7 +92,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 		}
 		for index, run := range runs {
 			model := models[index]
-			ran := run.Record.LeaseOwner != "" && (!run.MaybeStored || stored[model.ID])
+			ran := run.Record.LeaseOwner != ""
 			if stored[model.ID] && !ran {
 				continue
 			}

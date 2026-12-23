@@ -41,6 +41,9 @@ import (
 // ErrNotInline is returned for a run that has to be queued. Nothing ran.
 var ErrNotInline = errors.New("this run has to be queued")
 
+// errNotStored ends a run that would have had an effect next.
+var errNotStored = errors.New("the run could not be stored, so it did not go on")
+
 const (
 	// inlineQuiet is how long a run may go on before it is shown.
 	inlineQuiet = time.Second
@@ -131,9 +134,6 @@ type inlineRun struct {
 	record execution.Record
 	// stored is set once the run has a row; its record names the lease then.
 	stored bool
-	// doubtful is set when storing it failed, which says nothing about a row
-	// whose confirmation was lost.
-	doubtful bool
 }
 
 // StartInline starts binding's workflow on payload in this process. ctx bounds
@@ -205,8 +205,7 @@ func (run *inlineRun) store(ctx context.Context) error {
 	record := run.record
 	record.LeaseOwner = leases.owner
 	if err := leases.store(ctx, record); err != nil {
-		run.doubtful = true
-		return fmt.Errorf("the run could not be stored, so it did not go on: %w", err)
+		return fmt.Errorf("%w: %w", errNotStored, err)
 	}
 	leases.hold(record.ID, run.cancel)
 	run.service.inline.unstored.Add(-1)
@@ -271,7 +270,7 @@ func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resu
 		// Nothing in the workflow said it would wait. It is parked like a
 		// queued run, which it has to be first.
 		if visible = run.show(context.WithoutCancel(ctx)); !visible {
-			runErr = fmt.Errorf("the run could not be stored, so it cannot wait")
+			runErr = errNotStored
 		}
 	}
 	if visible {
@@ -322,7 +321,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 	service := run.service
 	outcome := service.outcomeOf(run.record, version, result, runErr, run.stored || !run.hasAnswered())
 	finished := outcome.finished
-	if !finished.Keep && (run.stored || run.doubtful || outcome.reports) {
+	if !finished.Keep && (run.stored || outcome.reports) {
 		// It has a row already, or needs one for its error workflow to link to.
 		discard := outcome.record.FinishedAt.Add(service.unsavedGrace)
 		finished.Keep, finished.DiscardAfter = true, &discard
@@ -332,8 +331,15 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		run.settleStored(ctx, version, result, runErr, outcome, finished, freePlace)
 		return
 	}
-	if run.doubtful {
-		finished.Record.LeaseOwner, finished.MaybeStored = service.inline.leases.owner, true
+	if errors.Is(runErr, errNotStored) && !run.hasAnswered() {
+		run.refused = true
+		close(run.done)
+		service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", run.record.WorkflowID, "error", runErr)
+		// Storing it can have failed in the answer only. Under its lease this
+		// ends the row there is, if any, and adds none.
+		finished.Record.LeaseOwner = service.inline.leases.owner
+		service.inline.recorder.addThen(ctx, finished, false, nil)
+		return
 	}
 	close(run.done)
 	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)

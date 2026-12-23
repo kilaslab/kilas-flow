@@ -134,6 +134,11 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 				return
 			default:
 			}
+			if run.Refused() {
+				handler.count(binding.TenantID, metrics.WebhookRefused)
+				answerNotStarted(w, errNotStored)
+				return
+			}
 			if run.Parked() {
 				handler.awaitResponse(w, r, binding, execution.Record{ID: run.ID, TenantID: binding.TenantID})
 				return
@@ -194,6 +199,10 @@ func notStarted(err error) bool {
 // process has replaced since.
 var errRouteChanged = errors.New("the endpoint has just changed")
 
+// errNotStored is a run that ended before its first effect; see
+// engine.FastRun.Refused.
+var errNotStored = errors.New("the run could not be stored")
+
 // answerNotStarted tells the caller to come back. Nothing ran, so trying again
 // repeats nothing.
 func answerNotStarted(w http.ResponseWriter, err error) {
@@ -208,6 +217,10 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 		return
 	}
 	w.Header().Set("Retry-After", "1")
+	if errors.Is(err, errNotStored) {
+		problem(w, http.StatusServiceUnavailable, "The run could not be stored. Nothing was changed. Try again.")
+		return
+	}
 	if errors.Is(err, errRouteChanged) {
 		problem(w, http.StatusServiceUnavailable, "This endpoint has just changed. Nothing was run. Try again.")
 		return
