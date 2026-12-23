@@ -1,32 +1,21 @@
 ---
-// Overrides @astrojs/starlight/components/PageTitle.astro: the sidebar group
-// the page belongs to sits above its title, and its description under it, so a
-// reader who arrives from a search knows where they are and what the page is
-// for before the first paragraph.
+// Overrides @astrojs/starlight/components/PageTitle.astro: the page's
+// description sits under its title, so a reader who arrives from a search
+// knows what the page is for before the first paragraph.
 import { PAGE_TITLE_ID } from '../lib/page-title.mjs';
 
-const { sidebar, entry } = Astro.locals.starlightRoute;
-const holdsCurrent = (item) => (item.type === 'link' ? item.isCurrent : item.entries.some(holdsCurrent));
-const group = sidebar.find((item) => item.type === 'group' && holdsCurrent(item))?.label;
-const { title, description } = entry.data;
+const { title, description } = Astro.locals.starlightRoute.entry.data;
 // A description is plain text (it is the page's meta tag too), with code in
 // backticks. Odd pieces are the code.
 const lede = description?.split('`') ?? [];
 ---
 
-{group && <p class="group">{group}</p>}
 <h1 id={PAGE_TITLE_ID}>{title}</h1>
 {lede.length > 0 && <p class="lede">{lede.map((piece, index) => (index % 2 ? <code>{piece}</code> : piece))}</p>}
 
 <style>
-	.group {
-		margin: 0.5rem 0 0.375rem;
-		color: var(--site-accent-text);
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
 	h1 {
-		margin: 0;
+		margin: 0.5rem 0 0;
 		color: var(--site-ink);
 		font-size: clamp(2rem, 1.6rem + 1.6vw, 2.625rem);
 		font-weight: 650;
@@ -35,9 +24,9 @@ const lede = description?.split('`') ?? [];
 		text-wrap: balance;
 	}
 	.lede {
-		margin: 0.875rem 0 0;
+		margin: 0.75rem 0 0;
 		color: var(--site-muted);
-		font-size: 1.1875rem;
+		font-size: 1.125rem;
 		line-height: 1.55;
 		text-wrap: pretty;
 	}
