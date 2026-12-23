@@ -107,7 +107,6 @@ type reviewRun struct {
 	runner   *engine.Runner
 	ir       workflow.IR
 	request  engine.Request
-	policy   []*httptest.Server
 	rows     []engine.NodeRun
 	events   []engine.NodeEvent
 	result   engine.Result
