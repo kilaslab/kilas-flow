@@ -1061,6 +1061,12 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: redisToN8N,
 	},
+	// The RabbitMQ Trigger, as long as it asks for nothing the native one does
+	// not do; see rabbitmq.go. n8n publishes one version of it.
+	{
+		n8nType: "n8n-nodes-base.rabbitmqTrigger", kilasType: RabbitMQTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: rabbitMQTriggerToKilas, toN8N: rabbitMQTriggerToN8N, refuseKilas: refuseUnsupportedRabbitMQTrigger,
+	},
 	// The chat-ops nodes (FEAT-wzfz3d). The native nodes read n8n's own
 	// parameter names, so the translators carry the parameters across as they
 	// are and only write down the defaults an export leaves out. What a native

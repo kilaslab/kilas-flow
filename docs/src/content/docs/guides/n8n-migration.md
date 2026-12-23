@@ -307,6 +307,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.errorTrigger` | `kilasflow.errorTrigger` |
 | `n8n-nodes-base.emailReadImap` | `kilasflow.emailReadImap` |
 | `n8n-nodes-base.rssFeedReadTrigger` (1) | `kilasflow.rssFeedReadTrigger` |
+| `n8n-nodes-base.rabbitmqTrigger` | `kilasflow.rabbitmqTrigger` |
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
 | `n8n-nodes-base.googleSheetsTrigger` (1) | `kilasflow.googleSheetsTrigger` |
@@ -448,6 +449,12 @@ differs:
   (`customEmailConfig`) are dropped too, so filter after the trigger.
 - **RSS Feed Trigger** always checks the feed server's certificate, so
   `ignoreSSL` is dropped.
+- **RabbitMQ Trigger** takes a message off the queue once its run is stored, and
+  imports if it is set to delete messages *Immediately*, n8n's default. It stays
+  an unsupported placeholder, with the reason, if it deletes them when the run
+  ends or later in the workflow, limits how many run at once, reads the content as
+  binary, or binds the queue to an exchange. The queue must exist, or turn on
+  Create Queue If Missing. See [Message queues](/guides/message-queues/).
 - **Google Sheets Trigger** keeps no earlier copy of a row. A trigger that asked
   for the old version of an updated row, or for both, emits the new one only.
 

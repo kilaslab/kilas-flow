@@ -97,7 +97,7 @@ var n8nWithoutOperation = []string{
 	"n8n-nodes-base.gmailTrigger", "n8n-nodes-base.googleCalendarTrigger", "n8n-nodes-base.googleDriveTrigger",
 	"n8n-nodes-base.googleSheetsTrigger", "n8n-nodes-base.httpRequest", "n8n-nodes-base.httpRequestTool",
 	"n8n-nodes-base.if", "n8n-nodes-base.interval", "n8n-nodes-base.limit", "n8n-nodes-base.manualTrigger",
-	"n8n-nodes-base.markdown", "n8n-nodes-base.merge", "n8n-nodes-base.moveBinaryData", "n8n-nodes-base.noOp",
+	"n8n-nodes-base.markdown", "n8n-nodes-base.merge", "n8n-nodes-base.moveBinaryData", "n8n-nodes-base.noOp", "n8n-nodes-base.rabbitmqTrigger",
 	"n8n-nodes-base.renameKeys", "n8n-nodes-base.respondToWebhook", "n8n-nodes-base.rssFeedRead",
 	"n8n-nodes-base.rssFeedReadTool", "n8n-nodes-base.rssFeedReadTrigger", "n8n-nodes-base.scheduleTrigger",
 	"n8n-nodes-base.set", "n8n-nodes-base.slackTrigger", "n8n-nodes-base.sort", "n8n-nodes-base.splitInBatches",

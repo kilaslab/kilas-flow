@@ -857,6 +857,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.openWeatherMap ↔ kilasflow.openWeatherMap",
 		"n8n-nodes-base.postgres ↔ kilasflow.postgres",
 		"n8n-nodes-base.postgresTool ↔ kilasflow.postgresTool",
+		"n8n-nodes-base.rabbitmqTrigger ↔ kilasflow.rabbitmqTrigger",
 		"n8n-nodes-base.readWriteFile ↔ kilasflow.readWriteFile",
 		"n8n-nodes-base.reddit ↔ kilasflow.reddit",
 		"n8n-nodes-base.redis ↔ kilasflow.redis",
