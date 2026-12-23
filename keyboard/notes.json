@@ -1,0 +1,53 @@
+{
+ "tab on empty": {
+  "focus": "input[node-picker-search|]",
+  "title": "Choose a trigger"
+ },
+ "escape": "BODY",
+ "chat trigger": {
+  "focus": "div[workflow-canvas|Open chat     When chat messag]",
+  "nodes": [
+   "Open chat\n\nWhen chat message received"
+  ]
+ },
+ "agent": "aside[node-inspector|Node name  AI  Parameters Sett]",
+ "tabs from new agent": [
+  "button[What is this for?] outline @1134,133",
+  "button[Prompt: expression mode] outline @1318,133",
+  "textarea[Prompt*] outline @1089,161",
+  "button[What is this for?] outline @1182,257",
+  "button[System message: expression mode] outline @1318,257",
+  "input[System message] outline @1089,285",
+  "button[What is this for?] outline @1219,326",
+  "button[System prompt (legacy): expression mode] outline @1318,326",
+  "input[System prompt (legacy)] outline @1089,354",
+  "button[Maximum tool iterations: expression mode] outline @1318,396",
+  "input[Maximum tool iterations] outline @1089,424",
+  "button[What is this for?] outline @1203,461"
+ ],
+ "slot by enter": "input[node-picker-search|]",
+ "escape from slot": {
+  "focus": "button[Add a Chat Model to AI Agent|]",
+  "open": 0
+ },
+ "slot by enter 2": "aside[node-inspector|Node name  AI  Parameters Sett]",
+ "tabs from the model": [
+  "button[Anthropic] outline @1098,184",
+  "button[Create a credential for Anthropic] outline @1098,232",
+  "button[What is this for?] outline @1129,343",
+  "button[Model: expression mode] outline @1318,343",
+  "button[Model mode] outline @1089,371",
+  "button[Model*] outline @1205,371",
+  "button[What is this for?] outline @1143,433",
+  "button[Base URL: expression mode] outline @1318,433",
+  "input[Base URL] outline @1089,461",
+  "button[Stream output] outline @1400,501",
+  "button[What is this for?] outline @1132,527",
+  "button[Add Options] outline @1089,550",
+  "BODY",
+  "input[Search nodes] NO RING @1121,48",
+  "div[Nodes] outline @1089,81",
+  "BODY"
+ ],
+ "errors": []
+}

@@ -1,0 +1,7 @@
+{
+ "dirty and run": "ok",
+ "view execution": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('View execution')\u001b[22m\n",
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

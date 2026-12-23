@@ -1,0 +1,41 @@
+{
+ "after agent": [
+  [
+   "sw",
+   268,
+   342,
+   68,
+   68
+  ],
+  [
+   "agent",
+   548,
+   542,
+   192,
+   56
+  ],
+  [
+   "01a76ea7-c610-4bc7-a066-d968ae5526d1",
+   824,
+   542,
+   68,
+   68
+  ],
+  [
+   "492ff170-66b1-4e05-ba49-5b6afcef10e1",
+   824,
+   678,
+   68,
+   68
+  ],
+  [
+   "manual",
+   -12,
+   342,
+   68,
+   68
+  ]
+ ],
+ "run step focus": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id=\"manual\"]')\u001b[22m\n\u001b[2m    - locator resolved to <div tabindex=\"0\" role=\"group\" data-id=\"manual\" aria-label=\"Manual Trigger\" aria-roledescription=\"node\" aria-describedby=\"svelte-flow__node-desc-1\" class=\"svelte-flow__node svelte-flow__node-workflow d",
+ "errors": []
+}

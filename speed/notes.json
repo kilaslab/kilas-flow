@@ -1,0 +1,87 @@
+{
+ "tidy 0": {
+  "count": 39,
+  "worst": 317,
+  "over34": 7,
+  "over100": 1,
+  "ms": 1300,
+  "long": [
+   {
+    "at": 3800,
+    "ms": 260
+   },
+   {
+    "at": 4060,
+    "ms": 66
+   }
+  ]
+ },
+ "undo 0": {
+  "count": 40,
+  "worst": 300,
+  "over34": 1,
+  "over100": 1,
+  "ms": 967,
+  "long": [
+   {
+    "at": 5180,
+    "ms": 186
+   },
+   {
+    "at": 5366,
+    "ms": 108
+   }
+  ]
+ },
+ "disable 0": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node').first()\u001b[22m\n",
+ "undo delete 0": {
+  "count": 57,
+  "worst": 317,
+  "over34": 1,
+  "over100": 1,
+  "ms": 1250
+ },
+ "tidy 1": {
+  "count": 57,
+  "worst": 450,
+  "over34": 1,
+  "over100": 1,
+  "ms": 1400,
+  "long": [
+   {
+    "at": 18828,
+    "ms": 354
+   },
+   {
+    "at": 19183,
+    "ms": 117
+   }
+  ]
+ },
+ "undo 1": {
+  "count": 77,
+  "worst": 233,
+  "over34": 2,
+  "over100": 2,
+  "ms": 1708,
+  "long": [
+   {
+    "at": 20216,
+    "ms": 144
+   },
+   {
+    "at": 20361,
+    "ms": 103
+   }
+  ]
+ },
+ "disable 1": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node').first()\u001b[22m\n",
+ "undo delete 1": {
+  "count": 57,
+  "worst": 333,
+  "over34": 1,
+  "over100": 1,
+  "ms": 1267
+ },
+ "errors": []
+}
