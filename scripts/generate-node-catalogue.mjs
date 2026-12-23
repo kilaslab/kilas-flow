@@ -270,7 +270,7 @@ const guides = {
 	events: ['Events from your app', '/guides/app-events/'],
 	tools: ['Workflows as tools of your AI agent', '/guides/agent-tools/'],
 	subworkflows: ['Sub-workflows', '/concepts/execution-model/#sub-workflows'],
-	loops: ['Loops', '/concepts/execution-model/'],
+	loops: ['Loops', '/concepts/execution-model/#loops'],
 	customData: ['Custom execution data', '/concepts/execution-model/#custom-execution-data'],
 	failures: ['Hear about failures', '/guides/test-and-debug/#hear-about-failures'],
 	login: ['Sign up and log in', '/guides/sign-up-and-log-in/'],

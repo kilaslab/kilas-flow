@@ -495,7 +495,7 @@ Each tenant's ingress is rate limited. An over-limit caller gets `429` with
   ([Safety boundaries](/concepts/safety-boundaries/)).
 - [ ] The SDK version and the server are pinned together: the same release of
   both, or, if you build the image yourself, the commit you built from
-  ([Deploy for SaaS](/operate/deploy-for-saas/#backups-pinning-and-upgrades-on-one-page)).
+  ([Deploy for SaaS](/operate/deploy-for-saas/)).
 - [ ] There is a backup, and you have rehearsed a restore
   ([Backups and upgrades](/operate/upgrades/)).
 - [ ] You have chosen how you will learn about failures, since the server does not

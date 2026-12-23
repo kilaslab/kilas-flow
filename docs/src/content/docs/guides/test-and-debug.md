@@ -102,7 +102,7 @@ tolerance](/concepts/execution-model/#failure-retries-and-tolerance).
 | --- | --- | --- |
 | `URL is required`, `requires a … credential`, or `requires a connection on port "Chat Model"`, and no run | The workflow was checked before it started, and something is missing. | Click the message to open the node, and fill in the field, credential or connection. |
 | `credential "cred_…" no longer exists in this workspace` | The credential this node uses was deleted. | Pick another in the node, then save. |
-| `cannot read toUpperCase() of undefined` | An expression calls a method on a field the item does not have. | Compare the path with **Input**. If the field may be absent, write `?.` or `??`: [missing values](/concepts/expressions/#reading-what-is-not-there-gives-nothing-calling-something-on-it-fails). |
+| `cannot read toUpperCase() of undefined` | An expression calls a method on a field the item does not have. | Compare the path with **Input**. If the field may be absent, write `?.` or `??`: [missing values](/concepts/expressions/). |
 | `Cannot read properties of undefined (reading 'name') [line 1]` | The same, in a Code node, with the line. | Log the item with `console.log`, and read it under **Console** in the run. |
 | A field is empty, and the run succeeded | A path that does not exist gives nothing rather than an error. | Look for the first node with the empty field, and correct the path there. |
 | `no node named "Nope" in this workflow` | An expression names a node that was renamed or deleted. | Use the node's present name in `$('…')`. |

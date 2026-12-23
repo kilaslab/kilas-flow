@@ -48,7 +48,7 @@ branch of `? :` that is not taken.
 | `$json` | The current item's fields |
 | `$input` | `.item`, `.first()`, `.last()`, `.all()` and `.isExecuted`. `$input.main[0].field` reads an input by name. |
 | `$('Name')`, `$node["Name"]`, `$items('Name')` | [An earlier node](#earlier-nodes) |
-| `$env.KEY` | A [server variable](/concepts/expressions/) that starts with `KILASFLOW_WORKFLOW_ENV_` |
+| `$env.KEY` | A [server variable](/concepts/expressions/#environment-variables) that starts with `KILASFLOW_WORKFLOW_ENV_` |
 | `$vars.KEY` | A [variable](#variables) |
 | `$execution` | `.id`, `.mode`, `.test` (true in a [test run](/guides/test-runs/)), `.resumeUrl`, `.approvalUrl`, `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name`, `.active` |
@@ -238,5 +238,5 @@ ZZ`. It fails on any other, and names the pattern.
 ## Missing values
 
 A path that does not exist gives `null` on its own and nothing inside text. A method on it fails with
-`cannot read trim() of undefined`. [Missing values](/concepts/expressions/) shows how to
+`cannot read trim() of undefined`. [Missing values](/concepts/expressions/#missing-values) shows how to
 write around that.
