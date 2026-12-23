@@ -482,18 +482,15 @@ func TestSaveExecutionProgressFalseWritesTheTraceAtTheEnd(t *testing.T) {
 				_, err := service.RunOnce(sandbox.ctx)
 				done <- err
 			}()
-			// Polled rather than read from blocker.started, whose send is
-			// dropped when the test is not yet listening, which a loaded
-			// machine makes likely.
-			for deadline := time.Now().Add(10 * time.Second); blocker.callCount() == 0; time.Sleep(5 * time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatal("the run never reached its node")
-				}
-			}
+			blocker.awaitStart(t)
 			if !sawNodeEvent(subscription, "manual") {
 				t.Error("the finished trigger was not published live: the editor's live view depends on it whatever the setting")
 			}
 			during, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+			// The row is written beside the run, so give it time to land.
+			for deadline := time.Now().Add(10 * time.Second); relay && err == nil && len(during.NodeRuns) == 0 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+				during, err = sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+			}
 			if err != nil {
 				t.Fatalf("Get(in flight) error = %v", err)
 			}

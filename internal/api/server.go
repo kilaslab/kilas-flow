@@ -126,7 +126,10 @@ type Deps struct {
 	// the pages of a multi-page form after its trigger's own, and the form a
 	// Wait declares. Nil leaves the prefix answering "unavailable".
 	FormWaits webhook.FormWaits
-	Tenants   handlers.TenantResolver
+	// FormFollow keeps somebody filling a form in while its workflow pauses
+	// between two pages. Nil thanks them as soon as it pauses.
+	FormFollow *webhook.FormFollow
+	Tenants    handlers.TenantResolver
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key
