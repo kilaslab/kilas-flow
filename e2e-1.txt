@@ -1,44 +1,117 @@
 
-Running 40 tests using 2 workers, shard 1 of 1
+Running 18 tests using 2 workers, shard 1 of 1
 
-[1/40] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
-[2/40] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
-[3/40] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
-[4/40] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
-[5/40] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
-[6/40] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
-[7/40] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[8/40] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
-[9/40] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
-[10/40] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
-[11/40] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
-[12/40] [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back
-[13/40] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
-[14/40] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
-[15/40] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
-[16/40] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
-[17/40] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
-[18/40] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
-[19/40] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
-[20/40] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
-[21/40] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
-[22/40] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
-[23/40] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
-[24/40] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
-[25/40] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
-[26/40] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
-[27/40] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
-[28/40] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
-[29/40] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
-[30/40] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
-[31/40] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
-[32/40] [chromium] › tests/replace-unsupported-node.spec.ts:35:1 › Replace puts a real node in the placeholder’s place, keeps its name and wires, and Undo brings it back
-[33/40] [chromium] › tests/replace-unsupported-node.spec.ts:93:1 › the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first
-[34/40] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
-[35/40] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
-[36/40] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
-[37/40] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
-[38/40] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
-[39/40] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
-[40/40] [chromium] › tests/vector-store-ports.spec.ts:50:1 › a vector store and an embeddings node draw the ports their mode resolves, and choosing another mode redraws them
-  40 passed (51.1s)
+[1/18] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[2/18] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[3/18] [chromium] › tests/accessibility.spec.ts:184:1 › the owner setup and the sign-in page have no serious accessibility problem that axe can see
+[4/18] [chromium] › tests/accessibility.spec.ts:215:1 › a workflow is read, connected and left with the keyboard alone
+[5/18] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
+[6/18] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
+[7/18] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
+[8/18] [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole
+[9/18] [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole
+[10/18] [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
+[11/18] [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
+[12/18] [chromium] › tests/control-shortcuts.spec.ts:19:1 › toolbar and canvas controls show their shortcut and carry it for assistive tech
+[13/18] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[14/18] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[15/18] [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back
+[16/18] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[17/18] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[18/18] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[19/18] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #1)
+[20/18] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #2)
+  1) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ })
+    Expected: focused
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ }) with timeout 15000ms
+      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ })
+
+
+      84 | 	// And back in, from the end.
+      85 | 	await page.keyboard.press('Shift+Tab');
+    > 86 | 	await expect(tile(page, `n${LARGE - 1}`).getByRole('button', { name: /^Add a step after/ })).toBeFocused();
+         | 	                                                                                             ^
+      87 | 	await page.keyboard.press('Shift+Tab');
+      88 | 	await expect(tile(page, `n${LARGE - 1}`)).toBeFocused();
+      89 | 	// Home and End are the short way.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:86:95
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/attachments/kilasflow-server-log-e9775d906d774296d5219424ef95d8fdc6adb163.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ })
+    Expected: focused
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ }) with timeout 15000ms
+      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="n149"]').getByRole('button', { name: /^Add a step after/ })
+
+
+      84 | 	// And back in, from the end.
+      85 | 	await page.keyboard.press('Shift+Tab');
+    > 86 | 	await expect(tile(page, `n${LARGE - 1}`).getByRole('button', { name: /^Add a step after/ })).toBeFocused();
+         | 	                                                                                             ^
+      87 | 	await page.keyboard.press('Shift+Tab');
+      88 | 	await expect(tile(page, `n${LARGE - 1}`)).toBeFocused();
+      89 | 	// Home and End are the short way.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:86:95
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/attachments/kilasflow-server-log-9473bbf2cbcedc4bd02dbf8e50653d2b9708843b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 flaky
+    [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again 
+  17 passed (2.2m)

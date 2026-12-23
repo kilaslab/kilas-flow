@@ -4,61 +4,61 @@
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "whole undo one": {
-   "frame": 17,
-   "worst": 17,
-   "task": 0,
-   "all": "17 17 17 17 17"
-  },
-  "whole redo one": {
-   "frame": 17,
-   "worst": 17,
-   "task": 0,
-   "all": "17 17 17 17 17"
-  },
-  "whole select all": {
-   "frame": 83,
-   "worst": 100,
-   "task": 50,
-   "all": "100 83 67 83 83"
-  },
-  "whole drop all": {
-   "frame": 67,
-   "worst": 67,
-   "task": 0,
-   "all": "67 67 67 67 67"
-  },
-  "whole undo all": {
-   "frame": 100,
-   "worst": 100,
-   "task": 82,
-   "all": "100 100 100 83 83"
-  },
-  "whole redo all": {
-   "frame": 100,
-   "worst": 100,
-   "task": 77,
-   "all": "100 83 100 100 83"
-  },
-  "whole tidy": {
-   "frame": 33,
-   "worst": 50,
-   "task": 0,
-   "all": "50 50 33 33 33"
-  },
-  "whole undo tidy": {
-   "frame": 233,
-   "worst": 233,
-   "task": 209,
-   "all": "233 217 200 233 233"
-  },
-  "whole redo tidy": {
    "frame": 33,
    "worst": 33,
    "task": 0,
-   "all": "33 33 33 33 33"
+   "all": "33 33"
+  },
+  "whole redo one": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33"
+  },
+  "whole select all": {
+   "frame": 117,
+   "worst": 117,
+   "task": 67,
+   "all": "100 117"
+  },
+  "whole drop all": {
+   "frame": 100,
+   "worst": 100,
+   "task": 63,
+   "all": "83 100"
+  },
+  "whole undo all": {
+   "frame": 117,
+   "worst": 117,
+   "task": 100,
+   "all": "100 117"
+  },
+  "whole redo all": {
+   "frame": 117,
+   "worst": 117,
+   "task": 98,
+   "all": "117 100"
+  },
+  "whole tidy": {
+   "frame": 67,
+   "worst": 67,
+   "task": 67,
+   "all": "67 50"
+  },
+  "whole undo tidy": {
+   "frame": 383,
+   "worst": 383,
+   "task": 356,
+   "all": "383 333"
+  },
+  "whole redo tidy": {
+   "frame": 50,
+   "worst": 50,
+   "task": 54,
+   "all": "50 33"
   }
  },
  "notes": {

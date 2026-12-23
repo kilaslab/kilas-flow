@@ -4,61 +4,61 @@
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "branched undo one": {
    "frame": 33,
    "worst": 33,
    "task": 0,
-   "all": "33 17 33 17 33"
+   "all": "33 33"
   },
   "branched redo one": {
-   "frame": 33,
-   "worst": 33,
+   "frame": 50,
+   "worst": 50,
    "task": 0,
-   "all": "33 17 33 33 33"
+   "all": "33 50"
   },
   "branched select all": {
-   "frame": 83,
-   "worst": 100,
-   "task": 50,
-   "all": "100 83 83 83 83"
+   "frame": 133,
+   "worst": 133,
+   "task": 71,
+   "all": "133 100"
   },
   "branched drop all": {
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "branched undo all": {
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "branched redo all": {
-   "frame": 17,
+   "frame": 33,
    "worst": 33,
    "task": 0,
-   "all": "33 17 17 17 33"
+   "all": "33 33"
   },
   "branched tidy": {
-   "frame": 100,
-   "worst": 117,
-   "task": 102,
-   "all": "100 100 117 100 100"
+   "frame": 133,
+   "worst": 133,
+   "task": 134,
+   "all": "133 117"
   },
   "branched undo tidy": {
    "frame": 100,
-   "worst": 117,
-   "task": 81,
-   "all": "117 100 100 83 83"
+   "worst": 100,
+   "task": 97,
+   "all": "100 100"
   },
   "branched redo tidy": {
-   "frame": 100,
-   "worst": 133,
-   "task": 80,
-   "all": "133 100 100 100 117"
+   "frame": 150,
+   "worst": 150,
+   "task": 128,
+   "all": "150 150"
   }
  },
  "notes": {

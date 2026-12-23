@@ -4,61 +4,61 @@
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "close undo one": {
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "close redo one": {
    "frame": 17,
    "worst": 17,
    "task": 0,
-   "all": "17 17 17 17 17"
+   "all": "17 17"
   },
   "close select all": {
-   "frame": 17,
-   "worst": 17,
-   "task": 0,
-   "all": "17 17 17 17 17"
-  },
-  "close drop all": {
    "frame": 33,
    "worst": 33,
    "task": 0,
-   "all": "33 33 33 33 33"
+   "all": "33 33"
   },
-  "close undo all": {
-   "frame": 33,
+  "close drop all": {
+   "frame": 50,
    "worst": 50,
    "task": 0,
-   "all": "50 33 33 33 33"
+   "all": "50 50"
+  },
+  "close undo all": {
+   "frame": 50,
+   "worst": 50,
+   "task": 0,
+   "all": "50 50"
   },
   "close redo all": {
    "frame": 33,
    "worst": 33,
    "task": 0,
-   "all": "33 33 17 33 33"
+   "all": "33 33"
   },
   "close tidy": {
-   "frame": 33,
-   "worst": 33,
-   "task": 0,
-   "all": "33 33 33 33 33"
+   "frame": 67,
+   "worst": 67,
+   "task": 64,
+   "all": "33 67"
   },
   "close undo tidy": {
-   "frame": 217,
-   "worst": 250,
-   "task": 208,
-   "all": "167 250 217 217 167"
+   "frame": 350,
+   "worst": 350,
+   "task": 330,
+   "all": "350 300"
   },
   "close redo tidy": {
-   "frame": 33,
-   "worst": 33,
-   "task": 0,
-   "all": "33 33 33 33 33"
+   "frame": 50,
+   "worst": 50,
+   "task": 50,
+   "all": "50 50"
   }
  },
  "notes": {
