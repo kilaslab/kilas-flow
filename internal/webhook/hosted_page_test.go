@@ -95,6 +95,8 @@ func TestAnIncompleteFormComesBackWithItsAnswers(t *testing.T) {
 	if queued := h.queuedCount(); queued != 0 {
 		t.Errorf("%d runs were queued by a refused submission", queued)
 	}
+	// Said first by a screen reader, before the heading, which stays as it is.
+	assertShows(t, refused.Body.String(), "<title>Please check: Order</title>", "<h1>Order</h1>")
 
 	complete := serve(h.handler, asBrowser(http.MethodPost, address, "en", url.Values{"Name": {"Ayu"}, "Days": {"Mon", "Tue"}}))
 	if complete.Code != http.StatusOK || h.queuedCount() != 1 {
@@ -121,6 +123,18 @@ func TestAnIncompleteMultipartFormComesBackWithItsAnswers(t *testing.T) {
 		t.Fatalf("status = %d, want 400", refused.Code)
 	}
 	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0"`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
+}
+
+// What the star says to the eye is said in words where no attribute can: a
+// group of boxes has no "required" of its own.
+func TestARequiredGroupOfBoxesSaysSoInWords(t *testing.T) {
+	field := webhook.FormField{Label: "Days", Kind: "checkbox", Required: true, Options: []string{"Mon", "Tue"}}
+	page := string(webhook.RenderForm(webhook.Form{Title: "T", Fields: []webhook.FormField{field}}, ""))
+	assertShows(t, page, `<span class="unseen"> (required)</span></legend>`)
+	field.Required = false
+	if page = string(webhook.RenderForm(webhook.Form{Title: "T", Fields: []webhook.FormField{field}}, "")); strings.Contains(page, "(required)") {
+		t.Error("an optional group says it is required")
+	}
 }
 
 // A browser takes whole numbers only unless the box says otherwise.

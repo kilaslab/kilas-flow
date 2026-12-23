@@ -371,8 +371,17 @@ function projectNode(
 				}
 			: {}),
 		data,
-		ariaLabel: validationMessage ? `${workflowNode.name}: ${validationMessage}` : workflowNode.name
+		ariaLabel: validationMessage ? `${workflowNode.name}: ${validationMessage}` : workflowNode.name,
+		// What a screen reader says after the name: what the node is and what the
+		// last run did (written by the tile, which reads the run), then Svelte
+		// Flow's own line on which keys work here ("1" is its default flow id).
+		domAttributes: { 'aria-describedby': `${nodeDescriptionID(workflowNode.id)} svelte-flow__node-desc-1` }
 	};
+}
+
+/** The id of the element that describes a node to a screen reader (canvas-node.svelte). */
+export function nodeDescriptionID(nodeID: string): string {
+	return `kf-node-description-${nodeID}`;
 }
 
 function edgeLabel(connection: Connection, labels: Map<string, string>, validationMessage: string | undefined): string {
@@ -380,7 +389,8 @@ function edgeLabel(connection: Connection, labels: Map<string, string>, validati
 	// connection has to say what it connects, and a UUID says nothing.
 	const from = `${labels.get(connection.source.nodeId) ?? connection.source.nodeId} ${connection.source.port}`;
 	const to = `${labels.get(connection.target.nodeId) ?? connection.target.nodeId} ${connection.target.port}`;
-	return `${from} to ${to}${validationMessage ? `: ${validationMessage}` : ''}`;
+	const name = m.canvas_edge_name({ from, to });
+	return validationMessage ? `${name}: ${validationMessage}` : name;
 }
 
 function projectEdge(connection: Connection, labels: Map<string, string>, validationMessage: string | undefined): EditorFlowEdge {

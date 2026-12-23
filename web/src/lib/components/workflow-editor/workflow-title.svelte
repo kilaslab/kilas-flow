@@ -92,6 +92,8 @@
 	/>
 	{#if problem}<span role="alert" class="shrink-0 whitespace-nowrap text-xs text-destructive">{problemText}</span>{/if}
 {:else if editable}
+	<!-- The editor's one page heading; the box is the button's. -->
+	<h1 class="contents">
 	<button
 		bind:this={title}
 		type="button"
@@ -103,6 +105,7 @@
 	>
 		{name}
 	</button>
+	</h1>
 {:else}
-	<p class="min-w-24 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44 xl:max-w-72" title={name} data-testid="workflow-title">{name}</p>
+	<h1 class="min-w-24 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44 xl:max-w-72" title={name} data-testid="workflow-title">{name}</h1>
 {/if}

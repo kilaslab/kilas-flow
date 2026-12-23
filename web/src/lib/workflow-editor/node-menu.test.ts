@@ -54,6 +54,13 @@ describe('nodeMenuItems', () => {
 		expect(runnable([target('s', { annotation: true })])).not.toContain('run-step');
 	});
 
+	it('offers Connect to… for one node that has a step to go to, on a canvas that can be edited', () => {
+		const connectable = (targets: NodeMenuTarget[], locked = false) => nodeMenuItems(targets, locked, false, true).map((item) => item.action);
+		expect(connectable([target('a')]).slice(0, 4)).toEqual(['open', 'rename', 'duplicate', 'connect']);
+		expect(connectable([target('a')], true)).not.toContain('connect');
+		expect(connectable([target('a'), target('b')])).not.toContain('connect');
+	});
+
 	it('labels the pin for what it will do, by the P key’s rule', () => {
 		const label = (targets: NodeMenuTarget[]) => nodeMenuItems(targets, false).find((item) => item.action === 'toggle-pinned')?.label;
 		expect(label([target('a')])).toBe('Pin data');

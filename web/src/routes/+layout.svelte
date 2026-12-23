@@ -6,6 +6,7 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import { createKilasFlowQueryClient } from '#lib/query-client.js';
 	import { followSystemTheme } from '#lib/design-system/theme.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import { applyDocumentLanguage, currentLocale } from '#lib/i18n/locale.svelte.js';
 
 	let { children } = $props();
@@ -39,4 +40,4 @@
 
 <!-- The one toast system for every route, the embedded editor included
      (FEAT-3ykb4v AC2). Bottom centre, clear of the editor's Execute button. -->
-<Toaster position="bottom-center" offset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} mobileOffset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} />
+<Toaster containerAriaLabel={m.common_notifications()} position="bottom-center" offset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} mobileOffset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} />

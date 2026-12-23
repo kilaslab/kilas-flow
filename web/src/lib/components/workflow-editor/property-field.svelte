@@ -1239,13 +1239,13 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			     unticked, while the loader is pending, has failed, or answers with
 			     only a reason. -->
 			{#each selected.filter((value) => !selectableOptions.some((option) => option.value === value)) as value (value)}
-				<label class="flex items-center gap-2 text-2xs">
+				<label class="flex min-h-6 items-center gap-2 text-2xs">
 					<input type="checkbox" class="size-3.5 accent-primary" checked onchange={(event) => toggleOption(value, event.currentTarget.checked)} />
 					<span>{value}</span>
 				</label>
 			{/each}
 			{#each selectableOptions as option (option.value)}
-				<label class="flex items-center gap-2 text-2xs">
+				<label class="flex min-h-6 items-center gap-2 text-2xs">
 					<input type="checkbox" class="size-3.5 accent-primary" checked={selected.includes(option.value)} onchange={(event) => toggleOption(option.value, event.currentTarget.checked)} />
 					<span>{option.label}</span>
 				</label>

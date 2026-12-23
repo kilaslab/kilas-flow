@@ -50,6 +50,8 @@ var indonesianPageWords = map[string]string{
 	"Choose at least one.":   "Pilih minimal satu.",
 	"Choose one.":            "Pilih salah satu.",
 	"Choose a file.":         "Pilih berkas.",
+	"required":               "wajib",
+	"Please check":           "Periksa dulu",
 	"Choose the file again.": "Pilih berkasnya lagi.",
 	"Nothing has been sent yet. Please check:":            "Belum ada yang terkirim. Periksa dulu:",
 	"This form was created with KilasFlow.":               "Formulir ini dibuat dengan KilasFlow.",
@@ -121,11 +123,16 @@ func wantsPage(r *http.Request) bool {
 // openPage starts a hosted page: everything up to and including its heading.
 // head is extra markup for the document's head, written by this package.
 func openPage(builder *strings.Builder, language, title, head string) {
+	openPageAs(builder, language, title, title, head)
+}
+
+// openPageAs is openPage for a page whose tab says something else than its heading.
+func openPageAs(builder *strings.Builder, language, tab, title, head string) {
 	builder.WriteString("<!doctype html>\n<html lang=\"" + language + "\">\n<head>\n<meta charset=\"utf-8\">\n")
 	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	builder.WriteString("<meta name=\"robots\" content=\"noindex\">\n")
 	builder.WriteString(head)
-	builder.WriteString("<title>" + html.EscapeString(title) + "</title>\n")
+	builder.WriteString("<title>" + html.EscapeString(tab) + "</title>\n")
 	builder.WriteString("<style>\n" + pageStyles + "</style>\n</head>\n<body>\n<main>\n")
 	builder.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n")
 }
@@ -200,6 +207,7 @@ form { margin: 0; }
 .field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .field > label, legend { display: block; margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
 .mark { color: var(--problem); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 input, textarea, select { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; background-color: var(--field); color: var(--text); }
 input::placeholder, textarea::placeholder { color: var(--quiet); opacity: 0.8; }
 textarea { min-height: 112px; resize: vertical; display: block; }

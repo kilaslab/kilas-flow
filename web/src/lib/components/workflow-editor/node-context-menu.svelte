@@ -101,8 +101,8 @@
 	aria-label={label}
 	aria-orientation="vertical"
 	data-testid="node-context-menu"
-	class="focus-region nodrag nopan absolute z-40 min-w-44 origin-top-left rounded-lg bg-popover p-1 text-popover-foreground shadow-(--kf-shadow-2) ring-1 ring-foreground/10 duration-(--kf-dur-base) ease-(--kf-ease-out) animate-in fade-in-0 zoom-in-95"
-	style={`left: ${position.x}px; top: ${position.y}px`}
+	class="focus-region nodrag nopan absolute z-40 min-w-44 max-w-72 origin-top-left overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-(--kf-shadow-2) ring-1 ring-foreground/10 duration-(--kf-dur-base) ease-(--kf-ease-out) animate-in fade-in-0 zoom-in-95"
+	style={`left: ${position.x}px; top: ${position.y}px; max-height: ${Math.max(120, area.height - 16)}px`}
 	onkeydown={onMenuKeydown}
 	oncontextmenu={(event) => event.preventDefault()}
 >
@@ -119,7 +119,7 @@
 			onpointermove={(event) => event.currentTarget.focus({ preventScroll: true })}
 			onclick={() => onSelect(item.action)}
 		>
-			<span class="flex-1">{item.label}</span>
+			<span class="min-w-0 flex-1 break-words">{item.label}</span>
 			{#if item.keys}
 				<kbd class="font-sans text-xs text-muted-foreground">{formatKeys(item.keys, mac)}</kbd>
 			{/if}

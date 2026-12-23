@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
 	import { SHORTCUT_REFERENCE, formatKeys } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
@@ -32,5 +34,12 @@
 				</div>
 			{/each}
 		</dl>
+		<div class="flex items-center justify-between gap-4 border-t border-border pt-3 text-xs">
+			<div class="min-w-0">
+				<p id="single-keys-label" class="font-medium">{m.editor_single_keys()}</p>
+				<p id="single-keys-help" class="mt-1 text-muted-foreground">{m.editor_single_keys_help()}</p>
+			</div>
+			<Switch checked={singleKeys.on} aria-labelledby="single-keys-label" aria-describedby="single-keys-help" onCheckedChange={(checked) => singleKeys.set(checked)} />
+		</div>
 	</Dialog.Content>
 </Dialog.Root>
