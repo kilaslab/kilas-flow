@@ -1,0 +1,52 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ],
+ "focusAfterAdd": "BUTTON",
+ "setInputs": [
+  "Fields to Set field name|fieldName",
+  "Fields to Set field value|"
+ ],
+ "set by hand": "ok",
+ "tab": [
+  "button[Parameters] outline @1089,121",
+  "button[What is this for?] outline @1120,158",
+  "button[Mode: expression mode] outline @1318,158",
+  "button[Mode] outline @1089,186",
+  "button[What is this for?] outline @1165,226",
+  "button[Fields to Set: expression mode] outline @1318,226",
+  "input[Fields to Set field name] outline @1094,259",
+  "button[Fields to Set field type] outline @1323,259",
+  "input[Fields to Set field value] outline @1094,291",
+  "button[Fields to Set total: expression mode] outline @1281,291",
+  "button[Remove total] outline @1399,291",
+  "button[Add field] outline @1089,368",
+  "button[What is this for?] outline @1217,404",
+  "button[Input Fields to Include: expression mode] outline @1318,404",
+  "button[Input Fields to Include] outline @1089,432",
+  "button[What is this for?] outline @1170,467",
+  "button[Duplicate Item] outline @1089,496",
+  "button[Add Options] outline @1089,550",
+  "li[This workflow can’t run yet. Fix these f] shadow @542,718",
+  "button[Dismiss] outline @861,731",
+  "button[node \"Shape\" configuration is invalid: a] outline @555,759",
+  "button[Shape: Fields to Set is required] outline @555,803"
+ ],
+ "assistValue": "Hi {{ $json.cus\n }}",
+ "caret": "16/19",
+ "expression assist": "ok",
+ "drag from input": "FAILED TimeoutError: locator.dragTo: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('node-view').locator('[data-schema-field=\"label\"]').first()\u001b[22m\n",
+ "jsonSaveEnabledWhileFocused": false,
+ "jsonAfterCtrlS": {
+  "save": false,
+  "value": "{\n  \"a\": 1\n}"
+ },
+ "jsonInvalidAfterLeaving": "{\n  \"a\": 1\n}",
+ "json field while typing": "ok",
+ "numberEmptied": "1",
+ "number field": "ok",
+ "waitText": "Node name\n\nkilasflow.wait\n\nParameters\nSettings\nResume*\nFixed\nExpression\nAt a specified time\nDate and time\nFixed\nExpression\nTimezone\nFixed\nExpression\nWait version 1\nPauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. Waiting for hours or days is fine.",
+ "wait datetime": "ok",
+ "long names": "ok"
+}

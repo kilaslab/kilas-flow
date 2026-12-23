@@ -1,19 +1,15 @@
 
-Running 18 tests using 3 workers, shard 1 of 4
+Running 7 tests using 3 workers, shard 1 of 3
 
-[1/18] sweep/hand.spec.ts:97:2 › kind if
-[2/18] sweep/hand.spec.ts:97:2 › kind set
-[3/18] sweep/hand.spec.ts:38:1 › http everything on
-[4/18] sweep/hand.spec.ts:97:2 › kind switch
+[1/7] sweep/hand.spec.ts:38:1 › http everything on
+[2/7] sweep/hand.spec.ts:97:2 › kind set
+[3/7] sweep/hand.spec.ts:97:2 › kind if
+[4/7] sweep/hand.spec.ts:97:2 › kind switch
   1) sweep/hand.spec.ts:97:2 › kind set ────────────────────────────────────────────────────────────
 
     TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Shape" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
 
 
       102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
@@ -33,13 +29,6 @@ Running 18 tests using 3 workers, shard 1 of 4
     TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Is it paid" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
 
 
       102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
@@ -54,8 +43,8 @@ Running 18 tests using 3 workers, shard 1 of 4
     Error Context: sweep/test-results/hand-kind-if/error-context.md
 
 
-[5/18] sweep/hand.spec.ts:97:2 › kind merge
-[6/18] sweep/hand.spec.ts:97:2 › kind schedule
+[5/7] sweep/hand.spec.ts:97:2 › kind merge
+[6/7] sweep/hand.spec.ts:97:2 › kind schedule
   3) sweep/hand.spec.ts:97:2 › kind switch ─────────────────────────────────────────────────────────
 
     TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
@@ -82,326 +71,80 @@ Running 18 tests using 3 workers, shard 1 of 4
     Error Context: sweep/test-results/hand-kind-switch/error-context.md
 
 
-[7/18] sweep/hand.spec.ts:97:2 › kind form
+[7/7] sweep/hand.spec.ts:97:2 › kind form
   4) sweep/hand.spec.ts:97:2 › kind merge ──────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
+    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
     Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
+        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Join" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
+      - attempting dblclick action
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying dblclick action
+        - waiting for element to be visible, enabled and stable
+      - element was detached from the DOM, retrying
 
 
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
+      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
+      103 | 		await page.setViewportSize({ width: 1440, height: 900 });
+    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+          | 		                          ^
+      105 | 		await page.waitForTimeout(500);
+      106 | 		await shot(page, `hand/${name}-view`);
+      107 | 		await page.keyboard.press('Escape');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
 
     Error Context: sweep/test-results/hand-kind-merge/error-context.md
 
 
   5) sweep/hand.spec.ts:97:2 › kind schedule ───────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
+    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
     Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
+        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Every morning" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
+      - attempting dblclick action
+        - waiting for element to be visible, enabled and stable
+      - element was detached from the DOM, retrying
 
 
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
+      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
+      103 | 		await page.setViewportSize({ width: 1440, height: 900 });
+    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+          | 		                          ^
+      105 | 		await page.waitForTimeout(500);
+      106 | 		await shot(page, `hand/${name}-view`);
+      107 | 		await page.keyboard.press('Escape');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
 
     Error Context: sweep/test-results/hand-kind-schedule/error-context.md
 
 
-[8/18] sweep/hand.spec.ts:97:2 › kind datastore
-[9/18] sweep/hand.spec.ts:97:2 › kind agent
   6) sweep/hand.spec.ts:97:2 › kind form ───────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
+    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
     Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
+      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
 
 
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
+      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
+      103 | 		await page.setViewportSize({ width: 1440, height: 900 });
+    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+          | 		                          ^
+      105 | 		await page.waitForTimeout(500);
+      106 | 		await shot(page, `hand/${name}-view`);
+      107 | 		await page.keyboard.press('Escape');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
 
     Error Context: sweep/test-results/hand-kind-form/error-context.md
 
 
-[10/18] sweep/hand.spec.ts:97:2 › kind webhook
-  7) sweep/hand.spec.ts:97:2 › kind datastore ──────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
-
-    Error Context: sweep/test-results/hand-kind-datastore/error-context.md
-
-
-  8) sweep/hand.spec.ts:97:2 › kind agent ──────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
-
-    Error Context: sweep/test-results/hand-kind-agent/error-context.md
-
-
-[11/18] sweep/hand.spec.ts:97:2 › kind respond
-[12/18] sweep/hand.spec.ts:97:2 › kind telegram
-  9) sweep/hand.spec.ts:97:2 › kind webhook ────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
-
-    Error Context: sweep/test-results/hand-kind-webhook/error-context.md
-
-
-[13/18] sweep/hand.spec.ts:97:2 › kind postgres
-  10) sweep/hand.spec.ts:97:2 › kind telegram ──────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
-
-    Error Context: sweep/test-results/hand-kind-telegram/error-context.md
-
-
-[14/18] sweep/hand.spec.ts:97:2 › kind code
-  11) sweep/hand.spec.ts:97:2 › kind respond ───────────────────────────────────────────────────────
-
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
-    Call log:
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Reply" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
-
-
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
-      103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
-          | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
-
-    Error Context: sweep/test-results/hand-kind-respond/error-context.md
-
-
-[15/18] sweep/hand.spec.ts:120:2 › look light en
-  12) sweep/hand.spec.ts:97:2 › kind postgres ──────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:100:17
-
-    Error Context: sweep/test-results/hand-kind-postgres/error-context.md
-
-
-[16/18] sweep/hand.spec.ts:120:2 › look dark id
-[17/18] sweep/hand.spec.ts:136:1 › picker
-[18/18] sweep/hand.spec.ts:187:1 › interactions
-  13) sweep/hand.spec.ts:97:2 › kind code ──────────────────────────────────────────────────────────
-
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
-    Call log:
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Code" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
-
-
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
-      103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
-          | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
-
-    Error Context: sweep/test-results/hand-kind-code/error-context.md
-
-
-  14) sweep/hand.spec.ts:187:1 › interactions ──────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]') with timeout 10000ms
-      - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="prepare"]').locator('[data-run-status]')
-
-
-      17 | 	if (run) {
-      18 | 		await page.getByTestId('toolbar-run').click();
-    > 19 | 		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-         | 		                                                                 ^
-      20 | 		await page.waitForTimeout(600);
-      21 | 	}
-      22 | 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
-        at open (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:19:68)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:190:14
-
-    Error Context: sweep/test-results/hand-interactions/error-context.md
-
-
-  14 failed
+  6 failed
     sweep/hand.spec.ts:97:2 › kind set ─────────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind if ──────────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind switch ──────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind merge ───────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind schedule ────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind form ────────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind datastore ───────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind agent ───────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind webhook ─────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind respond ─────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind telegram ────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind postgres ────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:97:2 › kind code ────────────────────────────────────────────────────────────
-    sweep/hand.spec.ts:187:1 › interactions ────────────────────────────────────────────────────────
-  4 passed (1.2m)
+  1 passed (39.8s)
