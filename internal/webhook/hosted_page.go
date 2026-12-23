@@ -138,22 +138,36 @@ func closePage(builder *strings.Builder, attribution string) {
 
 // renderMessage builds a page that only tells: a title and one text.
 func renderMessage(language, title, message string, attribution bool) []byte {
+	line := ""
+	if attribution {
+		line = "This form was created with KilasFlow."
+	}
+	return renderMessageWithLine(language, title, message, line)
+}
+
+func renderMessageWithLine(language, title, message, line string) []byte {
 	var builder strings.Builder
 	openPage(&builder, language, pageWord(language, title), "")
 	if strings.TrimSpace(message) != "" {
 		builder.WriteString("<p class=\"description\">" + html.EscapeString(pageWord(language, message)) + "</p>\n")
 	}
-	line := ""
-	if attribution {
-		line = pageWord(language, "This form was created with KilasFlow.")
-	}
-	closePage(&builder, line)
+	closePage(&builder, pageWord(language, line))
 	return []byte(builder.String())
 }
 
 // writeMessage answers with renderMessage in the browser's language.
 func writeMessage(w http.ResponseWriter, r *http.Request, status int, title, message string, attribution bool) {
 	writePage(w, status, renderMessage(pageLanguage(r), title, message, attribution))
+}
+
+// writeAnswer is writeMessage for the page a sent message links to, whose
+// line names the message rather than a form.
+func writeAnswer(w http.ResponseWriter, r *http.Request, status int, title, message string, attribution bool) {
+	line := ""
+	if attribution {
+		line = "This message was sent automatically with KilasFlow."
+	}
+	writePage(w, status, renderMessageWithLine(pageLanguage(r), title, message, line))
 }
 
 // pageStyles is inline because the page has to work on a server that serves no

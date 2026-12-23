@@ -26,7 +26,7 @@ func TestEveryHostedPageWordIsTranslated(t *testing.T) {
 				return true
 			}
 			function, ok := call.Fun.(*ast.Ident)
-			if !ok || (function.Name != "writeMessage" && function.Name != "pageWord" && function.Name != "word") {
+			if !ok || (function.Name != "writeMessage" && function.Name != "writeAnswer" && function.Name != "pageWord" && function.Name != "word") {
 				return true
 			}
 			for _, argument := range call.Args {

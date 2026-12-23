@@ -171,7 +171,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
 	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
-		writeMessage(w, r, http.StatusRequestEntityTooLarge, "Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution)
+		writeAnswer(w, r, http.StatusRequestEntityTooLarge, "Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution)
 		return
 	}
 	body, _ := decodeBody(raw, r.Header.Get("Content-Type")).(map[string]any)
@@ -209,7 +209,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 		case choice == "false" && sendAndWait.Disapprove:
 			data = map[string]any{"approved": false, "respondedAt": respondedAt}
 		default:
-			writeMessage(w, r, http.StatusBadRequest, "Response rejected",
+			writeAnswer(w, r, http.StatusBadRequest, "Response rejected",
 				"This page does not offer that choice.", sendAndWait.Attribution)
 			return
 		}
@@ -224,18 +224,18 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
 			writeFormGone(w, r, http.StatusNotFound)
 		case errors.Is(err, engine.ErrWaitBadOutput):
-			writeMessage(w, r, http.StatusBadRequest, "Response rejected",
+			writeAnswer(w, r, http.StatusBadRequest, "Response rejected",
 				"The response could not be read.", sendAndWait.Attribution)
 		default:
 			handler.logger.Error("a send-and-wait response could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
-			writeMessage(w, r, http.StatusInternalServerError, "Response failed",
+			writeAnswer(w, r, http.StatusInternalServerError, "Response failed",
 				"Your response could not be recorded. Please try again.", sendAndWait.Attribution)
 		}
 		return
 	}
 	// The recipient is not walked into the run's later pages: whatever the
 	// run does next is the workflow's business, not theirs.
-	writeMessage(w, r, http.StatusOK, "Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution)
+	writeAnswer(w, r, http.StatusOK, "Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution)
 }
 
 // SendAndWaitFormData is a custom form's answer in n8n's shape: one key per
@@ -332,12 +332,12 @@ func (handler *FormWaiting) refuseSendAndWait(w http.ResponseWriter, r *http.Req
 }
 
 func writeSendAndWaitAnswered(w http.ResponseWriter, r *http.Request, attribution bool) {
-	writeMessage(w, r, http.StatusConflict, "Already answered",
+	writeAnswer(w, r, http.StatusConflict, "Already answered",
 		"A response to this message has already been recorded.", attribution)
 }
 
 func writeSendAndWaitExpired(w http.ResponseWriter, r *http.Request) {
-	writeMessage(w, r, http.StatusGone, "No longer waiting",
+	writeAnswer(w, r, http.StatusGone, "No longer waiting",
 		"This message is no longer waiting for a response.", false)
 }
 
