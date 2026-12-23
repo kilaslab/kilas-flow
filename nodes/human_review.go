@@ -277,11 +277,7 @@ func splitNames(text string) []string {
 // agentToolFrom is toolFrom for the one node that can park its run on a
 // person's answer.
 func (executor *AgentExecutor) agentToolFrom(ctx context.Context, ir workflow.IRNode, descriptor map[string]any, request engine.Request) (ai.Tool, error) {
-	switch textValue(descriptor["kind"], "") {
-	case toolKindReview:
-	case toolKindAgent:
-		return executor.agentAsTool(ctx, ir, descriptor, request)
-	default:
+	if textValue(descriptor["kind"], "") != toolKindReview {
 		return executor.toolFrom(ctx, ir, descriptor, request)
 	}
 	reviewNode := textValue(descriptor["reviewNode"], "Human Review")
@@ -319,7 +315,7 @@ type reviewedTool struct {
 	request  engine.Request
 	// item is the agent's input item and itemIndex its place (bindToolsToItem).
 	itemIndex int
-	item workflow.Item
+	item      workflow.Item
 }
 
 var _ ai.PausingTool = (*reviewedTool)(nil)
