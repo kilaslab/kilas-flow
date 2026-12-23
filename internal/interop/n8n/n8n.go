@@ -440,6 +440,7 @@ var mappings = []mapping{
 		// literal and the test below is what keeps it honest.
 		publishedVersions: []float64{1, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7},
 		toKilas:           postgresToKilas, toN8N: postgresToN8N,
+		importVersionFor: sqlImportVersion, minimumExportVersion: postgresMinimumVersion,
 	},
 	{
 		// Version 2, for the same reason PostgreSQL is: every MySQL node n8n
@@ -453,6 +454,7 @@ var mappings = []mapping{
 		exportTypeVersion: 2.5,
 		publishedVersions: []float64{1, 2, 2.1, 2.2, 2.3, 2.4, 2.5},
 		toKilas:           mysqlToKilas, toN8N: mysqlToN8N,
+		importVersionFor: sqlImportVersion,
 	},
 	{
 		n8nType: "n8n-nodes-base.stickyNote", kilasType: StickyNoteNodeType, kilasVersion: workflow.V(1),
@@ -2179,6 +2181,15 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if issue, invented := webhookPathIssue(catalog, name, id, node, &converted); invented {
 			unsupported = append(unsupported, issue)
 		}
+		if !coveredListing {
+			// Last, so it sees the node as it will be saved and everything
+			// already said about it.
+			settleExpressions(node, &converted)
+			for _, issue := range lostExpressionIssues(definitionFor(catalog, entry, converted), node, converted, unsupported[reported:]) {
+				issue.NodeName, issue.NodeID = name, id
+				unsupported = append(unsupported, issue)
+			}
+		}
 		// Carried as itself. A disabled node is one the author switched off, and
 		// the runtime skips it — passing its input through and never starting a
 		// disabled trigger — so importing it as active would start side effects
@@ -3549,7 +3560,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		exported.Disabled = node.Disabled
 		if entry.toN8N != nil {
 			parameters, issues := entry.toN8N(node)
-			exported.Parameters = parameters
+			// A marker is this server's; one a translator copied inside a
+			// nested value would reach n8n as an object with a mode.
+			exported.Parameters, _ = toN8NTree(parameters).(map[string]any)
 			for _, issue := range issues {
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
