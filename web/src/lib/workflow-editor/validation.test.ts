@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Node } from '#lib/api/generated/models/index.js';
-import { validationIssuesFromApiError, withNodeNames } from './validation';
+import { issuesStillThere, validationIssuesFromApiError, withNodeNames } from './validation';
 
 describe('workflow validation feedback', () => {
 	it('extracts compiler issue locations for the corresponding canvas elements', () => {
@@ -103,5 +103,19 @@ describe('naming the nodes an issue is about', () => {
 		const issue = { message: 'node "ffff" is unknown', nodeID: 'ffff' };
 		expect(withNodeNames([issue], nodes)).toEqual([issue]);
 		expect(withNodeNames([issue], null)).toEqual([issue]);
+	});
+});
+
+describe('issuesStillThere', () => {
+	const document = { nodes: [{ id: 'a' }], connections: [{ id: 'wire' }] } as unknown as Parameters<typeof issuesStillThere>[1];
+
+	it('drops an issue about a step or a connection that was deleted', () => {
+		const kept = [{ message: 'about the workflow' }, { message: 'about a', nodeID: 'a' }, { message: 'about the wire', connectionID: 'wire' }];
+		const gone = [{ message: 'about b', nodeID: 'b' }, { message: 'about a cut wire', connectionID: 'cut' }];
+		expect(issuesStillThere([...gone, ...kept], document)).toEqual(kept);
+	});
+
+	it('reads an empty canvas', () => {
+		expect(issuesStillThere([{ message: 'x', nodeID: 'a' }], { nodes: null, connections: null })).toEqual([]);
 	});
 });

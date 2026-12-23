@@ -231,8 +231,8 @@ what is live.
 | Level | Scope | What the editor shows | What the server allows |
 | --- | --- | --- | --- |
 | Draft | `workflow:write` | Save, restore an older revision | Saving drafts and restoring. Publishing a revision is refused: "This embed session cannot publish a revision without the workflow:publish scope." |
-| Publish | `workflow:publish` | Publish in the version panel | Pinning a named revision as the version production traffic runs, which also turns the workflow on if it was off. It cannot take the workflow offline again. |
-| Activate | `workflow:activate` | The activate/deactivate switch, and Unpublish in the version panel | Activating the latest saved revision and deactivating. Without the scope: "This embed session cannot change activation." |
+| Publish | `workflow:publish` | Publish in the version panel, and Publish changes when an active workflow has a newer saved revision | Pinning a named revision as the version production traffic runs, which also turns the workflow on if it was off. It cannot take the workflow offline again. |
+| Activate | `workflow:activate` | The activate/deactivate switch, Publish changes, and Unpublish in the version panel | Activating the latest saved revision and deactivating. Without the scope: "This embed session cannot change activation." |
 
 Both `workflow:publish` and `workflow:activate` imply `workflow:read`, the way
 write and run do, and neither implies write: a session minted with only one
@@ -251,6 +251,13 @@ await tenant.client.createEmbedSession({
   origin
 });
 ```
+
+Saving never changes what production traffic runs. While an active workflow's
+latest revision is not the one it runs, the editor says so under its toolbar,
+to every session; one with either scope also gets **Publish changes** there,
+which saves first when there are unsaved edits and sends your page
+`workflow-published`. To show the same in a list of your own, compare
+`activeVersion.id` with `latestVersion.id` of a workflow that is `active`.
 
 The two scopes are for embed sessions only. A scoped API key cannot be minted
 with them: publishing and activation stay with the tenant-wide key.
@@ -302,7 +309,11 @@ await tenant.client.createEmbedSession({
 - `allow` is for workflow sessions. On a datastore session it is a `422`.
 - The embedded credential picker lists exactly the credentials the
   confinement grants: the derived ones plus the declared ones, or every
-  credential in the tenant under `"tenant"`.
+  credential in the tenant under `"tenant"`. A new node that needs a credential
+  starts with it when only one of them fits.
+- The embedded data table picker, and the column list of the table chosen, work
+  the same way for a session with `workflow:write`. Any other session is shown
+  no table.
 - `allow.nodeTypes` works the other way round: it narrows the node picker to
   the types you list (exact types or a prefix ending in `*`, at most 100), and
   a document with any other type is refused. The published revision's own

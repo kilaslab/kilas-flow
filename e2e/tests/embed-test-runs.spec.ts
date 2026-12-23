@@ -23,8 +23,8 @@ test('an editor minted with testRuns starts test runs and cannot be switched to 
 			`&testRuns=${session.testRuns}`
 	);
 	const frame = page.frameLocator('#e2e-frame');
-	await expect(frame.getByTestId('toolbar-test-runs')).toHaveText('Test run', { timeout: 30_000 });
-	await expect(frame.getByRole('button', { name: 'Test run' })).toHaveCount(0);
+	await expect(frame.getByTestId('toolbar-test-runs')).toHaveText('Test mode', { timeout: 30_000 });
+	await expect(frame.getByRole('button', { name: /Test (run|mode)/ })).toHaveCount(0);
 	await expect(frame.getByRole('button', { name: /^Execute/ })).toHaveText(['Execute workflow']);
 
 	const queued = page.waitForResponse((response) => /\/workflows\/[^/]+\/run(-draft)?$/.test(new URL(response.url()).pathname));

@@ -140,11 +140,12 @@
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
-	import { credentialTypesFor } from '#lib/workflow-editor/credentials.js';
+	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
 	import { message as apiMessage } from '#lib/api/http.js';
 	import { evaluationRunNumber, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
+	import RunWarnings from './run-warnings.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
 	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
@@ -170,14 +171,16 @@
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { mergeRequiredIssues, requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
-	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import { issuesStillThere, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import { localizeIssues, localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { nodeRunsByNode, preferredNodeRun, runStepCount, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
 	import { debugPins } from '#lib/workflow-editor/debug-execution.js';
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
+	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -233,6 +236,7 @@
 		notices = [],
 		activationError = null,
 		history = null,
+		notLive = false,
 		saveConflict = false,
 		hostIssues = [],
 		onSave,
@@ -241,6 +245,7 @@
 		onChatRunCancelled,
 		onActivate,
 		onDeactivate,
+		onPublishLatest,
 		onDismissNotice,
 		onDirtyChange,
 		onReloadConflict,
@@ -290,6 +295,8 @@
 		activationError?: string | null;
 		/** Supplied by a surface that can reach the version history. Null hides it. */
 		history?: WorkflowHistoryHost | null;
+		/** The workflow is active and runs an older revision than the one saved last. */
+		notLive?: boolean;
 		/** The server holds a newer revision than the one this draft was loaded from. */
 		saveConflict?: boolean;
 		/** Compile failures a host learned from activate/run, shown beside the save issues. */
@@ -314,6 +321,12 @@
 		onChatRunCancelled?: (execution: { id: string; status: string }) => void;
 		onActivate?: () => Promise<void>;
 		onDeactivate?: () => Promise<void>;
+		/**
+		 * Makes the saved revision the one an active workflow runs. A surface
+		 * that may not publish leaves it out, and the editor then only says that
+		 * the changes are not live.
+		 */
+		onPublishLatest?: () => Promise<void>;
 		onDismissNotice?: (key: string) => void;
 		/**
 		 * Whether the canvas has edits the server has not stored.
@@ -584,13 +597,13 @@
 	// server and the live check both report is listed once, readably, and
 	// leaves the list as soon as it is filled (mergeRequiredIssues).
 	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
-	const mergedIssues = $derived(mergeRequiredIssues([...saveIssues, ...hostIssues, ...historyIssues], requiredIssues, displayed, definitions));
-	const issues = $derived(mergedIssues.list);
+	const mergedIssues = $derived(mergeRequiredIssues(issuesStillThere([...saveIssues, ...hostIssues, ...historyIssues], displayed), requiredIssues, displayed, definitions));
+	const issues = $derived(localizeIssues(mergedIssues.list));
 	// Expressions that fail on every item (an unclosed {{, an unknown root, a
 	// node name the workflow does not have), on the same badge and ranked
 	// below an empty required field, which stops the node first.
 	const expressionProblems = $derived(expressionIssues(displayed, definitions));
-	const canvasIssues = $derived([...expressionProblems, ...mergedIssues.canvas]);
+	const canvasIssues = $derived([...expressionProblems, ...localizeIssues(mergedIssues.canvas)]);
 
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
@@ -608,7 +621,9 @@
 				? m.editor_state_read_only()
 				: dirty
 					? m.editor_state_unsaved()
-					: m.editor_state_saved()
+					: notLive
+						? m.editor_state_saved_not_live()
+						: m.editor_state_saved()
 	);
 	// Activation appears only for a surface that supplied both halves of it. The
 	// embed supplies them only to a session minted with workflow:activate,
@@ -1170,6 +1185,10 @@
 			undefined,
 			existing.map((candidate) => candidate.name)
 		), definition);
+		// The picker's own list, which in an embedded editor is what the host
+		// granted this session, so nothing outside it can be attached here.
+		const only = onlyFittingCredential(definition, node.parameters, pickerCredentials);
+		if (only) node.credentials = { [only.type]: only.id };
 
 		const nextNodes = [...existing, node];
 		const ports = resolvedPorts(node, definition);
@@ -2328,6 +2347,10 @@
 
 	// The runs of the selected node in the last run, for the inspector.
 	const lastRunGroups = $derived(nodeRunsByNode(lastRun?.nodeRuns));
+	// What the last run left out, and how much of the workflow it went through:
+	// "Run succeeded" is as true of a run that turned off at the first branch.
+	const lastRunWarnings = $derived(runWarnings(lastRun?.nodeRuns, document.nodes));
+	const stepsRan = $derived(lastRun && isFinished(lastRun.status) ? runStepCount(lastRun.nodeRuns, document.nodes, definitions) : null);
 	const selectedLastRuns = $derived(selectedNodeID ? selectableNodeRuns(lastRunGroups.get(selectedNodeID) ?? []) : []);
 	// null = the run that decided the node; the selector pins another one
 	// until the selection or the run changes.
@@ -2491,6 +2514,22 @@
 		if (activationBlockedByDirty) return;
 		await onActivate?.();
 	}
+
+	/**
+	 * Saves what is on the canvas when it has to, then makes it the revision
+	 * the active workflow runs: the one step from "I changed it" to "customers
+	 * meet the change". A save that did not take publishes nothing.
+	 */
+	async function publishLatest() {
+		if (!onPublishLatest || activating || saving) return;
+		if (dirty) {
+			if (locked) return;
+			await save();
+			await tick();
+			if (dirty) return;
+		}
+		await onPublishLatest();
+	}
 </script>
 
 <svelte:window onkeydown={handleShortcut} />
@@ -2572,10 +2611,10 @@
 			</button>
 		{/if}
 		{#if !hideRun && testRunsOnly}
-			<!-- The host decided it, so this says so and is not a control. -->
-			<span data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap px-1 text-xs text-muted-foreground" title={m.editor_test_runs_only()}>
-				<FlaskConical aria-hidden="true" class="size-3.5" />{m.editor_test_runs()}
-			</span>
+			<!-- The host decided it, so this says so and is not a control: a label
+			     without the icon and the height the buttons beside it have, since
+			     with them it read as a button that did nothing. -->
+			<span data-testid="toolbar-test-runs" class="shrink-0 cursor-default rounded-full bg-muted px-2 py-1 text-2xs whitespace-nowrap text-muted-foreground" title={m.editor_test_runs_only()}>{m.editor_test_runs_badge()}</span>
 		{:else if !hideRun}
 			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
 				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
@@ -2649,6 +2688,20 @@
 		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span><span id="run-unsaved-hint" class="sr-only">{m.editor_run_unsaved_hint()}</span>{/if}
 	</header>
 
+	{#if notLive && !previewing}
+		<!-- "Active" and "All changes saved" were both true while production kept
+		     running the revision before the save, and nothing said so. It stays
+		     while the canvas has new edits too, so the canvas does not jump each
+		     time an edit is made and saved. The toolbar's live region announces it. -->
+		<div data-testid="not-live-note" class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-warning/30 bg-warning/10 px-3 py-1 text-xs">
+			<span class="min-w-0 flex-1 basis-48">{dirty ? m.editor_not_live_note_dirty() : m.editor_not_live_note()}</span>
+			{#if onPublishLatest}
+				<button type="button" data-testid="publish-latest" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60" disabled={activating || saving || (dirty && locked)} onclick={() => void publishLatest()}>
+					{activating ? m.editor_publishing_latest() : dirty ? m.editor_save_and_publish_latest() : m.editor_publish_latest()}
+				</button>
+			{/if}
+		</div>
+	{/if}
 	{#if saveConflict}
 		<!-- Both answers are offered because the editor cannot choose: keeping
 		     this draft may overwrite a colleague's, and reloading discards the
@@ -2662,7 +2715,7 @@
 	<!-- One banner per failure: a conflict is explained above, and the server's
 	     detail under it only added the two revision ids. -->
 	{#if shownSaveError(saveError, saveConflict)}
-		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.editor_save_failed({ error: saveError ?? '' })}</p>
+		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.editor_save_failed({ error: localizeServerMessage(saveError ?? '') })}</p>
 	{/if}
 	{#if canvasMessage}
 		<p role="status" class="shrink-0 border-b border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">
@@ -2691,18 +2744,21 @@
 	     only the dashboard, which passes a header, links it. -->
 	{#if runError && !runRefused}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
-			{m.editor_run_failed({ error: runError })}
+			{m.editor_run_failed({ error: localizeServerMessage(runError) })}
 			{#if header && lastExecutionId}
 				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>
 	{:else if runMessage && !runRefused}
 		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
-			<span>{runMessage}</span>
+			<span>{runMessage}{#if stepsRan}{' '}{m.editor_run_steps_ran(stepsRan)}{/if}</span>
 			{#if header && lastExecutionId}
 				<a class="font-medium text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>
+	{/if}
+	{#if !runRefused}
+		<RunWarnings warnings={lastRunWarnings} nodes={document.nodes} onSelect={(nodeID) => focusNode(nodeID)} class="border-b" />
 	{/if}
 	<!-- A failed activation is a failure, not a notice: the workflow is not
 	     listening, and it belongs in the destructive register beside the other
