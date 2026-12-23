@@ -1,38 +1,23 @@
 ---
 title: System
-description: "Health and readiness. Generated from the live OpenAPI document."
+description: "Whether the server is up and ready."
 sidebar:
   order: 18
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## Liveness probe
 
-Health and readiness.
-
-## Liveness probe (`get-health`)
-
-`GET /api/v1/health`
+`GET /api/v1/health` (`get-health`)
 
 Reports that the process is up. Does not check dependencies; use /ready for that.
 
-Responses:
+```sh
+curl "$KILASFLOW_HOST/api/v1/health"
+```
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `HealthOutputBody` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `HealthOutputBody` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `authEnabled` | yes | `boolean` | Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created |
-| `status` | yes | `string` | Always "ok" when the process is serving traffic |
-| `version` | yes | `string` | KilasFlow version |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -42,41 +27,25 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+| Field | Description |
+| --- | --- |
+| `authEnabled` | Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created. |
+| `status` | Always "ok" when the process is serving traffic. |
+| `version` | KilasFlow version. |
+
+## Readiness probe
+
+`GET /api/v1/ready` (`get-ready`)
+
+Reports whether the instance can serve requests.
+
+Verifies that the database is reachable and that no datastore is waiting on a schema migration; the body carries the datastore schema-version spread, counts only. Returns 503 when either check fails: a migration outstanding carries the same datastores block in the problem document, while an unreachable database — a catalogue that cannot be read — carries none.
+
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/health" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+curl "$KILASFLOW_HOST/api/v1/ready"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Readiness probe (`get-ready`)
-
-`GET /api/v1/ready`
-
-Reports whether the instance can serve requests. Verifies that the database is reachable and that no datastore is waiting on a schema migration; the body carries the datastore schema-version spread, counts only. Returns 503 when either check fails: a migration outstanding carries the same datastores block in the problem document, while an unreachable database — a catalogue that cannot be read — carries none.
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ReadyOutputBody` |
-| `503` | Not ready: the database is unreachable or a datastore migration is outstanding. The body is a problem document; a migration outstanding carries the same `datastores` block the 200 body carries, while an unreachable database carries none. | `application/problem+json` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ReadyOutputBody` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `database` | yes | `string` | Database reachability |
-| `datastores` | no | `ReadyDatastores` | Datastore schema-version spread; absent when the instance has no datastore store |
-| `datastores.ahead` | yes | `integer` | Datastores above the served version: a newer build migrated them and this build refuses them |
-| `datastores.behind` | yes | `integer` | Datastores below the served version: a migration is outstanding |
-| `datastores.schemaVersion` | yes | `integer` | The datastore schema version this build serves |
-| `datastores.spread` | yes | `object` | Datastores per schema version, keyed by the version number |
-| `error` | no | `string` | Why the instance is not ready, when it is not |
-| `status` | yes | `string` | Overall readiness |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -92,9 +61,25 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/ready" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
+Can be missing: `datastores`, `error`.
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
+| Field | Description |
+| --- | --- |
+| `database` | Database reachability. |
+| `datastores` | Datastore schema-version spread; absent when the instance has no datastore store. |
+| `datastores.ahead` | Datastores above the served version: a newer build migrated them and this build refuses them. |
+| `datastores.behind` | Datastores below the served version: a migration is outstanding. |
+| `datastores.schemaVersion` | The datastore schema version this build serves. |
+| `datastores.spread` | Datastores per schema version, keyed by the version number. |
+| `error` | Why the instance is not ready, when it is not. |
+| `status` | Overall readiness. |
+
+**Answers** `503` with a [problem document](/reference/api/errors/). Not ready: the database is unreachable or a datastore migration is outstanding. The body is a problem document; a migration outstanding carries the same `datastores` block the 200 body carries, while an unreachable database carries none.
+
+| Added field | Type | Description |
+| --- | --- | --- |
+| `datastores` | object | Datastore schema-version spread; the same block the 200 body carries. |
+| `datastores.ahead` | integer | Datastores above the served version: a newer build migrated them and this build refuses them. |
+| `datastores.behind` | integer | Datastores below the served version: a migration is outstanding. |
+| `datastores.schemaVersion` | integer | The datastore schema version this build serves. |
+| `datastores.spread` | object | Datastores per schema version, keyed by the version number. |

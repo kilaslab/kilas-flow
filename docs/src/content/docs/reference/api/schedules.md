@@ -1,252 +1,141 @@
 ---
 title: Schedules
-description: "Cron-style triggers owned by a workflow. Generated from the live OpenAPI document."
+description: "Schedules that start a workflow."
 sidebar:
   order: 5
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+A cron you send here is read in UTC. To use another zone, start it with `TZ=Area/City`, for example `TZ=Asia/Jakarta 0 9 * * *`. `CRON_TZ=` works too, and the cron may have a field for seconds in front.
 
-Cron-style triggers owned by a workflow.
+A **Schedule** node is different. Its cron is read in the workflow’s `timezone` setting, then in the server’s `execution.default_timezone`, and in UTC when neither is set. A schedule does not say which zone it uses.
 
-Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow’s `timezone` setting, falling back to the instance’s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.
+## List schedules
 
-## List schedules (`list-schedules`)
-
-`GET /api/v1/schedules`
+`GET /api/v1/schedules` (`list-schedules`)
 
 Returns one page of cron schedules, oldest first. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `limit` | query | no | integer | Maximum schedules to return (default 100) |
-| `cursor` | query | no | string | Opaque cursor from the previous page's X-Next-Cursor header |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `array or null` |
-| `default` | Error | `application/problem+json` |
-
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/schedules" \
+curl "$KILASFLOW_HOST/api/v1/schedules" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage schedules.”
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `limit` | query | integer | Maximum schedules to return (default 100). |
+| `cursor` | query | string | Opaque cursor from the previous page's X-Next-Cursor header. |
 
-## Create a schedule (`create-schedule`)
+**Answers** `200`:
 
-`POST /api/v1/schedules`
+```json
+[
+  {
+    "active": false,
+    "createdAt": "2026-01-02T15:04:05Z",
+    "cron": "string",
+    "id": "string",
+    "lastRunAt": "2026-01-02T15:04:05Z",
+    "nextRunAt": "2026-01-02T15:04:05Z",
+    "nodeId": "string",
+    "updatedAt": "2026-01-02T15:04:05Z",
+    "workflowId": "string"
+  }
+]
+```
+
+Can be missing: `lastRunAt`, `nextRunAt`, `nodeId`.
+
+## Create a schedule
+
+`POST /api/v1/schedules` (`create-schedule`)
 
 Binds a cron expression to a workflow.
-
-Request body: `application/json` — `ScheduleBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `active` | yes | `boolean` | Whether this schedule fires |
-| `cron` | yes | `string` | Cron expression: five fields, or six with a leading seconds field. Read in UTC unless it starts with a TZ=Area/City prefix and a space, for example TZ=Asia/Jakarta 0 9 * * * |
-| `nodeId` | no | `string` | Schedule trigger node in that workflow |
-| `workflowId` | no | `string` | Workflow to run; immutable after creation |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `201` | Created | `application/json` — `ScheduleResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ScheduleResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `active` | yes | `boolean` | — |
-| `createdAt` | yes | `string` | — |
-| `cron` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `lastRunAt` | no | `string` | — |
-| `nextRunAt` | no | `string` | — |
-| `nodeId` | no | `string` | — |
-| `updatedAt` | yes | `string` | — |
-| `workflowId` | yes | `string` | — |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "active": false,
-  "cron": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "active": false,
-  "createdAt": "2026-01-02T15:04:05Z",
-  "cron": "string",
-  "id": "string",
-  "lastRunAt": "2026-01-02T15:04:05Z",
-  "nextRunAt": "2026-01-02T15:04:05Z",
-  "nodeId": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "workflowId": "string"
-}
-```
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/schedules" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"active":false,"cron":"string"}'
+  -d '{
+  "workflowId": "WORKFLOW_ID",
+  "cron": "TZ=Asia/Jakarta 0 9 * * *",
+  "active": true
+}'
 ```
 
-Embed: Deny — `403` “This embed session cannot manage schedules.”
+| Body field | Type | Description |
+| --- | --- | --- |
+| `active` | boolean, required | Whether this schedule fires. |
+| `cron` | string, required | Cron expression: five fields, or six with a leading seconds field. Read in UTC unless it starts with a TZ=Area/City prefix and a space, for example TZ=Asia/Jakarta 0 9 \* \* \*. |
+| `nodeId` | string | Schedule trigger node in that workflow. |
+| `workflowId` | string | Workflow to run; immutable after creation. |
 
-## Update a schedule (`update-schedule`)
+**Answers** `201` with one object of the list that [List schedules](#list-schedules) answers.
 
-`PUT /api/v1/schedules/{id}`
+## Update a schedule
+
+`PUT /api/v1/schedules/{id}` (`update-schedule`)
 
 Replaces the cron expression and activation state.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Schedule identifier |
-
-Request body: `application/json` — `ScheduleBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `active` | yes | `boolean` | Whether this schedule fires |
-| `cron` | yes | `string` | Cron expression: five fields, or six with a leading seconds field. Read in UTC unless it starts with a TZ=Area/City prefix and a space, for example TZ=Asia/Jakarta 0 9 * * * |
-| `nodeId` | no | `string` | Schedule trigger node in that workflow |
-| `workflowId` | no | `string` | Workflow to run; immutable after creation |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ScheduleResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ScheduleResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `active` | yes | `boolean` | — |
-| `createdAt` | yes | `string` | — |
-| `cron` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `lastRunAt` | no | `string` | — |
-| `nextRunAt` | no | `string` | — |
-| `nodeId` | no | `string` | — |
-| `updatedAt` | yes | `string` | — |
-| `workflowId` | yes | `string` | — |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "active": false,
-  "cron": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "active": false,
-  "createdAt": "2026-01-02T15:04:05Z",
-  "cron": "string",
-  "id": "string",
-  "lastRunAt": "2026-01-02T15:04:05Z",
-  "nextRunAt": "2026-01-02T15:04:05Z",
-  "nodeId": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "workflowId": "string"
-}
-```
 
 ```sh
 curl -X PUT "$KILASFLOW_HOST/api/v1/schedules/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"active":false,"cron":"string"}'
+  -d '{"cron":"TZ=Asia/Jakarta 0 9 * * *","active":false}'
 ```
 
-Embed: Deny — `403` “This embed session cannot manage schedules.”
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Schedule identifier. |
 
-## Delete a schedule (`delete-schedule`)
+| Body field | Type | Description |
+| --- | --- | --- |
+| `active` | boolean, required | Whether this schedule fires. |
+| `cron` | string, required | Cron expression: five fields, or six with a leading seconds field. Read in UTC unless it starts with a TZ=Area/City prefix and a space, for example TZ=Asia/Jakarta 0 9 \* \* \*. |
+| `nodeId` | string | Schedule trigger node in that workflow. |
+| `workflowId` | string | Workflow to run; immutable after creation. |
 
-`DELETE /api/v1/schedules/{id}`
+**Answers** `200` with one object of the list that [List schedules](#list-schedules) answers.
+
+## Delete a schedule
+
+`DELETE /api/v1/schedules/{id}` (`delete-schedule`)
 
 Removes a cron schedule.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Schedule identifier |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `204` | No Content |  |
-| `default` | Error | `application/problem+json` |
 
 ```sh
 curl -X DELETE "$KILASFLOW_HOST/api/v1/schedules/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage schedules.”
-
-## Preview a cron expression (`preview-schedule`)
-
-`GET /api/v1/schedules/preview`
-
-Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire. The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `cron` | query | yes | string | Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix |
-| `locale` | query | no | string | Language of the description |
-| `count` | query | no | integer | How many upcoming fire times to return |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `SchedulePreviewResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `SchedulePreviewResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `cron` | yes | `string` | The expression that was read, trimmed |
-| `description` | yes | `string` | The expression in plain words, in the requested locale. It names no zone: timezone does. |
-| `nextRuns` | yes | `array or null` | The next times the schedule would fire, soonest first, as instants in UTC |
-| `timezone` | yes | `string` | The IANA zone the expression is read in: the one its TZ= prefix names, or UTC |
+| `id` | path | string, required | Schedule identifier. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `204` with no body.
+
+## Preview a cron expression
+
+`GET /api/v1/schedules/preview` (`preview-schedule`)
+
+Reads a cron expression the way the scheduler will, without storing anything: the zone it is read in, the expression in plain words, and the next times it would fire.
+
+The times come from the same calculation that advances a stored schedule. An expression create-schedule would refuse is refused here with the same 422, located on `cron`.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/schedules/preview?cron={cron}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `cron` | query | string, required | Cron expression to read, as create-schedule takes it: five fields, or six with a leading seconds field, optionally after a TZ=Area/City prefix. |
+| `locale` | query | string | Language of the description. One of `en` or `id`. |
+| `count` | query | integer | How many upcoming fire times to return. |
+
+**Answers** `200`:
 
 ```json
 {
@@ -259,33 +148,25 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/schedules/preview" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
+| Field | Description |
+| --- | --- |
+| `cron` | The expression that was read, trimmed. |
+| `description` | The expression in plain words, in the requested locale. It names no zone: timezone does. |
+| `nextRuns` | The next times the schedule would fire, soonest first, as instants in UTC. |
+| `timezone` | The IANA zone the expression is read in: the one its TZ= prefix names, or UTC. |
 
-Embed: Deny — `403` “This embed session cannot manage schedules.”
+## List schedule timezones
 
-## List schedule timezones (`list-schedule-timezones`)
-
-`GET /api/v1/schedules/timezones`
+`GET /api/v1/schedules/timezones` (`list-schedule-timezones`)
 
 Returns the IANA zones this server can read a schedule in, from the zone database of the host it runs on. A host without one answers UTC alone.
 
-Responses:
+```sh
+curl "$KILASFLOW_HOST/api/v1/schedules/timezones" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ScheduleTimezonesResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ScheduleTimezonesResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `timezones` | yes | `array or null` | IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression. |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -295,9 +176,6 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/schedules/timezones" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot manage schedules.”
+| Field | Description |
+| --- | --- |
+| `timezones` | IANA zone names this server can load, UTC first and the rest in alphabetical order. Any of them may follow TZ= in a cron expression. |
