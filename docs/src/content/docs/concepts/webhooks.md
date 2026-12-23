@@ -7,8 +7,8 @@ sidebar:
 
 Every workflow starts from a **trigger**. You or your backend start it by hand,
 an HTTP request comes in, a schedule comes due, your app publishes an event, or
-another workflow calls it. Whatever the trigger, the run goes into the same
-queue and is checked and recorded the same way.
+another workflow calls it. Whatever the trigger, the run is checked and recorded
+the same way.
 
 A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
 one an address with a long random part, which stays the same and answers only

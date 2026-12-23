@@ -234,9 +234,11 @@ counted apart from its queued runs. An automatic run takes one of the places of
 instead, which it shares with the workers.
 
 Both need a process that serves the API and runs workers; an API process without
-workers queues the request as usual. *Immediately* and *Streaming* always use the
-queue. So does an automatic endpoint whose requests are signed or name their
-delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs.
+workers queues the request as usual. *Streaming* always uses the
+queue, and so does *Immediately* with Fast. An automatic endpoint that answers
+*Immediately* is saved before it does. One whose requests are signed or name their
+delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+goes through the queue.
 
 ### Streaming AI output
 

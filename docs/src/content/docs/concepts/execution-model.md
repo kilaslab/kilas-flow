@@ -113,14 +113,24 @@ example is the internal Vector Store on a PostgreSQL install without pgvector.
 ## Running is asynchronous, always
 
 `POST /api/v1/workflows/{id}/run` writes a queued execution record and returns
-`202 Accepted` with the execution ID. It does not run anything. Neither does an
-inbound webhook, and neither does the scheduler. All three write the same kind
-of row through the same durable queue, so a trigger cannot bypass lifecycle,
-validation or execution-record rules by having its own path into the engine.
+`202 Accepted` with the execution ID. It does not run anything, and neither does
+the scheduler. A trigger cannot bypass lifecycle, validation or execution-record
+rules by having its own path into the engine.
+
+A webhook or an API endpoint takes a shorter way to the same place. Where the
+process that receives the request also runs workers and has a place free, it
+starts the run itself and spares it the queue. The run is stored as one it has
+claimed, `running` and under a lease, so everything below holds for it: if the
+process dies, another worker takes it over. A webhook that answers *Immediately*
+is stored before it is acknowledged. One that answers from its run is stored
+before the first node that may change something, as described under
+[Durable or fast](/concepts/api-endpoints/#durable-or-fast). With no place free,
+a limit on the tenant's concurrent runs, a delivery that names or signs itself,
+or a workflow that may wait, it is queued like the others.
 
 ```
    POST /workflows/{id}/run  ─┐
-   POST /webhook/{route}     ─┼─▶  executions row: status=queued, pinned version
+   POST /webhook/{route} (*) ─┼─▶  executions row: status=queued, pinned version
    cron scheduler            ─┘         │
                                         │  worker pool (execution.max_concurrent, default 10)
                                         ▼
@@ -144,6 +154,8 @@ validation or execution-record rules by having its own path into the engine.
                               status=succeeded | failed | cancelled
                                  └─ terminal event, stream closes
 ```
+
+(*) when the receiving process does not start it itself.
 
 Nothing here is a message broker. The queue is a table in the same database as
 everything else. For most deployments that is one fewer thing to run. It is also

@@ -1967,6 +1967,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Webhooks start at once too.** A Webhook, or any other trigger another service
+  calls, no longer passes the queue when the server that receives it has a place
+  free. One that answers *Immediately* is saved before it is acknowledged, one that
+  answers from its run is saved as an API Endpoint's is, and a server that dies has
+  either done again.
 - **The PostgreSQL node costs your database less.** A Select, or an Execute Query
   that can only read, is sent as one READ ONLY transaction in one round trip, and
   its connection needs no clean-up afterwards. After any other statement the
