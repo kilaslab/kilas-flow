@@ -71,7 +71,7 @@ func TestResetLeavesNothingOfTheSession(t *testing.T) {
 	if read() == before {
 		t.Fatal("the session did not change, so nothing is proved")
 	}
-	if err := connection.reset(context.Background()); err != nil {
+	if err := connection.session.reset(context.Background()); err != nil {
 		t.Fatalf("reset() error = %v", err)
 	}
 	if after := read(); after != before {
@@ -196,7 +196,8 @@ func TestIdleConnectionsMakeRoomOnAFullServer(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 	defer held.Close()
-	if second, err := Open(context.Background(), DriverPostgres, small, guard); !serverFull(err) {
+	second, err := Open(context.Background(), DriverPostgres, small, guard)
+	if full, _ := serverFull(err); !full {
 		if second != nil {
 			_ = second.Close()
 		}
@@ -237,7 +238,7 @@ func TestOnlyARefusedResetTurnsPoolingOffForACredential(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
-	_ = connection.session.Close(context.Background())
+	_ = connection.postgres.Close(context.Background())
 	_ = connection.Close()
 	pool.resets.Wait()
 	if len(pool.refused) != 0 || pool.Idle() != 0 {

@@ -138,6 +138,12 @@ func RegisterAll(registry *node.Registry) error {
 		// other tool forms, after the bases.
 		rssFeedReadNode(),
 		rssFeedReadTriggerNode(),
+		// A Kafka topic, consumed for as long as the workflow is active, under
+		// n8n's parameter names.
+		kafkaTriggerNode(),
+		// A message broker's queue, consumed for as long as the workflow is
+		// active, under n8n's parameter names.
+		rabbitMQTriggerNode(),
 		// OpenWeatherMap, under n8n's parameter names and defaults so an
 		// import runs unchanged.
 		openWeatherMapNode(),
@@ -180,6 +186,7 @@ func RegisterAll(registry *node.Registry) error {
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),
+		transactionNode(),
 		telegramTrigger(),
 		switchNode(),
 		filterNode(),

@@ -22,6 +22,8 @@ type Definition struct {
 	// LoopEntry marks a node a back edge may close onto, so the compiler can
 	// accept a bounded loop without learning a node type by name.
 	LoopEntry bool `json:"loopEntry,omitempty"`
+	// Transaction is workflow.NodeDefinition.Transaction.
+	Transaction bool `json:"-"`
 	// ReentryPoint marks a node a back edge may also close onto, though it has
 	// no batch state machine: every arrival runs it again as an ordinary
 	// invocation with the items the loop returned. The Wait node is one, so a
@@ -378,6 +380,11 @@ type CredentialRequirement struct {
 	// node offering several auth modes asks for the credential the chosen mode
 	// actually needs.
 	VisibleWhen []propertypkg.VisibilityCondition `json:"visibleWhen,omitempty"`
+	// OnlyWhenFixed asks for the credential only while every parameter
+	// VisibleWhen reads is a fixed value. An expression there satisfies every
+	// rule, so without this a node whose choice is computed is asked for the
+	// credential of each choice. Its Validate then says what it needs instead.
+	OnlyWhenFixed bool `json:"-"`
 }
 
 // CredentialTypeParameter is a parameter naming a credential type the node
@@ -676,6 +683,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		Type:               definition.Type,
 		Version:            definition.Version,
 		LoopEntry:          definition.LoopEntry,
+		Transaction:        definition.Transaction,
 		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
 		WholeBatchFor:      definition.WholeBatchFor,
@@ -764,6 +772,11 @@ func visibleRequiredCredentials(definition Definition, parameters map[string]any
 			continue
 		}
 		if !propertypkg.VisibleProperty(propertypkg.PropertyDefinition{VisibleWhen: declared.VisibleWhen}, parameters, typeVersion) {
+			continue
+		}
+		if declared.OnlyWhenFixed && slices.ContainsFunc(declared.VisibleWhen, func(condition propertypkg.VisibilityCondition) bool {
+			return propertypkg.ExpressionMarker(parameters[condition.Key])
+		}) {
 			continue
 		}
 		required = append(required, declared.Type)

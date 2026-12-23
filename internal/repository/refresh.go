@@ -51,6 +51,9 @@ type RefreshingCredentialStore struct {
 	// SlackTokenURL replaces Slack's oauth.v2.access in tests; empty in
 	// production.
 	SlackTokenURL string
+	// SupabaseTokenURL replaces Supabase's token endpoint in tests; empty in
+	// production.
+	SupabaseTokenURL string
 }
 
 // RenewalLeases is the cross-process claim a refresh is made under: the
@@ -178,7 +181,7 @@ func connectNeedsToken(typeID string, fields map[string]string, now time.Time) b
 	return credentials.TokenNeedsRefresh(fields, now)
 }
 
-// refreshConnectToken refreshes a Google, Microsoft, Reddit or Slack
+// refreshConnectToken refreshes a Google, Microsoft, Reddit, Supabase or Slack
 // Connect credential's access token and stores the answer. The caller holds the
 // credential's lock and, when there is one, the lease on its refresh token.
 func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record, fields map[string]string) (credentials.Record, map[string]string, error) {
@@ -197,6 +200,10 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 		if tokenURL == "" {
 			tokenURL = credentials.RedditTokenURL
 		}
+	} else if credentials.IsSupabaseOAuth(record.Type) {
+		// A Supabase credential names its own OAuth app.
+		provider = "supabase"
+		tokenURL = store.SupabaseTokenURL
 	} else if credentials.IsMicrosoftOAuth(record.Type) {
 		// A Microsoft credential always names its own app: there is no
 		// platform client for it, and its token endpoint is its tenant's.
@@ -228,6 +235,10 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 		// an answer Reddit sent and nobody stored could leave a rotated
 		// refresh token behind.
 		token, err = credentials.RefreshRedditToken(context.WithoutCancel(ctx), store.client, tokenURL, clientID, clientSecret, refreshToken)
+	} else if credentials.IsSupabaseOAuth(record.Type) {
+		// Not cancelled with the run either: Supabase may answer with a new
+		// refresh token and retire this one.
+		token, err = credentials.RefreshSupabaseToken(context.WithoutCancel(ctx), store.client, tokenURL, clientID, clientSecret, refreshToken)
 	} else {
 		token, err = credentials.RefreshGoogleToken(store.client, tokenURL, clientID, clientSecret, refreshToken)
 	}
@@ -357,10 +368,11 @@ func (r oAuth2Renewal) describe(record credentials.Record) string {
 	return fmt.Sprintf("oauth2 credential %q", record.Name)
 }
 
-// connectRenewal is a Google, Microsoft or Reddit Connect credential. Microsoft
-// rotates refresh tokens, so two replicas spending one would leave one of
-// them, or the credential, holding a retired token; Google keeps its refresh
-// token, and the lease then only saves the second token request.
+// connectRenewal is a Google, Microsoft, Reddit, Slack or Supabase Connect
+// credential. Microsoft rotates refresh tokens, so two replicas spending one
+// would leave one of them, or the credential, holding a retired token; Google
+// keeps its refresh token, and the lease then only saves the second token
+// request.
 type connectRenewal struct{ store *RefreshingCredentialStore }
 
 func (r connectRenewal) needsToken(fields map[string]string, now time.Time) bool {
@@ -386,6 +398,9 @@ func (r connectRenewal) describe(record credentials.Record) string {
 	}
 	if credentials.IsSlackOAuth(record.Type) {
 		return fmt.Sprintf("slack credential %q", record.Name)
+	}
+	if credentials.IsSupabaseOAuth(record.Type) {
+		return fmt.Sprintf("supabase credential %q", record.Name)
 	}
 	if credentials.IsMicrosoftOAuth(record.Type) {
 		return fmt.Sprintf("microsoft credential %q", record.Name)

@@ -428,7 +428,8 @@ This section bounds one inbound trigger request.
 
 `KILASFLOW_WEBHOOK_MAX_BODY_BYTES` (integer (bytes)). Default: `1048576`.
 
-The largest inbound delivery accepted, in bytes.
+The largest inbound delivery accepted, in bytes. It is
+also the largest message a trigger takes from a message broker.
 
 ### webhook.response_timeout
 
@@ -692,8 +693,27 @@ MCP Server Trigger's tool list and tool calls) and workflows started in
 the background by another are refused, the latter by failing the node
 that starts them: schedules, polls (Telegram's included), host events and
 runs started from the editor or the API still queue, since nothing would
-retry them. The count and the insert are separate statements, so
-concurrent deliveries can pass it by a few. Zero turns the bound off.
+retry them. A trigger that consumes from a message broker waits instead,
+and its messages with the broker. The count and the insert are separate
+statements, so concurrent deliveries can pass it by a few. Zero turns the
+bound off.
+
+### execution.max_consumers_per_tenant
+
+`KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT` (integer). Default: `50`.
+
+Bounds how many triggers of one tenant's active
+workflows may hold a connection to a message broker open, in the whole
+deployment. The oldest ones have the places; a newer one waits until one
+of them is deactivated, and the log names the tenant.
+
+### execution.max_consumers
+
+`KILASFLOW_EXECUTION_MAX_CONSUMERS` (integer). Default: `1000`.
+
+Bounds the same connections of one process, over all
+tenants. Every trigger past it waits, whichever tenant it belongs to,
+for a place or for another process that runs the scheduler.
 
 ### execution.fast_concurrency
 
@@ -869,8 +889,8 @@ anything that is not a regular file, stay refused either way.
 
 `KILASFLOW_SQL_POOL_CONNECTIONS` (integer). Default: `10`.
 
-How many connections the PostgreSQL and Redis nodes
-keep open between runs, for each credential. The next node run with the
+How many connections the PostgreSQL, MySQL and Redis
+nodes keep open between runs, for each credential. The next node run with the
 same credential takes one instead of connecting again, which for a short
 query is most of its time.
 
@@ -878,11 +898,12 @@ Runs take turns with them: with all of them in use, a run waits up to a
 tenth of a second for one to come back before it opens one more, which is
 closed again after it. So this is what a credential settles at, and not a
 limit on slow statements. Idle connections count toward the database's own
-connection limit; when it has none left, they are closed to make room. A
-PostgreSQL session is wiped between two runs (settings, roles, locks,
-temporary tables), so nothing one run set reaches the next. Workspaces
-never share a connection. Zero closes every connection after its run.
-MySQL connections are always closed.
+connection limit; when it has none left for a run, they are closed to
+make room, which does nothing for other programs that use the database. A
+PostgreSQL or MySQL session is wiped between two runs (settings, roles,
+locks, temporary tables), so nothing one run set reaches the next.
+Workspaces never share a connection. Zero closes every connection after
+its run.
 
 ### sql.pool_idle_time
 

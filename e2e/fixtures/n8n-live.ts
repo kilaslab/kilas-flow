@@ -98,6 +98,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
 	'kilasflow.loop@1',
+	// Saves and takes back rows of a SQLite file in node-coverage.spec.ts.
+	'kilasflow.databaseTransaction@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
 	'kilasflow.splitOut@1',
@@ -248,6 +250,9 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// RabbitMQ and Kafka are dialled the same way.
+	'kilasflow.rabbitmqTrigger@1': 'needs a live RabbitMQ server; covered in nodes/rabbitmq_run_test.go and cmd/kilasflow/rabbitmq_kill_test.go',
+	'kilasflow.kafkaTrigger@1': 'needs a live Kafka cluster; covered in nodes/kafka_run_test.go and cmd/kilasflow/kafka_kill_test.go',
 	// OpenWeatherMap calls one fixed vendor address, which no stub here stands
 	// in for.
 	'kilasflow.openWeatherMap@1': 'calls the OpenWeatherMap API; unit-covered against a stub in nodes/openweathermap_test.go',

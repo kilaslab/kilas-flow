@@ -337,7 +337,7 @@ func decodeBody(raw []byte, contentType string) any {
 			return decoded
 		}
 	}
-	if json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth {
+	if ReadableJSON(raw) {
 		var decoded any
 		if err := json.Unmarshal(raw, &decoded); err == nil {
 			return decoded
@@ -525,6 +525,10 @@ func parseXML(raw []byte) (map[string]any, error) {
 // execution store wrote but could never read back, so the delivery did not
 // become a run. No SOAP envelope, callback or event payload comes near 1,000.
 const maxBodyDepth = 1000
+
+// ReadableJSON reports whether raw is JSON that a run can start with: valid,
+// and nested no deeper than maxBodyDepth.
+func ReadableJSON(raw []byte) bool { return json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth }
 
 // jsonDepth is how deeply arrays and objects nest in raw, which must be valid
 // JSON: brackets inside strings are not counted.

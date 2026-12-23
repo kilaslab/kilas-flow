@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -328,11 +330,13 @@ func TestSheetsTriggerExecutorEmitsThePolledRow(t *testing.T) {
 // cursor row only for the types ExtractPolls recognises: the two lists must be
 // the same list. The types are found by asking the catalogue, not by naming the
 // ones known today, so a polling trigger added later with its handler but not
-// its ExtractPolls entry (or the reverse) fails here.
+// its ExtractPolls entry (or the reverse) fails here. The triggers that consume
+// are held to nodes.ConsumerHandlers the same way.
 func TestPollHandlersCoverEveryTriggerExtractPollsRecognises(t *testing.T) {
 	handlers := nodes.PollHandlers(safehttp.DefaultPolicy())
 
 	recognised := []string{}
+	consuming := []string{}
 	polling := []string{}
 	for _, definition := range sheetsRegistry(t).List() {
 		for _, parameter := range definition.Parameters {
@@ -342,7 +346,11 @@ func TestPollHandlersCoverEveryTriggerExtractPollsRecognises(t *testing.T) {
 		}
 		node := workflow.Node{ID: "n", Type: definition.Type, Parameters: map[string]any{}}
 		polls := nodes.ExtractPolls(workflow.Document{Nodes: []workflow.Node{node}})
-		if len(polls) == 1 && polls[0].NodeType == definition.Type {
+		switch {
+		case len(polls) != 1 || polls[0].NodeType != definition.Type:
+		case polls[0].Consumes:
+			consuming = append(consuming, definition.Type)
+		default:
 			recognised = append(recognised, definition.Type)
 		}
 	}
@@ -355,7 +363,12 @@ func TestPollHandlersCoverEveryTriggerExtractPollsRecognises(t *testing.T) {
 	if !reflect.DeepEqual(keys, recognised) {
 		t.Fatalf("handlers = %v, ExtractPolls recognises %v", keys, recognised)
 	}
-	// And every trigger that offers poll times is one of them.
+	consumers := slices.Sorted(maps.Keys(nodes.ConsumerHandlers(safehttp.DefaultPolicy())))
+	slices.Sort(consuming)
+	if !reflect.DeepEqual(consumers, consuming) {
+		t.Fatalf("consumer handlers = %v, ExtractPolls recognises %v", consumers, consuming)
+	}
+	// And every trigger that offers poll times is one of the polling ones.
 	for _, nodeType := range polling {
 		if !sheetsContains(keys, nodeType) {
 			t.Errorf("%s offers poll times but has no poll handler", nodeType)
