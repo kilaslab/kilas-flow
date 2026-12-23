@@ -933,7 +933,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 				continue
 			}
 			if want, ok := ledger.bench.runsOfLong[row["workflow_id"]]; ok && row["status"] == want {
-				continue
+				continue // checkLong counts them.
 			}
 			if row["status"] != "succeeded" {
 				odd = append(odd, fmt.Sprintf("%s is %s (%s, reclaimed %s times) %s", id, row["status"], row["trigger"], row["reclaim_count"], row["error"]))
@@ -1002,6 +1002,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
 	if ledger.bench.scenario.bug {
 		report.check("a run whose node panicked failed, once, and says where", ledger.checkBugs(tables))
+	}
+	if len(ledger.bench.runsOfLong) > 0 {
+		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(tables))
 	}
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
@@ -1143,6 +1146,36 @@ func (ledger *ledger) checkDatabase(ctx context.Context) error {
 		err = errors.New(strings.Join(found, "; "))
 	}
 	return err
+}
+
+// checkLong wants one run of every workflow with a long expression, failed for
+// that reason, or succeeded where the expression was within the limits.
+func (ledger *ledger) checkLong(tables Tables) error {
+	var wrong []string
+	ended, count := map[string]int{}, map[string]int{}
+	for id, row := range tables["executions"] {
+		want, ok := ledger.bench.runsOfLong[row["workflow_id"]]
+		if !ok {
+			continue
+		}
+		count[row["workflow_id"]]++
+		ended[row["status"]]++
+		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "expression is") {
+			wrong = append(wrong, fmt.Sprintf("%s is %s, want %s: %.200s", id, row["status"], want, row["error"]))
+		}
+	}
+	for workflow := range ledger.bench.runsOfLong {
+		if count[workflow] != 1 {
+			wrong = append(wrong, fmt.Sprintf("%s has %d runs", workflow, count[workflow]))
+		}
+	}
+	if ended["failed"] == 0 || ended["succeeded"] == 0 {
+		wrong = append(wrong, fmt.Sprintf("runs ended as %v, want some of each", ended))
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(5, len(wrong))], "\n"))
+	}
+	return nil
 }
 
 func (bench *bench) bugWorkflows() []string {

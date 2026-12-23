@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # eleven ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # fourteen ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -70,8 +70,8 @@ answers as if all were well about a call that was not made.
 
 The panic scenarios build the server with a No Operation node that panics, for
 a node with a bug. That run fails, once, and nothing else notices.
-The one with long expressions has the server check, store and run some past the
-limits; their runs fail, and it goes on.
+The scenario `long-expressions` has the server check, store and run expressions
+past the limits. Their runs fail and the server goes on.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
