@@ -1179,7 +1179,7 @@ Parameters:
 
 ## kilasflow.emailSend
 
-Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data.
+Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data. Can also ask a question by email and wait for the answer.
 
 | | |
 | --- | --- |
@@ -1195,9 +1195,11 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `operation` | options | no | `send` | Send and Wait mails one question with links to answer it, for the whole input. The workflow continues when somebody answers. Options: `send`, `sendAndWait`. |
 | `fromEmail` | string | yes | — | The sender's address, optionally with a name: Ops <ops@example.test>. |
 | `toEmail` | string | yes | — | The recipient's address. Several can be comma-separated. |
 | `subject` | string | no | — |  |
+| `message` | string | yes | — | The question, as plain text. The links to answer it follow. Supports expressions. |
 | `emailFormat` | options | no | `html` | Send the message as plain text, as HTML, or as both — the recipient's client picks. Options: `text`, `html`, `both`. |
 | `text` | string | no | — | The plain-text body. Supports expressions. |
 | `html` | string | no | — | The HTML body. Supports expressions. |
@@ -1208,6 +1210,17 @@ Parameters:
 | `options.attachments` | string | no | — | Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName. |
 | `options.fileAttachments` | string | no | — | Binary properties to attach as files, comma-separated. |
 | `options.allowUnauthorizedCerts` | boolean | no | `false` | Connect even if the server's certificate cannot be verified. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer, 7 days at most. When the limit passes the workflow goes on with this node's items. Without a limit, a question nobody answers fails the run after 7 days. |
+| `options.appendAttribution` | boolean | no | `true` | End the mail and the answer page with a line that says KilasFlow sent it. |
+| `options.messageButtonLabel` | string | no | — | The link in the mail when the answer is a text or a form. Respond when empty. |
+| `options.responseFormTitle` | string | no | — | The subject when empty. |
+| `options.responseFormDescription` | string | no | — | The message when empty. |
+| `options.responseFormButtonLabel` | string | no | — | Submit when empty. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
 
 ## kilasflow.embeddings
 
