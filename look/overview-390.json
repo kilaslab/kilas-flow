@@ -1,0 +1,29 @@
+{
+ "useful": 409,
+ "height": 950,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 177,
+    "ms": 111
+   },
+   {
+    "at": 303,
+    "ms": 59
+   }
+  ],
+  "shift": [
+   {
+    "at": 302,
+    "value": 0,
+    "input": false,
+    "who": [
+     "svg lucide lucide-refresh-cw lucide-icon animate-spin motion-red 118->118"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

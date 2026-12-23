@@ -1,0 +1,41 @@
+{
+ "useful": 1113,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0ba-e3a1-7c27-83ce-eb062ab29eff] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger port output main] under div[]",
+   "div[Load 2,000 products input main] under div[]",
+   "div[Load 2,000 products port output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 327,
+    "ms": 251
+   },
+   {
+    "at": 735,
+    "ms": 73
+   }
+  ],
+  "shift": [
+   {
+    "at": 611,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

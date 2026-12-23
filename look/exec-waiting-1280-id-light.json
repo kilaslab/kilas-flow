@@ -1,0 +1,55 @@
+{
+ "useful": 1158,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0ba-e891-70b0-a9ca-4b051c820485] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger port output main] under div[]",
+   "div[Wait a day input main] under div[]",
+   "div[Wait a day port output main] under div[]",
+   "div[Refund input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 164,
+    "ms": 86
+   },
+   {
+    "at": 416,
+    "ms": 221
+   },
+   {
+    "at": 778,
+    "ms": 55
+   }
+  ],
+  "shift": [
+   {
+    "at": 658,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 940,
+    "value": 0.0006,
+    "input": false,
+    "who": [
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129",
+     "A rounded text-(--kf-accent-text) underline-offset-4 hover:und 129->129"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

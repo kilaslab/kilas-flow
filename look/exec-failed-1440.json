@@ -1,0 +1,43 @@
+{
+ "useful": 1020,
+ "height": 900,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b8-a169-707b-b2c4-f24a4ae89924] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load orders input main] under div[]",
+   "div[Load orders output main] under div[]",
+   "div[Push to ledger input main] under div[]",
+   "div[Push to ledger output main] under div[]",
+   "div[Mark synced input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 335,
+    "ms": 160
+   },
+   {
+    "at": 638,
+    "ms": 58
+   }
+  ],
+  "shift": [
+   {
+    "at": 519,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

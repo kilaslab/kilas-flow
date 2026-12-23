@@ -1,0 +1,21 @@
+
+Running 17 tests using 3 workers, shard 3 of 4
+
+[1/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-cancelled
+[2/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-waiting
+[3/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-running
+[4/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-big
+[5/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-custom
+[6/17] sweep/look.spec.ts:33:4 › 1280-id-light › schedules
+[7/17] sweep/look.spec.ts:33:4 › 1280-id-light › credentials
+[8/17] sweep/look.spec.ts:33:4 › 1280-id-light › datastores
+[9/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-orders
+[10/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-wide
+[11/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-types
+[12/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-empty
+[13/17] sweep/look.spec.ts:33:4 › 1280-id-light › apis
+[14/17] sweep/look.spec.ts:33:4 › 1280-id-light › settings
+[15/17] sweep/look.spec.ts:33:4 › 390 › overview
+[16/17] sweep/look.spec.ts:33:4 › 390 › workflows
+[17/17] sweep/look.spec.ts:33:4 › 390 › executions
+  17 passed (33.9s)

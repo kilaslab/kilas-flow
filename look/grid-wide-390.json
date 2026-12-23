@@ -1,0 +1,78 @@
+{
+ "useful": 1650,
+ "height": 2228,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[Select all rows on this page] 16x16",
+   "button[Sort by id ascending] 10x16",
+   "button[Sort by question_1 ascending] 58x16",
+   "button[Sort by question_2 ascending] 60x16",
+   "button[Sort by question_3 ascending] 60x16",
+   "button[Sort by question_4 ascending] 60x16",
+   "button[Sort by question_5 ascending] 60x16",
+   "button[Sort by question_6 ascending] 60x16",
+   "button[Sort by question_7 ascending] 59x16",
+   "button[Sort by question_8 ascending] 60x16",
+   "button[Sort by question_9 ascending] 60x16",
+   "button[Sort by question_10 ascending] 66x16",
+   "button[Sort by question_11 ascending] 63x16",
+   "button[Sort by question_12 ascending] 65x16",
+   "button[Sort by question_13 ascending] 65x16",
+   "button[Sort by question_14 ascending] 65x16",
+   "button[Sort by question_15 ascending] 65x16",
+   "button[Sort by question_16 ascending] 65x16",
+   "button[Sort by question_17 ascending] 64x16",
+   "button[Sort by question_18 ascending] 65x16",
+   "button[Sort by question_19 ascending] 65x16",
+   "button[Sort by question_20 ascending] 68x16",
+   "button[Sort by question_21 ascending] 65x16",
+   "button[Sort by question_22 ascending] 67x16",
+   "button[Sort by question_23 ascending] 67x16",
+   "button[Sort by question_24 ascending] 67x16",
+   "button[Sort by question_25 ascending] 67x16",
+   "button[Sort by question_26 ascending] 67x16",
+   "button[Sort by question_27 ascending] 66x16",
+   "button[Sort by question_28 ascending] 67x16",
+   "button[Sort by question_29 ascending] 67x16",
+   "button[Sort by question_30 ascending] 68x16",
+   "button[Sort by question_31 ascending] 65x16",
+   "button[Sort by question_32 ascending] 67x16",
+   "button[Sort by question_33 ascending] 67x16",
+   "button[Sort by question_34 ascending] 67x16",
+   "button[Sort by question_35 ascending] 67x16",
+   "button[Sort by question_36 ascending] 67x16",
+   "button[Sort by question_37 ascending] 66x16",
+   "button[Sort by question_38 ascending] 67x16"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 212,
+    "ms": 74
+   },
+   {
+    "at": 548,
+    "ms": 311
+   },
+   {
+    "at": 925,
+    "ms": 484
+   }
+  ],
+  "shift": [
+   {
+    "at": 889,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

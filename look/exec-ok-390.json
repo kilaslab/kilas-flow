@@ -1,0 +1,45 @@
+{
+ "useful": 992,
+ "height": 928,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b9-444a-7cd1-8b50-a9198b64ba95] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load orders input main] under div[]",
+   "div[Load orders output main] under div[]",
+   "div[Sum totals input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 200,
+    "ms": 66
+   },
+   {
+    "at": 567,
+    "ms": 158
+   },
+   {
+    "at": 893,
+    "ms": 61
+   }
+  ],
+  "shift": [
+   {
+    "at": 746,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,206 @@
+[
+ {
+  "name": "node-click",
+  "ms": 338,
+  "focus": "div#[Push to ledger: Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "node-click-full",
+  "ms": 0,
+  "focus": "div#[Push to ledger: Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "wheel-over-canvas",
+  "ms": 373,
+  "result": 0,
+  "focus": "div#[Push to ledger: Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "retry-menu",
+  "ms": 93,
+  "focus": "div#bits-c12[Retry with original workflow Retry with current wo]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-dialog",
+  "ms": 224,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-esc",
+  "ms": 0,
+  "focus": "button#[Delete]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 4856,
+    "ms": 160,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 4871,
+    "ms": 216,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "retry",
+  "ms": 1866,
+  "result": "http://127.0.0.1:29472/executions/exec_01a2a0b8-f813-70a9-9756-15569354d2b5",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
+  ],
+  "shift": 0.0001,
+  "who": [
+   {
+    "at": 5689,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "DIV flex flex-wrap items-center gap-2 96->96"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "debug",
+  "ms": 2564,
+  "result": "http://127.0.0.1:29472/app/workflows/wf_01a2a0b8-d26b-704a-9bc3-95698e503380",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [
+   "   Loaded 2 node outputs from the run as pinned data. Execute replays them; save to keep them.   "
+  ],
+  "alerts": [],
+  "shift": 0.0262,
+  "who": [
+   {
+    "at": 7801,
+    "value": 0.0261,
+    "input": true,
+    "who": [
+     "MAIN focus-region h-[calc(100dvh-2.75rem)] overflow-hidden lg:h-d 44->0"
+    ]
+   },
+   {
+    "at": 7902,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 7811,
+    "ms": 55
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "big-node",
+  "ms": 345,
+  "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "big-scroll",
+  "ms": 1037,
+  "result": {
+   "count": 61,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1017
+  },
+  "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "not-found",
+  "ms": 0,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ }
+]

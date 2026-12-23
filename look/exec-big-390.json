@@ -1,0 +1,34 @@
+{
+ "useful": 1390,
+ "height": 928,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b9-ac39-7c37-a633-3a04ee14cb03] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load 2,000 products input main] under div[]",
+   "div[Load 2,000 products output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 257,
+    "ms": 110
+   },
+   {
+    "at": 521,
+    "ms": 219
+   },
+   {
+    "at": 970,
+    "ms": 70
+   }
+  ],
+  "shift": [],
+  "event": []
+ }
+}

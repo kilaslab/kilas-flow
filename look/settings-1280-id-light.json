@@ -1,0 +1,37 @@
+{
+ "useful": 500,
+ "height": 1110,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 204,
+    "ms": 178
+   }
+  ],
+  "shift": [
+   {
+    "at": 420,
+    "value": 0.0092,
+    "input": false,
+    "who": [
+     "DIV mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 132->116",
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738"
+    ]
+   },
+   {
+    "at": 495,
+    "value": 0.0617,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 422->502",
+     "SECTION rounded-xl border border-border bg-card p-4 206->210",
+     "SECTION rounded-xl border border-border bg-card p-4 722->0"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

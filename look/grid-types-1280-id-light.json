@@ -1,0 +1,78 @@
+{
+ "useful": 568,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[Pilih semua baris di halaman ini] 16x16",
+   "button[Urutkan menurut id menaik] 10x16",
+   "button[Urutkan menurut title menaik] 21x16",
+   "button[Urutkan menurut sku menaik] 19x16",
+   "button[Urutkan menurut amount menaik] 41x16",
+   "button[Urutkan menurut count menaik] 31x16",
+   "button[Urutkan menurut born menaik] 25x16",
+   "button[Urutkan menurut seen menaik] 27x16",
+   "button[Urutkan menurut status menaik] 33x16",
+   "button[Urutkan menurut order_ref menaik] 49x16",
+   "button[Urutkan menurut createdAt menaik] 53x16",
+   "button[Urutkan menurut updatedAt menaik] 57x16",
+   "button[Pilih baris 1] 16x16",
+   "button[id 1] 8x20",
+   "button[Ubah count di baris 1: 1] 8x20",
+   "button[Ubah order_ref di baris 1: 1] 8x20",
+   "button[Unggah file ke invoice di baris 1] 14x14",
+   "button[Pilih baris 2] 16x16",
+   "button[id 2] 8x20",
+   "button[Ubah count di baris 2: 2] 8x20",
+   "button[Ubah order_ref di baris 2: 2] 8x20",
+   "button[Unggah file ke invoice di baris 2] 14x14",
+   "button[Pilih baris 3] 16x16",
+   "button[id 3] 8x20",
+   "button[Ubah count di baris 3: 3] 8x20",
+   "button[Ubah order_ref di baris 3: 3] 8x20",
+   "button[Unggah file ke invoice di baris 3] 14x14",
+   "button[Pilih baris 4] 16x16",
+   "button[id 4] 8x20",
+   "button[Ubah count di baris 4: 4] 8x20",
+   "button[Ubah order_ref di baris 4: 4] 8x20",
+   "button[Unggah file ke invoice di baris 4] 14x14",
+   "button[Pilih baris 5] 16x16",
+   "button[id 5] 8x20",
+   "button[Ubah count di baris 5: 5] 8x20",
+   "button[Ubah order_ref di baris 5: 5] 8x20",
+   "button[Unggah file ke invoice di baris 5] 14x14",
+   "button[Pilih baris 6] 16x16",
+   "button[id 6] 8x20",
+   "button[Ubah count di baris 6: 6] 8x20"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 157,
+    "ms": 64
+   },
+   {
+    "at": 335,
+    "ms": 105
+   },
+   {
+    "at": 479,
+    "ms": 57
+   }
+  ],
+  "shift": [
+   {
+    "at": 463,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

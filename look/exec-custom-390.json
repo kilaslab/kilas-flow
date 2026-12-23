@@ -1,0 +1,52 @@
+{
+ "useful": 1398,
+ "height": 956,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b9-ae59-7dec-b612-323acf0c3026] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Tag input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 231,
+    "ms": 65
+   },
+   {
+    "at": 513,
+    "ms": 328
+   },
+   {
+    "at": 920,
+    "ms": 72
+   }
+  ],
+  "shift": [
+   {
+    "at": 877,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 1034,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "A max-w-64 truncate rounded border border-border bg-muted/40 p 194->194",
+     "A max-w-64 truncate rounded border border-border bg-muted/40 p 216->216"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

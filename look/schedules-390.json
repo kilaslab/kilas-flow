@@ -1,0 +1,43 @@
+{
+ "useful": 1155,
+ "height": 844,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 278,
+    "ms": 55
+   },
+   {
+    "at": 680,
+    "ms": 230
+   },
+   {
+    "at": 950,
+    "ms": 72
+   }
+  ],
+  "shift": [
+   {
+    "at": 933,
+    "value": 0,
+    "input": false,
+    "who": [
+     "svg lucide lucide-calendar-clock lucide-icon 134->134"
+    ]
+   },
+   {
+    "at": 1069,
+    "value": 0.0004,
+    "input": false,
+    "who": [
+     "#text  305->305",
+     "#text  201->201",
+     "#text  253->253"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

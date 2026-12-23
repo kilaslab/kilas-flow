@@ -1,0 +1,49 @@
+{
+ "useful": 1561,
+ "height": 908,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b9-b1f4-79e1-b178-1f626e35bff2] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Slow step input main] under div[]",
+   "div[Slow step output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 259,
+    "ms": 101
+   },
+   {
+    "at": 664,
+    "ms": 366
+   },
+   {
+    "at": 1115,
+    "ms": 82
+   },
+   {
+    "at": 1294,
+    "ms": 54
+   }
+  ],
+  "shift": [
+   {
+    "at": 1061,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

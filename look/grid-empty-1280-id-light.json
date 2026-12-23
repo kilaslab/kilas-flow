@@ -1,0 +1,34 @@
+{
+ "useful": 443,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[Pilih semua baris di halaman ini] 16x16",
+   "button[Urutkan menurut id menaik] 10x16",
+   "button[Urutkan menurut createdAt menaik] 53x16",
+   "button[Urutkan menurut updatedAt menaik] 57x16"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 237,
+    "ms": 92
+   }
+  ],
+  "shift": [
+   {
+    "at": 363,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

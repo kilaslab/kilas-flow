@@ -1,0 +1,47 @@
+{
+ "useful": 639,
+ "height": 2403,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 304,
+    "ms": 129
+   },
+   {
+    "at": 455,
+    "ms": 53
+   }
+  ],
+  "shift": [
+   {
+    "at": 453,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 318->318",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76",
+     "#text  839->838"
+    ]
+   },
+   {
+    "at": 559,
+    "value": 0.0413,
+    "input": false,
+    "who": [
+     "DIV mt-6 318->517"
+    ]
+   },
+   {
+    "at": 612,
+    "value": 0.1361,
+    "input": false,
+    "who": [
+     "DIV mt-6 517->0"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

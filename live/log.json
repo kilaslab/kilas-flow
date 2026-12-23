@@ -1,0 +1,89 @@
+[
+ {
+  "name": "new-runs-arrive",
+  "ms": 9066,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "300->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.124,
+  "who": [
+   {
+    "at": 5601,
+    "value": 0.062,
+    "input": false,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 54->162",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 90->198",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 126->234"
+    ]
+   },
+   {
+    "at": 10643,
+    "value": 0.062,
+    "input": false,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 54->162",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 90->198",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 126->234"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "poll-idle-requests",
+  "ms": 12005,
+  "result": 2,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "516->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "server-away",
+  "ms": 12008,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "516->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "server-away-refresh",
+  "ms": 90,
+  "focus": "button#[Refresh]",
+  "scroll": "516->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "back-again",
+  "ms": 8006,
+  "focus": "button#[Refresh]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 43638,
+    "ms": 66
+   }
+  ],
+  "slow": []
+ }
+]

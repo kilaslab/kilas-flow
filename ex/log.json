@@ -1,0 +1,394 @@
+[
+ {
+  "name": "refresh",
+  "ms": 379,
+  "result": {
+   "skeletonFrames": 0
+  },
+  "focus": "button#[Refresh]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "filter-failed-slow",
+  "ms": 937,
+  "result": "http://127.0.0.1:28537/executions?status=failed",
+  "focus": "button#execution-status[Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "filter-done",
+  "ms": 2,
+  "result": {
+   "skeletonFrames": 0
+  },
+  "focus": "button#execution-status[Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "filter-workflow-open",
+  "ms": 215,
+  "focus": "input#execution-workflow[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 5278,
+    "ms": 153
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 5276,
+    "ms": 184,
+    "target": "SPAN"
+   },
+   {
+    "type": "pointerleave",
+    "at": 5276,
+    "ms": 184
+   },
+   {
+    "type": "pointerleave",
+    "at": 5276,
+    "ms": 184
+   },
+   {
+    "type": "pointerleave",
+    "at": 5276,
+    "ms": 184
+   },
+   {
+    "type": "pointerleave",
+    "at": 5276,
+    "ms": 184
+   }
+  ]
+ },
+ {
+  "name": "load-more",
+  "ms": 611,
+  "result": 100,
+  "focus": "button#[Load more]",
+  "scroll": "0->1211",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0258,
+  "who": [
+   {
+    "at": 6224,
+    "value": 0.0258,
+    "input": true,
+    "who": [
+     "DIV mt-4 flex justify-center 852->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 6108,
+    "ms": 98
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "open-and-back",
+  "ms": 877,
+  "result": {
+   "url": "http://127.0.0.1:28537/executions?status=failed",
+   "rows": 100
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "1211->1211",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 7116,
+    "ms": 52
+   },
+   {
+    "at": 7450,
+    "ms": 374
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "select",
+  "ms": 157,
+  "focus": "input#[Select execution exec_01a2a0b8-7f6e-7390-892b-4480]",
+  "scroll": "1211->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-dialog",
+  "ms": 82,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete",
+  "ms": 472,
+  "focus": "button#bits-c651[Actions for execution exec_01a2a0b8-7f5d-72cf-b457]",
+  "scroll": "0->0",
+  "toast": [
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0.0284,
+  "who": [
+   {
+    "at": 9559,
+    "value": 0.0284,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 354->282",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 390->318",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 426->354"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 9492,
+    "ms": 120,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 9492,
+    "ms": 120
+   },
+   {
+    "type": "pointerover",
+    "at": 9492,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 9492,
+    "ms": 120
+   },
+   {
+    "type": "pointerenter",
+    "at": 9492,
+    "ms": 120
+   }
+  ]
+ },
+ {
+  "name": "retry-menu",
+  "ms": 111,
+  "focus": "div#bits-c748[Actions for execution exec_01a2a0b8-c9e5-7929-8a19]",
+  "scroll": "0->0",
+  "toast": [
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "retry",
+  "ms": 735,
+  "result": {
+   "skeletonFrames": 0
+  },
+  "focus": "button#bits-c648[Actions for execution exec_01a2a0b8-c9e5-7929-8a19]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run",
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0.0365,
+  "who": [
+   {
+    "at": 11011,
+    "value": 0.006,
+    "input": true,
+    "who": [
+     "TD p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]: 390->390",
+     "TD p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]: 282->282",
+     "TD p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]: 318->318"
+    ]
+   },
+   {
+    "at": 11086,
+    "value": 0.0305,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 390->462",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 354->426",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 318->390"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 10952,
+    "ms": 59
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "dates",
+  "ms": 59,
+  "focus": "input#execution-to[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run",
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0.0147,
+  "who": [
+   {
+    "at": 12079,
+    "value": 0,
+    "input": false,
+    "who": [
+     ""
+    ]
+   },
+   {
+    "at": 12096,
+    "value": 0.0147,
+    "input": false,
+    "who": [
+     "DIV mt-4 180->212",
+     ""
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "date-focus",
+  "ms": 44,
+  "focus": "input#execution-from[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run",
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "custom-bad",
+  "ms": 15,
+  "focus": "input#execution-custom-data[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run",
+   "   2 executions deleted.   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "clear",
+  "ms": 58,
+  "focus": "button#execution-status[All statuses]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run"
+  ],
+  "alerts": [],
+  "shift": 0.1176,
+  "who": [
+   {
+    "at": 13422,
+    "value": 0.0147,
+    "input": true,
+    "who": [
+     "DIV mt-4 212->180"
+    ]
+   },
+   {
+    "at": 13520,
+    "value": 0.1029,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 318->0",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 282->0",
+     "TD p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]: 246->246"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 13441,
+    "ms": 65
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "empty-filter",
+  "ms": 294,
+  "focus": "input#execution-custom-data[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Retry queued.   Open the new run"
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "errors": []
+ }
+]

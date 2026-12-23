@@ -1,0 +1,55 @@
+{
+ "useful": 859,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0ba-e894-79e2-9663-f059c707fef1] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger port output main] under div[]",
+   "div[Slow step input main] under div[]",
+   "div[Slow step port output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 410,
+    "ms": 204
+   },
+   {
+    "at": 713,
+    "ms": 53
+   },
+   {
+    "at": 800,
+    "ms": 49
+   }
+  ],
+  "shift": [
+   {
+    "at": 659,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 860,
+    "value": 0.0006,
+    "input": false,
+    "who": [
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129",
+     "A rounded text-(--kf-accent-text) underline-offset-4 hover:und 129->129"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

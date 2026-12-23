@@ -1,0 +1,34 @@
+{
+ "useful": 482,
+ "height": 900,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[Select all rows on this page] 16x16",
+   "button[Sort by id ascending] 10x16",
+   "button[Sort by createdAt ascending] 53x16",
+   "button[Sort by updatedAt ascending] 57x16"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 270,
+    "ms": 90
+   }
+  ],
+  "shift": [
+   {
+    "at": 396,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

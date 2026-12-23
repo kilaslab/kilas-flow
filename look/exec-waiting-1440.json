@@ -1,0 +1,45 @@
+{
+ "useful": 1080,
+ "height": 900,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b8-d02c-70ec-9051-8ba059892faf] 176x16"
+  ],
+  "covered": [
+   "div[Wait a day input main] under div[]",
+   "div[Refund input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 411,
+    "ms": 148
+   }
+  ],
+  "shift": [
+   {
+    "at": 578,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   },
+   {
+    "at": 648,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129",
+     "A rounded text-(--kf-accent-text) underline-offset-4 hover:und 129->129"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

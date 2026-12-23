@@ -1,0 +1,39 @@
+{
+ "useful": 329,
+ "height": 1438,
+ "errors": [],
+ "audit": {
+  "cut": [
+   "p[The nightly job on the finance server that reads e] 360>262"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 202,
+    "ms": 80
+   }
+  ],
+  "shift": [
+   {
+    "at": 289,
+    "value": 0.0051,
+    "input": false,
+    "who": [
+     "FORM mt-3 grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_ 655->635",
+     "DIV mt-4 811->791"
+    ]
+   },
+   {
+    "at": 325,
+    "value": 0.1282,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 222->266",
+     "SECTION rounded-xl border border-border bg-card p-4 498->658"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

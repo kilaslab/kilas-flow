@@ -1,0 +1,39 @@
+{
+ "useful": 1200,
+ "height": 900,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b9-513e-7dfd-935d-5d8267d748e4] 176x16"
+  ],
+  "covered": [
+   "div[Load 2,000 products input main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 419,
+    "ms": 234
+   },
+   {
+    "at": 839,
+    "ms": 50
+   }
+  ],
+  "shift": [
+   {
+    "at": 690,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

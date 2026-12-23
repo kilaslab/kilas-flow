@@ -1,0 +1,74 @@
+{
+ "useful": 1084,
+ "height": 2128,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[Pilih semua baris di halaman ini] 16x16",
+   "button[Urutkan menurut id menaik] 10x16",
+   "button[Urutkan menurut question_1 menaik] 58x16",
+   "button[Urutkan menurut question_2 menaik] 60x16",
+   "button[Urutkan menurut question_3 menaik] 60x16",
+   "button[Urutkan menurut question_4 menaik] 60x16",
+   "button[Urutkan menurut question_5 menaik] 60x16",
+   "button[Urutkan menurut question_6 menaik] 60x16",
+   "button[Urutkan menurut question_7 menaik] 59x16",
+   "button[Urutkan menurut question_8 menaik] 60x16",
+   "button[Urutkan menurut question_9 menaik] 60x16",
+   "button[Urutkan menurut question_10 menaik] 66x16",
+   "button[Urutkan menurut question_11 menaik] 63x16",
+   "button[Urutkan menurut question_12 menaik] 65x16",
+   "button[Urutkan menurut question_13 menaik] 65x16",
+   "button[Urutkan menurut question_14 menaik] 65x16",
+   "button[Urutkan menurut question_15 menaik] 65x16",
+   "button[Urutkan menurut question_16 menaik] 65x16",
+   "button[Urutkan menurut question_17 menaik] 64x16",
+   "button[Urutkan menurut question_18 menaik] 65x16",
+   "button[Urutkan menurut question_19 menaik] 65x16",
+   "button[Urutkan menurut question_20 menaik] 68x16",
+   "button[Urutkan menurut question_21 menaik] 65x16",
+   "button[Urutkan menurut question_22 menaik] 67x16",
+   "button[Urutkan menurut question_23 menaik] 67x16",
+   "button[Urutkan menurut question_24 menaik] 67x16",
+   "button[Urutkan menurut question_25 menaik] 67x16",
+   "button[Urutkan menurut question_26 menaik] 67x16",
+   "button[Urutkan menurut question_27 menaik] 66x16",
+   "button[Urutkan menurut question_28 menaik] 67x16",
+   "button[Urutkan menurut question_29 menaik] 67x16",
+   "button[Urutkan menurut question_30 menaik] 68x16",
+   "button[Urutkan menurut question_31 menaik] 65x16",
+   "button[Urutkan menurut question_32 menaik] 67x16",
+   "button[Urutkan menurut question_33 menaik] 67x16",
+   "button[Urutkan menurut question_34 menaik] 67x16",
+   "button[Urutkan menurut question_35 menaik] 67x16",
+   "button[Urutkan menurut question_36 menaik] 67x16",
+   "button[Urutkan menurut question_37 menaik] 66x16",
+   "button[Urutkan menurut question_38 menaik] 67x16"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 335,
+    "ms": 105
+   },
+   {
+    "at": 480,
+    "ms": 431
+   }
+  ],
+  "shift": [
+   {
+    "at": 462,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "useful": 1027,
+ "height": 800,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0ba-e67d-7172-9d63-54552102dfc4] 176x16"
+  ],
+  "covered": [
+   "div[Manual Trigger port output main] under div[]",
+   "div[Wait a day input main] under div[]",
+   "div[Wait a day port output main] under div[]",
+   "div[Refund input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 372,
+    "ms": 130
+   }
+  ],
+  "shift": [
+   {
+    "at": 576,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

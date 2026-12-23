@@ -1,0 +1,35 @@
+{
+ "useful": 385,
+ "height": 900,
+ "errors": [],
+ "audit": {
+  "small": [
+   "button[exec_01a2a0b8-7fc1-770e-a723-c2512a94b4f7] 176x16"
+  ],
+  "covered": [
+   "div[Load orders input main] under div[]",
+   "div[Sum totals input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 222,
+    "ms": 66
+   }
+  ],
+  "shift": [
+   {
+    "at": 296,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

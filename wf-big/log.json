@@ -1,0 +1,310 @@
+[
+ {
+  "name": "type-search",
+  "ms": 666,
+  "result": "http://127.0.0.1:30960/app/workflows?q=invoices",
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.2382,
+  "who": [
+   {
+    "at": 1387,
+    "value": 0.0538,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->214",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 337->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->296"
+    ]
+   },
+   {
+    "at": 1512,
+    "value": 0.1351,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->214",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 501->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 583->296"
+    ]
+   },
+   {
+    "at": 1649,
+    "value": 0.0493,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->214",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->255"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 1432,
+    "ms": 75
+   },
+   {
+    "at": 1552,
+    "ms": 96
+   }
+  ],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 1552,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 1552,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 1552,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 1553,
+    "ms": 112,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "no-match",
+  "ms": 45,
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "clear-filters",
+  "ms": 195,
+  "focus": "button#workflow-active[All]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 3049,
+    "ms": 131
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerover",
+    "at": 3049,
+    "ms": 152
+   },
+   {
+    "type": "pointerenter",
+    "at": 3049,
+    "ms": 152
+   },
+   {
+    "type": "pointerenter",
+    "at": 3049,
+    "ms": 152
+   },
+   {
+    "type": "pointerenter",
+    "at": 3049,
+    "ms": 152
+   },
+   {
+    "type": "pointerenter",
+    "at": 3049,
+    "ms": 152
+   }
+  ]
+ },
+ {
+  "name": "scroll",
+  "ms": 669,
+  "result": {
+   "count": 37,
+   "worst": 33,
+   "over34": 0,
+   "over100": 0,
+   "ms": 667
+  },
+  "focus": "button#workflow-active[All]",
+  "scroll": "0->403",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "next-page-bottom",
+  "ms": 152,
+  "result": "http://127.0.0.1:30960/app/workflows?page=2",
+  "focus": "button#[Next]",
+  "scroll": "403->403",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 4830,
+    "ms": 87
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 4829,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4829,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4829,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4829,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4829,
+    "ms": 120
+   }
+  ]
+ },
+ {
+  "name": "open-row",
+  "ms": 130,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "403->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0261,
+  "who": [
+   {
+    "at": 5521,
+    "value": 0.0261,
+    "input": true,
+    "who": [
+     "MAIN focus-region h-[calc(100dvh-2.75rem)] overflow-hidden lg:h-d 44->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 5567,
+    "ms": 90
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "back",
+  "ms": 76,
+  "result": "http://127.0.0.1:30960/app/workflows?page=2",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0008,
+  "who": [
+   {
+    "at": 6005,
+    "value": 0.0008,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 116->116"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "state-draft",
+  "ms": 577,
+  "focus": "button#workflow-active[Draft]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1458,
+  "who": [
+   {
+    "at": 6794,
+    "value": 0.1458,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 214->0",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->0",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 337->0"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "state-open",
+  "ms": 47,
+  "focus": "button#workflow-sort[Recently updated]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "reload",
+  "ms": 227,
+  "result": "http://127.0.0.1:30960/app/workflows?active=draft",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0008,
+  "who": [
+   {
+    "at": 212,
+    "value": 0.0008,
+    "input": false,
+    "who": [
+     "DIV grid gap-1 116->116"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 150,
+    "ms": 53
+   }
+  ],
+  "slow": []
+ },
+ {
+  "errors": []
+ }
+]

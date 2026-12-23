@@ -1,0 +1,476 @@
+[
+ {
+  "name": "500-overview",
+  "ms": 1109,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 347,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 68->68",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 267,
+    "ms": 62
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "500-app-workflows",
+  "ms": 1341,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0001,
+  "who": [
+   {
+    "at": 576,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68",
+     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 142->142",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 199,
+    "ms": 54
+   },
+   {
+    "at": 482,
+    "ms": 68
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "500-executions",
+  "ms": 979,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0001,
+  "who": [
+   {
+    "at": 225,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68",
+     "",
+     ""
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-schedules",
+  "ms": 956,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 204,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 68->68",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-credentials",
+  "ms": 984,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 224,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 76->76",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-datastores",
+  "ms": 933,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0012,
+  "who": [
+   {
+    "at": 175,
+    "value": 0.0012,
+    "input": false,
+    "who": [
+     "DIV mt-4 132->116",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 76->68",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-datastores-datastor",
+  "ms": 956,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 195,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-apis",
+  "ms": 960,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0077,
+  "who": [
+   {
+    "at": 206,
+    "value": 0.0077,
+    "input": false,
+    "who": [
+     "DIV mt-6 318->267",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-settings",
+  "ms": 952,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0169,
+  "who": [
+   {
+    "at": 200,
+    "value": 0.0169,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 422->455",
+     "SECTION rounded-xl border border-border bg-card p-4 206->210",
+     "SECTION rounded-xl border border-border bg-card p-4 722->760"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "500-executions-exec_01a",
+  "ms": 971,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 218,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-overview",
+  "ms": 1519,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 189,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 68->68",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-app-workflows",
+  "ms": 1519,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0001,
+  "who": [
+   {
+    "at": 204,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68",
+     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 142->142",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-executions",
+  "ms": 1529,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0001,
+  "who": [
+   {
+    "at": 224,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68",
+     "",
+     ""
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-schedules",
+  "ms": 1652,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 319,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 68->68",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-credentials",
+  "ms": 1521,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 189,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 76->76",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-datastores",
+  "ms": 1518,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.001,
+  "who": [
+   {
+    "at": 169,
+    "value": 0.001,
+    "input": false,
+    "who": [
+     "DIV mt-4 132->116",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 76->68",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-datastores-datastor",
+  "ms": 1516,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 196,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-apis",
+  "ms": 1540,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 216,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 318->318",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-settings",
+  "ms": 1536,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0014,
+  "who": [
+   {
+    "at": 191,
+    "value": 0.0014,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 880->860",
+     "UL mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs 831->811",
+     "#text  832->811"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "slow-executions-exec_01a",
+  "ms": 1527,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 208,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ }
+]

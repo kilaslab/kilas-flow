@@ -1,0 +1,585 @@
+[
+ {
+  "tabs": [
+   "a[K KilasFlow] outline @12,12",
+   "button[Collapse sidebar] outline @167,8",
+   "a[Overview] outline @8,52",
+   "a[Workflows] outline @8,84",
+   "a[Executions] outline @8,116",
+   "a[Schedules] outline @8,148",
+   "a[Credentials] outline @8,180",
+   "a[Data tables] outline @8,212",
+   "a[API] outline @8,244",
+   "a[Settings] outline @8,276",
+   "button[Help] outline @8,800",
+   "button[Theme: Dark] outline @8,832",
+   "button[Language] outline @8,864",
+   "button[Import n8n] outline @1188,68",
+   "button[New workflow] outline @1301,68",
+   "input[Search] outline @228,136",
+   "button[State] outline @480,136",
+   "button[Tag] outline @604,136",
+   "button[Sort] outline @728,136",
+   "input[Select all workflows on this page] outline @241,190",
+   "button[Next] outline @1364,185",
+   "input[Select Place an order] outline @241,227",
+   "a[Place an order Active Active Updated Tod] outline @263,214",
+   "button[Active: Place an order] outline @1347,225",
+   "button[Actions for Place an order] outline @1387,222",
+   "input[Select Read one product] outline @241,268"
+  ]
+ },
+ {
+  "name": "row-hover",
+  "ms": 79,
+  "focus": "input#[Select Read one product]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 1735,
+    "ms": 50
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "row-menu",
+  "ms": 115,
+  "focus": "div#bits-c103[Actions for List products]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 2068,
+    "ms": 58
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "rename-dialog",
+  "ms": 203,
+  "focus": "input#rename-workflow-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 2730,
+    "ms": 115
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 2730,
+    "ms": 200,
+    "target": "HTML"
+   },
+   {
+    "type": "pointerover",
+    "at": 2730,
+    "ms": 200,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2730,
+    "ms": 200
+   },
+   {
+    "type": "pointerenter",
+    "at": 2730,
+    "ms": 200
+   },
+   {
+    "type": "pointerenter",
+    "at": 2730,
+    "ms": 200
+   }
+  ]
+ },
+ {
+  "name": "rename-save",
+  "ms": 377,
+  "focus": "button#bits-c34[Actions for Renamed by the sweep]",
+  "scroll": "0->0",
+  "toast": [
+   "   Saved “Renamed by the sweep”   "
+  ],
+  "alerts": [],
+  "shift": 0.0033,
+  "who": [
+   {
+    "at": 3742,
+    "value": 0.0033,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 214->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->296",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 560->560"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "beforeinput",
+    "at": 3634,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3635,
+    "ms": 104,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "activate-ok",
+  "ms": 46,
+  "focus": "button#bits-c32[Active: Renamed by the sweep]",
+  "scroll": "0->0",
+  "toast": [
+   "   “Renamed by the sweep” is off   ",
+   "   Saved “Renamed by the sweep”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 4518,
+    "value": 0,
+    "input": true,
+    "who": [
+     "SPAN hidden shrink-0 text-2xs text-muted-foreground sm:inline 226->226"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "activate-draft-fails",
+  "ms": 46,
+  "focus": "button#bits-c32[Active: Renamed by the sweep]",
+  "scroll": "0->0",
+  "toast": [
+   "   “Renamed by the sweep” is active   ",
+   "   “Renamed by the sweep” is off   ",
+   "   Saved “Renamed by the sweep”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 5027,
+    "value": 0,
+    "input": true,
+    "who": [
+     "SPAN hidden shrink-0 text-2xs text-muted-foreground sm:inline 226->226"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-dialog",
+  "ms": 553,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [
+   "   “Renamed by the sweep” is active   ",
+   "   “Renamed by the sweep” is off   ",
+   "   Saved “Renamed by the sweep”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 5538,
+    "ms": 75
+   },
+   {
+    "at": 5899,
+    "ms": 111
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 5899,
+    "ms": 176,
+    "target": "HTML"
+   },
+   {
+    "type": "pointerover",
+    "at": 5899,
+    "ms": 176,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerenter",
+    "at": 5899,
+    "ms": 176
+   },
+   {
+    "type": "pointerenter",
+    "at": 5899,
+    "ms": 176
+   },
+   {
+    "type": "pointerenter",
+    "at": 5899,
+    "ms": 176
+   }
+  ]
+ },
+ {
+  "name": "delete",
+  "ms": 602,
+  "focus": "button#bits-c43[Actions for Slow nightly report]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   ",
+   "   “Renamed by the sweep” is active   ",
+   "   “Renamed by the sweep” is off   "
+  ],
+  "alerts": [],
+  "shift": 0.0136,
+  "who": [
+   {
+    "at": 7385,
+    "value": 0.0136,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 419->378",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 460->419",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 501->460"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 7319,
+    "ms": 62
+   },
+   {
+    "at": 7625,
+    "ms": 91
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 7245,
+    "ms": 208,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 7245,
+    "ms": 208
+   },
+   {
+    "type": "pointerover",
+    "at": 7245,
+    "ms": 208,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 7245,
+    "ms": 208
+   },
+   {
+    "type": "pointerenter",
+    "at": 7245,
+    "ms": 208
+   }
+  ]
+ },
+ {
+  "name": "select-two",
+  "ms": 205,
+  "focus": "input#[Select Place an order]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   ",
+   "   “Renamed by the sweep” is active   "
+  ],
+  "alerts": [],
+  "shift": 0.0285,
+  "who": [
+   {
+    "at": 8372,
+    "value": 0.0285,
+    "input": true,
+    "who": [
+     "DIV mt-4 180->242"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "bulk-activate",
+  "ms": 89,
+  "focus": "input#workflows-select-all[Select all workflows on this page]",
+  "scroll": "0->0",
+  "toast": [
+   "   Activated 2 workflows   ",
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0306,
+  "who": [
+   {
+    "at": 9079,
+    "value": 0.0285,
+    "input": true,
+    "who": [
+     "DIV mt-4 242->180"
+    ]
+   },
+   {
+    "at": 9123,
+    "value": 0.0021,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->214"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "bulk-delete-dialog",
+  "ms": 206,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [
+   "   Activated 2 workflows   ",
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0285,
+  "who": [
+   {
+    "at": 9647,
+    "value": 0.0285,
+    "input": true,
+    "who": [
+     "DIV mt-4 180->242"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "new-dialog",
+  "ms": 318,
+  "focus": "input#workflow-name[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Activated 2 workflows   ",
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 10430,
+    "ms": 136,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 10439,
+    "ms": 256,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "new-empty-submit",
+  "ms": 13,
+  "focus": "input#workflow-name[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Activated 2 workflows   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 11577,
+    "ms": 256,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 11577,
+    "ms": 256,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 11578,
+    "ms": 256,
+    "target": "INPUT"
+   },
+   {
+    "type": "click",
+    "at": 11578,
+    "ms": 256,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 11585,
+    "ms": 248,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "import-dialog",
+  "ms": 416,
+  "focus": "input#import-file[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Activated 2 workflows   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 12529,
+    "ms": 118
+   }
+  ],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 12201,
+    "ms": 144,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 12211,
+    "ms": 240,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerover",
+    "at": 12529,
+    "ms": 176,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 12529,
+    "ms": 176
+   },
+   {
+    "type": "pointerenter",
+    "at": 12529,
+    "ms": 176
+   }
+  ]
+ },
+ {
+  "name": "duplicate",
+  "ms": 1632,
+  "result": "http://127.0.0.1:25741/app/workflows/wf_01a2a0b8-858c-7c31-bb4e-fbc8a01c44e6",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0424,
+  "who": [
+   {
+    "at": 14028,
+    "value": 0.0163,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 276->317",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 317->358",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 358->399"
+    ]
+   },
+   {
+    "at": 14087,
+    "value": 0.0261,
+    "input": true,
+    "who": [
+     "MAIN focus-region h-[calc(100dvh-2.75rem)] overflow-hidden lg:h-d 44->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 13913,
+    "ms": 53
+   },
+   {
+    "at": 14165,
+    "ms": 139
+   }
+  ],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 13511,
+    "ms": 224
+   },
+   {
+    "type": "keyup",
+    "at": 13537,
+    "ms": 200,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerover",
+    "at": 13792,
+    "ms": 128,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 13792,
+    "ms": 128
+   },
+   {
+    "type": "pointerenter",
+    "at": 13792,
+    "ms": 128
+   }
+  ]
+ }
+]

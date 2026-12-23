@@ -1,0 +1,631 @@
+[
+ {
+  "tabs": [
+   "a[K KilasFlow] outline @12,12",
+   "button[Collapse sidebar] outline @167,8",
+   "a[Overview] outline @8,52",
+   "a[Workflows] outline @8,84",
+   "a[Executions] outline @8,116",
+   "a[Schedules] outline @8,148",
+   "a[Credentials] outline @8,180",
+   "a[Data tables] outline @8,212",
+   "a[API] outline @8,244",
+   "a[Settings] outline @8,276",
+   "button[Help] outline @8,800",
+   "button[Theme: Dark] outline @8,832",
+   "button[Language] outline @8,864",
+   "a[Data tables] outline @228,66",
+   "button[Import] outline @898,100",
+   "button[Export] outline @985,100",
+   "button[Create REST API] outline @1071,100",
+   "button[Add row] outline @1217,100",
+   "button[Add column] outline @1312,100",
+   "input[Search rows] outline @228,144",
+   "button[Filter] outline @492,144",
+   "button[Select all rows on this page] outline @241,191",
+   "button[Sort by id ascending] outline @269,191",
+   "button[Sort by customer ascending] outline @309,191",
+   "button[Actions for column customer] outline @413,187",
+   "button[Sort by total ascending] outline @461,191",
+   "button[Actions for column total] outline @547,187",
+   "button[Sort by paid ascending] outline @595,191",
+   "button[Actions for column paid] outline @683,187",
+   "button[Sort by ordered_at ascending] outline @731,191"
+  ]
+ },
+ {
+  "name": "load-more",
+  "ms": 1319,
+  "result": 200,
+  "focus": "button#[Load more]",
+  "scroll": "0->4928",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.8884,
+  "who": [
+   {
+    "at": 1362,
+    "value": 0.7486,
+    "input": true,
+    "who": [
+     "DIV mt-4 flex justify-center 852->0",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 132->132",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 58->58"
+    ]
+   },
+   {
+    "at": 1844,
+    "value": 0.114,
+    "input": true,
+    "who": [
+     "DIV mt-4 flex justify-center 852->0",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 21->21",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 58->58"
+    ]
+   },
+   {
+    "at": 2176,
+    "value": 0.0258,
+    "input": true,
+    "who": [
+     "DIV mt-4 flex justify-center 852->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 1280,
+    "ms": 64
+   },
+   {
+    "at": 1710,
+    "ms": 113
+   },
+   {
+    "at": 2081,
+    "ms": 68
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "cell-edit",
+  "ms": 134,
+  "focus": "input#[Edit customer in row 51]",
+  "scroll": "4928->1632",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0011,
+  "who": [
+   {
+    "at": 2952,
+    "value": 0.0011,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 468->472",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 505->509",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 542->546"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "cell-save",
+  "ms": 412,
+  "result": {
+   "skeletonFrames": 0,
+   "rows": 200
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "1632->1632",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0011,
+  "who": [
+   {
+    "at": 3691,
+    "value": 0.0011,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 472->468",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 509->505",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 546->542"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "sort",
+  "ms": 387,
+  "result": {
+   "skeletonFrames": 0
+  },
+  "focus": "button#[Sort by total descending]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0044,
+  "who": [
+   {
+    "at": 1270,
+    "value": 0.0044,
+    "input": true,
+    "who": [
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 324->324",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 398->398",
+     "TD p-2 align-middle [&:has([role=checkbox])]:pr-0 max-w-56 trun 287->287"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "search",
+  "ms": 522,
+  "focus": "input#datastore-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.4208,
+  "who": [
+   {
+    "at": 2650,
+    "value": 0.4208,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 472->250",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 657->287",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 842->324"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 2542,
+    "ms": 89
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "search-none",
+  "ms": 710,
+  "focus": "input#datastore-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.001,
+  "who": [
+   {
+    "at": 3275,
+    "value": 0.001,
+    "input": false,
+    "who": [
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 185->185",
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 185->185",
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 185->185"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "filter-panel",
+  "ms": 502,
+  "focus": "button#[Add condition]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1014,
+  "who": [
+   {
+    "at": 4194,
+    "value": 0.0686,
+    "input": true,
+    "who": [
+     "DIV overflow-hidden rounded-xl border border-border bg-card tran 184->298",
+     "P text-xs tabular-nums text-muted-foreground 150->270"
+    ]
+   },
+   {
+    "at": 4555,
+    "value": 0.0009,
+    "input": true,
+    "who": [
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 299->299",
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 299->299",
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 299->299"
+    ]
+   },
+   {
+    "at": 4630,
+    "value": 0.0319,
+    "input": true,
+    "who": [
+     "DIV overflow-hidden rounded-xl border border-border bg-card tran 298->370",
+     "UL grid gap-2 189->225",
+     "DIV flex flex-wrap gap-2 225->297"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 4383,
+    "ms": 143
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "add-row",
+  "ms": 93,
+  "focus": "input#row-field-customer[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "add-column",
+  "ms": 297,
+  "focus": "input#column-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 5685,
+    "ms": 136,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 5691,
+    "ms": 136,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerover",
+    "at": 5937,
+    "ms": 112,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 5937,
+    "ms": 112
+   },
+   {
+    "type": "pointerenter",
+    "at": 5937,
+    "ms": 112
+   }
+  ]
+ },
+ {
+  "name": "add-column-empty",
+  "ms": 6,
+  "focus": "input#column-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 6528,
+    "ms": 136,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 6528,
+    "ms": 136,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 6528,
+    "ms": 136,
+    "target": "INPUT"
+   },
+   {
+    "type": "click",
+    "at": 6528,
+    "ms": 136,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 6531,
+    "ms": 128,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "import",
+  "ms": 303,
+  "focus": "input#transfer-file[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 7048,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 7052,
+    "ms": 104,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "export",
+  "ms": 396,
+  "focus": "input#[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 8193,
+    "ms": 56
+   }
+  ],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 7857,
+    "ms": 192,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 7861,
+    "ms": 184,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerover",
+    "at": 8185,
+    "ms": 128,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 8185,
+    "ms": 128
+   },
+   {
+    "type": "pointerenter",
+    "at": 8185,
+    "ms": 128
+   }
+  ]
+ },
+ {
+  "name": "create-api",
+  "ms": 311,
+  "focus": "input#restapi-resource[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 8796,
+    "ms": 120
+   },
+   {
+    "type": "keyup",
+    "at": 8804,
+    "ms": 112,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "select-row",
+  "ms": 254,
+  "focus": "button#bits-c130[Select row 1]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.028,
+  "who": [
+   {
+    "at": 9866,
+    "value": 0.028,
+    "input": true,
+    "who": [
+     "DIV mt-3 144->202"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "bool-edit",
+  "ms": 84,
+  "focus": "div#bits-c201[Edit paid in row 4]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "date-edit",
+  "ms": 61,
+  "focus": "input#[Edit ordered_at in row 4]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0118,
+  "who": [
+   {
+    "at": 10833,
+    "value": 0.0118,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 605->609",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 753->757",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 679->683"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "column-menu",
+  "ms": 124,
+  "focus": "div#bits-c83[Actions for column total]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0118,
+  "who": [
+   {
+    "at": 11285,
+    "value": 0.0118,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 609->605",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 757->753",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 683->679"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "column-rename",
+  "ms": 92,
+  "focus": "input#column-rename[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "types-add-row",
+  "ms": 86,
+  "focus": "input#row-field-title[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "types-options-edit",
+  "ms": 257,
+  "focus": "div#bits-c58[Edit status in row 1]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 1615,
+    "ms": 152,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 1622,
+    "ms": 152,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "types-json-edit",
+  "ms": 40,
+  "focus": "input#[Edit payload in row 1]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0006,
+  "who": [
+   {
+    "at": 2343,
+    "value": 0.0006,
+    "input": true,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 250->254",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 287->291",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 324->328"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "wide-scroll",
+  "ms": 1033,
+  "result": {
+   "count": 47,
+   "worst": 33,
+   "over34": 0,
+   "over100": 0,
+   "ms": 1017
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "errors": [
+   "warning: https://svelte.dev/e/derived_inert"
+  ]
+ }
+]
