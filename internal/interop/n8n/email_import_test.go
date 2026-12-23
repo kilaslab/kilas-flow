@@ -6,6 +6,7 @@ package n8n_test
 // drops is named in the report rather than silently changed.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -68,6 +69,169 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 				t.Errorf("no issue named the dropped attribution footer: %#v", result.Unsupported)
 			}
 		})
+	}
+}
+
+// n8n's send and wait imports as this node's own, ready but for its credential,
+// and goes back out as it came. Imported as a plain send, which it once was, it
+// failed for want of a body, or mailed the one left over in the node.
+func TestSendEmailCarriesASendAndWaitBothWays(t *testing.T) {
+	t.Parallel()
+
+	const approval = `{"operation":"sendAndWait","fromEmail":"ops@example.test","toEmail":"alice@example.test","subject":"Refund?",
+	  "message":"=Approve {{ $json.amount }}?","approvalOptions":{"values":{"approvalType":"double","disapproveLabel":"=No, {{ $json.name }}"}},
+	  "options":{"limitWaitTime":{"values":{"limitType":"afterTimeInterval","resumeAmount":"={{ $json.hours }}","resumeUnit":"hours"}},
+	    "appendAttribution":false,"allowUnauthorizedCerts":true,"responseFormCustomCss":"body{}"}}`
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, approval))
+	node := nodeByName(result.Document, "Legacy")
+	if node.Type != n8n.EmailSendNodeType || node.Parameters["operation"] != "sendAndWait" {
+		t.Fatalf("imported as %s running %v, want Send Email's send and wait", node.Type, node.Parameters["operation"])
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("blocking issues = %#v, want none", blocking)
+	}
+	if got := expressionTemplate(t, node.Parameters["message"]); got != "Approve {{ $json.amount }}?" {
+		t.Errorf("message = %q", got)
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	limit, _ := options["limitWaitTime"].(map[string]any)["values"].(map[string]any)
+	if got := expressionTemplate(t, limit["resumeAmount"]); got != "{{ $json.hours }}" {
+		t.Errorf("the limit = %#v, want its expression converted", limit)
+	}
+	if options["appendAttribution"] != false || options["allowUnauthorizedCerts"] != true {
+		t.Errorf("options = %#v, want n8n's carried", options)
+	}
+	if issue, found := issueOn(result, "options.responseFormCustomCss"); !found || issue.Severity != n8n.SeverityDropped {
+		t.Errorf("the custom CSS was not reported as dropped: %#v", result.Unsupported)
+	}
+	compileImported(t, result.Document, registry(t))
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name != "Legacy" {
+			continue
+		}
+		var want map[string]any
+		if err := json.Unmarshal([]byte(approval), &want); err != nil {
+			t.Fatal(err)
+		}
+		delete(want["options"].(map[string]any), "responseFormCustomCss")
+		if got := mustJSON(t, node.Parameters); node.TypeVersion != 2.1 || got != mustJSON(t, want) {
+			t.Errorf("exported v%v as\n%s\nwant\n%s", node.TypeVersion, got, mustJSON(t, want))
+		}
+	}
+}
+
+// Version 1 has no send and wait, so a node written at 1 that now waits goes
+// out at one that has it.
+func TestASendAndWaitIsNotExportedAtVersionOne(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi"}`))
+	for index := range result.Document.Nodes {
+		if result.Document.Nodes[index].Name == "Legacy" {
+			result.Document.Nodes[index].Parameters = map[string]any{"operation": "sendAndWait", "message": "ok?",
+				"responseType": "customForm", "formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Why", "fieldName": "reason"}}}}
+		}
+	}
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name == "Legacy" && node.TypeVersion < 2 {
+			t.Errorf("exported at %v, which has no send and wait", node.TypeVersion)
+		}
+	}
+	named := false
+	for _, issue := range exported.Lossy {
+		named = named || issue.Field == "formFields"
+	}
+	if !named {
+		t.Errorf("nothing says the field's custom name is ignored: %#v", exported.Lossy)
+	}
+}
+
+// A webhook connection to Discord has the one operation, taken whatever the
+// bot's picker was left on, except for this.
+func TestADiscordSendAndWaitNeverImportsAsAPlainSend(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.discord", 2, `{"authentication":"webhook","operation":"sendAndWait","message":"Approve the refund?"}`))
+	if node := nodeByName(result.Document, "Legacy"); node.Type != n8n.UnsupportedNodeType {
+		t.Errorf("imported as %q, want the placeholder", node.Type)
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "waits for the answer") {
+		t.Errorf("blocking issues = %#v, want one that says it waits for an answer", blocking)
+	}
+}
+
+// A plain send's options are read per item like any other parameter, so an
+// expression in one is one here, and one again in n8n.
+func TestSendEmailCarriesTheExpressionsInItsOptions(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","html":"hi",
+	  "options":{"ccEmail":"=c@{{ $json.d }}","replyTo":"r@example.test","allowUnauthorizedCerts":true}}`))
+	options, _ := nodeByName(result.Document, "Legacy").Parameters["options"].(map[string]any)
+	if got := expressionTemplate(t, options["ccEmail"]); got != "c@{{ $json.d }}" {
+		t.Errorf("ccEmail = %q, want the expression", got)
+	}
+	if options["replyTo"] != "r@example.test" || options["allowUnauthorizedCerts"] != true {
+		t.Errorf("options = %#v, want the plain ones as they were", options)
+	}
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name != "Legacy" {
+			continue
+		}
+		want := map[string]any{"ccEmail": "=c@{{ $json.d }}", "replyTo": "r@example.test", "allowUnauthorizedCerts": true}
+		if got := mustJSON(t, node.Parameters["options"]); got != mustJSON(t, want) {
+			t.Errorf("exported options = %s, want %s", got, mustJSON(t, want))
+		}
+	}
+}
+
+// A dropdown's choice may be an expression, in a row of the editor's or as an
+// import stores it.
+func TestAnExpressionInAFormsChoicesIsExported(t *testing.T) {
+	t.Parallel()
+
+	const choices = `{"values":[{"option":"=Pay {{ $json.half }}"},{"option":"Nothing"}]}`
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, `{"operation":"sendAndWait","fromEmail":"a@example.test","toEmail":"b@example.test","message":"ok?",
+	  "responseType":"customForm","formFields":{"values":[{"fieldLabel":"What","fieldType":"dropdown","fieldOptions":`+choices+`}]}}`))
+	exportedChoices := func() string {
+		exported, err := n8n.Export(result.Document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		for _, node := range exported.Document.Nodes {
+			if node.Name == "Legacy" {
+				rows := node.Parameters["formFields"].(map[string]any)["values"].([]any)
+				return mustJSON(t, rows[0].(map[string]any)["fieldOptions"])
+			}
+		}
+		t.Fatal("no node was exported")
+		return ""
+	}
+	if got := exportedChoices(); got != choices {
+		t.Errorf("exported %s, want %s", got, choices)
+	}
+	for index := range result.Document.Nodes {
+		if result.Document.Nodes[index].Name == "Legacy" {
+			row := result.Document.Nodes[index].Parameters["formFields"].(map[string]any)["values"].([]any)[0].(map[string]any)
+			row["fieldOptions"] = map[string]any{"values": []any{
+				map[string]any{"option": map[string]any{"mode": "expression", "value": "Pay {{ $json.half }}"}}, map[string]any{"option": "Nothing"}}}
+		}
+	}
+	if got := exportedChoices(); got != choices {
+		t.Errorf("exported %s from the editor's rows, want %s", got, choices)
 	}
 }
 
