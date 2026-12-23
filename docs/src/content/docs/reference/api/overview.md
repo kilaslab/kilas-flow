@@ -1,53 +1,26 @@
 ---
 title: Overview
-description: "One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions. Generated from the live OpenAPI document."
+description: "The counts of a tenant in one request: workflows, schedules, credentials and the last day of executions."
 sidebar:
   order: 6
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## Get the workspace overview
 
-One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions.
+`GET /api/v1/overview` (`get-overview`)
 
-## Get the workspace overview (`get-overview`)
+Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures.
 
-`GET /api/v1/overview`
+The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.
 
-Returns the tenant's counts in one request: workflows and schedules with how many are active, credentials, and the executions that started in the last 24 hours by outcome, with the five newest failures. The counts are aggregates over the caller's tenant only. The execution figures cover a fixed window so the request costs the same however long the instance has been running.
+```sh
+curl "$KILASFLOW_HOST/api/v1/overview" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
 
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `OverviewResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `OverviewResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `credentials` | yes | `OverviewCount` | — |
-| `credentials.total` | yes | `integer` | — |
-| `executions` | yes | `OverviewExecutions` | — |
-| `executions.cancelled` | yes | `integer` | — |
-| `executions.failed` | yes | `integer` | — |
-| `executions.recentFailures` | yes | `array or null` | The newest failed executions of the window, newest first, at most five |
-| `executions.running` | yes | `integer` | Queued, running or cancelling: not finished yet |
-| `executions.since` | yes | `string` | Start of the window: executions that started at or after this instant are counted |
-| `executions.succeeded` | yes | `integer` | — |
-| `executions.total` | yes | `integer` | Every execution that started in the window, in any status |
-| `executions.waiting` | yes | `integer` | Paused on a wait, an approval or a form |
-| `executions.windowHours` | yes | `integer` | Length of the window in hours |
-| `schedules` | yes | `OverviewActiveCount` | — |
-| `schedules.active` | yes | `integer` | How many of them are active |
-| `schedules.total` | yes | `integer` | — |
-| `workflows` | yes | `OverviewActiveCount` | — |
-| `workflows.active` | yes | `integer` | How many of them are active |
-| `workflows.total` | yes | `integer` | — |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -85,9 +58,13 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/overview" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot read the workspace overview.”
+| Field | Description |
+| --- | --- |
+| `executions.recentFailures` | The newest failed executions of the window, newest first, at most five. |
+| `executions.running` | Queued, running or cancelling: not finished yet. |
+| `executions.since` | Start of the window: executions that started at or after this instant are counted. |
+| `executions.total` | Every execution that started in the window, in any status. |
+| `executions.waiting` | Paused on a wait, an approval or a form. |
+| `executions.windowHours` | Length of the window in hours. |
+| `schedules.active` | How many of them are active. |
+| `workflows.active` | How many of them are active. |
