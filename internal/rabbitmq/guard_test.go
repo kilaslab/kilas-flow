@@ -2,14 +2,16 @@ package rabbitmq
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
 func frameOf(kind byte, channel uint16, payload []byte) []byte {
@@ -45,7 +47,7 @@ func guarded(t *testing.T, prefetch int, largest int64) (*guard, net.Conn) {
 	t.Helper()
 	near, far := net.Pipe()
 	t.Cleanup(func() { _ = near.Close(); _ = far.Close() })
-	guard := newGuard(near, safehttp.Policy{MaxResponseBytes: largest})
+	guard := newGuard(near, Settings{MaxMessageBytes: largest})
 	guard.expect(prefetch)
 	return guard, far
 }
@@ -179,18 +181,19 @@ func TestAMessageThatIsTooLargeWaitsForTheOnesBeforeIt(t *testing.T) {
 	}()
 	guard.release()
 	select {
-	case <-guard.tooLarge:
+	case <-guard.stopped:
 		t.Fatal("the subscription ended with a message still to be stored")
 	case <-time.After(100 * time.Millisecond):
 	}
 	guard.release()
 	select {
-	case <-guard.tooLarge:
+	case <-guard.stopped:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the message that is too large was not reported")
 	}
-	if err := guard.refusal(); err == nil || !strings.Contains(err.Error(), "101 bytes") || !strings.Contains(err.Error(), "outbound.max_response_bytes") {
-		t.Errorf("refusal = %v, want the size and the setting", err)
+	var tooLarge *TooLargeError
+	if err := guard.refusal(); !errors.As(err, &tooLarge) || *tooLarge != (TooLargeError{Size: 101, Limit: 100}) || !IsLasting(err) {
+		t.Errorf("refusal = %v, want the size and the limit", err)
 	}
 	if passed := <-rest; !bytes.HasSuffix(passed, goodbye) {
 		t.Errorf("the client was handed %x, want nothing between the delivery and the goodbye", passed)
@@ -210,5 +213,181 @@ func TestAReaderThatWaitsEndsWithTheConnection(t *testing.T) {
 	case <-ended:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the reader still waits for room on a connection that is closed")
+	}
+}
+
+// room is a Settings.Room that has to be told when there is some.
+type room struct {
+	asked  chan int64
+	answer chan error
+	free   atomic.Int64
+}
+
+func newRoom() *room { return &room{asked: make(chan int64, 10), answer: make(chan error, 10)} }
+
+func (room *room) ask(ctx context.Context, bytes int64) (func(), error) {
+	room.asked <- bytes
+	select {
+	case err := <-room.answer:
+		if err != nil {
+			return nil, err
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	room.free.Add(-bytes)
+	return func() { room.free.Add(bytes) }, nil
+}
+
+// A message is read only once there is room for it, and its room is given back
+// however it ends.
+func TestAMessageWaitsForRoomBeforeItIsRead(t *testing.T) {
+	t.Parallel()
+	guard, broker := guarded(t, 10, 1<<20)
+	room := newRoom()
+	guard.askRoom = room.ask
+	message := messageFrames([]byte("first"))
+	go func() { _, _ = broker.Write(bytes.Repeat(message, 3)) }()
+	announced := len(methodFrame(1, 60, 60, 0))
+	if _, err := io.CopyN(io.Discard, guard, int64(announced)); err != nil {
+		t.Fatal(err)
+	}
+	rest := make(chan error, 1)
+	read := func(count int) {
+		go func() { _, err := io.CopyN(io.Discard, guard, int64(count)); rest <- err }()
+	}
+	read(len(message) - announced)
+	if asked := <-room.asked; asked != 5+14 {
+		t.Errorf("room for %d bytes was asked for, want the body and its header", asked)
+	}
+	select {
+	case <-rest:
+		t.Fatal("the message was read without room for it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	room.answer <- nil
+	if err := <-rest; err != nil {
+		t.Fatal(err)
+	}
+	read(len(message))
+	<-room.asked
+	room.answer <- nil
+	if err := <-rest; err != nil {
+		t.Fatal(err)
+	}
+	guard.release()
+	if held := -room.free.Load(); held != 19 {
+		t.Errorf("%d bytes are held after one of two messages was released", held)
+	}
+	// The third one still waits when the connection ends.
+	read(len(message))
+	<-room.asked
+	guard.abort()
+	if err := <-rest; err == nil {
+		t.Error("a message was read on a connection that ended")
+	}
+	if held := room.free.Load(); held != 0 {
+		t.Errorf("%d bytes are held by a connection that ended", -held)
+	}
+}
+
+func TestAWaitForRoomEndsWithTheGoodbyeOrTheSubscription(t *testing.T) {
+	t.Parallel()
+	for name, leave := range map[string]bool{"the trigger stops": true, "no room comes free": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			guard, broker := guarded(t, 10, 1<<20)
+			room := newRoom()
+			guard.askRoom = room.ask
+			guard.ask(connectionCloseOK)
+			goodbye := methodFrame(0, 10, 51)
+			go func() { _, _ = broker.Write(append(messageFrames([]byte("one")), goodbye...)) }()
+			passed := make(chan []byte, 1)
+			go func() {
+				received := make([]byte, len(methodFrame(1, 60, 60, 0))+len(goodbye))
+				_, _ = io.ReadFull(guard, received)
+				passed <- received
+			}()
+			<-room.asked
+			if leave {
+				guard.drain()
+			} else {
+				room.answer <- context.DeadlineExceeded
+				select {
+				case <-guard.stopped:
+				case <-time.After(30 * time.Second):
+					t.Fatal("the subscription goes on")
+				}
+				if err := guard.refusal(); err == nil || !strings.Contains(err.Error(), "no room") || IsLasting(err) {
+					t.Errorf("refusal = %v, want an ordinary failure about the room", err)
+				}
+			}
+			if received := <-passed; !bytes.HasSuffix(received, goodbye) {
+				t.Errorf("the client was handed %x, want the goodbye and no message", received)
+			}
+		})
+	}
+}
+
+// A message has its room from the start, so a broker may not take for ever to
+// send it, whatever else it sends meanwhile.
+func TestAMessageHasToArriveInTime(t *testing.T) {
+	t.Parallel()
+	guard, broker := guarded(t, 10, 1<<20)
+	begun := append(append(methodFrame(1, 60, 60, 0), headerFrame(300)...), frameOf(frameBody, 1, make([]byte, 100))...)
+	go func() {
+		_, _ = broker.Write(begun)
+		for {
+			if _, err := broker.Write(frameOf(frameHeartbeat, 0, nil)); err != nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	if _, err := io.CopyN(io.Discard, guard, int64(len(begun))); err != nil {
+		t.Fatal(err)
+	}
+	guard.mu.Lock()
+	if left := time.Until(guard.complete); left <= 0 || left > silence {
+		t.Errorf("the rest of the message has %s to arrive", left)
+	}
+	guard.complete = time.Now().Add(200 * time.Millisecond)
+	guard.mu.Unlock()
+	ended := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, guard); ended <- err }()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("error = %v, want the deadline", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the message is still waited for")
+	}
+}
+
+// The client drops a message for a consumer it does not have. Next asks for
+// one that has been here for long.
+func TestAMessageNobodyTakesIsNoticed(t *testing.T) {
+	t.Parallel()
+	guard, broker := guarded(t, 10, 1<<20)
+	message := messageFrames([]byte("astray"))
+	go func() { _, _ = broker.Write(message) }()
+	announced := len(message) - len(frameOf(frameBody, 1, []byte("astray")))
+	if _, err := io.CopyN(io.Discard, guard, int64(announced)); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if guard.unclaimed(later) {
+		t.Error("a message that is still being read counts as one nobody takes")
+	}
+	if _, err := io.CopyN(io.Discard, guard, int64(len(message)-announced)); err != nil {
+		t.Fatal(err)
+	}
+	if !guard.unclaimed(later) || guard.unclaimed(time.Now().Add(-time.Minute)) {
+		t.Error("the message is not noticed, or too early")
+	}
+	guard.release()
+	if guard.unclaimed(later) {
+		t.Error("a message that was released counts as one nobody takes")
 	}
 }

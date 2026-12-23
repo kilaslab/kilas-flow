@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -85,7 +86,7 @@ func rabbitMQTriggerNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "jsonParseBody", Label: "JSON Parse Body", Kind: node.PropertyBoolean, Default: false,
-						Description: "Read the message as JSON. One that is not JSON stays text.",
+						Description: "Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text.",
 					},
 					{
 						Key: "onlyContent", Label: "Only Content", Kind: node.PropertyBoolean, Default: false,
@@ -170,9 +171,21 @@ func NewRabbitMQConsumer(policy safehttp.Policy) *RabbitMQConsumer {
 
 // Consume implements consumer.Handler.
 func (handler *RabbitMQConsumer) Consume(ctx context.Context, claim consumer.Claim, deliver consumer.Deliver) error {
+	err := handler.consume(ctx, claim, deliver)
+	var tooLarge *rabbitmq.TooLargeError
+	switch {
+	case errors.As(err, &tooLarge):
+		return consumer.TooLarge(tooLarge.Size, tooLarge.Limit)
+	case rabbitmq.IsLasting(err):
+		return consumer.Lasting(err)
+	}
+	return err
+}
+
+func (handler *RabbitMQConsumer) consume(ctx context.Context, claim consumer.Claim, deliver consumer.Deliver) error {
 	trigger, err := readRabbitMQTrigger(claim.Node)
 	if err != nil {
-		return err
+		return consumer.Lasting(err)
 	}
 	credential, err := rabbitMQCredential(ctx, claim)
 	if err != nil {
@@ -184,6 +197,10 @@ func (handler *RabbitMQConsumer) Consume(ctx context.Context, claim consumer.Cla
 		TLS: credentialBool(credential.Fields["ssl"], false), CA: credential.Fields["ca"],
 		InsecureCerts: credentialBool(credential.Fields["disableTlsVerification"], false),
 		Policy:        handler.policy, AllowedHost: credential.AllowsHost,
+		MaxMessageBytes: claim.MaxMessageBytes,
+		Room: func(ctx context.Context, bytes int64) (func(), error) {
+			return claim.Budget.Acquire(ctx, claim.TenantID, bytes)
+		},
 	})
 	if err != nil {
 		return err
@@ -221,10 +238,10 @@ func rabbitMQCredential(ctx context.Context, claim consumer.Claim) (engine.Crede
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, errors.New("a RabbitMQ credential holding the server and login is required")
+		return engine.Credential{}, consumer.Lasting(errors.New("a RabbitMQ credential holding the server and login is required"))
 	}
 	if credential.Type != RabbitMQCredentialType {
-		return engine.Credential{}, fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type)
+		return engine.Credential{}, consumer.Lasting(fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type))
 	}
 	return credential, nil
 }
@@ -269,8 +286,9 @@ func rabbitMQContent(body []byte, parse bool) (content any, encoded bool) {
 	}
 	if parse {
 		// Kept as it was written, so that a number too long for a float is
-		// not rounded on its way into the run.
-		if trimmed := bytes.TrimSpace(body); json.Valid(trimmed) {
+		// not rounded on its way into the run. JSON that is nested too deep to
+		// be written or read again stays text: it would come back for ever.
+		if trimmed := bytes.TrimSpace(body); webhook.ReadableJSON(trimmed) {
 			return json.RawMessage(trimmed), false
 		}
 	}

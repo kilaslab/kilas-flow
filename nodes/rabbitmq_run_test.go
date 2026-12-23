@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net"
@@ -252,20 +253,103 @@ func TestRabbitMQTriggerFollowsWhatIsPublished(t *testing.T) {
 
 func TestRabbitMQMessageThatIsTooLargeStaysInTheQueue(t *testing.T) {
 	rabbitSetups(t, func(t *testing.T, setup rabbitSetup) {
-		setup.policy.MaxResponseBytes = 100_000
 		queue := setup.broker.Queue(nil)
 		// Without message IDs, so that a message stored twice shows.
 		setup.broker.Publish(queue, amqp.Publishing{Body: []byte("one")}, amqp.Publishing{Body: []byte("two")},
 			amqp.Publishing{Body: make([]byte, 100_001)}, amqp.Publishing{Body: []byte("behind")})
 		setup.Publish(setup.Tenant, "", rabbitTrigger(queue, setup.credential(t).ID, nil))
-		service := setup.start()
+		service := setup.start(tooLargeAt(100_000), quickRetries)
 		setup.WaitFor("a second connection", func() bool { return setup.proxy.Accepted() >= 2 })
-		setup.WaitFor("the size in the log", func() bool { return strings.Contains(setup.Log.String(), "a message of 100001 bytes") })
 		service.Close()
+		if log := setup.Log.String(); !strings.Contains(log, "a message of 100001 bytes") || !strings.Contains(log, "webhook.max_body_bytes") {
+			t.Errorf("log = %s, want the size and the setting", log)
+		}
 		if got := setup.Contents(setup.Tenant); !reflect.DeepEqual(got, []string{"one", "two"}) {
 			t.Errorf("runs = %v, want the ones before the large message, once each", got)
 		}
 		setup.WaitFor("the rest to be back in the queue", func() bool { messages, _ := setup.broker.Depth(queue); return messages == 2 })
+	})
+}
+
+func tooLargeAt(bytes int64) func(*consumer.Options) {
+	return func(options *consumer.Options) { options.MaxMessageBytes = bytes }
+}
+
+// quickRetries has failures tried again at once, however long they last.
+func quickRetries(options *consumer.Options) {
+	options.Retry = consumer.Backoff{First: 10 * time.Millisecond, Most: 20 * time.Millisecond}
+	options.LastingRetry = options.Retry
+}
+
+// RabbitMQ 4 drops a message from a quorum queue when it was returned more
+// than 20 times, and a connection that ends returns all it was handed. A
+// message that cannot be taken must not have the ones behind it dropped, which
+// it did after 20 connections.
+func TestRabbitMQMessageThatIsTooLargeKeepsTheOnesBehindIt(t *testing.T) {
+	rabbitSetups(t, func(t *testing.T, setup rabbitSetup) {
+		for connections, arguments := range map[int]amqp.Table{
+			20: {"x-queue-type": "quorum"},
+			30: {"x-queue-type": "quorum", "x-delivery-limit": int32(30)},
+		} {
+			dropped := setup.broker.Queue(nil)
+			arguments["x-dead-letter-exchange"], arguments["x-dead-letter-routing-key"] = "", dropped
+			queue := setup.broker.Queue(arguments)
+			behind, contents := numberedMessages(0, 5, false)
+			setup.broker.Publish(queue, append([]amqp.Publishing{{Body: make([]byte, 100_001)}}, behind...)...)
+			tenant := repository.TenantScope{ID: "limit-" + strconv.Itoa(connections)}
+			credential := setup.Credential(tenant, credentials.Record{Name: "RabbitMQ", Type: nodes.RabbitMQCredentialType, Fields: map[string]string{
+				"hostname": setup.proxy.Host, "port": setup.proxy.Port, "username": setup.broker.User, "password": setup.broker.Pass}})
+			before := setup.proxy.Accepted()
+			setup.Publish(tenant, "", rabbitTrigger(queue, credential.ID, nil))
+			service := setup.start(tooLargeAt(100_000), quickRetries)
+			// The large one is dropped in the end, as its queue says, and only it.
+			setup.WaitFor("the messages behind it", func() bool { return len(setup.Runs(tenant)) >= len(contents) })
+			service.Close()
+			if got := setup.Contents(tenant); !reflect.DeepEqual(got, contents) {
+				t.Errorf("runs = %v, want the messages behind the large one", got)
+			}
+			if messages, _ := setup.broker.Depth(dropped); messages != 1 {
+				t.Errorf("RabbitMQ dropped %d messages, want the large one alone", messages)
+			}
+			if made := setup.proxy.Accepted() - before; made <= connections {
+				t.Errorf("the large message was dropped after %d connections, want more than %d", made, connections)
+			}
+		}
+	})
+}
+
+// Limits per connection add up over the triggers of a workspace. All its
+// messages get their turn within its share, one behind the other.
+func TestRabbitMQTriggersShareTheirWorkspacesMemory(t *testing.T) {
+	const triggers, each, size = 8, 6, 400 << 10
+	rabbitSetups(t, func(t *testing.T, setup rabbitSetup) {
+		budget := consumer.NewBudget(4 << 20)
+		credential := setup.credential(t).ID
+		for range triggers {
+			queue := setup.broker.Queue(nil)
+			messages := make([]amqp.Publishing, each)
+			for index := range messages {
+				messages[index] = amqp.Publishing{Body: bytes.Repeat([]byte("x"), size)}
+			}
+			setup.broker.Publish(queue, messages...)
+			setup.Publish(setup.Tenant, "", rabbitTrigger(queue, credential, nil))
+		}
+		service := setup.start(func(options *consumer.Options) { options.Budget = budget })
+		most := int64(0)
+		setup.WaitFor("all messages to be stored", func() bool {
+			most = max(most, budget.Held(setup.Tenant.ID))
+			return setup.Count(setup.Tenant) >= triggers*each
+		})
+		service.Close()
+		if got := setup.Count(setup.Tenant); got != triggers*each || setup.proxy.Accepted() != triggers {
+			t.Errorf("%d runs over %d connections, want %d over %d", got, setup.proxy.Accepted(), triggers*each, triggers)
+		}
+		if most < size || most > 1<<20 {
+			t.Errorf("the workspace held up to %d bytes, want one or two messages", most)
+		}
+		if left := budget.Held(setup.Tenant.ID); left != 0 {
+			t.Errorf("%d bytes are still held after the triggers stopped", left)
+		}
 	})
 }
 

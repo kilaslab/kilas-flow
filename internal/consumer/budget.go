@@ -84,6 +84,13 @@ func (budget *Budget) Acquire(ctx context.Context, tenantID string, bytes int64)
 	}), nil
 }
 
+// Held is how many bytes a workspace holds at the moment.
+func (budget *Budget) Held(tenantID string) int64 {
+	budget.mu.Lock()
+	defer budget.mu.Unlock()
+	return budget.tenants[tenantID]
+}
+
 // put takes a waiter's bytes back. mu is held.
 func (budget *Budget) put(waiter *budgetWaiter) {
 	budget.used -= waiter.bytes

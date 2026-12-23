@@ -44,8 +44,14 @@ const (
 	heartbeat = 10 * time.Second
 	silence   = 30 * time.Second
 
-	// name is all the broker is told about who connects.
-	name = "kilasflow"
+	// name is all the broker is told about who connects, and firstName the
+	// consumer a subscription begins with.
+	name      = "kilasflow"
+	firstName = name + "-first"
+
+	// defaultLargest is the largest message that is read unless Settings say
+	// otherwise.
+	defaultLargest = 1 << 20
 )
 
 // Settings is one connection's target, login and limits.
@@ -62,9 +68,14 @@ type Settings struct {
 	TLS           bool
 	CA            string
 	InsecureCerts bool
-	// Policy is the deployment's outbound policy. Its MaxResponseBytes is the
-	// largest message that is read.
+	// Policy is the deployment's outbound policy.
 	Policy safehttp.Policy
+	// MaxMessageBytes is the largest message that is read, 1 MiB when zero.
+	// A subscription ends at a larger one with a TooLargeError.
+	MaxMessageBytes int64
+	// Room is asked before a message is read, with its size, and may wait. What
+	// it returns is called when the message was acknowledged or given back.
+	Room func(ctx context.Context, bytes int64) (release func(), err error)
 	// AllowedHost is the credential's own domain scope, nil when it has none.
 	AllowedHost func(host string) bool
 	// LookupIP resolves the host. Nil uses the system resolver; tests supply
@@ -78,7 +89,10 @@ type Connection struct {
 	guard  *guard
 	vhost  string
 
-	channel *amqp.Channel
+	channel      *amqp.Channel
+	subscription Subscription
+	// stored counts the acknowledged messages.
+	stored int
 	// deliveries is closed when the subscription ends, and one of the other
 	// three then says why.
 	deliveries    <-chan amqp.Delivery
@@ -87,29 +101,53 @@ type Connection struct {
 	cancelled     chan string
 }
 
+// TooLargeError is a message that is larger than Settings.MaxMessageBytes.
+type TooLargeError struct {
+	Size, Limit int64
+}
+
+func (err *TooLargeError) Error() string {
+	return fmt.Sprintf("a message of %d bytes in the queue is larger than the %d bytes that are read", err.Size, err.Limit)
+}
+
+// lasting marks a failure that somebody has to do something about.
+type lasting struct{ error }
+
+func (failure lasting) Unwrap() error { return failure.error }
+
+// IsLasting reports whether a failure comes again at every try until somebody
+// changes the settings, the subscription or the broker.
+func IsLasting(err error) bool {
+	var marked lasting
+	var tooLarge *TooLargeError
+	var certificate *tls.CertificateVerificationError
+	return errors.As(err, &marked) || errors.As(err, &tooLarge) || errors.As(err, &certificate) || errors.Is(err, safehttp.ErrBlocked)
+}
+
 // Dial checks the target, connects through the policy and logs in.
 func Dial(ctx context.Context, settings Settings) (*Connection, error) {
 	host, port, err := target(settings)
 	if err != nil {
-		return nil, err
+		return nil, lasting{err}
 	}
 	security, err := tlsConfig(host, settings)
 	if err != nil {
-		return nil, err
+		return nil, lasting{err}
 	}
-	socket, err := guardedDial(ctx, host, port, settings)
+	plain, err := guardedDial(ctx, host, port, settings)
 	if err != nil {
 		return nil, err
 	}
 	// The client's calls know no context, so its end closes the socket.
-	stop := context.AfterFunc(ctx, func() { _ = socket.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = plain.Close() })
 	defer stop()
 	deadline := time.Now().Add(openTimeout)
+	socket := plain
 	if security != nil {
-		secured := tls.Client(socket, security)
-		_ = socket.SetDeadline(deadline)
+		secured := tls.Client(plain, security)
+		_ = plain.SetDeadline(deadline)
 		if err := secured.HandshakeContext(ctx); err != nil {
-			_ = socket.Close()
+			_ = plain.Close()
 			return nil, contextFirst(ctx, fmt.Errorf("the TLS handshake with %q failed: %w", host, err))
 		}
 		socket = secured
@@ -118,7 +156,7 @@ func Dial(ctx context.Context, settings Settings) (*Connection, error) {
 	if vhost == "" {
 		vhost = "/"
 	}
-	guard := newGuard(socket, settings.Policy)
+	guard := newGuard(socket, settings)
 	_ = guard.SetDeadline(deadline)
 	client, err := amqp.Open(guard, amqp.Config{
 		SASL:       []amqp.Authentication{&amqp.PlainAuth{Username: settings.User, Password: settings.Password}},
@@ -141,7 +179,7 @@ func Dial(ctx context.Context, settings Settings) (*Connection, error) {
 type Subscription struct {
 	Queue string
 	// Prefetch is how many messages the broker hands over before the first of
-	// them is acknowledged.
+	// them is acknowledged. It hands over one at a time until as many were.
 	Prefetch int
 	// Create declares a durable queue if there is none of that name. One that
 	// exists is used as it is, whatever its settings.
@@ -178,22 +216,58 @@ func (connection *Connection) subscribe(subscription Subscription) error {
 			return fmt.Errorf("the queue %q could not be looked up: %w", subscription.Queue, connection.explain(err))
 		}
 	}
-	connection.guard.expect(subscription.Prefetch)
+	connection.subscription = subscription
+	connection.guard.expect(1)
 	connection.guard.ask(basicQosOK, basicConsumeOK)
-	if err := connection.channel.Qos(subscription.Prefetch, 0, false); err != nil {
+	if err := connection.channel.Qos(1, 0, false); err != nil {
 		return fmt.Errorf("the broker refused to limit its deliveries: %w", connection.explain(err))
 	}
 	connection.broken = connection.client.NotifyClose(make(chan *amqp.Error, 1))
 	connection.channelBroken = connection.channel.NotifyClose(make(chan *amqp.Error, 1))
 	connection.cancelled = connection.channel.NotifyCancel(make(chan string, 1))
-	deliveries, err := connection.channel.Consume(subscription.Queue, name, false, false, false, false, nil)
-	if isCode(err, amqp.NotFound) {
-		return fmt.Errorf("the queue %q does not exist in the virtual host %q", subscription.Queue, connection.vhost)
+	deliveries, err := connection.channel.Consume(subscription.Queue, firstName, false, false, false, false, nil)
+	// The same code says that the server that has the queue is down.
+	if isCode(err, amqp.NotFound) && !strings.Contains(err.Error(), " is down or inaccessible") {
+		return lasting{fmt.Errorf("the queue %q does not exist in the virtual host %q", subscription.Queue, connection.vhost)}
 	}
 	if err != nil {
 		return fmt.Errorf("the queue %q could not be consumed: %w", subscription.Queue, connection.explain(err))
 	}
 	connection.deliveries = deliveries
+	return nil
+}
+
+// widen goes over from one message at a time to Prefetch of them. It is called
+// once so many were stored, before the last of them is acknowledged.
+//
+// A connection that ends returns all it was handed, and a quorum queue drops a
+// message that was returned too often. So whatever ends one subscription after
+// the other, a message that cannot be stored or a server that dies, returns no
+// more than the message it is about; and the others only after the queue moved
+// on by as many as are returned with them.
+//
+// RabbitMQ fixes how many a consumer may have when it starts, so this is
+// another consumer. It comes before the first one goes, because a queue can be
+// made to be deleted with its last consumer. The first one gets nothing more
+// meanwhile: it has a message that is not acknowledged. So all that the second
+// one gets is behind that message, and in order.
+func (connection *Connection) widen() error {
+	// The answer comes at once, with no message that could wait in front of it.
+	connection.guard.ask(basicQosOK)
+	_ = connection.guard.SetDeadline(time.Now().Add(openTimeout))
+	defer connection.guard.settled()
+	if err := connection.channel.Qos(connection.subscription.Prefetch, 0, false); err != nil {
+		return fmt.Errorf("take more messages ahead: %w", connection.explain(err))
+	}
+	connection.guard.expect(connection.subscription.Prefetch + 1)
+	deliveries, err := connection.channel.Consume(connection.subscription.Queue, name, false, false, false, true, nil)
+	if err == nil {
+		connection.deliveries = deliveries
+		err = connection.channel.Cancel(firstName, true)
+	}
+	if err != nil {
+		return fmt.Errorf("take more messages ahead: %w", connection.explain(err))
+	}
 	return nil
 }
 
@@ -218,27 +292,41 @@ func (connection *Connection) Next(ctx context.Context) (amqp.Delivery, error) {
 	if connection.client.IsClosed() {
 		return amqp.Delivery{}, connection.over()
 	}
-	select {
-	case <-ctx.Done():
-		return amqp.Delivery{}, ctx.Err()
-	case <-connection.guard.tooLarge:
-		return amqp.Delivery{}, connection.guard.refusal()
-	case delivery, open := <-connection.deliveries:
-		if !open {
-			return amqp.Delivery{}, connection.over()
+	look := time.NewTicker(silence)
+	defer look.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return amqp.Delivery{}, ctx.Err()
+		case <-connection.guard.stopped:
+			return amqp.Delivery{}, connection.guard.refusal()
+		case delivery, open := <-connection.deliveries:
+			if !open {
+				return amqp.Delivery{}, connection.over()
+			}
+			delivery.ConsumerTag = name
+			return delivery, nil
+		case now := <-look.C:
+			if connection.guard.unclaimed(now.Add(-silence)) {
+				return amqp.Delivery{}, errors.New("the broker sent a message for a subscription nobody has")
+			}
 		}
-		return delivery, nil
 	}
 }
 
 // Ack takes a message off the queue. Messages are acknowledged in the order
 // Next returned them.
 func (connection *Connection) Ack(delivery amqp.Delivery) error {
+	connection.stored++
+	var widened error
+	if connection.stored == connection.subscription.Prefetch && connection.stored > 1 {
+		widened = connection.widen()
+	}
 	connection.guard.release()
 	if err := connection.channel.Ack(delivery.DeliveryTag, false); err != nil {
 		return fmt.Errorf("acknowledge a message: %w", connection.explain(err))
 	}
-	return nil
+	return widened
 }
 
 // over says why a subscription ended by itself.
@@ -309,11 +397,21 @@ func (connection *Connection) explain(err error) error {
 	}
 	switch {
 	case errors.Is(answered, amqp.ErrCredentials):
-		return errors.New("the broker refused the user or the password")
+		return lasting{errors.New("the broker refused the user or the password")}
 	case answered.Code == amqp.NotAllowed || errors.Is(answered, amqp.ErrVhost):
-		return fmt.Errorf("the broker does not let this user into the virtual host %q: %s", connection.vhost, said(answered))
+		refused := fmt.Errorf("the broker does not let this user into the virtual host %q: %s", connection.vhost, said(answered))
+		// The same code says that there are too many connections, or that the
+		// virtual host is not up.
+		if strings.Contains(answered.Reason, "is reached") || strings.Contains(answered.Reason, " is down") {
+			return refused
+		}
+		return lasting{refused}
 	case answered.Code == amqp.AccessRefused:
-		return fmt.Errorf("the broker denies this user access: %s", said(answered))
+		refused := fmt.Errorf("the broker denies this user access: %s", said(answered))
+		if strings.Contains(answered.Reason, "in exclusive use") {
+			return refused
+		}
+		return lasting{refused}
 	case errors.Is(answered, amqp.ErrClosed), answered.Code == amqp.FrameError && !answered.Server:
 		return fmt.Errorf("the connection to the broker was lost (%s)", said(answered))
 	}
