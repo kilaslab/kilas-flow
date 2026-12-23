@@ -160,7 +160,8 @@ so the half that resumes reads what the half before changed.
 - A **manual run** saves nothing: a test run reads and changes it for itself,
   as n8n documents. A run started through the API is queued as a manual run,
   as a run from the editor is, so it saves nothing either. That is a
-  difference from n8n, where an API-started run is not a manual one.
+  difference from n8n, where an API-started run is not a manual one. As
+  nothing is saved, what it changed before a Wait is gone after it.
 - A cancelled run saves nothing, and nor does a Code node run that throws:
   what it changed before throwing is dropped.
 - A retry runs under the trigger its original ran under, so a retried webhook
