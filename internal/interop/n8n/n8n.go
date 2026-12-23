@@ -1232,6 +1232,14 @@ var mappings = []mapping{
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: rssFeedReadTriggerToKilas, toN8N: packToN8N,
 	},
+	// Kafka Trigger, under n8n's parameter names. Written back at 1.3, the first
+	// version that says in a parameter when an offset is committed. See kafka.go.
+	{
+		n8nType: kafkaTriggerN8NType, kilasType: KafkaTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3,
+		toKilas:           kafkaTriggerToKilas, toN8N: kafkaTriggerToN8N,
+		refuseKilas: refuseUnsupportedKafkaTrigger,
+	},
 	// OpenWeatherMap. Both versions share one parameter shape, which the
 	// native node reads under n8n's keys and defaults.
 	{

@@ -100,6 +100,7 @@ var n8nWithoutOperation = []string{
 	"n8n-nodes-base.markdown", "n8n-nodes-base.merge", "n8n-nodes-base.moveBinaryData", "n8n-nodes-base.noOp", "n8n-nodes-base.rabbitmqTrigger",
 	"n8n-nodes-base.renameKeys", "n8n-nodes-base.respondToWebhook", "n8n-nodes-base.rssFeedRead",
 	"n8n-nodes-base.rssFeedReadTool", "n8n-nodes-base.rssFeedReadTrigger", "n8n-nodes-base.scheduleTrigger",
+	"n8n-nodes-base.kafkaTrigger",
 	"n8n-nodes-base.set", "n8n-nodes-base.slackTrigger", "n8n-nodes-base.sort", "n8n-nodes-base.splitInBatches",
 	"n8n-nodes-base.splitOut", "n8n-nodes-base.stickyNote", "n8n-nodes-base.stopAndError", "n8n-nodes-base.summarize",
 	"n8n-nodes-base.switch", "n8n-nodes-base.telegramTrigger", "n8n-nodes-base.wait", "n8n-nodes-base.webhook",

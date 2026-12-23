@@ -311,6 +311,7 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
 | `n8n-nodes-base.googleSheetsTrigger` (1) | `kilasflow.googleSheetsTrigger` |
+| `n8n-nodes-base.kafkaTrigger` (1 to 2) | `kilasflow.kafkaTrigger` |
 
 An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
@@ -457,6 +458,15 @@ differs:
   Create Queue If Missing. See [Message queues](/guides/message-queues/).
 - **Google Sheets Trigger** keeps no earlier copy of a row. A trigger that asked
   for the old version of an updated row, or for both, emits the new one only.
+- **Kafka Trigger** commits an offset once the message's run is stored, and
+  never waits for the run to end, which newer versions of n8n's do. The import
+  says so. Read Messages From Beginning is written out, since it is on by
+  default in n8n and off here. A trigger that commits only for certain
+  outcomes of a run, uses a schema registry, or sets another option than
+  Read Messages From Beginning, JSON Parse Message, Only Message and Return
+  Headers imports as a placeholder that names it. The consumer group goes on
+  where it was: switch the workflow off in n8n first, or both share the
+  messages. See [Message queues](/guides/message-queues/#kafka-trigger).
 
 ### Core and flow control
 
