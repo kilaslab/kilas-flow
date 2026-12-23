@@ -191,7 +191,7 @@ test('an operation follows its resource', async ({ page, server }) => {
 	await expectSelectValue(operation, 'sendMessage');
 
 	// Message's own operation means nothing to a file.
-	await pickOption(page, resource, 'file');
+	await pickOption(page, resource, 'File');
 	await expect(operation).not.toHaveAttribute('data-value', 'sendMessage');
 	const picked = await operation.textContent();
 	expect(await listedOptions(page, operation)).toContain(picked?.trim());
