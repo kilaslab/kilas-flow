@@ -170,8 +170,10 @@ type agentTool struct {
 	parts       *agentParts
 	request     engine.Request
 	pauses      bool
-	// item is the calling agent's input item (bindToolsToItem).
-	item workflow.Item
+	// item is the calling agent's input item and itemIndex its place
+	// (bindToolsToItem).
+	item      workflow.Item
+	itemIndex int
 }
 
 var _ ai.PausingTool = (*agentTool)(nil)
@@ -224,14 +226,14 @@ func (tool *agentTool) run(ctx context.Context, arguments json.RawMessage, resum
 	// The conversation it is part of: an expression reads the calling agent's
 	// item, and $fromAI what that agent's model wrote.
 	input := workflow.NodeInput{"main": {item}}
-	scope := expressionContext(item, input, tool.request, 0)
+	scope := expressionContext(item, input, tool.request, tool.itemIndex)
 	scope.ParameterLabel = nil
 	scope.FromAIArguments = fromAI
 	parameters, err := expression.Resolve(filled, scope)
 	if err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	agentRequest, err := tool.executor.agentRequest(tool.node, tool.parts, parameters, item, input, tool.request, 0)
+	agentRequest, err := tool.executor.agentRequest(tool.node, tool.parts, parameters, item, input, tool.request, tool.itemIndex)
 	if err != nil {
 		return "", err
 	}
