@@ -27,47 +27,47 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | To<br />`toRecipients` | string, required<br />Email addresses, separated by commas. |
 | Subject<br />`subject` | string |
 | Message<br />`bodyContent` | string |
-| Reply to Sender Only<br />`replyToSenderOnly` | boolean, default `false`<br />Answer the sender alone. Off answers everyone the message went to. |
+| Reply to sender only<br />`replyToSenderOnly` | boolean, default `false`<br />Answer the sender alone. Off answers everyone the message went to. |
 | Message<br />`message` | string |
 | To<br />`to` | string<br />Addresses, separated by commas, that replace the draft's recipients before it is sent. Empty sends it to the recipients it has. |
-| Additional Fields<br />`additionalFields` | collection<br />Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
+| Additional fields<br />`additionalFields` | collection<br />Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save to sent items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
 | Attachments<br />`additionalFields.attachments` | fixedCollection<br />Binary fields of the input item to attach. Graph takes attachments of up to 3 MiB in all this way. |
-| BCC Recipients<br />`additionalFields.bccRecipients` | string<br />Email addresses, separated by commas. |
+| BCC recipients<br />`additionalFields.bccRecipients` | string<br />Email addresses, separated by commas. |
 | Categories<br />`additionalFields.categories` | string<br />Category names, separated by commas, or an expression that gives a list. |
-| CC Recipients<br />`additionalFields.ccRecipients` | string<br />Email addresses, separated by commas. |
-| Custom Headers<br />`additionalFields.internetMessageHeaders` | fixedCollection<br />Headers whose names start with X- to add to a new message. Graph takes them only when a message is created. |
+| CC recipients<br />`additionalFields.ccRecipients` | string<br />Email addresses, separated by commas. |
+| Custom headers<br />`additionalFields.internetMessageHeaders` | fixedCollection<br />Headers whose names start with X- to add to a new message. Graph takes them only when a message is created. |
 | From<br />`additionalFields.from` | string<br />The mailbox the message is sent from; it must be one the signed-in account may send as. |
 | Importance<br />`additionalFields.importance` | options, default `Normal`<br />One of `Low`, `Normal` or `High`. |
-| Message Type<br />`additionalFields.bodyContentType` | options, default `html`<br />One of `html` or `Text`. |
-| Read Receipt Requested<br />`additionalFields.isReadReceiptRequested` | boolean, default `false` |
-| Reply To<br />`additionalFields.replyTo` | string<br />Email addresses, separated by commas. |
+| Message type<br />`additionalFields.bodyContentType` | options, default `html`<br />One of `html` or `Text`. |
+| Read receipt requested<br />`additionalFields.isReadReceiptRequested` | boolean, default `false` |
+| Reply to<br />`additionalFields.replyTo` | string<br />Email addresses, separated by commas. |
 | To<br />`additionalFields.toRecipients` | string<br />Email addresses, separated by commas. |
 | Subject<br />`additionalFields.subject` | string |
-| Save To Sent Items<br />`additionalFields.saveToSentItems` | boolean, default `true` |
-| Update Fields<br />`updateFields` | collection |
-| BCC Recipients<br />`updateFields.bccRecipients` | string<br />Email addresses, separated by commas. |
+| Save to sent items<br />`additionalFields.saveToSentItems` | boolean, default `true` |
+| Update fields<br />`updateFields` | collection |
+| BCC recipients<br />`updateFields.bccRecipients` | string<br />Email addresses, separated by commas. |
 | Categories<br />`updateFields.categories` | string<br />Category names, separated by commas, or an expression that gives a list. |
-| CC Recipients<br />`updateFields.ccRecipients` | string<br />Email addresses, separated by commas. |
-| Move to Folder<br />`updateFields.folderId` | resourceLocator<br />The folder's ID, as Microsoft Graph gives it. Modes: `id` and `url`. |
+| CC recipients<br />`updateFields.ccRecipients` | string<br />Email addresses, separated by commas. |
+| Move to folder<br />`updateFields.folderId` | resourceLocator<br />The folder's ID, as Microsoft Graph gives it. Modes: `id` and `url`. |
 | Flag<br />`updateFields.flag` | options, default `notFlagged`<br />The follow-up flag's status. One of `notFlagged`, `flagged` or `complete`. |
-| Is Read<br />`updateFields.isRead` | boolean, default `false` |
+| Is read<br />`updateFields.isRead` | boolean, default `false` |
 | Importance<br />`updateFields.importance` | options, default `Normal`<br />One of `Low`, `Normal` or `High`. |
 | Message<br />`updateFields.bodyContent` | string |
-| Message Type<br />`updateFields.bodyContentType` | options, default `html`<br />One of `html` or `Text`. |
-| Read Receipt Requested<br />`updateFields.isReadReceiptRequested` | boolean, default `false` |
-| Reply To<br />`updateFields.replyTo` | string<br />Email addresses, separated by commas. |
+| Message type<br />`updateFields.bodyContentType` | options, default `html`<br />One of `html` or `Text`. |
+| Read receipt requested<br />`updateFields.isReadReceiptRequested` | boolean, default `false` |
+| Reply to<br />`updateFields.replyTo` | string<br />Email addresses, separated by commas. |
 | To<br />`updateFields.toRecipients` | string<br />Email addresses, separated by commas. |
 | Subject<br />`updateFields.subject` | string |
-| Return All<br />`returnAll` | boolean, default `false`<br />Follow every page, up to 10000 results. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Follow every page, up to 10000 results. |
 | Limit<br />`limit` | number, default `100` |
 | Output<br />`output` | options, default `simple`<br />One of `simple`, `raw` or `fields`. |
 | Fields<br />`fields` | multiOptions<br />Any of `bccRecipients`, `body`, `bodyPreview`, `categories`, `ccRecipients`, `changeKey`, `conversationId`, `createdDateTime`, `flag`, `from`, `hasAttachments`, `importance`, `inferenceClassification`, `internetMessageId`, `isDeliveryReceiptRequested`, `isDraft`, `isRead`, `isReadReceiptRequested`, `lastModifiedDateTime`, `parentFolderId`, `receivedDateTime`, `replyTo`, `sender`, `sentDateTime`, `subject`, `toRecipients` or `webLink`. |
 | Filters<br />`filtersUI` | fixedCollection |
 | Filters<br />`filters` | collection |
-| Filter Query<br />`filters.filter` | string<br />An OData $filter on the folders, such as displayName eq 'Invoices'. |
-| Options<br />`options` | collection<br />Get and Get Many take the attachment options, Reply takes Save as Draft, and folder Get Many takes Fields and Parent Folder. |
-| Download Attachments<br />`options.downloadAttachments` | boolean, default `false`<br />Store each message's file attachments as binary fields of its item. |
-| Attachments Prefix<br />`options.attachmentsPrefix` | string, default `attachment_`<br />The binary fields are named this and a number from 0. |
-| Save as Draft<br />`options.saveAsDraft` | boolean, default `false`<br />Keep the reply as a draft instead of sending it. |
-| Folder Fields<br />`options.fields` | multiOptions<br />Any of `childFolderCount`, `displayName`, `isHidden`, `parentFolderId`, `totalItemCount` or `unreadItemCount`. |
-| Parent Folder<br />`options.folderId` | resourceLocator<br />The parent folder's ID, as Microsoft Graph gives it. Modes: `id` and `url`. |
+| Filter query<br />`filters.filter` | string<br />An OData $filter on the folders, such as displayName eq 'Invoices'. |
+| Options<br />`options` | collection<br />Get and Get many take the attachment options, Reply takes Save as draft, and folder Get many takes Fields and Parent folder. |
+| Download attachments<br />`options.downloadAttachments` | boolean, default `false`<br />Store each message's file attachments as binary fields of its item. |
+| Attachments prefix<br />`options.attachmentsPrefix` | string, default `attachment_`<br />The binary fields are named this and a number from 0. |
+| Save as draft<br />`options.saveAsDraft` | boolean, default `false`<br />Keep the reply as a draft instead of sending it. |
+| Folder fields<br />`options.fields` | multiOptions<br />Any of `childFolderCount`, `displayName`, `isHidden`, `parentFolderId`, `totalItemCount` or `unreadItemCount`. |
+| Parent folder<br />`options.folderId` | resourceLocator<br />The parent folder's ID, as Microsoft Graph gives it. Modes: `id` and `url`. |

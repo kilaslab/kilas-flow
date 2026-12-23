@@ -131,14 +131,14 @@ func outlookImportance() node.PropertyDefinition {
 
 func outlookBodyType() node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: "bodyContentType", Label: "Message Type", Kind: node.PropertyOptions, Default: "html",
+		Key: "bodyContentType", Label: "Message type", Kind: node.PropertyOptions, Default: "html",
 		Options: []node.PropertyOption{{Label: "HTML", Value: "html"}, {Label: "Text", Value: "Text"}},
 	}
 }
 
 func outlookHeadersField() node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: "internetMessageHeaders", Label: "Custom Headers", Kind: node.PropertyFixedCollection,
+		Key: "internetMessageHeaders", Label: "Custom headers", Kind: node.PropertyFixedCollection,
 		TypeOptions: &node.TypeOptions{MultipleValues: true},
 		Description: "Headers whose names start with X- to add to a new message. Graph takes them only when a message is created.",
 		Groups: []node.PropertyGroup{{
@@ -159,7 +159,7 @@ func outlookAttachmentsField() node.PropertyDefinition {
 		Groups: []node.PropertyGroup{{
 			Key: "attachments", Label: "Attachment",
 			Fields: []node.PropertyDefinition{
-				{Key: "binaryPropertyName", Label: "Input Data Field Name", Kind: node.PropertyString, Default: ""},
+				{Key: "binaryPropertyName", Label: "Input data field name", Kind: node.PropertyString, Default: ""},
 			},
 		}},
 	}
@@ -187,9 +187,9 @@ func outlookMessageWriteFields(kind string) []node.PropertyDefinition {
 		fields = append(fields, outlookAttachmentsField())
 	}
 	fields = append(fields,
-		outlookRecipientField("bccRecipients", "BCC Recipients"),
+		outlookRecipientField("bccRecipients", "BCC recipients"),
 		outlookCategoriesField(),
-		outlookRecipientField("ccRecipients", "CC Recipients"),
+		outlookRecipientField("ccRecipients", "CC recipients"),
 	)
 	if kind != "update" {
 		fields = append(fields, outlookHeadersField(), node.PropertyDefinition{
@@ -199,15 +199,15 @@ func outlookMessageWriteFields(kind string) []node.PropertyDefinition {
 	}
 	if kind == "update" {
 		fields = append(fields,
-			outlookLocator("folderId", "Move to Folder", "folder", true, node.Visibility{}, false),
+			outlookLocator("folderId", "Move to folder", "folder", true, node.Visibility{}, false),
 			node.PropertyDefinition{
 				Key: "flag", Label: "Flag", Kind: node.PropertyOptions, Default: "notFlagged",
 				Options: []node.PropertyOption{
-					{Label: "Not Flagged", Value: "notFlagged"}, {Label: "Flagged", Value: "flagged"}, {Label: "Complete", Value: "complete"},
+					{Label: "Not flagged", Value: "notFlagged"}, {Label: "Flagged", Value: "flagged"}, {Label: "Complete", Value: "complete"},
 				},
 				Description: "The follow-up flag's status.",
 			},
-			node.PropertyDefinition{Key: "isRead", Label: "Is Read", Kind: node.PropertyBoolean, Default: false},
+			node.PropertyDefinition{Key: "isRead", Label: "Is read", Kind: node.PropertyBoolean, Default: false},
 		)
 	}
 	fields = append(fields, outlookImportance())
@@ -217,8 +217,8 @@ func outlookMessageWriteFields(kind string) []node.PropertyDefinition {
 	}
 	fields = append(fields,
 		outlookBodyType(),
-		node.PropertyDefinition{Key: "isReadReceiptRequested", Label: "Read Receipt Requested", Kind: node.PropertyBoolean, Default: false},
-		outlookRecipientField("replyTo", "Reply To"),
+		node.PropertyDefinition{Key: "isReadReceiptRequested", Label: "Read receipt requested", Kind: node.PropertyBoolean, Default: false},
+		outlookRecipientField("replyTo", "Reply to"),
 	)
 	fields = append(fields, outlookRecipientField("toRecipients", "To"))
 	{
@@ -226,7 +226,7 @@ func outlookMessageWriteFields(kind string) []node.PropertyDefinition {
 	}
 	if kind != "update" {
 		fields = append(fields, node.PropertyDefinition{
-			Key: "saveToSentItems", Label: "Save To Sent Items", Kind: node.PropertyBoolean, Default: true,
+			Key: "saveToSentItems", Label: "Save to sent items", Kind: node.PropertyBoolean, Default: true,
 		})
 	}
 	return fields
@@ -235,28 +235,28 @@ func outlookMessageWriteFields(kind string) []node.PropertyDefinition {
 func outlookFilterFields() []node.PropertyDefinition {
 	return []node.PropertyDefinition{
 		{
-			Key: "custom", Label: "Filter Query", Kind: node.PropertyString, Default: "",
+			Key: "custom", Label: "Filter query", Kind: node.PropertyString, Default: "",
 			Description: "An OData $filter, such as isRead eq false, joined to the others with and.",
 		},
-		{Key: "hasAttachments", Label: "Has Attachments", Kind: node.PropertyBoolean, Default: false},
+		{Key: "hasAttachments", Label: "Has attachments", Kind: node.PropertyBoolean, Default: false},
 		{
-			Key: "foldersToExclude", Label: "Folders to Exclude", Kind: node.PropertyString, Default: "",
+			Key: "foldersToExclude", Label: "Folders to exclude", Kind: node.PropertyString, Default: "",
 			Description: "Folder IDs, separated by commas, or an expression that gives a list.",
 		},
 		{
-			Key: "foldersToInclude", Label: "Folders to Include", Kind: node.PropertyString, Default: "",
+			Key: "foldersToInclude", Label: "Folders to include", Kind: node.PropertyString, Default: "",
 			Description: "Folder IDs, separated by commas, or an expression that gives a list.",
 		},
 		{
-			Key: "readStatus", Label: "Read Status", Kind: node.PropertyOptions, Default: "unread",
+			Key: "readStatus", Label: "Read status", Kind: node.PropertyOptions, Default: "unread",
 			Options: []node.PropertyOption{
 				{Label: "Unread and read messages", Value: "both"},
 				{Label: "Unread messages only", Value: "unread"},
 				{Label: "Read messages only", Value: "read"},
 			},
 		},
-		{Key: "receivedAfter", Label: "Received After", Kind: node.PropertyDateTime, Default: ""},
-		{Key: "receivedBefore", Label: "Received Before", Kind: node.PropertyDateTime, Default: ""},
+		{Key: "receivedAfter", Label: "Received after", Kind: node.PropertyDateTime, Default: ""},
+		{Key: "receivedBefore", Label: "Received before", Kind: node.PropertyDateTime, Default: ""},
 		{Key: "sender", Label: "Sender", Kind: node.PropertyString, Default: "", Description: "The sender's address or name."},
 	}
 }
@@ -293,7 +293,7 @@ func microsoftOutlookNode() node.Definition {
 					{Label: "Message", Value: OutlookResourceMessage},
 					{Label: "Draft", Value: OutlookResourceDraft},
 					{Label: "Folder", Value: OutlookResourceFolder},
-					{Label: "Folder Message", Value: OutlookResourceFolderMessage},
+					{Label: "Folder message", Value: OutlookResourceFolderMessage},
 				},
 			},
 			{
@@ -302,7 +302,7 @@ func microsoftOutlookNode() node.Definition {
 					{Label: "Create", Value: OutlookOperationCreate},
 					{Label: "Delete", Value: OutlookOperationDelete},
 					{Label: "Get", Value: OutlookOperationGet},
-					{Label: "Get Many", Value: OutlookOperationGetAll},
+					{Label: "Get many", Value: OutlookOperationGetAll},
 					{Label: "Move", Value: OutlookOperationMove},
 					{Label: "Reply", Value: OutlookOperationReply},
 					{Label: "Send", Value: OutlookOperationSend},
@@ -335,7 +335,7 @@ func microsoftOutlookNode() node.Definition {
 				}},
 			},
 			{
-				Key: "replyToSenderOnly", Label: "Reply to Sender Only", Kind: node.PropertyBoolean, Default: false,
+				Key: "replyToSenderOnly", Label: "Reply to sender only", Kind: node.PropertyBoolean, Default: false,
 				Description:    "Answer the sender alone. Off answers everyone the message went to.",
 				DisplayOptions: outlookShown(outlookMessageOnly, OutlookOperationReply),
 			},
@@ -349,9 +349,9 @@ func microsoftOutlookNode() node.Definition {
 				DisplayOptions: outlookShown(outlookDraftOnly, OutlookOperationSend),
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				Description: "Send and draft create take every field but Subject and To, which they have as their own parameters; " +
-					"a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message.",
+					"a reply to the sender takes every field but Save to sent items, and a reply to everyone every field but those and the body's content and type, its text being Message.",
 				Fields: outlookMessageWriteFields("send"),
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "resource", Values: []any{OutlookResourceMessage, OutlookResourceDraft}},
@@ -359,12 +359,12 @@ func microsoftOutlookNode() node.Definition {
 				}},
 			},
 			{
-				Key: "updateFields", Label: "Update Fields", Kind: node.PropertyCollection,
+				Key: "updateFields", Label: "Update fields", Kind: node.PropertyCollection,
 				Fields:         outlookMessageWriteFields("update"),
 				DisplayOptions: outlookShown(outlookMessageOnly, OutlookOperationUpdate),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				Description:    fmt.Sprintf("Follow every page, up to %d results.", outlookMaxPages*outlookPageSize),
 				DisplayOptions: outlookShown(nil, OutlookOperationGetAll),
 			},
@@ -378,7 +378,7 @@ func microsoftOutlookNode() node.Definition {
 			{
 				Key: "output", Label: "Output", Kind: node.PropertyOptions, Default: "simple",
 				Options: []node.PropertyOption{
-					{Label: "Simplified", Value: "simple"}, {Label: "Raw", Value: "raw"}, {Label: "Select Included Fields", Value: "fields"},
+					{Label: "Simplified", Value: "simple"}, {Label: "Raw", Value: "raw"}, {Label: "Select included fields", Value: "fields"},
 				},
 				DisplayOptions: listedOutput,
 			},
@@ -396,7 +396,7 @@ func microsoftOutlookNode() node.Definition {
 					Key: "values", Label: "Values",
 					Fields: []node.PropertyDefinition{
 						{
-							Key: "filterBy", Label: "Filter By", Kind: node.PropertyOptions, Default: "filters",
+							Key: "filterBy", Label: "Filter by", Kind: node.PropertyOptions, Default: "filters",
 							Options: []node.PropertyOption{{Label: "Filters", Value: "filters"}, {Label: "Search", Value: "search"}},
 						},
 						{
@@ -411,29 +411,29 @@ func microsoftOutlookNode() node.Definition {
 			{
 				Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{{
-					Key: "filter", Label: "Filter Query", Kind: node.PropertyString, Default: "",
+					Key: "filter", Label: "Filter query", Kind: node.PropertyString, Default: "",
 					Description: "An OData $filter on the folders, such as displayName eq 'Invoices'.",
 				}},
 				DisplayOptions: outlookShown(outlookFolderOnly, OutlookOperationGetAll),
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "Get and Get Many take the attachment options, Reply takes Save as Draft, and folder Get Many takes Fields and Parent Folder.",
+				Description: "Get and Get many take the attachment options, Reply takes Save as draft, and folder Get many takes Fields and Parent folder.",
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "downloadAttachments", Label: "Download Attachments", Kind: node.PropertyBoolean, Default: false,
+						Key: "downloadAttachments", Label: "Download attachments", Kind: node.PropertyBoolean, Default: false,
 						Description: "Store each message's file attachments as binary fields of its item.",
 					},
 					{
-						Key: "attachmentsPrefix", Label: "Attachments Prefix", Kind: node.PropertyString, Default: "attachment_",
+						Key: "attachmentsPrefix", Label: "Attachments prefix", Kind: node.PropertyString, Default: "attachment_",
 						Description: "The binary fields are named this and a number from 0.",
 					},
 					{
-						Key: "saveAsDraft", Label: "Save as Draft", Kind: node.PropertyBoolean, Default: false,
+						Key: "saveAsDraft", Label: "Save as draft", Kind: node.PropertyBoolean, Default: false,
 						Description: "Keep the reply as a draft instead of sending it.",
 					},
-					{Key: "fields", Label: "Folder Fields", Kind: node.PropertyMultiOptions, Options: folderOptions},
-					outlookLocator("folderId", "Parent Folder", "parent folder", true, node.Visibility{}, false),
+					{Key: "fields", Label: "Folder fields", Kind: node.PropertyMultiOptions, Options: folderOptions},
+					outlookLocator("folderId", "Parent folder", "parent folder", true, node.Visibility{}, false),
 				},
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "operation", Values: []any{OutlookOperationGet, OutlookOperationGetAll, OutlookOperationReply}},

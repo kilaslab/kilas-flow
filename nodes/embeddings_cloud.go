@@ -121,11 +121,11 @@ func bedrockEmbeddingsParameters() []node.PropertyDefinition {
 			Description: "An option you do not add keeps the provider's usual setting.",
 			Fields: []node.PropertyDefinition{
 				{
-					Key: "additionalModelRequestFields", Label: "Additional Model Request Fields", Kind: node.PropertyJSON, Default: "{}",
+					Key: "additionalModelRequestFields", Label: "Additional model request fields", Kind: node.PropertyJSON, Default: "{}",
 					Description: `A JSON object added to each request, such as {"dimensions": 512} for Titan v2 or {"output_dimension": 512} for Cohere v4.`,
 				},
 				{
-					Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
+					Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
 					TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 					Description: "How many more times a throttled or failed request is sent, 10 at most.",
 				},
@@ -402,7 +402,7 @@ func vertexEmbeddingsParameters() []node.PropertyDefinition {
 			Description: "The Google Cloud project that has the Vertex AI API enabled and is billed for the calls.",
 		},
 		{
-			Key: "modelName", Label: "Model Name", Kind: node.PropertyString, Default: DefaultGoogleVertexEmbeddingsModel,
+			Key: "modelName", Label: "Model name", Kind: node.PropertyString, Default: DefaultGoogleVertexEmbeddingsModel,
 			Description: "The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's.",
 		},
 		{

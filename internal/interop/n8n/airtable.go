@@ -81,11 +81,11 @@ func airtableToKilas(node Node) (map[string]any, []Unsupported) {
 	case "airtableOAuth2Api":
 		parameters["authentication"] = airtableTokenCredential
 		issues = append(issues, airtableIssue("authentication", "this node signed in to Airtable with OAuth2, which this server does not support: "+
-			"it signs in with a personal access token. It was imported set to Access Token: create a token with the data.records:read "+
+			"it signs in with a personal access token. It was imported set to Access token: create a token with the data.records:read "+
 			"and data.records:write scopes, attach it as an Airtable Personal Access Token credential, and check the bases it may reach before activating.", SeverityBlocking))
 	default:
 		issues = append(issues, airtableIssue("authentication", fmt.Sprintf(
-			"this node signed in with %q, which this server does not support: set Authentication to Access Token and attach an "+
+			"this node signed in with %q, which this server does not support: set Authentication to Access token and attach an "+
 				"Airtable Personal Access Token credential before activating.", authentication), SeverityBlocking))
 	}
 
@@ -164,11 +164,11 @@ func airtableV1ToKilas(node Node) (map[string]any, []Unsupported) {
 	case airtableTokenCredential:
 	case "airtableOAuth2Api":
 		issues = append(issues, airtableIssue("authentication", "this node signed in to Airtable with OAuth2, which this server does not support. "+
-			"It was imported set to Access Token: attach an Airtable Personal Access Token credential before activating.", SeverityBlocking))
+			"It was imported set to Access token: attach an Airtable Personal Access Token credential before activating.", SeverityBlocking))
 	default:
 		// Version 1's default was an API key, which Airtable has retired.
 		issues = append(issues, airtableIssue("authentication", "this node signed in to Airtable with an API key, which Airtable has retired. "+
-			"It was imported set to Access Token: create a personal access token with the data.records:read and data.records:write scopes "+
+			"It was imported set to Access token: create a personal access token with the data.records:read and data.records:write scopes "+
 			"and attach it as an Airtable Personal Access Token credential before activating.", SeverityBlocking))
 	}
 	if value, present := source["application"]; present {

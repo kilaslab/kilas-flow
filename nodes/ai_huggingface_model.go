@@ -57,7 +57,7 @@ func huggingFaceInferenceModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI Agent or a chain", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to an AI agent or a chain", Kind: node.PropertyNotice,
 				Description: "A model is configuration for an agent or a chain rather than a step of its own. " +
 					"Wire its Model output into their Model input.",
 			},
@@ -87,33 +87,33 @@ func huggingFaceInferenceModelOptions() node.PropertyDefinition {
 		Description: "An option you do not add is not sent, so the provider applies its own default.",
 		Fields: []node.PropertyDefinition{
 			{
-				Key: HuggingFaceOptionEndpointURL, Label: "Custom Inference Endpoint", Kind: node.PropertyString,
+				Key: HuggingFaceOptionEndpointURL, Label: "Custom inference endpoint", Kind: node.PropertyString,
 				Description: "The URL of a dedicated Inference Endpoint or another OpenAI-compatible server to call instead of the router; " +
 					"/v1 is added when it does not end in it. Its host must be in the credential's Allowed domains, " +
 					"which hold only Hugging Face's own hosts until the owner adds it.",
 			},
 			{
-				Key: ModelOptionFrequencyPenalty, Label: "Frequency Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 				Description: "Positive values discourage the model from repeating a line it has already produced.",
 			},
 			{
-				Key: ModelOptionMaxTokens, Label: "Maximum Number of Tokens", Kind: node.PropertyNumber, Default: float64(128),
+				Key: ModelOptionMaxTokens, Label: "Maximum number of tokens", Kind: node.PropertyNumber, Default: float64(128),
 				TypeOptions: &node.TypeOptions{MaxValue: numberBound(32768)},
 				Description: "How many tokens the answer may run to.",
 			},
 			{
-				Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
+				Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 				Description: "How many times a rate-limited or failed request is sent again.",
 			},
 			{
-				Key: ModelOptionPresencePenalty, Label: "Presence Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 				Description: "Positive values push the model towards topics it has not raised yet.",
 			},
 			{
-				Key: ModelOptionTemperature, Label: "Sampling Temperature", Kind: node.PropertyNumber, Default: float64(1),
+				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(1),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
 				Description: "Lower is less random; zero is sent as zero.",
 			},

@@ -14,15 +14,15 @@ description: "Hashes or signs a value, hashes and checks passwords, or generates
 
 | Field | What it takes |
 | --- | --- |
-| Action<br />`action` | options, required, default `hash`<br />Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through. One of `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign` or `generate`. |
+| Action<br />`action` | options, required, default `hash`<br />Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash password and Verify password: they are slow on purpose, so a stolen table is hard to guess through. One of `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign` or `generate`. |
 | Password<br />`password` | string<br />The password as the user typed it. |
-| Password Hash<br />`passwordHash` | string<br />The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account. |
+| Password hash<br />`passwordHash` | string<br />The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account. |
 | Type<br />`type` | options, default `MD5`<br />The digest. MD5 and SHA1 are checksums, not protection against a determined attacker. One of `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3-224`, `SHA3-256`, `SHA3-384` or `SHA3-512`. |
 | Value<br />`value` | string<br />The text to hash or sign. |
-| Property Name<br />`dataPropertyName` | string, default `data`<br />The field the result is written to. Dot notation reaches a nested field. |
+| Property name<br />`dataPropertyName` | string, default `data`<br />The field the result is written to. Dot notation reaches a nested field. |
 | Secret<br />`secret` | string<br />The key the Hmac is computed with. |
 | Algorithm<br />`algorithm` | options, default `RSA-SHA256`<br />The signature algorithm. A PEM key that is an elliptic-curve key signs with ECDSA over the same digest. One of `RSA-SHA1`, `RSA-SHA256`, `RSA-SHA384` or `RSA-SHA512`. |
 | Encoding<br />`encoding` | options, default `hex`<br />How the digest or signature bytes are written as text. One of `hex` or `base64`. |
-| Private Key<br />`privateKey` | string<br />A PEM private key (PKCS#1, PKCS#8 or SEC1). |
-| Encoding Type<br />`encodingType` | options, default `uuid`<br />A random string in this alphabet, or a version 4 UUID. One of `ascii`, `base64`, `hex` or `uuid`. |
-| String Length<br />`stringLength` | number, default `32`<br />How many characters to generate. |
+| Private key<br />`privateKey` | string<br />A PEM private key (PKCS#1, PKCS#8 or SEC1). |
+| Encoding type<br />`encodingType` | options, default `uuid`<br />A random string in this alphabet, or a version 4 UUID. One of `ascii`, `base64`, `hex` or `uuid`. |
+| String length<br />`stringLength` | number, default `32`<br />How many characters to generate. |

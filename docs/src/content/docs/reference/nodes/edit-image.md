@@ -18,35 +18,35 @@ Guide: [Work with files](/guides/files/).
 
 | Field | What it takes |
 | --- | --- |
-| Operation<br />`operation` | options, required, default `border`<br />What to do to the picture. Multi Step runs several operations in order on one picture. One of `blur`, `border`, `composite`, `create`, `crop`, `draw`, `information`, `multiStep`, `resize`, `rotate` or `text`. |
-| Property Name<br />`dataPropertyName` | string, default `data`<br />The binary field that holds the picture, and the field the result is written to. |
+| Operation<br />`operation` | options, required, default `border`<br />What to do to the picture. Multi step runs several operations in order on one picture. One of `blur`, `border`, `composite`, `create`, `crop`, `draw`, `information`, `multiStep`, `resize`, `rotate` or `text`. |
+| Property name<br />`dataPropertyName` | string, default `data`<br />The binary field that holds the picture, and the field the result is written to. |
 | Operations<br />`operations` | fixedCollection<br />The operations to run, top to bottom. |
 | Blur<br />`blur` | number, default `5`<br />How many pixels the blur reaches, from 0 to 1000. 0 picks the reach from sigma. |
 | Sigma<br />`sigma` | number, default `2`<br />How strong the blur is. |
-| Border Width<br />`borderWidth` | number, default `10`<br />The width, in pixels, of the border on the left and on the right. |
-| Border Height<br />`borderHeight` | number, default `10`<br />The height, in pixels, of the border on the top and on the bottom. |
-| Border Color<br />`borderColor` | string, default `#000000`<br />The border's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
-| Composite Image Property<br />`dataPropertyNameComposite` | string<br />The binary field that holds the picture to lay over this one. |
+| Border width<br />`borderWidth` | number, default `10`<br />The width, in pixels, of the border on the left and on the right. |
+| Border height<br />`borderHeight` | number, default `10`<br />The height, in pixels, of the border on the top and on the bottom. |
+| Border color<br />`borderColor` | string, default `#000000`<br />The border's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| Composite image property<br />`dataPropertyNameComposite` | string<br />The binary field that holds the picture to lay over this one. |
 | Operator<br />`operator` | options, default `Over`<br />How the two pictures combine. Over lays the second on top of the first. One of `Over`. |
-| Background Color<br />`backgroundColor` | string<br />Create: the new picture's colour, solid white (#ffffff00) when empty. Rotate: the colour of the corners a turn uncovers, transparent (#ffffffff) when empty. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| Background color<br />`backgroundColor` | string<br />Create: the new picture's colour, solid white (#ffffff00) when empty. Rotate: the colour of the corners a turn uncovers, transparent (#ffffffff) when empty. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
 | Width<br />`width` | number<br />The width in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
 | Height<br />`height` | number<br />The height in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
-| Option<br />`resizeOption` | options, default `maximumArea`<br />Maximum Area fits the picture inside the width and height and keeps its shape. Minimum Area covers them and keeps its shape. Ignore Aspect Ratio stretches to exactly that size. Only if Larger and Only if Smaller fit the picture inside only when it is larger, or smaller, than the size given. Percent reads the width and height as percentages. One of `ignoreAspectRatio`, `maximumArea`, `minimumArea`, `onlyIfLarger`, `onlyIfSmaller` or `percent`. |
+| Option<br />`resizeOption` | options, default `maximumArea`<br />Maximum area fits the picture inside the width and height and keeps its shape. Minimum area covers them and keeps its shape. Ignore aspect ratio stretches to exactly that size. Only if larger and Only if smaller fit the picture inside only when it is larger, or smaller, than the size given. Percent reads the width and height as percentages. One of `ignoreAspectRatio`, `maximumArea`, `minimumArea`, `onlyIfLarger`, `onlyIfSmaller` or `percent`. |
 | Position X<br />`positionX` | number<br />Pixels from the left edge: where the crop starts, where the second picture goes, or where the text starts. Empty is 50 for Text and 0 otherwise. |
 | Position Y<br />`positionY` | number<br />Pixels from the top edge: where the crop starts, where the second picture goes, or the baseline of the first line of text. Empty is 50 for Text and 0 otherwise. |
 | Rotate<br />`rotate` | number, default `0`<br />Degrees to turn the picture clockwise. A negative number turns it the other way. |
 | Text<br />`text` | string<br />The text to write. It is drawn in the Go Regular typeface, which covers Latin, Greek and Cyrillic. |
-| Font Size<br />`fontSize` | number, default `18`<br />The text's size in pixels. |
-| Font Color<br />`fontColor` | string, default `#000000`<br />The text's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
+| Font size<br />`fontSize` | number, default `18`<br />The text's size in pixels. |
+| Font color<br />`fontColor` | string, default `#000000`<br />The text's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
 | Primitive<br />`primitive` | options, default `rectangle`<br />The shape to draw. A circle is filled around the start position, out to the end position. A line is one pixel wide, from the start to the end. A rectangle is filled between the start and the end as opposite corners. One of `circle`, `line` or `rectangle`. |
 | Color<br />`color` | string, default `#ff000000`<br />The shape's colour. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
-| Start Position X<br />`startPositionX` | number, default `50`<br />Pixels from the left edge where the shape starts: a circle's centre, a line's first end, a rectangle's corner. |
-| Start Position Y<br />`startPositionY` | number, default `50`<br />Pixels from the top edge where the shape starts. |
-| End Position X<br />`endPositionX` | number, default `250`<br />Pixels from the left edge where the shape ends: a point on a circle's edge, a line's other end, a rectangle's opposite corner. |
-| End Position Y<br />`endPositionY` | number, default `250`<br />Pixels from the top edge where the shape ends. |
-| Corner Radius<br />`cornerRadius` | number, default `0`<br />Rectangle only: how far, in pixels, its corners round. 0 keeps them square; a radius past half the shorter side rounds that side fully. |
-| Max Line Length<br />`lineLength` | number, default `80`<br />The most characters a line may hold before the text breaks onto the next line, at a space. |
+| Start position X<br />`startPositionX` | number, default `50`<br />Pixels from the left edge where the shape starts: a circle's centre, a line's first end, a rectangle's corner. |
+| Start position Y<br />`startPositionY` | number, default `50`<br />Pixels from the top edge where the shape starts. |
+| End position X<br />`endPositionX` | number, default `250`<br />Pixels from the left edge where the shape ends: a point on a circle's edge, a line's other end, a rectangle's opposite corner. |
+| End position Y<br />`endPositionY` | number, default `250`<br />Pixels from the top edge where the shape ends. |
+| Corner radius<br />`cornerRadius` | number, default `0`<br />Rectangle only: how far, in pixels, its corners round. 0 keeps them square; a radius past half the shorter side rounds that side fully. |
+| Max line length<br />`lineLength` | number, default `80`<br />The most characters a line may hold before the text breaks onto the next line, at a space. |
 | Options<br />`options` | collection |
-| File Name<br />`options.fileName` | string<br />The result's file name. Empty keeps the picture's own name. |
+| File name<br />`options.fileName` | string<br />The result's file name. Empty keeps the picture's own name. |
 | Format<br />`options.format` | options<br />The format the result is written in. Empty keeps the picture's own format. A WebP picture needs a format chosen, because WebP is read and not written. One of `bmp`, `gif`, `jpeg`, `png` or `tiff`. |
 | Quality<br />`options.quality` | number<br />JPEG quality from 0 to 100. Empty writes 75. The other formats are written without loss. |

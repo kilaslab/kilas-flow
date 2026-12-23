@@ -50,7 +50,7 @@ func GoogleTasksSupports(resource, operation string) bool {
 
 // tasksStatusOptions are the two states Google keeps for a task.
 func tasksStatusOptions() []node.PropertyOption {
-	return []node.PropertyOption{{Label: "To Do", Value: "needsAction"}, {Label: "Done", Value: "completed"}}
+	return []node.PropertyOption{{Label: "To do", Value: "needsAction"}, {Label: "Done", Value: "completed"}}
 }
 
 // tasksFields are the task fields a create's Additional Fields and an
@@ -59,20 +59,20 @@ func tasksStatusOptions() []node.PropertyOption {
 func tasksFields(update bool) []node.PropertyDefinition {
 	fields := []node.PropertyDefinition{
 		{Key: "notes", Label: "Notes", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}},
-		{Key: "dueDate", Label: "Due Date", Kind: node.PropertyDateTime,
+		{Key: "dueDate", Label: "Due date", Kind: node.PropertyDateTime,
 			Description: "The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone."},
 		{Key: "status", Label: "Status", Kind: node.PropertyOptions, Options: tasksStatusOptions()},
-		{Key: "completed", Label: "Completed At", Kind: node.PropertyDateTime,
+		{Key: "completed", Label: "Completed at", Kind: node.PropertyDateTime,
 			Description: "When the task was done. Set Status to Done as well."},
 		{Key: "deleted", Label: "Deleted", Kind: node.PropertyBoolean, Default: false,
 			Description: "Marks the task as deleted without removing it."},
-		{Key: "previous", Label: "After Task", Kind: node.PropertyString,
+		{Key: "previous", Label: "After task", Kind: node.PropertyString,
 			Description: "The ID of the sibling task this one goes after. Empty puts it first among its siblings."},
 	}
 	if update {
 		return append([]node.PropertyDefinition{{Key: "title", Label: "Title", Kind: node.PropertyString}}, fields...)
 	}
-	return append(fields, node.PropertyDefinition{Key: "parent", Label: "Parent Task", Kind: node.PropertyString,
+	return append(fields, node.PropertyDefinition{Key: "parent", Label: "Parent task", Kind: node.PropertyString,
 		Description: "The ID of the task this one becomes a subtask of."})
 }
 
@@ -80,17 +80,17 @@ func tasksFields(update bool) []node.PropertyDefinition {
 // Fields beside a create's fields.
 func tasksListFilters() []node.PropertyDefinition {
 	return []node.PropertyDefinition{
-		{Key: "showCompleted", Label: "Include Done Tasks", Kind: node.PropertyBoolean, Default: true,
-			Description: "Get Many: list the tasks marked done."},
-		{Key: "showHidden", Label: "Include Hidden Tasks", Kind: node.PropertyBoolean, Default: false,
-			Description: "Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps."},
-		{Key: "showDeleted", Label: "Include Deleted Tasks", Kind: node.PropertyBoolean, Default: false,
-			Description: "Get Many: list the tasks marked deleted."},
-		{Key: "dueMin", Label: "Due On Or After", Kind: node.PropertyDateTime, Description: "Get Many: the earliest due date listed."},
-		{Key: "dueMax", Label: "Due Before", Kind: node.PropertyDateTime, Description: "Get Many: list only tasks due before this."},
-		{Key: "completedMin", Label: "Done On Or After", Kind: node.PropertyDateTime, Description: "Get Many: the earliest completion listed."},
-		{Key: "completedMax", Label: "Done Before", Kind: node.PropertyDateTime, Description: "Get Many: list only tasks done before this."},
-		{Key: "updatedMin", Label: "Changed On Or After", Kind: node.PropertyDateTime, Description: "Get Many: list only tasks changed since this."},
+		{Key: "showCompleted", Label: "Include done tasks", Kind: node.PropertyBoolean, Default: true,
+			Description: "Get many: list the tasks marked done."},
+		{Key: "showHidden", Label: "Include hidden tasks", Kind: node.PropertyBoolean, Default: false,
+			Description: "Get many: list done tasks that were cleared from view, including those marked done in Google's own apps."},
+		{Key: "showDeleted", Label: "Include deleted tasks", Kind: node.PropertyBoolean, Default: false,
+			Description: "Get many: list the tasks marked deleted."},
+		{Key: "dueMin", Label: "Due on or after", Kind: node.PropertyDateTime, Description: "Get many: the earliest due date listed."},
+		{Key: "dueMax", Label: "Due before", Kind: node.PropertyDateTime, Description: "Get many: list only tasks due before this."},
+		{Key: "completedMin", Label: "Done on or after", Kind: node.PropertyDateTime, Description: "Get many: the earliest completion listed."},
+		{Key: "completedMax", Label: "Done before", Kind: node.PropertyDateTime, Description: "Get many: list only tasks done before this."},
+		{Key: "updatedMin", Label: "Changed on or after", Kind: node.PropertyDateTime, Description: "Get many: list only tasks changed since this."},
 	}
 }
 
@@ -120,12 +120,12 @@ func googleTasksNode() node.Definition {
 					{Label: "Create", Value: "create"},
 					{Label: "Delete", Value: "delete"},
 					{Label: "Get", Value: "get"},
-					{Label: "Get Many", Value: "getAll"},
+					{Label: "Get many", Value: "getAll"},
 					{Label: "Update", Value: "update"},
 				},
 			},
 			{
-				Key: "task", Label: "Task List", Kind: node.PropertyString, Required: true, Default: "@default",
+				Key: "task", Label: "Task list", Kind: node.PropertyString, Required: true, Default: "@default",
 				Description: "The ID of the task list. @default is the signed-in account's own default list.",
 			},
 			{
@@ -139,17 +139,17 @@ func googleTasksNode() node.Definition {
 			{
 				// n8n keeps a create's fields and Get Many's filters under the
 				// one key; which apply is the operation's.
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				VisibleWhen: shownFor("create", "getAll"),
 				Fields:      append(tasksFields(false), tasksListFilters()...),
 			},
 			{
-				Key: "updateFields", Label: "Update Fields", Kind: node.PropertyCollection,
+				Key: "updateFields", Label: "Update fields", Kind: node.PropertyCollection,
 				VisibleWhen: shownFor("update"),
 				Fields:      tasksFields(true),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: shownFor("getAll"),
 			},
 			{
@@ -390,7 +390,7 @@ func (run *tasksRun) list(listID string) ([]workflow.Item, error) {
 	pageToken := ""
 	for page := 0; ; page++ {
 		if page >= tasksMaxPages {
-			return nil, run.errorf("the task list answered more than %d pages of tasks; narrow the filters or turn Return All off", tasksMaxPages)
+			return nil, run.errorf("the task list answered more than %d pages of tasks; narrow the filters or turn Return all off", tasksMaxPages)
 		}
 		pageQuery := url.Values{}
 		for key, values := range query {

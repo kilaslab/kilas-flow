@@ -86,7 +86,7 @@ func TestANativeGetManyExportsWithoutN8nsDefaultWindow(t *testing.T) {
 		lossy = lossy || (issue.Field == "options.recurringEventHandling" && issue.Severity == n8n.SeverityLossy)
 	}
 	if !lossy {
-		t.Errorf("issues = %#v, want First Occurrence's difference said", result.Lossy)
+		t.Errorf("issues = %#v, want First occurrence's difference said", result.Lossy)
 	}
 
 	exported, _ = export(map[string]any{"operation": "getAll", "calendar": "primary", "timeMin": "2026-01-01", "options": map[string]any{"singleEvents": true}})

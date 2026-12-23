@@ -581,7 +581,7 @@ func (call *gitHubCall) fileContent(item workflow.Item) (string, error) {
 	}
 	reference, found := item.Binary[field]
 	if !found {
-		return "", call.fail(fmt.Errorf("the item has no binary field %q to commit; name the field that holds the file in Binary Property", field))
+		return "", call.fail(fmt.Errorf("the item has no binary field %q to commit; name the field that holds the file in Binary property", field))
 	}
 	if call.request.Binaries == nil {
 		return "", call.fail(fmt.Errorf("commits binary field %q, but this run has no binary store", field))
@@ -756,7 +756,7 @@ func gitHubRepository(raw any) (string, error) {
 		}
 		value = strings.TrimSuffix(segments[1], ".git")
 	} else if strings.Contains(value, "/") {
-		return "", fmt.Errorf("repository %q holds a slash: give the repository's name alone and its owner in Repository Owner", gitHubClip(value))
+		return "", fmt.Errorf("repository %q holds a slash: give the repository's name alone and its owner in Repository owner", gitHubClip(value))
 	}
 	return gitHubSegment("repository", value)
 }

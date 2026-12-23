@@ -19,21 +19,21 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | --- | --- |
 | Resource<br />`resource` | options, default `report`<br />One of `report`. |
 | Operation<br />`operation` | options, default `get`<br />One of `get`. |
-| Property Type<br />`propertyType` | options, default `ga4`<br />Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. One of `ga4`. |
+| Property type<br />`propertyType` | options, default `ga4`<br />Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. One of `ga4`. |
 | Property<br />`propertyId` | resourceLocator, required, default ``<br />The GA4 property to report on: its numeric ID, or an analytics.google.com address that names it (…/p123456/…). Modes: `id` and `url`. |
-| Date Range<br />`dateRange` | options, required, default `last7days`<br />Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday. One of `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth` or `custom`. |
+| Date range<br />`dateRange` | options, required, default `last7days`<br />Days are counted in the workflow's time zone. Last 7 days runs from seven days ago through today, Last 30 days from thirty days ago through today, and a calendar week from Monday to Sunday. One of `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth` or `custom`. |
 | Start<br />`startDate` | dateTime<br />The first day of the report. Empty is eight days ago. |
 | End<br />`endDate` | dateTime<br />The last day of the report, included. Empty is yesterday. |
 | Metrics<br />`metricsGA4` | fixedCollection, default `{"metricValues":[{"listName":"totalUsers"}]}`<br />What the report counts. Google takes up to 10 metrics. |
-| Dimensions to Split By<br />`dimensionsGA4` | fixedCollection, default `{"dimensionValues":[{"listName":"date"}]}`<br />What the rows are split by. Google takes up to 9 dimensions. |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every row of the report, a page at a time. |
+| Dimensions to split by<br />`dimensionsGA4` | fixedCollection, default `{"dimensionValues":[{"listName":"date"}]}`<br />What the rows are split by. Google takes up to 9 dimensions. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every row of the report, a page at a time. |
 | Limit<br />`limit` | number, default `50`<br />At least 1. |
-| Simplify Output<br />`simple` | boolean, default `true`<br />One item per row, keyed by dimension and metric name. Off returns Google's whole answer as one item. |
-| Additional Fields<br />`additionalFields` | collection |
-| Currency Code<br />`additionalFields.currencyCode` | string<br />An ISO 4217 code for money metrics. Empty uses the property's own currency. |
-| Dimensions Filters<br />`additionalFields.dimensionFiltersUI` | fixedCollection |
-| Metric Aggregation<br />`additionalFields.metricAggregations` | multiOptions<br />Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify Output off). Any of `MAXIMUM`, `MINIMUM` or `TOTAL`. |
-| Metrics Filters<br />`additionalFields.metricsFiltersUI` | fixedCollection |
-| Keep Empty Rows<br />`additionalFields.keepEmptyRows` | boolean, default `false`<br />Return rows whose metrics are all zero, which Google leaves out by default. |
-| Order By<br />`additionalFields.orderByUI` | fixedCollection |
-| Return Property Quota<br />`additionalFields.returnPropertyQuota` | boolean, default `false`<br />Include how much of the property's API quota is left (seen with Simplify Output off). |
+| Simplify output<br />`simple` | boolean, default `true`<br />One item per row, keyed by dimension and metric name. Off returns Google's whole answer as one item. |
+| Additional fields<br />`additionalFields` | collection |
+| Currency code<br />`additionalFields.currencyCode` | string<br />An ISO 4217 code for money metrics. Empty uses the property's own currency. |
+| Dimensions filters<br />`additionalFields.dimensionFiltersUI` | fixedCollection |
+| Metric aggregation<br />`additionalFields.metricAggregations` | multiOptions<br />Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify output off). Any of `MAXIMUM`, `MINIMUM` or `TOTAL`. |
+| Metrics filters<br />`additionalFields.metricsFiltersUI` | fixedCollection |
+| Keep empty rows<br />`additionalFields.keepEmptyRows` | boolean, default `false`<br />Return rows whose metrics are all zero, which Google leaves out by default. |
+| Order by<br />`additionalFields.orderByUI` | fixedCollection |
+| Return property quota<br />`additionalFields.returnPropertyQuota` | boolean, default `false`<br />Include how much of the property's API quota is left (seen with Simplify output off). |

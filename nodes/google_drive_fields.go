@@ -35,29 +35,29 @@ func googleDriveParameters() []node.PropertyDefinition {
 			Options: []node.PropertyOption{
 				{Label: "File", Value: "file"},
 				{Label: "Folder", Value: "folder"},
-				{Label: "File or Folder", Value: "fileFolder"},
-				{Label: "Shared Drive", Value: "drive"},
+				{Label: "File or folder", Value: "fileFolder"},
+				{Label: "Shared drive", Value: "drive"},
 			},
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "search",
-			Description: "Delete Permanently skips the trash: what it deletes cannot be brought back.",
+			Description: "Delete permanently skips the trash: what it deletes cannot be brought back.",
 			Options: offeredBy(googleDriveOperations, []node.PropertyOption{
 				{Label: "Search", Value: "search"},
 				{Label: "Download", Value: "download"},
 				{Label: "Upload", Value: "upload"},
 				{Label: "Create", Value: "create"},
-				{Label: "Create From Text", Value: "createFromText"},
+				{Label: "Create from text", Value: "createFromText"},
 				{Label: "Copy", Value: "copy"},
 				{Label: "Move", Value: "move"},
 				{Label: "Share", Value: "share"},
 				{Label: "Get", Value: "get"},
 				{Label: "List", Value: "list"},
 				{Label: "Update", Value: "update"},
-				{Label: "Move to Trash", Value: "deleteFile"},
-				{Label: "Move to Trash", Value: "deleteFolder"},
-				{Label: "Delete Permanently", Value: "delete"},
-				{Label: "Delete Permanently", Value: "deleteDrive"},
+				{Label: "Move to trash", Value: "deleteFile"},
+				{Label: "Move to trash", Value: "deleteFolder"},
+				{Label: "Delete permanently", Value: "delete"},
+				{Label: "Delete permanently", Value: "deleteDrive"},
 			}),
 		},
 		{
@@ -82,7 +82,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: without(on("search", "create", "createFromText", "upload", "copy", "move", "share", "delete", "deleteFolder"), "drive"),
 		},
 		{
-			Key: "folderNoRootId", Label: "Folder to Delete", Kind: node.PropertyString,
+			Key: "folderNoRootId", Label: "Folder to delete", Kind: node.PropertyString,
 			Description: "The folder an imported workflow deletes. It is used instead of Folder ID.",
 			// Only an import writes it, so only a node that has it shows it.
 			DisplayOptions: with(on("deleteFolder"), node.Condition{Key: "folderNoRootId", Operator: property.OperatorExists}),
@@ -93,7 +93,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("search", "create", "createFromText", "upload", "copy", "move", "get", "update", "deleteDrive"),
 		},
 		{
-			Key: "binaryPropertyName", Label: "Binary Property", Kind: node.PropertyString, Default: "data",
+			Key: "binaryPropertyName", Label: "Binary property", Kind: node.PropertyString, Default: "data",
 			Description:    "The name of the item's file: the one to upload, or the one a download makes.",
 			DisplayOptions: on("download", "upload"),
 		},
@@ -105,7 +105,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: with(on("share"), node.Condition{Key: "permissions", Operator: property.OperatorExists}),
 		},
 		{
-			Key: "type", Label: "Share With", Kind: node.PropertyOptions, Default: "user",
+			Key: "type", Label: "Share with", Kind: node.PropertyOptions, Default: "user",
 			Options: []node.PropertyOption{
 				{Label: "A person", Value: "user"},
 				{Label: "A group", Value: "group"},
@@ -115,7 +115,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("share"),
 		},
 		{
-			Key: "emailAddress", Label: "Email Address", Kind: node.PropertyString,
+			Key: "emailAddress", Label: "Email address", Kind: node.PropertyString,
 			Description:    "The person's or the group's address.",
 			DisplayOptions: with(on("share"), node.Condition{Key: "type", Values: []any{"user", "group"}}),
 		},
@@ -134,7 +134,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("share"),
 		},
 		{
-			Key: "searchMethod", Label: "Search Method", Kind: node.PropertyOptions, Default: "query",
+			Key: "searchMethod", Label: "Search method", Kind: node.PropertyOptions, Default: "query",
 			Options:        []node.PropertyOption{{Label: "Name contains", Value: "name"}, {Label: "Drive search query", Value: "query"}},
 			DisplayOptions: on("search"),
 		},
@@ -144,7 +144,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("search"),
 		},
 		{
-			Key: "corpora", Label: "Search In", Kind: node.PropertyOptions, Default: "user",
+			Key: "corpora", Label: "Search in", Kind: node.PropertyOptions, Default: "user",
 			Description: "Which files a search covers. A shared drive in Drive searches that drive alone.",
 			Options: []node.PropertyOption{
 				{Label: "My files and files shared with me", Value: "user"},
@@ -159,16 +159,16 @@ func googleDriveParameters() []node.PropertyDefinition {
 			Fields: []node.PropertyDefinition{
 				{Key: "folderId", Label: "Folder ID", Kind: node.PropertyString, Description: "Only what is directly in this folder."},
 				{Key: "driveId", Label: "Drive", Kind: node.PropertyString, Description: "Only this shared drive, when Drive above is empty."},
-				{Key: "whatToSearch", Label: "What to Search", Kind: node.PropertyOptions, Default: "files",
+				{Key: "whatToSearch", Label: "What to search", Kind: node.PropertyOptions, Default: "files",
 					Options: []node.PropertyOption{{Label: "Files", Value: "files"}, {Label: "Folders", Value: "folders"}, {Label: "Files and folders", Value: "all"}}},
-				{Key: "fileTypes", Label: "File Types", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{MultipleValues: true},
+				{Key: "fileTypes", Label: "File types", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{MultipleValues: true},
 					Description: "Only these MIME types, such as application/pdf."},
-				{Key: "includeTrashed", Label: "Include Trashed Items", Kind: node.PropertyBoolean, Default: true},
+				{Key: "includeTrashed", Label: "Include trashed items", Kind: node.PropertyBoolean, Default: true},
 			},
 			DisplayOptions: on("search"),
 		},
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			DisplayOptions: on("search", "list"),
 		},
 		{
@@ -178,7 +178,7 @@ func googleDriveParameters() []node.PropertyDefinition {
 		{
 			Key: "options", Label: "Options", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
-				{Key: "deletePermanently", Label: "Delete Permanently", Kind: node.PropertyBoolean, Default: false,
+				{Key: "deletePermanently", Label: "Delete permanently", Kind: node.PropertyBoolean, Default: false,
 					Description: "Skip the trash. What is deleted this way cannot be brought back.", DisplayOptions: on("deleteFile", "deleteFolder")},
 				{Key: "q", Label: "Query", Kind: node.PropertyString,
 					Description: "Only shared drives this query finds, such as name contains 'Team'.", DisplayOptions: on("list")},

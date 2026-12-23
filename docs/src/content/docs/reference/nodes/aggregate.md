@@ -15,5 +15,5 @@ description: "Collapses many items into one, gathering a field or whole items in
 | Field | What it takes |
 | --- | --- |
 | Aggregate<br />`aggregate` | options, default `aggregateIndividualFields`<br />One of `aggregateIndividualFields` or `aggregateAllItemData`. |
-| Fields to Aggregate<br />`fieldsToAggregate` | string<br />Comma-separated field names. Each becomes a list on the single output item. |
-| Put Output in Field<br />`destinationFieldName` | string, default `data` |
+| Fields to aggregate<br />`fieldsToAggregate` | string<br />Comma-separated field names. Each becomes a list on the single output item. |
+| Put output in field<br />`destinationFieldName` | string, default `data` |

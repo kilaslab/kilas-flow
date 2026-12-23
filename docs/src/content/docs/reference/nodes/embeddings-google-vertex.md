@@ -16,12 +16,12 @@ Guide: [Vector search](/guides/vector-search/).
 | Outputs | `embedding` (`ai_embedding`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
 
-**Connect this to a Vector Store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
+**Connect this to a vector store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
 
 ## Parameters
 
 | Field | What it takes |
 | --- | --- |
 | Project ID<br />`projectId` | string, required<br />The Google Cloud project that has the Vertex AI API enabled and is billed for the calls. |
-| Model Name<br />`modelName` | string, default `text-embedding-005`<br />The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's. |
+| Model name<br />`modelName` | string, default `text-embedding-005`<br />The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's. |
 | Region<br />`location` | string<br />Where the model runs, such as us-central1, europe-west4, global, eu or us. Left empty, it is the credential's region, or us-central1 when that is empty too. |

@@ -55,8 +55,8 @@ const (
 // others refuse.
 var (
 	openWeatherMapOperationOptions = []node.PropertyOption{
-		{Label: "Current Weather", Value: "currentWeather"},
-		{Label: "5 Day Forecast", Value: "5DayForecast"},
+		{Label: "Current weather", Value: "currentWeather"},
+		{Label: "5 day forecast", Value: "5DayForecast"},
 	}
 	openWeatherMapFormatOptions = []node.PropertyOption{
 		{Label: "Imperial (°F, miles/hour)", Value: "imperial"},
@@ -64,10 +64,10 @@ var (
 		{Label: "Scientific (K, metres/second)", Value: "standard"},
 	}
 	openWeatherMapLocationOptions = []node.PropertyOption{
-		{Label: "City Name", Value: "cityName"},
+		{Label: "City name", Value: "cityName"},
 		{Label: "City ID", Value: "cityId"},
 		{Label: "Coordinates", Value: "coordinates"},
-		{Label: "Zip Code", Value: "zipCode"},
+		{Label: "Zip code", Value: "zipCode"},
 	}
 )
 
@@ -156,7 +156,7 @@ func openWeatherMapNode() node.Definition {
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultOperation,
 				Options:     slices.Clone(openWeatherMapOperationOptions),
-				Description: "Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart.",
+				Description: "Current weather is one reading now; 5 day forecast is a list of readings three hours apart.",
 			},
 			{
 				Key: "format", Label: "Format", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultFormat,
@@ -164,7 +164,7 @@ func openWeatherMapNode() node.Definition {
 				Description: "The units temperatures and wind speeds come back in.",
 			},
 			{
-				Key: "locationSelection", Label: "Location Selection", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultLocation,
+				Key: "locationSelection", Label: "Location selection", Kind: node.PropertyOptions, Default: OpenWeatherMapDefaultLocation,
 				Options:     slices.Clone(openWeatherMapLocationOptions),
 				Description: "How the place is named.",
 			},
@@ -186,7 +186,7 @@ func openWeatherMapNode() node.Definition {
 				Description: "Decimal degrees, from -180 to 180, such as 13.39.",
 			},
 			{
-				Key: "zipCode", Label: "Zip Code", Kind: node.PropertyString, Required: true, VisibleWhen: showFor("zipCode"),
+				Key: "zipCode", Label: "Zip code", Kind: node.PropertyString, Required: true, VisibleWhen: showFor("zipCode"),
 				Description: "A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States.",
 			},
 			{

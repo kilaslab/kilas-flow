@@ -3497,7 +3497,7 @@ export type ListDatastoreRowsParams = {
   limit?: number;
   /** Opaque cursor from a previous page */
   cursor?: string;
-  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  /** Any condition matches any, All conditions matches all; default Any condition */
   match?: string;
   /**
    * Filter column, repeated; zipped with condition and value by position
@@ -3531,7 +3531,7 @@ export type ListDatastoreRowsParams = {
 export type InsertDatastoreRow201 = {[key: string]: unknown};
 
 export type CountDatastoreRowsParams = {
-  /** Any Condition matches any, All Conditions matches all; default Any Condition */
+  /** Any condition matches any, All conditions matches all; default Any condition */
   match?: string;
   /**
    * Filter column, repeated; zipped with condition and value by position

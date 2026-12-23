@@ -671,7 +671,7 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		for index := range items {
 			entries, listed := supabaseCollectionRows(resolved[index].Parameters["fieldsUi"], "values")
 			if !listed {
-				return nil, fmt.Errorf("node %q: Values to Send is not a list of columns and values", first.Name)
+				return nil, fmt.Errorf("node %q: Values to send is not a list of columns and values", first.Name)
 			}
 			defined := make(map[string]any, len(entries))
 			for _, entry := range entries {

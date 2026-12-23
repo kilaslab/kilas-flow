@@ -435,7 +435,7 @@ curl "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
 | `id` | path | string, required | Datastore identifier. |
 | `limit` | query | integer | Page size; clamped to the store maximum. |
 | `cursor` | query | string | Opaque cursor from a previous page. |
-| `match` | query | string | Any Condition matches any, All Conditions matches all; default Any Condition. |
+| `match` | query | string | Any condition matches any, All conditions matches all; default Any condition. |
 | `columnName` | query | array of string | Filter column, repeated; zipped with condition and value by position. |
 | `condition` | query | array of string | Filter operator, repeated. |
 | `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. |
@@ -472,7 +472,7 @@ curl "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/count" \
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
 | `id` | path | string, required | Datastore identifier. |
-| `match` | query | string | Any Condition matches any, All Conditions matches all; default Any Condition. |
+| `match` | query | string | Any condition matches any, All conditions matches all; default Any condition. |
 | `columnName` | query | array of string | Filter column, repeated; zipped with condition and value by position. |
 | `condition` | query | array of string | Filter operator, repeated. |
 | `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. |

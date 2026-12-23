@@ -402,7 +402,7 @@ func TestLinkedInMapsRefusals(t *testing.T) {
 		{"missing scope", 403, `{"status":403,"serviceErrorCode":100,"code":"ACCESS_DENIED","message":"Not enough permissions to access: partnerApiPostsExternal.CREATE.20260401"}`,
 			[]string{"answered 403", "Not enough permissions", "w_organization_social"}},
 		{"retired version", 426, `{"status":426,"code":"NONEXISTENT_VERSION","message":"Requested version 20240101 is not active"}`,
-			[]string{"answered 426", "NONEXISTENT_VERSION", "set a newer one in LinkedIn API Version"}},
+			[]string{"answered 426", "NONEXISTENT_VERSION", "set a newer one in LinkedIn API version"}},
 		{"duplicate", 422, `{"status":422,"message":"Content is a duplicate of urn:li:share:1 ` + linkedInToken + `"}`,
 			[]string{"answered 422", "duplicate", "[redacted]"}},
 		{"rate limited", 429, `not json`, []string{"answered 429", "not json", "rate limit"}},

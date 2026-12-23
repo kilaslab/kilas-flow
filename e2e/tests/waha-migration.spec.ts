@@ -174,7 +174,7 @@ test('the migrated workflow opens in the editor with icons, parameter panels, an
 		page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').filter({ hasText: name }).first();
 	await canvasNode('Send "pong"').click();
 	await expect(page.getByText('Chat Id', { exact: true }).first()).toBeVisible();
-	await expect(page.getByText('Reply To', { exact: true }).first()).toBeVisible();
+	await expect(page.getByText('Reply to', { exact: true }).first()).toBeVisible();
 	await expect(page.getByText('This node needs a credential before it can run.').first()).toBeVisible();
 });
 

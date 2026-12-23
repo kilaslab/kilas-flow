@@ -171,7 +171,7 @@ func NodeMatchToFilterType(match string) (string, error) {
 	case "all", "all conditions", "all condition", "and":
 		return "and", nil
 	default:
-		return "", fmt.Errorf("datastore: unknown match mode %q, want Any Condition or All Conditions", match)
+		return "", fmt.Errorf("datastore: unknown match mode %q, want Any condition or All conditions", match)
 	}
 }
 

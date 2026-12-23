@@ -78,22 +78,22 @@ func rabbitMQTriggerNode() node.Definition {
 				Description: "The queue to consume. Its name as it is: an expression is not read here.",
 			},
 			{
-				Key: "createQueue", Label: "Create Queue If Missing", Kind: node.PropertyBoolean, Default: false,
+				Key: "createQueue", Label: "Create queue if missing", Kind: node.PropertyBoolean, Default: false,
 				Description: "Create a durable queue of this name if there is none. One that exists is used as it is.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "jsonParseBody", Label: "JSON Parse Body", Kind: node.PropertyBoolean, Default: false,
+						Key: "jsonParseBody", Label: "JSON parse body", Kind: node.PropertyBoolean, Default: false,
 						Description: "Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text.",
 					},
 					{
-						Key: "onlyContent", Label: "Only Content", Kind: node.PropertyBoolean, Default: false,
+						Key: "onlyContent", Label: "Only content", Kind: node.PropertyBoolean, Default: false,
 						Description: "Start with the message's content alone, without its fields and properties. Content that is not a JSON object is put under content.",
 					},
 					{
-						Key: "parallelMessages", Label: "Messages Ahead", Kind: node.PropertyNumber, Default: rabbitMQPrefetch,
+						Key: "parallelMessages", Label: "Messages ahead", Kind: node.PropertyNumber, Default: rabbitMQPrefetch,
 						TypeOptions: &node.TypeOptions{MinValue: numberBound(1), MaxValue: numberBound(rabbitMQMaxPrefetch)},
 						Description: "How many messages RabbitMQ hands over before the first of them is stored (its prefetch). Runs are stored one after the other whatever it is; use 1 to share a queue evenly with other consumers.",
 					},

@@ -176,7 +176,7 @@ func refuseUnsupportedOutlookV1(node Node, resource, operation string) string {
 	case "message.get":
 		unknown = unknownKeys(additional, map[string]bool{"fields": true})
 		if fields, _ := additional.(map[string]any); fields["dataPropertyAttachmentsPrefixName"] != nil {
-			return refuse("attachment download on a single message stops after the first input item, which KilasFlow's Outlook node does not copy: use a version 2 get with Download Attachments")
+			return refuse("attachment download on a single message stops after the first input item, which KilasFlow's Outlook node does not copy: use a version 2 get with Download attachments")
 		}
 	case "message.getAll", "folderMessage.getAll":
 		unknown = unknownKeys(additional, outlookV1ReadFields)

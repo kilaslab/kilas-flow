@@ -12,10 +12,10 @@ offers it to the model.
 
 Start the workflow with a **Tool Trigger** and fill in three things:
 
-- **Tool Name**, such as `check_order_status`. Use small letters, numbers and
+- **Tool name**, such as `check_order_status`. Use small letters, numbers and
   underscores, and start with a letter. If two active workflows would have the same name,
   activating the second answers `409`.
-- **When to Use It**. The model decides from this text. Say what the tool does and when
+- **When to use it**. The model decides from this text. Say what the tool does and when
   it applies.
 - **Inputs**. Each has a name, a type (text, number, whole number, yes or no) and a
   description. It can be required, or limited to a list of choices.

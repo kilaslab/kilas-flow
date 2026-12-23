@@ -288,7 +288,7 @@ func TestSheetsReadFiltersCompareText(t *testing.T) {
 		}), nil)
 		expectJSON(t, output, map[string]any{"row_number": float64(2), "name": "Ann", "status": "open", "age": 31.0})
 	})
-	t.Run("no match is zero items, so Always Output Data has something to act on", func(t *testing.T) {
+	t.Run("no match is zero items, so Always output data has something to act on", func(t *testing.T) {
 		output := setup.run(t, sheetsParams("read", map[string]any{
 			"filtersUI": filters(map[string]any{"lookupColumn": "status", "lookupValue": "never"}),
 		}), nil)

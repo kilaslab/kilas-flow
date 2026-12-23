@@ -19,7 +19,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | --- | --- |
 | Operation<br />`mode` | options, default `load`<br />One of `load`, `insert` or `delete`. |
 | Insert mode<br />`insertMode` | options, default `insert`<br />One of `insert` or `override`. |
-| Chat Messages<br />`messages` | fixedCollection<br />The messages to add, oldest first. |
+| Chat messages<br />`messages` | fixedCollection<br />The messages to add, oldest first. |
 | Delete mode<br />`deleteMode` | options, default `lastN`<br />One of `lastN` or `all`. |
 | Messages count<br />`lastMessagesCount` | number, default `2`<br />How many of the newest messages to delete. |
 | Simplify output<br />`simplifyOutput` | boolean, default `true`<br />One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |

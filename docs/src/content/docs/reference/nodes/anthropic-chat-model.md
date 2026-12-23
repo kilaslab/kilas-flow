@@ -14,7 +14,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `model` (`ai_languageModel`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
 
-**Connect this to an AI Agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
+**Connect this to an AI agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
 
 ## Parameters
 
@@ -26,11 +26,11 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Base URL<br />`baseUrl` | string, default `https://api.anthropic.com`<br />Change this only to reach Anthropic through a gateway or a proxy. The credential's own URL is used when this is left as it is. |
 | Stream output<br />`stream` | boolean, default `true` |
 | Options<br />`options` | collection<br />An option you do not add is not sent, so Anthropic applies its own default. The newest Claude models refuse Temperature, Top K and Top P; leave them out for those. |
-| Maximum Number of Tokens<br />`options.maxTokensToSample` | number, default `4096`<br />How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
-| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited, overloaded or failed request is sent again. At least 0. |
-| Sampling Temperature<br />`options.temperature` | number, default `0.7`<br />Lower is less random. Not sent while thinking is on, which Anthropic refuses. 0 to 1. |
-| Enable Thinking<br />`options.thinking` | boolean, default `false`<br />Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
-| Thinking Budget (Tokens)<br />`options.thinkingBudget` | number, default `0`<br />How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. At least 0. |
+| Maximum number of tokens<br />`options.maxTokensToSample` | number, default `4096`<br />How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096. |
+| Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited, overloaded or failed request is sent again. At least 0. |
+| Sampling temperature<br />`options.temperature` | number, default `0.7`<br />Lower is less random. Not sent while thinking is on, which Anthropic refuses. 0 to 1. |
+| Enable thinking<br />`options.thinking` | boolean, default `false`<br />Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires. |
+| Thinking budget (tokens)<br />`options.thinkingBudget` | number, default `0`<br />How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; models before Claude 4.6 need a budget of at least 1024. At least 0. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
 | Top K<br />`options.topK` | number, default `-1`<br />Sample only from the K likeliest tokens. -1 leaves it to the model. |
 | Top P<br />`options.topP` | number, default `1`<br />Nucleus sampling. Alter this or the temperature, not both. 0 to 1. |

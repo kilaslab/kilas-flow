@@ -598,7 +598,7 @@ func (run *notionRun) queryDatabase(ir workflow.IRNode) ([]workflow.Item, error)
 	}
 	options := mapValue(ir.Parameters["options"])
 	if outlookTruthy(options["downloadFiles"]) {
-		return nil, fmt.Errorf("node %q: Download Files is not supported by this node; turn it off and fetch the files' links with an HTTP Request node", ir.Name)
+		return nil, fmt.Errorf("node %q: Download files is not supported by this node; turn it off and fetch the files' links with an HTTP Request node", ir.Name)
 	}
 	body := map[string]any{}
 	switch filterType := strings.TrimSpace(textValue(ir.Parameters["filterType"], "none")); filterType {

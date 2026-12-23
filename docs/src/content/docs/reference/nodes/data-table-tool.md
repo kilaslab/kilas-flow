@@ -15,7 +15,7 @@ Guide: [Data tables](/guides/data-tables/).
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.dataTableTool` |
 
-**An Insert with nothing to write reads.** An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.
+**An insert with nothing to write reads.** An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.
 
 ## Parameters
 
@@ -32,9 +32,9 @@ The editor shows a field when it applies, and a field is required only then.
 | Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | Column<br />`counterColumn` | string, required<br />The number column to add to. A column name, never an expression. |
 | Amount<br />`amount` | number, default `1`<br />Added in one statement; negative subtracts; an empty cell counts as zero. |
-| Must Match<br />`match` | options, default `any`<br />Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |
+| Must match<br />`match` | options, default `any`<br />Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |
 | Conditions<br />`filters` | fixedCollection<br />Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
-| Condition Groups<br />`filterGroups` | fixedCollection<br />Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
-| Order By<br />`orderBy` | fixedCollection<br />The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
-| Return All<br />`returnAll` | boolean, default `false` |
-| Limit Per Input Row<br />`limitPerInputRow` | number, default `50`<br />How many rows one input item reads at most. |
+| Condition groups<br />`filterGroups` | fixedCollection<br />Groups of conditions, each joined to the conditions beside it by that level's Must match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
+| Order by<br />`orderBy` | fixedCollection<br />The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
+| Return all<br />`returnAll` | boolean, default `false` |
+| Limit per input row<br />`limitPerInputRow` | number, default `50`<br />How many rows one input item reads at most. |

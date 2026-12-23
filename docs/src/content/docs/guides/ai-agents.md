@@ -54,7 +54,7 @@ These are off until you add them under **Options**.
 ## Use a second model when the first one fails
 
 Turn on **Use a fallback model** and connect another chat model to the new **Fallback
-Model** input. When the first model still fails after its **Max Retries**, the fallback
+Model** input. When the first model still fails after its **Max retries**, the fallback
 finishes that item. The output then has `usedFallbackModel: true`. The **Basic LLM
 Chain** has the same switch.
 

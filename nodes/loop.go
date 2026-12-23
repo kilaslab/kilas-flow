@@ -44,9 +44,9 @@ func loopNode() node.Definition {
 			{Name: "loop", Kind: workflow.ConnectionMain},
 		},
 		Parameters: []node.PropertyDefinition{
-			{Key: "batchSize", Label: "Batch Size", Kind: node.PropertyNumber, Default: 1,
+			{Key: "batchSize", Label: "Batch size", Kind: node.PropertyNumber, Default: 1,
 				Description: "How many items each iteration receives."},
-			{Key: "maxIterations", Label: "Maximum Iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
+			{Key: "maxIterations", Label: "Maximum iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
 				Description: "Fails the execution rather than looping forever. A truncated loop that reported success would be worse."},
 		},
 		SharedSettings: sharedSettings(),

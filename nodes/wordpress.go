@@ -105,7 +105,7 @@ func wordPressTemplateField(key string, resources []string) node.PropertyDefinit
 			Key: "values", Label: "Values",
 			Fields: []node.PropertyDefinition{
 				{
-					Key: "elementor", Label: "Elementor Template", Kind: node.PropertyBoolean, Default: true,
+					Key: "elementor", Label: "Elementor template", Kind: node.PropertyBoolean, Default: true,
 					Description: "Whether the site uses the Elementor page builder. It only changes the hint below; the template text is sent either way.",
 				},
 				{
@@ -151,8 +151,8 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 			Key: "date", Label: "Date", Kind: node.PropertyDateTime, Default: "",
 			Description: "When it is published, in the site's time zone.", DisplayOptions: wordPressShown(wordPressPostOnly),
 		},
-		node.PropertyDefinition{Key: "commentStatus", Label: "Comment Status", Kind: node.PropertyOptions, Default: "open", Options: wordPressOpenClosed()},
-		node.PropertyDefinition{Key: "pingStatus", Label: "Ping Status", Kind: node.PropertyOptions, Default: "open", Options: wordPressOpenClosed()},
+		node.PropertyDefinition{Key: "commentStatus", Label: "Comment status", Kind: node.PropertyOptions, Default: "open", Options: wordPressOpenClosed()},
+		node.PropertyDefinition{Key: "pingStatus", Label: "Ping status", Kind: node.PropertyOptions, Default: "open", Options: wordPressOpenClosed()},
 		node.PropertyDefinition{
 			Key: "format", Label: "Format", Kind: node.PropertyOptions, Default: "standard",
 			Options: []node.PropertyOption{
@@ -181,11 +181,11 @@ func wordPressWriteFields(update bool) []node.PropertyDefinition {
 		wordPressTemplateField("postTemplate", wordPressPostOnly),
 		wordPressTemplateField("pageTemplate", wordPressPageOnly),
 		node.PropertyDefinition{
-			Key: "menuOrder", Label: "Menu Order", Kind: node.PropertyNumber, Default: 0,
+			Key: "menuOrder", Label: "Menu order", Kind: node.PropertyNumber, Default: 0,
 			Description: "Where the page sits among its siblings.", DisplayOptions: wordPressShown(wordPressPageOnly),
 		},
 		node.PropertyDefinition{
-			Key: "featuredMediaId", Label: "Featured Media ID", Kind: node.PropertyNumber,
+			Key: "featuredMediaId", Label: "Featured media ID", Kind: node.PropertyNumber,
 			Description: "The ID of the media item to feature, a whole number of at least 1.", DisplayOptions: wordPressShown(wordPressPageOnly),
 		},
 	)
@@ -225,7 +225,7 @@ func wordPressOptionFields() []node.PropertyDefinition {
 			Description: "Only posts in these categories: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "excludedCategories", Label: "Exclude Category IDs", Kind: node.PropertyString, Default: "",
+			Key: "excludedCategories", Label: "Exclude category IDs", Kind: node.PropertyString, Default: "",
 			Description: "Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
@@ -233,7 +233,7 @@ func wordPressOptionFields() []node.PropertyDefinition {
 			Description: "Only posts with these tags: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "excludedTags", Label: "Exclude Tag IDs", Kind: node.PropertyString, Default: "",
+			Key: "excludedTags", Label: "Exclude tag IDs", Kind: node.PropertyString, Default: "",
 			Description: "Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
@@ -241,7 +241,7 @@ func wordPressOptionFields() []node.PropertyDefinition {
 			Description: "Only sticky posts.", DisplayOptions: wordPressShown(wordPressPostOnly, listing),
 		},
 		{
-			Key: "menuOrder", Label: "Menu Order", Kind: node.PropertyNumber, Default: 0,
+			Key: "menuOrder", Label: "Menu order", Kind: node.PropertyNumber, Default: 0,
 			Description: "Only pages with this menu order.", DisplayOptions: wordPressShown(wordPressPageOnly, listing),
 		},
 		{
@@ -258,10 +258,10 @@ func wordPressOptionFields() []node.PropertyDefinition {
 			DisplayOptions: wordPressShown(nil, listing),
 		},
 		{
-			Key: "orderBy", Label: "Order By", Kind: node.PropertyOptions, Default: "id",
+			Key: "orderBy", Label: "Order by", Kind: node.PropertyOptions, Default: "id",
 			Options: []node.PropertyOption{
 				{Label: "Author", Value: "author"}, {Label: "Date", Value: "date"}, {Label: "ID", Value: "id"},
-				{Label: "Include", Value: "include"}, {Label: "Include Slugs", Value: "include_slugs"},
+				{Label: "Include", Value: "include"}, {Label: "Include slugs", Value: "include_slugs"},
 				{Label: "Modified", Value: "modified"}, {Label: "Parent", Value: "parent"},
 				{Label: "Relevance", Value: "relevance"}, {Label: "Slug", Value: "slug"}, {Label: "Title", Value: "title"},
 			},
@@ -302,7 +302,7 @@ func wordPressNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "authType", Label: "Authentication", Kind: node.PropertyOptions, Default: WordPressBasicAuth,
-				Options:     []node.PropertyOption{{Label: "Application Password", Value: WordPressBasicAuth}},
+				Options:     []node.PropertyOption{{Label: "Application password", Value: WordPressBasicAuth}},
 				Description: "Basic auth with an application password; WordPress.com's OAuth2 is not supported.",
 			},
 			{
@@ -315,7 +315,7 @@ func wordPressNode() node.Definition {
 					{Label: "Create", Value: WordPressOperationCreate},
 					{Label: "Delete", Value: WordPressOperationDelete},
 					{Label: "Get", Value: WordPressOperationGet},
-					{Label: "Get Many", Value: WordPressOperationGetAll},
+					{Label: "Get many", Value: WordPressOperationGetAll},
 					{Label: "Update", Value: WordPressOperationUpdate},
 				},
 			},
@@ -332,15 +332,15 @@ func wordPressNode() node.Definition {
 				DisplayOptions: wordPressShown(wordPressPageOnly, byID...),
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				Fields: wordPressWriteFields(false), DisplayOptions: wordPressShown(nil, WordPressOperationCreate),
 			},
 			{
-				Key: "updateFields", Label: "Update Fields", Kind: node.PropertyCollection,
+				Key: "updateFields", Label: "Update fields", Kind: node.PropertyCollection,
 				Fields: wordPressWriteFields(true), DisplayOptions: wordPressShown(nil, WordPressOperationUpdate),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				Description:    "Read every match, a hundred to a request, instead of stopping at the limit.",
 				DisplayOptions: wordPressShown(nil, WordPressOperationGetAll),
 			},

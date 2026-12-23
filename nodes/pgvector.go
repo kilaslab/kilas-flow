@@ -743,19 +743,19 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "What the step does when an embeddings model or an agent is connected to it. By operation runs the Operation below on each item.",
 				Options: []node.PropertyOption{
 					{Label: "By operation", Value: ""},
-					{Label: "Insert Documents", Value: VectorModeInsert},
-					{Label: "Get Many", Value: VectorModeGetMany},
-					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
-					{Label: "Retrieve (for Vector Store Tool)", Value: VectorModeRetrieve},
+					{Label: "Insert documents", Value: VectorModeInsert},
+					{Label: "Get many", Value: VectorModeGetMany},
+					{Label: "Retrieve as tool", Value: VectorModeRetrieveAsTool},
+					{Label: "Retrieve (for vector store tool)", Value: VectorModeRetrieve},
 				},
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true,
 				Default: VectorOperationInsert,
 				Options: []node.PropertyOption{
-					{Label: "Insert Documents", Value: VectorOperationInsert},
-					{Label: "Similarity Search", Value: VectorOperationSearch},
-					{Label: "Delete Documents", Value: VectorOperationDelete},
+					{Label: "Insert documents", Value: VectorOperationInsert},
+					{Label: "Similarity search", Value: VectorOperationSearch},
+					{Label: "Delete documents", Value: VectorOperationDelete},
 				},
 			},
 			{
@@ -773,10 +773,10 @@ func VectorStoreNode(unavailable string) node.Definition {
 			useRerankerProperty("Top K"),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
-				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
+				Description: "The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
 			},
 			{
-				Key: "clearStore", Label: "Clear Store", Kind: node.PropertyBoolean, Default: false,
+				Key: "clearStore", Label: "Clear store", Kind: node.PropertyBoolean, Default: false,
 				Description: "Empty the collection before an insert writes its documents.",
 			},
 			{
@@ -788,12 +788,12 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Options: []node.PropertyOption{
 					{Label: "Cosine", Value: VectorDistanceCosine},
 					{Label: "Euclidean (L2)", Value: VectorDistanceL2},
-					{Label: "Inner Product", Value: VectorDistanceIP},
+					{Label: "Inner product", Value: VectorDistanceIP},
 				},
 				Description: "Recorded when the collection is created; an index built for one distance does not serve another. A SQLite install searches by cosine only.",
 			},
 			{
-				Key: "indexType", Label: "Index Type", Kind: node.PropertyOptions, Default: VectorIndexHNSW,
+				Key: "indexType", Label: "Index type", Kind: node.PropertyOptions, Default: VectorIndexHNSW,
 				Options: []node.PropertyOption{
 					{Label: "HNSW", Value: VectorIndexHNSW},
 					{Label: "IVFFlat", Value: VectorIndexIVFFlat},
@@ -801,11 +801,11 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. A SQLite install has no index and reads every vector.",
 			},
 			{
-				Key: "queryVector", Label: "Query Vector", Kind: node.PropertyJSON,
+				Key: "queryVector", Label: "Query vector", Kind: node.PropertyJSON,
 				Description: "The query embedding as a JSON array, for example {{ $json.embedding }} from an Embeddings node.",
 			},
 			{
-				Key: "metadataFilter", Label: "Metadata Filter", Kind: node.PropertyJSON,
+				Key: "metadataFilter", Label: "Metadata filter", Kind: node.PropertyJSON,
 				Description: "A JSON object every match's metadata must contain, for example {\"source\": \"handbook\"}.",
 			},
 			{
@@ -1239,7 +1239,7 @@ func (executor *VectorStoreExecutor) executeInsert(ctx context.Context, ir workf
 	if boolValue(ir.Parameters["clearStore"]) {
 		clearer, ok := executor.store.(VectorCollectionClearer)
 		if !ok {
-			return nil, fmt.Errorf("node %q: this install's vector store cannot clear a collection, so Clear Store is not available", ir.Name)
+			return nil, fmt.Errorf("node %q: this install's vector store cannot clear a collection, so Clear store is not available", ir.Name)
 		}
 		if err := clearer.ClearCollection(ctx, tenant, collection); err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1271,7 +1271,7 @@ func (executor *VectorStoreExecutor) executeSearch(ctx context.Context, ir workf
 		}
 	}
 	if reranker != nil && queryText == "" {
-		return nil, fmt.Errorf("node %q: Rerank Results needs the query as text: set the Query parameter or send a text field", ir.Name)
+		return nil, fmt.Errorf("node %q: Rerank results needs the query as text: set the Query parameter or send a text field", ir.Name)
 	}
 	query, err := vectorNumbers(ir.Parameters["queryVector"])
 	if err != nil || len(query) == 0 {

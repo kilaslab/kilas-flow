@@ -83,7 +83,7 @@ func executeCommandToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		lossy("variables", "n8n's Execute Command node has no variables of its own; the command will not find these there")
 	}
 	if options, _ := node.Parameters["options"].(map[string]any); len(options) > 0 {
-		lossy("options", "n8n's Execute Command node has no standard input, time limit or Never Error; set On Error in its settings instead")
+		lossy("options", "n8n's Execute Command node has no standard input, time limit or Never error; set On error in its settings instead")
 	}
 	return written, issues
 }

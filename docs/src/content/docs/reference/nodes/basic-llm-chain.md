@@ -15,9 +15,9 @@ description: "Prompts a language model once per item, with an optional output pa
 
 | Field | What it takes |
 | --- | --- |
-| Source for Prompt<br />`promptType` | options, default `auto`<br />Take the user message from a field of the incoming item, or define it with text and an ordered message list. One of `auto` or `define`. |
-| Input Field<br />`inputField` | string, default `chatInput`<br />The field of the incoming item holding the user message. |
-| Prompt (User Message)<br />`text` | string<br />The user message. Supports expressions. |
-| Chat Messages<br />`messages` | fixedCollection<br />Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
-| Passthrough binary images<br />`passthroughBinaryImages` | boolean, default `true`<br />Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| Source for prompt<br />`promptType` | options, default `auto`<br />Take the user message from a field of the incoming item, or define it with text and an ordered message list. One of `auto` or `define`. |
+| Input field<br />`inputField` | string, default `chatInput`<br />The field of the incoming item holding the user message. |
+| Prompt (user message)<br />`text` | string<br />The user message. Supports expressions. |
+| Chat messages<br />`messages` | fixedCollection<br />Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
+| Passthrough binary images<br />`passthroughBinaryImages` | boolean, default `true`<br />Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (binary) row already sends is not sent twice. Turn off for a model that reads text only. |
 | Use a fallback model<br />`needsFallback` | boolean, default `false`<br />Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |

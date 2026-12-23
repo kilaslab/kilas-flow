@@ -19,4 +19,4 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 | Field | What it takes |
 | --- | --- |
 | Feed URL<br />`feedUrl` | string, required<br />The feed to watch, such as https://example.com/feed.xml. |
-| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Poll times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

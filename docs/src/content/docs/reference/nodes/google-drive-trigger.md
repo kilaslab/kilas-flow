@@ -19,11 +19,11 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Trigger On<br />`triggerOn` | options, default `specificFolder`<br />One of `specificFile`, `specificFolder` or `anyFileFolder`. |
+| Trigger on<br />`triggerOn` | options, default `specificFolder`<br />One of `specificFile`, `specificFolder` or `anyFileFolder`. |
 | Event<br />`event` | options, default `fileUpdated`<br />One of `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated` or `watchFolderUpdated`. |
 | File to watch<br />`fileToWatch` | string<br />The file's ID: the long code in its link. |
 | Folder to watch<br />`folderToWatch` | string<br />The folder's ID: the long code in its link. |
 | Drive to watch<br />`driveToWatch` | string<br />A shared drive's ID; empty or My Drive watches My Drive. |
 | Options<br />`options` | collection |
-| File Type<br />`options.fileType` | string, default `all`<br />Only files of this MIME type, such as application/pdf, or all. |
-| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| File type<br />`options.fileType` | string, default `all`<br />Only files of this MIME type, such as application/pdf, or all. |
+| Poll times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

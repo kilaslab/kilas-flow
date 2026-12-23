@@ -186,11 +186,11 @@ func facebookGraphOptionsToKilas(raw any, fieldsApply bool, method string) (any,
 		var decoded any
 		if err := json.Unmarshal([]byte(text), &decoded); err != nil {
 			issues = append(issues, facebookGraphIssue("options.queryParametersJson",
-				"Query Parameters JSON does not parse. n8n sends the request without it; this server fails the item instead of "+
+				"Query parameters JSON does not parse. n8n sends the request without it; this server fails the item instead of "+
 					"guessing, so correct or remove it before activating.", SeverityBlocking))
 		} else if _, isObject := decoded.(map[string]any); !isObject {
 			issues = append(issues, facebookGraphIssue("options.queryParametersJson",
-				"Query Parameters JSON is not a JSON object of names and values. n8n spreads a list into parameters named 0, 1 and so on; "+
+				"Query parameters JSON is not a JSON object of names and values. n8n spreads a list into parameters named 0, 1 and so on; "+
 					"this server fails the item instead, so make it an object of names and values, or remove it, before activating.", SeverityBlocking))
 		}
 	}

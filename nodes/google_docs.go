@@ -118,12 +118,12 @@ func googleDocsNode() node.Definition {
 				VisibleWhen: shownFor("update"),
 			},
 			{
-				Key: "updateFields", Label: "Write Control", Kind: node.PropertyFixedCollection,
+				Key: "updateFields", Label: "Write control", Kind: node.PropertyFixedCollection,
 				Description: "Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is.",
 				TypeOptions: &node.TypeOptions{JSONValue: true},
-				Groups: []node.PropertyGroup{{Key: "writeControlObject", Label: "Write Control", Fields: []node.PropertyDefinition{
+				Groups: []node.PropertyGroup{{Key: "writeControlObject", Label: "Write control", Fields: []node.PropertyDefinition{
 					{
-						Key: "control", Label: "Revision Mode", Kind: node.PropertyOptions, Default: googleDocsRequiredRevision,
+						Key: "control", Label: "Revision mode", Kind: node.PropertyOptions, Default: googleDocsRequiredRevision,
 						Options: []node.PropertyOption{
 							{Label: "Stop if the document has changed", Value: googleDocsRequiredRevision},
 							{Label: "Merge with newer changes", Value: googleDocsTargetRevision},
@@ -164,7 +164,7 @@ func googleDocsActionFields() []node.PropertyDefinition {
 			Key: "action", Label: "Action", Kind: node.PropertyOptions, Default: "insert",
 			Options: []node.PropertyOption{
 				{Label: "Insert", Value: "insert"},
-				{Label: "Find and Replace Text", Value: "replaceAll"},
+				{Label: "Find and replace text", Value: "replaceAll"},
 				{Label: "Delete", Value: "delete"},
 			},
 		},
@@ -172,8 +172,8 @@ func googleDocsActionFields() []node.PropertyDefinition {
 			Key: "object", Label: "Object", Kind: node.PropertyOptions, Default: "text",
 			Options: []node.PropertyOption{
 				{Label: "Text", Value: "text", VisibleWhen: when("action", "insert", "replaceAll")},
-				{Label: "Page Break", Value: "pageBreak", VisibleWhen: inserts},
-				{Label: "Content Range", Value: "contentRange", VisibleWhen: deletes},
+				{Label: "Page break", Value: "pageBreak", VisibleWhen: inserts},
+				{Label: "Content range", Value: "contentRange", VisibleWhen: deletes},
 			},
 		},
 		{
@@ -182,13 +182,13 @@ func googleDocsActionFields() []node.PropertyDefinition {
 			VisibleWhen: when("object", "text"),
 		},
 		{
-			Key: "replaceText", Label: "Replace With", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+			Key: "replaceText", Label: "Replace with", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
 			Description: "Empty removes the text that was found.",
 			VisibleWhen: replaces,
 		},
-		{Key: "matchCase", Label: "Match Case", Kind: node.PropertyBoolean, Default: false, VisibleWhen: replaces},
+		{Key: "matchCase", Label: "Match case", Kind: node.PropertyBoolean, Default: false, VisibleWhen: replaces},
 		{
-			Key: "insertSegment", Label: "Part of the Document", Kind: node.PropertyOptions, Default: "body",
+			Key: "insertSegment", Label: "Part of the document", Kind: node.PropertyOptions, Default: "body",
 			Options: []node.PropertyOption{
 				{Label: "Body", Value: "body"},
 				{Label: "Header", Value: "header"},
@@ -197,15 +197,15 @@ func googleDocsActionFields() []node.PropertyDefinition {
 			VisibleWhen: placed,
 		},
 		{
-			Key: "segmentId", Label: "Header or Footer ID", Kind: node.PropertyString,
+			Key: "segmentId", Label: "Header or footer ID", Kind: node.PropertyString,
 			Description: "Get lists it under headers or footers, with Simplify off.",
 			VisibleWhen: both(placed, when("insertSegment", "header", "footer")),
 		},
 		{
 			Key: "locationChoice", Label: "Position", Kind: node.PropertyOptions, Default: "endOfSegmentLocation",
 			Options: []node.PropertyOption{
-				{Label: "At the End", Value: "endOfSegmentLocation"},
-				{Label: "At an Index", Value: "location"},
+				{Label: "At the end", Value: "endOfSegmentLocation"},
+				{Label: "At an index", Value: "location"},
 			},
 			VisibleWhen: inserts,
 		},
@@ -215,12 +215,12 @@ func googleDocsActionFields() []node.PropertyDefinition {
 			VisibleWhen: both(inserts, when("locationChoice", "location")),
 		},
 		{
-			Key: "startIndex", Label: "Start Index", Kind: node.PropertyNumber, Required: true,
+			Key: "startIndex", Label: "Start index", Kind: node.PropertyNumber, Required: true,
 			Description: "The first character to delete. 1 is the start of the body.",
 			VisibleWhen: deletes,
 		},
 		{
-			Key: "endIndex", Label: "End Index", Kind: node.PropertyNumber, Required: true,
+			Key: "endIndex", Label: "End index", Kind: node.PropertyNumber, Required: true,
 			Description: "The first character to keep after the range.",
 			VisibleWhen: deletes,
 		},

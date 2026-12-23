@@ -48,9 +48,9 @@ func discordNode() node.Definition {
 		},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "authentication", Label: "Connection Type", Kind: node.PropertyOptions, Default: "botToken",
+				Key: "authentication", Label: "Connection type", Kind: node.PropertyOptions, Default: "botToken",
 				Options: []node.PropertyOption{
-					{Label: "Bot Token", Value: "botToken"},
+					{Label: "Bot token", Value: "botToken"},
 					{Label: "Webhook", Value: "webhook"},
 				},
 				Description: "A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in.",
@@ -74,7 +74,7 @@ func discordNode() node.Definition {
 				Modes:       []node.PropertyMode{{Name: "id", Label: "By ID", Kind: node.PropertyString}},
 			},
 			{
-				Key: "sendTo", Label: "Send To", Kind: node.PropertyOptions, Default: "channel", VisibleWhen: bot,
+				Key: "sendTo", Label: "Send to", Kind: node.PropertyOptions, Default: "channel", VisibleWhen: bot,
 				Options: []node.PropertyOption{{Label: "Channel", Value: "channel"}, {Label: "User", Value: "user"}},
 			},
 			{
@@ -86,7 +86,7 @@ func discordNode() node.Definition {
 			},
 			{
 				Key: "userId", Label: "User", Kind: node.PropertyResourceLocator, VisibleWhen: bot,
-				Description: "The member to message directly, when Send To is User.",
+				Description: "The member to message directly, when Send to is User.",
 				Modes:       []node.PropertyMode{{Name: "id", Label: "By ID", Kind: node.PropertyString}},
 			},
 			{
@@ -97,13 +97,13 @@ func discordNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "tts", Label: "Text-to-Speech", Kind: node.PropertyBoolean, Default: false},
+					{Key: "tts", Label: "Text-to-speech", Kind: node.PropertyBoolean, Default: false},
 					{Key: "flags", Label: "Flags", Kind: node.PropertyMultiOptions,
 						Options: []node.PropertyOption{
-							{Label: "Suppress Embeds", Value: "SUPPRESS_EMBEDS"},
-							{Label: "Suppress Notifications", Value: "SUPPRESS_NOTIFICATIONS"},
+							{Label: "Suppress embeds", Value: "SUPPRESS_EMBEDS"},
+							{Label: "Suppress notifications", Value: "SUPPRESS_NOTIFICATIONS"},
 						}},
-					{Key: "message_reference", Label: "Message to Reply to", Kind: node.PropertyString,
+					{Key: "message_reference", Label: "Message to reply to", Kind: node.PropertyString,
 						Description: "The ID of the message this one answers. Bot connection only."},
 					{Key: "username", Label: "Username", Kind: node.PropertyString,
 						Description: "Post under this name. Webhook connection only."},
@@ -129,8 +129,8 @@ func discordEmbedFields() []node.PropertyDefinition {
 	fields := []node.VisibilityCondition{{Key: "inputMethod", Equals: "fields"}}
 	return []node.PropertyDefinition{
 		{
-			Key: "inputMethod", Label: "Input Method", Kind: node.PropertyOptions, Default: "fields",
-			Options:     []node.PropertyOption{{Label: "Enter Fields", Value: "fields"}, {Label: "Raw JSON", Value: "json"}},
+			Key: "inputMethod", Label: "Input method", Kind: node.PropertyOptions, Default: "fields",
+			Options:     []node.PropertyOption{{Label: "Enter fields", Value: "fields"}, {Label: "Raw JSON", Value: "json"}},
 			Description: "Raw JSON takes everything Discord allows in an embed, such as a footer or columns.",
 		},
 		{

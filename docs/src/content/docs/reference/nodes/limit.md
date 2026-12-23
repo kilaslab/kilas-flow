@@ -14,5 +14,5 @@ description: "Passes on at most a fixed number of items."
 
 | Field | What it takes |
 | --- | --- |
-| Max Items<br />`maxItems` | number, default `1`<br />How many items to keep. |
+| Max items<br />`maxItems` | number, default `1`<br />How many items to keep. |
 | Keep<br />`keep` | options, default `firstItems`<br />One of `firstItems` or `lastItems`. |

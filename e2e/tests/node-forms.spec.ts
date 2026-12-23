@@ -35,12 +35,12 @@ test('a Switch is written as rules, and keeps the rules an import wrote as a lis
 	await node(page, 'route').click();
 	const panel = page.getByRole('region', { name: 'Route properties' });
 	const rules = panel.locator('[data-field="rules"]');
-	await expect(rules.getByLabel('Output Name', { exact: true })).toHaveValue('Gold');
+	await expect(rules.getByLabel('Output name', { exact: true })).toHaveValue('Gold');
 
 	await rules.getByRole('button', { name: /^Add / }).last().click();
-	const second = rules.locator('[data-row]').filter({ has: page.getByLabel('Output Name', { exact: true }) }).nth(1);
+	const second = rules.locator('[data-row]').filter({ has: page.getByLabel('Output name', { exact: true }) }).nth(1);
 	await second.getByLabel('Conditions left value 1', { exact: true }).fill('silver');
-	await second.getByLabel('Output Name', { exact: true }).fill('Silver');
+	await second.getByLabel('Output name', { exact: true }).fill('Silver');
 	// The canvas has an output for it as soon as it is there.
 	await expect(node(page, 'route')).toContainText('Silver');
 	await save(page);

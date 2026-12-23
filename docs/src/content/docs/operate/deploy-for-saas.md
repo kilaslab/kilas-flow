@@ -157,7 +157,7 @@ Two nodes need attention:
 
 - **Redis Chat Memory** uses the session key as the Redis key. Customers who share a Redis
   database can read each other's conversations. Give each customer a database or an ACL
-  user of their own, and put a prefix in the Session Key.
+  user of their own, and put a prefix in the Session key.
 - **Community nodes** run in the [JavaScript sidecar](/operate/javascript-sidecar/), with
   one Node.js process for each tenant and `sidecar.max_processes` (default 16) at once. The
   next one waits. It is off by default.

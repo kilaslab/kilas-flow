@@ -359,7 +359,7 @@ func TestSummarizationV2RefusesMoreChunksThanItsBound(t *testing.T) {
 		{JSON: map[string]any{"body": text}},
 	}})
 	if err == nil || !strings.Contains(err.Error(), "item 2 splits into 3 chunks, more than the 2") ||
-		!strings.Contains(err.Error(), "Max Chunks") {
+		!strings.Contains(err.Error(), "Max chunks") {
 		t.Fatalf("Execute() = %v, want the second item's chunk count refused", err)
 	}
 	// The first item ran (one combine); the second made no call at all.
