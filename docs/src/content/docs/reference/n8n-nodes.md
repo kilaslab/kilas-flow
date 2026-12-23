@@ -485,13 +485,15 @@ Not in the report:
 
 ### Supabase
 
-- It signs in with the project's URL and secret key. A node that used OAuth2 is
-  `blocking` until you attach that credential.
+- A node that used OAuth2 keeps its project. Attach a [connected
+  account](/concepts/credentials/#supabase). Without a project reference it is `blocking`.
 - An Update or Delete with an empty filter is refused, because it would change the whole
   table.
 
 Not in the report:
 
+- n8n adds a secret key to a project that has none. KilasFlow does not, so create one in
+  Supabase.
 - Each item is a request of its own, with parameters read for that item. n8n inserts all
   items in one request.
 - An Update or Delete with two conditions on one column applies both. n8n uses the last.

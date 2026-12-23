@@ -48,8 +48,8 @@ Query, Custom or OAuth2, and fill in **Allowed hosts**.
 
 ## Connect an account
 
-Google, Microsoft, Slack, Reddit and generic OAuth2 credentials sign in through an app
-that you register with the provider. The steps are the same for each:
+Google, Microsoft, Slack, Reddit, Supabase and generic OAuth2 credentials sign in through
+an app that you register with the provider. The steps are the same for each:
 
 1. Set [`server.public_url`](/operate/configuration-reference/#serverpublic_url) to the
    address people open KilasFlow at. Providers accept a public `https` address. Google,
@@ -247,8 +247,33 @@ unless you set the header yourself.
 
 ### Supabase
 
-Paste the project URL and its service role key or a secret key (`sb_secret_…`). The key
-bypasses row-level security.
+For one project, use *Supabase* (`supabaseApi`). Paste the project URL and its service role key
+or a secret key (`sb_secret_…`).
+
+To work in every project of an account, use *Supabase OAuth2 API* (`supabaseOAuth2Api`). Only the
+Supabase node and its agent tool take it.
+
+1. In the Supabase dashboard, open your organization's settings, then **OAuth Apps**, and press
+   **Publish OAuth app**.
+2. Enter the redirect URL from the credential's form. Give the app **Read** access to **Projects**
+   and **Secrets**, and nothing else.
+3. Copy the client ID and secret into the credential, save it and press **Connect**. After you
+   change what the app may do, press **Reconnect**.
+4. In the Supabase node, set *Authentication* to **OAuth2** and choose the *Project*.
+
+The node reads the project's key from Supabase. It takes the secret key named `kilasflow`, then
+`default`, then the first secret key, then the legacy `service_role` key. It never creates one, so
+a project needs a key first. Name one `kilasflow` to be able to revoke it alone.
+
+:::caution[The key opens every table]
+Both credentials bypass row-level security. With a connected account, whoever edits a workflow
+that uses it can read and write every table of every project the account can see.
+:::
+
+After you revoke the app in Supabase, KilasFlow can use a key it already read for up to five
+minutes. Delete the key itself to stop that at once.
+
+If `outbound.allowed_hosts` is set, add `api.supabase.com` and `<project>.supabase.co`.
 
 ### WhatsApp
 
@@ -326,8 +351,8 @@ Three more rules hold for every request:
   that is not followed gives the node the `30x` answer.
 - **Plain `http`.** These types are sent over `https` only, except to `localhost` or a
   loopback address: `apiTemplateIoApi`, `cloudflareApi`, `googlePalmApi`, `notionApi`,
-  `redditOAuth2Api`, `slackOAuth2Api`, `supabaseApi`, `todoistApi`, `virusTotalApi`,
-  `wooCommerceApi` and `zendeskApi`.
+  `redditOAuth2Api`, `slackOAuth2Api`, `supabaseApi`, `supabaseOAuth2Api`, `todoistApi`,
+  `virusTotalApi`, `wooCommerceApi` and `zendeskApi`.
 - **The server's own rules.** An allowed host still has to pass
   [`outbound.*`](/concepts/safety-boundaries/#outbound-http).
 
@@ -541,6 +566,7 @@ that node only, with the predefined type.
 | `smtp` | Send Email | A host, and a login if the server wants one |
 | `sqlite` | SQLite | A [file path](#sqlite-files) |
 | `supabaseApi` | Supabase, Supabase Vector Store | The [project URL and a key](#supabase) |
+| `supabaseOAuth2Api` | Supabase | [Connect](#supabase) |
 | `telegramApi` | Telegram and its trigger | The token from BotFather |
 | `todoistApi` | HTTP Request | An API token |
 | `virusTotalApi` | HTTP Request | An API key |

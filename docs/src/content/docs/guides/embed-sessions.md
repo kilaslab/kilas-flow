@@ -130,6 +130,9 @@ Set `allowedDomains` on each credential that a node sends. Without it, a session
 save or run a workflow that uses the credential in such a node. OpenAI, OpenRouter, Google,
 Telegram and WAHA credentials have their domains already. [The rule in
 full](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
+
+Don't allow a connected [Supabase account](/concepts/credentials/#supabase) in a session, because it opens
+all of the account's projects. Use a *Supabase* credential, which is one project's key.
 :::
 
 ### Limiting which nodes the editor offers
