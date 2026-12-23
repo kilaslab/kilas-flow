@@ -377,10 +377,15 @@ objects, so `==` is false there.
 
 Text is not a date, not even ISO text. Convert it first:
 `{{ $now > $json.due.toDateTime() }}`. `fromISO()` and
-`toDateTime()` read a calendar day (`2026-12-31`) or a date and time with an
-offset (`2026-12-31T09:00:00+07:00` or `…Z`). For a time without one, use
-`DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm')`, which reads it in the
-workflow's zone.
+`toDateTime()` read ISO 8601: a day (`2026-12-31`), or a date and time with an
+offset (`2026-12-31T09:00:00+07:00` or `…Z`) or without one
+(`2026-12-31T09:00`). A day, or a time without an offset, is read in the
+workflow's zone, so it is 09:00 there. `fromISO(text, {zone: 'Asia/Tokyo'})`
+and `fromFormat(text, pattern, {zone: …})` read it in another zone.
+
+`toDateTime(format)` takes the format of its receiver: `'ms'`, `'s'`, `'us'` or
+`'excel'` for a number, and the tokens below for text.
+`{{ $json.created.toDateTime('s') }}` reads Unix seconds.
 
 ```
 {{ $now.year }}
@@ -404,11 +409,13 @@ appears in real imported workflows; both now produce what their author intended.
 | `E`/`c`, `EEE`/`ccc`, `EEEE`/`cccc` | the weekday as a number (Monday is 1), short name, full name |
 | `H`, `HH`, `h`, `hh` | the hour, 24-hour or 12-hour |
 | `m`, `mm`, `s`, `ss` | minutes and seconds |
-| `S`, `SSS` | tenths, milliseconds |
+| `S`, `SSS` | milliseconds, as a number or padded to three digits |
 | `a` | `AM` or `PM` |
-| `Z`, `ZZ`, `z` | the offset (`+07:00`, `+0700`) or the zone name |
-| `q` | the quarter |
-| `D`, `DD` | `9/19/2026` and `September 19, 2026` |
+| `Z`, `ZZ`, `ZZZ`, `z` | the offset (`+7`, `+07:00`, `+0700`) or the zone name |
+| `q`, `o`, `ooo` | the quarter, the day of the year, padded |
+| `W`, `WW`, `kkkk` | the ISO week, padded, and the year it belongs to |
+| `X`, `x` | Unix seconds, milliseconds |
+| `D`, `DD`, `DDD`, `DDDD` | `9/19/2026`, `Sep 19, 2026`, `September 19, 2026`, `Saturday, September 19, 2026` |
 | `t`, `tt`, `T`, `TT` | time presets |
 
 Text inside `'…'` or `[…]` is literal, which is Luxon's own escaping. A token
@@ -416,8 +423,9 @@ outside this subset is emitted as written, so a pattern this runtime cannot read
 is visible in the output rather than silently dropped.
 
 `DateTime.fromFormat(text, pattern)` reads back a smaller subset — `y yy yyyy
-M MM MMM MMMM d dd H HH h hh m mm s ss SSS a Z ZZ` — and fails naming the pattern
-it could not read, rather than returning a plausible date.
+M MM MMM MMMM d dd H HH h hh m mm s ss S SSS a Z ZZ ZZZ` — and fails naming the pattern
+it could not read, rather than returning a plausible date. A larger unit that the
+pattern leaves out is today's, so `HH:mm` is a time today.
 
 #### Timezone, and how a date leaves an expression
 
