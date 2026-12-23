@@ -294,7 +294,7 @@ func TestTheRouterAsksCallersToTryAgainWhileTheDatabaseIsAway(t *testing.T) {
 		for _, execution := range []string{"durable", "fast"} {
 			store := &awayStore{fakeStore: usersStore()}
 			for index := range store.bindings["tenant-a"] {
-				store.bindings["tenant-a"][index].Parameters = map[string]any{"execution": execution}
+				store.bindings["tenant-a"][index].Parameters = map[string]any{"options": map[string]any{"execution": execution}}
 			}
 			pipeline := &recorder{}
 			router := endpoints.NewRouter(store, pipeline, nil).WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))

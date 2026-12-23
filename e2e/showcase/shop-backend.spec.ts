@@ -93,7 +93,7 @@ async function openShop(execution: 'durable' | 'fast' = 'durable'): Promise<Shop
 			const document = JSON.parse(await readFile(join(DOCS, file), 'utf8'));
 			for (const node of document.nodes) {
 				for (const slot of Object.keys(node.credentials ?? {})) node.credentials[slot] = credentials[slot];
-				if (node.type === 'kilasflow.apiEndpoint' && execution === 'fast') node.parameters.execution = 'fast';
+				if (node.type === 'kilasflow.apiEndpoint' && execution === 'fast') node.parameters.options = { ...node.parameters.options, execution: 'fast' };
 			}
 			const created = await api(baseURL, 'POST', '/workflows', document);
 			await api(baseURL, 'POST', `/workflows/${created.id}/activate`);
@@ -177,10 +177,10 @@ test('50 a backend made of workflows', async ({ page }) => {
 		await openWorkflow(page, shop, 'POST /workspaces/:ws/orders');
 		await shoot(page, '52-backend-order');
 		await canvas(page).locator('.svelte-flow__node').filter({ hasText: 'Request' }).first().dblclick();
-		// The setting this scene is about, with what it gives up under it.
+		// The option this scene is about, which says what it gives up.
 		const setting = page.getByTestId('node-view').getByText('Execution', { exact: true });
 		await setting.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-		await expect(page.getByTestId('node-view').locator('[data-notice="executionNotice"]')).toBeVisible();
+		await expect(page.getByTestId('node-view').getByText('a crash loses the requests in flight')).toBeVisible();
 		await page.waitForTimeout(800);
 		await shoot(page, '53-backend-fast-endpoint');
 

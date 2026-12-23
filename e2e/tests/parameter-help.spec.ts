@@ -21,6 +21,12 @@ test('a parameter says what it is for, and Fast says what it gives up', async ({
 	const view = page.getByTestId('node-view');
 	await expect(view).toBeVisible();
 
+	// Execution is not among the fields everybody meets: it is an option.
+	await expect(view.getByText('Execution', { exact: true })).toHaveCount(0);
+	await view.getByText('Add option', { exact: true }).click();
+	await page.getByRole('option', { name: 'Execution', exact: true }).click();
+	await expect(view.getByLabel('Execution', { exact: true })).toContainText('Automatic');
+
 	// Quiet until the pointer is over the field.
 	const help = view.locator('[data-field-help="execution"]');
 	await expect(help).toHaveCSS('opacity', '0');
@@ -42,10 +48,8 @@ test('a parameter says what it is for, and Fast says what it gives up', async ({
 	await expect(help).toBeFocused();
 	await expect(help).toHaveCSS('opacity', '1');
 
-	// What Fast costs is said without asking, once it is chosen.
-	const cost = view.locator('[data-notice="executionNotice"]');
-	await expect(cost).toHaveCount(0);
+	// What Fast costs is said before it is chosen, and after.
 	await view.getByLabel('Execution', { exact: true }).click();
-	await page.getByRole('option', { name: /^Fast/ }).click();
-	await expect(cost).toContainText('If this server crashes');
+	await page.getByRole('option', { name: 'Fast: a crash loses the requests in flight' }).click();
+	await expect(view.getByLabel('Execution', { exact: true })).toContainText('a crash loses the requests in flight');
 });
