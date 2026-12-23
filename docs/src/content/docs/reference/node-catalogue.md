@@ -1,6 +1,6 @@
 ---
 title: Node catalogue
-description: Every node type a default install serves — parameters, ports, credentials and the n8n equivalent — generated from the live catalogue.
+description: Every node type a default install serves — what it does, its parameters, ports and credentials, and the n8n nodes that import onto it. Generated from the live catalogue.
 sidebar:
   order: 7
 ---
@@ -9,174 +9,276 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
 ## Index
 
-| Type | Name | Versions | Category | Source | n8n equivalent |
-| --- | --- | --- | --- | --- | --- |
-| [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
-| [`kilasflow.agentSkill`](#kilasflowagentskill) | Agent Skill | 1 | AI | builtin | — |
-| [`kilasflow.agentTool`](#kilasflowagenttool) | AI Agent Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agentTool` |
-| [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
-| [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
-| [`kilasflow.airtableTool`](#kilasflowairtabletool) | Airtable Tool | 1 | AI | builtin | — |
-| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
-| [`kilasflow.apiTemplateIo`](#kilasflowapitemplateio) | APITemplate.io | 1 | Core | builtin | `n8n-nodes-base.apiTemplateIo` |
-| [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
-| [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
-| [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
-| [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
-| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1, 2 | AI | builtin | — |
-| [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
-| [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
-| [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
-| [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
-| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
-| [`kilasflow.codingAgent`](#kilasflowcodingagent) | Coding Agent | 1 | AI | builtin | — |
-| [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
-| [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
-| [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
-| [`kilasflow.crypto`](#kilasflowcrypto) | Crypto | 1 | Transform | builtin | — |
-| [`kilasflow.datastore`](#kilasflowdatastore) | Data table | 1 | Datastore | builtin | — |
-| [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
-| [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
-| [`kilasflow.dateTimeTool`](#kilasflowdatetimetool) | Date & Time Tool | 1 | AI | builtin | — |
-| [`kilasflow.discord`](#kilasflowdiscord) | Discord | 2 | Communication | builtin | — |
-| [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
-| [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
-| [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
-| [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
-| [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
-| [`kilasflow.embeddingsAwsBedrock`](#kilasflowembeddingsawsbedrock) | Embeddings AWS Bedrock | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
-| [`kilasflow.embeddingsAzureOpenAi`](#kilasflowembeddingsazureopenai) | Embeddings Azure OpenAI | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
-| [`kilasflow.embeddingsCohere`](#kilasflowembeddingscohere) | Embeddings Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
-| [`kilasflow.embeddingsGoogleVertex`](#kilasflowembeddingsgooglevertex) | Embeddings Google Vertex | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
-| [`kilasflow.embeddingsHuggingFaceInference`](#kilasflowembeddingshuggingfaceinference) | Embeddings Hugging Face Inference | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
-| [`kilasflow.embeddingsMistralCloud`](#kilasflowembeddingsmistralcloud) | Embeddings Mistral Cloud | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
-| [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
-| [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
-| [`kilasflow.executionData`](#kilasflowexecutiondata) | Execution Data | 1 | Core | builtin | — |
-| [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
-| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | `n8n-nodes-base.facebookGraphApi` |
-| [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
-| [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
-| [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
-| [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
-| [`kilasflow.github`](#kilasflowgithub) | GitHub | 1 | Development | builtin | — |
-| [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
-| [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
-| [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleAnalytics`](#kilasflowgoogleanalytics) | Google Analytics | 1 | Analytics | builtin | `n8n-nodes-base.googleAnalytics` |
-| [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
-| [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
-| [`kilasflow.googleDocs`](#kilasflowgoogledocs) | Google Docs | 1 | Productivity | builtin | `n8n-nodes-base.googleDocs` |
-| [`kilasflow.googleDocsTool`](#kilasflowgoogledocstool) | Google Docs Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleDrive`](#kilasflowgoogledrive) | Google Drive | 1 | Files | builtin | — |
-| [`kilasflow.googleDriveTrigger`](#kilasflowgoogledrivetrigger) | Google Drive Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleGemini`](#kilasflowgooglegemini) | Google Gemini | 1 | AI | builtin | — |
-| [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
-| [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | `n8n-nodes-base.googleTasks` |
-| [`kilasflow.googleTasksTool`](#kilasflowgoogletaskstool) | Google Tasks Tool | 1 | AI | builtin | — |
-| [`kilasflow.hackerNews`](#kilasflowhackernews) | Hacker News | 1 | Core | builtin | `n8n-nodes-base.hackerNews` |
-| [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
-| [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
-| [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
-| [`kilasflow.httpTool`](#kilasflowhttptool) | HTTP Request Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
-| [`kilasflow.humanReview`](#kilasflowhumanreview) | Human Review | 1 | AI | builtin | — |
-| [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
-| [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
-| [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
-| [`kilasflow.jwt`](#kilasflowjwt) | JWT | 1 | Transform | builtin | — |
-| [`kilasflow.kilasflow`](#kilasflowkilasflow) | KilasFlow | 1 | Core | builtin | — |
-| [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
-| [`kilasflow.linkedIn`](#kilasflowlinkedin) | LinkedIn | 1 | Communication | builtin | `n8n-nodes-base.linkedIn` |
-| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
-| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
-| [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
-| [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
-| [`kilasflow.lmOpenHuggingFaceInference`](#kilasflowlmopenhuggingfaceinference) | Hugging Face Inference Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
-| [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
-| [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
-| [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
-| [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
-| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
-| [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
-| [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
-| [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
-| [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
-| [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
-| [`kilasflow.microsoftExcel`](#kilasflowmicrosoftexcel) | Microsoft Excel 365 | 1 | Data | builtin | — |
-| [`kilasflow.microsoftOutlook`](#kilasflowmicrosoftoutlook) | Microsoft Outlook | 1 | Communication | builtin | — |
-| [`kilasflow.modelSelector`](#kilasflowmodelselector) | Model Selector | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.modelSelector` |
-| [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
-| [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
-| [`kilasflow.notion`](#kilasflownotion) | Notion | 1 | Productivity | builtin | `n8n-nodes-base.notion` |
-| [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
-| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
-| [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
-| [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
-| [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
-| [`kilasflow.readWriteFile`](#kilasflowreadwritefile) | Read/Write Files from Disk | 1 | Files | builtin | — |
-| [`kilasflow.reddit`](#kilasflowreddit) | Reddit | 1 | Communication | builtin | — |
-| [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
-| [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
-| [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
-| [`kilasflow.rerankerCohere`](#kilasflowrerankercohere) | Reranker Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.rerankerCohere` |
-| [`kilasflow.respondToChat`](#kilasflowrespondtochat) | Respond to Chat | 1 | Core | builtin | — |
-| [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
-| [`kilasflow.retrieverVectorStore`](#kilasflowretrievervectorstore) | Vector Store Retriever | 1 | AI | builtin | — |
-| [`kilasflow.rssFeedRead`](#kilasflowrssfeedread) | RSS Read | 1 | Core | builtin | — |
-| [`kilasflow.rssFeedReadTool`](#kilasflowrssfeedreadtool) | RSS Read Tool | 1 | AI | builtin | — |
-| [`kilasflow.rssFeedReadTrigger`](#kilasflowrssfeedreadtrigger) | RSS Feed Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.schedule`](#kilasflowschedule) | Schedule | 1 | Triggers | builtin | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
-| [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1, 2 | AI | builtin | — |
-| [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
-| [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
-| [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
-| [`kilasflow.slackTool`](#kilasflowslacktool) | Slack Tool | 2 | AI | builtin | — |
-| [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.sort`](#kilasflowsort) | Sort | 1 | Transform | builtin | — |
-| [`kilasflow.splitOut`](#kilasflowsplitout) | Split Out | 1 | Transform | builtin | — |
-| [`kilasflow.sqlite`](#kilasflowsqlite) | SQLite | 1 | Database | builtin | — |
-| [`kilasflow.stickyNote`](#kilasflowstickynote) | Sticky Note | 1 | Annotation | builtin | — |
-| [`kilasflow.stopAndError`](#kilasflowstopanderror) | Stop and Error | 1 | Core | builtin | — |
-| [`kilasflow.summarize`](#kilasflowsummarize) | Summarize | 1 | Transform | builtin | — |
-| [`kilasflow.supabase`](#kilasflowsupabase) | Supabase | 1 | Database | builtin | — |
-| [`kilasflow.supabaseTool`](#kilasflowsupabasetool) | Supabase Tool | 1 | AI | builtin | — |
-| [`kilasflow.switch`](#kilasflowswitch) | Switch | 1 | Flow | builtin | — |
-| [`kilasflow.telegramTrigger`](#kilasflowtelegramtrigger) | Telegram Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
-| [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
-| [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
-| [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
-| [`kilasflow.toolTrigger`](#kilasflowtooltrigger) | Tool Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
-| [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStorePinecone`](#kilasflowvectorstorepinecone) | Pinecone Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreSupabase`](#kilasflowvectorstoresupabase) | Supabase Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
-| [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
-| [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
-| [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
-| [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.wikipediaTool`](#kilasflowwikipediatool) | Wikipedia Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWikipedia` |
-| [`kilasflow.wordpress`](#kilasflowwordpress) | WordPress | 1 | Communication | builtin | — |
-| [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
-| [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
-| [`kilasflow.youTube`](#kilasflowyoutube) | YouTube | 1 | Marketing | builtin | — |
-| [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
-| [`pack.telegramTool`](#packtelegramtool) | Telegram Tool | 1 | AI | pack | — |
-| [`pack.waha`](#packwaha) | WAHA | 202409, 202502 | Messaging | pack | — |
-| [`pack.wahaTrigger`](#packwahatrigger) | WAHA Trigger | 202409, 202502 | Triggers | pack | — |
+### Triggers
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [API Endpoint](#kilasflowapiendpoint) | Serves this workflow as one endpoint of your API, such as GET /v1/users/:id. | `kilasflow.apiEndpoint` |
+| [Email Trigger (IMAP)](#kilasflowemailreadimap) | Starts a workflow when a new email arrives in a mailbox. | `kilasflow.emailReadImap` |
+| [Error Trigger](#kilasflowerrortrigger) | Starts an error workflow when another workflow fails. | `kilasflow.errorTrigger` |
+| [Form](#kilasflowformtrigger) | Shows a form at the workflow's URL and starts the workflow when someone submits it. | `kilasflow.formTrigger` |
+| [Gmail Trigger](#kilasflowgmailtrigger) | Starts a workflow when a new email arrives in Gmail. | `kilasflow.gmailTrigger` |
+| [Google Calendar Trigger](#kilasflowgooglecalendartrigger) | Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. | `kilasflow.googleCalendarTrigger` |
+| [Google Drive Trigger](#kilasflowgoogledrivetrigger) | Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive. | `kilasflow.googleDriveTrigger` |
+| [Google Sheets Trigger](#kilasflowgooglesheetstrigger) | Starts a workflow when a row is added or changed in a Google Sheets tab. | `kilasflow.googleSheetsTrigger` |
+| [Host Event](#kilasflowhostevent) | Starts a workflow when the app KilasFlow is built into sends an event you choose. | `kilasflow.hostEvent` |
+| [Manual Trigger](#kilasflowmanual) | Starts the workflow when you run it by hand. | `kilasflow.manual` |
+| [MCP Server Trigger](#kilasflowmcptrigger) | Publishes the tools connected to it as an MCP server, for MCP clients to list and call. | `kilasflow.mcpTrigger` |
+| [RSS Feed Trigger](#kilasflowrssfeedreadtrigger) | Starts a workflow when an RSS or Atom feed publishes a new entry. | `kilasflow.rssFeedReadTrigger` |
+| [Schedule](#kilasflowschedule) | Starts a workflow on a schedule you set, such as every hour or every Monday. | `kilasflow.schedule` |
+| [Slack Trigger](#kilasflowslacktrigger) | Starts a workflow when Slack's Events API delivers an event. | `kilasflow.slackTrigger` |
+| [Telegram Trigger](#kilasflowtelegramtrigger) | Starts a workflow when a Telegram bot receives an update. | `kilasflow.telegramTrigger` |
+| [Tool Trigger](#kilasflowtooltrigger) | Lets the AI agent of the app KilasFlow is built into run this workflow as a tool. | `kilasflow.toolTrigger` |
+| [WAHA Trigger](#packwahatrigger) | Starts a workflow when a WAHA session delivers an event. | `pack.wahaTrigger` |
+| [Webhook](#kilasflowwebhook) | Starts a workflow when another service sends an HTTP request to its URL. | `kilasflow.webhook` |
+| [WhatsApp Trigger](#kilasflowwhatsapptrigger) | Starts a workflow when Meta delivers a WhatsApp Business Account event. | `kilasflow.whatsAppTrigger` |
+| [When chat message received](#kilasflowchattrigger) | Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site. | `kilasflow.chatTrigger` |
+| [When Executed by Another Workflow](#kilasflowexecuteworkflowtrigger) | Starts this workflow when another workflow calls it, with the items it was given. | `kilasflow.executeWorkflowTrigger` |
+
+### Core
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [APITemplate.io](#kilasflowapitemplateio) | Generates an image or a PDF from an APITemplate.io template. | `kilasflow.apiTemplateIo` |
+| [Calculator](#kilasflowcalculator) | Evaluates an arithmetic expression per item. | `kilasflow.calculator` |
+| [Code](#kilasflowcode) | Runs Go code you write on the incoming items, in a sandbox. | `kilasflow.code` |
+| [Code (JavaScript or Python)](#kilasflowforeigncode) | An imported n8n Code or Function node. | `kilasflow.foreignCode` |
+| [Code (JavaScript)](#kilasflowjscode) | Runs JavaScript you write on the incoming items. | `kilasflow.jsCode` |
+| [Execution Data](#kilasflowexecutiondata) | Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them. | `kilasflow.executionData` |
+| [Extract From File](#kilasflowextractfromfile) | Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. | `kilasflow.extractFromFile` |
+| [Hacker News](#kilasflowhackernews) | Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. | `kilasflow.hackerNews` |
+| [HTTP Request](#kilasflowhttprequest) | Calls an external HTTP API and returns its response as items. | `kilasflow.httpRequest` |
+| [IF](#kilasflowif) | Routes items to the true or false branch. | `kilasflow.if` |
+| [KilasFlow](#kilasflowkilasflow) | Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. | `kilasflow.kilasflow` |
+| [Merge](#kilasflowmerge) | Combines several item streams. | `kilasflow.merge` |
+| [OpenWeatherMap](#kilasflowopenweathermap) | Reads the current weather or the five-day forecast for a place from OpenWeatherMap. | `kilasflow.openWeatherMap` |
+| [Respond to Chat](#kilasflowrespondtochat) | Sends a message into the chat that started the workflow, and can wait for the reply. | `kilasflow.respondToChat` |
+| [Respond to Webhook](#kilasflowrespondtowebhook) | Sends the response back to whoever called the Webhook trigger. | `kilasflow.respondToWebhook` |
+| [RSS Read](#kilasflowrssfeedread) | Reads the entries of an RSS or Atom feed into items. | `kilasflow.rssFeedRead` |
+| [Set](#kilasflowset) | Adds or replaces fields on every incoming item. | `kilasflow.set` |
+| [Stop and Error](#kilasflowstopanderror) | Stops the workflow and fails it with the message you give. | `kilasflow.stopAndError` |
+
+### Flow
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Execute Sub-workflow](#kilasflowexecuteworkflow) | Runs another of your workflows and, if you want, returns its items. | `kilasflow.executeWorkflow` |
+| [Filter](#kilasflowfilter) | Passes on only the items whose conditions match. | `kilasflow.filter` |
+| [Form Page](#kilasflowform) | Adds a further page, or the ending, to a form that starts at a Form trigger. | `kilasflow.form` |
+| [Limit](#kilasflowlimit) | Passes on at most a fixed number of items. | `kilasflow.limit` |
+| [Loop Over Items](#kilasflowloop) | Splits incoming items into batches and runs the connected body once per batch. | `kilasflow.loop` |
+| [No Operation](#kilasflownoop) | Passes items through unchanged. | `kilasflow.noOp` |
+| [Switch](#kilasflowswitch) | Routes each item to the first rule it matches, or to a fallback. | `kilasflow.switch` |
+| [Wait](#kilasflowwait) | Pauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. | `kilasflow.wait` |
+
+### Transform
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Aggregate](#kilasflowaggregate) | Collapses many items into one, gathering a field or whole items into a list. | `kilasflow.aggregate` |
+| [Compare Datasets](#kilasflowcomparedatasets) | Compares two item streams by matching fields and sorts every item into: in A only, same, different, or in B only. | `kilasflow.compareDatasets` |
+| [Compression](#kilasflowcompression) | Compresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files, in the item's binary data. | `kilasflow.compression` |
+| [Convert to File](#kilasflowconverttofile) | Turns items into a file in binary data: CSV, XLSX, JSON, a text file, or a file decoded from a base64 string. | `kilasflow.convertToFile` |
+| [Crypto](#kilasflowcrypto) | Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field. | `kilasflow.crypto` |
+| [Date & Time](#kilasflowdatetime) | Reads, shifts, rounds, formats and compares dates. | `kilasflow.dateTime` |
+| [Edit Image](#kilasfloweditimage) | Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. | `kilasflow.editImage` |
+| [HTML](#kilasflowhtml) | Extracts values from HTML with CSS selectors, writes an HTML table from items, or renders an HTML template. | `kilasflow.html` |
+| [JWT](#kilasflowjwt) | Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with. | `kilasflow.jwt` |
+| [Markdown](#kilasflowmarkdown) | Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field. | `kilasflow.markdown` |
+| [Remove Duplicates](#kilasflowremoveduplicates) | Drops items that repeat within this run, or that earlier runs of the workflow already let through. | `kilasflow.removeDuplicates` |
+| [Rename Keys](#kilasflowrenamekeys) | Renames fields on each item. | `kilasflow.renameKeys` |
+| [Sort](#kilasflowsort) | Reorders items by one or more fields, with a JavaScript comparator, or at random. | `kilasflow.sort` |
+| [Split Out](#kilasflowsplitout) | Turns a list field into one item per element. | `kilasflow.splitOut` |
+| [Summarize](#kilasflowsummarize) | Groups items and reduces each group to one row, like a pivot table. | `kilasflow.summarize` |
+| [XML](#kilasflowxml) | Converts an XML document held in a field into JSON, or an item's JSON into an XML document. | `kilasflow.xml` |
+
+### Datastore
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Data table](#kilasflowdatastore) | Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. | `kilasflow.datastore` |
+
+### Database
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Airtable](#kilasflowairtable) | Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. | `kilasflow.airtable` |
+| [MySQL](#kilasflowmysql) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.mysql` |
+| [PostgreSQL](#kilasflowpostgres) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.postgres` |
+| [Redis](#kilasflowredis) | Reads and writes keys, lists and channels on a Redis server you configure with a credential. | `kilasflow.redis` |
+| [SQLite](#kilasflowsqlite) | Runs SQL against a SQLite database you configure with a credential. | `kilasflow.sqlite` |
+| [Supabase](#kilasflowsupabase) | Creates, reads, updates and deletes rows in a table of your Supabase project through its REST API, with filters built from conditions or written as PostgREST query parameters. | `kilasflow.supabase` |
+
+### AI: agents and chains
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [AI Agent](#kilasflowagent) | Runs a model with optional memory and tools until it answers. | `kilasflow.agent` |
+| [Basic LLM Chain](#kilasflowchainllm) | Prompts a language model once per item, with an optional output parser. | `kilasflow.chainLlm` |
+| [Chat Memory Manager](#kilasflowmemorymanager) | Reads, adds or deletes the messages of a conversation in the memory connected to it. | `kilasflow.memoryManager` |
+| [Coding Agent](#kilasflowcodingagent) | Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed. | `kilasflow.codingAgent` |
+| [Embeddings](#kilasflowembeddings) | Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. | `kilasflow.embeddings` |
+| [Google Gemini](#kilasflowgooglegemini) | Messages a Gemini model through Google's OpenAI-compatible endpoint. | `kilasflow.googleGemini` |
+| [Information Extractor](#kilasflowinformationextractor) | Extracts the attributes you name from text, as a JSON object the model fills in. | `kilasflow.informationExtractor` |
+| [OpenAI](#kilasflowopenai) | Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio. | `kilasflow.openAi` |
+| [Pinecone Vector Store](#kilasflowvectorstorepinecone) | Inserts documents into and retrieves them from a Pinecone index you own. | `kilasflow.vectorStorePinecone` |
+| [Postgres PGVector Store](#kilasflowvectorstorepgvector) | Inserts and retrieves vectors in a PostgreSQL database you own. | `kilasflow.vectorStorePGVector` |
+| [Qdrant Vector Store](#kilasflowvectorstoreqdrant) | Inserts and retrieves documents in a Qdrant collection over its REST API. | `kilasflow.vectorStoreQdrant` |
+| [Question and Answer Chain](#kilasflowchainretrievalqa) | Answers a question with a chat model, from documents a retriever finds or reference text carried on the item. | `kilasflow.chainRetrievalQa` |
+| [Sentiment Analysis](#kilasflowsentimentanalysis) | Places each item's text in one of the sentiment categories you name, and routes it to that category's output. | `kilasflow.sentimentAnalysis` |
+| [Summarization Chain](#kilasflowchainsummarization) | Summarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff. | `kilasflow.chainSummarization` |
+| [Supabase Vector Store](#kilasflowvectorstoresupabase) | Inserts and retrieves vectors in a table of your Supabase project through its REST API. | `kilasflow.vectorStoreSupabase` |
+| [Text Classifier](#kilasflowtextclassifier) | Classifies each item's text into one of the categories you name, and routes it to that category's output. | `kilasflow.textClassifier` |
+| [Vector Store](#kilasflowvectorstore) | Inserts, deletes and similarity-searches documents in this server's own vector collections: an exact scan on SQLite, pgvector on PostgreSQL. | `kilasflow.vectorStore` |
+
+### AI: models
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Anthropic Chat Model](#kilasflowlmchatanthropic) | Supplies a Claude model from Anthropic to an AI Agent. | `kilasflow.lmChatAnthropic` |
+| [Azure OpenAI Chat Model](#kilasflowlmchatazureopenai) | Supplies a model deployed in Azure OpenAI to an AI Agent. | `kilasflow.lmChatAzureOpenAi` |
+| [Hugging Face Inference Model](#kilasflowlmopenhuggingfaceinference) | Supplies a model served through Hugging Face Inference Providers to an AI Agent or a chain. | `kilasflow.lmOpenHuggingFaceInference` |
+| [Model Selector](#kilasflowmodelselector) | Chooses which chat model answers each item, by rules you set. | `kilasflow.modelSelector` |
+| [OpenAI Chat Model](#kilasflowlmchatopenai) | Supplies an OpenAI chat model to an AI Agent. | `kilasflow.lmChatOpenAi` |
+| [OpenAI-Compatible Chat Model](#kilasflowchatmodel) | Supplies an OpenAI-compatible chat model to an AI Agent. | `kilasflow.chatModel` |
+| [OpenRouter Chat Model](#kilasflowlmchatopenrouter) | Supplies a model from OpenRouter's catalogue to an AI Agent. | `kilasflow.lmChatOpenRouter` |
+
+### AI: memory
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Postgres Chat Memory](#kilasflowmemorypostgreschat) | Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses. | `kilasflow.memoryPostgresChat` |
+| [Redis Chat Memory](#kilasflowmemoryredischat) | Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses. | `kilasflow.memoryRedisChat` |
+| [Simple Memory](#kilasflowmemorybuffer) | Lets an AI Agent remember the last few messages of a conversation. | `kilasflow.memoryBuffer` |
+
+### AI: tools
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [AI Agent Tool](#kilasflowagenttool) | An agent that another AI Agent can give a task to. | `kilasflow.agentTool` |
+| [Airtable Tool](#kilasflowairtabletool) | Lets an AI Agent search, read, create, update and delete the records of an Airtable table through the Airtable node. | `kilasflow.airtableTool` |
+| [Calculator Tool](#kilasflowcalculatortool) | Evaluates an arithmetic expression for an AI Agent. | `kilasflow.calculatorTool` |
+| [Code Tool](#kilasflowcodetool) | Lets an AI Agent call JavaScript you write. | `kilasflow.codeTool` |
+| [Data table Tool](#kilasflowdatastoretool) | Lets an AI Agent read and write rows in a data table. | `kilasflow.datastoreTool` |
+| [Date & Time Tool](#kilasflowdatetimetool) | Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, through the Date & Time node. | `kilasflow.dateTimeTool` |
+| [Gmail Tool](#kilasflowgmailtool) | Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node. | `kilasflow.gmailTool` |
+| [Google Calendar Tool](#kilasflowgooglecalendartool) | Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's availability through the Google Calendar node. | `kilasflow.googleCalendarTool` |
+| [Google Docs Tool](#kilasflowgoogledocstool) | Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. | `kilasflow.googleDocsTool` |
+| [Google Sheets Tool](#kilasflowgooglesheetstool) | Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. | `kilasflow.googleSheetsTool` |
+| [Google Tasks Tool](#kilasflowgoogletaskstool) | Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. | `kilasflow.googleTasksTool` |
+| [HTTP Request Tool](#kilasflowhttptool) | Lets an AI Agent call an HTTP API as a tool. | `kilasflow.httpTool` |
+| [Human Review](#kilasflowhumanreview) | Asks a person before an AI Agent may use the tools connected to it. | `kilasflow.humanReview` |
+| [MCP Client Tool](#kilasflowmcpclienttool) | Lets an AI Agent use the tools of an MCP (Model Context Protocol) server. | `kilasflow.mcpClientTool` |
+| [PostgreSQL Tool](#kilasflowpostgrestool) | Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. | `kilasflow.postgresTool` |
+| [RSS Read Tool](#kilasflowrssfeedreadtool) | Lets an AI Agent read an RSS or Atom feed through the RSS Read node. | `kilasflow.rssFeedReadTool` |
+| [SerpAPI Tool](#kilasflowserpapitool) | Lets an AI Agent search Google through SerpAPI and read the best answer on the result page. | `kilasflow.serpApiTool` |
+| [Slack Tool](#kilasflowslacktool) | Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. | `kilasflow.slackTool` |
+| [Supabase Tool](#kilasflowsupabasetool) | Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. | `kilasflow.supabaseTool` |
+| [Telegram Tool](#packtelegramtool) | Lets an AI Agent send Telegram messages and run the Telegram node's other operations. | `pack.telegramTool` |
+| [Think Tool](#kilasflowthinktool) | Gives an AI Agent a scratchpad to reason in before it answers. | `kilasflow.thinkTool` |
+| [Vector Store Tool](#kilasflowvectorstoretool) | Answers an AI Agent's question from a vector store: retrieves the closest documents and has its own chat model answer from them. | `kilasflow.vectorStoreTool` |
+| [Wikipedia Tool](#kilasflowwikipediatool) | Lets an AI Agent search Wikipedia and read the summaries of the best matches. | `kilasflow.wikipediaTool` |
+| [Workflow Tool](#kilasflowworkflowtool) | Lets an AI Agent run another of your workflows as a tool. | `kilasflow.workflowTool` |
+
+### AI: vector stores and what they take
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Agent Skill](#kilasflowagentskill) | Gives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use. | `kilasflow.agentSkill` |
+| [Character Text Splitter](#kilasflowcharactertextsplitter) | Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters. | `kilasflow.characterTextSplitter` |
+| [Default Data Loader](#kilasflowdocumentloader) | Turns incoming JSON or extracted text into documents for a Vector Store. | `kilasflow.documentLoader` |
+| [Embeddings AWS Bedrock](#kilasflowembeddingsawsbedrock) | Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon Bedrock. | `kilasflow.embeddingsAwsBedrock` |
+| [Embeddings Azure OpenAI](#kilasflowembeddingsazureopenai) | Turns text into vectors with an embeddings model deployed in Azure OpenAI. | `kilasflow.embeddingsAzureOpenAi` |
+| [Embeddings Cohere](#kilasflowembeddingscohere) | Turns text into vectors with a Cohere embed model. | `kilasflow.embeddingsCohere` |
+| [Embeddings Google Vertex](#kilasflowembeddingsgooglevertex) | Turns text into vectors with a Google embedding model on Vertex AI. | `kilasflow.embeddingsGoogleVertex` |
+| [Embeddings Hugging Face Inference](#kilasflowembeddingshuggingfaceinference) | Turns text into vectors with a feature-extraction model on Hugging Face Inference, or on an Inference Endpoint of your own. | `kilasflow.embeddingsHuggingFaceInference` |
+| [Embeddings Mistral Cloud](#kilasflowembeddingsmistralcloud) | Turns text into vectors with Mistral AI's embeddings model. | `kilasflow.embeddingsMistralCloud` |
+| [Recursive Character Text Splitter](#kilasflowtextsplitter) | Splits documents into overlapping chunks by paragraph, line, then word. | `kilasflow.textSplitter` |
+| [Reranker Cohere](#kilasflowrerankercohere) | Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. | `kilasflow.rerankerCohere` |
+| [Structured Output Parser](#kilasflowoutputparser) | Makes the model answer in a JSON shape you define. | `kilasflow.outputParser` |
+| [Token Splitter](#kilasflowtokentextsplitter) | Splits documents into chunks of at most Chunk size tokens. | `kilasflow.tokenTextSplitter` |
+| [Vector Store Retriever](#kilasflowretrievervectorstore) | Gives a Question and Answer Chain a vector store to answer from: for each question the chain retrieves the closest documents. | `kilasflow.retrieverVectorStore` |
+
+### Files
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Drive](#kilasflowgoogledrive) | Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives. | `kilasflow.googleDrive` |
+| [Google Sheets](#kilasflowgooglesheets) | Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account. | `kilasflow.googleSheets` |
+| [Read/Write Files from Disk](#kilasflowreadwritefile) | Reads files from, or writes a file to, this tenant's own folder on the server. | `kilasflow.readWriteFile` |
+
+### Communication
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Discord](#kilasflowdiscord) | Sends a Discord message, as a bot or through a channel webhook. | `kilasflow.discord` |
+| [Facebook Graph API](#kilasflowfacebookgraphapi) | Calls Meta's Graph API for each item: reads or deletes a node or one of its edges, or posts to it with query parameters and, optionally, a file from the item's binary data. | `kilasflow.facebookGraphApi` |
+| [Gmail](#kilasflowgmail) | Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels. | `kilasflow.gmail` |
+| [LinkedIn](#kilasflowlinkedin) | Publishes a LinkedIn post as a member or an organization: text, a link to an article, or an image from the item. | `kilasflow.linkedIn` |
+| [Microsoft Outlook](#kilasflowmicrosoftoutlook) | Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates and sends drafts and lists mail folders, through Microsoft Graph with an Outlook OAuth2 credential. | `kilasflow.microsoftOutlook` |
+| [Reddit](#kilasflowreddit) | Creates, reads, searches and deletes posts, writes, reads and deletes comments, and reads subreddits, users and the signed-in account, through Reddit's API with a Reddit OAuth2 credential. | `kilasflow.reddit` |
+| [Send Email](#kilasflowemailsend) | Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data. | `kilasflow.emailSend` |
+| [Slack](#kilasflowslack) | Posts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. | `kilasflow.slack` |
+| [WhatsApp Business Cloud](#kilasflowwhatsapp) | Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. | `kilasflow.whatsApp` |
+| [WordPress](#kilasflowwordpress) | Creates, updates, gets, lists and deletes the posts and pages of a WordPress site through its REST API, signing in with an application password. | `kilasflow.wordpress` |
+
+### Messaging
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Telegram](#packtelegram) | Send messages, media and chat actions through a Telegram bot. | `pack.telegram` |
+| [WAHA](#packwaha) | WhatsApp through a self-hosted WAHA instance. | `pack.waha` |
+
+### Productivity
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Calendar](#kilasflowgooglecalendar) | Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. | `kilasflow.googleCalendar` |
+| [Google Docs](#kilasflowgoogledocs) | Creates Google Docs documents, reads their text and edits them: insert text or a page break, replace text everywhere, delete a range. | `kilasflow.googleDocs` |
+| [Google Tasks](#kilasflowgoogletasks) | Adds, reads, lists, changes and removes the tasks of a Google Tasks list. | `kilasflow.googleTasks` |
+| [Notion](#kilasflownotion) | Creates, reads, queries and updates database pages, creates, reads, searches and trashes pages, reads and searches databases, and reads and appends blocks, through Notion's API with an internal integration's secret. | `kilasflow.notion` |
+
+### Data
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Microsoft Excel 365](#kilasflowmicrosoftexcel) | Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, looks rows up in a table and appends rows to either, in OneDrive and Microsoft 365 workbooks through Microsoft Graph with an Excel OAuth2 credential. | `kilasflow.microsoftExcel` |
+
+### Development
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [GitHub](#kilasflowgithub) | Works with GitHub through its REST API, signing in with a personal access token: issues and their comments, files in a repository, releases, pull request reviews, a repository's details and listings, and repositories of users and organizations. | `kilasflow.github` |
+
+### Analytics
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Analytics](#kilasflowgoogleanalytics) | Reads a Google Analytics 4 report: metrics over a date range, split by dimensions. | `kilasflow.googleAnalytics` |
+
+### Marketing
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [YouTube](#kilasflowyoutube) | Uploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories. | `kilasflow.youTube` |
+
+### Annotation
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Sticky Note](#kilasflowstickynote) | A note on the canvas. | `kilasflow.stickyNote` |
+
+### Imported
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Unsupported node](#kilasflowunsupported) | An imported node KilasFlow has no equivalent for. | `kilasflow.unsupported` |
 
 ## kilasflow.agent
 
@@ -190,7 +292,8 @@ Runs a model with optional memory and tools until it answers.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.agent` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.agent` |
 
 Parameters:
 
@@ -228,7 +331,8 @@ Gives a Coding Agent one skill: instructions it loads when a task calls for them
 | Inputs | — |
 | Outputs | `skill` (ai_skill) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -261,7 +365,8 @@ An agent that another AI Agent can give a task to. It has its own model and tool
 | Inputs | `model` (ai_languageModel, Chat Model), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.agentTool` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.agentTool` |
 
 Parameters:
 
@@ -298,7 +403,8 @@ Collapses many items into one, gathering a field or whole items into a list.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.aggregate` |
 
 Parameters:
 
@@ -320,7 +426,8 @@ Creates, updates, upserts, deletes, gets and searches the records of an Airtable
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `airtableTokenApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.airtable` |
 
 Parameters:
 
@@ -357,7 +464,8 @@ Lets an AI Agent search, read, create, update and delete the records of an Airta
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `airtableTokenApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.airtableTool` |
 
 Parameters:
 
@@ -396,7 +504,8 @@ Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth`, `hmacAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -433,7 +542,8 @@ Generates an image or a PDF from an APITemplate.io template.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `apiTemplateIoApi` (required) |
-| n8n equivalent | `n8n-nodes-base.apiTemplateIo` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.apiTemplateIo` |
 
 Parameters:
 
@@ -465,7 +575,8 @@ Evaluates an arithmetic expression per item.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -485,7 +596,8 @@ Evaluates an arithmetic expression for an AI Agent.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCalculator` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolCalculator` |
 
 Parameters:
 
@@ -507,7 +619,8 @@ Prompts a language model once per item, with an optional output parser.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.chainLlm` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainLlm` |
 
 Parameters:
 
@@ -532,7 +645,8 @@ Answers a question with a chat model, from documents a retriever finds or refere
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `retriever` (ai_retriever, Retriever) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainRetrievalQa` |
 
 Parameters:
 
@@ -555,7 +669,8 @@ Summarizes each item's text with a chat model, splitting long text into chunks a
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainSummarization` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -629,7 +744,8 @@ Splits documents on one separator, then joins the pieces into chunks of at most 
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` |
 
 Parameters:
 
@@ -651,7 +767,8 @@ Supplies an OpenAI-compatible chat model to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `httpBearerAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok`, `@n8n/n8n-nodes-langchain.lmOllama` |
 
 Parameters:
 
@@ -682,7 +799,8 @@ Starts a workflow from a chat message: in the editor, on a hosted chat page, or 
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chatTrigger` |
 
 Parameters:
 
@@ -719,7 +837,8 @@ Runs Go code you write on the incoming items, in a sandbox.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -742,7 +861,8 @@ Lets an AI Agent call JavaScript you write. The code reads the model's input as 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolCode` |
 
 Parameters:
 
@@ -781,7 +901,8 @@ Gives Claude Code or OpenCode a task to do in a folder, and returns its answer a
 | Inputs | `main` (main), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `skills` (ai_skill, Skills), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | `anthropicApi`, `anthropicApi`, `openAiApi`, `openRouterApi` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -819,7 +940,8 @@ Compares two item streams by matching fields and sorts every item into: in A onl
 | Inputs | `input1` (main, Input A), `input2` (main, Input B) |
 | Outputs | `onlyInA` (main, In A only), `same` (main, Same), `different` (main, Different), `onlyInB` (main, In B only) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.compareDatasets` |
 
 Parameters:
 
@@ -843,7 +965,8 @@ Compresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.compression` |
 
 Parameters:
 
@@ -868,7 +991,8 @@ Turns items into a file in binary data: CSV, XLSX, JSON, a text file, or a file 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.convertToFile`, `n8n-nodes-base.spreadsheetFile` |
 
 Parameters:
 
@@ -900,7 +1024,8 @@ Hashes or signs a value, hashes and checks passwords, or generates a random stri
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.crypto` |
 
 Parameters:
 
@@ -931,7 +1056,8 @@ Stores rows in a KilasFlow data table: insert, read, update, upsert, increment a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dataTable` |
 
 Parameters:
 
@@ -963,7 +1089,8 @@ Lets an AI Agent read and write rows in a data table. An Insert with no column v
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dataTableTool` |
 
 Parameters:
 
@@ -998,7 +1125,8 @@ Reads, shifts, rounds, formats and compares dates.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dateTime` |
 
 Parameters:
 
@@ -1028,7 +1156,8 @@ Lets an AI Agent read the current date, shift, round, format and compare dates, 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dateTimeTool` |
 
 Parameters:
 
@@ -1060,7 +1189,8 @@ Sends a Discord message, as a bot or through a channel webhook. Other Discord re
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `discordBotApi` (required), `discordWebhookApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.discord` |
 
 Parameters:
 
@@ -1094,7 +1224,8 @@ Turns incoming JSON or extracted text into documents for a Vector Store. Connect
 | Inputs | `main` (main), `splitter` (ai_textSplitter) |
 | Outputs | `document` (ai_document) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` |
 
 Parameters:
 
@@ -1115,7 +1246,8 @@ Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers p
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.editImage` |
 
 Parameters:
 
@@ -1166,7 +1298,8 @@ Starts a workflow when a new email arrives in a mailbox. Each email starts the w
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `imap` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.emailReadImap` |
 
 Parameters:
 
@@ -1189,7 +1322,8 @@ Sends an email over SMTP: text or HTML, with attachments from the workflow's bin
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `smtp` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.emailSend` |
 
 Parameters:
 
@@ -1221,7 +1355,8 @@ Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, Ope
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
 | Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini`, `@n8n/n8n-nodes-langchain.embeddingsOllama`, `@n8n/n8n-nodes-langchain.embeddingsOpenAi` |
 
 Parameters:
 
@@ -1243,7 +1378,8 @@ Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `aws` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
 
 Parameters:
 
@@ -1268,7 +1404,8 @@ Turns text into vectors with an embeddings model deployed in Azure OpenAI. Attac
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `azureOpenAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
 
 Parameters:
 
@@ -1294,7 +1431,8 @@ Turns text into vectors with a Cohere embed model. Attach it to a Vector Store.
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `cohereApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
 
 Parameters:
 
@@ -1315,7 +1453,8 @@ Turns text into vectors with a Google embedding model on Vertex AI. Attach it to
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `googleApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
 
 Parameters:
 
@@ -1338,7 +1477,8 @@ Turns text into vectors with a feature-extraction model on Hugging Face Inferenc
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `huggingFaceApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
 
 Parameters:
 
@@ -1362,7 +1502,8 @@ Turns text into vectors with Mistral AI's embeddings model. Attach it to a Vecto
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `mistralCloudApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
 
 Parameters:
 
@@ -1386,7 +1527,8 @@ Starts an error workflow when another workflow fails.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.errorTrigger` |
 
 ## kilasflow.executeWorkflow
 
@@ -1400,7 +1542,8 @@ Runs another of your workflows and, if you want, returns its items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executeWorkflow` |
 
 Parameters:
 
@@ -1423,7 +1566,8 @@ Starts this workflow when another workflow calls it, with the items it was given
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executeWorkflowTrigger` |
 
 Parameters:
 
@@ -1444,7 +1588,8 @@ Saves key/value pairs on this execution, such as a customer or order ID, so you 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executionData` |
 
 Parameters:
 
@@ -1464,7 +1609,8 @@ Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. Scanned 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.extractFromFile`, `n8n-nodes-base.moveBinaryData` |
 
 Parameters:
 
@@ -1489,7 +1635,8 @@ Calls Meta's Graph API for each item: reads or deletes a node or one of its edge
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `facebookGraphApi` (required) |
-| n8n equivalent | `n8n-nodes-base.facebookGraphApi` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.facebookGraphApi` |
 
 Parameters:
 
@@ -1519,7 +1666,8 @@ Passes on only the items whose conditions match.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.filter` |
 
 Parameters:
 
@@ -1539,7 +1687,8 @@ An imported n8n Code or Function node. JavaScript from a Code node runs as a Cod
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.code`, `n8n-nodes-base.function`, `n8n-nodes-base.functionItem` |
 
 Parameters:
 
@@ -1564,7 +1713,8 @@ Adds a further page, or the ending, to a form that starts at a Form trigger. The
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.form` |
 
 Parameters:
 
@@ -1597,7 +1747,8 @@ Shows a form at the workflow's URL and starts the workflow when someone submits 
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-base.formTrigger`, `n8n-nodes-base.formTrigger` |
 
 Parameters:
 
@@ -1628,7 +1779,8 @@ Works with GitHub through its REST API, signing in with a personal access token:
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `githubApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.github` |
 
 Parameters:
 
@@ -1709,7 +1861,8 @@ Gets, sends and replies to Gmail messages, with attachments, and manages threads
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmail` |
 
 Parameters:
 
@@ -1750,7 +1903,8 @@ Lets an AI Agent read, send and reply to Gmail messages, and manage threads, dra
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmailTool` |
 
 Parameters:
 
@@ -1793,7 +1947,8 @@ Starts a workflow when a new email arrives in Gmail. Each email starts the workf
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmailTrigger` |
 
 Parameters:
 
@@ -1817,7 +1972,8 @@ Reads a Google Analytics 4 report: metrics over a date range, split by dimension
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleAnalyticsOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleAnalytics` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleAnalytics` |
 
 Parameters:
 
@@ -1856,7 +2012,8 @@ Creates, reads, updates and deletes Google Calendar events, and checks a calenda
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleCalendar` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendar` |
 
 Parameters:
 
@@ -1945,7 +2102,8 @@ Lets an AI Agent create, read, list, update and delete Google Calendar events an
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendarTool` |
 
 Parameters:
 
@@ -2036,7 +2194,8 @@ Starts a workflow when an event in a Google Calendar is created, updated or canc
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleCalendarTrigger` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendarTrigger` |
 
 Parameters:
 
@@ -2060,7 +2219,8 @@ Creates Google Docs documents, reads their text and edits them: insert text or a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleDocsOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleDocs` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDocs` |
 
 Parameters:
 
@@ -2089,7 +2249,8 @@ Lets an AI Agent create, read and edit Google Docs documents through the Google 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleDocsOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDocsTool` |
 
 Parameters:
 
@@ -2120,7 +2281,8 @@ Searches, downloads, moves and manages files in Google Drive, My Drive and share
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleDriveOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDrive` |
 
 Parameters:
 
@@ -2153,7 +2315,8 @@ Starts a workflow when a file or folder in Google Drive is created or updated, i
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleDriveOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDriveTrigger` |
 
 Parameters:
 
@@ -2179,7 +2342,8 @@ Messages a Gemini model through Google's OpenAI-compatible endpoint.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleGeminiApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.googleGemini` |
 
 Parameters:
 
@@ -2212,7 +2376,8 @@ Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds an
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheets` |
 
 Parameters:
 
@@ -2264,7 +2429,8 @@ Lets an AI Agent look rows up, add them, change them and delete them in a Google
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheetsTool` |
 
 Parameters:
 
@@ -2318,7 +2484,8 @@ Starts a workflow when a row is added or changed in a Google Sheets tab. Rows al
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleSheetsTriggerOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheetsTrigger` |
 
 Parameters:
 
@@ -2348,7 +2515,8 @@ Adds, reads, lists, changes and removes the tasks of a Google Tasks list.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleTasksOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleTasks` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleTasks` |
 
 Parameters:
 
@@ -2398,7 +2566,8 @@ Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleTasksOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleTasksTool` |
 
 Parameters:
 
@@ -2450,7 +2619,8 @@ Searches Hacker News, or reads one item with its comments or one user's profile,
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.hackerNews` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.hackerNews` |
 
 Parameters:
 
@@ -2479,7 +2649,8 @@ Starts a workflow when the app KilasFlow is built into sends an event you choose
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -2500,7 +2671,8 @@ Extracts values from HTML with CSS selectors, writes an HTML table from items, o
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.html` |
 
 Parameters:
 
@@ -2534,7 +2706,8 @@ Calls an external HTTP API and returns its response as items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
-| n8n equivalent | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
+| Source | builtin |
+| Imports from n8n | `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-base.httpRequest`, `n8n-nodes-gowa.gowa` |
 
 Parameters:
 
@@ -2580,7 +2753,8 @@ Lets an AI Agent call an HTTP API as a tool.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolHttpRequest`, `n8n-nodes-base.httpRequestTool` |
 
 Parameters:
 
@@ -2628,7 +2802,8 @@ Asks a person before an AI Agent may use the tools connected to it.
 | Inputs | `tools` (ai_tool, Tools) |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `telegramApi`, `gmailOAuth2` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chatHitlTool`, `n8n-nodes-base.discordHitlTool`, `n8n-nodes-base.emailSendHitlTool`, `n8n-nodes-base.gmailHitlTool`, `n8n-nodes-base.googleChatHitlTool`, `n8n-nodes-base.microsoftOutlookHitlTool`, `n8n-nodes-base.microsoftTeamsHitlTool`, `n8n-nodes-base.slackHitlTool`, `n8n-nodes-base.telegramHitlTool`, `n8n-nodes-base.whatsAppHitlTool` |
 
 Parameters:
 
@@ -2659,7 +2834,8 @@ Routes items to the true or false branch.
 | Inputs | `main` (main) |
 | Outputs | `true` (main), `false` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.if` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.if` |
 
 Parameters:
 
@@ -2679,7 +2855,8 @@ Extracts the attributes you name from text, as a JSON object the model fills in.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.informationExtractor` |
 
 Parameters:
 
@@ -2702,7 +2879,8 @@ Runs JavaScript you write on the incoming items. Code written for n8n's Code nod
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.code` |
 
 Parameters:
 
@@ -2730,7 +2908,8 @@ Signs a JSON Web Token, or verifies or decodes one, with the credential your end
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `jwtAuth` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -2756,7 +2935,8 @@ Lists, reads, activates and deactivates this workspace's workflows, and lists, r
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.n8n` |
 
 Parameters:
 
@@ -2789,7 +2969,8 @@ Passes on at most a fixed number of items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.limit` |
 
 Parameters:
 
@@ -2810,7 +2991,8 @@ Publishes a LinkedIn post as a member or an organization: text, a link to an art
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `linkedInOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.linkedIn` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.linkedIn` |
 
 Parameters:
 
@@ -2845,7 +3027,8 @@ Supplies a Claude model from Anthropic to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `anthropicApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
 
 Parameters:
 
@@ -2877,7 +3060,8 @@ Supplies a model deployed in Azure OpenAI to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `azureOpenAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 
 Parameters:
 
@@ -2907,7 +3091,8 @@ Supplies an OpenAI chat model to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `openAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 
 Parameters:
 
@@ -2939,7 +3124,8 @@ Supplies a model from OpenRouter's catalogue to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `openRouterApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 
 Parameters:
 
@@ -2971,7 +3157,8 @@ Supplies a model served through Hugging Face Inference Providers to an AI Agent 
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `huggingFaceApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
 
 Parameters:
 
@@ -3002,7 +3189,8 @@ Splits incoming items into batches and runs the connected body once per batch.
 | Inputs | `main` (main) |
 | Outputs | `done` (main), `loop` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.splitInBatches` |
 
 Parameters:
 
@@ -3023,7 +3211,8 @@ Starts the workflow when you run it by hand.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.manualTrigger` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.manualTrigger` |
 
 ## kilasflow.markdown
 
@@ -3037,7 +3226,8 @@ Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.markdown` |
 
 Parameters:
 
@@ -3077,7 +3267,8 @@ Lets an AI Agent use the tools of an MCP (Model Context Protocol) server.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `httpBearerAuth`, `httpHeaderAuth`, `httpBasicAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpClientTool` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.mcpClientTool`, `n8n-nodes-mcp.mcpClientTool` |
 
 Parameters:
 
@@ -3100,7 +3291,8 @@ Publishes the tools connected to it as an MCP server, for MCP clients to list an
 | Inputs | `tools` (ai_tool, Tools) |
 | Outputs | — |
 | Credentials | `httpBearerAuth`, `httpHeaderAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 
 Parameters:
 
@@ -3121,7 +3313,8 @@ Lets an AI Agent remember the last few messages of a conversation.
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 
 Parameters:
 
@@ -3145,7 +3338,8 @@ Reads, adds or deletes the messages of a conversation in the memory connected to
 | Inputs | `main` (main), `memory` (ai_memory, Memory) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryManager` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryManager` |
 
 Parameters:
 
@@ -3172,7 +3366,8 @@ Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table 
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
 
 Parameters:
 
@@ -3195,7 +3390,8 @@ Keeps an AI Agent's conversation in a Redis server you own, under the list key n
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | `redis` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 
 Parameters:
 
@@ -3218,7 +3414,8 @@ Combines several item streams.
 | Inputs | `input1` (main, Input 1), `input2` (main, Input 2) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.merge` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.merge` |
 
 Parameters:
 
@@ -3242,7 +3439,8 @@ Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, loo
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `microsoftExcelOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.microsoftExcel` |
 
 Parameters:
 
@@ -3290,7 +3488,8 @@ Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `microsoftOutlookOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.microsoftOutlook` |
 
 Parameters:
 
@@ -3361,7 +3560,8 @@ Chooses which chat model answers each item, by rules you set.
 | Inputs | `model1` (ai_languageModel, Model 1), `model2` (ai_languageModel, Model 2) |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.modelSelector` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.modelSelector` |
 
 Parameters:
 
@@ -3383,7 +3583,8 @@ Selects, inserts, updates and deletes rows, or runs SQL you write. Works with Ma
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `mysql` (required) |
-| n8n equivalent | `n8n-nodes-base.mySql` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.mySql` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -3427,7 +3628,8 @@ Passes items through unchanged. Useful as a join point or a label.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.noOp` |
 
 ## kilasflow.notion
 
@@ -3441,7 +3643,8 @@ Creates, reads, queries and updates database pages, creates, reads, searches and
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `notionApi` (required) |
-| n8n equivalent | `n8n-nodes-base.notion` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.notion` |
 
 Parameters:
 
@@ -3485,7 +3688,8 @@ Calls OpenAI directly: message a model, read or draw an image, transcribe, trans
 | Inputs | `main` (main), `tools` (ai_tool, Tools) |
 | Outputs | `main` (main) |
 | Credentials | `openAiApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.openAi` |
 
 Parameters:
 
@@ -3530,7 +3734,8 @@ Reads the current weather or the five-day forecast for a place from OpenWeatherM
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `openWeatherMapApi` (required) |
-| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.openWeatherMap` |
 
 Parameters:
 
@@ -3558,7 +3763,8 @@ Makes the model answer in a JSON shape you define.
 | Inputs | — |
 | Outputs | `parser` (ai_outputParser) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.outputParserStructured` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.outputParserAutofixing`, `@n8n/n8n-nodes-langchain.outputParserItemList`, `@n8n/n8n-nodes-langchain.outputParserStructured` |
 
 Parameters:
 
@@ -3581,7 +3787,8 @@ Selects, inserts, updates and deletes rows, or runs SQL you write.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | `n8n-nodes-base.postgres` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.postgres` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -3628,7 +3835,8 @@ Lets an AI Agent select, insert, update and delete rows through the PostgreSQL n
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.postgresTool` |
 
 Parameters:
 
@@ -3675,7 +3883,8 @@ Reads files from, or writes a file to, this tenant's own folder on the server. O
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.readWriteFile` |
 
 Parameters:
 
@@ -3706,7 +3915,8 @@ Creates, reads, searches and deletes posts, writes, reads and deletes comments, 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `redditOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.reddit` |
 
 Parameters:
 
@@ -3750,7 +3960,8 @@ Reads and writes keys, lists and channels on a Redis server you configure with a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `redis` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.redis` |
 
 Parameters:
 
@@ -3786,7 +3997,8 @@ Drops items that repeat within this run, or that earlier runs of the workflow al
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.removeDuplicates` |
 
 Parameters:
 
@@ -3815,7 +4027,8 @@ Renames fields on each item. Dot notation reaches into nested objects.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.renameKeys` |
 
 Parameters:
 
@@ -3835,7 +4048,8 @@ Reorders a vector store's matches by how relevant Cohere's rerank model finds ea
 | Inputs | — |
 | Outputs | `reranker` (ai_reranker) |
 | Credentials | `cohereApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.rerankerCohere` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.rerankerCohere` |
 
 Parameters:
 
@@ -3857,7 +4071,8 @@ Sends a message into the chat that started the workflow, and can wait for the re
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chat` |
 
 Parameters:
 
@@ -3882,7 +4097,8 @@ Sends the response back to whoever called the Webhook trigger.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.respondToWebhook` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.respondToWebhook` |
 
 Parameters:
 
@@ -3910,7 +4126,8 @@ Gives a Question and Answer Chain a vector store to answer from: for each questi
 | Inputs | `vectorStore` (ai_vectorStore, Vector Store) |
 | Outputs | `retriever` (ai_retriever, Retriever) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.retrieverVectorStore` |
 
 Parameters:
 
@@ -3930,7 +4147,8 @@ Reads the entries of an RSS or Atom feed into items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedRead` |
 
 Parameters:
 
@@ -3952,7 +4170,8 @@ Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedReadTool` |
 
 Parameters:
 
@@ -3976,7 +4195,8 @@ Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry sta
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedReadTrigger` |
 
 Parameters:
 
@@ -3997,7 +4217,8 @@ Starts a workflow on a schedule you set, such as every hour or every Monday.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.cron`, `n8n-nodes-base.interval`, `n8n-nodes-base.scheduleTrigger` |
 
 Parameters:
 
@@ -4018,7 +4239,8 @@ Places each item's text in one of the sentiment categories you name, and routes 
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `0` (main, Positive), `1` (main, Neutral), `2` (main, Negative) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.sentimentAnalysis` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -4045,7 +4267,8 @@ Lets an AI Agent search Google through SerpAPI and read the best answer on the r
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `serpApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolSerpApi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 
 Parameters:
 
@@ -4072,7 +4295,8 @@ Adds or replaces fields on every incoming item.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.set` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.set` |
 
 Parameters:
 
@@ -4104,7 +4328,8 @@ Posts, updates and searches Slack messages, reads a channel's history and a thre
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slack` |
 
 Parameters:
 
@@ -4156,7 +4381,8 @@ Lets an AI Agent send, update and search Slack messages, read a channel's histor
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slackTool` |
 
 Parameters:
 
@@ -4210,7 +4436,8 @@ Starts a workflow when Slack's Events API delivers an event. Every request is ch
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `slackApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slackTrigger` |
 
 Parameters:
 
@@ -4236,7 +4463,8 @@ Reorders items by one or more fields, with a JavaScript comparator, or at random
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.sort` |
 
 Parameters:
 
@@ -4264,7 +4492,8 @@ Turns a list field into one item per element.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.itemLists`, `n8n-nodes-base.splitOut` |
 
 Parameters:
 
@@ -4287,7 +4516,8 @@ Runs SQL against a SQLite database you configure with a credential.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `sqlite` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -4313,7 +4543,8 @@ A note on the canvas. It never runs and never affects a workflow's result.
 | Inputs | — |
 | Outputs | — |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.stickyNote` |
 
 Parameters:
 
@@ -4336,7 +4567,8 @@ Stops the workflow and fails it with the message you give.
 | Inputs | `main` (main) |
 | Outputs | — |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.stopAndError` |
 
 Parameters:
 
@@ -4357,7 +4589,8 @@ Groups items and reduces each group to one row, like a pivot table.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.summarize` |
 
 Parameters:
 
@@ -4378,7 +4611,8 @@ Creates, reads, updates and deletes rows in a table of your Supabase project thr
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.supabase` |
 
 Parameters:
 
@@ -4414,7 +4648,8 @@ Lets an AI Agent create, read, update and delete the rows of a Supabase table th
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.supabaseTool` |
 
 Parameters:
 
@@ -4452,7 +4687,8 @@ Routes each item to the first rule it matches, or to a fallback.
 | Inputs | `main` (main) |
 | Outputs | `0` (main, Rule 1) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.switch` |
 
 Parameters:
 
@@ -4474,7 +4710,8 @@ Starts a workflow when a Telegram bot receives an update.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.telegramTrigger` |
 
 Parameters:
 
@@ -4504,7 +4741,8 @@ Classifies each item's text into one of the categories you name, and routes it t
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `0` (main, Category 1) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textClassifier` |
 
 Parameters:
 
@@ -4529,7 +4767,8 @@ Splits documents into overlapping chunks by paragraph, line, then word.
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter` |
 
 Parameters:
 
@@ -4550,7 +4789,8 @@ Gives an AI Agent a scratchpad to reason in before it answers. Obtains nothing a
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolThink` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolThink` |
 
 Parameters:
 
@@ -4571,7 +4811,8 @@ Splits documents into chunks of at most Chunk size tokens. Tokens are estimated,
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` |
 
 Parameters:
 
@@ -4592,7 +4833,8 @@ Lets the AI agent of the app KilasFlow is built into run this workflow as a tool
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -4614,7 +4856,8 @@ An imported node KilasFlow has no equivalent for. Replace it before running this
 | Inputs | `main` (main), `input2` (main), `input3` (main), `input4` (main), `input5` (main), `input6` (main), `input7` (main), `input8` (main), `inModel` (ai_languageModel), `inMemory` (ai_memory), `inTool` (ai_tool), `inEmbedding` (ai_embedding), `inDocument` (ai_document), `inTextSplitter` (ai_textSplitter), `inVectorStore` (ai_vectorStore), `inOutputParser` (ai_outputParser), `inRetriever` (ai_retriever), `inReranker` (ai_reranker), `inAgent` (ai_agent), `inChain` (ai_chain) |
 | Outputs | `main` (main), `output1` (main), `output2` (main), `output3` (main), `output4` (main), `output5` (main), `output6` (main), `output7` (main), `outModel` (ai_languageModel), `outMemory` (ai_memory), `outTool` (ai_tool), `outEmbedding` (ai_embedding), `outDocument` (ai_document), `outTextSplitter` (ai_textSplitter), `outVectorStore` (ai_vectorStore), `outOutputParser` (ai_outputParser), `outRetriever` (ai_retriever), `outReranker` (ai_reranker), `outAgent` (ai_agent), `outChain` (ai_chain) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters below are version `8`, the newest; earlier versions may differ.
 
@@ -4641,7 +4884,8 @@ Inserts, deletes and similarity-searches documents in this server's own vector c
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` |
 
 Parameters:
 
@@ -4674,7 +4918,8 @@ Inserts and retrieves vectors in a PostgreSQL database you own. The table must a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStorePGVector` |
 
 Parameters:
 
@@ -4706,7 +4951,8 @@ Inserts documents into and retrieves them from a Pinecone index you own. The ind
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `pineconeApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStorePinecone` |
 
 Parameters:
 
@@ -4737,7 +4983,8 @@ Inserts and retrieves documents in a Qdrant collection over its REST API. Insert
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `qdrantApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` |
 
 Parameters:
 
@@ -4768,7 +5015,8 @@ Inserts and retrieves vectors in a table of your Supabase project through its RE
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` |
 
 Parameters:
 
@@ -4797,7 +5045,8 @@ Answers an AI Agent's question from a vector store: retrieves the closest docume
 | Inputs | `vectorStore` (ai_vectorStore, Vector Store), `model` (ai_languageModel, Chat Model) |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolVectorStore` |
 
 Parameters:
 
@@ -4819,7 +5068,8 @@ Pauses the workflow for a set time, until a date, or until a webhook is called, 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.wait` |
 
 Parameters:
 
@@ -4853,7 +5103,8 @@ Starts a workflow when another service sends an HTTP request to its URL.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
-| n8n equivalent | `n8n-nodes-base.webhook` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.webhook` |
 
 Parameters:
 
@@ -4891,7 +5142,8 @@ Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `whatsAppApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.whatsApp` |
 
 Parameters:
 
@@ -4932,7 +5184,8 @@ Starts a workflow when Meta delivers a WhatsApp Business Account event. Every de
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `whatsAppTriggerApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.whatsAppTrigger` |
 
 Parameters:
 
@@ -4954,7 +5207,8 @@ Lets an AI Agent search Wikipedia and read the summaries of the best matches.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolWikipedia` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolWikipedia` |
 
 Parameters:
 
@@ -4976,7 +5230,8 @@ Creates, updates, gets, lists and deletes the posts and pages of a WordPress sit
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `wordpressApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.wordpress` |
 
 Parameters:
 
@@ -5059,7 +5314,8 @@ Lets an AI Agent run another of your workflows as a tool.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolWorkflow` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 
 Parameters:
 
@@ -5082,7 +5338,8 @@ Converts an XML document held in a field into JSON, or an item's JSON into an XM
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.xml` |
 
 Parameters:
 
@@ -5118,7 +5375,8 @@ Uploads, finds, reads, updates, rates and deletes YouTube videos, manages playli
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `youTubeOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.youTube` |
 
 Parameters:
 
@@ -5200,7 +5458,8 @@ Send messages, media and chat actions through a Telegram bot.
 | Inputs | `main` (main, Input) |
 | Outputs | `main` (main, Output) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `n8n-nodes-base.telegram` |
 | Documentation | https://core.telegram.org/bots/api |
 
 Parameters:
@@ -5248,7 +5507,8 @@ Lets an AI Agent send Telegram messages and run the Telegram node's other operat
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `n8n-nodes-base.telegramTool` |
 | Documentation | https://core.telegram.org/bots/api |
 
 Parameters:
@@ -5298,7 +5558,8 @@ WhatsApp through a self-hosted WAHA instance.
 | Inputs | `main` (main, Input) |
 | Outputs | `main` (main, Output) |
 | Credentials | `wahaApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `@devlikeapro/n8n-nodes-waha.WAHA`, `n8n-nodes-waha.WAHA` |
 | Documentation | https://waha.devlike.pro/docs/overview/quick-start/ |
 
 Parameters below are version `202502`, the newest; earlier versions may differ.
@@ -5386,7 +5647,8 @@ Starts a workflow when a WAHA session delivers an event.
 | Inputs | — |
 | Outputs | `session.status` (main, session.status), `message` (main, message), `message.reaction` (main, message.reaction), `message.any` (main, message.any), `message.ack` (main, message.ack), `message.waiting` (main, message.waiting), `message.revoked` (main, message.revoked), `state.change` (main, state.change), `group.join` (main, group.join), `group.leave` (main, group.leave), `group.v2.join` (main, group.v2.join), `group.v2.leave` (main, group.v2.leave), `group.v2.update` (main, group.v2.update), `group.v2.participants` (main, group.v2.participants), `presence.update` (main, presence.update), `poll.vote` (main, poll.vote), `poll.vote.failed` (main, poll.vote.failed), `chat.archive` (main, chat.archive), `call.received` (main, call.received), `call.accepted` (main, call.accepted), `call.rejected` (main, call.rejected), `label.upsert` (main, label.upsert), `label.deleted` (main, label.deleted), `label.chat.added` (main, label.chat.added), `label.chat.deleted` (main, label.chat.deleted), `engine.event` (main, engine.event), `other` (main, Other) |
 | Credentials | `wahaApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `@devlikeapro/n8n-nodes-waha.wahaTrigger`, `n8n-nodes-waha.wahaTrigger` |
 | Documentation | https://waha.devlike.pro/docs/how-to/webhooks/ |
 
 Parameters below are version `202502`, the newest; earlier versions may differ.

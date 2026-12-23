@@ -9,9 +9,8 @@
  * parameter. The data comes from `GET /api/v1/node-types` and
  * `GET /api/v1/credential-types` of a KilasFlow server built and booted right
  * here (the same arrangement as scripts/generate-api-reference.mjs), plus
- * one thing the API does not serve: the n8n mapping table, read from
- * internal/interop/n8n/n8n.go's own source the way scripts/docs-facts greps
- * the handler registrations.
+ * one thing the API does not serve: the n8n mapping table, which
+ * scripts/n8n-mappings prints from the importer.
  *
  * Usage:
  *
@@ -26,9 +25,11 @@
  * facts scripts/docs-facts writes.
  */
 
+import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { withServerURL } from './openapi-spec.mjs';
 
@@ -37,23 +38,63 @@ const referenceDir = join(repoDir, 'docs', 'src', 'content', 'docs', 'reference'
 const cataloguePath = join(referenceDir, 'node-catalogue.md');
 const credentialTypesPath = join(referenceDir, 'credential-types.md');
 
-// The n8n importer's mapping table, read from the source that owns it. The
-// node-types response cannot carry it: N8NSource is importer plumbing and is
-// deliberately absent from the API, so this grep is the same relationship
-// scripts/docs-facts has with the handler registrations — read the one place
-// that is the truth, never a copy of it.
+// The n8n node types each KilasFlow type imports from. The node-types response
+// cannot carry it: N8NSource is importer plumbing and deliberately absent from
+// the API. scripts/n8n-mappings asks the importer itself.
 async function n8nMappings() {
-	const source = await readFile(join(repoDir, 'internal', 'interop', 'n8n', 'n8n.go'), 'utf8');
-	const mappings = new Map();
-	for (const match of source.matchAll(/n8nType:\s*"([^"]+)",\s*kilasType:\s*"([^"]+)"/g)) {
-		const [, n8nType, kilasType] = match;
-		if (!mappings.has(kilasType)) mappings.set(kilasType, []);
-		mappings.get(kilasType).push(n8nType);
-	}
-	if (mappings.size === 0) {
-		throw new Error('node-catalogue: no n8n mappings found in internal/interop/n8n/n8n.go — did the table move?');
-	}
+	const { stdout } = await promisify(execFile)('go', ['run', './scripts/n8n-mappings'], { cwd: repoDir, maxBuffer: 1 << 24 });
+	const mappings = new Map(Object.entries(JSON.parse(stdout)));
+	if (mappings.size === 0) throw new Error('node-catalogue: the importer reports no n8n mappings');
 	return mappings;
+}
+
+// The index is grouped the way a reader looks for a node: by the category the
+// editor's picker shows it under, in this order. A category that is not listed
+// comes after these, so a new one cannot go missing.
+const categoryOrder = ['Triggers', 'Core', 'Flow', 'Transform', 'Datastore', 'Database', 'AI', 'Files', 'Communication', 'Messaging', 'Productivity', 'Data', 'Development', 'Analytics', 'Marketing'];
+const lastCategories = ['Annotation', 'Imported'];
+
+// AI is the one category too large for a single table. What a node plugs into
+// says what it is for: its first output's kind.
+const aiGroups = [
+	['Agents and chains', (output) => output === undefined || output === 'main'],
+	['Models', (output) => output === 'ai_languageModel'],
+	['Memory', (output) => output === 'ai_memory'],
+	['Tools', (output) => output === 'ai_tool'],
+	['Vector stores and what they take', () => true]
+];
+
+function indexGroups(types, newestOf) {
+	const byCategory = new Map();
+	for (const type of types) {
+		const category = newestOf(type).category || 'Other';
+		if (!byCategory.has(category)) byCategory.set(category, []);
+		byCategory.get(category).push(type);
+	}
+	const rest = [...byCategory.keys()].filter((name) => !categoryOrder.includes(name) && !lastCategories.includes(name)).sort();
+	const groups = [];
+	for (const category of [...categoryOrder, ...rest, ...lastCategories]) {
+		let members = byCategory.get(category);
+		if (!members) continue;
+		if (category !== 'AI') {
+			groups.push([category, members]);
+			continue;
+		}
+		for (const [name, belongs] of aiGroups) {
+			const taken = members.filter((type) => belongs(newestOf(type).outputs?.[0]?.kind));
+			members = members.filter((type) => !taken.includes(type));
+			if (taken.length > 0) groups.push([`AI: ${name.toLowerCase()}`, taken]);
+		}
+	}
+	return groups;
+}
+
+// The first sentence of a description says what the node is for; the rest is in
+// its own section.
+function firstSentence(text) {
+	const line = oneLine(text);
+	const end = line.search(/\.(\s|$)/);
+	return end < 0 ? line : line.slice(0, end + 1);
 }
 
 function oneLine(text) {
@@ -121,7 +162,7 @@ function renderCatalogue(nodeTypes, credentialTypes, mappings, version) {
 	const lines = [];
 	lines.push('---');
 	lines.push('title: Node catalogue');
-	lines.push('description: Every node type a default install serves — parameters, ports, credentials and the n8n equivalent — generated from the live catalogue.');
+	lines.push('description: Every node type a default install serves — what it does, its parameters, ports and credentials, and the n8n nodes that import onto it. Generated from the live catalogue.');
 	lines.push('sidebar:');
 	lines.push('  order: 7');
 	lines.push('---');
@@ -130,22 +171,23 @@ function renderCatalogue(nodeTypes, credentialTypes, mappings, version) {
 	lines.push('');
 	lines.push(`> **Generated reference — KilasFlow \`${version}\`.** Produced from the node catalogue a real binary serves at \`GET /api/v1/node-types\`, not hand-written. The per-type counts and every table below are the committed output, and \`make generate-node-catalogue-check\` fails when the catalogue changes without a regeneration.`);
 	lines.push('');
-	lines.push(`A default install serves **${types.length} distinct node types** across **${pairs} type-and-version pairs**: ${builtinTypes} types (${builtinPairs} pairs) compiled into the binary and ${types.length - builtinTypes} types (${packPairs} pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node\'s own documentation, where it carries one.`);
+	lines.push(`A default install serves **${types.length} distinct node types** across **${pairs} type-and-version pairs**: ${builtinTypes} types (${builtinPairs} pairs) compiled into the binary and ${types.length - builtinTypes} types (${packPairs} pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node\'s own documentation, where it carries one.`);
 	lines.push('');
 	lines.push("The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.");
 	lines.push('');
 	lines.push('## Index');
 	lines.push('');
-	lines.push('| Type | Name | Versions | Category | Source | n8n equivalent |');
-	lines.push('| --- | --- | --- | --- | --- | --- |');
-	for (const type of types) {
-		const definitions = byType.get(type);
-		const newest = definitions[definitions.length - 1];
-		const versions = definitions.map((definition) => String(definition.version)).join(', ');
-		const n8n = mappings.get(type) ?? [];
-		lines.push(`| [\`${type}\`](#${slug(type)}) | ${oneLine(newest.displayName)} | ${versions} | ${oneLine(newest.category)} | ${newest.source} | ${n8n.map((entry) => `\`${entry}\``).join(', ') || '—'} |`);
+	const newestOf = (type) => byType.get(type)[byType.get(type).length - 1];
+	for (const [heading, members] of indexGroups(types, newestOf)) {
+		lines.push(`### ${heading}`);
+		lines.push('');
+		lines.push('| Node | What it does | Type |');
+		lines.push('| --- | --- | --- |');
+		for (const type of members.sort((left, right) => newestOf(left).displayName.localeCompare(newestOf(right).displayName, 'en'))) {
+			lines.push(`| [${oneLine(newestOf(type).displayName)}](#${slug(type)}) | ${firstSentence(newestOf(type).description)} | \`${type}\` |`);
+		}
+		lines.push('');
 	}
-	lines.push('');
 	for (const type of types) {
 		const definitions = byType.get(type);
 		const newest = definitions[definitions.length - 1];
@@ -164,7 +206,8 @@ function renderCatalogue(nodeTypes, credentialTypes, mappings, version) {
 		const credentials = newest.credentials ?? [];
 		lines.push(`| Credentials | ${credentials.length > 0 ? credentials.map((credential) => `\`${credential.type}\`${credential.required ? ' (required)' : ''}`).join(', ') : '—'} |`);
 		const n8n = mappings.get(type) ?? [];
-		lines.push(`| n8n equivalent | ${n8n.map((entry) => `\`${entry}\``).join(', ') || '—'} |`);
+		lines.push(`| Source | ${newest.source} |`);
+		lines.push(`| Imports from n8n | ${n8n.map((entry) => `\`${entry}\``).join(', ') || '—'} |`);
 		if (newest.documentationUrl) lines.push(`| Documentation | ${newest.documentationUrl} |`);
 		lines.push('');
 		if (definitions.length > 1) {
