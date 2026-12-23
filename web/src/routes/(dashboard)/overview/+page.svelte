@@ -9,7 +9,7 @@
 	import { ListRow } from '#lib/components/ui/list-row/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { exactly, when } from '#lib/dashboard/when.js';
+	import { exactly, whenInline } from '#lib/dashboard/when.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
 
 	/**
@@ -134,7 +134,7 @@
 										<ListRow href={`/executions/${failure.id}`} class="min-h-(--kf-row-h-2line) py-1">
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium" title={name}>{name}</span>
-												<span class="block truncate text-xs text-muted-foreground" title={exactly(failure.startedAt)}>{m.overview_failure_started({ at: when(failure.startedAt) })}</span>
+												<span class="block truncate text-xs text-muted-foreground" title={exactly(failure.startedAt)}>{m.overview_failure_started({ at: whenInline(failure.startedAt) })}</span>
 											</span>
 										</ListRow>
 									</li>

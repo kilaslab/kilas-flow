@@ -58,7 +58,7 @@
 	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { failedBesideRows } from '#lib/dashboard/list-state.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
-	import { rememberExecutionsList } from '#lib/dashboard/list-return.js';
+	import { holdExecutions, rememberExecutionsList, takeExecutions } from '#lib/dashboard/list-return.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { exactly, when } from '#lib/dashboard/when.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
@@ -348,7 +348,15 @@
 			// Drop the page instead of splicing it on when the cursor moved:
 			// appending it anyway would leave a hole the user never sees.
 			// appendPageIfCurrent reads `page` when the response resolves.
+			const first = page.items.length;
 			page = appendPageIfCurrent(page, asked, response.data);
+			// After the last page the button goes, so focus moves on to the first
+			// of the rows it brought.
+			if (!canLoadMore(page)) {
+				void tick().then(() => {
+					if (document.activeElement === document.body) rowFocus.list?.children[first]?.querySelector('a')?.focus();
+				});
+			}
 		} catch (cause) {
 			// `page` is deliberately left alone: the cursor only moves on
 			// success, so a retry asks for the page that failed rather than
@@ -458,13 +466,17 @@
 		to = '';
 		customData = '';
 		customDataText = '';
+		// The button that was pressed goes away with the filters.
+		document.getElementById('execution-status')?.focus();
 	}
 
 	// Back from a run lands on the same rows at the same place, with whatever
-	// was loaded by Load more; the poll then brings the newest rows in.
-	export const snapshot: Snapshot<{ page: CursorPage<ExecutionSummary>; search: string; y: number } | null> = {
-		capture: () => (loadedSearch === null || page.items.length > MAX_RELOADED_ROWS ? null : { page, search: loadedSearch, y: window.scrollY }),
-		restore: (held) => {
+	// was loaded by Load more; the poll then brings the newest rows in. The
+	// rows are held in memory, so a reload of the tab reads the list afresh.
+	export const snapshot: Snapshot<number | null> = {
+		capture: () => (loadedSearch === null || page.items.length > MAX_RELOADED_ROWS ? null : holdExecutions({ page, search: loadedSearch, y: window.scrollY })),
+		restore: (key) => {
+			const held = takeExecutions(key);
 			if (!held || held.search !== buildExecutionSearch(filters)) return;
 			guard.start();
 			page = held.page;
@@ -529,7 +541,7 @@
 		<!-- The field shows what is chosen: a click selects it, so typing starts a
 		     search instead of adding to the name. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="grid gap-1 sm:w-60" onclick={(event) => { if (event.target instanceof HTMLInputElement) event.target.select(); }}>
+		<div class="grid gap-1 sm:w-60 [&_input]:text-xs" onclick={(event) => { if (event.target instanceof HTMLInputElement) event.target.select(); }}>
 			<label for="execution-workflow" class="text-xs font-medium text-muted-foreground">{m.executions_workflow()}</label>
 			<SearchSelect
 				id="execution-workflow"
@@ -709,7 +721,7 @@
 			</div>
 			{#if canLoadMore(page) && !pagingFailure}
 				<div class="mt-4 flex justify-center">
-					<Button variant="outline" onclick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? m.executions_loading() : m.executions_load_more()}</Button>
+					<Button variant="outline" onclick={() => void loadMore()} aria-disabled={loadingMore}>{loadingMore ? m.executions_loading() : m.executions_load_more()}</Button>
 				</div>
 			{/if}
 		</ListStates>

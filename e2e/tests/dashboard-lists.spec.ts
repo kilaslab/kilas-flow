@@ -500,7 +500,7 @@ test('the schedule form searches activated workflows and previews the cron in it
 	await dialog.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(dialog).toBeHidden();
 	const row = page.getByRole('list', { name: 'Schedules' }).getByRole('listitem').filter({ hasText: 'E2E Nightly Sync' });
-	await expect(row.getByText('TZ=Asia/Jakarta 0 9 * * 1-5')).toBeVisible();
+	await expect(row).toContainText(/0 9 \* \* 1-5\s+Asia\/Jakarta/);
 	// The list says whose clock its times are on.
 	await expect(row).toContainText(/Next \w{3}, .*(GMT|UTC|[A-Z]{2,5})/);
 

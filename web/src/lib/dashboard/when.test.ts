@@ -4,7 +4,7 @@ import { dateLocale } from '#lib/i18n/date-locale.js';
 import { setLocale } from '#lib/i18n/locale.svelte.js';
 import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
-import { exactly, when } from './when';
+import { exactly, when, whenInline } from './when';
 
 afterEach(() => setLocale('en'));
 
@@ -25,6 +25,12 @@ describe('when', () => {
 		setLocale('id');
 		expect(when(at(2026, 12, 23, 8, 46).toISOString(), now, 'id')).toBe('Hari ini, 08.46');
 		expect(when(at(2026, 5, 21, 8, 46).toISOString(), now, 'id')).toMatch(/^21 Mei/);
+	});
+
+	it('starts small inside a sentence, but a month keeps its capital', () => {
+		expect(plain(whenInline(at(2026, 12, 23, 8, 46).toISOString(), now, 'en-US'))).toBe('today, 8:46 AM');
+		expect(plain(whenInline(at(2026, 12, 21, 8, 46).toISOString(), now, 'en-US'))).toBe('Dec 21, 8:46 AM');
+		expect(whenInline(undefined, now, 'en-US')).toBe('—');
 	});
 
 	it('has no time for a missing, broken or zero one', () => {

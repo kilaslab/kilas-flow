@@ -22,6 +22,13 @@ export function when(value: string | undefined | null, now: Date = new Date(), l
 	});
 }
 
+/** `when` inside a sentence: "created today, 8:46 AM". */
+export function whenInline(value: string | undefined | null, now: Date = new Date(), locale: string = dateLocale()): string {
+	const text = when(value, now, locale);
+	const date = instant(value);
+	return date && sameDay(date, now) ? text.charAt(0).toLocaleLowerCase(locale) + text.slice(1) : text;
+}
+
 /** The same instant to the second, with its year and zone, for a title. */
 export function exactly(value: string | undefined | null, locale: string = dateLocale()): string | undefined {
 	return instant(value)?.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'long' });
