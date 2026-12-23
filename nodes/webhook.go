@@ -125,6 +125,9 @@ const (
 	RespondWithRedirect          = "redirect"
 	RespondWithBinary            = "binary"
 	RespondWithJWT               = "jwt"
+	// RespondWithEventStream keeps the caller connected to a channel that Send
+	// Event nodes publish to. KilasFlow's own; n8n has no such choice.
+	RespondWithEventStream = "eventStream"
 )
 
 // Where a binary response finds its file, using n8n's names: the item's only
@@ -248,6 +251,7 @@ func webhookTrigger() node.Definition {
 					{
 						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
 						Description: "Headers added to the acknowledgement.",
+						TypeOptions: &node.TypeOptions{RepeatedNames: true},
 					},
 					{
 						Key: "noResponseBody", Label: "No Response Body", Kind: node.PropertyBoolean, Default: false,
@@ -319,7 +323,19 @@ func respondToWebhookNode() node.Definition {
 					{Label: "No data", Value: RespondWithNoData},
 					{Label: "Redirect", Value: RespondWithRedirect},
 					{Label: "Binary file", Value: RespondWithBinary},
+					{Label: "Event stream", Value: RespondWithEventStream},
 				},
+			},
+			{
+				Key: "channel", Label: "Channel", Kind: node.PropertyString,
+				Description: "What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. " +
+					"Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
+			},
+			{
+				Key: "firstEvent", Label: "First event", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+				Description: "Text or JSON sent as soon as the connection is open. Empty sends nothing.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
 			{
@@ -358,7 +374,11 @@ func respondToWebhookNode() node.Definition {
 					{Key: "responseDataSource", Equals: ResponseDataSourceSet},
 				},
 			},
-			{Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue},
+			{
+				Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue,
+				Description: "Headers of the answer. A name on two rows is sent twice, as two cookies need.",
+				TypeOptions: &node.TypeOptions{RepeatedNames: true},
+			},
 			{
 				Key: "responseKey", Label: "Response key", Kind: node.PropertyString,
 				Description: "Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than " +
@@ -698,6 +718,13 @@ func validateRespondConfiguration(node workflow.Node) error {
 		if statementText(node.Parameters, "redirectURL") == "" {
 			return fmt.Errorf("a redirect response needs a URL to redirect to")
 		}
+	case RespondWithEventStream:
+		if err := validateChannel(node.Parameters["channel"]); err != nil {
+			return err
+		}
+		if code := int(numberValue(node.Parameters["responseCode"])); !expression.IsExpression(node.Parameters["responseCode"]) && code != 0 && code != http.StatusOK {
+			return errEventStreamStatus
+		}
 	case RespondWithBinary:
 		switch source := textParameter(node.Parameters, "responseDataSource"); source {
 		case "", ResponseDataSourceAutomatic:
@@ -939,14 +966,19 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		if code < 100 || code > 599 {
 			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
-		headers := map[string]any{}
-		for key, value := range mapValue(parameters["responseHeaders"]) {
-			headers[key] = textValue(value, "")
-		}
+		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 
-		var body string
+		var body, channel string
 		var file *workflow.BinaryRef
-		if with == RespondWithBinary {
+		if with == RespondWithEventStream {
+			// The first event is the answer's body, so that whoever reads the
+			// answer without staying connected still gets it.
+			if index == 0 {
+				if channel, body, err = respondStream(parameters, code); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+			}
+		} else if with == RespondWithBinary {
 			// Only the first item answers, so only its file is looked for: a
 			// later item without one must not fail a response it takes no
 			// part in.
@@ -966,6 +998,13 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			if with == RespondWithRedirect {
+				// Under any spelling: the redirect's own address is the answer,
+				// not one the header list names in lower case.
+				for name := range headers {
+					if strings.EqualFold(name, "Location") {
+						delete(headers, name)
+					}
+				}
 				headers["Location"] = textValue(parameters["redirectURL"], "")
 			}
 			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
@@ -983,11 +1022,17 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
 			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
+			if len(repeated) > 0 {
+				response[webhook.RepeatedHeadersKey] = repeated
+			}
 			if file != nil {
 				// The reference, never the bytes: this detail is persisted with
 				// the node's trace row and relayed as an event, and the HTTP
 				// boundary streams the contents from the binary store itself.
 				response["binary"] = file
+			}
+			if channel != "" {
+				response["channel"] = channel
 			}
 			detail, err := json.Marshal(response)
 			if err != nil {
@@ -1003,6 +1048,84 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		}
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// respondHeaders reads the node's header list: one value of every name, and
+// all the values of each name that is sent several times.
+//
+// A name is given twice as a list under it, which is how the editor and the n8n
+// importer store it, or under two spellings. Whether a value is such a list is
+// read from what the author saved, texts and expressions: an expression that
+// comes out as a list, and a list of numbers or objects, have always been sent as
+// their JSON text, and still are. Set-Cookie is the exception, because JSON text
+// is no cookie: there a list is one cookie each, and an empty value none.
+func respondHeaders(saved, resolved map[string]any) (headers map[string]any, repeated map[string][]string) {
+	headers = map[string]any{}
+	values, spelled := map[string][]string{}, map[string]string{}
+	names := make([]string, 0, len(resolved))
+	for name := range resolved {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(name)
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = name
+		}
+		list, isList := resolved[name].([]any)
+		if canonical == "Set-Cookie" {
+			values[canonical] = append(values[canonical], cookieTexts(resolved[name])...)
+			continue
+		}
+		if !isList || !listsValues(saved[name]) {
+			list = []any{resolved[name]}
+		}
+		for _, value := range list {
+			values[canonical] = append(values[canonical], textValue(value, ""))
+		}
+	}
+	for canonical, list := range values {
+		if len(list) == 0 {
+			continue
+		}
+		name := spelled[canonical]
+		headers[name] = list[len(list)-1]
+		if len(list) > 1 && !webhook.SentOnce(name) {
+			if repeated == nil {
+				repeated = map[string][]string{}
+			}
+			repeated[name] = list
+		}
+	}
+	return headers, repeated
+}
+
+// listsValues reports whether a saved header value is several values: a list of
+// texts and expressions, which is what a name on several rows is stored as.
+func listsValues(saved any) bool {
+	list, _ := saved.([]any)
+	for _, value := range list {
+		if _, text := value.(string); !text && !expression.IsExpression(value) {
+			return false
+		}
+	}
+	return len(list) > 0
+}
+
+// cookieTexts are the cookies in a Set-Cookie value: one, or a list, where a row
+// may itself come out as a list.
+func cookieTexts(value any) []string {
+	if list, isList := value.([]any); isList {
+		var cookies []string
+		for _, item := range list {
+			cookies = append(cookies, cookieTexts(item)...)
+		}
+		return cookies
+	}
+	if text := textValue(value, ""); strings.TrimSpace(text) != "" {
+		return []string{text}
+	}
+	return nil
 }
 
 // wrapResponseKey wraps a JSON response under the key the node names.

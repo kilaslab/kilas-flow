@@ -41,7 +41,7 @@ error.
 | --- | --- | --- |
 | `lock-out` | Revokes the keys and disables the accounts, so nothing new comes in | none yet |
 | `stop-triggers` | Asks services such as Telegram to forget the tenant's webhooks | none |
-| `triggers` | Closes webhooks, schedules, polls, endpoints and tools | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` |
+| `triggers` | Closes webhooks, schedules, polls, endpoints and tools | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests`, `endpoint_request_gaps` |
 | `binaries` | Deletes the files of runs and data tables below `binary.root` | none |
 | `files` | Deletes the tenant's folders below `files.root` and `commands.root`. Ends its [coding agents](/guides/coding-agent/) and deletes their folders and conversations. If the runner does not answer, the step fails. | none |
 | `runs` | Deletes runs and their data | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` |
@@ -71,6 +71,7 @@ error.
     "endpoint_handles": 1,
     "endpoint_keys": 1,
     "endpoint_requests": 1,
+    "endpoint_request_gaps": 0,
     "execution_custom_data": 2,
     "execution_node_runs": 12,
     "execution_plans": 1,

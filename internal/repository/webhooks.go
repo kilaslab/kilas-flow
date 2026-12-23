@@ -527,9 +527,9 @@ func DeliveryExecution(owner string) (executionID string, pending bool) {
 }
 
 // QueuedClaim names the claims an execution is queued under: a webhook
-// delivery's, a published event's, or the Idempotency-Key of an API endpoint's
-// request, which a signed request has beside its delivery's. The zero value
-// names none.
+// delivery's, a published event's, a consumed message's, or the Idempotency-Key
+// of an API endpoint's request, which a signed request has beside its
+// delivery's. The zero value names none.
 type QueuedClaim struct {
 	Route, DeliveryID string
 	EventID           string
@@ -539,6 +539,14 @@ type QueuedClaim struct {
 	// Window.
 	AnswerKey    string
 	AnswerWindow time.Duration
+	// Lease is set for a message that a consuming trigger received. Its run is
+	// queued only while the lease holds, and its claim, if it has one, is taken
+	// in that same transaction and not before it (see ConsumerLease).
+	Lease ConsumerLease
+	// Repeat says that the broker may have sent the message before: a claim
+	// that is found then answers with ErrAlreadyQueued. Without it another
+	// message has the same name, and this one is queued without a claim.
+	Repeat bool
 }
 
 // ErrClaimLost reports that a delivery's claim no longer waits for the
@@ -548,6 +556,10 @@ var ErrClaimLost = errors.New("the delivery's claim is no longer this run's to s
 
 // settle points the claims at the execution that tx is storing.
 func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID string) error {
+	if claim.Lease != (ConsumerLease{}) {
+		// Taken already, by take.
+		return nil
+	}
 	if claim.Route != "" && claim.DeliveryID != "" {
 		if err := settleClaim(tx.Model(&webhookDeliveryModel{}).
 			Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID), executionID, claim.Window); err != nil {

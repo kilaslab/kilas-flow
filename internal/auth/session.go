@@ -33,6 +33,22 @@ const SessionCookieName = "__Host-kilasflow_session"
 // prefix requires Secure. Choosing it gives up the protections above.
 const InsecureSessionCookieName = "kilasflow_session"
 
+// cookieNamespace is how every cookie of KilasFlow's own is named: the two above,
+// and the one a Connect popup carries to its callback.
+const cookieNamespace = "kilasflow_"
+
+// OwnsCookie reports whether a Set-Cookie value is about a cookie of KilasFlow's
+// own, by the name a browser would store it under or send it back as. A cookie
+// without a name goes back as its value alone, so "=name=value" is about name.
+func OwnsCookie(setCookie string) bool {
+	pair, _, _ := strings.Cut(setCookie, ";")
+	name := strings.ToLower(strings.TrimLeftFunc(pair, func(char rune) bool { return char <= ' ' || char == '=' }))
+	for _, prefix := range []string{"__host-", "__secure-"} {
+		name = strings.TrimPrefix(name, prefix)
+	}
+	return strings.HasPrefix(name, cookieNamespace)
+}
+
 // CookieName returns where the session lives for a deployment.
 func CookieName(secure bool) string {
 	if secure {

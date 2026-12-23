@@ -21,10 +21,10 @@ export type ListEndpointRequestsParams = {
   /** Only requests answered below 400, with a 4xx, or with a 5xx */
   outcome?: ListEndpointRequestsOutcome;
   /**
-   * Only requests older than this id
-   * @minimum 0
+   * Opaque cursor: the next of the page before, for the requests older than that page
+   * @pattern ^[1-9][0-9]{0,17}-[0-9]{1,17}$
    */
-  before?: number;
+  before?: string;
   /**
    * Requests to return
    * @minimum 1

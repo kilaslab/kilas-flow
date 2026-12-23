@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/cli"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -42,6 +43,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -428,6 +430,9 @@ func run(args []string) error {
 	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {
 		return fmt.Errorf("register the Airtable option loaders: %w", err)
 	}
+	if err := loadoptions.RegisterSupabase(optionLoader); err != nil {
+		return fmt.Errorf("register the Supabase option loader: %w", err)
+	}
 	// Generated node packs. The definitions, their routing and their option
 	// loaders are registered together: a pack whose runtime is missing fails
 	// here rather than on its first execution.
@@ -792,6 +797,8 @@ func run(args []string) error {
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
 	eventBroker := events.NewBroker(events.BrokerOptions{})
+	// What Send Event nodes publish, and the connections that listen.
+	eventStreams := eventstream.NewHub()
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -915,7 +922,8 @@ func run(args []string) error {
 		Dedupe:     repository.NewDedupeStore(db.DB),
 		// What Execution Data nodes save about their runs, beside the
 		// executions themselves so it is read, filtered and deleted with them.
-		CustomData: executions,
+		CustomData:   executions,
+		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
 		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
@@ -997,7 +1005,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1147,6 +1155,13 @@ func run(args []string) error {
 				log.Error("execution event listener dropped; live fan-out pauses until it reconnects", "error", err)
 			})
 		}()
+		go func() {
+			_ = runtime.WatchEventStreams(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+				log.Error("event stream listener dropped; open streams end and reconnect once it is back", "error", err)
+			}, func(err error) {
+				log.Error("an event from another server could not be read, and its listeners here miss it", "error", err)
+			})
+		}()
 	}
 	if role.runsScheduler() {
 		cronService, err := scheduler.New(scheduler.Options{
@@ -1161,6 +1176,12 @@ func run(args []string) error {
 			return fmt.Errorf("configure scheduler: %w", err)
 		}
 		cronService.Start(ctx)
+		triggerRequest := func(tenantID string) engine.Request {
+			return engine.Request{
+				Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
+				Execution:   engine.ExecutionContext{TenantID: tenantID},
+			}
+		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
 			Versions: workflows,
@@ -1169,12 +1190,7 @@ func run(args []string) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
 				return err
 			},
-			Request: func(tenantID string) engine.Request {
-				return engine.Request{
-					Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
-					Execution:   engine.ExecutionContext{TenantID: tenantID},
-				}
-			},
+			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
@@ -1183,6 +1199,31 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Triggers that hold a subscription at a message broker open. Close,
+		// deferred here, waits for the messages being stored and gives the
+		// leases back before the database closes; it begins at the signal.
+		consumers, consumerErr := consumer.New(consumer.Options{
+			Store:    repository.NewPollCursorStore(db.DB),
+			Versions: workflows,
+			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
+			// nodes.deny and the like, which can change under an active workflow.
+			Available: nodeRegistry.VisibleTo,
+			Queue:     runtime,
+			Request:   triggerRequest,
+			WorkerID:  resolveWorkerID(*workerIDOverride),
+			Logger:    log,
+
+			PerTenant:  cfg.Execution.MaxConsumersPerTenant,
+			PerProcess: cfg.Execution.MaxConsumers,
+			StopWithin: min(cfg.Server.ShutdownTimeout, consumer.DefaultLease/3),
+			// A message is a delivery from outside, like a webhook's body.
+			MaxMessageBytes: cfg.Webhook.MaxBodyBytes,
+		})
+		if consumerErr != nil {
+			return fmt.Errorf("configure consumers: %w", consumerErr)
+		}
+		consumers.Start(ctx)
+		defer consumers.Close()
 	}
 	// Retention runs beside the scheduler: both sweep on their own clocks, prune
 	// idempotently, and refuse to start when retention is off — so sweeping the

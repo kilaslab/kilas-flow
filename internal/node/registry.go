@@ -380,6 +380,11 @@ type CredentialRequirement struct {
 	// node offering several auth modes asks for the credential the chosen mode
 	// actually needs.
 	VisibleWhen []propertypkg.VisibilityCondition `json:"visibleWhen,omitempty"`
+	// OnlyWhenFixed asks for the credential only while every parameter
+	// VisibleWhen reads is a fixed value. An expression there satisfies every
+	// rule, so without this a node whose choice is computed is asked for the
+	// credential of each choice. Its Validate then says what it needs instead.
+	OnlyWhenFixed bool `json:"-"`
 }
 
 // CredentialTypeParameter is a parameter naming a credential type the node
@@ -769,6 +774,11 @@ func visibleRequiredCredentials(definition Definition, parameters map[string]any
 		if !propertypkg.VisibleProperty(propertypkg.PropertyDefinition{VisibleWhen: declared.VisibleWhen}, parameters, typeVersion) {
 			continue
 		}
+		if declared.OnlyWhenFixed && slices.ContainsFunc(declared.VisibleWhen, func(condition propertypkg.VisibilityCondition) bool {
+			return propertypkg.ExpressionMarker(parameters[condition.Key])
+		}) {
+			continue
+		}
 		required = append(required, declared.Type)
 	}
 	if len(required) == 0 {
@@ -993,6 +1003,9 @@ func validateProperties(nodeType, group string, properties []PropertyDefinition)
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
 		if err := propertypkg.ValidateOperations(declared.Kind, declared.TypeOptions); err != nil {
+			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
+		}
+		if err := propertypkg.ValidateRepeatedNames(declared.Kind, declared.TypeOptions); err != nil {
 			return fmt.Errorf("node definition %q %s %q: %w", nodeType, group, declared.Key, err)
 		}
 		if err := validateProperties(nodeType, group+"."+declared.Key, declared.Fields); err != nil {
@@ -1368,9 +1381,11 @@ const (
 	PropertyResourceMapper  = propertypkg.KindResourceMapper
 )
 
-// The code editor a string field may ask for through its TypeOptions.
+// The editors a string field may ask for through its TypeOptions.
 const (
 	EditorCode               = propertypkg.EditorCode
+	EditorColor              = propertypkg.EditorColor
+	EditorJSONSchema         = propertypkg.EditorJSONSchema
 	EditorLanguageJavaScript = propertypkg.EditorLanguageJavaScript
 	EditorLanguageGo         = propertypkg.EditorLanguageGo
 	EditorLanguagePython     = propertypkg.EditorLanguagePython

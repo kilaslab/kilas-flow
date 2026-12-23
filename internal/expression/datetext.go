@@ -167,14 +167,22 @@ func offsetText(seconds int, style offsetStyle) string {
 	}
 }
 
-// zoneOption is the zone a date function works in: the zone in its options
-// object (`{zone: 'Asia/Tokyo'}`) or the workflow's.
-func zoneOption(e *evaluator, args []any, index int) (*time.Location, error) {
+// dateOptions is the options object a DateTime constructor may end with.
+type dateOptions struct {
+	zone *time.Location
+	// keepOffset is Luxon's setZone: a text with an offset stays in it.
+	keepOffset bool
+}
+
+// dateOptionsAt reads `{zone: 'Asia/Tokyo', setZone: true}` at index, or the
+// workflow's zone when there is none.
+func dateOptionsAt(e *evaluator, args []any, index int) (dateOptions, error) {
 	if len(args) <= index {
-		return e.ctx.location(), nil
+		return dateOptions{zone: e.ctx.location()}, nil
 	}
 	options, _ := args[index].(map[string]any)
-	return zoneNamed(e, options["zone"])
+	zone, err := zoneNamed(e, options["zone"])
+	return dateOptions{zone: zone, keepOffset: truthy(options["setZone"])}, err
 }
 
 // zoneOffsetPattern is an offset where a zone is asked for: UTC+7, utc-03:30.
@@ -209,13 +217,32 @@ func zoneNamed(e *evaluator, value any) (*time.Location, error) {
 	return zone, nil
 }
 
+// date is a moment on the clock these options ask for. ownOffset says that the
+// moment came from a text with an offset, which only setZone keeps.
+func (options dateOptions) date(at time.Time, ownOffset bool) dateValue {
+	if ownOffset && options.keepOffset {
+		return dateValue{at: at}
+	}
+	return dateOnClock(at, options.zone)
+}
+
+// dateOnClock moves a date to zone's clock. The last evening of the year 9999
+// in UTC, which stands for "never" in many an API, is already the year 10000
+// further east, and a date there can't be written as JSON: it stays as it is.
+func dateOnClock(at time.Time, zone *time.Location) dateValue {
+	if moved := at.In(zone); moved.Year() >= 0 && moved.Year() <= 9999 {
+		return dateValue{at: moved}
+	}
+	return dateValue{at: at.UTC()}
+}
+
 // fromFormat reads a date written in a pattern of Luxon's tokens.
-func fromFormat(e *evaluator, text, pattern string, zone *time.Location) (dateValue, error) {
-	at, _, err := readDate(text, pattern, e.ctx.clock().In(zone))
+func fromFormat(e *evaluator, text, pattern string, options dateOptions) (dateValue, error) {
+	at, ownOffset, err := readDate(text, pattern, e.ctx.clock().In(options.zone))
 	if err != nil {
 		return dateValue{}, fmt.Errorf("DateTime.fromFormat(%q, %q): %w", text, pattern, err)
 	}
-	return dateValue{at: at}, nil
+	return options.date(at, ownOffset), nil
 }
 
 // excelEpoch is the day a spreadsheet counts from, as it stands for every date
@@ -230,7 +257,7 @@ func dateInFormat(e *evaluator, receiver any, format string) (dateValue, error) 
 		if !ok {
 			return dateValue{}, fmt.Errorf("toDateTime(%q) on a number needs 'ms', 's', 'us' or 'excel'", format)
 		}
-		return fromFormat(e, text, format, e.ctx.location())
+		return fromFormat(e, text, format, dateOptions{zone: e.ctx.location()})
 	}
 	amount, ok := toNumber(receiver)
 	if text, isText := receiver.(string); isText && strings.TrimSpace(text) == "" {
@@ -244,5 +271,5 @@ func dateInFormat(e *evaluator, receiver any, format string) (dateValue, error) 
 	if format == "excel" {
 		epoch = excelEpoch
 	}
-	return dateValue{at: time.UnixMicro(epoch.UnixMicro() + int64(math.Round(amount*unit))).UTC()}, nil
+	return dateOnClock(time.UnixMicro(epoch.UnixMicro()+int64(math.Round(amount*unit))), e.ctx.location()), nil
 }

@@ -1209,3 +1209,20 @@ func TestAFileThatBrokeOffIsNotKept(t *testing.T) {
 		s.deleteRuns(t)
 	}
 }
+
+// A login that is sent again gets every cookie of the first answer, from what
+// was kept and from the run alike.
+func TestARepeatedLoginGetsEveryCookie(t *testing.T) {
+	s := newKeyedServer(t, newHarness(t))
+	respond := respondNode(`{{ JSON.stringify({ ok: true }) }}`, 200)
+	respond.Parameters["responseHeaders"] = map[string]any{"Set-Cookie": []any{sessionCookie, refreshCookie}}
+	s.activate(t, endpointDocument("Login", keyedEndpoint("/login", nil), respond))
+	first := s.post("/v1/login", "login-1", `{"user":"ada"}`)
+	if got := first.Header().Values("Set-Cookie"); len(got) != 2 {
+		t.Fatalf("the first answer = %d with Set-Cookie = %q, want two", first.Code, got)
+	}
+	repeats(t, "what was kept", first, s.post("/v1/login", "login-1", `{"user":"ada"}`))
+	settled()
+	s.forget(t)
+	repeats(t, "what the run says", first, s.post("/v1/login", "login-1", `{"user":"ada"}`))
+}

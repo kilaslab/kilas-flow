@@ -364,7 +364,7 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 			nodeAnswers: true,
 			timeout:     handler.limits.ChatTimeout,
 			settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-				if !handler.answerFromNode(w, binding, record) {
+				if !handler.answerFromNode(w, released, binding, record) {
 					w.WriteHeader(http.StatusOK)
 				}
 			},

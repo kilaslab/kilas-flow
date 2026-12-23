@@ -66,7 +66,7 @@ func (stubRows) PurgeTriggers(context.Context, repository.TenantScope) (map[stri
 	return map[string]int64{
 		"schedules": 1, "host_event_deliveries": 1, "host_event_subscriptions": 1, "tool_bindings": 1, "rate_limit_buckets": 1,
 		"webhook_deliveries": 3, "webhook_routes": 1, "webhook_bindings": 1, "endpoint_handles": 1,
-		"endpoint_keys": 1, "endpoint_requests": 1,
+		"endpoint_keys": 1, "endpoint_requests": 1, "endpoint_request_gaps": 1,
 	}, nil
 }
 

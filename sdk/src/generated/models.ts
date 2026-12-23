@@ -1323,6 +1323,8 @@ export type TypeOptionsEditor = typeof TypeOptionsEditor[keyof typeof TypeOption
 
 export const TypeOptionsEditor = {
   code: 'code',
+  color: 'color',
+  jsonSchema: 'jsonSchema',
 } as const;
 
 export type TypeOptionsEditorLanguage = typeof TypeOptionsEditorLanguage[keyof typeof TypeOptionsEditorLanguage];
@@ -1338,6 +1340,7 @@ export const TypeOptionsEditorLanguage = {
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
   multipleValueButtonText?: string;
@@ -1346,6 +1349,7 @@ export interface TypeOptions {
   /** @nullable */
   operations?: string[] | null;
   password?: boolean;
+  repeatedNames?: boolean;
   rows?: number;
 }
 
@@ -1613,6 +1617,15 @@ export interface EndpointListResource {
   items: EndpointResource[] | null;
 }
 
+export interface EndpointRequestGapResource {
+  /** Start of the first minute with requests missing */
+  from: string;
+  /** How many are missing */
+  requests: number;
+  /** End of the last one */
+  to: string;
+}
+
 export interface EndpointRequestResource {
   /** When the request arrived */
   at: string;
@@ -1637,13 +1650,18 @@ export interface EndpointRequestResource {
 export interface EndpointRequestListResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /**
+     * Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route
+     * @nullable
+     */
+  gaps: EndpointRequestGapResource[] | null;
   /** @nullable */
   items: EndpointRequestResource[] | null;
   /**
      * Pass as before for the next, older page; null on the last page
      * @nullable
      */
-  next: number | null;
+  next: string | null;
 }
 
 export type EndpointStatsListResourceWindow = typeof EndpointStatsListResourceWindow[keyof typeof EndpointStatsListResourceWindow];
@@ -1685,7 +1703,9 @@ export interface EndpointStatsListResource {
      * @nullable
      */
   items: EndpointStatsResource[] | null;
-  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact */
+  /** Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still */
+  missing: number;
+  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled */
   sampled: boolean;
   /** Start of the window */
   since: string;
@@ -2468,7 +2488,7 @@ export interface NotificationDeliveryResource {
 export interface OauthStartResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
+  /** The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, Supabase's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
   authorizeUrl: string;
 }
 
@@ -3574,10 +3594,10 @@ export type ListEndpointRequestsParams = {
   /** Only requests answered below 400, with a 4xx, or with a 5xx */
   outcome?: ListEndpointRequestsOutcome;
   /**
-   * Only requests older than this id
-   * @minimum 0
+   * Opaque cursor: the next of the page before, for the requests older than that page
+   * @pattern ^[1-9][0-9]{0,17}-[0-9]{1,17}$
    */
-  before?: number;
+  before?: string;
   /**
    * Requests to return
    * @minimum 1
@@ -5287,7 +5307,7 @@ export const getStartCredentialOauthUrl = (id: string,) => {
 }
 
 /**
- * Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
+ * Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, Supabase's for the Supabase OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
  * @summary Start OAuth Connect
  */
 export const startCredentialOauth = async (id: string, options?: RequestInit): Promise<startCredentialOauthResponse> => {
@@ -7050,7 +7070,7 @@ export const getListEndpointRequestsUrl = (params?: ListEndpointRequestsParams,)
 }
 
 /**
- * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
  * @summary List requests API endpoints answered
  */
 export const listEndpointRequests = async (params?: ListEndpointRequestsParams, options?: RequestInit): Promise<listEndpointRequestsResponse> => {
@@ -7108,7 +7128,7 @@ export const getGetEndpointStatsUrl = (params?: GetEndpointStatsParams,) => {
 }
 
 /**
- * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
  * @summary Get each API endpoint's request stats
  */
 export const getEndpointStats = async (params?: GetEndpointStatsParams, options?: RequestInit): Promise<getEndpointStatsResponse> => {

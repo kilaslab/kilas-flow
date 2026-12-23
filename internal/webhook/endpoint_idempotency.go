@@ -48,6 +48,7 @@ const (
 	idempotencyInvalidCode    = "idempotency_key_invalid"
 	idempotencyAnswerGoneCode = "idempotency_answer_gone"
 	idempotencyCookiesCode    = "idempotency_key_other_cookies"
+	idempotencyStreamOverCode = "idempotency_stream_over"
 
 	// maxKeptAnswer is the largest answer that is kept, its headers included.
 	// It is what the management API keeps of one (idempotency.MaxOutcomeBytes).
@@ -241,7 +242,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		problem(w, http.StatusServiceUnavailable, "Idempotency-Key is not available on this server. Nothing was run.")
 		return
 	}
-	record, accepted := handler.acceptIdempotent(w, r, binding, kind, payload, upload, request, runner)
+	record, accepted := handler.acceptIdempotent(w, r, released, binding, kind, payload, upload, request, runner)
 	if !accepted {
 		return
 	}
@@ -271,7 +272,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 //
 // upload's files, if the request brought any, are stored already under the ID
 // its run will have.
-func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, upload *chatfiles.Upload, request idempotentRequest, runner claimedRunner) (execution.Record, bool) {
+func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, upload *chatfiles.Upload, request idempotentRequest, runner claimedRunner) (execution.Record, bool) {
 	// As in acceptRun: the claim and the queue go on when the caller leaves.
 	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 	defer cancel()
@@ -284,7 +285,7 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 	for range claimAttempts {
 		kept, err := handler.endpointAnswers.Find(accept, binding.TenantID, request.key)
 		if err == nil {
-			handler.answerRepeat(accept, w, r, binding, kind, request, kept, func(answered bool) bool {
+			handler.answerRepeat(accept, w, r, released, binding, kind, request, kept, func(answered bool) bool {
 				return !replayGuarded || handler.freshSignature(accept, w, r, binding, signed.id, kept.ExecutionID, signedWindow, answered)
 			})
 			return execution.Record{}, false
@@ -439,7 +440,7 @@ func (handler *Handler) freshSignature(ctx context.Context, w http.ResponseWrite
 // answerRepeat answers a request whose key was used before. fresh is
 // freshSignature for it, and is asked only where a run stands behind the key: a
 // request that is refused for its key has not used its signature.
-func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, request idempotentRequest, kept repository.EndpointAnswer, fresh func(answered bool) bool) {
+func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, request idempotentRequest, kept repository.EndpointAnswer, fresh func(answered bool) bool) {
 	if kept.RequestHash != request.request {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		codedProblem(w, http.StatusConflict, idempotencyKeyReusedCode,
@@ -460,7 +461,7 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer := newKeptAnswer(w)
 	answer.replayed = true
 	if kept.Status == 0 {
-		write, err := handler.answerFromRun(ctx, r, binding, kind, kept.ExecutionID)
+		write, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
 		switch {
 		case errors.Is(err, repository.ErrNotFound):
 			if !fresh(false) {
@@ -501,7 +502,7 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 // answerFromRun returns what writes a run's answer to its caller, for a repeat of
 // the request that started it. That is nil while the run has not answered, and
 // the error ErrNotFound when it is not kept.
-func (handler *Handler) answerFromRun(ctx context.Context, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (func(http.ResponseWriter), error) {
+func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (func(http.ResponseWriter), error) {
 	mode := responseMode(binding)
 	if mode == modeImmediate {
 		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil
@@ -519,7 +520,7 @@ func (handler *Handler) answerFromRun(ctx context.Context, r *http.Request, bind
 		if mode == modeStreaming {
 			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, nil
 		}
-		return func(w http.ResponseWriter) { handler.respondFromExecution(w, binding, finished) }, nil
+		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, nil
 	}
 	// A Respond node answers while the run goes on, which may be for days.
 	if runs, ok := handler.runner.(RunReader); ok && mode != modeStreaming {
@@ -529,7 +530,7 @@ func (handler *Handler) answerFromRun(ctx context.Context, r *http.Request, bind
 		}
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
-				writeResponse(w, handler.withFile(response, binding.TenantID, executionID))
+				writeResponse(w, handler.bound(released, response, binding.TenantID, executionID))
 			}, nil
 		}
 	}
@@ -634,6 +635,17 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 		return answer.to.Write(body)
 	}
 	return answer.body.Write(body)
+}
+
+// pass lets everything through from here on, to the writer it returns. What is
+// written there is not kept.
+func (answer *keptAnswer) pass() http.ResponseWriter {
+	answer.passing = true
+	if answer.replayed {
+		answer.to.Header().Set(idempotentReplayedHeader, "true")
+		exposeHeader(answer.to, idempotentReplayedHeader)
+	}
+	return answer.to
 }
 
 // whole is the answer as it is to be stored, if there is one: the caller may

@@ -131,9 +131,7 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 // openStream sends the head of an event stream.
 func openStream(w http.ResponseWriter, binding repository.WebhookBinding) {
 	options, _ := binding.Parameters["options"].(map[string]any)
-	for name, value := range responseHeaderEntries(options["responseHeaders"]) {
-		w.Header().Set(name, value)
-	}
+	replaceHeaders(w.Header(), responseHeaderEntries(options["responseHeaders"]))
 	// Set after the configured headers so a configured Content-Type cannot
 	// turn the stream into something its caller would not parse as one.
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")

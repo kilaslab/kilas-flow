@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -114,6 +115,10 @@ type ServiceDeps struct {
 	// CustomData keeps the key/value pairs Execution Data nodes save on their
 	// executions. Nil leaves such a node failing with a message that says why.
 	CustomData CustomDataStore
+	// EventStreams is where Send Event nodes publish, and what the callers of
+	// an event stream listen to. With RelaySend it reaches every process. Nil
+	// leaves such a node failing with a message that says why.
+	EventStreams *eventstream.Hub
 	// WorkflowManager lists, reads, activates and deactivates the tenant's
 	// workflows for the KilasFlow node, through the API's activation path.
 	// Nil leaves such a node failing with a message that says why.
@@ -236,6 +241,7 @@ type Service struct {
 	credentials            CredentialStore
 	staticData             StaticDataStore
 	dedupe                 DedupeStore
+	eventStreams           *eventstream.Hub
 	customData             CustomDataStore
 	workflowManager        WorkflowManager
 	events                 *events.Broker
@@ -333,6 +339,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		credentials:            deps.Credentials,
 		staticData:             deps.StaticData,
 		dedupe:                 deps.Dedupe,
+		eventStreams:           deps.EventStreams,
 		customData:             deps.CustomData,
 		workflowManager:        deps.WorkflowManager,
 		events:                 deps.Events,
@@ -354,6 +361,11 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		wake:                   make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
+	}
+	if service.eventStreams != nil && service.relaySend != nil {
+		service.eventStreams.RelayThrough(func(payloads []string) error {
+			return service.relaySend(EventStreamsChannel(service.relayPrefix), payloads)
+		})
 	}
 	service.watchCrashSettlements()
 	return service, nil
@@ -1944,7 +1956,9 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 // AdmitWebhook reports execution.ErrTenantQueueFull once tenantID has
 // maxQueuedPerTenant executions waiting. The HTTP webhook boundary asks it
 // before taking a delivery: that surface is the one a party outside the
-// deployment can drive, and its sender can retry. QueueWebhook itself is not
+// deployment can drive, and its sender can retry. A trigger that consumes from
+// a message broker asks it too and waits, because what it has not taken stays
+// with the broker (see package consumer). QueueWebhook itself is not
 // bounded, because it also takes Telegram's polled updates, whose offset has
 // already moved on, and a schedule or poll item refused there would simply
 // be lost.
@@ -1981,6 +1995,18 @@ func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID
 func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
 	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
+		execution.TriggerPoll, triggerNodeID, payload)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return record, nil
+}
+
+// QueueConsumed persists a queued execution for one message a consuming
+// trigger received, under the ID the caller minted and with the claim that
+// names it, if any. It is a poll run to everything that reads executions.
+func (service *Service) QueueConsumed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	record, err := service.queueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
 		execution.TriggerPoll, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err

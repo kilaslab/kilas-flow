@@ -359,6 +359,21 @@ func TestAStreamingEndpointIsDocumentedAsAnEventStream(t *testing.T) {
 	}
 }
 
+// So is one whose Respond to Webhook node keeps the caller connected.
+func TestAnEndpointThatOpensAnEventStreamIsDocumentedAsOne(t *testing.T) {
+	paths := at(t, build(t, false,
+		endpoint("GET", "v1", "/v1/events", map[string]any{"$eventStream": true}),
+		endpoint("GET", "v1", "/v1/now", map[string]any{"$eventStream": true, "responseMode": "immediate"}),
+	), "paths").(map[string]any)
+	content, _ := at(t, paths, "/v1/events", "get", "responses", "2XX").(map[string]any)["content"].(map[string]any)
+	if _, ok := content["text/event-stream"]; !ok {
+		t.Errorf("content = %v, want text/event-stream", content)
+	}
+	if _, streams := at(t, paths, "/v1/now", "get", "responses", "2XX").(map[string]any)["content"]; streams {
+		t.Error("an endpoint that answers before its workflow runs is documented as a stream")
+	}
+}
+
 // A file is described the way OpenAPI tools upload one: a multipart field, or
 // the whole body, of format binary.
 func TestAFileIsDescribedAsAnUpload(t *testing.T) {

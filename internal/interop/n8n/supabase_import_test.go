@@ -159,44 +159,80 @@ func TestSupabaseShapesImportRunnableAndRoundTrip(t *testing.T) {
 	}
 }
 
-// OAuth2 is not refused: the REST API is the same with a key, so the node
-// imports set to Secret Key with a blocking issue naming the project's URL
-// from its project reference, beside the issue every credential gets.
-func TestSupabaseImportsOAuth2SetToASecretKey(t *testing.T) {
+// A node signed in with OAuth2 imports as one, on the project it names, with
+// nothing to fix but the account to connect, and goes back out as it came.
+func TestSupabaseImportsOAuth2WithItsProject(t *testing.T) {
 	t.Parallel()
-	fixture := `{
+	const ref = "abcdefghijklmnopqrst"
+	fixture := func(project string) string {
+		return `{
 	  "name": "OAuth",
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Legacy","type":"n8n-nodes-base.supabase","typeVersion":1,"position":[220,0],
-	     "parameters":{"authentication":"oAuth2","projectRef":"abcdefghijklmnop","tableId":"leads","dataToSend":"autoMapInputData"},
+	     "parameters":{"authentication":"oAuth2",` + project + `"tableId":"leads","dataToSend":"autoMapInputData"},
 	     "credentials":{"supabaseOAuth2Api":{"id":"9","name":"Supabase OAuth"}}}
 	  ],
 	  "connections": {"Manual": {"main": [[{"node":"Legacy","type":"main","index":0}]]}}
 	}`
-	result := importFixture(t, fixture)
-	imported := nodeByName(result.Document, "Legacy")
-	if imported.Type != nodes.SupabaseNodeType || imported.Parameters["authentication"] != "secretKey" {
-		t.Fatalf("imported as %s with authentication %v", imported.Type, imported.Parameters["authentication"])
 	}
-	if _, kept := imported.Parameters["projectRef"]; kept {
-		t.Error("projectRef was kept, which the node does not read")
+	for _, test := range []struct {
+		name, project string
+		want          any
+		blocking      []string
+	}{
+		{"a project", `"projectRef":"` + ref + `",`, ref, []string{"credentials"}},
+		{"an expression", `"projectRef":"={{ $json.project }}",`, ghExpression("{{ $json.project }}"), []string{"credentials"}},
+		{"no project", ``, nil, []string{"credentials", "projectRef"}},
+		{"an empty one", `"projectRef":"",`, "", []string{"credentials", "projectRef"}},
+		{"one that is no reference", `"projectRef":"evil.example/",`, "evil.example/", []string{"credentials", "projectRef"}},
+	} {
+		result := importFixture(t, fixture(test.project))
+		imported := nodeByName(result.Document, "Legacy")
+		if imported.Type != nodes.SupabaseNodeType || imported.Parameters["authentication"] != nodes.SupabaseOAuth2 {
+			t.Fatalf("%s: imported as %s with authentication %v", test.name, imported.Type, imported.Parameters["authentication"])
+		}
+		if got := imported.Parameters["projectRef"]; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: projectRef = %#v, want %#v", test.name, got, test.want)
+		}
+		fields := []string{}
+		for _, issue := range blockingFor(result, "Legacy") {
+			fields = append(fields, issue.Field)
+			if issue.Field == "credentials" && !strings.Contains(issue.Reason, "supabaseOAuth2Api") {
+				t.Errorf("%s: the credential to create is not named: %s", test.name, issue.Reason)
+			}
+		}
+		sort.Strings(fields)
+		if !reflect.DeepEqual(fields, test.blocking) {
+			t.Errorf("%s: blocking on %v, want %v", test.name, fields, test.blocking)
+		}
+		if err := supabaseValidate(t, imported); (err == nil) != (len(test.blocking) == 1) {
+			t.Errorf("%s: Validate() = %v", test.name, err)
+		}
+		exported := exportedLegacyNode(t, result)
+		if want := decodeParameters(t, `{"authentication":"oAuth2",`+test.project+`"tableId":"leads","dataToSend":"autoMapInputData"}`); !reflect.DeepEqual(exported.Parameters, want) {
+			t.Errorf("%s: exported %#v, want %#v", test.name, exported.Parameters, want)
+		}
 	}
-	fields := map[string]string{}
-	for _, issue := range blockingFor(result, "Legacy") {
-		fields[issue.Field] = issue.Reason
+
+	// It compiles once an account is attached, and not with a pasted key.
+	document := importFixture(t, fixture(`"projectRef":"`+ref+`",`)).Document
+	document.ID = "wf_supabase_oauth"
+	for credentialType, runs := range map[string]bool{"supabaseOAuth2Api": true, "supabaseApi": false} {
+		for index := range document.Nodes {
+			if document.Nodes[index].Type == nodes.SupabaseNodeType {
+				document.Nodes[index].Credentials = map[string]string{credentialType: "cred"}
+			}
+		}
+		if _, err := workflow.Compile(document, registry(t)); (err == nil) != runs {
+			t.Errorf("Compile() with a %s credential = %v", credentialType, err)
+		}
 	}
-	if reason := fields["authentication"]; !strings.Contains(reason, "OAuth2") || !strings.Contains(reason, "https://abcdefghijklmnop.supabase.co") {
-		t.Errorf("authentication issue = %q", reason)
-	}
-	if _, present := fields["credentials"]; !present || len(fields) != 2 {
-		t.Errorf("blocking = %v, want the authentication and the credential", fields)
-	}
-	if err := supabaseValidate(t, imported); err != nil {
-		t.Errorf("the node refuses what was imported: %v", err)
-	}
-	if exported := exportedLegacyNode(t, result); exported.Parameters["authentication"] != nil || exported.Parameters["projectRef"] != nil {
-		t.Errorf("exported %v, want the key's default left out", exported.Parameters)
+
+	// A project left behind by a node now set to a key means nothing to it.
+	imported, result := importNode(t, supabaseN8NType, 1, `{"projectRef":"`+ref+`","tableId":"leads"}`)
+	if _, kept := imported.Parameters["projectRef"]; kept || len(result.Unsupported) > 0 || imported.Parameters["authentication"] != "secretKey" {
+		t.Errorf("a leftover project: %v, %+v", imported.Parameters, result.Unsupported)
 	}
 }
 

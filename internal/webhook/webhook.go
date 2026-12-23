@@ -24,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -94,6 +95,10 @@ type Handler struct {
 	runner      Runner
 	credentials repository.CredentialRepository
 	events      *events.Broker
+	// streams holds the connections a Respond to Webhook node answered with
+	// an event stream. Nil answers such a response with a 503.
+	streams     *eventstream.Hub
+	streamTimes eventStreamTimes
 	limits      Limits
 	logger      *slog.Logger
 	// requireAuth is the deployment switch that refuses a delivery to any
@@ -272,6 +277,7 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	return &Handler{
 		bindings: bindings, runner: runner, credentials: creds,
 		events: broker, limits: limits, logger: slog.Default(),
+		streamTimes: defaultEventStreamTimes,
 	}
 }
 
@@ -385,12 +391,20 @@ func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, bi
 		trace := &endpointTrace{}
 		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
 		w = status
+		recorded, panicked := false, false
+		trace.record = func() {
+			if !recorded {
+				recorded = true
+				handler.recordEndpointRequest(r, binding, status, trace, started, panicked)
+			}
+		}
 		defer func() {
-			if recovered := recover(); recovered != nil {
-				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+			recovered := recover()
+			panicked = recovered != nil
+			trace.record()
+			if panicked {
 				panic(recovered)
 			}
-			handler.recordEndpointRequest(r, binding, status, trace, started, false)
 		}()
 	}
 	w = &sandboxedWriter{ResponseWriter: w}
@@ -409,7 +423,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 	applyCORS(w, r, binding)
 }
 
-// serveBinding is the pipeline every request to a found binding goes through.
+// answerBinding is the pipeline every request to a found binding goes through.
 //
 // r is the request as the server handed it over: its context ends when the
 // client leaves or the server starts to stop. Everything before the delivery
@@ -418,7 +432,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 // the server still accepts the delivery is decided once, at accept, from r's
 // own context; past that point the claim and the queue run together to the end,
 // and the wait for the answer is awaitResponse's, which holds through the stop.
-func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
 	if handler.refuseEnded(w, r, binding.TenantID) {
 		return
 	}
@@ -1435,35 +1449,6 @@ func responseStatus(binding repository.WebhookBinding) int {
 	return http.StatusOK
 }
 
-// responseHeaderEntries reads the response headers a trigger or a Respond node
-// was configured with, in either shape they are stored in: n8n's
-// `{entries: [{name, value}]}` collection, or KilasFlow's own key/value map.
-func responseHeaderEntries(value any) map[string]string {
-	headers := map[string]string{}
-	if wrapper, ok := value.(map[string]any); ok {
-		if entries, present := wrapper["entries"].([]any); present {
-			for _, entry := range entries {
-				fields, ok := entry.(map[string]any)
-				if !ok {
-					continue
-				}
-				name, _ := fields["name"].(string)
-				text, _ := fields["value"].(string)
-				if strings.TrimSpace(name) != "" {
-					headers[name] = text
-				}
-			}
-			return headers
-		}
-		for name, entry := range wrapper {
-			if text, ok := entry.(string); ok {
-				headers[name] = text
-			}
-		}
-	}
-	return headers
-}
-
 // credentialTypesForAuth is the credential type each inbound mode verifies with.
 //
 // The type is read from the mode rather than from whichever entry the binding's
@@ -1760,7 +1745,9 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 	handler.awaitRun(w, r, binding, record, runWait{
 		nodeAnswers: true,
 		timeout:     handler.limits.ResponseTimeout,
-		settle:      handler.respondFromExecution,
+		settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
+			handler.respondFromExecution(w, r, binding, record)
+		},
 	})
 }
 
@@ -1786,7 +1773,6 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 		// Subscribing replays the events already retained for this execution,
 		// so a response published before this line is not missed.
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
-		defer subscription.Close()
 	}
 
 	ctx := r.Context()
@@ -1798,7 +1784,15 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	var answer *nodeResponse
 	deadline := time.Now().Add(wait.timeout)
 	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	// waited ends the wait. It is called before the answer is written, because
+	// an event stream is written for as long as its caller listens.
+	waited := func() {
+		ticker.Stop()
+		if subscription != nil {
+			subscription.Close()
+		}
+	}
+	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
@@ -1823,8 +1817,9 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				if !found {
 					continue
 				}
-				response = handler.withFile(response, binding.TenantID, record.ID)
+				response = handler.bound(r, response, binding.TenantID, record.ID)
 				if ctx.Err() == nil {
+					waited()
 					writeResponse(w, response)
 					return
 				}
@@ -1869,6 +1864,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			}
 		}
 		if answer != nil {
+			waited()
 			writeResponse(w, *answer)
 			return
 		}
@@ -1902,12 +1898,13 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
-					writeResponse(w, handler.withFile(response, binding.TenantID, finished.ID))
+					writeResponse(w, handler.bound(r, response, binding.TenantID, finished.ID))
 				} else {
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
 				return
 			}
+			waited()
 			wait.settle(w, binding, finished)
 			return
 		}
@@ -2007,9 +2004,7 @@ func terminal(status execution.Status) bool {
 // all — did neither.
 func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind) {
 	options, _ := binding.Parameters["options"].(map[string]any)
-	for name, value := range responseHeaderEntries(options["responseHeaders"]) {
-		w.Header().Set(name, value)
-	}
+	replaceHeaders(w.Header(), responseHeaderEntries(options["responseHeaders"]))
 	status := responseStatus(binding)
 
 	if noBody, _ := options["noResponseBody"].(bool); noBody {
@@ -2086,8 +2081,8 @@ func writePage(w http.ResponseWriter, status int, page []byte) {
 // because the cross-process relay carries identifiers rather than data. Reading
 // the answer back off the node's own run is what makes a split api+worker
 // deployment reply with the node's body instead of an empty 200 (BUG-cq4yk3).
-func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	if handler.answerFromNode(w, binding, record) {
+func (handler *Handler) respondFromExecution(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+	if handler.answerFromNode(w, r, binding, record) {
 		return
 	}
 	if responseMode(binding) == modeResponseNode {
@@ -2104,9 +2099,9 @@ func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repo
 // run, or with the generic failure when the run did not succeed, and reports
 // whether it answered. A run that succeeded without a Respond node is left to
 // the caller.
-func (handler *Handler) answerFromNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) bool {
+func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) bool {
 	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
+		writeResponse(w, handler.bound(r, response, binding.TenantID, record.ID))
 		return true
 	}
 	if record.Status != execution.StatusSucceeded {
@@ -2269,7 +2264,7 @@ func itemJSON(item workflow.Item) map[string]any {
 // nodeResponse is one answer produced by a Respond to Webhook node.
 type nodeResponse struct {
 	statusCode int
-	headers    map[string]string
+	headers    http.Header
 	body       string
 	// file is the stored file the answer sends in place of body, and open
 	// reads its contents; withFile binds it to the run that wrote them.
@@ -2280,6 +2275,21 @@ type nodeResponse struct {
 	// stream cut off after the headers went out.
 	logger      *slog.Logger
 	executionID string
+	// channel is what the caller listens to when the answer is an event
+	// stream, whose first event is body unless that is empty. listen has the
+	// stream opened; bound ties it to the caller's request.
+	channel string
+	listen  func(w http.ResponseWriter, response nodeResponse)
+}
+
+// bound ties a response to the request it answers and to the run that made it.
+func (handler *Handler) bound(r *http.Request, response nodeResponse, tenantID, executionID string) nodeResponse {
+	if response.channel != "" {
+		response.listen = func(w http.ResponseWriter, response nodeResponse) {
+			handler.openEventStream(w, r, tenantID, executionID, response)
+		}
+	}
+	return handler.withFile(response, tenantID, executionID)
 }
 
 // withFile binds a file response to the execution whose store holds it.
@@ -2316,14 +2326,15 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		return nodeResponse{}, false
 	}
-	response := nodeResponse{statusCode: http.StatusOK, headers: map[string]string{}}
+	response := nodeResponse{statusCode: http.StatusOK, headers: responseHeaderEntries(decoded["headers"])}
 	if code, ok := decoded["statusCode"].(float64); ok && code >= 100 && code <= 599 {
 		response.statusCode = int(code)
 	}
-	for name, value := range responseHeaderEntries(decoded["headers"]) {
-		response.headers[name] = value
-	}
+	// A header sent several times stands here in full, and once under headers
+	// for a server from before there was such a list.
+	replaceHeaders(response.headers, headerMap(decoded[RepeatedHeadersKey]))
 	response.body, _ = decoded["body"].(string)
+	response.channel, _ = decoded["channel"].(string)
 	if file, ok := decoded["binary"].(map[string]any); ok {
 		if id, _ := file["id"].(string); id != "" {
 			reference := workflow.BinaryRef{ID: id}
@@ -2336,13 +2347,19 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 }
 
 func writeResponse(w http.ResponseWriter, response nodeResponse) {
+	if response.channel != "" {
+		if response.listen == nil {
+			problem(w, http.StatusInternalServerError, streamMisplacedDetail)
+			return
+		}
+		response.listen(w, response)
+		return
+	}
 	if response.file != nil {
 		writeFileResponse(w, response)
 		return
 	}
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		if json.Valid([]byte(response.body)) {
 			w.Header().Set("Content-Type", "application/json")
@@ -2400,9 +2417,7 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 		return
 	}
 	defer contents.Close()
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}
@@ -2528,6 +2543,11 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				if names := workflow.EndpointStreamNodes(node.Parameters); len(names) > 0 {
 					parameters[streamNodesParameter] = streamNodeIDs(document, names)
 				}
+			}
+			if endpoint != nil && answersWithEventStream(catalog, document) {
+				// For the endpoint's published description alone: the answer
+				// itself says what it is.
+				parameters[EventStreamParameter] = true
 			}
 			if declaration.StreamNodes != nil {
 				// The trigger decides from the document which nodes may

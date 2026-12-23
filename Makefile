@@ -162,7 +162,8 @@ run: build ## Build and run the binary
 # default, so one package's reset deletes another's schema mid-test — the
 # failures read as "relation executions does not exist" in whichever test lost
 # the race. A DSN therefore turns package parallelism off (see
-# .pine/memory/persistence.md); with no DSN every one of those tests skips and
+# .pine/memory/persistence.md), and so does a MySQL or MariaDB one, whose
+# tests change settings of the whole server; with no DSN every one of those tests skips and
 # the default is kept.
 #
 # CGO_ENABLED=0, the same build as the production binary (see the build
@@ -174,7 +175,7 @@ run: build ## Build and run the binary
 # is modernc.org/sqlite, and the PostgreSQL and MySQL drivers are pure Go).
 .PHONY: test
 test: ## Run Go tests (cgo-free, like the production binary)
-	CGO_ENABLED=0 $(GO) test ./... $(if $(KILASFLOW_TEST_POSTGRES_DSN),-p 1)
+	CGO_ENABLED=0 $(GO) test ./... $(if $(KILASFLOW_TEST_POSTGRES_DSN)$(KILASFLOW_TEST_MYSQL_DSN)$(KILASFLOW_TEST_MARIADB_DSN),-p 1)
 
 .PHONY: web-test
 web-test: ## Run the frontend test suite

@@ -228,7 +228,8 @@ func startOfDay(now time.Time) time.Time {
 
 // parseDate reads the value types a workflow hands to a date function: an ISO
 // string, epoch milliseconds, another date, or the item's own time value. zone
-// is where a text without an offset is read, see isoDate.
+// is where a number stands and a text without an offset is read, see isoDate. A
+// text with an offset and a date that has a zone keep them.
 func parseDate(value any, zone *time.Location) (dateValue, error) {
 	switch typed := value.(type) {
 	case dateValue:
@@ -236,7 +237,7 @@ func parseDate(value any, zone *time.Location) (dateValue, error) {
 	case time.Time:
 		return dateValue{at: typed}, nil
 	case float64:
-		return dateValue{at: time.UnixMilli(int64(typed)).UTC()}, nil
+		return dateOnClock(time.UnixMilli(int64(typed)), zone), nil
 	case string:
 		// A database writes the day and the time with a space between them.
 		parsed, _, err := isoDate(strings.Replace(strings.TrimSpace(typed), " ", "T", 1), zone)

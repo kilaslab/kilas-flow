@@ -28,6 +28,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -566,6 +567,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		StaticData:  service.staticDataFor(record),
 		Dedupe:      service.dedupe,
 		CustomData:  service.customData,
+		SendEvents:  service.sendEventsFor(record.TenantID),
 		Workspace:   service.workspaceFor(record),
 		Env:         service.environment,
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}},
@@ -595,6 +597,15 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		request.NodeStartSink = trace.start
 	}
 	return request
+}
+
+// sendEventsFor binds the Send Event node to one tenant's streams, so that no
+// channel a workflow names is another tenant's. Nil without streams.
+func (service *Service) sendEventsFor(tenantID string) func([]eventstream.Event) error {
+	if service.eventStreams == nil {
+		return nil
+	}
+	return func(events []eventstream.Event) error { return service.eventStreams.Publish(tenantID, events) }
 }
 
 // triggerOf is the node a run started from, as a node that answers its

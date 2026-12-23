@@ -11,7 +11,7 @@ import (
 )
 
 // The fields that decide where a stored secret goes are read from the type:
-// the fixed host/port/baseUrl/url, the field its default scope comes from, and
+// the fixed host/hostname/port/baseUrl/url, the field its default scope comes from, and
 // every readable field its test URL reads — never a secret one.
 func TestTargetFieldsAreReadFromTheType(t *testing.T) {
 	t.Parallel()
@@ -20,14 +20,14 @@ func TestTargetFieldsAreReadFromTheType(t *testing.T) {
 		Secrets: []string{"apiKey"},
 		Test:    &credentials.TestRequest{URL: "https://{{ apiHost }}/{{ tenant }}/me?key={{ apiKey }}&u={{ url }}"},
 	})
-	if want := []string{"host", "port", "baseUrl", "url", "apiHost", "tenant"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"host", "hostname", "port", "brokers", "baseUrl", "url", "apiHost", "tenant"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("TargetFields(pack type) = %v, want %v", got, want)
 	}
-	if got, want := credentials.TargetFields(credentials.Type{}), []string{"host", "port", "baseUrl", "url"}; !reflect.DeepEqual(got, want) {
+	if got, want := credentials.TargetFields(credentials.Type{}), []string{"host", "hostname", "port", "brokers", "baseUrl", "url"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("TargetFields(empty type) = %v, want the fixed list %v", got, want)
 	}
 	azure, _ := credentials.Default().Get("azureOpenAiApi")
-	if got, want := credentials.TargetFields(azure), []string{"host", "port", "baseUrl", "url", "resourceName", "apiVersion"}; !reflect.DeepEqual(got, want) {
+	if got, want := credentials.TargetFields(azure), []string{"host", "hostname", "port", "brokers", "baseUrl", "url", "resourceName", "apiVersion"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("TargetFields(azureOpenAiApi) = %v, want %v", got, want)
 	}
 }
@@ -226,6 +226,34 @@ func TestAnUpdateThatMovesWhereSecretsGoMustSendThemAgain(t *testing.T) {
 		{name: "redis: its default port written out", typeID: "redis",
 			stored: map[string]string{"host": "cache.test", "password": "r-stored"},
 			sent:   map[string]string{"host": "cache.test", "port": "6379"}},
+		{name: "rabbitmq: another host", typeID: "rabbitmq",
+			stored: map[string]string{"hostname": "rabbit.test", "username": "app", "password": "q-stored"},
+			sent:   map[string]string{"hostname": "rabbit.attacker.test"}, refused: fieldPaths("password"), moved: "Hostname"},
+		{name: "rabbitmq: another virtual host on the same server", typeID: "rabbitmq",
+			stored: map[string]string{"hostname": "rabbit.test", "username": "app", "password": "q-stored"},
+			sent:   map[string]string{"vhost": "staging"}},
+
+		// kafka: dialled at a list of brokers, which may lose one or be written
+		// another way, and gains none without the password.
+		{name: "kafka: written another way", typeID: "kafka",
+			stored: map[string]string{"brokers": "a.test:9092,b.test:9093", "password": "k-stored"},
+			sent:   map[string]string{"brokers": "B.test:9093, a.test"}},
+		{name: "kafka: one broker less", typeID: "kafka",
+			stored: map[string]string{"brokers": "a.test:9092,b.test:9093", "password": "k-stored"},
+			sent:   map[string]string{"brokers": "b.test:9093"}},
+		{name: "kafka: one broker more", typeID: "kafka",
+			stored:  map[string]string{"brokers": "a.test:9092", "password": "k-stored", "key": "pem-stored"},
+			sent:    map[string]string{"brokers": "a.test:9092,kafka.attacker.test:9092", "password": credentials.RedactedValue},
+			refused: fieldPaths("password", "key"), moved: "Brokers"},
+		{name: "kafka: another port", typeID: "kafka",
+			stored: map[string]string{"brokers": "a.test:9092", "password": "k-stored"},
+			sent:   map[string]string{"brokers": "a.test:9999"}, refused: fieldPaths("password"), moved: "Brokers"},
+		{name: "kafka: another cluster, password typed again", typeID: "kafka",
+			stored: map[string]string{"brokers": "a.test:9092", "password": "k-stored"},
+			sent:   map[string]string{"brokers": "b.test:9092", "password": "k-typed"}},
+		{name: "kafka: a list nobody can read", typeID: "kafka",
+			stored: map[string]string{"brokers": "a.test:9092", "password": "k-stored"},
+			sent:   map[string]string{"brokers": "kafka://a.test:9092"}, refused: fieldPaths("password")},
 
 		// httpHeaderAuth: no address of its own. Unscoped it goes wherever a
 		// node sends it, so no edit widens it; scoped, a wider scope is a move.
@@ -286,7 +314,7 @@ func TestAnUpdateThatMovesWhereSecretsGoMustSendThemAgain(t *testing.T) {
 			}
 		}
 		for key, value := range testCase.stored {
-			if value != "" && key != "host" && key != "baseUrl" && key != "url" && key != "resourceName" && key != "port" &&
+			if value != "" && key != "host" && key != "baseUrl" && key != "url" && key != "resourceName" && key != "port" && key != "brokers" &&
 				strings.Contains(err.Error(), value) {
 				t.Errorf("%s: error %q repeats the stored %s", testCase.name, err, key)
 			}

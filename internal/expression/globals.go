@@ -392,44 +392,53 @@ func registerNamespaces() {
 	dateConstructor("utc", fixed(0), func(e *evaluator, _ []any) (dateValue, error) {
 		return dateValue{at: e.ctx.clock().UTC()}, nil
 	})
-	dateConstructor("fromISO", oneOrTwo, func(e *evaluator, args []any) (dateValue, error) {
-		text, ok := args[0].(string)
+	// from is a constructor that takes one value and then Luxon's options. What
+	// it makes is on the workflow's clock, whatever offset the value named: the
+	// hour of 02:30Z is 9 in a workflow in Jakarta.
+	from := func(name string, read func(value any, options dateOptions) (at time.Time, ownOffset bool, err error)) {
+		dateConstructor(name, oneOrTwo, func(e *evaluator, args []any) (dateValue, error) {
+			options, err := dateOptionsAt(e, args, 1)
+			if err != nil {
+				return dateValue{}, fmt.Errorf("DateTime.%s(): %w", name, err)
+			}
+			at, ownOffset, err := read(args[0], options)
+			if err != nil {
+				return dateValue{}, err
+			}
+			return options.date(at, ownOffset), nil
+		})
+	}
+	from("fromISO", func(value any, options dateOptions) (time.Time, bool, error) {
+		text, ok := value.(string)
 		if !ok {
-			return dateValue{}, fmt.Errorf("DateTime.fromISO() needs an ISO string")
+			return time.Time{}, false, fmt.Errorf("DateTime.fromISO() needs an ISO string")
 		}
-		zone, err := zoneOption(e, args, 1)
-		if err != nil {
-			return dateValue{}, fmt.Errorf("DateTime.fromISO(): %w", err)
-		}
-		at, _, err := isoDate(text, zone)
-		if err != nil {
-			return dateValue{}, err
-		}
-		return dateValue{at: at}, nil
+		return isoDate(text, options.zone)
 	})
-	dateConstructor("fromMillis", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
-		millis, ok := toCount(args[0])
+	from("fromMillis", func(value any, _ dateOptions) (time.Time, bool, error) {
+		millis, ok := toCount(value)
 		if !ok {
-			return dateValue{}, fmt.Errorf("DateTime.fromMillis() needs milliseconds")
+			return time.Time{}, false, fmt.Errorf("DateTime.fromMillis() needs milliseconds")
 		}
-		return dateValue{at: time.UnixMilli(int64(millis)).UTC()}, nil
+		return time.UnixMilli(int64(millis)), false, nil
 	})
-	dateConstructor("fromSeconds", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
-		seconds, ok := toCount(args[0])
+	from("fromSeconds", func(value any, _ dateOptions) (time.Time, bool, error) {
+		seconds, ok := toCount(value)
 		if !ok {
-			return dateValue{}, fmt.Errorf("DateTime.fromSeconds() needs seconds")
+			return time.Time{}, false, fmt.Errorf("DateTime.fromSeconds() needs seconds")
 		}
-		return dateValue{at: time.Unix(int64(seconds), 0).UTC()}, nil
+		return time.UnixMilli(int64(math.Round(seconds * 1000))), false, nil
+	})
+	from("fromJSDate", func(value any, options dateOptions) (time.Time, bool, error) {
+		date, err := parseDate(value, options.zone)
+		return date.at, false, err
 	})
 	dateConstructor("fromFormat", arity{min: 2, max: 3}, func(e *evaluator, args []any) (dateValue, error) {
-		zone, err := zoneOption(e, args, 2)
+		options, err := dateOptionsAt(e, args, 2)
 		if err != nil {
 			return dateValue{}, fmt.Errorf("DateTime.fromFormat(): %w", err)
 		}
-		return fromFormat(e, jsString(args[0]), jsString(args[1]), zone)
-	})
-	dateConstructor("fromJSDate", fixed(1), func(e *evaluator, args []any) (dateValue, error) {
-		return parseDate(args[0], e.ctx.location())
+		return fromFormat(e, jsString(args[0]), jsString(args[1]), options)
 	})
 }
 

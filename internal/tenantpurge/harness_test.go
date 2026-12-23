@@ -545,6 +545,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}}); err != nil {
 		env.t.Fatalf("RecordEndpointRequests(%s) error = %v", id, err)
 	}
+	if err := repository.NewEndpointRequestStore(env.db.DB).RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{{
+		TenantID: id, At: time.Now(), Requests: 3,
+	}}); err != nil {
+		env.t.Fatalf("RecordEndpointRequestGaps(%s) error = %v", id, err)
+	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
 	if err := env.db.Exec(

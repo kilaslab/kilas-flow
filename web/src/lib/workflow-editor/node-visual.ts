@@ -18,6 +18,7 @@ import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import ChartColumn from '@lucide/svelte/icons/chart-column';
+import ChartNetwork from '@lucide/svelte/icons/chart-network';
 import ChartScatter from '@lucide/svelte/icons/chart-scatter';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
@@ -88,6 +89,8 @@ import Orbit from '@lucide/svelte/icons/orbit';
 import PackageCheck from '@lucide/svelte/icons/package-check';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
+import Rabbit from '@lucide/svelte/icons/rabbit';
+import Radio from '@lucide/svelte/icons/radio';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Route from '@lucide/svelte/icons/route';
 import Scissors from '@lucide/svelte/icons/scissors';
@@ -312,6 +315,7 @@ const GLYPHS: Record<string, Component> = {
 	'calendar-clock': CalendarClock,
 	'calendar-days': CalendarDays,
 	'chart-column': ChartColumn,
+	'chart-network': ChartNetwork,
 	'chart-scatter': ChartScatter,
 	calculator: Calculator,
 	clock: Clock,
@@ -373,6 +377,8 @@ const GLYPHS: Record<string, Component> = {
 	orbit: Orbit,
 	pause: Pause,
 	pencil: PencilLine,
+	rabbit: Rabbit,
+	radio: Radio,
 	reply: CornerDownLeft,
 	repeat: Repeat,
 	route: Route,

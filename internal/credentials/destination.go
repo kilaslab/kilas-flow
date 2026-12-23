@@ -1,9 +1,11 @@
 package credentials
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
+	"github.com/kilaslab/kilas-flow/internal/kafkaclient"
 )
 
 // This file decides whether an update moves where a credential's stored
@@ -21,12 +23,12 @@ import (
 // it.
 
 // fixedTargetFields are field names that say where a secret goes whatever type
-// declares them: a database or mail server's host and port, and the base URL
-// of an HTTP service.
-var fixedTargetFields = []string{"host", "port", "baseUrl", "url"}
+// declares them: a database or mail server's host and port, a cluster's brokers,
+// and the base URL of an HTTP service.
+var fixedTargetFields = []string{"host", "hostname", "port", "brokers", "baseUrl", "url"}
 
 // TargetFields are the fields of a credential type that decide where its
-// stored secrets are sent: the fixed names (host, port, baseUrl, url), the
+// stored secrets are sent: the fixed names (host, hostname, port, brokers, baseUrl, url), the
 // field its default scope is read from (DefaultDomainsFrom), and every
 // readable field its test URL is built from. A node pack names its own fields,
 // so the fixed list alone would let an edit to `apiHost` aim a stored key at a
@@ -88,7 +90,9 @@ func testTargetFields(credentialType Type) []string {
 //
 //   - a URL-valued target field — the DefaultDomainsFrom field, `url`,
 //     `baseUrl` — points at another origin;
-//   - `host` or `port`, for a type that declares a host, names another server;
+//   - `host`, `hostname` or `port`, for a type that declares a host, names
+//     another server;
+//   - `brokers`, a cluster's list, names a server it did not name before;
 //   - the type's test URL, built from the fields before and after, points at
 //     another origin, which catches a field that is only a part of the host,
 //     such as Azure's resource name, and ignores one that is only in the path;
@@ -112,7 +116,7 @@ func testTargetFields(credentialType Type) []string {
 // stored must have been sent in the update — typed again, or cleared with an
 // empty string. Each one that was not is refused with a field error located on
 // it, so the form shows the sentence under the input that has to be filled.
-// The tokens Connect wrote for an OAuth2 or Google credential are not typed by
+// The tokens Connect wrote for an OAuth2, Google or Supabase account credential are not typed by
 // anyone, so a move clears them instead, and the credential must be connected
 // again. Nothing is refused when nothing is stored.
 //
@@ -180,13 +184,20 @@ func targetMove(credentialType Type, before, after Record) string {
 		}
 	}
 
-	if declared["host"] {
-		if normalHost(old["host"]) != normalHost(updated["host"]) {
-			return "this change moves the " + labels["host"] + " to another server"
+	for _, host := range []string{"host", "hostname"} {
+		if !declared[host] {
+			continue
+		}
+		if normalHost(old[host]) != normalHost(updated[host]) {
+			return "this change moves the " + labels[host] + " to another server"
 		}
 		if declared["port"] && strings.TrimSpace(old["port"]) != strings.TrimSpace(updated["port"]) {
 			return "this change moves the " + labels["port"] + " to another server"
 		}
+	}
+
+	if declared["brokers"] && addsBroker(old["brokers"], updated["brokers"]) {
+		return "this change adds a server to the " + labels["brokers"]
 	}
 
 	if fields := testTargetFields(credentialType); len(fields) > 0 &&
@@ -214,6 +225,28 @@ func movedURL(before, after string) bool {
 		return false
 	}
 	return !sameURLOrigin(before, after)
+}
+
+// addsBroker reports whether a list of brokers names one the stored list does
+// not. A list that cannot be read, before or after, counts as another one.
+func addsBroker(before, after string) bool {
+	if strings.TrimSpace(before) == strings.TrimSpace(after) {
+		return false
+	}
+	known, err := kafkaclient.ParseBrokers(strings.ToLower(before))
+	if err != nil {
+		return true
+	}
+	updated, err := kafkaclient.ParseBrokers(strings.ToLower(after))
+	if err != nil {
+		return true
+	}
+	for _, broker := range updated {
+		if !slices.Contains(known, broker) {
+			return true
+		}
+	}
+	return false
 }
 
 // normalHost reads a host field the way a scope reads a host: case, the
@@ -255,11 +288,11 @@ func scopeAdmits(scope []string, entry string) bool {
 }
 
 // forgetConnectedTokens clears the tokens Connect or a token request wrote,
-// and the account Connect recorded, from an OAuth2 or Google credential about
-// to be stored. Nobody types them, so they cannot be sent again; a token
+// and the account Connect recorded, from an OAuth2, Google or Supabase account
+// credential about to be stored. Nobody types them, so they cannot be sent again; a token
 // issued while the credential pointed elsewhere is dropped instead.
 func forgetConnectedTokens(typeID string, merged map[string]string) {
-	if !IsOAuth2(typeID) && !IsGoogleOAuth(typeID) {
+	if !IsOAuth2(typeID) && !IsGoogleOAuth(typeID) && !IsSupabaseOAuth(typeID) {
 		return
 	}
 	for _, key := range []string{"access_token", "refresh_token", "expiry", GoogleAccountField} {

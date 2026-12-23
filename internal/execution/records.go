@@ -50,7 +50,8 @@ const (
 	TriggerManual   Trigger = "manual"
 	TriggerWebhook  Trigger = "webhook"
 	TriggerSchedule Trigger = "schedule"
-	// TriggerPoll is a run a leased Gmail or Drive poll started.
+	// TriggerPoll is a run a leased trigger started: one that polls, such as
+	// Gmail's, or one that consumes a message broker's queue.
 	TriggerPoll Trigger = "poll"
 	// TriggerHostEvent is a run the host started by publishing an event
 	// through POST /api/v1/events.

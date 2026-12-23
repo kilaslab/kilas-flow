@@ -50,6 +50,7 @@ var postBaselineTables = []string{
 	"dedupe_marks",
 	"dedupe_keys",
 	"datastore_import_jobs",
+	"endpoint_request_gaps",
 	"endpoint_requests",
 	"chat_memory_messages",
 	"endpoint_keys",

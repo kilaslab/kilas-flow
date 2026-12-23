@@ -43,6 +43,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheetsTrigger":    {"spreadsheet", "sheet", "gsheets", "new row", "row added"},
 	"kilasflow.googleCalendarTrigger":  {"gcal", "calendar", "event", "meeting", "new event", "event started"},
 	"kilasflow.rssFeedReadTrigger":     {"rss", "atom", "feed", "news", "blog", "new post"},
+	"kilasflow.kafkaTrigger":           {"apache kafka", "redpanda", "message broker", "event stream", "topic", "consumer", "subscribe", "new message"},
+	"kilasflow.rabbitmqTrigger":        {"amqp", "message broker", "message queue", "queue", "consumer", "subscribe", "new message"},
 
 	// Core and flow
 	"kilasflow.set":                 {"edit fields", "edit fields (set)", "assign", "fields", "variable", "map", "mapping", "add field", "set value", "edit data"},
@@ -62,6 +64,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.executionData":       {"save custom execution data", "custom data", "execution metadata", "tag execution", "label run", "annotate"},
 	"kilasflow.kilasflow":           {"n8n", "n8n api", "workflows", "executions", "list workflows", "activate workflow", "deactivate workflow", "delete execution", "manage workflows", "workspace"},
 	"kilasflow.respondToWebhook":    {"response", "reply", "return", "http response"},
+	"kilasflow.sendEvent":           {"sse", "server-sent events", "event stream", "live updates", "push", "real time", "notify browser", "publish", "broadcast"},
 	"kilasflow.respondToChat":       {"chat reply", "send message", "ask and wait", "respond to chat"},
 	"kilasflow.httpRequest":         {"api", "rest", "curl", "fetch", "url", "get", "post", "call", "call api", "webhook out", "request"},
 	"kilasflow.code":                {"go", "golang", "script", "function", "custom code"},

@@ -134,6 +134,7 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		{table: "endpoint_keys", model: &endpointKeyModel{}},
 		// Which routes its API's callers called and how that went.
 		{table: "endpoint_requests", model: &endpointRequestModel{}},
+		{table: "endpoint_request_gaps", model: &endpointRequestGapModel{}},
 	})
 }
 

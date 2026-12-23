@@ -615,6 +615,7 @@
         "kilasflow.manual",
         "kilasflow.respondToWebhook",
         "kilasflow.schedule",
+        "kilasflow.sendEvent",
         "kilasflow.webhook"
       ],
       "expressionRoots": [],
