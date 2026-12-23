@@ -161,8 +161,9 @@ func apiEndpointTrigger() node.Definition {
 							{Label: "Durable: a crash runs the request again", Value: workflow.EndpointExecutionDurable},
 							{Label: "Fast: a crash loses the requests in flight", Value: workflow.EndpointExecutionFast},
 						},
-						Description: "Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, currently works like Durable: " +
-							"the run is saved at every step, and a server that crashes runs it again. " +
+						Description: "Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: " +
+							"the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. " +
+							"Durable saves every run before it starts and after every step. " +
 							"Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, " +
 							"so do not choose it where that costs something, such as a payment. " +
 							"A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply.",
