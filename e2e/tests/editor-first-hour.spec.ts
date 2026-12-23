@@ -201,3 +201,17 @@ test('on a phone the switch and the name stay in sight, and a toast leaves the r
 	await chat.click();
 	await expect(chat).toHaveAttribute('aria-expanded', 'true');
 });
+
+test('on a slow line a new workflow lands on the editor’s outline while its code still loads', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'New workflow' }).first().click();
+	await page.getByLabel('Workflow name').fill('On a slow line');
+	await page.route(/\.js(\?|$)/, async (route) => {
+		await new Promise((done) => setTimeout(done, 1_000));
+		await route.continue();
+	});
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('editor-skeleton')).toBeVisible();
+	await expect(canvas(page)).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('workflow-title')).toHaveText('On a slow line');
+});

@@ -306,5 +306,6 @@
   "workflows_deleted_toast": "“{name}” dihapus",
   "workflows_bulk_deleted_one_toast": "1 otomasi dihapus",
   "workflows_bulk_deleted_toast": "{count} otomasi dihapus",
-  "workflows_run_stopped": "Eksekusi dihentikan."
+  "workflows_run_stopped": "Eksekusi dihentikan.",
+  "workflows_editor_code_failed": "Koneksi terputus saat editor dimuat."
 }
