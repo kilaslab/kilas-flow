@@ -89,7 +89,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 		return nil
 	case !came:
 		return fail(errors.New("the transaction was rolled back, because its steps did not come back to it. " +
-			"A step that finds nothing hands nothing on, unless its Always Output Data is on"))
+			"The last step has to lead back to it, and a step that puts out no items ends its branch, unless its Always Output Data is on"))
 	}
 	if err := transaction.Commit(); err != nil {
 		return fail(err)
