@@ -133,7 +133,15 @@ func keyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, values Val
 func (encoder *ItemEncoder) buffered(write func([]byte) ([]byte, error)) (Redacted, error) {
 	buffer := buffers.Get().(*[]byte)
 	defer buffers.Put(buffer)
+	panicked := true
+	defer func() {
+		if panicked {
+			// It stopped in the middle of an object, so nothing it remembers holds.
+			*encoder = ItemEncoder{}
+		}
+	}()
 	text, err := write((*buffer)[:0])
+	panicked = false
 	if err != nil {
 		// What was written before it failed is not kept.
 		for _, address := range encoder.fresh {
