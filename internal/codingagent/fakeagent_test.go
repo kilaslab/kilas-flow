@@ -124,6 +124,8 @@ func fakeAgent(name string, args []string) int {
 		case "peek":
 			pid, _ := strconv.Atoi(words[1])
 			result(peek(pid))
+		case "touch-outside":
+			report = append(report, probe(words[1], words[2])...)
 		case "raw-connect":
 			result(rawConnect(words[1], words[2]))
 		case "regroup":

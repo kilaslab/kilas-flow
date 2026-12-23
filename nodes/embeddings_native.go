@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -677,6 +678,8 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 		next    atomic.Int64
 		once    sync.Once
 		failure error
+		// Raised again below, where the node's own guard recovers it.
+		panicked atomic.Pointer[panics.Carried]
 	)
 	fail := func(err error) {
 		once.Do(func() {
@@ -686,6 +689,12 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 	}
 	for range min(max(width, 1), count) {
 		workers.Go(func() {
+			defer func() {
+				if value := recover(); value != nil {
+					panicked.Store(panics.Carry(value))
+					cancel()
+				}
+			}()
 			for {
 				index := int(next.Add(1)) - 1
 				if index >= count {
@@ -705,6 +714,9 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 		})
 	}
 	workers.Wait()
+	if carried := panicked.Load(); carried != nil {
+		panic(carried)
+	}
 	if failure != nil {
 		return nil, failure
 	}

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // loadTimeout bounds a read, which outlives the request that asked for it.
@@ -193,7 +195,11 @@ func (cache *Cache[V]) load(ctx context.Context, key string, found *entry[V], lo
 	go func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
 		defer cancel()
-		value, err := load(ctx)
+		var value V
+		err := panics.Catch(nil, "reading ahead", func() (err error) {
+			value, err = load(ctx)
+			return err
+		})
 		cache.mu.Lock()
 		defer cache.mu.Unlock()
 		found.loading, found.err = nil, err

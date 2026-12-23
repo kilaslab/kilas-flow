@@ -177,8 +177,10 @@ credentials, data tables and sub-workflows. Without it, a session holding
 reads any table, and the graph would run with the tenant's authority.
 
 The check runs on every save, publish, activation, restore, run and retry. The
-credential picker in the editor is filtered to the same set, so a user is not
-offered what the server would refuse.
+credential and data table pickers in the editor are filtered to the same set, so
+a user is not offered what the server would refuse. The table picker lists the
+tables granted by id; one the published revision names only by its name keeps
+working by that name.
 
 ### How it is derived
 

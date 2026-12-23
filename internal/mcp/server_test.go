@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -99,6 +100,10 @@ func TestServeAnswersAToolFailureInTheResultNotTheProtocol(t *testing.T) {
 
 	if answers[3].Error != nil {
 		t.Fatalf("the session did not survive the panic: %v", answers[3].Error)
+	}
+	// The client is not told what the panic said, which can quote a credential.
+	if message := fmt.Sprint(answers[2].Error); !strings.Contains(message, "bug in KilasFlow") || strings.Contains(message, "the fixture panicked") {
+		t.Errorf("the client was told %s", message)
 	}
 }
 

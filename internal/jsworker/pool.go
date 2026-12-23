@@ -242,8 +242,14 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 	if pool.took != nil {
 		pool.took(w, task.Tenant)
 	}
+	ended := false
+	defer func() {
+		// A panic leaves the worker in the middle of a job, good for no other.
+		w.healthy = w.healthy && ended
+		pool.put(w)
+	}()
 	result, err := pool.run(ctx, w, job, program, host)
-	pool.put(w)
+	ended = true
 	return result, err
 }
 

@@ -432,6 +432,13 @@ changelog section that has the full entry.
   `[[{"json":…}]]` shape, or an empty body, now finds its payload under
   `body`: read `$json.body` after the Wait.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A Data table write with automatic mapping fails when nothing matches.** An
+  insert, update or upsert whose item has fields, none of them a column of the
+  table, wrote a row of empty cells in 0.1.0 and the run succeeded. The step now
+  fails and names the fields. Rename them to match the columns, or map the
+  columns yourself; to go on with the other items, turn on Continue on fail. An
+  item with no fields at all still inserts an empty row.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **The Google Drive Trigger's File Created and File Updated no longer fire for
   folders.** A workflow that waits for a folder stops starting: set its event to
   Folder Created or Folder Updated and publish it again.

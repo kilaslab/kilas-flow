@@ -27,6 +27,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
@@ -49,6 +50,10 @@ type Pack struct {
 	IconColor        string               `json:"iconColor,omitempty"`
 	Subtitle         string               `json:"subtitle,omitempty"`
 	DocumentationURL string               `json:"documentationUrl,omitempty"`
+	// Aliases are other words people look this node up by, which the picker's
+	// search matches beside its name: the service's other names, and what it
+	// is for in the language of the people who will use it.
+	Aliases []string `json:"aliases,omitempty"`
 	// CredentialType is the credential this pack authenticates with.
 	CredentialType string `json:"credentialType,omitempty"`
 	// CredentialTypes are credential types this pack declares for itself, each
@@ -298,9 +303,15 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		return node.Definition{}, nil, fmt.Errorf("node pack %q declares an empty visibleTo: omit the field to make the node visible to every tenant, or name at least one tenant", pack.Type)
 	}
 
+	codex, err := pack.codex()
+	if err != nil {
+		return node.Definition{}, nil, err
+	}
+
 	definition := node.Definition{
 		Type: pack.Type, Version: pack.Version,
 		DisplayName: pack.DisplayName, Description: pack.Description,
+		Codex:     codex,
 		Category:  pack.Category,
 		Group:     []node.NodeGroup{node.GroupOutput},
 		Inputs:    []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain, DisplayName: "Input"}},
@@ -444,6 +455,18 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		definition.Parameters = append(definition.Parameters, declared)
 	}
 
+	if declaresNative(pack) {
+		// The interpreter hands a native operation all of the node's input at
+		// once, so the runner must not split it. An operation that declares a
+		// `wait` is a request like any other and is asked item by item.
+		parameters, routes := definition.Parameters, description.Cascade.Routes
+		definition.WholeBatchFor = func(stored map[string]any) bool {
+			shown := property.WithDefaults(parameters, stored)
+			resource, _ := shown[ResourceKey].(string)
+			operation, _ := shown[OperationKey].(string)
+			return routes[resource][operation].Native
+		}
+	}
 	return definition, description, nil
 }
 
@@ -793,6 +816,33 @@ func RegisterValidated(definitions *node.Registry, routes *routing.Registry, exe
 	return definitions.RegisterFrom(node.SourcePack, definition)
 }
 
+// The most aliases a pack may carry, and the longest one. The catalogue is sent
+// to every editor that opens, and an alias is a search word, not a text.
+const (
+	maxAliases     = 30
+	maxAliasLength = 60
+)
+
+// codex is the picker's metadata a pack declares: its aliases, or nil when it
+// declares none, which leaves the catalogue's own aliases for the type in place.
+func (pack Pack) codex() (*node.NodeCodex, error) {
+	if len(pack.Aliases) == 0 {
+		return nil, nil
+	}
+	if len(pack.Aliases) > maxAliases {
+		return nil, fmt.Errorf("node pack %q declares %d aliases, more than %d", pack.Type, len(pack.Aliases), maxAliases)
+	}
+	aliases := make([]string, 0, len(pack.Aliases))
+	for index, alias := range pack.Aliases {
+		alias = strings.TrimSpace(alias)
+		if alias == "" || utf8.RuneCountInString(alias) > maxAliasLength {
+			return nil, fmt.Errorf("node pack %q: aliases[%d] must be 1 to %d characters", pack.Type, index, maxAliasLength)
+		}
+		aliases = append(aliases, alias)
+	}
+	return &node.NodeCodex{Aliases: aliases}, nil
+}
+
 // loadModule builds the definition of a WebAssembly pack.
 //
 // A module pack is a node like any other on the canvas — it has parameters,
@@ -855,9 +905,15 @@ func loadModule(pack *Pack, lookup credentialLookup) (node.Definition, *routing.
 		requirements = append(requirements, node.CredentialRequirement{Type: pack.CredentialType, Required: true})
 	}
 
+	codex, err := pack.codex()
+	if err != nil {
+		return node.Definition{}, nil, err
+	}
+
 	definition := node.Definition{
 		Type: pack.Type, Version: pack.Version,
 		DisplayName: pack.DisplayName, Description: pack.Description,
+		Codex:      codex,
 		Category:   pack.Category,
 		Group:      []node.NodeGroup{node.GroupTransform},
 		Inputs:     []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain, DisplayName: "Input"}},

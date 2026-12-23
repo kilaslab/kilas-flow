@@ -229,7 +229,7 @@ func (r *sqlRecorder) ddl() []string {
 
 // watch returns a handle whose statements land in the recorder.
 func watch(db *DB, recorder *sqlRecorder) *DB {
-	return &DB{db.Session(&gorm.Session{Logger: recorder, NewDB: true})}
+	return &DB{DB: db.Session(&gorm.Session{Logger: recorder, NewDB: true})}
 }
 
 func openSQLite(t *testing.T, dsn string) *DB {

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/idleconn"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // Defaults for a Pool.
@@ -261,8 +262,11 @@ func (pool *Pool) give(connection *Connection) {
 		defer pool.leave(connection.key)
 		ctx, cancel := context.WithTimeout(context.Background(), poolResetTimeout)
 		defer cancel()
-		if err := connection.reset(ctx); err != nil {
+		if err := panics.Catch(nil, "cleaning a database connection", func() error { return connection.reset(ctx) }); err != nil {
 			_ = connection.db.Close()
+			// database/sql does not close a connection it takes to be in use,
+			// which is how a panic in the driver leaves it, its transaction open.
+			_ = connection.session.PgConn().Conn().Close()
 			if errors.Is(err, errResetRefused) {
 				// The server answered and will not do it, now or next time.
 				pool.mu.Lock()

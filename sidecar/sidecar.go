@@ -271,6 +271,14 @@ func (pool *Pool) Execute(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	defer process.release()
+	defer func() {
+		// A host call that panicked leaves the process in the middle of this
+		// run, so it serves no other.
+		if value := recover(); value != nil {
+			pool.evictProc(process)
+			panic(value)
+		}
+	}()
 	process.touch()
 	defer process.touch()
 

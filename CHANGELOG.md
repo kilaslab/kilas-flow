@@ -33,6 +33,42 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
+
+### Changed
+
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
+
+### Fixed
+
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
@@ -55,6 +91,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
 - A webhook whose nodes put nothing out no longer answers with its own request.
+- A Data table write with automatic mapping fails when no field matches a column.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -1983,6 +2020,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Storing a run costs the database less.** Three indexes of the run history that
   nothing read are gone, and the one on leases holds only the runs that have one.
   PostgreSQL spends about a tenth less on every run.
+- **Workflows with much data take half the memory on PostgreSQL.** Finished runs
+  are saved together, and large ones all went out in one statement. It holds 2 MB
+  at a time now, which also lets a quarter more such runs through.
+- **On SQLite, reading no longer waits for writing.** Lists, pages and data table
+  reads use connections of their own, in place of the one that every write queues
+  for. With 32 callers reading and writing a data table at once, the list of runs
+  loaded in 2 ms instead of 34, and a third more requests were answered.
 - **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
   now runs at once in the process that took the request, instead of through the
   queue, and is saved right before the first node that may write, send or call
@@ -1992,6 +2036,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Large request bodies cost less.** A run that starts in the process that took
+  its request uses the body that was read there instead of reading it again, and
+  what is stored of its nodes is no longer copied several times on the way to
+  PostgreSQL. A 500 KB body takes about a quarter less CPU.
+- **Expressions are read once.** The server remembers the ones it evaluated
+  lately instead of parsing them again for every item and every run, so a workflow
+  that computes over many items takes noticeably less CPU.
 - **Webhooks start at once too.** A Webhook, or any other trigger another service
   calls, no longer passes the queue when the server that receives it has a place
   free. One that answers *Immediately* is saved before it is acknowledged, one that
@@ -2500,6 +2551,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   toolbar's second one is gone there, and a session minted with `testRuns` shows
   a "Test run" label in place of a switch that could not be switched. The
   dashboard's editor keeps both.
+- **Searching the node picker finds a node by what it does.** The labels of a
+  node's operations count, and so does a query whose words are all there but not
+  side by side. A pack can add search words of its own with `aliases`.
 - **The embedded data table reads like a table, not a schema.** Columns have
   titles ("Full name", "Created") without their types, dates and yes or no follow
   the reader's language, and a UUID is cut to eight characters with the whole
@@ -2507,6 +2561,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
+  refused as an empty prompt, so a chat could not talk to the agent.
+  `examples/workflows/coding-agent-chat.json` is a chat with one.
+- **The Coding Agent has an icon that says what it is**: a robot between code
+  brackets, where it had a folder.
+- **`make` works in a Coding Agent's run** where the server has a user of its own:
+  the run had lost that user's number.
 - **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
   its own, such as the Vector Store Tool, left those calls out of the run's AI
   log when an MCP client called it, so usage metering missed their tokens.
@@ -3040,9 +3101,36 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   "true", "yes" and "1" included. It reads yes and no, and refuses other text.
 - An embedded editor no longer links a run to the dashboard's page of it, which
   its frame cannot open.
+- The editor says when an active workflow still runs an older revision than the
+  one saved last. It read "All changes saved" beside "Active" while production
+  ran the version before. It now reads "Saved, not live yet", with one button,
+  Publish changes, that puts the saved revision live and saves first when it has
+  to. An embedded editor shows the button to a session with `workflow:publish` or
+  `workflow:activate`, and tells its host with `workflow-published`.
+- An embedded editor's data table picker and column list show the tables its
+  session was granted, by the published revision or the mint's `allow`. They
+  refused every embed session, so a granted table could be saved but not chosen.
+- Automatic mapping in a Data table node says which incoming fields it did not
+  save because the table has no column for them: a warning on the run, in the
+  editor and on the run's page.
+- A Data table insert, update or upsert with automatic mapping fails when none of
+  the item's fields is a column. It used to write a row of empty cells and
+  succeed. An item with no fields still inserts an empty row.
+- A node that needs a credential starts with it selected when exactly one that
+  fits is available, in place of none.
+- Common refusals of a save or an activation are in the editor's language, a
+  refused activation names the steps to fix, and an issue about a step goes away
+  when the step is deleted.
+- "Run succeeded" adds how many steps ran when the run did not go through all of
+  them. An embedded editor's test-run label no longer looks like a button.
+- After an activation that failed and was rolled back, the editor's switch shows
+  the workflow as inactive, which it is.
 
 ### Security
 
+- **A Coding Agent's confinement covers file attributes and other processes'
+  settings.** A run changes the mode, the owner and the times of files in its own
+  folders only, and it opens no terminal.
 - An embed session, and an agent token bound to one workflow, cannot save,
   publish, activate, run or retry a workflow holding the KilasFlow node, the
   owner's published revision included; a tenant-wide agent token may use it

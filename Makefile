@@ -573,6 +573,14 @@ lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
 vulncheck: ## Report reachable known vulnerabilities in the Go code (needs govulncheck v1.11.0)
 	govulncheck ./...
 
+# People develop KilasFlow on macOS and Windows, and every other check runs on
+# Linux: a file for the other systems that no longer fits the one beside it fails
+# nowhere else.
+.PHONY: build-elsewhere
+build-elsewhere: ## Compile the binary for macOS and Windows
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -o /dev/null ./cmd/$(APP_NAME)
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -o /dev/null ./cmd/$(APP_NAME)
+
 .PHONY: tidy
 tidy: ## Tidy go.mod
 	$(GO) mod tidy

@@ -2825,8 +2825,8 @@ func TestRemoveDuplicatesNamesAnOperationItDoesNotKnow(t *testing.T) {
 	if !hasReason(result.Unsupported, "somethingNew") {
 		t.Fatalf("unsupported = %#v, want the operation named", result.Unsupported)
 	}
-	if got := nodeByName(result.Document, "Dedupe").Parameters["operation"]; got != "removeDuplicateInputItems" {
-		t.Errorf("operation = %#v, want the local form", got)
+	if got := nodeByName(result.Document, "Dedupe").Type; got != n8n.UnsupportedNodeType {
+		t.Errorf("imported as %q, want the placeholder rather than another operation", got)
 	}
 }
 
@@ -4582,8 +4582,8 @@ func TestDataTableRefusesAnUnknownOperationByName(t *testing.T) {
 
 	result := importFixture(t, fixture)
 	node := nodeByName(result.Document, "Table")
-	if got := stringParameter(node.Parameters, "operation"); got != "insert" {
-		t.Fatalf("operation = %q, want the row default insert", got)
+	if node.Type != n8n.UnsupportedNodeType {
+		t.Fatalf("imported as %q, want the placeholder: an insert is not what this node ran", node.Type)
 	}
 	var named bool
 	for _, issue := range result.Unsupported {

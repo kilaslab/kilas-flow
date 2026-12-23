@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // SQLiteFiles decides where a SQLite credential's file may live.
@@ -268,7 +270,11 @@ func openSQLite(ctx context.Context, path string) (*sql.DB, error) {
 	)
 	done := make(chan outcome, 1)
 	go func() {
-		db, err := sqliteConnect(path)
+		var db *sql.DB
+		err := panics.Catch(nil, "opening a SQLite file", func() (err error) {
+			db, err = sqliteConnect(path)
+			return err
+		})
 		mu.Lock()
 		defer mu.Unlock()
 		if abandoned {

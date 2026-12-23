@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -217,8 +219,12 @@ type responseCapture struct {
 	response json.RawMessage
 	console  ConsoleDetail
 	printed  bool
-	calls    ai.CallLog
-	called   bool
+	// warned holds the warnings kept so far, and consoleBytes how much console
+	// was: see keepConsole.
+	warned       map[string]struct{}
+	consoleBytes int
+	calls        ai.CallLog
+	called       bool
 	// item is the position of the item a per-item run is resolving. The
 	// executor is handed that item alone, so the calls it logs name item 0;
 	// the capture moves them to the item's place in the run, or every item's
@@ -251,10 +257,8 @@ func (capture *responseCapture) sink(next NodeEventSink) NodeEventSink {
 		}
 		if event.Name == ConsoleEventName && len(event.Detail) > 0 {
 			var detail ConsoleDetail
-			if json.Unmarshal(event.Detail, &detail) == nil {
-				capture.console.Lines = append(capture.console.Lines, detail.Lines...)
-				capture.console.Truncated = capture.console.Truncated || detail.Truncated
-				capture.printed = true
+			if json.Unmarshal(event.Detail, &detail) == nil && !capture.keepConsole(detail, len(event.Detail)) {
+				return
 			}
 		}
 		if strings.HasPrefix(event.Name, aiEventPrefix) && len(event.Detail) > 0 {
@@ -334,6 +338,43 @@ func (capture *responseCapture) aiLogOutput() json.RawMessage {
 	return credentials.ScrubResolved(encoded, capture.secretValues())
 }
 
+// maxCapturedConsole bounds the console kept for one node run when it arrives in
+// many events. A node bounds what it prints at a time (a Code node by
+// code.javascript_max_console_bytes), but one that tolerates failures runs once
+// per item, and the number of items is whatever a caller sent.
+const maxCapturedConsole = 1 << 20
+
+// keepConsole adds what a node printed to its run's console and reports whether
+// it did. A warning the run already carries is not repeated for each item it is
+// true of, and past the bound the console says it was cut. What is not kept is
+// not published live either, so the live view and the record agree. The first
+// event is always kept: it is within the node's own bound.
+func (capture *responseCapture) keepConsole(detail ConsoleDetail, size int) bool {
+	if len(detail.Lines) == 1 && detail.Lines[0].Level == "warn" {
+		if _, repeated := capture.warned[detail.Lines[0].Text]; repeated {
+			return false
+		}
+	}
+	if capture.printed && capture.consoleBytes+size > maxCapturedConsole {
+		capture.console.Truncated = true
+		return false
+	}
+	for _, line := range detail.Lines {
+		if line.Level != "warn" {
+			continue
+		}
+		if capture.warned == nil {
+			capture.warned = map[string]struct{}{}
+		}
+		capture.warned[line.Text] = struct{}{}
+	}
+	capture.console.Lines = append(capture.console.Lines, detail.Lines...)
+	capture.console.Truncated = capture.console.Truncated || detail.Truncated
+	capture.consoleBytes += size
+	capture.printed = true
+	return true
+}
+
 // takeAILog is aiLogOutput, after which the capture starts empty again, for
 // the reason takeConsole does: each attempt's row keeps its own calls.
 func (capture *responseCapture) takeAILog() json.RawMessage {
@@ -347,13 +388,14 @@ func (capture *responseCapture) takeAILog() json.RawMessage {
 // takeConsole is consoleOutput, after which the capture starts empty again:
 // a failed attempt's row keeps its own lines, and the next attempt's row
 // starts with none of them. runPerItem shares one capture across its items,
-// so a node split per item that printed and retried would move the earlier
-// items' lines onto the failed attempt's row; only whole-batch nodes print
-// today.
+// so a node split per item that printed and retried moves the earlier items'
+// lines onto the failed attempt's row. A Data table node's warnings are the one
+// case today, and they are read across every row of the node's run.
 func (capture *responseCapture) takeConsole() json.RawMessage {
 	output := capture.consoleOutput()
 	if capture != nil {
 		capture.console, capture.printed = ConsoleDetail{}, false
+		capture.warned, capture.consoleBytes = nil, 0
 	}
 	return output
 }
@@ -463,6 +505,8 @@ type Request struct {
 	// it started and when it finished. Nil reads the wall clock; the service
 	// passes its own, which a test moves by hand.
 	Now func() time.Time
+	// Log is where the runner reports a panic. Nil is the default logger.
+	Log *slog.Logger
 	// NodeOutputs maps a completed node's display name to its first output
 	// item, backing the `$node` expression root. The runner fills it as the
 	// graph progresses, so a node only ever sees nodes that ran before it.
@@ -720,6 +764,13 @@ type Result struct {
 type Runner struct {
 	executors *Registry
 }
+
+// The errors of a node whose executor panicked, and of a run that did so
+// anywhere else.
+var (
+	errNodePanicked = fmt.Errorf("the node %w", panics.ErrStopped)
+	errRunPanicked  = fmt.Errorf("the run %w", panics.ErrStopped)
+)
 
 func NewRunner(executors *Registry) *Runner {
 	return &Runner{executors: executors}
@@ -1632,8 +1683,11 @@ const expiredAnswerKey = "expired"
 // before it was suspended.
 func restoredCapture(response, console, aiLog json.RawMessage) *responseCapture {
 	capture := &responseCapture{response: response}
-	if len(console) > 0 && json.Unmarshal(console, &capture.console) == nil {
-		capture.printed = true
+	if len(console) > 0 {
+		var printed ConsoleDetail
+		if json.Unmarshal(console, &printed) == nil {
+			capture.keepConsole(printed, len(console))
+		}
 	}
 	if len(aiLog) > 0 && json.Unmarshal(aiLog, &capture.calls) == nil {
 		capture.called = true
@@ -1704,7 +1758,14 @@ func failedResume(checkpoint Checkpoint, cause error) (Result, error) {
 // Run and Resume share: Run starts it with the graph's roots, Resume starts it
 // from a checkpoint. A suspension returns the signal with the checkpoint
 // attached, alongside the runs produced so far; any other error fails the run.
-func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request *Request, state *runState) (*SuspendError, error) {
+func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request *Request, state *runState) (suspended *SuspendError, err error) {
+	// Between nodes: what ran until then stays in the run's trace.
+	defer func() {
+		if value := recover(); value != nil {
+			panics.Log(request.Log, "a run", value, "execution", request.Execution.ID, "workflow", request.Execution.WorkflowID)
+			suspended, err = nil, errRunPanicked
+		}
+	}()
 	for {
 		// Cancellation floor. A holder in another process learns about
 		// Cancel by polling the row and interrupting this context; the
@@ -1949,7 +2010,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
-		output, err = executor.Execute(nodeCtx, node, cloneInput(input), execution)
+		output, err = executeNode(nodeCtx, executor, node, cloneInput(input), execution, request.Log)
 		cancel()
 		jsonNumbers(output)
 		err = secrets.scrub(err)
@@ -1966,6 +2027,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// and never retries the node for them.
 		var outcomes ItemOutcomes
 		if policy.onError != errorStop && errors.As(err, &outcomes) {
+			return output, cause, code, attempt, nil, nil
+		}
+		// Not tried again: nobody knows how far a node got that panicked, and
+		// what it sent would be sent twice. A sub-workflow's panic counts too.
+		if errors.Is(err, panics.ErrStopped) {
 			return output, cause, code, attempt, nil, nil
 		}
 		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
@@ -1995,6 +2061,19 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 	}
 	return output, cause, code, attempt - 1, nil, nil
+}
+
+// executeNode runs a node's executor. A panic in it is the node's error like any
+// other, with its row, its error output and the run's error workflow; it used
+// to end the server.
+func executeNode(ctx context.Context, executor Executor, node workflow.IRNode, input workflow.NodeInput, request Request, log *slog.Logger) (output workflow.NodeOutput, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			panics.Log(log, "a node", value, "execution", request.Execution.ID, "workflow", request.Execution.WorkflowID, "node", node.ID, "type", node.Type)
+			output, err = nil, errNodePanicked
+		}
+	}()
+	return executor.Execute(ctx, node, input, request)
 }
 
 // runPerItem runs a node once per input item, so a tolerated failure costs the
@@ -3074,6 +3153,11 @@ func perItemTolerance(node workflow.IRNode, policy retry) bool {
 	// Code node that sums its items would sum one at a time and return a
 	// plausible wrong answer for every item.
 	if node.Definition.LoopEntry || node.Definition.WholeBatch || settingBool(node.Settings, "executeOnce") {
+		return false
+	}
+	// A send and wait asks once for its whole input: run item by item it would
+	// mail the question once per item and wait for every answer in turn.
+	if batch := node.Definition.WholeBatchFor; batch != nil && batch(node.Parameters) {
 		return false
 	}
 	return itemInputPorts(node) == 1
