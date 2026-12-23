@@ -83,6 +83,11 @@ func TestALegacyCronNodeMapsOntoSchedule(t *testing.T) {
 			want:       map[string]any{"field": "days", "daysInterval": float64(1), "triggerAtHour": float64(14), "triggerAtMinute": float64(0)},
 		},
 		{
+			name:       "a week or a month with no hour is 14:00 too",
+			parameters: `{"triggerTimes":{"item":[{"mode":"everyWeek"}]}}`,
+			want:       map[string]any{"field": "weeks", "triggerAtDay": []any{float64(1)}, "triggerAtHour": float64(14), "triggerAtMinute": float64(0)},
+		},
+		{
 			name:       "every x minutes",
 			parameters: `{"triggerTimes":{"item":[{"mode":"everyX","unit":"minutes","value":5}]}}`,
 			want:       map[string]any{"field": "minutes", "minutesInterval": float64(5)},
