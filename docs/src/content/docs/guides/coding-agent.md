@@ -167,6 +167,28 @@ kilasflow workflow create --file examples/workflows/coding-agent-review.json
 kilasflow node describe kilasflow.codingAgent   # every field, for an agent that writes workflows
 ```
 
+### From a chat
+
+Start the workflow with **When chat message received** instead of a Manual
+Trigger, set **Prompt** to the expression `{{ $json.chatInput }}`, and connect a
+Simple Memory, which takes the conversation from the trigger by itself. Each
+message is then one task, the agent goes on where it was, and its `text` is the
+reply in the editor's **Chat** panel.
+[`coding-agent-chat.json`](https://github.com/kilaslab/kilas-flow/blob/main/examples/workflows/coding-agent-chat.json)
+is that workflow:
+
+```sh
+kilasflow workflow create --file examples/workflows/coding-agent-chat.json
+```
+
+A public chat waits ten minutes for its answer, so keep the node's time limit
+under that. Before you make such a chat public, remember that whoever opens it
+gives an agent on your machine its orders and spends your key. Ask for a sign-in
+on the trigger and keep the permission narrow. The visitor is sent the whole item
+of the last node, the cost, the session and the file names included, so end the
+workflow on a Set node that makes `output` from `{{ $json.text }}` and has **Input
+Fields to Include** at **No Input Fields**.
+
 ## Memory
 
 Connect a memory node (Simple Memory, Postgres or Redis Chat Memory) and runs

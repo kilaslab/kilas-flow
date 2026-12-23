@@ -173,6 +173,7 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.thinkTool@1',
 	'kilasflow.humanReview@1',
 	'kilasflow.agentTool@1',
+	'kilasflow.modelSelector@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
 	'kilasflow.codeTool@1',

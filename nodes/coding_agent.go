@@ -204,7 +204,7 @@ func validateCodingAgent(n workflow.Node) error {
 		text, isText := n.Parameters[key].(string)
 		return strings.TrimSpace(text), isText && !strings.Contains(text, "{{") && !strings.HasPrefix(text, "=")
 	}
-	if strings.TrimSpace(textParameter(n.Parameters, "prompt")) == "" {
+	if statementText(n.Parameters, "prompt") == "" {
 		return errors.New("prompt is required")
 	}
 	if folder, known := literal("folder"); known && n.Parameters["folder"] != nil {

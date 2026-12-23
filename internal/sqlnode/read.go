@@ -115,6 +115,21 @@ var errNotTables = errors.New("the statement reads more than tables")
 // table that becomes a view meanwhile is read as a table was until then.
 var tablesCheckedFor = 10 * time.Second
 
+// moreThanTables returns a row if a query just parsed may do more than read
+// tables. Objects the server did not bring itself have IDs from 16384 on.
+const moreThanTables = `WITH acts AS MATERIALIZED (SELECT oid, proname FROM pg_catalog.pg_proc WHERE oid >= 16384 AND provolatile = 'v')
+SELECT 1 WHERE EXISTS (
+  SELECT 1 FROM pg_catalog.pg_locks AS held JOIN pg_catalog.pg_class AS named ON named.oid = held.relation
+  WHERE held.pid = pg_catalog.pg_backend_pid() AND held.locktype = 'relation' AND named.oid >= 16384
+  AND (named.relkind NOT IN ('r', 'p', 'm', 'S', 'i', 'I', 't') OR pg_catalog.row_security_active(named.oid) OR (named.relhassubclass AND EXISTS (
+    SELECT 1 FROM pg_catalog.pg_inherits AS part JOIN pg_catalog.pg_class AS child ON child.oid = part.inhrelid WHERE child.relkind = 'f'))))
+OR EXISTS (SELECT 1 FROM acts WHERE pg_catalog.strpos(pg_catalog.lower($1), pg_catalog.lower(proname::text)) > 0
+  OR EXISTS (SELECT 1 FROM pg_catalog.pg_operator AS o WHERE o.oid >= 16384 AND o.oprcode = acts.oid)
+  OR EXISTS (SELECT 1 FROM pg_catalog.pg_cast AS c WHERE c.oid >= 16384 AND c.castfunc = acts.oid)
+  OR EXISTS (SELECT 1 FROM pg_catalog.pg_depend AS uses JOIN pg_catalog.pg_constraint AS rule ON rule.oid = uses.objid
+    WHERE uses.classid = 'pg_catalog.pg_constraint'::pg_catalog.regclass AND uses.refclassid = 'pg_catalog.pg_proc'::pg_catalog.regclass
+    AND uses.refobjid = acts.oid AND rule.contypid <> 0))`
+
 // readsTables asks the server whether all that a query names is plain tables.
 //
 // A view runs whatever functions its definition calls, a table with row-level
@@ -123,15 +138,18 @@ var tablesCheckedFor = 10 * time.Second
 // advisory lock, or an extension that calls out. The query is parsed and not
 // run, which leaves a lock on each relation it names until the transaction
 // ends; what the server brought itself is passed over. All of it goes in one
-// round trip. An operator or an overload of a built-in function that somebody
-// defined is not seen.
+// round trip.
+//
+// A query can also call a function without sqlguard.ReadsOnly seeing it: as
+// t.f for f(t), by an overload of a built-in one, through an operator, a cast or
+// the check of a domain. So one that somebody defined, that is volatile as
+// every function that acts has to be, has the query refused if its name stands
+// anywhere in it, or if any operator, cast or domain uses it.
 func readsTables(ctx context.Context, server *pgconn.PgConn, statement string) (bool, error) {
 	pipeline := server.StartPipeline(ctx)
 	pipeline.SendQueryParams("begin read only", nil, nil, nil, nil)
 	pipeline.SendPrepare("", statement, nil)
-	pipeline.SendQueryParams(`SELECT 1 FROM pg_catalog.pg_locks AS held JOIN pg_catalog.pg_class AS named ON named.oid = held.relation
-WHERE held.pid = pg_catalog.pg_backend_pid() AND held.locktype = 'relation' AND named.oid >= 16384
-AND (named.relkind NOT IN ('r', 'p', 'm', 'S', 'i', 'I', 't') OR pg_catalog.row_security_active(named.oid)) LIMIT 1`, nil, nil, nil, nil)
+	pipeline.SendQueryParams(moreThanTables, [][]byte{[]byte(statement)}, []uint32{pgtype.TextOID}, nil, nil)
 	pipeline.SendQueryParams("commit", nil, nil, nil, nil)
 	if err := pipeline.Sync(); err != nil {
 		return false, errors.Join(err, pipeline.Close())

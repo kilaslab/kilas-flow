@@ -44,15 +44,17 @@ func (handler *Handler) fastRunner(binding repository.WebhookBinding) (FastRunne
 // as the queue does. The engine's Service implements it.
 type InlineRunner interface {
 	InlineEnabled() bool
-	StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*engine.FastRun, error)
+	StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, accepted bool) (*engine.FastRun, error)
 }
 
 var _ InlineRunner = (*engine.Service)(nil)
 
-// inlineRunner is what runs binding's workflow while its caller waits, when
-// its author left the choice to the server and this process can.
-func (handler *Handler) inlineRunner(r *http.Request, binding repository.WebhookBinding) (InlineRunner, bool) {
-	if binding.Endpoint == nil || !workflow.EndpointRunsInline(binding.Parameters) {
+// inlineRunner is what runs binding's workflow in this process, when its
+// author left the choice to the server and this process can. A form goes on
+// with the pages of a queued run, and a stream reads one's events.
+func (handler *Handler) inlineRunner(r *http.Request, binding repository.WebhookBinding, kind TriggerKind) (InlineRunner, bool) {
+	if kind.Page != nil || responseMode(binding) == modeStreaming ||
+		(binding.Endpoint != nil && !workflow.EndpointRunsInline(binding.Parameters)) {
 		return nil, false
 	}
 	// A delivery that names itself is refused when it comes again, so its run
@@ -65,15 +67,16 @@ func (handler *Handler) inlineRunner(r *http.Request, binding repository.Webhook
 	return runner, ok && runner.InlineEnabled()
 }
 
-// serveInline starts the run and answers from it, and reports false, with
-// nothing done, when the run has to be queued.
-func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, runner InlineRunner) bool {
+// serveInline starts the run and answers, from the run or as soon as it is
+// taken, and reports false, with nothing done, when the run has to be queued.
+func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, runner InlineRunner) bool {
 	if handler.refuseEnded(w, released, binding.TenantID) {
 		return true
 	}
 	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 	defer cancel()
-	run, err := runner.StartInline(accept, binding, payload)
+	immediate := responseMode(binding) == modeImmediate
+	run, err := runner.StartInline(accept, binding, payload, immediate)
 	if errors.Is(err, engine.ErrNotInline) {
 		return false
 	}
@@ -92,6 +95,10 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 	}
 	noteEndpointExecution(r, run.ID)
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
+	if immediate {
+		handler.respondImmediate(w, r, binding, kind)
+		return true
+	}
 	handler.awaitFast(w, released, binding, run)
 	return true
 }
@@ -136,7 +143,7 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 			}
 			if run.Refused() {
 				handler.count(binding.TenantID, metrics.WebhookRefused)
-				answerNotStarted(w, errNotStored)
+				answerNotStarted(w, engine.ErrNotStored)
 				return
 			}
 			if run.Parked() {
@@ -192,16 +199,12 @@ func (handler *Handler) answerFast(w http.ResponseWriter, binding repository.Web
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
 	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable) ||
-		errors.Is(err, errRouteChanged)
+		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored)
 }
 
 // errRouteChanged is a request that found its endpoint by a route another
 // process has replaced since.
 var errRouteChanged = errors.New("the endpoint has just changed")
-
-// errNotStored is a run that ended before its first effect; see
-// engine.FastRun.Refused.
-var errNotStored = errors.New("the run could not be stored")
 
 // answerNotStarted tells the caller to come back. Nothing ran, so trying again
 // repeats nothing.
@@ -217,7 +220,7 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 		return
 	}
 	w.Header().Set("Retry-After", "1")
-	if errors.Is(err, errNotStored) {
+	if errors.Is(err, engine.ErrNotStored) {
 		problem(w, http.StatusServiceUnavailable, "The run could not be stored. Nothing was changed. Try again.")
 		return
 	}

@@ -11,7 +11,7 @@ import (
 //
 // It is a list of what is understood and not of what is refused, so anything
 // new, quoted or defined by the user reads as a statement that may write. What
-// it cannot see is a view or an operator that calls such a function: a READ ONLY
+// it cannot see is a view, an operator or the like that calls such a function: a READ ONLY
 // transaction refuses what that writes, and whoever needs to know beforehand
 // asks the server as well (sqlnode.Connection.QueryTables).
 func ReadsOnly(text string) bool {

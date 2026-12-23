@@ -120,3 +120,6 @@ The guide that walks through the code is
   one item per finding. It needs the
   [Coding Agent node](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/guides/coding-agent.md)
   switched on.
+- [`coding-agent-chat.json`](workflows/coding-agent-chat.json) talks to Claude
+  Code from the editor's Chat panel: each message is a task, and a Simple Memory
+  keeps the conversation. It needs the same node.

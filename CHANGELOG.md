@@ -67,6 +67,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Choose the model per item.** Put the new **Model Selector** node between
+  several chat models and an agent or a chain, and its rules decide which model
+  answers each item: a cheap one for short questions, a strong one for the rest.
+  It works on every node that takes a chat model, on the fallback input and for
+  an agent that is a tool. n8n's Model Selector imports and exports. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#choose-the-model-for-each-item).
 - **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
   an agent that another agent calls: it has its own model, memory, tools and
   instructions, gets one task, and hands back only its answer. Several can work
@@ -1983,6 +1989,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Webhooks start at once too.** A Webhook, or any other trigger another service
+  calls, no longer passes the queue when the server that receives it has a place
+  free. One that answers *Immediately* is saved before it is acknowledged, one that
+  answers from its run is saved as an API Endpoint's is, and a server that dies has
+  either done again.
 - **An expression that reads every item no longer slows a node down with their
   number.** `$input.all()` and `$('Name').all()` made their list again for each item
   that read it: 1,000 items divided by `$input.all().length` took two thirds of a
