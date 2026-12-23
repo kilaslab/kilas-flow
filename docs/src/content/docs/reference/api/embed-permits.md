@@ -87,6 +87,8 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`DELETE /api/v1/credentials/{id}`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`POST /api/v1/credentials/{id}/test`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`POST /api/v1/credentials/{id}/oauth/start`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
+| [`GET /api/v1/setup`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
+| [`POST /api/v1/setup/owner`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/auth/login`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/auth/logout`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/auth/me`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |

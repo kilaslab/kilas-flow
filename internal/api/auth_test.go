@@ -126,7 +126,7 @@ func newAuthenticatedAPIWith(t *testing.T, adjust func(*api.Deps), tenantIDs ...
 	}
 
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 
 	credentialStore := repository.NewCredentialStore(db.DB, cipher)
 	workflowStore := repository.NewWorkflowStore(db.DB).WithWebhooks(webhook.Extract(registry, nodes.WebhookPath))

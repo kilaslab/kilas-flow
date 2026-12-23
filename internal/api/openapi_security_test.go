@@ -57,7 +57,7 @@ func fetchOpenAPIDocument(t *testing.T, handler http.Handler) openAPIDocument {
 func authEnabledDeps() api.Deps {
 	deps := api.Deps{DB: stubPinger{}, Version: "1.2.3"}
 	deps.Config = config.Default()
-	deps.Config.Auth.Enabled = true
+	deps.Config.Auth.Enabled = config.AuthOn
 	return deps
 }
 
@@ -187,7 +187,7 @@ func TestOpenAPIPublicOperationsAreActuallyServedWithoutACredential(t *testing.T
 func TestOpenAPIDeclaresNoRequirementWhenAuthIsDisabled(t *testing.T) {
 	deps := api.Deps{DB: stubPinger{}, Version: "1.2.3"}
 	deps.Config = config.Default()
-	deps.Config.Auth.Enabled = false
+	deps.Config.Auth.Enabled = config.AuthOff
 
 	document := fetchOpenAPIDocument(t, newTestServer(t, deps))
 	if len(document.Security) != 0 {

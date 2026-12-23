@@ -24,6 +24,7 @@ import type {
 import type {
   APIKeyResource,
   CreateAPIKeyInputBody,
+  CreateOwnerInputBody,
   CreateStreamTicketInputBody,
   CreatedAPIKeyResource,
   ErrorModel,
@@ -31,6 +32,7 @@ import type {
   ListApiKeysParams,
   LoginInputBody,
   PrincipalResource,
+  SetupOutputBody,
   StreamTicketResource
 } from '../models';
 
@@ -689,7 +691,198 @@ export function createGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = 
 
 
 
-export type createStreamTicketResponse201 = {
+export type getSetupResponse200 = {
+  data: SetupOutputBody
+  status: 200
+}
+
+export type getSetupResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSetupResponseSuccess = (getSetupResponse200) & {
+  headers: Headers;
+};
+export type getSetupResponseError = (getSetupResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSetupResponse = (getSetupResponseSuccess | getSetupResponseError)
+
+export const getGetSetupUrl = () => {
+
+
+
+
+  return `/api/v1/setup`
+}
+
+/**
+ * Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.
+ * @summary Say whether this server still needs an owner
+ */
+export const getSetup = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getSetupResponse> => {
+
+  return apiFetch<getSetupResponse>(getGetSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSetupQueryKey = () => {
+    const queryKey = [
+    `/api/v1/setup`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getSetup>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetSetupQueryOptions = <TData = Awaited<ReturnType<typeof getSetup>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getSetup>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSetupQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSetup>>> = ({ signal }) => getSetup({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getSetup>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSetup>>, TError> }
+}
+
+export type GetSetupQueryResult = NonNullable<Awaited<ReturnType<typeof getSetup>>>
+export type GetSetupQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.
+ * @summary Say whether this server still needs an owner
+ */
+export function createGetSetup<TData = Awaited<ReturnType<typeof getSetup>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getSetup>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSetup>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetSetupQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSetup>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type createOwnerResponse200 = {
+  data: PrincipalResource
+  status: 200
+}
+
+export type createOwnerResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type createOwnerResponseSuccess = (createOwnerResponse200) & {
+  headers: Headers;
+};
+export type createOwnerResponseError = (createOwnerResponseDefault) & {
+  headers: Headers;
+};
+
+export type createOwnerResponse = (createOwnerResponseSuccess | createOwnerResponseError)
+
+export const getCreateOwnerUrl = () => {
+
+
+
+
+  return `/api/v1/setup/owner`
+}
+
+/**
+ * Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.
+ * @summary Create the owner account
+ */
+export const createOwner = async (createOwnerInputBody: NonReadonly<CreateOwnerInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<createOwnerResponse> => {
+
+  return apiFetch<createOwnerResponse>(getCreateOwnerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createOwnerInputBody)
+  }
+);}
+
+
+
+
+
+export const getCreateOwnerMutationKey = () => ['createOwner'] as const;
+
+export const getCreateOwnerMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof createOwner>>, TError,CreateOwnerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof createOwner>>, TError,CreateOwnerMutationVariables, TContext> => {
+
+const mutationKey = getCreateOwnerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOwner>>, CreateOwnerMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOwner(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOwnerMutationResult = NonNullable<Awaited<ReturnType<typeof createOwner>>>
+    export type CreateOwnerMutationBody = NonReadonly<CreateOwnerInputBody>
+    export type CreateOwnerMutationError = ErrorType<ErrorModel>
+    export type CreateOwnerMutationVariables = {data: NonReadonly<CreateOwnerInputBody>}
+
+    /**
+ * Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.
+ * @summary Create the owner account
+ */
+export const createCreateOwner = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof createOwner>>, TError,CreateOwnerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof createOwner>>,
+        TError,
+        CreateOwnerMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getCreateOwnerMutationOptions(options?.()) }), queryClient);
+    }
+    export type createStreamTicketResponse201 = {
   data: StreamTicketResource
   status: 201
 }

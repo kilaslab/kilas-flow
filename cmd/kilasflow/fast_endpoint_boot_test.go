@@ -55,7 +55,7 @@ func acrossAKillAndAStop(t *testing.T, execution string) {
 	d := &agentDeployment{t: t, binary: os.Args[0], dir: t.TempDir(), port: freeAgentPort(t)}
 	boot := func() *agentProcess {
 		process := d.start("server", []string{
-			"KILASFLOW_TEST_BOOT_HELPER=1", "KILASFLOW_LOG_LEVEL=warn",
+			"KILASFLOW_TEST_BOOT_HELPER=1", "KILASFLOW_LOG_LEVEL=warn", "KILASFLOW_AUTH_ENABLED=false",
 			"KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=" + strings.TrimPrefix(upstream.URL, "http://"),
 		}, "-test.run=^TestBootHelperProcess$")
 		d.eventually("the server is ready", process, func() bool { return d.call(http.MethodGet, "/ready", nil, nil) == http.StatusOK })

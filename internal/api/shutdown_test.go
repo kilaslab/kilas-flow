@@ -143,6 +143,7 @@ func serveStack(t *testing.T, window time.Duration) servingStack {
 	}
 
 	cfg := config.Default()
+	cfg.Auth.Enabled = config.AuthOff
 	cfg.Server.ShutdownTimeout = window
 	server := api.NewServer(api.Deps{
 		Config: cfg, Logger: logger, Version: "0.0.0-test",

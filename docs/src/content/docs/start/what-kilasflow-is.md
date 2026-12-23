@@ -53,11 +53,10 @@ sell what you build with it.
 
 ## What it can't do yet
 
-**Sign-in is off until you turn it on.** Until then, everyone who can reach the
-server is its administrator, and the log says so at every start. [Turn it
-on](/start/install/#turning-authentication-on) before you put it on a network.
-There is no single sign-on: people use an email and a password, and programs use
-an API key.
+**There is no single sign-on.** The first visit to a new server creates its owner
+account, and from then on people sign in with an email and a password, and programs
+use an API key. [Who can use the server](/operate/security/#who-can-use-the-server)
+has the details.
 
 **Your customers share one database.** Each customer is a
 [tenant](/operate/tenants/). Every row names its tenant, and every query asks for

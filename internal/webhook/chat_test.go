@@ -19,9 +19,11 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -1477,7 +1479,7 @@ func TestAKilasFlowUserAuthChatAdmitsASessionAsComposedInProduction(t *testing.T
 	}
 	users := usersByEmail{}
 	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		Enabled: true, Sessions: issuer, Users: users, CookieName: auth.CookieName(false),
+		SignIn: signin.Fixed(config.AuthOn), Sessions: issuer, Users: users,
 	})
 	callers := middleware.NewChatCallers(sessions, nil, "", nil)
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {

@@ -221,6 +221,7 @@ export async function startKilasFlow(benchEndpoint) {
 		cwd: REPO_DIR,
 		env: {
 			...process.env,
+			KILASFLOW_AUTH_ENABLED: 'false',
 			KILASFLOW_SERVER_HOST: '127.0.0.1',
 			KILASFLOW_SERVER_PORT: String(port),
 			KILASFLOW_DATABASE_DSN: join(dataDir, 'kilasflow.db'),

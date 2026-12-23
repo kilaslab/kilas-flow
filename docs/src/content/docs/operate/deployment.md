@@ -29,8 +29,16 @@ first boot:
 mkdir data
 chmod 777 data
 make docker
-docker run -d -p 127.0.0.1::8080 -v ./data:/app/data kilasflow:latest
+docker run -d --name kilasflow -p 127.0.0.1:8080:8080 \
+  -e KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:8080 \
+  -v ./data:/app/data kilasflow:latest
 ```
+
+Open **http://localhost:8080** and create the owner account. The `PUBLISHED_ON`
+variable tells the server how its port is published, which it cannot see itself.
+Leave it out, or wait longer than an hour, and creating the owner takes the setup
+code from `docker logs kilasflow`; [Installation](/start/install/#on-a-server) has the rest about proxies
+and other computers.
 
 `kilasflow:latest` is the tag `make docker` writes next to the versioned one, so
 this runs the code in your checkout. To run a release, skip `make docker` and use

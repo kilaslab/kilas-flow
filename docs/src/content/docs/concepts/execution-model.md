@@ -596,10 +596,11 @@ of `GET /executions`, and `GET /executions` filters by them with a repeatable
 
 ```bash
 # Runs tagged orderId=A-7
-curl -G "$KILASFLOW_HOST/api/v1/executions" --data-urlencode 'customData=orderId=A-7'
+auth="Authorization: Bearer $KILASFLOW_TOKEN"
+curl -G "$KILASFLOW_HOST/api/v1/executions" -H "$auth" --data-urlencode 'customData=orderId=A-7'
 
 # Runs for customer c42 that saved any orderId at all
-curl -G "$KILASFLOW_HOST/api/v1/executions" \
+curl -G "$KILASFLOW_HOST/api/v1/executions" -H "$auth" \
   --data-urlencode 'customData=customer=c42' --data-urlencode 'customData=orderId'
 ```
 
