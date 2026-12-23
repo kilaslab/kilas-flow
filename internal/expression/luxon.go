@@ -23,7 +23,24 @@ import (
 //     n8n produces (`2026-09-19T15:36:41.792+07:00`) and what an upstream API
 //     accepts. Dropping the milliseconds made every round-tripped timestamp
 //     compare unequal.
-type dateValue struct{ at time.Time }
+type dateValue struct {
+	at time.Time
+	// root names the root this date was read from, `$now` or `$today`, and is
+	// empty on every other. Both are one object for a whole evaluation, which
+	// is the only thing `===` asks of two dates.
+	root string
+}
+
+// isDate reports whether a value is a date: the evaluator's own, or one a node
+// left in an item.
+func isDate(value any) bool {
+	switch value.(type) {
+	case dateValue, time.Time:
+		return true
+	default:
+		return false
+	}
+}
 
 // isoMilliLayout is n8n's rendering of a DateTime: ISO 8601, milliseconds,
 // numeric offset.

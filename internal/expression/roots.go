@@ -476,9 +476,9 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		}
 		return vars, nil
 	case "$now":
-		return dateValue{at: ctx.clock()}, nil
+		return dateValue{at: ctx.clock(), root: name}, nil
 	case "$today":
-		return dateValue{at: startOfDay(ctx.clock())}, nil
+		return dateValue{at: startOfDay(ctx.clock()), root: name}, nil
 	case "$tool":
 		if ctx.Tool == nil {
 			return nil, fmt.Errorf("$tool is only available in a Human Review node, while an agent asks to use a tool")
@@ -762,8 +762,15 @@ func (ctx Context) location() *time.Location {
 // clock is the instant `$now` and `$today` read. One instant per evaluation, so
 // two expressions in the same parameter tree cannot disagree about the time.
 func (ctx Context) clock() time.Time {
+	return ctx.clockStopped().Now.In(ctx.location())
+}
+
+// clockStopped is the context with its clock pinned to the present, unless the
+// caller pinned it. Whatever evaluates more than one expression, or one that
+// may name `$now` twice, stops the clock before the first.
+func (ctx Context) clockStopped() Context {
 	if ctx.Now.IsZero() {
-		return time.Now().In(ctx.location())
+		ctx.Now = time.Now()
 	}
-	return ctx.Now.In(ctx.location())
+	return ctx
 }

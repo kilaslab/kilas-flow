@@ -160,6 +160,7 @@ func IsExpression(value any) bool {
 // A failure is a *ParameterError naming the parameter the expression sits in,
 // by its label when the context carries ParameterLabel.
 func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
+	ctx = ctx.clockStopped()
 	resolved := make(map[string]any, len(parameters))
 	for key, value := range parameters {
 		evaluated, err := resolveValue(value, ctx, []any{key})
@@ -285,6 +286,7 @@ func (ctx Context) label(path []any, template string) (named string) {
 // intact, so a number stays a number and a date stays a date a node can use. A
 // template mixing text and expressions returns a string.
 func Evaluate(template string, ctx Context) (any, error) {
+	ctx = ctx.clockStopped()
 	segments, err := split(template)
 	if err != nil {
 		return nil, err
@@ -363,9 +365,14 @@ func plainValue(value any) (any, error) {
 		return nil, fmt.Errorf("a function is not a parameter value")
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue, time.Time, FromAIRequest:
+	case dateValue:
 		// A date keeps its own type inside a container because it knows how to
-		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
+		// marshal as an ISO timestamp. It leaves the evaluation it was `$now`
+		// in, so a later node's `$now` is not the same date.
+		return dateValue{at: typed.at}, nil
+	case time.Time, FromAIRequest:
+		// A time.Time marshals as ISO already, and the agent's marker is a
+		// plain struct.
 		return value, nil
 	case float64:
 		// JSON cannot carry NaN or Infinity. JavaScript's own encoding of them

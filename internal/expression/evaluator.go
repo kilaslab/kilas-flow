@@ -540,6 +540,10 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 
 // addValues is JavaScript's `+`: text when either side is text, arithmetic
 // otherwise.
+//
+// A date is a number here, as in every other operator, except beside text:
+// there it is the ISO text it renders as everywhere else, where JavaScript
+// writes its milliseconds. `'due ' + $today` has always read as a date.
 func addValues(left, right any) any {
 	if isNumericOperand(left) && isNumericOperand(right) {
 		leftNumber, _ := toNumber(left)
@@ -554,7 +558,7 @@ func addValues(left, right any) any {
 // objects, which stringify.
 func isNumericOperand(value any) bool {
 	switch value.(type) {
-	case float64, int, int64, bool, nil, undefinedValue:
+	case float64, int, int64, bool, nil, undefinedValue, dateValue, time.Time:
 		return true
 	default:
 		return false
@@ -577,7 +581,8 @@ func arithmetic(operator string, left, right any) float64 {
 }
 
 // compare matches JavaScript's ordering: text against text is lexicographic,
-// anything else is numeric, and anything involving undefined is false.
+// anything else is numeric — a date is its milliseconds — and anything
+// involving undefined, or text that spells no number, is false.
 func compare(operator string, left, right any) bool {
 	leftText, leftIsText := left.(string)
 	rightText, rightIsText := right.(string)
@@ -626,8 +631,11 @@ func strictlyEqual(left, right any) bool {
 		rightValue, ok := right.(bool)
 		return ok && leftValue == rightValue
 	case dateValue:
+		// Two dates are one object or they differ, whatever their instants:
+		// JavaScript compares objects by identity, and Luxon's are objects.
+		// `$now` and `$today` are the dates an expression can name twice.
 		rightValue, ok := right.(dateValue)
-		return ok && leftValue.at.Equal(rightValue.at)
+		return ok && leftValue.root != "" && leftValue.root == rightValue.root
 	}
 	return false
 }
@@ -671,8 +679,17 @@ func looselyEqual(left, right any) bool {
 		return ok && leftNumber == number
 	case isObjectValue(left) && isObjectValue(right):
 		// Two objects are equal only when they are the same object, and this
-		// evaluator never hands out two references to one object.
+		// evaluator never hands out two references to one object but `$now`
+		// and `$today`.
 		return strictlyEqual(left, right)
+	case isDate(left):
+		// ToPrimitive gives a date's milliseconds, never its text: beside a
+		// number or text a date is compared as that number.
+		number, _ := toNumber(left)
+		return looselyEqual(number, right)
+	case isDate(right):
+		number, _ := toNumber(right)
+		return looselyEqual(left, number)
 	case isObjectValue(left):
 		// ToPrimitive: a collection is compared as the text it renders as.
 		return looselyEqual(jsString(left), right)
@@ -758,9 +775,26 @@ func toNumber(value any) (float64, bool) {
 		return number, true
 	case nil:
 		return 0, true
+	case dateValue:
+		// valueOf: a date is its milliseconds wherever JavaScript wants a
+		// number, which is what makes `$now > $today` a comparison and
+		// `$now - $today` a length of time.
+		return float64(typed.at.UnixMilli()), true
+	case time.Time:
+		return float64(typed.UnixMilli()), true
 	default:
 		return math.NaN(), false
 	}
+}
+
+// toCount is toNumber for an argument that is an amount of something. A date's
+// milliseconds are not one, so `$now.plusDays($today)` stays an error rather
+// than a year in the billions.
+func toCount(value any) (float64, bool) {
+	if isDate(value) {
+		return math.NaN(), false
+	}
+	return toNumber(value)
 }
 
 // jsString renders a value the way JavaScript's string conversion does.
