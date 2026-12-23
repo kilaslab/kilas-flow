@@ -41,16 +41,16 @@ Webhook**
 
 2. Crypto: *Action* **Hash Password**, *Password* `{{ $json.body.password }}`, *Property
    Name* `password_hash`.
-3. PostgreSQL: *Execute Query*, with *Always Output Data* on in the node's settings and
-   the parameters `{{ $json.body.email }}` and `{{ $json.password_hash }}`:
+3. PostgreSQL: *Execute Query*, with the parameters `{{ $json.body.email }}` and
+   `{{ $json.password_hash }}`:
 
    ```sql
    INSERT INTO users (email, password_hash) VALUES (lower($1), $2)
    ON CONFLICT (email) DO NOTHING RETURNING id
    ```
 
-4. IF there is an `{{ $json.id }}`, answer `201`. Otherwise the address is taken, so
-   answer `409`.
+4. IF there is an `{{ $json.id }}`, answer `201`. For an address that is taken, the node
+   puts out `{"rowsAffected": 0}` without an `id`, so answer `409`.
 
 Give this endpoint a rate limit, because hashing a password takes the server a lot of
 work.
