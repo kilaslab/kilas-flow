@@ -1,36 +1,26 @@
 ---
 title: Tenants and accounts
-description: "Operator surface: tenants, their users, and keys minted for another tenant. Generated from the live OpenAPI document."
+description: "Tenants, their users and their API keys, for the operator of a server."
 sidebar:
   order: 15
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+Every operation here needs the operator’s key: an API key of the operator tenant. A customer’s key and a signed-in session are refused.
 
-Operator surface: tenants, their users, and keys minted for another tenant.
+## List tenants
 
-## List tenants (`list-tenants`)
+`GET /api/v1/tenants` (`list-tenants`)
 
-`GET /api/v1/tenants`
+Every tenant in this deployment with its account count, oldest first.
 
-Every tenant in this deployment with its account count, oldest first. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
+```sh
+curl "$KILASFLOW_HOST/api/v1/tenants" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
 
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ListTenantsOutputBody` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ListTenantsOutputBody` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `items` | yes | `array or null` | — |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -47,122 +37,25 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+## Create a tenant
+
+`POST /api/v1/tenants` (`create-tenant`)
+
+Adds a customer. Answers 409 if the ID is taken, so a mistyped create is never mistaken for a successful one.
+
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/tenants" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Create a tenant (`create-tenant`)
-
-`POST /api/v1/tenants`
-
-Adds a customer. Answers 409 if the ID is taken, so a mistyped create is never mistaken for a successful one. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Request body: `application/json` — `CreateTenantInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `id` | yes | `string` | Stable ID; it appears in URLs and on every row scoped to this tenant |
-| `name` | yes | `string` | Display name. Defaults to the ID |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `201` | Created | `application/json` — `TenantResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `TenantResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `settings` | yes | `object` | The tenant's settings, one object per section. A section that is absent falls back to the deployment configuration. |
-| `settingsVersion` | yes | `integer` | Counts the writes that changed settings; 0 means they have never been written |
-| `userCount` | yes | `integer` | Accounts this tenant holds |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "id": "string",
-  "name": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "id": "string",
-  "name": "string",
-  "settings": {},
-  "settingsVersion": 0,
-  "userCount": 0
-}
-```
-
-:::code
-
-```sh title="curl"
 curl -X POST "$KILASFLOW_HOST/api/v1/tenants" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"id":"string","name":"string"}'
+  -d '{"id":"acme","name":"Acme"}'
 ```
 
-```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
-const tenant = await client.createTenant({ id: "acme", name: "Acme" }); // operator credential
-```
-
-```go title="Go"
-payload, _ := json.Marshal(map[string]string{"id": "acme", "name": "Acme"})
-resp, err := http.Post(baseURL+"/api/v1/tenants", "application/json", bytes.NewReader(payload))
-```
-
-:::
-
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Read one tenant (`get-tenant`)
-
-`GET /api/v1/tenants/{id}`
-
-The resource the create response points at. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant ID |
-
-Responses:
-
-| Status | Description | Body |
+| Body field | Type | Description |
 | --- | --- | --- |
-| `200` | OK | `application/json` — `TenantResource` |
-| `default` | Error | `application/problem+json` |
+| `id` | string, required | Stable ID; it appears in URLs and on every row scoped to this tenant. |
+| `name` | string, required | Display name. Defaults to the ID. |
 
-Fields of the `TenantResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `settings` | yes | `object` | The tenant's settings, one object per section. A section that is absent falls back to the deployment configuration. |
-| `settingsVersion` | yes | `integer` | Counts the writes that changed settings; 0 means they have never been written |
-| `userCount` | yes | `integer` | Accounts this tenant holds |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `201`:
 
 ```json
 {
@@ -175,112 +68,72 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+| Field | Description |
+| --- | --- |
+| `settings` | The tenant's settings, one object per section. A section that is absent falls back to the deployment configuration. |
+| `settingsVersion` | Counts the writes that changed settings; 0 means they have never been written. |
+| `userCount` | Accounts this tenant holds. |
+
+## Read one tenant
+
+`GET /api/v1/tenants/{id}` (`get-tenant`)
+
+The resource the create response points at.
+
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/tenants/{id}" \
+curl "$KILASFLOW_HOST/api/v1/tenants/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Update a tenant's settings (`update-tenant`)
-
-`PATCH /api/v1/tenants/{id}`
-
-Changes a tenant's settings. The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.<section>.<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused. Sections this server accepts: endpoints, limits, nodes, notifications, rateLimit.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant ID |
-
-Request body: `application/json` — `UpdateTenantInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `settings` | no | `object` | A merge patch over the tenant's settings: one object per section, null to remove a section or a field |
+| `id` | path | string, required | Tenant ID. |
 
-Responses:
+**Answers** `200` with the same body as [Create a tenant](#create-a-tenant).
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `TenantResource` |
-| `default` | Error | `application/problem+json` |
+## Update a tenant's settings
 
-Fields of the `TenantResource` body:
+`PATCH /api/v1/tenants/{id}` (`update-tenant`)
 
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `settings` | yes | `object` | The tenant's settings, one object per section. A section that is absent falls back to the deployment configuration. |
-| `settingsVersion` | yes | `integer` | Counts the writes that changed settings; 0 means they have never been written |
-| `userCount` | yes | `integer` | Accounts this tenant holds |
+Changes a tenant's settings.
 
-Request (minimal — required fields only):
-
-```json
-{}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "id": "string",
-  "name": "string",
-  "settings": {},
-  "settingsVersion": 0,
-  "userCount": 0
-}
-```
+The body's settings object is merged into the stored one section by section, as a JSON merge patch (RFC 7396): a section set to null is removed, so the tenant falls back to the deployment configuration for it; an object is merged field by field, and a field set to null is removed. A section or field this server does not accept is refused with tenant_settings_unknown_key, a value its section rejects with tenant_settings_invalid, both as 422 with one error per problem located at body.settings.\<section>.\<field>; a patch with any problem writes nothing. A write that changes the document bumps settingsVersion by one, and an unchanged one keeps it. A change applies at once on the process that served it and within 5 s on every other process. Sections this server accepts: endpoints, limits, nodes, notifications, rateLimit.
 
 ```sh
 curl -X PATCH "$KILASFLOW_HOST/api/v1/tenants/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{}'
+  -d '{"settings":{"limits":{"maxActiveWorkflows":20}}}'
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Delete a tenant and everything it owns (`delete-tenant`)
-
-`DELETE /api/v1/tenants/{id}`
-
-Deletes a customer: its executions and their payload files, workflows and their versions, credentials and secret bindings, schedules, webhook deliveries and routes, datastores and their physical tables, vector rows, accounts, keys and finally the tenant row itself. This is irreversible, and it is reserved for the operator credential: a customer's key is refused like any other non-operator principal. The call is idempotent — repeat it until every count is zero and tenantRemoved is false, which is also how a deletion that a client timeout interrupted is resumed. An unknown id answers 200 with zero counts rather than 404: a deletion means "remove everything keyed to this id", and that has to clean up rows an earlier partial deletion or a stale embed session left behind. The operator's own tenant is refused with 409, because deleting it deletes the credential the caller is using. The tenant's keys and accounts are locked out first, so nothing can write while its rows are going, and a deletion that fails leaves it locked out — the safe direction. A failure names the step it stopped in and the same request resumes from there; the deletion also runs on past the client's own timeout, so a caller that gives up early should send the request again rather than assume it stopped. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant ID |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `TenantDeletionResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `TenantDeletionResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `binaries` | yes | `BinaryRemoval` | Payload files and bytes removed from disk |
-| `binaries.bytes` | yes | `integer` | Total size of the files removed |
-| `binaries.executions` | yes | `integer` | Payload directories removed, one per execution |
-| `binaries.files` | yes | `integer` | Files removed below those directories |
-| `datastoreTables` | yes | `integer` | Physical datastore tables dropped, which are not rows in a covered table |
-| `removed` | yes | `object` | Rows removed per table; every covered table appears, including those found empty |
-| `tenantId` | yes | `string` | The tenant this deletion removed |
-| `tenantRemoved` | yes | `boolean` | Whether the tenant's own row was deleted by this call |
+| `id` | path | string, required | Tenant ID. |
 
-Response (skeleton — every field, placeholder values):
+| Body field | Type | Description |
+| --- | --- | --- |
+| `settings` | object | A merge patch over the tenant's settings: one object per section, null to remove a section or a field. |
+
+**Answers** `200` with the same body as [Create a tenant](#create-a-tenant).
+
+## Delete a tenant and everything it owns
+
+`DELETE /api/v1/tenants/{id}` (`delete-tenant`)
+
+Deletes a customer: its executions and their payload files, workflows and their versions, credentials and secret bindings, schedules, webhook deliveries and routes, datastores and their physical tables, vector rows, accounts, keys and finally the tenant row itself.
+
+This is irreversible, and it is reserved for the operator credential: a customer's key is refused like any other non-operator principal. The call is idempotent — repeat it until every count is zero and tenantRemoved is false, which is also how a deletion that a client timeout interrupted is resumed. An unknown id answers 200 with zero counts rather than 404: a deletion means "remove everything keyed to this id", and that has to clean up rows an earlier partial deletion or a stale embed session left behind. The operator's own tenant is refused with 409, because deleting it deletes the credential the caller is using. The tenant's keys and accounts are locked out first, so nothing can write while its rows are going, and a deletion that fails leaves it locked out — the safe direction. A failure names the step it stopped in and the same request resumes from there; the deletion also runs on past the client's own timeout, so a caller that gives up early should send the request again rather than assume it stopped.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/tenants/{id}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Tenant ID. |
+
+**Answers** `200`:
 
 ```json
 {
@@ -296,39 +149,33 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+| Field | Description |
+| --- | --- |
+| `binaries` | Payload files and bytes removed from disk. |
+| `binaries.bytes` | Total size of the files removed. |
+| `binaries.executions` | Payload directories removed, one per execution. |
+| `binaries.files` | Files removed below those directories. |
+| `datastoreTables` | Physical datastore tables dropped, which are not rows in a covered table. |
+| `removed` | Rows removed per table; every covered table appears, including those found empty. |
+| `tenantId` | The tenant this deletion removed. |
+| `tenantRemoved` | Whether the tenant's own row was deleted by this call. |
+
+## List a tenant's accounts
+
+`GET /api/v1/tenants/{id}/users` (`list-tenant-users`)
+
+Reads one tenant's accounts. No password hash is ever included.
+
 ```sh
-curl -X DELETE "$KILASFLOW_HOST/api/v1/tenants/{id}" \
+curl "$KILASFLOW_HOST/api/v1/tenants/{id}/users" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## List a tenant's accounts (`list-tenant-users`)
-
-`GET /api/v1/tenants/{id}/users`
-
-Reads one tenant's accounts. No password hash is ever included. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant ID |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ListTenantUsersOutputBody` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ListTenantUsersOutputBody` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `items` | yes | `array or null` | — |
+| `id` | path | string, required | Tenant ID. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -345,117 +192,30 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/tenants/{id}/users" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
+## Create an account in a tenant
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
+`POST /api/v1/tenants/{id}/users` (`create-tenant-user`)
 
-## Create an account in a tenant (`create-tenant-user`)
-
-`POST /api/v1/tenants/{id}/users`
-
-Creates a dashboard account that can sign in immediately. This is the path that used to be reachable only through the one-time bootstrap or a raw insert. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant the account belongs to |
-
-Request body: `application/json` — `CreateTenantUserInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `email` | yes | `string` | Sign-in address. Unique across the deployment, because login presents an address and nothing else |
-| `name` | yes | `string` | Display name |
-| `password` | yes | `string` | Hashed with PBKDF2 before it reaches the database |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `201` | Created | `application/json` — `UserResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `UserResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `disabledAt` | no | `string` | — |
-| `email` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `tenantId` | yes | `string` | — |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "email": "user@example.com",
-  "name": "string",
-  "password": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "disabledAt": "2026-01-02T15:04:05Z",
-  "email": "user@example.com",
-  "id": "string",
-  "name": "string",
-  "tenantId": "string"
-}
-```
+Creates a dashboard account that can sign in immediately. This is the path that used to be reachable only through the one-time bootstrap or a raw insert.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/users" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"email":"user@example.com","name":"string","password":"string"}'
+  -d '{"email":"ada@acme.example","name":"Ada","password":"a long password"}'
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Disable an account (`disable-tenant-user`)
-
-`POST /api/v1/tenants/{id}/users/{userId}/disable`
-
-Stops the account signing in from the next request onwards. The row is kept so the workflows and executions it authored still have a name. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant the account belongs to |
-| `userId` | path | yes | string | Account to disable or re-enable |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `UserResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `UserResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `disabledAt` | no | `string` | — |
-| `email` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `tenantId` | yes | `string` | — |
+| `id` | path | string, required | Tenant the account belongs to. |
 
-Response (skeleton — every field, placeholder values):
+| Body field | Type | Description |
+| --- | --- | --- |
+| `email` | string, required | Sign-in address. Unique across the deployment, because login presents an address and nothing else. |
+| `name` | string, required | Display name. |
+| `password` | string, required | Hashed with PBKDF2 before it reaches the database. |
+
+**Answers** `201`:
 
 ```json
 {
@@ -467,183 +227,91 @@ Response (skeleton — every field, placeholder values):
   "tenantId": "string"
 }
 ```
+
+Can be missing: `disabledAt`.
+
+## Disable an account
+
+`POST /api/v1/tenants/{id}/users/{userId}/disable` (`disable-tenant-user`)
+
+Stops the account signing in from the next request onwards. The row is kept so the workflows and executions it authored still have a name.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/users/{userId}/disable" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Re-enable an account (`enable-tenant-user`)
-
-`POST /api/v1/tenants/{id}/users/{userId}/enable`
-
-Clears the offboarding marker, so the account signs in again with its existing password. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant the account belongs to |
-| `userId` | path | yes | string | Account to disable or re-enable |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `UserResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `UserResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `disabledAt` | no | `string` | — |
-| `email` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `tenantId` | yes | `string` | — |
+| `id` | path | string, required | Tenant the account belongs to. |
+| `userId` | path | string, required | Account to disable or re-enable. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `200` with the same body as [Create an account in a tenant](#create-an-account-in-a-tenant).
 
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "disabledAt": "2026-01-02T15:04:05Z",
-  "email": "user@example.com",
-  "id": "string",
-  "name": "string",
-  "tenantId": "string"
-}
-```
+## Re-enable an account
+
+`POST /api/v1/tenants/{id}/users/{userId}/enable` (`enable-tenant-user`)
+
+Clears the offboarding marker, so the account signs in again with its existing password.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/users/{userId}/enable" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Replace an account's password (`set-tenant-user-password`)
-
-`POST /api/v1/tenants/{id}/users/{userId}/password`
-
-Sets a new password. This is the operator's reset: the old password stops working at once, and sessions minted under it are cut loose by the account's password version. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string |  |
-| `userId` | path | yes | string |  |
-
-Request body: `application/json` — `SetUserPasswordInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `password` | yes | `string` | Replacement password. The old one stops working immediately |
+| `id` | path | string, required | Tenant the account belongs to. |
+| `userId` | path | string, required | Account to disable or re-enable. |
 
-Responses:
+**Answers** `200` with the same body as [Create an account in a tenant](#create-an-account-in-a-tenant).
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `UserResource` |
-| `default` | Error | `application/problem+json` |
+## Replace an account's password
 
-Fields of the `UserResource` body:
+`POST /api/v1/tenants/{id}/users/{userId}/password` (`set-tenant-user-password`)
 
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `disabledAt` | no | `string` | — |
-| `email` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `tenantId` | yes | `string` | — |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "password": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "disabledAt": "2026-01-02T15:04:05Z",
-  "email": "user@example.com",
-  "id": "string",
-  "name": "string",
-  "tenantId": "string"
-}
-```
+Sets a new password. This is the operator's reset: the old password stops working at once, and sessions minted under it are cut loose by the account's password version.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/users/{userId}/password" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"password":"string"}'
+  -d '{"password":"a new long password"}'
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Mint an API key for a tenant (`create-tenant-api-key`)
-
-`POST /api/v1/tenants/{id}/api-keys`
-
-Mints a key on another tenant's behalf. The existing /api-keys endpoint can only mint for the caller, so without this a new tenant could be created and then never used. The token is returned exactly once and is never listed. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant the key will belong to |
-
-Request body: `application/json` — `CreateTenantAPIKeyInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `label` | yes | `string` | How the key will be recognised later |
-
-Responses:
-
-| Status | Description | Body |
+| Parameter | In | Type |
 | --- | --- | --- |
-| `201` | Created | `application/json` — `CreatedAPIKeyResource` |
-| `default` | Error | `application/problem+json` |
+| `id` | path | string, required |
+| `userId` | path | string, required |
 
-Fields of the `CreatedAPIKeyResource` body:
+| Body field | Type | Description |
+| --- | --- | --- |
+| `password` | string, required | Replacement password. The old one stops working immediately. |
 
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `expiresAt` | no | `string` | — |
-| `id` | yes | `string` | — |
-| `label` | yes | `string` | — |
-| `prefix` | yes | `string` | — |
-| `scopes` | no | `array or null` | Absent on a tenant-wide key; present on an agent token |
-| `token` | yes | `string` | The full key. Shown once and never again. |
-| `workflowId` | no | `string` | — |
+**Answers** `200` with the same body as [Create an account in a tenant](#create-an-account-in-a-tenant).
 
-Request (minimal — required fields only):
+## Mint an API key for a tenant
 
-```json
-{
-  "label": "string"
-}
+`POST /api/v1/tenants/{id}/api-keys` (`create-tenant-api-key`)
+
+Mints a key on another tenant's behalf. The existing /api-keys endpoint can only mint for the caller, so without this a new tenant could be created and then never used. The token is returned exactly once and is never listed.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/api-keys" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"label":"acme-backend"}'
 ```
 
-Response (skeleton — every field, placeholder values):
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Tenant the key will belong to. |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `label` | string, required | How the key will be recognised later. |
+
+**Answers** `201`:
 
 ```json
 {
@@ -660,59 +328,34 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+Can be missing: `expiresAt`, `scopes`, `workflowId`.
+
+| Field | Description |
+| --- | --- |
+| `scopes` | Absent on a tenant-wide key; present on an agent token. |
+| `token` | The full key. Shown once and never again. |
+
+## Get a tenant's usage
+
+`GET /api/v1/tenants/{id}/usage` (`get-tenant-usage`)
+
+The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential.
+
+An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
+
 ```sh
-curl -X POST "$KILASFLOW_HOST/api/v1/tenants/{id}/api-keys" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
-  -H "content-type: application/json" \
-  -d '{"label":"string"}'
+curl "$KILASFLOW_HOST/api/v1/tenants/{id}/usage" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
-
-## Get a tenant's usage (`get-tenant-usage`)
-
-`GET /api/v1/tenants/{id}/usage`
-
-The same report as get-usage, for any tenant, so a host can bill each of its customers from one credential. An unknown or deleted tenant answers zeros: a tenant's ledger is removed with the tenant, so read it before deleting one you still have to bill. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet. Requires the operator credential: an API key scoped to the operator tenant. Any other principal, a customer's key or any session, is refused.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Tenant ID |
-| `from` | query | no | string | First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. |
-| `to` | query | no | string | Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. |
-| `granularity` | query | no | string | Group by UTC day, by UTC month, or into one total |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `UsageResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `UsageResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `executions` | yes | `array or null` | Executions by period, trigger and final status, ordered by period, then trigger, then status |
-| `from` | yes | `string` | First day of the range, inclusive, as a UTC date |
-| `granularity` | yes | `string` | How the rows are grouped |
-| `models` | yes | `array or null` | Model calls by period and model name, ordered by period, then model |
-| `to` | yes | `string` | Last day of the range, inclusive, as a UTC date |
-| `totals` | yes | `UsageTotals` | The whole range summed |
-| `totals.cancelled` | yes | `integer` | — |
-| `totals.completionTokens` | yes | `integer` | — |
-| `totals.durationMs` | yes | `integer` | Wall time of those executions, from queueing to their end, in milliseconds |
-| `totals.executions` | yes | `integer` | Executions that ended in the range, in any final status |
-| `totals.failed` | yes | `integer` | — |
-| `totals.modelCalls` | yes | `integer` | — |
-| `totals.nodeRuns` | yes | `integer` | Node runs those executions recorded |
-| `totals.promptTokens` | yes | `integer` | — |
-| `totals.succeeded` | yes | `integer` | — |
-| `totals.totalTokens` | yes | `integer` | — |
+| `id` | path | string, required | Tenant ID. |
+| `from` | query | string | First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. |
+| `to` | query | string | Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. |
+| `granularity` | query | string | Group by UTC day, by UTC month, or into one total. One of `day`, `month` or `total`. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -754,9 +397,14 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/tenants/{id}/usage" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
+| Field | Description |
+| --- | --- |
+| `executions` | Executions by period, trigger and final status, ordered by period, then trigger, then status. |
+| `from` | First day of the range, inclusive, as a UTC date. |
+| `granularity` | How the rows are grouped. One of `day`, `month` or `total`. |
+| `models` | Model calls by period and model name, ordered by period, then model. |
+| `to` | Last day of the range, inclusive, as a UTC date. |
+| `totals` | The whole range summed. |
+| `totals.durationMs` | Wall time of those executions, from queueing to their end, in milliseconds. |
+| `totals.executions` | Executions that ended in the range, in any final status. |
+| `totals.nodeRuns` | Node runs those executions recorded. |

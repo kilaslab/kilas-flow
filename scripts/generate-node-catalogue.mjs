@@ -1,32 +1,27 @@
 /**
- * Renders the node catalogue and the credential-type reference into the docs
+ * Renders the node reference and the credential-type reference into the docs
  * site from a real binary.
  *
- * Both pages describe the catalogue a default install serves, which is a
- * product fact: the parameters, ports and credential types a workflow author
- * can pick. Neither page is hand-written, for the same reason the API
- * reference is not — a hand-written copy drifts the first time a node gains a
- * parameter. The data comes from `GET /api/v1/node-types` and
- * `GET /api/v1/credential-types` of a KilasFlow server built and booted right
- * here (the same arrangement as scripts/generate-api-reference.mjs), plus
- * one thing the API does not serve: the n8n mapping table, which
+ * The pages describe what a default install serves: `GET /api/v1/node-types`
+ * and `GET /api/v1/credential-types` of a KilasFlow server built and booted
+ * right here (the same arrangement as scripts/generate-api-reference.mjs),
+ * plus one thing the API does not serve: the n8n mapping table, which
  * scripts/n8n-mappings prints from the importer.
  *
  * Usage:
  *
  *   node scripts/generate-node-catalogue.mjs          # regenerate the pages
- *   node scripts/generate-node-catalogue.mjs --check  # fail if either is stale
+ *   node scripts/generate-node-catalogue.mjs --check  # fail if any is stale
  *
- * One structured page per reference rather than one page per node type:
- * 69 types would be 69 pages a reader has to search between, while one page
- * with an index table and deep links is one Ctrl-F. The page's counts are
- * part of the committed output, so the check below is the drift gate: a node
- * added or removed changes the byte-compare, exactly like the catalogue-size
- * facts scripts/docs-facts writes.
+ * It writes reference/node-catalogue.md (the index), one page per node type
+ * under reference/nodes/, and reference/credential-types.md. It owns the
+ * reference/nodes/ folder: a page there that no node type produces is removed,
+ * and --check fails on one. The index and the credential page carry their
+ * counts, which scripts/docs-facts compares with the Go packages.
  */
 
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -36,6 +31,7 @@ import { withServerURL } from './openapi-spec.mjs';
 const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const referenceDir = join(repoDir, 'docs', 'src', 'content', 'docs', 'reference');
 const cataloguePath = join(referenceDir, 'node-catalogue.md');
+const nodesDir = join(referenceDir, 'nodes');
 const credentialTypesPath = join(referenceDir, 'credential-types.md');
 
 // The n8n node types each KilasFlow type imports from. The node-types response
@@ -89,8 +85,8 @@ function indexGroups(types, newestOf) {
 	return groups;
 }
 
-// The first sentence of a description says what the node is for; the rest is in
-// its own section.
+// The first sentence of a description says what the node is for; the rest is on
+// its own page.
 function firstSentence(text) {
 	const line = oneLine(text);
 	const end = line.search(/\.(\s|$)/);
@@ -98,10 +94,26 @@ function firstSentence(text) {
 }
 
 function oneLine(text) {
-	return String(text ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+	return String(text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-// github-slugger's rule, reimplemented for the index's deep links: lowercase,
+function sentence(text) {
+	return /[.?!…]$/.test(text) ? text : `${text}.`;
+}
+
+// markdown escapes what a catalogue's plain text would turn into markup: a
+// table's pipe everywhere, and emphasis, tags and links outside code spans.
+function markdown(text) {
+	return withCode(oneLine(text))
+		.split(/(`[^`]*`)/)
+		.map((piece, index) => {
+			const escaped = index % 2 ? piece : piece.replace(/\\/g, '\\\\').replace(/[*<[\]]/g, '\\$&').replace(/(^|\W)_|_(?=\W|$)/g, (match) => match.replace('_', '\\_'));
+			return escaped.replace(/\|/g, '\\|');
+		})
+		.join('');
+}
+
+// github-slugger's rule, reimplemented for the links to a heading: lowercase,
 // drop anything that is not a word character, hyphen or space, spaces to
 // hyphens. The link validator checks anchors at build time, so a mismatch
 // here fails `make docs-build` rather than shipping a dead link.
@@ -109,221 +121,445 @@ function slug(text) {
 	return text.toLowerCase().replace(/[^\w\- ]/g, '').replace(/ /g, '-');
 }
 
-function renderPorts(ports) {
-	if (!ports || ports.length === 0) return '—';
-	return ports.map((port) => `\`${port.name}\` (${port.kind}${port.displayName ? `, ${port.displayName}` : ''})`).join(', ');
+// withCode puts JSON and expressions of a description in code spans. As prose
+// their quotes would turn into curly ones, which nobody can paste.
+function withCode(text) {
+	return text
+		.split(/(`[^`]*`)/)
+		.map((piece, index) => {
+			if (index % 2) return piece;
+			let out = '';
+			for (let at = 0; at < piece.length; at += 1) {
+				if (/^(?:\{\s?"|\{\{|\[\{\s?"|\[")/.test(piece.slice(at))) {
+					let depth = 0;
+					let end = at;
+					do {
+						if ('{['.includes(piece[end])) depth += 1;
+						if ('}]'.includes(piece[end])) depth -= 1;
+						end += 1;
+					} while (depth > 0 && end < piece.length);
+					if (depth === 0) {
+						out += `\`${piece.slice(at, end)}\``;
+						at = end - 1;
+						continue;
+					}
+				}
+				out += piece[at];
+			}
+			return out;
+		})
+		.join('');
 }
+
+function kebab(text) {
+	return text
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
+}
+
+const code = (value) => (String(value).includes('`') ? `\`\` ${value} \`\`` : `\`${value}\``);
+
+function listed(items, last = 'and') {
+	return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${last} ${items.at(-1)}`;
+}
+
+// The value a default stands for. An expression and a resource locator are
+// objects in the catalogue; a reader wants what is in them.
+function defaultValue(value) {
+	if (value && typeof value === 'object' && !Array.isArray(value)) {
+		if (value.mode === 'expression' || value.__rl) return value.value;
+		if (Object.keys(value).length === 0) return undefined;
+	}
+	if (Array.isArray(value) && value.length === 0) return undefined;
+	return value === null || value === '' ? undefined : value;
+}
+
+// A long or many-line default does not fit a table cell; it is shown as a
+// block under the table.
+const isLong = (value) => typeof value === 'string' && (value.includes('\n') || value.length > 90);
 
 function renderDefault(value) {
-	if (value === undefined || value === null || value === '') return '—';
-	if (typeof value === 'object') return `\`${JSON.stringify(value)}\``;
-	return `\`${String(value)}\``;
+	const shown = defaultValue(value);
+	if (shown === undefined) return '';
+	if (isLong(shown)) return 'below';
+	return code((typeof shown === 'object' ? JSON.stringify(shown) : String(shown)).replace(/\|/g, '\\|'));
 }
 
-// renderParameters flattens one node's parameter list into table rows, one
-// level of nesting included (dotted keys), with an option parameter's values
-// inline — capped, because a picker with twenty options is what the editor
-// is for; the page says which values exist, not all of them at any width.
-function renderParameters(lines, definition) {
-	const parameters = definition.parameters ?? [];
-	if (parameters.length === 0) return;
-	lines.push('Parameters:');
-	lines.push('');
-	lines.push('| Parameter | Kind | Required | Default | Description |');
-	lines.push('| --- | --- | --- | --- | --- |');
-	for (const parameter of parameters) {
-		const description = oneLine(parameter.description);
-		const options = (parameter.options ?? []).map((option) => option.value ?? option.label);
-		const optionNote = options.length > 0 ? ` Options: ${options.slice(0, 12).map((value) => `\`${value}\``).join(', ')}${options.length > 12 ? ', …' : ''}.` : '';
-		const modes = (parameter.modes ?? []).map((mode) => mode.name);
-		const modeNote = modes.length > 0 ? ` Modes: ${modes.map((mode) => `\`${mode}\``).join(', ')}.` : '';
-		lines.push(`| \`${parameter.key}\` | ${parameter.kind} | ${parameter.required ? 'yes' : 'no'} | ${renderDefault(parameter.default)} | ${description}${optionNote}${modeNote} |`);
-		for (const field of parameter.fields ?? []) {
-			const fieldOptions = (field.options ?? []).map((option) => option.value ?? option.label);
-			const fieldOptionNote = fieldOptions.length > 0 ? ` Options: ${fieldOptions.slice(0, 12).map((value) => `\`${value}\``).join(', ')}${fieldOptions.length > 12 ? ', …' : ''}.` : '';
-			lines.push(`| \`${parameter.key}.${field.key}\` | ${field.kind} | ${field.required ? 'yes' : 'no'} | ${renderDefault(field.default)} | ${oneLine(field.description)}${fieldOptionNote} |`);
-		}
+// table drops every column that no row fills.
+function table(headings, rows) {
+	const kept = headings.map((_, index) => index === 0 || rows.some((row) => row[index]));
+	const line = (cells) => `| ${cells.filter((_, index) => kept[index]).join(' | ')} |`;
+	return [line(headings), line(headings.map(() => '---')), ...rows.map(line), ''];
+}
+
+const maxOptions = 30;
+
+function renderDescription(field) {
+	const parts = [];
+	if (field.description) parts.push(sentence(markdown(field.description)));
+	const { minValue, maxValue } = field.typeOptions ?? {};
+	if (minValue !== undefined && maxValue !== undefined) parts.push(`${minValue} to ${maxValue}.`);
+	else if (minValue !== undefined) parts.push(`At least ${minValue}.`);
+	else if (maxValue !== undefined) parts.push(`At most ${maxValue}.`);
+	const options = (field.options ?? []).map((option) => option.value ?? option.label).filter((value) => value !== '');
+	if (options.length > 0) {
+		const shown = options.slice(0, maxOptions).map((value) => code(value));
+		const more = options.length - shown.length;
+		parts.push(`${field.kind === 'multiOptions' ? 'Any of' : 'One of'} ${more > 0 ? `${shown.join(', ')} and ${more} more` : listed(shown, 'or')}.`);
 	}
-	lines.push('');
+	const modes = (field.modes ?? []).map((mode) => code(mode.name));
+	if (modes.length > 0) parts.push(`${modes.length > 1 ? 'Modes' : 'Mode'}: ${listed(modes)}.`);
+	return parts.join(' ');
 }
 
-function renderCatalogue(nodeTypes, credentialTypes, mappings, version) {
+function renderKind(field) {
+	const kind = field.typeOptions?.multipleValues && field.kind !== 'fixedCollection' ? `list of ${field.kind}` : field.kind;
+	return [kind, field.required && 'required', field.secret && 'secret'].filter(Boolean).join(', ');
+}
+
+// flatten lists a field and what a collection holds, with dotted keys.
+function flatten(fields, prefix = '') {
+	return fields.flatMap((field) => [{ ...field, path: `${prefix}${field.key}` }, ...flatten(field.fields ?? [], `${prefix}${field.key}.`)]);
+}
+
+// renderValue is a line with the kind and the default, and the description
+// under it. Two columns fit the page; five pushed the description off it.
+function renderValue(field) {
+	const fallback = renderDefault(field.default);
+	const first = [renderKind(field), fallback && `default ${fallback}`].filter(Boolean).join(', ');
+	return [first, renderDescription(field)].filter(Boolean).join('<br />');
+}
+
+function renderFields(fields) {
+	const flat = flatten(fields);
+	const lines = table(
+		['Field', 'What it takes'],
+		flat.map((field) => [`${markdown(field.label || field.key)}<br />${code(field.path)}`, renderValue(field)])
+	);
+	for (const field of flat) {
+		const value = defaultValue(field.default);
+		if (!isLong(value)) continue;
+		lines.push(`The default of \`${field.path}\`:`, '', '```text', ...value.trimEnd().split('\n'), '```', '');
+	}
+	return lines;
+}
+
+// The hand-written page that teaches a node, by type. A link to a page that
+// moved fails the docs build.
+const guides = {
+	agents: ['AI agents', '/guides/ai-agents/'],
+	vectors: ['Vector search', '/guides/vector-search/'],
+	files: ['Work with files', '/guides/files/'],
+	tables: ['Data tables', '/guides/data-tables/'],
+	javascript: ['JavaScript code', '/guides/code-javascript/'],
+	codingAgent: ['Coding Agent', '/guides/coding-agent/'],
+	command: ['Execute Command', '/guides/execute-command/'],
+	person: ['Ask a person and wait', '/guides/ask-a-person/'],
+	chat: ['Chat Trigger', '/concepts/chat-trigger/'],
+	respondToChat: ['Respond to Chat', '/concepts/chat-trigger/#respond-to-chat'],
+	endpoints: ['API endpoints', '/concepts/api-endpoints/'],
+	triggers: ['Triggers and webhooks', '/concepts/webhooks/'],
+	answers: ['Four ways to answer', '/concepts/webhooks/#four-ways-to-answer'],
+	forms: ['Forms', '/concepts/webhooks/#form'],
+	formPages: ['Multi-page forms', '/concepts/webhooks/#multi-page-forms'],
+	services: ['Triggers a service calls', '/concepts/webhooks/#triggers-a-service-calls'],
+	polling: ['Triggers that look for something new', '/concepts/webhooks/#triggers-that-look-for-something-new'],
+	schedule: ['Scheduling', '/concepts/webhooks/#scheduling'],
+	mcp: ['MCP Server Trigger', '/concepts/webhooks/#mcp-server-trigger'],
+	events: ['Events from your app', '/guides/app-events/'],
+	tools: ['Workflows as tools of your AI agent', '/guides/agent-tools/'],
+	subworkflows: ['Sub-workflows', '/concepts/execution-model/#sub-workflows'],
+	loops: ['Loops', '/concepts/execution-model/'],
+	customData: ['Custom execution data', '/concepts/execution-model/#custom-execution-data'],
+	failures: ['Hear about failures', '/guides/test-and-debug/#hear-about-failures'],
+	login: ['Sign up and log in', '/guides/sign-up-and-log-in/'],
+	n8n: ['Replace a placeholder', '/guides/n8n-migration/']
+};
+
+const guideOfType = {
+	'kilasflow.agent': 'agents',
+	'kilasflow.agentSkill': 'codingAgent',
+	'kilasflow.apiEndpoint': 'endpoints',
+	'kilasflow.chatTrigger': 'chat',
+	'kilasflow.code': 'javascript',
+	'kilasflow.codeTool': 'javascript',
+	'kilasflow.codingAgent': 'codingAgent',
+	'kilasflow.compression': 'files',
+	'kilasflow.convertToFile': 'files',
+	'kilasflow.datastore': 'tables',
+	'kilasflow.datastoreTool': 'tables',
+	'kilasflow.editImage': 'files',
+	'kilasflow.emailReadImap': 'polling',
+	'kilasflow.errorTrigger': 'failures',
+	'kilasflow.executeCommand': 'command',
+	'kilasflow.executeWorkflow': 'subworkflows',
+	'kilasflow.executeWorkflowTrigger': 'subworkflows',
+	'kilasflow.executionData': 'customData',
+	'kilasflow.extractFromFile': 'files',
+	'kilasflow.foreignCode': 'javascript',
+	'kilasflow.form': 'formPages',
+	'kilasflow.formTrigger': 'forms',
+	'kilasflow.gmailTrigger': 'polling',
+	'kilasflow.googleCalendarTrigger': 'polling',
+	'kilasflow.googleDriveTrigger': 'polling',
+	'kilasflow.googleSheetsTrigger': 'polling',
+	'kilasflow.hostEvent': 'events',
+	'kilasflow.humanReview': 'person',
+	'kilasflow.jsCode': 'javascript',
+	'kilasflow.jwt': 'login',
+	'kilasflow.loop': 'loops',
+	'kilasflow.mcpTrigger': 'mcp',
+	'kilasflow.readWriteFile': 'files',
+	'kilasflow.respondToChat': 'respondToChat',
+	'kilasflow.respondToWebhook': 'answers',
+	'kilasflow.rssFeedReadTrigger': 'polling',
+	'kilasflow.schedule': 'schedule',
+	'kilasflow.slackTrigger': 'services',
+	'kilasflow.telegramTrigger': 'services',
+	'kilasflow.toolTrigger': 'tools',
+	'kilasflow.unsupported': 'n8n',
+	'kilasflow.vectorStoreTool': 'vectors',
+	'kilasflow.wait': 'person',
+	'kilasflow.webhook': 'triggers',
+	'kilasflow.whatsAppTrigger': 'services',
+	'pack.wahaTrigger': 'services'
+};
+
+// A node that only plugs into an AI node is taught where that node is.
+const guideOfOutput = {
+	ai_languageModel: 'agents',
+	ai_memory: 'agents',
+	ai_tool: 'agents',
+	ai_outputParser: 'agents',
+	ai_embedding: 'vectors',
+	ai_vectorStore: 'vectors',
+	ai_retriever: 'vectors',
+	ai_reranker: 'vectors',
+	ai_document: 'vectors',
+	ai_textSplitter: 'vectors'
+};
+
+function guideFor(definition) {
+	const key = guideOfType[definition.type] ?? (definition.outputs ?? []).map((port) => guideOfOutput[port.kind]).find(Boolean) ?? (definition.type.startsWith('kilasflow.vectorStore') ? 'vectors' : undefined);
+	return key && guides[key];
+}
+
+// Ports are worth a line only where they are more than one plain `main`.
+const isPlain = (ports) => ports.length === 1 && ports[0].kind === 'main';
+
+function renderPorts(ports) {
+	if (ports.length === 0) return 'none';
+	return ports
+		.map((port) => {
+			const name = port.displayName ? markdown(port.displayName) : code(port.name);
+			const notes = [port.kind !== 'main' && code(port.kind), port.required && 'required'].filter(Boolean);
+			return notes.length > 0 ? `${name} (${notes.join(', ')})` : name;
+		})
+		.join(', ');
+}
+
+function group(nodeTypes) {
 	const byType = new Map();
 	for (const definition of nodeTypes) {
 		if (!byType.has(definition.type)) byType.set(definition.type, []);
 		byType.get(definition.type).push(definition);
 	}
-	const types = [...byType.keys()].sort();
-	const pairs = nodeTypes.length;
-	const builtinPairs = nodeTypes.filter((definition) => definition.source === 'builtin').length;
-	const packPairs = pairs - builtinPairs;
-	const builtinTypes = types.filter((type) => byType.get(type)[0].source === 'builtin').length;
-
-	const lines = [];
-	lines.push('---');
-	lines.push('title: Node catalogue');
-	lines.push('description: Every node type a default install serves — what it does, its parameters, ports and credentials, and the n8n nodes that import onto it. Generated from the live catalogue.');
-	lines.push('sidebar:');
-	lines.push('  order: 7');
-	lines.push('---');
-	lines.push('');
-	lines.push('<!-- Generated from GET /api/v1/node-types of a real binary by scripts/generate-node-catalogue.mjs — do not edit by hand. -->');
-	lines.push('');
-	lines.push(`> **Generated reference — KilasFlow \`${version}\`.** Produced from the node catalogue a real binary serves at \`GET /api/v1/node-types\`, not hand-written. The per-type counts and every table below are the committed output, and \`make generate-node-catalogue-check\` fails when the catalogue changes without a regeneration.`);
-	lines.push('');
-	lines.push(`A default install serves **${types.length} distinct node types** across **${pairs} type-and-version pairs**: ${builtinTypes} types (${builtinPairs} pairs) compiled into the binary and ${types.length - builtinTypes} types (${packPairs} pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node\'s own documentation, where it carries one.`);
-	lines.push('');
-	lines.push("The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H \"Authorization: Bearer $KILASFLOW_TOKEN\" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.");
-	lines.push('');
-	lines.push('## Index');
-	lines.push('');
-	const newestOf = (type) => byType.get(type)[byType.get(type).length - 1];
-	for (const [heading, members] of indexGroups(types, newestOf)) {
-		lines.push(`### ${heading}`);
-		lines.push('');
-		lines.push('| Node | What it does | Type |');
-		lines.push('| --- | --- | --- |');
-		for (const type of members.sort((left, right) => newestOf(left).displayName.localeCompare(newestOf(right).displayName, 'en'))) {
-			lines.push(`| [${oneLine(newestOf(type).displayName)}](#${slug(type)}) | ${firstSentence(newestOf(type).description)} | \`${type}\` |`);
-		}
-		lines.push('');
-	}
-	for (const type of types) {
-		const definitions = byType.get(type);
-		const newest = definitions[definitions.length - 1];
-		lines.push(`## ${type}`);
-		lines.push('');
-		const description = oneLine(newest.description) || oneLine(newest.displayName);
-		lines.push(`${description}${/\.$/.test(description) ? '' : '.'}`);
-		lines.push('');
-		lines.push('| | |');
-		lines.push('| --- | --- |');
-		lines.push(`| Display name | ${oneLine(newest.displayName)} |`);
-		lines.push(`| Category | ${oneLine(newest.category)}${newest.group?.length ? ` (${newest.group.join(', ')})` : ''} |`);
-		lines.push(`| Versions | ${definitions.map((definition) => `\`${definition.version}\``).join(', ')} |`);
-		lines.push(`| Inputs | ${renderPorts(newest.inputs)} |`);
-		lines.push(`| Outputs | ${renderPorts(newest.outputs)} |`);
-		const credentials = newest.credentials ?? [];
-		lines.push(`| Credentials | ${credentials.length > 0 ? credentials.map((credential) => `\`${credential.type}\`${credential.required ? ' (required)' : ''}`).join(', ') : '—'} |`);
-		const n8n = mappings.get(type) ?? [];
-		lines.push(`| Source | ${newest.source} |`);
-		lines.push(`| Imports from n8n | ${n8n.map((entry) => `\`${entry}\``).join(', ') || '—'} |`);
-		if (newest.documentationUrl) lines.push(`| Documentation | ${newest.documentationUrl} |`);
-		lines.push('');
-		if (definitions.length > 1) {
-			lines.push(`Parameters below are version \`${newest.version}\`, the newest; earlier versions may differ.`);
-			lines.push('');
-		}
-		renderParameters(lines, newest);
-	}
-	return lines.join('\n') + '\n';
+	return byType;
 }
 
-function renderCredentialTypes(credentialTypes, version) {
-	const lines = [];
-	lines.push('---');
-	lines.push('title: Credential types');
-	lines.push('description: Every credential type the server knows — its fields, which are secret, where an empty allowed-domains list may send it — generated from the live catalogue.');
-	lines.push('sidebar:');
-	lines.push('  order: 8');
-	lines.push('---');
-	lines.push('');
-	lines.push('<!-- Generated from GET /api/v1/credential-types of a real binary by scripts/generate-node-catalogue.mjs — do not edit by hand. -->');
-	lines.push('');
-	lines.push(`> **Generated reference — KilasFlow \`${version}\`.** Produced from the credential-type catalogue a real binary serves at \`GET /api/v1/credential-types\`, not hand-written.`);
-	lines.push('');
-	lines.push(`**${credentialTypes.length} credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.`);
-	lines.push('');
-	lines.push('| ID | Name | Fields | Testable |');
-	lines.push('| --- | --- | --- | --- |');
-	for (const type of credentialTypes) {
-		lines.push(`| [\`${type.id}\`](#${slug(type.id)}) | ${oneLine(type.displayName)} | ${(type.fields ?? []).map((field) => `\`${field.key}\``).join(', ')} | ${type.testable ? 'yes' : 'no'} |`);
+// The page of each type is named after what the editor calls the node. Two
+// nodes with one name get the last part of their type behind it.
+function pageNames(byType) {
+	const taken = new Map();
+	for (const [type, definitions] of byType) {
+		const name = kebab(definitions.at(-1).displayName);
+		taken.set(name, [...(taken.get(name) ?? []), type]);
 	}
-	lines.push('');
-	for (const type of credentialTypes) {
-		lines.push(`## ${type.id}`);
-		lines.push('');
-		const description = oneLine(type.description) || oneLine(type.displayName);
-		lines.push(`${description}${/\.$/.test(description) ? '' : '.'}`);
-		lines.push('');
-		lines.push('| Field | Required | Secret | Default | Description |');
-		lines.push('| --- | --- | --- | --- | --- |');
-		for (const field of type.fields ?? []) {
-			lines.push(`| \`${field.key}\` | ${field.required ? 'yes' : 'no'} | ${field.secret ? 'yes' : 'no'} | ${renderDefault(field.default)} | ${oneLine(field.description)} |`);
-		}
-		lines.push('');
-		if (type.defaultDomains?.length) {
-			lines.push(`An empty allowed-domains list means **${type.defaultDomains.map((domain) => `\`${domain}\``).join(', ')}** for this type.`);
-			lines.push('');
-		} else if (type.defaultDomainPatterns?.length) {
-			lines.push(`An empty allowed-domains list means **${type.defaultDomainPatterns.map((host) => `\`${host}\``).join(', ')}** for this type, with the credential's own \`${type.defaultDomainsFrom}\` in place of \`{${type.defaultDomainsFrom}}\`.`);
-			lines.push('');
-		} else if (type.defaultDomainsFrom) {
-			lines.push(`An empty allowed-domains list means **the host of \`${type.defaultDomainsFrom}\`** for this type — the address its owner set.`);
-			lines.push('');
-		} else {
-			lines.push('An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.');
-			lines.push('');
-		}
-		lines.push(type.testable
-			? 'The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.'
-			: 'This type answers `untestable` on the test endpoints — there is no probe that proves it.');
-		lines.push('');
+	const names = new Map();
+	for (const [name, types] of taken) {
+		for (const type of types) names.set(type, types.length === 1 ? name : `${name}-${kebab(type.split('.').at(-1))}`);
 	}
-	return lines.join('\n') + '\n';
+	if (new Set(names.values()).size !== byType.size) throw new Error('node-catalogue: two node types share one page name');
+	return names;
+}
+
+const generatedBy = (details = '') => `<!-- Generated by scripts/generate-node-catalogue.mjs. Do not edit by hand.${details} -->`;
+
+function renderIndex(byType, names, counts) {
+	const newestOf = (type) => byType.get(type).at(-1);
+	const lines = [
+		'---',
+		'title: Nodes',
+		'description: Every node that comes with KilasFlow, by category.',
+		'---',
+		'',
+		generatedBy(` ${counts}`),
+		'',
+		`A new server has these **${byType.size} nodes**. [Node packs](/guides/build-nodes-for-your-api/) add more. [\`GET /api/v1/node-types\`](/reference/api/nodes/) lists the nodes of your own server.`,
+		''
+	];
+	for (const [heading, members] of indexGroups([...byType.keys()].sort(), newestOf)) {
+		members.sort((left, right) => newestOf(left).displayName.localeCompare(newestOf(right).displayName, 'en'));
+		lines.push(`## ${heading}`, '');
+		lines.push(
+			...table(
+				['Node', 'What it does'],
+				// The id is the heading this node had when all nodes were one page.
+				members.map((type) => [`<a id="${slug(type)}"></a>[${markdown(newestOf(type).displayName)}](/reference/nodes/${names.get(type)}/)`, markdown(firstSentence(newestOf(type).description))])
+			)
+		);
+	}
+	return lines.join('\n');
+}
+
+function renderNode(definitions, credentialTypes, mappings) {
+	const newest = definitions.at(-1);
+	const isImported = newest.category === 'Imported';
+	const description = oneLine(newest.description) || newest.displayName;
+	const lede = firstSentence(description);
+	const rest = description.slice(lede.length).trim();
+	const lines = ['---', `title: ${JSON.stringify(newest.displayName)}`, `description: ${JSON.stringify(sentence(withCode(lede)))}`, '---', '', generatedBy(), ''];
+	if (rest) lines.push(sentence(markdown(rest)), '');
+	const guide = guideFor(newest);
+	if (guide) lines.push(`Guide: [${guide[0]}](${guide[1]}).`, '');
+
+	const facts = [['Version', listed(definitions.map((definition) => String(definition.version)))]];
+	const credentials = newest.credentials ?? [];
+	if (credentials.length > 0) {
+		const link = (credential) => {
+			const known = credentialTypes.find((type) => type.id === credential.type);
+			if (!known) throw new Error(`node-catalogue: ${newest.type} names the unknown credential type ${credential.type}`);
+			return `[${markdown(known.displayName)}](/reference/credential-types/#${slug(known.displayName)})${credential.required ? ' (required)' : ''}`;
+		};
+		facts.push([credentials.length > 1 ? 'Credentials' : 'Credential', credentials.map(link).join(', ')]);
+	}
+	// A placeholder has every port there is, since it stands for any node.
+	const inputs = isImported ? [] : (newest.inputs ?? []);
+	const outputs = isImported ? [] : (newest.outputs ?? []);
+	if (inputs.length > 0 && !isPlain(inputs)) facts.push(['Inputs', renderPorts(inputs)]);
+	if ((outputs.length > 0 || inputs.length > 0) && !isPlain(outputs)) facts.push(['Outputs', renderPorts(outputs)]);
+	const n8n = mappings.get(newest.type) ?? [];
+	if (n8n.length > 0) facts.push([`[n8n ${n8n.length > 1 ? 'nodes' : 'node'}](/reference/n8n-nodes/) it replaces`, n8n.map((entry) => code(entry)).join(', ')]);
+	if (newest.documentationUrl) facts.push(["The service's own documentation", `[${new URL(newest.documentationUrl).host}](${newest.documentationUrl})`]);
+	lines.push(...table(['Type', code(newest.type)], facts));
+
+	// A notice is text in the node's panel, not a value; an imported node's
+	// notices are values the importer writes.
+	const isText = (field) => field.kind === 'notice' && !isImported;
+	const parameters = newest.parameters ?? [];
+	for (const notice of parameters.filter(isText)) {
+		lines.push(`**${markdown(notice.label).replace(/\.$/, '')}.** ${sentence(markdown(notice.description))}`, '');
+	}
+	const fields = parameters.filter((field) => !isText(field));
+	if (fields.length === 0) return lines.join('\n');
+	lines.push('## Parameters', '');
+	const notes = [];
+	if (definitions.length > 1) notes.push(`These are the parameters of version ${newest.version}.`);
+	if (flatten(fields).some((field) => field.required && field.visibleWhen)) {
+		notes.push('The editor shows a field when it applies, and a field is required only then.');
+	}
+	if (fields.some((field) => (field.fields ?? []).some((nested) => renderDefault(nested.default)))) {
+		notes.push('A key with a dot is an option you add. Its default is the value it has when you add it.');
+	}
+	if (notes.length > 0) lines.push(notes.join(' '), '');
+	lines.push(...renderFields(fields));
+	return lines.join('\n');
+}
+
+// The types whose secret goes wherever the request goes until its owner names
+// hosts, and those whose secret never leaves the server. Every other type
+// without hosts of its own is a server the credential names.
+const checksOnly = new Set(['hmacAuth', 'jwtAuth', 'sqlite', 'whatsAppTriggerApi']);
+const isServer = (type) => type.fields?.some((field) => field.key === 'host');
+
+function renderHosts(type) {
+	const label = (key) => type.fields.find((field) => field.key === key)?.label ?? key;
+	if (type.defaultDomains?.length) return `Sent only to ${listed(type.defaultDomains.map(code))}.`;
+	if (type.defaultDomainPatterns?.length) {
+		return `Sent only to ${listed(type.defaultDomainPatterns.map(code))}, with the credential's own **${label(type.defaultDomainsFrom)}**.`;
+	}
+	if (type.defaultDomainsFrom) return `Sent only to the host in **${label(type.defaultDomainsFrom)}**.`;
+	if (checksOnly.has(type.id)) return '';
+	if (isServer(type)) return `Sent only to the server in **${label('host')}**.`;
+	return '**Can go to any host** until you fill in **Allowed hosts**.';
+}
+
+function renderCredentialTypes(credentialTypes) {
+	const types = [...credentialTypes].sort((left, right) => left.displayName.localeCompare(right.displayName, 'en'));
+	const headings = new Set(types.map((type) => slug(type.displayName)));
+	if (headings.size !== types.length) throw new Error('node-catalogue: two credential types share one name');
+	const lines = [
+		'---',
+		'title: Credential types',
+		'description: The fields of every credential type, and the hosts each one is sent to.',
+		'---',
+		'',
+		generatedBy(),
+		'',
+		`KilasFlow has **${types.length} credential types**, and a [node pack](/reference/node-packs/#credential-types) can add its own. KilasFlow can test a testable type against the service, before and after you save it.`,
+		'',
+		'Under each type you see where its secret may go. **Allowed hosts** on a credential replaces that. [Credentials](/concepts/credentials/) has the rules.',
+		'',
+		...table(
+			['Name', 'Type', 'Testable'],
+			types.map((type) => [`[${markdown(type.displayName)}](#${slug(type.displayName)})`, code(type.id), type.testable ? 'yes' : 'no'])
+		)
+	];
+	for (const type of types) {
+		// The heading was the type's id before; its anchor stays.
+		if (!headings.has(slug(type.id))) lines.push(`<a id="${slug(type.id)}"></a>`, '');
+		lines.push(`## ${markdown(type.displayName)}`, '');
+		const hosts = renderHosts(type);
+		lines.push(sentence(markdown(type.description || type.displayName)), '');
+		if (hosts) lines.push(hosts, '');
+		lines.push(...renderFields(type.fields ?? []));
+	}
+	return lines.join('\n');
 }
 
 async function main() {
 	const check = process.argv.includes('--check');
 	const mappings = await n8nMappings();
-	// One boot serves every read: the two catalogues and the OpenAPI
-	// document's info block, which is where the banner's version comes from —
-	// the same source the API reference's banner names.
-	const { nodeTypes, credentialTypes, version } = await withServerURL(async (baseURL) => {
-		const [nodesResponse, credentialsResponse, specResponse] = await Promise.all([
-			fetch(`${baseURL}/api/v1/node-types`),
-			fetch(`${baseURL}/api/v1/credential-types`),
-			fetch(`${baseURL}/api/openapi.json`)
-		]);
+	const { nodeTypes, credentialTypes } = await withServerURL(async (baseURL) => {
+		const [nodesResponse, credentialsResponse] = await Promise.all([fetch(`${baseURL}/api/v1/node-types`), fetch(`${baseURL}/api/v1/credential-types`)]);
 		if (!nodesResponse.ok || !credentialsResponse.ok) {
 			throw new Error(`node-catalogue: catalogue endpoints answered ${nodesResponse.status}/${credentialsResponse.status}`);
 		}
-		const document = await specResponse.json();
-		return {
-			nodeTypes: await nodesResponse.json(),
-			credentialTypes: await credentialsResponse.json(),
-			version: document?.info?.version ?? 'unknown'
-		};
+		return { nodeTypes: await nodesResponse.json(), credentialTypes: await credentialsResponse.json() };
 	});
 
+	const byType = group(nodeTypes);
+	const unknown = Object.keys(guideOfType).filter((type) => !byType.has(type));
+	if (unknown.length > 0) throw new Error(`node-catalogue: guideOfType names types the server does not have: ${unknown.join(', ')}`);
+	const names = pageNames(byType);
+	const packs = nodeTypes.filter((definition) => definition.source === 'pack');
+	const counts = `${byType.size} node types in ${nodeTypes.length} versions, ${new Set(packs.map((definition) => definition.type)).size} types in ${packs.length} versions from packs.`;
 	const outputs = new Map();
-	outputs.set(cataloguePath, renderCatalogue(nodeTypes, credentialTypes, mappings, version));
-	outputs.set(credentialTypesPath, renderCredentialTypes(credentialTypes, version));
+	outputs.set(cataloguePath, renderIndex(byType, names, counts));
+	outputs.set(credentialTypesPath, renderCredentialTypes(credentialTypes));
+	for (const [type, definitions] of byType) {
+		outputs.set(join(nodesDir, `${names.get(type)}.md`), renderNode(definitions, credentialTypes, mappings));
+	}
+	await mkdir(nodesDir, { recursive: true });
+	const extra = (await readdir(nodesDir)).map((name) => join(nodesDir, name)).filter((path) => !outputs.has(path));
 
 	if (!check) {
-		for (const [path, content] of outputs) {
-			await writeFile(path, content);
-		}
-		console.log(`node-catalogue: wrote ${outputs.size} pages (${nodeTypes.length} type-and-version pairs, ${nodeTypes.filter((definition) => definition.source === 'pack').length} from packs; ${credentialTypes.length} credential types)`);
+		for (const path of extra) await rm(path);
+		for (const [path, content] of outputs) await writeFile(path, content);
+		console.log(`node-catalogue: wrote ${outputs.size} pages (${counts} ${credentialTypes.length} credential types)`);
 		return;
 	}
-	let failed = false;
+	const stale = extra.map((path) => `${path} belongs to no node type`);
 	for (const [path, content] of outputs) {
-		let committed;
-		try {
-			committed = await readFile(path, 'utf8');
-		} catch {
-			console.error(`node-catalogue: ${path} is missing. Run \`node scripts/generate-node-catalogue.mjs\` and commit the result.`);
-			failed = true;
-			continue;
-		}
-		if (committed !== content) {
-			console.error(`node-catalogue: ${path} is stale. Run \`node scripts/generate-node-catalogue.mjs\` and commit the result.`);
-			failed = true;
-		}
+		const committed = await readFile(path, 'utf8').catch(() => undefined);
+		if (committed === undefined) stale.push(`${path} is missing`);
+		else if (committed !== content) stale.push(`${path} is stale`);
 	}
-	if (failed) throw new Error('generated node catalogue is stale');
-	console.log(`node-catalogue: ${outputs.size} pages fresh (${nodeTypes.length} pairs, ${credentialTypes.length} credential types)`);
+	if (stale.length > 0) {
+		throw new Error(`node-catalogue: ${stale.join('\nnode-catalogue: ')}\nRun \`make generate-node-catalogue\` and commit the result.`);
+	}
+	console.log(`node-catalogue: ${outputs.size} pages fresh (${counts} ${credentialTypes.length} credential types)`);
 }
 
 try {

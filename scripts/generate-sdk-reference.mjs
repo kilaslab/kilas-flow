@@ -25,9 +25,8 @@
  *
  * The class's methods are grouped under the `// --- Section ---` markers the
  * source itself uses, so the page's structure is the source's structure. A
- * declaration this script cannot parse is skipped loudly rather than
- * silently: the page ends with the count of symbols rendered, and a dropped
- * symbol changes that count, which the check catches.
+ * declaration that disappears from the page changes the committed file, which
+ * the check catches.
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -46,9 +45,7 @@ const pagePath = join(repoDir, 'docs', 'src', 'content', 'docs', 'reference', 's
  *
  * Line-based on purpose. The SDK's style is uniform (tabs, one declaration
  * per line, JSDoc above), and a full parser would add a dependency the docs
- * build does not have. When the style changes, this fails loudly instead of
- * rendering something wrong: the page ends with the count of symbols
- * rendered, and a dropped symbol changes that count, which the check catches.
+ * build does not have.
  */
 function parseSource(text) {
 	const lines = text.split('\n');
@@ -61,7 +58,10 @@ function parseSource(text) {
 	// The first paragraph of a JSDoc block, as one line of prose.
 	const firstParagraph = (block) => {
 		const text = block.join(' ').replace(/\s+/g, ' ').trim();
-		return (text.split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? '').trim();
+		return (text.split(/(?<=\.)\s+(?=[A-Z])/)[0] ?? '').replace(/\{@link (?:KilasFlowClient\.)?([^}]+)\}/g, '`$1`')
+			// A ticket of this repository says nothing to a reader.
+			.replace(/\s*\([A-Z]+-[a-z0-9]{6}\)/g, '')
+			.trim();
 	};
 
 	for (let index = 0; index < lines.length; index += 1) {
@@ -110,7 +110,7 @@ function parseSource(text) {
 
 		if (classMatch) {
 			className = classMatch[1];
-			declarations.push({ kind: 'class', name: className, doc: pendingDoc, group, code: `export class ${className}`, line: index + 1 });
+			declarations.push({ kind: 'class', name: className, doc: pendingDoc, group, code: `class ${className}`, line: index + 1 });
 			pendingDoc = undefined;
 			continue;
 		}
@@ -130,11 +130,10 @@ function parseSource(text) {
 }
 
 /**
- * Collects a declaration as one collapsed string, stopping where the
- * declaration ends: a method or function at the body's opening brace, a
- * type or const at its semicolon, an interface at its opening brace (the
- * reference names it and quotes its doc; a field list would duplicate the
- * JSDoc that already says what the fields mean).
+ * Collects a declaration as a reader needs it: a method or function up to the
+ * body's opening brace on one line, an interface with its fields, a type or a
+ * const up to its semicolon. Comments go, and so does the last `signal`
+ * argument every request method has: the page says it once.
  *
  * Parentheses and braces are counted separately, because a signature ends
  * where its parentheses have closed and a `{` or `;` follows — a brace
@@ -142,12 +141,21 @@ function parseSource(text) {
  * and the body's own braces must not extend it.
  */
 function signatureFrom(lines, start, mode) {
+	if (mode === 'interface') {
+		const end = lines.findIndex((line, index) => index >= start && /\}\s*$/.test(line) && !line.startsWith('\t'));
+		return withoutComments(lines.slice(start, end + 1).join('\n'))
+			.split('\n')
+			.map((line) => line.trimEnd().replace(/\t/g, '  '))
+			.filter((line) => line.trim())
+			.join('\n')
+			.replace(/^export /, '');
+	}
 	let text = '';
 	let parens = 0;
 	let braces = 0;
-	for (let index = start; index < Math.min(lines.length, start + 20); index += 1) {
-		const trimmed = lines[index].replace(/^\t/, '').trim();
-		text += (text ? ' ' : '') + trimmed;
+	for (let index = start; index < Math.min(lines.length, start + 60); index += 1) {
+		const trimmed = lines[index].trim();
+		text += (text ? '\n' : '') + trimmed;
 		for (const character of trimmed) {
 			if (character === '(' || character === '[') parens += 1;
 			if (character === ')' || character === ']') parens -= 1;
@@ -157,16 +165,28 @@ function signatureFrom(lines, start, mode) {
 		const endsDeclaration =
 			mode === 'method' || mode === 'function'
 				? parens === 0 && (/[{;]$/.test(trimmed) || braces < 0)
-				: mode === 'interface'
-					? /\{$/.test(trimmed)
-					: parens === 0 && braces === 0 && /;$/.test(trimmed);
+				: parens === 0 && braces === 0 && /;$/.test(trimmed);
 		if (endsDeclaration) break;
 	}
-	return text
+	const flat = withoutComments(text)
 		.replace(/\s+/g, ' ')
 		.replace(/;$/, '')
 		.replace(/\s*\{$/, '')
+		.replace(/^export /, '')
+		.replace(/^async /, '')
+		.replace(/\(\s+/g, '(')
+		.replace(/,?\s+\)/g, ')')
+		.replace(/(?:, )?signal\?: AbortSignal\)/, ')')
+		.replace(/= \| /, '= ')
 		.trim();
+	// A long union reads as a list.
+	if (mode !== 'type' || flat.length <= 100) return flat;
+	const [name, ...union] = flat.split(/ = | \| (?=\{|')/);
+	return [`${name} =`, ...union.map((member) => `  | ${member}`)].join('\n');
+}
+
+function withoutComments(text) {
+	return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
 function renderDeclaration(entry) {
@@ -186,90 +206,100 @@ async function main() {
 
 	const server = parseSource(await readFile(join(sdkDir, 'src', 'server.ts'), 'utf8'));
 	const browser = parseSource(await readFile(join(sdkDir, 'src', 'browser.ts'), 'utf8'));
-	const http = parseSource(await readFile(join(sdkDir, 'src', 'http.ts'), 'utf8'));
+	// http.ts is no entry point: of what it holds, the page has the error, its
+	// problem and the options the client takes.
+	const fromHTTP = ['KilasFlowError', 'ProblemDetail', 'TransportOptions'];
+	const http = parseSource(await readFile(join(sdkDir, 'src', 'http.ts'), 'utf8')).filter((entry, index, all) => {
+		const owner = all.slice(0, index).findLast((earlier) => earlier.kind === 'class')?.name;
+		return fromHTTP.includes(entry.kind === 'method' ? owner : entry.name);
+	});
 
 	// Methods are grouped under the `// --- Section ---` markers the client
-	// class body uses; a method with no marker (a constructor, or a method of
-	// a class that has no markers) is grouped under its own class's name.
-	// Top-level exports share one "Exports" section, in source order.
-	const headingOf = (entry, classNames) => {
-		if (entry.kind === 'method') return entry.group || classNames.at(-1) || 'Methods';
-		if (entry.kind === 'class') return 'Classes';
-		return 'Exports';
+	// class body uses; a class comes with its constructor and the methods no
+	// marker covers. The other exports are the module's functions and types.
+	const headingOf = (entry) => {
+		if (entry.kind === 'method') return entry.group || entry.owner;
+		if (entry.kind === 'class') return entry.name;
+		return entry.kind === 'function' ? 'Functions' : 'Types';
 	};
 	const renderModule = (title, subtitle, declarations) => {
+		let owner = '';
+		const entries = [];
+		for (const entry of declarations) {
+			if (entry.kind === 'class') owner = entry.name;
+			if (entry.name === 'constructor') {
+				entries.find((candidate) => candidate.name === owner).code = entry.code.replace('constructor', `new ${owner}`);
+				continue;
+			}
+			// An overloaded method is one entry with each way to call it. The
+			// signature with the body comes last and is none of them.
+			const previous = entries.at(-1);
+			if (entry.kind === 'method' && previous?.name === entry.name) {
+				previous.overloads = [...(previous.overloads ?? [previous.code]), entry.code];
+				previous.code = previous.overloads.slice(0, -1).join('\n');
+				continue;
+			}
+			entries.push({ ...entry, owner });
+		}
+		const order = ['Functions', ...new Set(entries.map(headingOf).filter((heading) => heading !== 'Functions' && heading !== 'Types')), 'Types'];
 		const lines = [`## ${title}`, '', subtitle, ''];
-		const classNames = [];
-		for (const entry of declarations) {
-			if (entry.kind === 'class') classNames.push(entry.name);
-		}
-		const groups = [];
-		for (const entry of declarations) {
-			const heading = headingOf(entry, classNames.slice(0, classNames.indexOf(entry.name) + 1));
-			if (!groups.includes(heading)) groups.push(heading);
-		}
-		for (const heading of groups) {
-			lines.push('', `### ${heading}`, '');
-			for (const entry of declarations) {
-				if (headingOf(entry, classNames.slice(0, classNames.indexOf(entry.name) + 1)) !== heading) continue;
-				lines.push(`#### \`${entry.name}\``, '', renderDeclaration(entry), '');
+		for (const heading of order) {
+			const members = entries.filter((entry) => headingOf(entry) === heading);
+			if (members.length === 0) continue;
+			lines.push(`### ${heading}`, '');
+			for (const entry of members) {
+				if (entry.kind !== 'class') lines.push(`#### \`${entry.name}\``, '');
+				lines.push(renderDeclaration(entry), '');
 			}
 		}
-		return lines.join('\n');
+		return lines.join('\n').trimEnd();
 	};
 
 	const serverPage = renderModule(
-		'Server entry point (`@kilaslab/flow-sdk/server`)',
-		'The backend client. It carries the host\'s API credentials, so it must never be bundled into a browser. Construct once per credential: `new KilasFlowClient({ baseUrl, apiKey })`.',
-		server
+		'Server',
+		'Import from `@kilaslab/flow-sdk/server`. The client holds your API key, so never send this module to a browser. Make one client for each key.',
+		[...server, ...http]
 	);
 	const browserPage = renderModule(
-		'Browser entry point (`@kilaslab/flow-sdk/browser`)',
-		'The page half: mount the embedded editor, drive it, and watch a run. Nothing here needs or accepts a privileged API key.',
+		'Browser',
+		'Import from `@kilaslab/flow-sdk/browser`. It opens the editor in your page, controls it and follows a run. It needs no API key.',
 		browser
 	);
-	const sharedPage = renderModule(
-		'Shared (`@kilaslab/flow-sdk`)',
-		'What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilaslab/flow-sdk` once.',
-		http
-	);
-
-	const entryRows = Object.entries(pkg.exports ?? {})
-		.map(([subpath, conditions]) => `| \`@kilaslab/flow-sdk${subpath === '.' ? '' : subpath.replace(/^\./, '')}\` | \`${conditions.import}\` |`)
-		.join('\n');
+	// What each entry point of the package is for; a new one needs its line.
+	const purposes = {
+		'.': 'Everything, and the types of the API. Not for a browser.',
+		'./server': 'Your server: the client for the API.',
+		'./browser': 'Your page: the embedded editor and the events of a run.'
+	};
+	const entryRows = Object.keys(pkg.exports ?? {}).map((subpath) => {
+		if (!purposes[subpath]) throw new Error(`sdk-reference: sdk/package.json exports ${subpath}, which scripts/generate-sdk-reference.mjs has no line for`);
+		return `| \`@kilaslab/flow-sdk${subpath.replace(/^\./, '')}\` | ${purposes[subpath]} |`;
+	}).join('\n');
 
 	const counted = (declarations, kind) => declarations.filter((entry) => entry.kind === kind).length;
 	const page = `---
-title: Host SDK
-description: The @kilaslab/flow-sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
-sidebar:
-  order: 6
+title: SDK reference
+description: "Every method, function and type of @kilaslab/flow-sdk."
 ---
 
-<!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
+<!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — \`@kilaslab/flow-sdk\` \`${sdkVersion}\`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run \`make generate-sdk-reference\`. The guide is [Using the host SDK](/guides/sdk/).
+This is version ${sdkVersion}. The [JavaScript SDK guide](/guides/sdk/) shows how to install and use it.
 
-The SDK is ESM-only, with no runtime dependencies. Install it with \`npm install @kilaslab/flow-sdk\`; the [install instructions](/guides/sdk/#install) cover the other paths.
-
-## Entry points
-
-The \`exports\` map in \`sdk/package.json\` is the authority; both current subpaths, as this page was generated:
-
-| Import | Module |
+| Import | For |
 | --- | --- |
 ${entryRows}
+
+A method that sends a request also takes an \`AbortSignal\` as its last argument. The signatures below leave it out.
 
 ${serverPage}
 
 ${browserPage}
-
-${sharedPage}
 `;
 
 	if (!check) {
 		await writeFile(pagePath, page);
-		console.log(`sdk-reference: wrote ${pagePath} (SDK ${sdkVersion}, ${counted(server, 'method')} client methods, ${counted(server, 'function') + counted(browser, 'function') + counted(http, 'function')} exported functions)`);
+		console.log(`sdk-reference: wrote ${pagePath} (SDK ${sdkVersion}, ${counted(server, 'method')} client methods, ${counted(server, 'function') + counted(browser, 'function')} exported functions)`);
 		return;
 	}
 	let committed;
