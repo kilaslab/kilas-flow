@@ -20,8 +20,8 @@ import (
 // Subscription is one topic a trigger consumes as a member of a group.
 type Subscription struct {
 	Topic, Group string
-	// FromBeginning starts a group that has no offsets with the oldest message
-	// instead of the next one.
+	// FromBeginning starts a partition the group has no offset for with the
+	// oldest message instead of the next one. See start for the whole rule.
 	FromBeginning bool
 	// Memory is the trigger's own, for all its subscriptions. Nil remembers
 	// nothing.
