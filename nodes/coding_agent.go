@@ -77,7 +77,7 @@ func codingAgentNode() node.Definition {
 		Description: "Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:folder-code"},
+		Icon:        &node.NodeIcon{Light: "builtin:code-bot"},
 		IconColor:   "#0f766e",
 		Inputs: []workflow.Port{
 			{Name: "main", Kind: workflow.ConnectionMain},
@@ -204,7 +204,7 @@ func validateCodingAgent(n workflow.Node) error {
 		text, isText := n.Parameters[key].(string)
 		return strings.TrimSpace(text), isText && !strings.Contains(text, "{{") && !strings.HasPrefix(text, "=")
 	}
-	if strings.TrimSpace(textParameter(n.Parameters, "prompt")) == "" {
+	if statementText(n.Parameters, "prompt") == "" {
 		return errors.New("prompt is required")
 	}
 	if folder, known := literal("folder"); known && n.Parameters["folder"] != nil {

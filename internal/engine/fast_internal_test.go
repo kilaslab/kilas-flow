@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -442,5 +443,31 @@ func TestARunStopsWaitingForTheRecorderWhenTheServerMayNot(t *testing.T) {
 	}
 	if lost := closeRecorder(t, recorder, 200*time.Millisecond); lost != 7 {
 		t.Errorf("%d runs reported lost, want all 7", lost)
+	}
+}
+
+// A run its sender is told was not taken is taken back without waiting for
+// room: the sender waits for its answer meanwhile.
+func TestAWithdrawalDoesNotWaitForRoom(t *testing.T) {
+	store := &ledger{away: true}
+	recorder := recorderOn(store)
+	for index := range fastBacklogRuns {
+		recorder.add(context.Background(), finishedRun(strconv.Itoa(index)), false)
+	}
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		withdrawn := finishedRun("withdrawn")
+		withdrawn.Withdrawn = true
+		recorder.add(context.Background(), withdrawn, false)
+	}()
+	select {
+	case <-added:
+	case <-time.After(5 * time.Second):
+		t.Error("a withdrawal waits for room")
+	}
+	store.set(func(ledger *lockedLedger) { ledger.away = false })
+	if lost := closeRecorder(t, recorder, 20*time.Second); lost != 0 || store.count() != fastBacklogRuns+1 {
+		t.Errorf("%d runs were lost and %d written", lost, store.count())
 	}
 }

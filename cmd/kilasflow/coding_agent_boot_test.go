@@ -295,13 +295,15 @@ func TestACodingAgentRunsOnTheHostAndOnARunner(t *testing.T) {
 				}
 			}
 
-			// The example in the documentation is one this server takes.
-			example, err := os.ReadFile("../../examples/workflows/coding-agent-review.json")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if code := d.call(http.MethodPost, "/workflows", json.RawMessage(example), nil); code != http.StatusCreated {
-				t.Errorf("the example was answered with %d", code)
+			// The examples in the documentation are ones this server takes.
+			for _, name := range []string{"coding-agent-review", "coding-agent-chat"} {
+				example, err := os.ReadFile("../../examples/workflows/" + name + ".json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if code := d.call(http.MethodPost, "/workflows", json.RawMessage(example), nil); code != http.StatusCreated {
+					t.Errorf("the example %s was answered with %d", name, code)
+				}
 			}
 
 			// Stopping whoever holds the agent ends the agent.

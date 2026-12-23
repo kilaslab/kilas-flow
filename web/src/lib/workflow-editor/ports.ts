@@ -31,7 +31,9 @@ const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
 const AGENT_NODE_TYPE = 'kilasflow.agent';
+const AGENT_TOOL_NODE_TYPE = 'kilasflow.agentTool';
 const CHAIN_LLM_NODE_TYPE = 'kilasflow.chainLlm';
+const MODEL_SELECTOR_NODE_TYPE = 'kilasflow.modelSelector';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -355,7 +357,10 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
 		case OPEN_AI_NODE_TYPE:
 			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case MODEL_SELECTOR_NODE_TYPE:
+			return { inputs: modelSelectorInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case AGENT_NODE_TYPE:
+		case AGENT_TOOL_NODE_TYPE:
 		case CHAIN_LLM_NODE_TYPE:
 			return { inputs: modelRootInputs(node.parameters, inputs), outputs: withErrorPort(outputs, node.settings) };
 		default:
@@ -379,6 +384,22 @@ const FALLBACK_MODEL_PORT: Port = {
 function modelRootInputs(parameters: Node['parameters'], declared: Port[]): Port[] {
 	if (parameters?.['needsFallback'] !== true) return declared;
 	return declared.flatMap((port) => (port.kind === 'ai_languageModel' ? [port, FALLBACK_MODEL_PORT] : [port]));
+}
+
+/** nodes/model_selector.go MaxSelectorModels. */
+const MAX_SELECTOR_MODELS = 10;
+
+/** One model input for each of a Model Selector's models: nodes/model_selector.go `modelSelectorPorts`. */
+function modelSelectorInputs(parameters: Node['parameters']): Port[] {
+	const declared = parameters?.['numberInputs'];
+	const count = typeof declared === 'number' && declared >= 2 ? Math.min(Math.trunc(declared), MAX_SELECTOR_MODELS) : 2;
+	return Array.from({ length: count }, (_, index) => ({
+		name: `model${index + 1}`,
+		displayName: `Model ${index + 1}`,
+		kind: 'ai_languageModel',
+		required: true,
+		maxConnections: 1
+	}));
 }
 
 /**

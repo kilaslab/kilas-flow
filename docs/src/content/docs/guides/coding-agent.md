@@ -167,6 +167,28 @@ kilasflow workflow create --file examples/workflows/coding-agent-review.json
 kilasflow node describe kilasflow.codingAgent   # every field, for an agent that writes workflows
 ```
 
+### From a chat
+
+Start the workflow with **When chat message received** instead of a Manual
+Trigger, set **Prompt** to the expression `{{ $json.chatInput }}`, and connect a
+Simple Memory, which takes the conversation from the trigger by itself. Each
+message is then one task, the agent goes on where it was, and its `text` is the
+reply in the editor's **Chat** panel.
+[`coding-agent-chat.json`](https://github.com/kilaslab/kilas-flow/blob/main/examples/workflows/coding-agent-chat.json)
+is that workflow:
+
+```sh
+kilasflow workflow create --file examples/workflows/coding-agent-chat.json
+```
+
+A public chat waits ten minutes for its answer, so keep the node's time limit
+under that. Before you make such a chat public, remember that whoever opens it
+gives an agent on your machine its orders and spends your key. Ask for a sign-in
+on the trigger and keep the permission narrow. The visitor is sent the whole item
+of the last node, the cost, the session and the file names included, so end the
+workflow on a Set node that makes `output` from `{{ $json.text }}` and has **Input
+Fields to Include** at **No Input Fields**.
+
 ## Memory
 
 Connect a memory node (Simple Memory, Postgres or Redis Chat Memory) and runs
@@ -187,7 +209,9 @@ and not what a session that goes on has in mind.
 ## Tools
 
 Connect any tool that fits the AI Agent: HTTP Request, Workflow, Data Table, Code,
-MCP Client, Vector Store and the app nodes. Both agents can call them, at every
+MCP Client, Vector Store, AI Agent Tool and the app nodes. The one that does not
+is **Human Review**: a Coding Agent cannot stop halfway to wait for a person.
+Both agents can call them, at every
 permission, so a tool that sends mail does so also for an agent that may only
 read files.
 
@@ -324,6 +348,9 @@ licensed. KilasFlow is affiliated with neither.
   directory of the run's own, and the system's programs. KilasFlow's data,
   settings and other tenants' folders are not readable, also to an agent with
   every command.
+- **The server beside it.** An agent runs as the server's user, and still cannot
+  change the mode, the owner or the times of a file outside its folders, nor
+  signal another process or change its limits.
 - **No secrets.** The agent never has the API key, nor a tool's credential. It gets a token for a proxy
   on the loopback interface, which adds the key, passes on model calls alone and
   ends with the run. The server's environment is not passed on. (A run on
@@ -354,6 +381,12 @@ twice unseen. (A sub-workflow is a new execution, and is not recognised.)
   listens on every port can carry the folder's contents out that way. A firewall
   around the container closes it.
 - **On Linux before 6.7** a runner in such a container cannot limit TCP at all.
+- **What a file is called, how large it is and when it changed** can be asked of
+  any path that the server's user can reach, though not what is in it.
+- **Extended attributes and access lists** cannot be set by an agent, also not in
+  its own folder. It has no `/dev/shm` and opens no terminal of its own, and in a
+  container without user namespaces no System V shared memory, which PostgreSQL
+  needs to start.
 - **Disk and memory** are bounded by the machine: put the workspace on a volume
   with a quota, and give the container a memory limit, as the Compose file does.
 - **What it writes.** A changed `package.json` or git hook runs when *you* next

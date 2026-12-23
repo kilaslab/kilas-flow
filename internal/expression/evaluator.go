@@ -57,12 +57,12 @@ type closure struct {
 
 // evaluate parses and runs one `{{ … }}` body.
 func evaluate(body string, ctx Context) (any, error) {
-	parsed, err := parseExpression(body)
+	tree, err := parsed.get(body)
 	if err != nil {
 		return nil, err
 	}
 	engine := &evaluator{ctx: ctx}
-	return engine.eval(parsed)
+	return engine.eval(tree)
 }
 
 // eval runs one node of the tree.
