@@ -67,6 +67,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Choose the model per item.** Put the new **Model Selector** node between
+  several chat models and an agent or a chain, and its rules decide which model
+  answers each item: a cheap one for short questions, a strong one for the rest.
+  It works on every node that takes a chat model, on the fallback input and for
+  an agent that is a tool. n8n's Model Selector imports and exports. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#choose-the-model-for-each-item).
 - **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
   an agent that another agent calls: it has its own model, memory, tools and
   instructions, gets one task, and hands back only its answer. Several can work

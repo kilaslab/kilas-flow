@@ -387,9 +387,14 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 	calls := chainCallLog(request)
 	for index, item := range items {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		text := chainInputText(resolved, "text", item)
 		if text == "" {
@@ -402,8 +407,8 @@ func (executor *RootChainExecutor) executeInformationExtractor(ctx context.Conte
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, extractorSystemPrompt)}, {Role: ai.RoleUser, Content: prompt.String()}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
+			chainModelRequest(answering, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			return nil, err
 		}
@@ -681,9 +686,14 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 	calls := chainCallLog(request)
 	for index, item := range input["main"] {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		text := chainInputText(resolved, "inputText", item)
 		if text == "" {
@@ -693,8 +703,8 @@ func (executor *RootChainExecutor) executeTextClassifier(ctx context.Context, ir
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, classifierSystemPrompt)}, {Role: ai.RoleUser, Content: classifierPrompt(categories, text)}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
+			chainModelRequest(answering, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			if fallback >= 0 {
 				// The author named a branch for exactly this: a model that
@@ -801,11 +811,18 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 	// the one call that answers for every item takes the first item's, as
 	// n8n evaluates a node-wide parameter against item 0.
 	systems := make([]string, 0, len(items))
+	models := make([]resolvedModel, 0, len(items))
 	for index, item := range items {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
+		}
+		models = append(models, answering)
 		systems = append(systems, chainSystemPrompt(resolved, summarySystemPrompt))
 		text := chainInputText(resolved, "textToSummarize", item)
 		if text == "" {
@@ -822,8 +839,8 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 		var prompt strings.Builder
 		prompt.WriteString("Summarize the following text.\n\nText:\n")
 		prompt.WriteString(strings.Join(texts, "\n\n---\n\n"))
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, []ai.Message{
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, models[0],
+			chainModelRequest(models[0], []ai.Message{
 				{Role: ai.RoleSystem, Content: systems[0]},
 				{Role: ai.RoleUser, Content: prompt.String()},
 			}), nil, 0, false)
@@ -836,8 +853,8 @@ func (executor *RootChainExecutor) executeChainSummarization(ctx context.Context
 	out := make([]workflow.Item, 0, len(texts))
 	for index, text := range texts {
 		calls.BeginItem(index)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, []ai.Message{
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, models[index],
+			chainModelRequest(models[index], []ai.Message{
 				{Role: ai.RoleSystem, Content: systems[index]},
 				{Role: ai.RoleUser, Content: "Summarize the following text.\n\nText:\n" + text},
 			}), nil, 0, false)
@@ -980,6 +997,10 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
+		answering, err := model.forItem(evaluation)
+		if err != nil {
+			return nil, err
+		}
 		question := chainInputText(resolved, "prompt", item)
 		if question == "" {
 			return nil, fmt.Errorf("node %q: the question is empty; set prompt or give the item a %s field", ir.Name, defaultChainInputField)
@@ -1019,8 +1040,8 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		if err != nil {
 			return nil, fmt.Errorf("node %q: System Prompt Template: %w", ir.Name, err)
 		}
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, []ai.Message{
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
+			chainModelRequest(answering, []ai.Message{
 				{Role: ai.RoleSystem, Content: system},
 				{Role: ai.RoleUser, Content: user},
 			}), nil, 0, false)
@@ -1199,9 +1220,14 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 	calls := chainCallLog(request)
 	for index, item := range items {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		text := chainInputText(resolved, "inputText", item)
 		if text == "" {
@@ -1211,8 +1237,8 @@ func (executor *RootChainExecutor) executeSentimentAnalysis(ctx context.Context,
 			[]ai.Message{{Role: ai.RoleSystem, Content: chainSystemPrompt(resolved, sentimentSystemPrompt)}, {Role: ai.RoleUser, Content: "Analyse the sentiment of the text below.\n\nText:\n" + text}},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, messages), schema, ai.DefaultOutputMaxRetries, true)
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
+			chainModelRequest(answering, messages), schema, ai.DefaultOutputMaxRetries, true)
 		if err != nil {
 			return nil, err
 		}

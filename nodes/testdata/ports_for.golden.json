@@ -163,6 +163,30 @@
         }
       ]
     },
+    "kilasflow.modelSelector": {
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
     "kilasflow.openAi": {
       "inputs": [
         {
@@ -6400,6 +6424,414 @@
         {
           "name": "main",
           "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "three models",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": 3
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model3",
+          "kind": "ai_languageModel",
+          "displayName": "Model 3",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "the most models",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": 10
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model3",
+          "kind": "ai_languageModel",
+          "displayName": "Model 3",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model4",
+          "kind": "ai_languageModel",
+          "displayName": "Model 4",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model5",
+          "kind": "ai_languageModel",
+          "displayName": "Model 5",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model6",
+          "kind": "ai_languageModel",
+          "displayName": "Model 6",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model7",
+          "kind": "ai_languageModel",
+          "displayName": "Model 7",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model8",
+          "kind": "ai_languageModel",
+          "displayName": "Model 8",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model9",
+          "kind": "ai_languageModel",
+          "displayName": "Model 9",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model10",
+          "kind": "ai_languageModel",
+          "displayName": "Model 10",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "more than the most",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": 11
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model3",
+          "kind": "ai_languageModel",
+          "displayName": "Model 3",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model4",
+          "kind": "ai_languageModel",
+          "displayName": "Model 4",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model5",
+          "kind": "ai_languageModel",
+          "displayName": "Model 5",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model6",
+          "kind": "ai_languageModel",
+          "displayName": "Model 6",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model7",
+          "kind": "ai_languageModel",
+          "displayName": "Model 7",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model8",
+          "kind": "ai_languageModel",
+          "displayName": "Model 8",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model9",
+          "kind": "ai_languageModel",
+          "displayName": "Model 9",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model10",
+          "kind": "ai_languageModel",
+          "displayName": "Model 10",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "one model",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": 1
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "a fraction",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": 2.7
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "null",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": null
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "as text",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": "4"
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
+        }
+      ]
+    },
+    {
+      "name": "as an expression",
+      "nodeType": "kilasflow.modelSelector",
+      "parameters": {
+        "numberInputs": {
+          "mode": "expression",
+          "value": "{{ 4 }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "model1",
+          "kind": "ai_languageModel",
+          "displayName": "Model 1",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "model2",
+          "kind": "ai_languageModel",
+          "displayName": "Model 2",
+          "required": true,
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "kind": "ai_languageModel"
         }
       ]
     }
