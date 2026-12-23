@@ -120,7 +120,22 @@ func TestAnIncompleteMultipartFormComesBackWithItsAnswers(t *testing.T) {
 	if refused.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", refused.Code)
 	}
-	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0"`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
+	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0" autofocus`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
+	if count := strings.Count(refused.Body.String(), " autofocus"); count != 1 {
+		t.Errorf("%d fields ask for the focus, want the first one to look at", count)
+	}
+}
+
+// What the star says to the eye is said in words where no attribute can: a
+// group of boxes has no "required" of its own.
+func TestARequiredGroupOfBoxesSaysSoInWords(t *testing.T) {
+	field := webhook.FormField{Label: "Days", Kind: "checkbox", Required: true, Options: []string{"Mon", "Tue"}}
+	page := string(webhook.RenderForm(webhook.Form{Title: "T", Fields: []webhook.FormField{field}}, ""))
+	assertShows(t, page, `<span class="unseen"> (required)</span></legend>`)
+	field.Required = false
+	if page = string(webhook.RenderForm(webhook.Form{Title: "T", Fields: []webhook.FormField{field}}, "")); strings.Contains(page, "(required)") {
+		t.Error("an optional group says it is required")
+	}
 }
 
 // A browser takes whole numbers only unless the box says otherwise.

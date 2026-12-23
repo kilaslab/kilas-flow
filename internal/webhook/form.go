@@ -315,6 +315,7 @@ func renderForm(language string, form Form, action string, submitted map[string]
 		state := fieldState{language: language, index: index, value: submitted[field.Label]}
 		if slices.Contains(missing, field.Label) {
 			state.problem = missingFieldProblem(field)
+			state.first = field.Label == missing[0]
 		}
 		builder.WriteString(renderField(field, state))
 	}
@@ -386,6 +387,9 @@ type fieldState struct {
 	// value is what was submitted for the field: text, or a list.
 	value   any
 	problem string
+	// first marks the first field to look at: the page that comes back opens
+	// on it, so a screen reader says what is wrong instead of starting over.
+	first bool
 }
 
 // has reports whether option is among the submitted choices.
@@ -428,6 +432,9 @@ func renderField(field FormField, state fieldState) string {
 	}
 	if state.problem != "" {
 		attributes += " aria-invalid=\"true\" aria-describedby=\"" + problemID + "\""
+	}
+	if state.first {
+		attributes += " autofocus"
 	}
 	mark := ""
 	if field.Required {
@@ -493,7 +500,10 @@ func renderField(field FormField, state fieldState) string {
 	default:
 		kind := field.Kind
 		switch kind {
-		case "email", "date":
+		case "email":
+			// Lets a browser fill in the visitor's own address.
+			attributes += " autocomplete=\"email\""
+		case "date":
 		case "number":
 			// Without a step a browser takes whole numbers only.
 			attributes += " step=\"any\""
@@ -523,12 +533,21 @@ func renderChoices(field FormField, state fieldState, kind, mark, problem string
 	if state.problem != "" {
 		group.WriteString(" aria-describedby=\"problem-" + strconv.Itoa(state.index) + "\"")
 	}
-	group.WriteString(">\n<legend>" + name + mark + "</legend>\n<div class=\"choices\">\n")
+	required := ""
+	if kind == formFieldCheckbox && field.Required {
+		// No attribute says it for a group of boxes, and the star is hidden
+		// from a screen reader, so words do.
+		required = "<span class=\"unseen\"> (" + html.EscapeString(pageWord(state.language, "required")) + ")</span>"
+	}
+	group.WriteString(">\n<legend>" + name + mark + required + "</legend>\n<div class=\"choices\">\n")
 	for index, option := range field.Options {
 		value := html.EscapeString(option)
 		extra := attribute
 		if state.has(option) {
 			extra += " checked"
+		}
+		if state.first && index == 0 {
+			extra += " autofocus"
 		}
 		group.WriteString("<label class=\"choice\"><input type=\"" + kind + "\" id=\"" + name + "-" + strconv.Itoa(index) + "\" name=\"" + name +
 			"\" value=\"" + value + "\"" + extra + "> <span>" + value + "</span></label>\n")

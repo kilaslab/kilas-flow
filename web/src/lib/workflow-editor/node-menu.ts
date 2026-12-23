@@ -13,7 +13,7 @@
 
 import * as m from '#lib/paraglide/messages.js';
 
-export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'toggle-disabled' | 'toggle-pinned' | 'edit-pinned' | 'run-step' | 'run-previous' | 'copy' | 'delete';
+export type NodeMenuAction = 'open' | 'rename' | 'duplicate' | 'connect' | 'toggle-disabled' | 'toggle-pinned' | 'edit-pinned' | 'run-step' | 'run-previous' | 'copy' | 'delete';
 
 /** What the menu needs to know about each node it acts on. */
 export type NodeMenuTarget = {
@@ -73,9 +73,11 @@ export function menuTargetIDs(selected: readonly string[], clicked: string): str
  * menu is short enough that a missing line costs nothing. Open and Rename name
  * one node, so they need exactly one; Copy still works on a read-only canvas,
  * because it changes nothing. The two run items name one step, and are left
- * out where the canvas cannot run (`runnable`).
+ * out where the canvas cannot run (`runnable`). Connect to… is the way to draw
+ * a wire without dragging it, and is there while some step can take one
+ * (`connectable`).
  */
-export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolean, runnable = false): NodeMenuItem[] {
+export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolean, runnable = false, connectable = false): NodeMenuItem[] {
 	if (targets.length === 0) return [];
 	const items: NodeMenuItem[] = [];
 	const single = targets.length === 1;
@@ -84,6 +86,7 @@ export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolea
 	if (single) items.push({ action: 'open', label: m.canvas_menu_open(), keys: 'Enter' });
 	if (single && !locked) items.push({ action: 'rename', label: m.canvas_menu_rename(), keys: 'F2' });
 	if (!locked) items.push({ action: 'duplicate', label: m.canvas_menu_duplicate(), keys: 'Mod+D' });
+	if (single && !locked && connectable) items.push({ action: 'connect', label: m.canvas_menu_connect() });
 	if (!locked && steps.length > 0) {
 		// The same rule as the D key: enable only when every node is already off.
 		const enabling = steps.every((target) => target.disabled);

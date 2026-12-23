@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SHORTCUT_REFERENCE, ariaKeyShortcuts, canvasShortcut, controlOwnsKey, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from './shortcuts';
+import { SHORTCUT_REFERENCE, ariaKeyShortcuts, canvasShortcut, controlOwnsKey, editorShortcut, isCharacterKey, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from './shortcuts';
 
 const press = (key: string, modifiers: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; code: string }> = {}) => ({
 	key,
@@ -356,5 +356,14 @@ describe('ariaKeyShortcuts', () => {
 
 	it('is undefined for an action with no key', () => {
 		expect(ariaKeyShortcuts('open' as never, false)).toBeUndefined();
+	});
+});
+
+describe('isCharacterKey', () => {
+	it('is a printed key on its own, so the keys a reader needs to get around stay', () => {
+		for (const key of ['n', 'D', '1', '?', '+']) expect(isCharacterKey({ key }), key).toBe(true);
+		for (const key of ['Tab', 'Enter', 'F2', 'Escape', 'ArrowUp']) expect(isCharacterKey({ key }), key).toBe(false);
+		expect(isCharacterKey({ key: 's', ctrlKey: true })).toBe(false);
+		expect(isCharacterKey({ key: 't', shiftKey: true, altKey: true })).toBe(false);
 	});
 });

@@ -262,7 +262,7 @@
 					{#if execution.data.retryOf}
 						<span data-testid="retry-of">
 							{m.executions_retry_of()}
-							<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`} title={execution.data.retryOf}>{m.executions_original_run()}</a>
+							<a class="rounded text-(--kf-accent-text) underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`} title={execution.data.retryOf}>{m.executions_original_run()}</a>
 						</span>
 					{/if}
 					{#if pane}
@@ -272,7 +272,7 @@
 					{:else}
 						<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
 					{/if}
-					<button type="button" title={m.executions_copy_id()} class="inline-flex max-w-44 items-center gap-1 rounded font-mono text-2xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2" onclick={() => void copyToClipboard(executionId)}>
+					<button type="button" title={m.executions_copy_id()} class="inline-flex min-h-6 max-w-44 items-center gap-1 rounded font-mono text-2xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2" onclick={() => void copyToClipboard(executionId)}>
 						<span class="truncate">{execution.data.id}</span>
 						<Copy aria-hidden="true" class="size-3.5 shrink-0" />
 					</button>

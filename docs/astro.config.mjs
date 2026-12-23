@@ -74,6 +74,7 @@ const sidebar = [
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
 			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },
+			{ label: 'Accessibility', slug: 'guides/accessibility' },
 		],
 	},
 	{

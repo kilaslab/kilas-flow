@@ -49,6 +49,7 @@ var indonesianPageWords = map[string]string{
 	"Choose at least one.":   "Pilih minimal satu.",
 	"Choose one.":            "Pilih salah satu.",
 	"Choose a file.":         "Pilih berkas.",
+	"required":               "wajib",
 	"Choose the file again.": "Pilih berkasnya lagi.",
 	"Nothing has been sent yet. Please check:":            "Belum ada yang terkirim. Periksa dulu:",
 	"This form was created with KilasFlow.":               "Formulir ini dibuat dengan KilasFlow.",
@@ -199,6 +200,7 @@ form { margin: 0; }
 .field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .field > label, legend { display: block; margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
 .mark { color: var(--problem); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 input, textarea, select { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; background-color: var(--field); color: var(--text); }
 input::placeholder, textarea::placeholder { color: var(--quiet); opacity: 0.8; }
 textarea { min-height: 112px; resize: vertical; display: block; }

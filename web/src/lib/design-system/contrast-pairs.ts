@@ -105,7 +105,9 @@ export const ALIAS_PAIRS: ContrastPair[] = [
 	// fill (1.7:1 in light) or on shadcn's --accent hover surface.
 	text('--kf-accent-text', '--background'),
 	text('--kf-accent-text', '--card'),
-	text('--kf-accent-text', '--popover')
+	text('--kf-accent-text', '--popover'),
+	// The edge of a field, on the page, a card, a dialog and the side panel.
+	...['--background', '--card', '--popover', '--kf-panel'].map((bg) => line('--input', bg))
 	// --primary as text is deliberately absent: the kunyit fill is 1.7:1 on
 	// white in light. Text that should read in the accent moved to
 	// --kf-accent-text under FEAT-r8ph93, and palette-lint.test.ts refuses

@@ -45,5 +45,7 @@
 	"common_close": "Tutup",
 	"common_actions_for": "Tindakan untuk {name}",
 	"common_choose_file": "Pilih file",
-	"common_no_file_chosen": "Belum ada file dipilih"
+	"common_no_file_chosen": "Belum ada file dipilih",
+	"common_skip_to_content": "Langsung ke isi",
+	"common_notifications": "Pemberitahuan"
 }

@@ -13,10 +13,10 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import type { EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import { nodeDescriptionID, type EditorFlowNode } from '#lib/workflow-editor/document.js';
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
 	import { CHAT_TRIGGER_TYPE } from '#lib/workflow-editor/chat.js';
-	import { runCaption, runState, runStateIcon } from '#lib/workflow-editor/execution.js';
+	import { runCaption, runState, runStateIcon, runStateLabel } from '#lib/workflow-editor/execution.js';
 	import {
 		DIAGNOSTIC_SEVERITY_LABELS,
 		diagnosticSummaryLabel,
@@ -116,6 +116,19 @@
 	const runVisual = $derived(runState(run));
 	const runNote = $derived(runCaption(run));
 	const annotation = $derived(isAnnotation(data.definition));
+	// The tile says these with an icon, a badge and a colour. The node's name
+	// belongs to Svelte Flow, so they go in its description (document.ts).
+	const description = $derived(
+		[
+			data.definition.displayName,
+			node.disabled ? m.canvas_node_disabled() : '',
+			data.pinned ? m.canvas_node_pinned() : '',
+			run ? runStateLabel(run) : '',
+			run && stale ? m.canvas_run_stale() : ''
+		]
+			.filter(Boolean)
+			.join(', ')
+	);
 	const palette = $derived(stickyPalette(node.parameters?.color));
 	// A note is written where it is read: a double click turns its text into
 	// a field, and leaving the field (or Escape, or Ctrl/Cmd+Enter) keeps what
@@ -200,6 +213,9 @@
 	);
 </script>
 
+<!-- Named by aria-label, not text: a hidden text here would be found by every
+     search for a node by what its tile says. -->
+<span id={nodeDescriptionID(id)} hidden role="img" aria-label={`${description}.`}></span>
 {#if annotation}
 	<!-- A sticky note is the annotation itself: a coloured, sized rectangle
 	     behind the graph, rendered as text rather than as a tile. Its content

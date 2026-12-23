@@ -679,7 +679,7 @@
 										{/if}
 										<span class="hidden min-w-0 shrink sm:flex"><ExecutionCustomData data={item.customData} limit={2} /></span>
 										{#if item.retryOf}
-											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_run()}</a>
+											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={`${m.executions_retry_run()}. ${m.executions_open_original({ id: item.retryOf })}`} data-testid="retry-of">{m.executions_retry_run()}</a>
 										{/if}
 									</span>
 								</Table.Cell>

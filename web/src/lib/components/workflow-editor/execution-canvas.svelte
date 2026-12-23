@@ -66,6 +66,8 @@
 				connectable: false,
 				deletable: false,
 				selected: node.id === selectedNodeID,
+				// The name says how the step went; the editor's description is not here.
+				domAttributes: undefined,
 				// Status is the reason this view exists, so it goes in the name the
 				// node announces rather than only in a badge and a `title`.
 				ariaLabel: `${node.ariaLabel}: ${runStateLabel(views.nodes.get(node.id) ?? { status: runStatus })}`
@@ -105,7 +107,9 @@
 		'controls.ariaLabel': m.canvas_controls_aria(),
 		'controls.zoomIn.ariaLabel': m.canvas_zoom_in(),
 		'controls.zoomOut.ariaLabel': m.canvas_zoom_out(),
-		'controls.fitView.ariaLabel': m.canvas_fit_view()
+		'controls.fitView.ariaLabel': m.canvas_fit_view(),
+		'node.a11yDescription.default': m.canvas_keys_replay(),
+		'node.a11yDescription.keyboardDisabled': m.canvas_keys_replay()
 	});
 </script>
 
