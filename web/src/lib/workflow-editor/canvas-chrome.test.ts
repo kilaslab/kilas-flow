@@ -215,7 +215,7 @@ describe('toolbarShift', () => {
 
 describe('fitPadding', () => {
 	it('leaves a phone room for the + of the last step', () => {
-		expect(fitPadding(false)).toBe(0.15);
-		expect(fitPadding(true)).toMatchObject({ right: '48px' });
+		expect(fitPadding(1440)).toBe(0.15);
+		expect(fitPadding(390)).toMatchObject({ right: '48px' });
 	});
 });

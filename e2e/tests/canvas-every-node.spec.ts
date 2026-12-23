@@ -66,7 +66,8 @@ test('Tab goes through every step of a large workflow in the order of the flow, 
 	await page.keyboard.press('Tab');
 	await expect(tile(page, 'n0')).toBeFocused();
 	for (let stops = 0; stops < 3 * LARGE; stops += 1) {
-		await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
+		// A step that is drawn for it takes the focus a moment later.
+		await page.waitForFunction(() => document.activeElement !== document.body);
 		const now = await focused(page);
 		if (now.kind === 'node') nodes.push(now.id);
 		if (now.kind === 'node' && !now.inView) hidden.push(now.id);
@@ -205,7 +206,7 @@ for (const count of [4, 8]) {
 		expect(Math.abs((await middle('start')) - (await middle('switch')))).toBeLessThan(1);
 
 		// The + of a free output adds the step to that output.
-		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
+		await tile(page, 'switch').locator('[data-add-step]').first().click();
 		await page.keyboard.type('no operation');
 		await page.keyboard.press('Enter');
 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);

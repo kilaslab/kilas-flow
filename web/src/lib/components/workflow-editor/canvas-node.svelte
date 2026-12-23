@@ -528,7 +528,7 @@
 				     behind it and not through the word, then the + of a free output.
 				     The gap before it is where a selected wire's grip is. -->
 				<div class="pointer-events-none absolute left-full ml-6 flex h-6 -translate-y-1/2 items-center gap-1" style={`top: ${top}`}>
-					<span data-output-label={port.name} class="max-w-20 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground">{portLabel(port)}</span>
+					<span data-output-label={port.name} class="max-w-24 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground">{portLabel(port)}</span>
 					{#if editable && !connectedPorts.has(port.name)}
 						{@render addStep(port, 'pointer-events-auto')}
 					{/if}

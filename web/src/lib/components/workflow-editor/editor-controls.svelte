@@ -25,11 +25,9 @@
 	 */
 	let {
 		locked = false,
-		narrow = false,
 		onTidy
 	}: {
 		locked?: boolean;
-		narrow?: boolean;
 		onTidy: () => void;
 	} = $props();
 
@@ -43,7 +41,7 @@
 		if (locked) return;
 		onTidy();
 		await tick();
-		await flow.fitView({ padding: fitPadding(narrow), maxZoom: 1, duration: canvasDuration() });
+		await flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
 	}
 </script>
 
@@ -80,7 +78,7 @@
 			aria-label={m.canvas_fit_view()}
 			aria-keyshortcuts={ariaKeyShortcuts('fit-view', mac)}
 			data-testid="fit-view"
-			onclick={() => void flow.fitView({ padding: fitPadding(narrow), maxZoom: 1, duration: canvasDuration() })}
+			onclick={() => void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() })}
 		>
 			<Maximize aria-hidden="true" class="size-3.5" />
 		</ControlButton>

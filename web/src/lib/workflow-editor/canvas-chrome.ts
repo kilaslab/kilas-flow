@@ -139,8 +139,8 @@ export function boxReaching(node: Box, reach: { right: number; below: number }, 
  * share of the width that is left at the right was less than the + of the last
  * step takes, so it was cut.
  */
-export function fitPadding(narrow: boolean): number | { top: number; bottom: number; left: number; right: `${number}px` } {
-	return narrow ? { top: 0.15, bottom: 0.15, left: 0.15, right: '48px' } : 0.15;
+export function fitPadding(width: number = globalThis.innerWidth): number | { top: number; bottom: number; left: number; right: `${number}px` } {
+	return width < 640 ? { top: 0.15, bottom: 0.15, left: 0.15, right: '48px' } : 0.15;
 }
 
 /** What a node's toolbar keeps from the canvas's edge, and from the tile. */

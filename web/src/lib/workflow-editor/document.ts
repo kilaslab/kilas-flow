@@ -102,7 +102,7 @@ const TILE_WIDTH = 68;
  */
 export function columnAfter(width: number, outputs: number): number {
 	const labels = outputs > 1 ? BRANCH_COLUMN - COLUMN : 0;
-	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (portsInRows(outputs) ? 2 * labels : labels);
+	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (portsInRows(outputs) ? 3 * labels : labels);
 }
 
 export function nextNodePosition(index: number): { x: number; y: number } {
