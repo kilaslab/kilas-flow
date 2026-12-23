@@ -224,6 +224,11 @@ type Deps struct {
 	// means Slack itself.
 	SlackTokenURL    string
 	SlackIdentityURL string
+	// SupabaseTokenURL and SupabaseIdentityURL override Supabase's token
+	// endpoint and the list of projects that names the connected organization,
+	// in tests. Empty means Supabase itself.
+	SupabaseTokenURL    string
+	SupabaseIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }

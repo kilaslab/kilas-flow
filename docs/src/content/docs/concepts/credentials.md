@@ -326,6 +326,7 @@ the type:
 | `googlePalmApi` | `generativelanguage.googleapis.com` only; another **Host** needs its host listed |
 | `virusTotalApi` | `www.virustotal.com` only |
 | `supabaseApi` | the host of the credential's own **Host**: your project's `*.supabase.co` address or your self-hosted Supabase, so the service-role key never leaves it |
+| `supabaseOAuth2Api` | `api.supabase.com` only, over `https` only: Supabase's Management API, never a project's own address |
 | `zendeskApi` | `<subdomain>.zendesk.com` for the credential's own **Subdomain**, never another Zendesk account; a subdomain that is not one plain label (letters, digits, inner hyphens) admits no host at all |
 | `notionApi` | `api.notion.com` only |
 | `cloudflareApi` | `api.cloudflare.com` only |
@@ -446,7 +447,8 @@ the six generic HTTP types (the five above and `oAuth2Api`), a chat model node
 its provider's type. The HTTP Request node also takes exactly one more type when
 its **Authentication** is *A service's own credential*: the one its **Credential
 type** names, and only a type that can sign a request (a database, mail or
-trigger-only type cannot). A type named by an expression is not known
+trigger-only type cannot, nor can `googleApi`, `aws` or `supabaseOAuth2Api`,
+which only their own nodes use). A type named by an expression is not known
 until the run, so it is not admitted. The compiler refuses a node that attaches
 any other type, naming the node, the type and what the node accepts. The runtime
 resolves whatever a node attaches and checks it only against the key it was
@@ -641,7 +643,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-64 credential types ship.
+65 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -710,6 +712,7 @@ those are not in this table.
 | `googlePalmApi` | an HTTP Request that signs in with it, for Gemini's native REST API (n8n's *Google Gemini(PaLM)* credential): the **Host** (default `https://generativelanguage.googleapis.com`) and the API key, sent in the `x-goog-api-key` header rather than n8n's `key` query parameter, which Google reads the same way but which would put the key in the URL; its test reads one entry of `{host}/v1beta/models`. `googleGeminiApi` stays the type for the OpenAI-compatible endpoint, which takes the key as a bearer token the native endpoints refuse |
 | `virusTotalApi` | an HTTP Request that signs in with it, for VirusTotal's v3 API: the API key, sent in the `x-apikey` header; its test reads the popular threat categories |
 | `supabaseApi` | a Supabase project, for the Supabase node, the Supabase Vector Store and an HTTP Request that signs in with it: the project URL and its service role or secret key, sent as `apikey` and, only for a legacy JWT key, also as a bearer token (a secret key `sb_secret_…` is not a JWT and goes in `apikey` alone), so both sign exactly alike; the key bypasses row-level security, so it is held to the project's host on every call and every redirect, and is never sent over plain `http://` except to a Supabase on this machine; its test reads `{host}/rest/v1/` |
+| `supabaseOAuth2Api` | the Supabase node, signed in with Connect to a Supabase account: the client ID and secret of an OAuth app you add to your Supabase organization. The node reads the chosen project's key with it; no other node can sign with it. Its test lists the account's projects and checks that it may read a project's keys. See [Supabase Connect](#supabase-connect) |
 | `zendeskApi` | an HTTP Request that signs in with it, for Zendesk: the **Subdomain**, an agent's email and an API token, sent as basic auth with the user `<email>/token`; its test reads the signed-in user |
 | `notionApi` | the Notion node, and an HTTP Request that signs in with it, for Notion: an internal integration secret, sent as a bearer token. The Notion node sends `Notion-Version: 2026-03-11` on every call. An HTTP Request gets `Notion-Version: 2022-02-22` only when it names no version of its own: that is the version n8n's Notion credential sends, so an imported raw call gets the response shapes it was built against, and a request that needs a newer version (data sources, 2025-09-03) sets the header itself. Its test reads the integration's bot user. The integration sees only the pages and databases shared with it in Notion (**⋯ → Connections**) |
 | `cloudflareApi` | an HTTP Request that signs in with it, for Cloudflare's v4 API: a user or account-owned API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify`, and, because that check refuses an account-owned token, a 401 or 403 there is followed by `GET /client/v4/accounts?per_page=1`, whose answer decides |
@@ -895,7 +898,7 @@ credentials, and `POST /api/v1/credentials/{id}/test` tests a stored one.
 `POST /api/v1/credentials/{id}/oauth/start` returns a Google authorization URL,
 a Microsoft one under the credential's tenant for `microsoftOutlookOAuth2Api`
 and `microsoftExcelOAuth2Api`, Reddit's for `redditOAuth2Api`, Slack's for
-`slackOAuth2Api`,
+`slackOAuth2Api`, Supabase's for `supabaseOAuth2Api`,
 or the credential's own for `oAuth2Api`, for the Connect popup (`window.open`, never an iframe). The browser lands on
 `/oauth/callback`, which stores the tokens and posts a message to the opener.
 See the [HTTP API reference](/reference/api/).
@@ -915,6 +918,8 @@ under `identity` and records the username as `u/<name>`. `youTubeOAuth2Api` and
 `googleTasksOAuth2Api` have no call under their scopes that names an address,
 so they connect without `connectedAs`. `slackOAuth2Api` calls Slack's `auth.test` with the bot token
 and records the workspace and the bot's user name, as `Workspace (bot-name)`.
+`supabaseOAuth2Api` lists the account's projects and records their organization, as
+`organization <slug>`, or nothing when they are in more than one.
 No profile scope
 is added. The
 address is stored as the non-secret field `account`. If the call fails, for
@@ -941,7 +946,9 @@ Reddit's token endpoint, as Reddit requires.
 A generic `oAuth2Api` credential has no identity call, so the account is never
 known: a reconnect that brings no refresh token clears the stored one too, but
 the credential stays connected on its new access token, because a provider
-need not issue refresh tokens at all.
+need not issue refresh tokens at all. A `supabaseOAuth2Api` credential names an
+organization, which two people can share, so there too a sign-in without a
+refresh token clears the stored one.
 
 A refused credential answers `422` with `errors[].location` naming the body
 field: `body.name` (at most 120 characters), `body.type`, `body.allowedDomains`
@@ -1127,7 +1134,8 @@ does not rotate its refresh tokens, so there the lease only saves a second
 token request. A rotated token is stored even when the run that asked for it
 is cancelled mid-refresh, since the old one is already retired. Reddit
 credentials take the lease too; Reddit keeps the refresh token, so the answer
-carries only a new access token.
+carries only a new access token. Supabase account credentials take it as well,
+and store a new refresh token when Supabase sends one.
 
 ## Slack Connect
 
@@ -1161,6 +1169,54 @@ it, at `oauth.v2.access` with `grant_type=refresh_token`. Slack's refresh
 tokens are single-use, so a renewal takes the same lease as Microsoft's, and a
 token Slack has already rotated is stored even when the other one's refresh
 fails. Without rotation nothing is refreshed.
+
+## Supabase Connect
+
+`supabaseOAuth2Api` connects a Supabase account, so the Supabase node can work in
+any of its projects without a key pasted for each. Supabase signs people in
+through an OAuth app you add to your own organization:
+
+1. In the Supabase dashboard, open your organization's settings, then the
+   **OAuth Apps** tab, and press **Publish OAuth app**.
+2. Enter the redirect URL the credential form shows as its callback URL.
+3. Give it **Read** access to **Projects** (to list them) and to **Secrets** (to
+   read a project's API keys). It needs nothing else, and no write access.
+4. Copy the client ID and the client secret into a **Supabase OAuth2 API**
+   credential, save it and press **Connect**.
+
+What the sign-in may do is set on the app, so the credential has no scope field.
+After changing the app's permissions, press **Connect** again.
+
+The authorization request uses PKCE, and both token requests authenticate the
+client with HTTP Basic at `https://api.supabase.com/v1/oauth/token`. The token is
+refreshed before a run uses it, under the same lease as the others.
+
+**Two secrets, two addresses.** The account's token goes to `api.supabase.com`
+and nowhere else, whatever **Allowed domains** says. With it the node reads the
+chosen project's key and calls that project with the key, at
+`https://<project reference>.supabase.co`. A reference is 20 lower-case letters
+and digits; anything else is refused before a request is made, so a workflow
+cannot name another host. Neither address is followed to another by a redirect,
+and `outbound.allowed_hosts`, when set, has to admit both.
+
+**Which key.** A secret key named `kilasflow`, then the one named `default`, then
+the first secret key, then the legacy `service_role` key. Give KilasFlow a secret
+key of its own by naming one `kilasflow`, so you can revoke it alone. No key is
+ever created: a project without one gives an error that says where to make it.
+Like a pasted key it bypasses row-level security, so whoever can edit a workflow
+that attaches the credential can read and write every table of every project the
+account can see.
+
+The key is kept in the server's memory for up to five minutes, never in the
+database, and only for the tenant, the credential and the sign-in that read it.
+Connecting again or changing the credential reads it anew. When a project refuses
+the key, the node reads it once more and sends the request again. So a key read
+before you revoke the OAuth app in Supabase may still be used for up to five
+minutes; deleting the key itself stops it at once.
+
+The account's token cannot sign an HTTP Request: the Management API answers it
+with the projects' keys, which would then sit in a run's items. Use a
+`supabaseApi` credential for an HTTP Request to a project.
 
 ## Google service accounts
 
@@ -1257,6 +1313,8 @@ identity are not supported.
 `internal/credentials/reddit.go` (the `redditOAuth2Api` type, its endpoints, scope and User-Agent),
 `internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
 `internal/credentials/slack.go` (the `slackOAuth2Api` type, its scopes and token requests),
+`internal/credentials/supabase.go` (the `supabaseOAuth2Api` type and its reads of the Management API) and
+`nodes/supabase_oauth.go` (the project keys the Supabase node keeps),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
 `internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,
 the JWT bearer exchange and the token cache),

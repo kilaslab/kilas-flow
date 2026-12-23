@@ -622,6 +622,10 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	want["slackOAuth2Api"] = []string{"clientId", "clientSecret", "scope", "userScope", "signatureSecret", "access_token",
 		"refresh_token", "expiry", "user_access_token", "user_refresh_token", "user_expiry", "account"}
 
+	// A Supabase account under n8n's ID, connected with the same popup; its
+	// permissions are the OAuth app's, so it has no scope.
+	want["supabaseOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "account"}
+
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {
 		t.Fatalf("RegisterAll() error = %v", err)

@@ -57,6 +57,8 @@ type fakePostgREST struct {
 	// maxRows is the project's max-rows setting: no answer holds more.
 	maxRows int
 	nextID  int
+	// key is the one the project knows, pgKey unless a test changes it.
+	key string
 	// override answers a request instead of the stand-in when it returns
 	// true.
 	override func(w http.ResponseWriter, r *http.Request, call pgCall) bool
@@ -70,6 +72,7 @@ func newFakePostgREST(t *testing.T) *fakePostgREST {
 		virtual: map[string]int{},
 		maxRows: 1000,
 		nextID:  100,
+		key:     pgKey,
 	}
 	fake.Server = httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(fake.Close)
@@ -139,12 +142,12 @@ func (fake *fakePostgREST) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	fake.mu.Lock()
 	fake.calls = append(fake.calls, call)
-	override := fake.override
+	override, key := fake.override, fake.key
 	fake.mu.Unlock()
 	if override != nil && override(w, r, call) {
 		return
 	}
-	if r.Header.Get("apikey") != pgKey {
+	if r.Header.Get("apikey") != key {
 		pgError(w, http.StatusUnauthorized, "", "Invalid API key", nil, "Double check your Supabase `anon` or `service_role` API key.")
 		return
 	}

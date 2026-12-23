@@ -4738,7 +4738,7 @@ Creates, reads, updates and deletes rows in a table of your Supabase project thr
 | Versions | `1` |
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
-| Credentials | `supabaseApi` (required) |
+| Credentials | `supabaseApi` (required), `supabaseOAuth2Api` (required) |
 | Source | builtin |
 | Imports from n8n | `n8n-nodes-base.supabase` |
 
@@ -4746,7 +4746,8 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
+| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in with Connect, whose projects you choose from. Options: `secretKey`, `oAuth2`. |
+| `projectRef` | options | yes | — | The project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
 | `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |
@@ -4775,7 +4776,7 @@ Lets an AI Agent create, read, update and delete the rows of a Supabase table th
 | Versions | `1` |
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
-| Credentials | `supabaseApi` (required) |
+| Credentials | `supabaseApi` (required), `supabaseOAuth2Api` (required) |
 | Source | builtin |
 | Imports from n8n | `n8n-nodes-base.supabaseTool` |
 
@@ -4785,7 +4786,8 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
-| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. Options: `secretKey`. |
+| `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in with Connect, whose projects you choose from. Options: `secretKey`, `oAuth2`. |
+| `projectRef` | options | yes | — | The project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
 | `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |

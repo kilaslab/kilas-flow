@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**64 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**65 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -67,6 +67,7 @@ sidebar:
 | [`smtp`](#smtp) | SMTP | `user`, `password`, `host`, `port`, `secure`, `disableStartTls` | yes |
 | [`sqlite`](#sqlite) | SQLite file | `path` | yes |
 | [`supabaseApi`](#supabaseapi) | Supabase | `host`, `serviceRole` | yes |
+| [`supabaseOAuth2Api`](#supabaseoauth2api) | Supabase OAuth2 API | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `account` | yes |
 | [`telegramApi`](#telegramapi) | Telegram | `accessToken`, `baseUrl` | yes |
 | [`todoistApi`](#todoistapi) | Todoist | `apiKey` | yes |
 | [`virusTotalApi`](#virustotalapi) | VirusTotal | `accessToken` | yes |
@@ -883,6 +884,23 @@ A Supabase project's address and its service role or secret key, for the Supabas
 | `serviceRole` | yes | yes | — | The legacy service_role key or a secret key (sb_secret_…). It bypasses row-level security, so it is only ever sent to the host above. |
 
 An empty allowed-domains list means **the host of `host`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## supabaseOAuth2Api
+
+Connects to a Supabase account, for the Supabase node. In your Supabase organization's settings, add an OAuth app with this instance's redirect URL and read access to Projects and Secrets, then enter its client ID and secret and press Connect.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | yes | no | — | From the OAuth app in your Supabase organization's settings. |
+| `clientSecret` | yes | yes | — | The OAuth app's client secret. |
+| `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
+| `refresh_token` | no | yes | — |  |
+| `expiry` | no | no | — | RFC3339 timestamp written by Connect. |
+| `account` | no | no | — | The Supabase organization that was connected. Written by Connect; a value sent by a client is ignored. |
+
+An empty allowed-domains list means **`api.supabase.com`** for this type.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

@@ -82,7 +82,7 @@ func isHTTPGenericAuthType(credentialType string) bool {
 // pack registers its credential types after the built-in nodes are.
 func HTTPSignable(credentialType string) bool {
 	registered, found := credentials.Default().Get(strings.TrimSpace(credentialType))
-	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP
+	return found && registered.SignsAnyRequest() && !registered.NeverSentOverHTTP
 }
 
 // httpAcceptsCredential is the HTTP Request node's AcceptsCredential: beyond
