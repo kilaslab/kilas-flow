@@ -221,8 +221,8 @@ type responseCapture struct {
 	// was: see keepConsole.
 	warned       map[string]struct{}
 	consoleBytes int
-	calls    ai.CallLog
-	called   bool
+	calls        ai.CallLog
+	called       bool
 	// item is the position of the item a per-item run is resolving. The
 	// executor is handed that item alone, so the calls it logs name item 0;
 	// the capture moves them to the item's place in the run, or every item's
