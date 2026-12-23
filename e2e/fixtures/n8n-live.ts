@@ -89,6 +89,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	// Sent to an open event stream by node-coverage.spec.ts.
+	'kilasflow.sendEvent@1',
 	// Activated and called at its /endpoints address by node-coverage.spec.ts.
 	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
@@ -98,6 +100,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
 	'kilasflow.loop@1',
+	// Saves and takes back rows of a SQLite file in node-coverage.spec.ts.
+	'kilasflow.databaseTransaction@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
 	'kilasflow.splitOut@1',

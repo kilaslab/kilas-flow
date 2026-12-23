@@ -33,11 +33,23 @@ type endpointTrace struct {
 	executionID string
 	// keyPrefix is the verified endpoint key's prefix, never the secret.
 	keyPrefix string
+	// record writes the request's row once. An event stream has it written
+	// when it opens: how long a caller listened is not how long the endpoint
+	// took to answer.
+	record func()
 }
 
 func noteEndpointExecution(r *http.Request, executionID string) {
 	if trace, ok := r.Context().Value(endpointTraceContext{}).(*endpointTrace); ok {
 		trace.executionID = executionID
+	}
+}
+
+// noteEndpointAnswered has the request's row written now rather than when its
+// response ends.
+func noteEndpointAnswered(r *http.Request) {
+	if trace, ok := r.Context().Value(endpointTraceContext{}).(*endpointTrace); ok && trace.record != nil {
+		trace.record()
 	}
 }
 

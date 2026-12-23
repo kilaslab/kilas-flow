@@ -10,6 +10,9 @@
 // half enforce. A schema that compiles here is also a valid OpenAPI 3.1 schema
 // object, which is what the generated API description publishes.
 //
+// A file of the request is a string of format binary, as OpenAPI writes it. Its
+// contents are never here: a File stands for it.
+//
 // Failures are reported by where they are in the request ("body.items[2].sku",
 // "query.limit"), all of them up to a cap, in plain sentences that do not echo
 // the value back.
@@ -107,7 +110,18 @@ var knownTypes = map[string]bool{
 }
 
 var knownFormats = map[string]bool{
-	"email": true, "uuid": true, "date": true, "date-time": true, "uri": true,
+	"email": true, "uuid": true, "date": true, "date-time": true, "uri": true, formatBinary: true,
+}
+
+// formatBinary is a file, in a form field or as the whole body.
+const formatBinary = "binary"
+
+// File stands for a file of the request where a value is checked. It matches a
+// string of format binary, whose lengths are its size in bytes, and it matches
+// an object with Fields, what the workflow is told of the file.
+type File struct {
+	Size   int64
+	Fields map[string]any
 }
 
 // Decode reads a schema as an endpoint node stores it: absent, empty text, a
@@ -433,7 +447,7 @@ func compile(document map[string]any, at string, depth int, nodes *int) (*Schema
 		case "format":
 			name, ok := value.(string)
 			if !ok || !knownFormats[name] {
-				return nil, refuse(key, "%v is not a format this server checks; use email, uuid, date, date-time or uri", value)
+				return nil, refuse(key, "%v is not a format this server checks; use email, uuid, date, date-time, uri, or binary for a file", value)
 			}
 			schema.format = name
 		default:
@@ -442,6 +456,14 @@ func compile(document map[string]any, at string, depth int, nodes *int) (*Schema
 			}
 			return nil, refuse(key, "is not supported in an endpoint schema; supported are type, properties, required, additionalProperties, items, enum, const, "+
 				"minLength, maxLength, pattern, format, minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, minItems, maxItems, uniqueItems, minProperties and maxProperties")
+		}
+	}
+	if schema.format == formatBinary {
+		if !schema.has("string") {
+			return nil, refuse("format", "binary is a file, whose type is string")
+		}
+		if schema.pattern != nil || schema.enumKeys != nil || schema.hasConst {
+			return nil, refuse("format", "a file's contents are not checked: beside binary only minLength and maxLength, its size in bytes, apply")
 		}
 	}
 	for _, name := range schema.required {
@@ -476,6 +498,26 @@ func (schema *Schema) check(at string, value any, failures *[]FieldError) {
 	}
 	if len(*failures) >= MaxErrors {
 		return
+	}
+	file, isFile := value.(File)
+	if schema.format == formatBinary {
+		switch {
+		case !isFile && value == nil && schema.has("null"):
+		case !isFile:
+			fail("must be a file")
+		case schema.minLength != nil && file.Size < int64(*schema.minLength):
+			fail("must be at least %d bytes", *schema.minLength)
+		case schema.maxLength != nil && file.Size > int64(*schema.maxLength):
+			fail("must be at most %d bytes", *schema.maxLength)
+		}
+		return
+	}
+	if isFile {
+		if len(schema.types) > 0 && !schema.has("object") {
+			fail("must be %s, not a file", describeTypes(schema.types))
+			return
+		}
+		value = file.Fields
 	}
 	if len(schema.types) > 0 && !schema.typeMatches(value) {
 		fail("must be %s, not %s", describeTypes(schema.types), describeValue(value))
@@ -676,6 +718,8 @@ func writeCanonical(builder *strings.Builder, value any) {
 		} else {
 			builder.WriteString(strconv.Quote(typed.String()))
 		}
+	case File:
+		writeCanonical(builder, typed.Fields)
 	case []any:
 		builder.WriteByte('[')
 		for index, item := range typed {
@@ -855,10 +899,13 @@ func (schema *Schema) coerce(value any) any {
 	if schema.has("array") {
 		list, isList := value.([]any)
 		if !isList {
-			if _, isText := value.(string); !isText {
+			switch value.(type) {
+			case string, map[string]any:
+				// An object is a file: nothing else in a form or a query is one.
+				list = []any{value}
+			default:
 				return value
 			}
-			list = []any{value}
 		}
 		if schema.items == nil {
 			return list
@@ -945,6 +992,20 @@ func (schema *Schema) Properties() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Files reports whether the schema asks for files: the whole value as one, or
+// some of its properties.
+func (schema *Schema) Files() (whole, fields bool) {
+	if schema.format == formatBinary {
+		return true, false
+	}
+	for _, property := range schema.properties {
+		if property.format == formatBinary || property.items != nil && property.items.format == formatBinary {
+			return false, true
+		}
+	}
+	return false, false
 }
 
 // IsObject reports whether the schema describes only objects, which is what a

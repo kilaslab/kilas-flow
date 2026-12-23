@@ -424,16 +424,16 @@ func chatTriggerItem(request engine.Request) (workflow.Item, error) {
 	return workflow.Item{JSON: fields, Binary: binaries}, nil
 }
 
-// chatFileReference is the binary a message's file is on the item, checked to
-// be there: a workflow should not reach the node that opens a file to learn
-// that it is gone.
+// chatFileReference is the binary a message's or request's file is on the
+// item, checked to be there: a workflow should not reach the node that opens a
+// file to learn that it is gone.
 func chatFileReference(store engine.BinaryStore, file chatfiles.Entry) (workflow.BinaryRef, error) {
 	if file.ID == "" {
 		return store.Put(file.Name, file.MimeType, bytes.NewReader(file.Data))
 	}
 	body, stored, err := store.Get(file.ID)
 	if errors.Is(err, binary.ErrNotFound) {
-		return workflow.BinaryRef{}, fmt.Errorf("%q is not in this worker's binary storage: it was deleted, or the process that took the message does not share binary.root (KILASFLOW_BINARY_ROOT) with this one", file.Name)
+		return workflow.BinaryRef{}, fmt.Errorf("%q is not in this worker's binary storage: it was deleted, or the process that took it does not share binary.root (KILASFLOW_BINARY_ROOT) with this one", file.Name)
 	}
 	if err != nil {
 		return workflow.BinaryRef{}, err

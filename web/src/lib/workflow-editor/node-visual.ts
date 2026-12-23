@@ -85,8 +85,10 @@ import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import NotebookText from '@lucide/svelte/icons/notebook-text';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Orbit from '@lucide/svelte/icons/orbit';
+import PackageCheck from '@lucide/svelte/icons/package-check';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
+import Radio from '@lucide/svelte/icons/radio';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Route from '@lucide/svelte/icons/route';
 import Scissors from '@lucide/svelte/icons/scissors';
@@ -302,6 +304,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-spreadsheet': FileSpreadsheet,
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
+	'package-check': PackageCheck,
 	'shield-check': ShieldCheck,
 	'user-check': UserCheck,
 	'users-round': UsersRound,
@@ -371,6 +374,7 @@ const GLYPHS: Record<string, Component> = {
 	orbit: Orbit,
 	pause: Pause,
 	pencil: PencilLine,
+	radio: Radio,
 	reply: CornerDownLeft,
 	repeat: Repeat,
 	route: Route,

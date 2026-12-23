@@ -31,6 +31,7 @@
 		"Transform": "Olah data",
 		"Triggers": "Trigger",
 		"Wait Between Attempts (ms)": "Jeda sebelum coba lagi (ms)",
+		"What happens when nothing was saved: stop the workflow, or route the items to this node's Error output.": "Yang terjadi kalau tidak ada yang tersimpan: hentikan otomasinya, atau kirim itemnya ke output Error node ini.",
 		"What happens when this node fails: stop the workflow, carry on with an error item in its place, or route the failed items to this node's Error output.": "Yang terjadi kalau node ini gagal: hentikan otomasinya, lanjut dengan item error sebagai gantinya, atau kirim item yang gagal ke output Error node ini."
 	},
 	"types": [
@@ -53,6 +54,7 @@
 		"kilasflow.removeDuplicates",
 		"kilasflow.respondToWebhook",
 		"kilasflow.schedule",
+		"kilasflow.sendEvent",
 		"kilasflow.set",
 		"kilasflow.sort",
 		"kilasflow.splitOut",
@@ -387,6 +389,7 @@
 		"The item's file (automatic)": "File di item (otomatis)",
 		"A named binary property": "Field file tertentu",
 		"The binary property of the first item that holds the file to send.": "Field di item pertama yang berisi file untuk dikirim.",
+		"Headers of the answer. A name on two rows is sent twice, as two cookies need.": "Header jawaban. Nama yang ada di dua baris dikirim dua kali, seperti yang dibutuhkan dua cookie.",
 		"Response key": "Kunci jawaban",
 		"Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than a bare object or array.": "Membungkus jawaban JSON dengan kunci ini, jadi pemanggil menerima `{\"key\": …}`, bukan objek atau daftar langsung.",
 		"Schedule": "Jadwal",
@@ -625,6 +628,10 @@
 		"Deliveries whose User-Agent names a crawler are acknowledged and not run.": "Kiriman dengan User-Agent crawler dijawab tapi tidak dijalankan.",
 		"Raw Body": "Body mentah",
 		"Send the acknowledgement with the body exactly as configured rather than as JSON.": "Mengirim jawabannya persis seperti yang ditulis, bukan sebagai JSON.",
+		"Receive Files": "Terima file",
+		"Hand a file in the request to the workflow as a file, in the binary property named after its form field, or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64.": "File di dalam kiriman diterima sebagai file, di field file dengan nama field formulirnya, atau di `data` kalau seluruh body adalah filenya. Kalau mati, file ada di dalam body sebagai base64.",
+		"File Property Prefix": "Awalan nama field file",
+		"With Receive Files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields.": "Kalau Terima file aktif: file dari formulir dinamai dengan awalan ini dan nomor, seperti `file0` dan `file1`, bukan dengan nama field formulirnya.",
 		"Form": "Formulir",
 		"Shows a form at the workflow's URL and starts the workflow when someone submits it.": "Menampilkan formulir di alamat sendiri, lalu menjalankan otomasi saat ada yang mengirimnya.",
 		"Shown under the title on the page.": "Tampil di bawah judul halaman.",
@@ -634,7 +641,19 @@
 		"Comma-separated addresses or CIDR ranges allowed to open and submit this form.": "Alamat IP atau rentang CIDR yang boleh membuka dan mengirim formulir ini, dipisah koma.",
 		"A label of your own. It is not part of the form's address, which is at the top of this panel.": "Nama untuk Anda sendiri, bukan bagian dari alamat formulir. Alamatnya ada di atas panel ini.",
 		"Methods": "Metode",
-		"A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form.": "Formulir memakai GET untuk menampilkan halaman dan POST untuk mengirimnya. Keduanya wajib ada. Kalau diubah, formulirnya tidak jalan."
+		"A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form.": "Formulir memakai GET untuk menampilkan halaman dan POST untuk mengirimnya. Keduanya wajib ada. Kalau diubah, formulirnya tidak jalan.",
+		"Event stream": "Aliran kejadian (event stream)",
+		"Channel": "Channel",
+		"What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id.": "Channel yang didengarkan pemanggil. Koneksinya tetap terbuka, dan setiap kejadian yang dikirim node Send Event ke channel ini sampai ke sana. Siapa pun yang menerima jawaban ini boleh mendengarkan, jadi periksa dulu pemanggilnya dan pakai nama miliknya sendiri, misalnya orders- diikuti ID-nya.",
+		"First event": "Kejadian pertama",
+		"Text or JSON sent as soon as the connection is open. Empty sends nothing.": "Teks atau JSON yang dikirim begitu koneksi terbuka. Kalau kosong, tidak ada yang dikirim.",
+		"Send Event": "Kirim kejadian",
+		"Sends an event to everyone who is listening to a channel, such as a page that shows an order's status.": "Mengirim kejadian ke semua yang sedang mendengarkan sebuah channel, misalnya halaman yang menampilkan status pesanan.",
+		"Reaches the callers that a Respond to Webhook node, set to Event stream, answered with the same channel.": "Sampai ke pemanggil yang dijawab node Respond to Webhook dengan pilihan Event stream dan channel yang sama.",
+		"Event name": "Nama kejadian",
+		"What the page listens for. An event called message arrives at EventSource's onmessage.": "Nama yang didengarkan halaman. Kejadian bernama message diterima onmessage di EventSource.",
+		"The incoming item": "Item yang masuk",
+		"One event is sent for each item, with at most 64 KB of data. Nothing is stored: whoever is not connected at that moment does not get it.": "Satu kejadian dikirim untuk setiap item, dengan data paling banyak 64 KB. Tidak ada yang disimpan: yang tidak terhubung saat itu tidak menerimanya."
 	},
 	"words": {
 		"kilasflow.formTrigger": [

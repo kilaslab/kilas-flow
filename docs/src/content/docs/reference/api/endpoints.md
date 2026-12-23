@@ -65,7 +65,9 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/openapi.json" \
 
 `GET /api/v1/endpoints/stats` (`get-endpoint-stats`)
 
-Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer.
+
+Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
 
 ```sh
 curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
@@ -94,6 +96,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
       "workflowId": "string"
     }
   ],
+  "missing": 0,
   "sampled": false,
   "since": "2026-01-02T15:04:05Z",
   "window": "1h"
@@ -103,7 +106,8 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
 | Field | Description |
 | --- | --- |
 | `items` | One row for each route called in the window, ordered by pattern then method. |
-| `sampled` | True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact. |
+| `missing` | Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still. |
+| `sampled` | True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled. |
 | `since` | Start of the window. |
 | `window` | One of `1h`, `24h` or `7d`. |
 
@@ -111,7 +115,7 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/stats" \
 
 `GET /api/v1/endpoints/requests` (`list-endpoint-requests`)
 
-Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
 
 ```sh
 curl "$KILASFLOW_HOST/api/v1/endpoints/requests" \
@@ -123,13 +127,20 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/requests" \
 | `method` | query | string | Only this request method. |
 | `pattern` | query | string | Only this route, as its pattern: /v1/users/:id. |
 | `outcome` | query | string | Only requests answered below 400, with a 4xx, or with a 5xx. One of `success`, `clientError` or `serverError`. |
-| `before` | query | integer | Only requests older than this id. |
+| `before` | query | string | Opaque cursor: the next of the page before, for the requests older than that page. |
 | `limit` | query | integer | Requests to return. |
 
 **Answers** `200`:
 
 ```json
 {
+  "gaps": [
+    {
+      "from": "2026-01-02T15:04:05Z",
+      "requests": 0,
+      "to": "2026-01-02T15:04:05Z"
+    }
+  ],
   "items": [
     {
       "at": "2026-01-02T15:04:05Z",
@@ -145,12 +156,13 @@ curl "$KILASFLOW_HOST/api/v1/endpoints/requests" \
       "workflowVersionId": "string"
     }
   ],
-  "next": 0
+  "next": "string"
 }
 ```
 
 | Field | Description |
 | --- | --- |
+| `gaps` | Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route. |
 | `next` | Pass as before for the next, older page; null on the last page. |
 
 ## List endpoint keys

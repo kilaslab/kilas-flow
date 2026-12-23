@@ -96,6 +96,7 @@ export * from './endpoint';
 export * from './endpointKeyBody';
 export * from './endpointKeyResource';
 export * from './endpointListResource';
+export * from './endpointRequestGapResource';
 export * from './endpointRequestListResource';
 export * from './endpointRequestResource';
 export * from './endpointResource';

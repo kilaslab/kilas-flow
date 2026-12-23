@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -676,6 +677,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
+	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -791,6 +793,8 @@ func run(args []string) error {
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
 	eventBroker := events.NewBroker(events.BrokerOptions{})
+	// What Send Event nodes publish, and the connections that listen.
+	eventStreams := eventstream.NewHub()
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -914,7 +918,8 @@ func run(args []string) error {
 		Dedupe:     repository.NewDedupeStore(db.DB),
 		// What Execution Data nodes save about their runs, beside the
 		// executions themselves so it is read, filtered and deleted with them.
-		CustomData: executions,
+		CustomData:   executions,
+		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
 		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
@@ -996,7 +1001,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1038,6 +1043,10 @@ func run(args []string) error {
 	go endpointRequestLog.Run(ctx)
 	defer endpointRequestLog.Close()
 	webhookHandler.WithEndpointRequests(endpointRequestLog)
+
+	// What a request with an Idempotency-Key was answered, for its retries. As
+	// long as the management API remembers a key.
+	webhookHandler.WithEndpointAnswers(endpointAnswers, cfg.Idempotency.Retention)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -1142,6 +1151,13 @@ func run(args []string) error {
 				log.Error("execution event listener dropped; live fan-out pauses until it reconnects", "error", err)
 			})
 		}()
+		go func() {
+			_ = runtime.WatchEventStreams(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+				log.Error("event stream listener dropped; open streams end and reconnect once it is back", "error", err)
+			}, func(err error) {
+				log.Error("an event from another server could not be read, and its listeners here miss it", "error", err)
+			})
+		}()
 	}
 	if role.runsScheduler() {
 		cronService, err := scheduler.New(scheduler.Options{
@@ -1189,6 +1205,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1381,6 +1398,7 @@ func startWebhookHandler(
 ) *webhook.Handler {
 	handler := webhook.NewHandler(bindings, runner, credentialStore, broker, webhook.Limits{
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
+		MaxUploadBytes:  cfg.Webhook.MaxUploadBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
 		// A streaming endpoint stays open while its run goes on, so its
@@ -1713,9 +1731,9 @@ func startUnsavedExecutionSweeper(
 	}()
 }
 
-// startHeldFilesSweeper deletes the files of chat messages that were stored
-// but whose run never was: the process died in between, or lost the database
-// while it queued the run. It is the only thing that can find them, because
+// startHeldFilesSweeper deletes the files of chat messages and requests that
+// were stored but whose run never was: the process died in between, or lost the
+// database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
 // retention tick; the look is one directory that is almost always empty.
@@ -1736,10 +1754,10 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 		for {
 			deleted, err := chatfiles.Sweep(ctx, store, exists, time.Now().Add(-chatfiles.HoldGrace))
 			if err != nil && ctx.Err() == nil {
-				log.Error("deleting the files of chat messages that never became a run", "error", err)
+				log.Error("deleting the files of requests that never became a run", "error", err)
 			}
 			if deleted > 0 {
-				log.Info("deleted the files of chat messages that never became a run", "messages", deleted)
+				log.Info("deleted the files of requests that never became a run", "requests", deleted)
 			}
 			select {
 			case <-ctx.Done():

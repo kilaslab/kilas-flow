@@ -36,6 +36,7 @@ func RegisterAll(registry *node.Registry) error {
 		// turned inward.
 		kilasFlowNode(),
 		respondToWebhookNode(),
+		sendEventNode(),
 		scheduleTrigger(),
 		hostEventTrigger(),
 		toolTrigger(),
@@ -180,6 +181,7 @@ func RegisterAll(registry *node.Registry) error {
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),
+		transactionNode(),
 		telegramTrigger(),
 		switchNode(),
 		filterNode(),

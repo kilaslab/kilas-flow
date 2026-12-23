@@ -87,7 +87,9 @@ func streamFilter(binding repository.WebhookBinding) (map[string]bool, bool) {
 // Nothing that names the workflow's structure reaches the caller: a delta
 // carries its text alone, not the node it came from, and a failure is the same
 // generic message the other response modes give.
-func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+//
+// ended, when set, is given the finished run before the caller gets its result.
+func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record, ended func(execution.Record)) {
 	// Opened before the first byte goes out: subscribing replays what the run
 	// already published, so text generated in the meantime is kept.
 	subscription := handler.subscribe(binding, record)
@@ -95,30 +97,10 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 		defer subscription.Close()
 	}
 
-	options, _ := binding.Parameters["options"].(map[string]any)
-	for name, value := range responseHeaderEntries(options["responseHeaders"]) {
-		w.Header().Set(name, value)
-	}
-	// Set after the configured headers so a configured Content-Type cannot
-	// turn the stream into something its caller would not parse as one.
-	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	// nginx buffers a proxied response unless told not to, which would hold
-	// every delta until the run had finished.
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Del("Content-Length")
-	w.WriteHeader(streamStatus(binding))
-
+	openStream(w, binding)
 	controller := http.NewResponseController(w)
 	send := func(name string, payload any) bool {
-		data, err := json.Marshal(payload)
-		if err != nil {
-			return false
-		}
-		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, data); err != nil {
-			return false
-		}
-		return controller.Flush() == nil
+		return writeEvent(w, name, payload) == nil && controller.Flush() == nil
 	}
 	if controller.Flush() != nil {
 		return
@@ -134,6 +116,9 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	})
 	switch end {
 	case runFinished:
+		if ended != nil {
+			ended(finished)
+		}
 		name, payload := streamResult(binding, finished)
 		send(name, payload)
 	case runUnread:
@@ -141,6 +126,38 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	case runTimedOut:
 		send("error", map[string]any{"message": "The workflow did not finish before the stream time limit."})
 	}
+}
+
+// openStream sends the head of an event stream.
+func openStream(w http.ResponseWriter, binding repository.WebhookBinding) {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	replaceHeaders(w.Header(), responseHeaderEntries(options["responseHeaders"]))
+	// Set after the configured headers so a configured Content-Type cannot
+	// turn the stream into something its caller would not parse as one.
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	// nginx buffers a proxied response unless told not to, which would hold
+	// every delta until the run had finished.
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Del("Content-Length")
+	w.WriteHeader(streamStatus(binding))
+}
+
+func writeEvent(w http.ResponseWriter, name string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, data)
+	return err
+}
+
+// streamAgain is the stream of a run that has ended: its result, without the
+// text that led to it.
+func streamAgain(w http.ResponseWriter, binding repository.WebhookBinding, finished execution.Record) {
+	openStream(w, binding)
+	name, payload := streamResult(binding, finished)
+	_ = writeEvent(w, name, payload)
 }
 
 // subscribe opens the run's live feed, or returns nil when this process has

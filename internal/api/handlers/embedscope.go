@@ -54,6 +54,9 @@ import (
 //     (nodes.CodingAgentIssues) or an Execute Command node
 //     (nodes.ExecuteCommandIssues): each starts a program on the server's
 //     machine.
+//   - An embed session that was not given the whole workspace's workflows, and a
+//     key bound to one workflow, may not use an event stream
+//     (nodes.EventStreamIssues): its channels are the workspace's.
 //   - Both may not use a document that attaches an unscoped credential, one that
 //     would follow a request to any host. Either caller may edit where a request
 //     goes — an HTTP node's URL, a model node's base URL — so a credential with
@@ -107,6 +110,9 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 		issues = nodes.ConfinedWorkspaceIssues(document, keyWorkspaceConfinement(ctx), "an agent token")
 		issues = append(issues, nodes.CodingAgentIssues(document, "an agent token")...)
 		issues = append(issues, nodes.ExecuteCommandIssues(document, "an agent token")...)
+		if keyWorkspaceConfinement(ctx) == nodes.KilasFlowRefused {
+			issues = append(issues, nodes.EventStreamIssues(document, "an agent token bound to one workflow")...)
+		}
 	}
 	unscoped, err := nodes.UnscopedCredentialIssues(document, func(credentialID string) (credentials.Record, bool, error) {
 		if !visible(credentialID) {

@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -64,6 +65,10 @@ type Delivery struct {
 	// registration used. It is a closure rather than the record itself so a
 	// delivery that never verifies never decrypts anything.
 	Credential func(credentialType string) (map[string]string, error)
+	// Upload holds the files the request brought, for a trigger that takes
+	// files, or is nil. Body describes them; RawBody is empty when they were
+	// stored as they arrived.
+	Upload *chatfiles.Upload
 }
 
 // Fields resolves the named credential, or an empty map.
@@ -250,6 +255,11 @@ type TriggerKind struct {
 	// JSON-RPC message, answered by serveMCP, and the shape, page, filters and
 	// delivery dedupe above do not apply. See mcp.go.
 	MCP bool
+	// Files is optional and reports whether this binding takes the files of a
+	// request as files, and how it names them. The files are stored under the
+	// run and are binary properties of its item; see upload.go. Without it a
+	// file arrives inside the body, in base64.
+	Files func(repository.WebhookBinding) (FileNaming, bool)
 	// Chat makes the trigger a public chat: GET serves the hosted chat page
 	// and POST speaks the chat protocol a chat widget sends, answered by
 	// serveChat. Like MCP, it replaces the shape, page and filters above.
@@ -312,50 +322,55 @@ func (registry *Registry) Lookup(nodeType string) TriggerKind {
 
 // decodeBody turns the raw bytes into the value a shape puts on the item.
 //
-// Every body type n8n's webhook accepts is decoded to the same value n8n would
-// produce: JSON to its value, a urlencoded or multipart form to an object (a
-// repeated key to a list), XML to an object, and text to a string. Anything
-// that is not text at all keeps its bytes losslessly rather than being forced
-// through a UTF-8 string, which is where an uploaded PNG used to come out as
-// replacement characters with no way back.
+// A body that is not text at all keeps its bytes losslessly rather than being
+// forced through a UTF-8 string, which is where an uploaded PNG used to come
+// out as replacement characters with no way back: they are base64-encoded, in
+// the same keys n8n's binary data object uses. A trigger that takes files gets
+// a file instead (see upload.go).
 func decodeBody(raw []byte, contentType string) any {
-	if len(raw) == 0 {
-		return nil
+	if decoded, isText := decodeText(raw, contentType); isText {
+		return decoded
 	}
-	media := strings.ToLower(mediaType(contentType))
-	switch {
-	case media == "multipart/form-data":
-		if decoded, err := parseMultipart(raw, contentType); err == nil {
-			return decoded
-		}
-	case media == "application/x-www-form-urlencoded":
-		if values, err := parseForm(string(raw)); err == nil {
-			return values
-		}
-	case media == "application/xml" || media == "text/xml" || strings.HasSuffix(media, "+xml"):
-		if decoded, err := parseXML(raw); err == nil {
-			return decoded
-		}
-	}
-	if json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth {
-		var decoded any
-		if err := json.Unmarshal(raw, &decoded); err == nil {
-			return decoded
-		}
-	}
-	if utf8.Valid(raw) {
-		return string(raw)
-	}
-	// Not text: the bytes are kept verbatim, base64-encoded, in the same keys
-	// n8n's binary data object uses. The execution-scoped binary store is not
-	// reachable from the HTTP boundary yet, so this is where an upload lands
-	// until it is; what it must not do is corrupt the payload, which is what
-	// string(raw) did to every non-UTF-8 byte.
 	return map[string]any{
 		"data":     base64.StdEncoding.EncodeToString(raw),
 		"mimeType": mediaType(contentType),
 		"fileSize": float64(len(raw)),
 	}
+}
+
+// decodeText decodes every body type n8n's webhook accepts to the same value
+// n8n would produce: JSON to its value, a urlencoded or multipart form to an
+// object (a repeated key to a list), XML to an object, and text to a string.
+// It reports false for a body that is none of them.
+func decodeText(raw []byte, contentType string) (any, bool) {
+	if len(raw) == 0 {
+		return nil, true
+	}
+	media := strings.ToLower(mediaType(contentType))
+	switch {
+	case media == "multipart/form-data":
+		if decoded, err := parseMultipart(raw, contentType); err == nil {
+			return decoded, true
+		}
+	case media == "application/x-www-form-urlencoded":
+		if values, err := parseForm(string(raw)); err == nil {
+			return values, true
+		}
+	case media == "application/xml" || media == "text/xml" || strings.HasSuffix(media, "+xml"):
+		if decoded, err := parseXML(raw); err == nil {
+			return decoded, true
+		}
+	}
+	if json.Valid(raw) && jsonDepth(raw) <= maxBodyDepth {
+		var decoded any
+		if err := json.Unmarshal(raw, &decoded); err == nil {
+			return decoded, true
+		}
+	}
+	if utf8.Valid(raw) {
+		return string(raw), true
+	}
+	return nil, false
 }
 
 // readsBackAsItIs reports whether value, written as JSON and read again, is the
@@ -448,17 +463,24 @@ func parseMultipart(raw []byte, contentType string) (map[string]any, error) {
 		} else {
 			value = string(contents)
 		}
-		if existing, present := decoded[name]; present {
-			if list, ok := existing.([]any); ok {
-				decoded[name] = append(list, value)
-			} else {
-				decoded[name] = []any{existing, value}
-			}
-			continue
-		}
-		decoded[name] = value
+		addFormField(decoded, name, value)
 	}
 	return decoded, nil
+}
+
+// addFormField puts one field of a form on its body. A repeated field becomes a
+// list.
+func addFormField(decoded map[string]any, name string, value any) {
+	existing, present := decoded[name]
+	if !present {
+		decoded[name] = value
+		return
+	}
+	if list, ok := existing.([]any); ok {
+		decoded[name] = append(list, value)
+		return
+	}
+	decoded[name] = []any{existing, value}
 }
 
 // parseXML decodes an XML body into an object.

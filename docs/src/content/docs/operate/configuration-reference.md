@@ -430,6 +430,18 @@ This section bounds one inbound trigger request.
 
 The largest inbound delivery accepted, in bytes.
 
+### webhook.max_upload_bytes
+
+`KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES` (integer (bytes)). Default: `33554432`.
+
+The largest request that brings files to an API
+endpoint, or to a webhook that receives files, in bytes. The files go to
+binary storage as they arrive, so they are not held in memory; the text
+fields beside them stay within max_body_bytes, and each file within
+binary.max_bytes. A request signed with HMAC is held in memory until its
+signature is checked, so there the limit is 16 MiB at the most. A value
+below max_body_bytes counts as max_body_bytes.
+
 ### webhook.response_timeout
 
 `KILASFLOW_WEBHOOK_RESPONSE_TIMEOUT` (duration). Default: `30s`.
@@ -747,11 +759,16 @@ This section bounds how long a request's Idempotency-Key is remembered.
 
 `KILASFLOW_IDEMPOTENCY_RETENTION` (duration). Default: `24h0m0s`.
 
-How long a completed request's key is remembered. Within
-it, a retry carrying the same key from the same tenant is answered with
-the first request's outcome and repeats no side effect; a key past its
+How long a completed request's key is remembered, by the
+management API and by the API endpoints workflows serve. Within it, a
+retry carrying the same key from the same tenant is answered with the
+first request's outcome and repeats no side effect; a key past its
 retention behaves as never seen and the request runs again. Bounded to
 between 1m and 720h.
+
+An API endpoint keeps each answer in the database for as long, up to
+1 MiB of it. Endpoints with many such requests or large answers need the
+disk space for that: 10,000 answers of 20 KB a day are about 200 MB.
 
 If you set execution.retention (default 0, keep everything, so there is
 nothing to align with by default), keep this at or below it: a replay of

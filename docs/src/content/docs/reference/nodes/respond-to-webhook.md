@@ -16,12 +16,14 @@ Guide: [Four ways to answer](/concepts/webhooks/#four-ways-to-answer).
 
 | Field | What it takes |
 | --- | --- |
-| Respond with<br />`respondWith` | options, required, default `firstIncomingItem`<br />One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect` or `binary`. |
+| Respond with<br />`respondWith` | options, required, default `firstIncomingItem`<br />One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`, `binary` or `eventStream`. |
+| Channel<br />`channel` | string<br />What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id. |
+| First event<br />`firstEvent` | string<br />Text or JSON sent as soon as the connection is open. Empty sends nothing. |
 | Status code<br />`responseCode` | number, required, default `200` |
 | Body<br />`responseBody` | string<br />JSON or text returned to the caller. Supports expressions. |
 | Body<br />`responseBodyJSON` | json<br />The JSON returned to the caller. Supports expressions. |
 | Redirect to<br />`redirectURL` | string<br />Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
 | File to send<br />`responseDataSource` | options, default `automatic`<br />Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. One of `automatic` or `set`. |
 | Binary property<br />`inputFieldName` | string, default `data`<br />The binary property of the first item that holds the file to send. |
-| Headers<br />`responseHeaders` | keyValue |
+| Headers<br />`responseHeaders` | keyValue<br />Headers of the answer. A name on two rows is sent twice, as two cookies need. |
 | Response key<br />`responseKey` | string<br />Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |
