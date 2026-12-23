@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -354,6 +355,43 @@ func decodeBody(raw []byte, contentType string) any {
 		"data":     base64.StdEncoding.EncodeToString(raw),
 		"mimeType": mediaType(contentType),
 		"fileSize": float64(len(raw)),
+	}
+}
+
+// readsBackAsItIs reports whether value, written as JSON and read again, is the
+// value itself: made of the types and the text encoding/json makes, as a decoded
+// body is. Looking takes a small part of the time that writing and reading a
+// large one does.
+func readsBackAsItIs(value any) bool {
+	switch typed := value.(type) {
+	case nil, bool:
+		return true
+	case string:
+		return utf8.ValidString(typed)
+	case float64:
+		return !math.IsNaN(typed) && !math.IsInf(typed, 0)
+	case []any:
+		if typed == nil {
+			return false
+		}
+		for _, element := range typed {
+			if !readsBackAsItIs(element) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		if typed == nil {
+			return false
+		}
+		for key, element := range typed {
+			if !utf8.ValidString(key) || !readsBackAsItIs(element) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
 	}
 }
 

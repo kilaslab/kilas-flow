@@ -130,6 +130,9 @@ type NodeDefinition struct {
 	// WholeBatch marks a node the runner must never split into one-item
 	// calls; see node.Definition.
 	WholeBatch bool
+	// WholeBatchFor is WholeBatch for a node that is so in some configurations
+	// only; see node.Definition.
+	WholeBatchFor func(parameters map[string]any) bool
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone; see node.Definition.
 	ErrorAsMessage bool

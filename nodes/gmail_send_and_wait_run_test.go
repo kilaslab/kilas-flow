@@ -60,7 +60,8 @@ type sendAndWaitSite struct {
 	db      *database.DB
 }
 
-func newSendAndWaitSite(t *testing.T) sendAndWaitSite {
+// Executors in replaced stand in for the ones a deployment registers.
+func newSendAndWaitSite(t *testing.T, replaced ...map[string]engine.Executor) sendAndWaitSite {
 	t.Helper()
 	ctx := context.Background()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -86,6 +87,11 @@ func newSendAndWaitSite(t *testing.T) sendAndWaitSite {
 		executor, _ := all.Lookup(id)
 		if id == nodes.GmailExecutorID {
 			executor = gmailWithCredentials{inner: nodes.NewGmailExecutor(allowing(fake.server)), fake: fake}
+		}
+		for _, stands := range replaced {
+			if stand, found := stands[id]; found {
+				executor = stand
+			}
 		}
 		if err := executors.Register(id, executor); err != nil {
 			t.Fatalf("Register(%q) error = %v", id, err)
@@ -133,6 +139,13 @@ func (site sendAndWaitSite) queue(t *testing.T, gmail map[string]any, before *wo
 	for key, value := range gmail {
 		parameters[key] = value
 	}
+	return site.queueNode(t, workflow.Node{ID: "gmail", Name: "Gmail", Type: nodes.GmailNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
+		Credentials: map[string]string{nodes.GmailCredentialType: "cred"}}, before)
+}
+
+// queueNode is queue for another node in Gmail's place, under its id.
+func (site sendAndWaitSite) queueNode(t *testing.T, asking workflow.Node, before *workflow.Node) string {
+	t.Helper()
 	link := func(source, target string) workflow.Connection {
 		return workflow.Connection{ID: source + "-" + target, Kind: workflow.ConnectionMain,
 			Source: workflow.Endpoint{NodeID: source, Port: "main"}, Target: workflow.Endpoint{NodeID: target, Port: "main"}}
@@ -141,8 +154,7 @@ func (site sendAndWaitSite) queue(t *testing.T, gmail map[string]any, before *wo
 		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_mail", Name: "Mail and wait",
 		Nodes: []workflow.Node{
 			{ID: "start", Name: "Start", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
-			{ID: "gmail", Name: "Gmail", Type: nodes.GmailNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
-				Credentials: map[string]string{nodes.GmailCredentialType: "cred"}},
+			asking,
 			{ID: "done", Name: "Done", Type: "kilasflow.noOp", TypeVersion: workflow.V(1)},
 		},
 		Connections: []workflow.Connection{link("start", "gmail"), link("gmail", "done")},

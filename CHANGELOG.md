@@ -40,6 +40,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   still works.
 - A WebAssembly pack in `item` mode, the default, runs for every input item. The
   second item stopped the server.
+### Added
+
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
+
+### Changed
+
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
+
+### Fixed
+
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
 
 ## [0.2.0] - 2026-12-23
 
@@ -2001,6 +2036,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Large request bodies cost less.** A run that starts in the process that took
+  its request uses the body that was read there instead of reading it again, and
+  what is stored of its nodes is no longer copied several times on the way to
+  PostgreSQL. A 500 KB body takes about a quarter less CPU.
 - **Expressions are read once.** The server remembers the ones it evaluated
   lately instead of parsing them again for every item and every run, so a workflow
   that computes over many items takes noticeably less CPU.
