@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -540,6 +541,199 @@ func TestGoogleCalendarTriggerReportsUpdatesAndCancellations(t *testing.T) {
 	items, _ = pollCalendar(t, fake, map[string]any{"calendarId": "primary", "triggerOn": "eventCancelled"}, string(baseline), start.Add(time.Minute))
 	if got := idsOf(items); len(got) != 1 || got[0] != "dropped" {
 		t.Fatalf("cancelled = %v", got)
+	}
+}
+
+// changedCalendar answers events.list over events by their updated time, and
+// refuses to look back further than Google keeps changes for.
+func changedCalendar(t *testing.T, now *time.Time, kept time.Duration, events []map[string]any) *fakeGoogle {
+	fake := newFakeCalendar(t)
+	fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+		since := time.Time{}
+		if text := call.Query.Get("updatedMin"); text != "" {
+			since, _ = time.Parse(time.RFC3339, text)
+			if since.Before(now.Add(-kept)) {
+				return http.StatusGone, map[string]any{"error": map[string]any{"code": 410,
+					"message": "The requested minimum modification time lies too far in the past.",
+					"errors":  []any{map[string]any{"reason": "updatedMinTooLongAgo"}}}}
+			}
+		}
+		matching := []any{}
+		for _, event := range events {
+			// changed is when it happened, where the event itself does not say.
+			changed, _ := time.Parse(time.RFC3339, textOf(event["changed"]))
+			if changed.IsZero() {
+				changed, _ = time.Parse(time.RFC3339, textOf(event["updated"]))
+			}
+			if changed.After(*now) || changed.Before(since) ||
+				(event["status"] == "cancelled" && call.Query.Get("showDeleted") != "true") {
+				continue
+			}
+			answer := map[string]any{}
+			for key, value := range event {
+				if key != "changed" {
+					answer[key] = value
+				}
+			}
+			matching = append(matching, answer)
+		}
+		size, _ := strconv.Atoi(call.Query.Get("maxResults"))
+		skip, _ := strconv.Atoi(call.Query.Get("pageToken"))
+		page := matching[min(skip, len(matching)):min(skip+size, len(matching))]
+		answer := map[string]any{"items": page}
+		if skip+size < len(matching) {
+			answer["nextPageToken"] = strconv.Itoa(skip + size)
+		}
+		return http.StatusOK, answer
+	})
+	return fake
+}
+
+// A trigger that polls once a month asks for changes further back than Google
+// keeps them. It used to take that for a long pause and start over, so it never
+// reported anything.
+func TestAMonthlyGoogleCalendarTriggerReportsTheWholeMonth(t *testing.T) {
+	for name, kept := range map[string]time.Duration{"weeks are kept": 20 * 24 * time.Hour, "hours are kept": 11 * time.Hour} {
+		for event, want := range map[string][]string{
+			"eventCreated":   {"created early", "created late"},
+			"eventUpdated":   {"edited early", "edited late"},
+			"eventCancelled": {"cancelled early", "cancelled late", "occurrence"},
+		} {
+			t.Run(event+", "+name, func(t *testing.T) {
+				now := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+				calendar := []map[string]any{
+					{"id": "before", "created": "2020-01-01T00:00:00Z", "updated": "2026-10-20T00:00:00Z"},
+					{"id": "cancelled before", "status": "cancelled", "updated": "2026-10-20T00:00:00Z"},
+					{"id": "occurrence before", "status": "cancelled", "changed": "2026-10-20T00:00:00Z"},
+					{"id": "created early", "created": "2026-11-02T00:00:00Z", "updated": "2026-11-02T00:00:00Z"},
+					{"id": "edited early", "created": "2020-01-01T00:00:00Z", "updated": "2026-11-03T00:00:00Z"},
+					{"id": "cancelled early", "status": "cancelled", "updated": "2026-11-04T00:00:00Z"},
+					{"id": "created late", "created": "2026-12-01T06:00:00Z", "updated": "2026-12-01T06:00:00Z"},
+					{"id": "edited late", "created": "2020-01-01T00:00:00Z", "updated": "2026-12-01T07:00:00Z"},
+					{"id": "cancelled late", "status": "cancelled", "updated": "2026-12-01T08:00:00Z"},
+					// One cancelled occurrence of a series says no more than this.
+					{"id": "occurrence", "status": "cancelled", "changed": "2026-12-01T08:30:00Z"},
+				}
+				fake := changedCalendar(t, &now, kept, calendar)
+				parameters := map[string]any{"calendarId": "primary", "triggerOn": event}
+				_, cursor := pollCalendar(t, fake, parameters, "", now)
+				now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+				items, cursor := pollCalendar(t, fake, parameters, cursor, now)
+				if got := idsOf(items); !slices.Equal(got, want) {
+					t.Fatalf("the monthly poll = %q, want %q", got, want)
+				}
+				now = now.Add(time.Minute)
+				if items, _ := pollCalendar(t, fake, parameters, cursor, now); len(items) != 0 {
+					t.Errorf("the poll after it = %q, want nothing twice", idsOf(items))
+				}
+			})
+		}
+	}
+}
+
+// Reading the whole calendar has a limit. Past it the poll fails, which the log
+// shows, and keeps its place.
+func TestAGoogleCalendarTooLargeToReadWholeFailsThePoll(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	fake := newFakeCalendar(t)
+	fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+		if call.Query.Has("updatedMin") {
+			return http.StatusGone, map[string]any{"error": map[string]any{"code": 410, "message": "too far"}}
+		}
+		return http.StatusOK, map[string]any{"items": []any{}, "nextPageToken": "more"}
+	})
+	baseline := `{"v":1,"cal":"primary","on":"eventCreated","since":"2026-11-01T09:00:00Z"}`
+	_, next, err := nodes.NewGoogleCalendarPoller(fake.policy()).Poll(context.Background(), poller.Claim{
+		Cursor: repository.PollCursor{Cursor: baseline},
+		Node: workflow.Node{ID: "trigger", Name: "Calendar Trigger", Type: nodes.GoogleCalendarTriggerNodeType,
+			Parameters:  map[string]any{"calendarId": "primary", "triggerOn": "eventCreated"},
+			Credentials: map[string]string{nodes.GoogleCalendarCredentialType: "cred"}},
+		Request: fake.request(nodes.GoogleCalendarCredentialType, ""), Now: now,
+	})
+	if err == nil || !strings.Contains(err.Error(), "more events than one poll reads") || next != baseline {
+		t.Errorf("Poll() = %q, %v, want the poll to fail with its cursor kept", next, err)
+	}
+}
+
+// Long descriptions make a page heavy: one of 2500 events passed the limit on
+// an answer's size, and the poll could never succeed again.
+func TestAGoogleCalendarWithLongDescriptionsIsReadWhole(t *testing.T) {
+	now := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	calendar := make([]map[string]any, 0, 2401)
+	for index := range 2400 {
+		calendar = append(calendar, map[string]any{"id": "old" + strconv.Itoa(index), "description": strings.Repeat("x", 3600),
+			"created": "2020-01-01T00:00:00Z", "updated": "2026-10-20T00:00:00Z"})
+	}
+	calendar = append(calendar, map[string]any{"id": "new", "created": "2026-11-02T00:00:00Z", "updated": "2026-11-02T00:00:00Z"})
+	fake := changedCalendar(t, &now, 20*24*time.Hour, calendar)
+	parameters := map[string]any{"calendarId": "primary", "triggerOn": "eventCreated"}
+	_, cursor := pollCalendar(t, fake, parameters, "", now)
+	now = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if items, _ := pollCalendar(t, fake, parameters, cursor, now); !slices.Equal(idsOf(items), []string{"new"}) {
+		t.Errorf("the monthly poll = %q, want the one new event", idsOf(items))
+	}
+}
+
+// A poll that runs out of time keeps its place, and the next one starts with
+// all of its own time.
+func TestAGoogleCalendarPollThatRunsOutOfTimeKeepsItsPlace(t *testing.T) {
+	now := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	budget, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	fake := newFakeCalendar(t)
+	fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
+		if calls++; calls == 3 {
+			cancel()
+		}
+		skip, _ := strconv.Atoi(call.Query.Get("pageToken"))
+		answer := map[string]any{"items": []any{map[string]any{"id": "e" + strconv.Itoa(skip),
+			"created": "2026-11-02T00:00:00Z", "updated": "2026-11-02T00:00:00Z"}}}
+		if skip < 4 {
+			answer["nextPageToken"] = strconv.Itoa(skip + 1)
+		}
+		return http.StatusOK, answer
+	})
+	parameters := map[string]any{"calendarId": "primary", "triggerOn": "eventCreated"}
+	_, cursor := pollCalendar(t, fake, parameters, "", now)
+	now = now.AddDate(0, 0, 2)
+	items, next, err := nodes.NewGoogleCalendarPoller(fake.policy()).Poll(budget, poller.Claim{
+		Cursor: repository.PollCursor{Cursor: cursor},
+		Node: workflow.Node{ID: "trigger", Name: "Calendar Trigger", Type: nodes.GoogleCalendarTriggerNodeType,
+			Parameters: parameters, Credentials: map[string]string{nodes.GoogleCalendarCredentialType: "cred"}},
+		Request: fake.request(nodes.GoogleCalendarCredentialType, ""), Now: now,
+	})
+	if err == nil || len(items) != 0 || next != cursor {
+		t.Fatalf("Poll() = %q, %q, %v, want the poll to fail with its cursor kept", idsOf(items), next, err)
+	}
+	if items, _ := pollCalendar(t, fake, parameters, cursor, now); len(items) != 5 {
+		t.Errorf("the next poll = %q, want all 5 events", idsOf(items))
+	}
+}
+
+// Google may give a cancelled occurrence no time of its change. Every read that
+// still holds it is about the same cancellation.
+func TestACancelledOccurrenceIsReportedOnce(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	fake := changedCalendar(t, &now, 20*24*time.Hour, []map[string]any{
+		// Google's clock is a minute ahead, so three reads hold it.
+		{"id": "series_20261216T090000Z", "status": "cancelled", "changed": "2026-12-15T10:01:00Z"},
+		{"id": "series_20261217T090000Z", "status": "cancelled", "changed": "2026-12-15T10:02:00Z"},
+	})
+	parameters := map[string]any{"calendarId": "primary", "triggerOn": "eventCancelled"}
+	_, cursor := pollCalendar(t, fake, parameters, "", now)
+	reported := []string{}
+	for range 6 {
+		now = now.Add(time.Minute)
+		var items []workflow.Item
+		items, cursor = pollCalendar(t, fake, parameters, cursor, now)
+		reported = append(reported, idsOf(items)...)
+	}
+	if want := []string{"series_20261216T090000Z", "series_20261217T090000Z"}; !slices.Equal(reported, want) {
+		t.Errorf("reported %q, want each once", reported)
+	}
+	if strings.Contains(cursor, "series_") {
+		t.Errorf("cursor = %s, want nothing remembered once no read holds it", cursor)
 	}
 }
 

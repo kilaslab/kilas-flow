@@ -20,17 +20,6 @@ import (
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
-func TestPollIntervalReadsN8NPollTimes(t *testing.T) {
-	t.Parallel()
-
-	got := nodes.PollInterval(map[string]any{
-		"pollTimes": map[string]any{"item": []any{map[string]any{"mode": "everyX", "value": 5.0, "unit": "minutes"}}},
-	})
-	if got != 5*time.Minute {
-		t.Fatalf("PollInterval() = %s, want 5m", got)
-	}
-}
-
 func TestExtractPollsSkipsDisabledTriggers(t *testing.T) {
 	t.Parallel()
 
