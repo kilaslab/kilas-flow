@@ -80,7 +80,8 @@ A request with an `Idempotency-Key` to an endpoint gets one run and one answer,
 the same however often it is sent. On PostgreSQL an order takes a piece out of a
 customer's own database, writes the order and its line, all in one Database
 Transaction: the three agree whatever is killed, an order that was answered as
-saved is there, and one that was refused is not. `salesInterrupted` in the
+saved is there, and one that was refused is not, unless the connection was lost
+during the commit or the run was started again. `salesInterrupted` in the
 report tells how many were cut off in the middle.
 
 A file sent to an endpoint is read from storage by the run, also by the process

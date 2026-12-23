@@ -1208,7 +1208,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
 	err = ledger.checkEndpoint(ctx, tables, "upload")
 	for content := range ledger.runs("upload-last") {
-		if !strings.HasPrefix(content, "upload-") {
+		if number, found := strings.CutPrefix(content, "upload-"); !found || len(number) < 4 {
 			err = errors.Join(err, fmt.Errorf("a run read %q from its file", content))
 		}
 	}
