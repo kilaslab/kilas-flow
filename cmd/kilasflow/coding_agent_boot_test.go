@@ -81,13 +81,22 @@ func (b *lockedBuffer) String() string {
 
 func freeAgentPort(t *testing.T) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := listener.Addr().(*net.TCPAddr).Port
+		_ = listener.Close()
+		// The kernel hands a port out again as soon as it is free, and the
+		// servers here start side by side: one would answer for the other.
+		if _, taken := agentPorts.LoadOrStore(port, true); !taken {
+			return port
+		}
 	}
-	defer func() { _ = listener.Close() }()
-	return listener.Addr().(*net.TCPAddr).Port
 }
+
+var agentPorts sync.Map
 
 func (d *agentDeployment) start(name string, env []string, args ...string) *agentProcess {
 	d.t.Helper()

@@ -82,6 +82,14 @@ func TestEveryBuiltinCanAlwaysOutputData(t *testing.T) {
 			}
 			continue
 		}
+		// A transaction whose steps hand nothing back saves nothing and says
+		// so; there is no empty result for the setting to replace.
+		if definition.Type == nodes.TransactionNodeType {
+			if len(definition.SharedSettings) != 1 || definition.SharedSettings[0].Key != "onError" {
+				t.Errorf("%s offers %v, want On Error alone", definition.Type, definition.SharedSettings)
+			}
+			continue
+		}
 		declared := false
 		for _, setting := range definition.SharedSettings {
 			if setting.Key == "alwaysOutputData" {

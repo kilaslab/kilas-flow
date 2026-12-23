@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -37,6 +38,11 @@ import (
 type Limits struct {
 	// MaxBodyBytes caps the request body read into memory.
 	MaxBodyBytes int64
+	// MaxUploadBytes caps a request that brings files to a trigger that takes
+	// them. They are stored while they arrive, so this is not held in memory;
+	// what is, the text fields beside them, stays within MaxBodyBytes. Zero
+	// means DefaultMaxUploadBytes, and it is never below MaxBodyBytes.
+	MaxUploadBytes int64
 	// ResponseTimeout bounds how long a request waits for a workflow that
 	// answers from its own graph.
 	ResponseTimeout time.Duration
@@ -111,10 +117,15 @@ type Handler struct {
 	// endpointRequests receives one row per request an API endpoint
 	// answered. Nil keeps no log.
 	endpointRequests EndpointRequestRecorder
+	// endpointAnswers keeps what API endpoints answered requests with an
+	// Idempotency-Key, for endpointAnswerWindow. Nil refuses such a request.
+	endpointAnswers      EndpointAnswers
+	endpointAnswerWindow time.Duration
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
 	// setting that is missing. A chat that takes uploads also checks for it,
-	// because the runner stores the files there before it queues their run.
+	// because the runner stores the files there before it queues their run. The
+	// files of a request to an endpoint are stored there as they arrive.
 	binaries binary.Store
 	// chatIdentity decides who may use a chat that requires a KilasFlow
 	// sign-in. Nil refuses every such chat's callers.
@@ -127,6 +138,10 @@ type Handler struct {
 	// (zero: chatHistoryReadWait).
 	chatReads    chatReadSlots
 	chatReadWait time.Duration
+	// uploads counts the uploads that are arriving, and uploadGrace is how long
+	// one may send nothing (zero: the constant of that name).
+	uploads     uploadPlaces
+	uploadGrace time.Duration
 	// publicURL is server.public_url: where browsers reach this instance.
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
@@ -235,6 +250,10 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	if limits.MaxBodyBytes <= 0 {
 		limits.MaxBodyBytes = DefaultLimits().MaxBodyBytes
 	}
+	if limits.MaxUploadBytes <= 0 {
+		limits.MaxUploadBytes = DefaultMaxUploadBytes
+	}
+	limits.MaxUploadBytes = max(limits.MaxUploadBytes, limits.MaxBodyBytes)
 	if limits.ResponseTimeout <= 0 {
 		limits.ResponseTimeout = DefaultLimits().ResponseTimeout
 	}
@@ -443,6 +462,8 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		applyCORS(w, r, binding)
 	}
 
+	uploading, arrived := handler.expectUpload(w, r, released, binding)
+	defer arrived()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
@@ -450,14 +471,21 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
-
-	delivery, err := handler.readDelivery(r, binding, params)
-	if err != nil {
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		problem(w, http.StatusRequestEntityTooLarge, err.Error())
+	// An upload a full queue would turn away is turned away before it is read.
+	if uploading && !handler.admitQueue(w, r, binding) {
 		return
 	}
-	if !handler.checkEndpointRequest(w, binding, &delivery) {
+
+	delivery, err := handler.readDelivery(r, binding, params)
+	arrived()
+	if err != nil {
+		handler.refuseUnread(w, released, binding, err)
+		return
+	}
+	// Every answer below that does not start a run leaves no file behind.
+	defer handler.discardUpload(binding, delivery.Upload)
+	idempotent, allowed := handler.idempotentRequest(w, r, binding, delivery)
+	if !allowed || !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
 	}
 
@@ -579,14 +607,28 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
-	if runner, fast := handler.fastRunner(binding); fast {
+	if idempotent != nil {
+		handler.serveIdempotent(w, r, released, binding, kind, payload.Text, delivery.Upload, *idempotent)
+		return
+	}
+	// A run in this process has no record until it has an effect, and files
+	// belong to a record. So a request with files is queued, however the
+	// endpoint runs its others.
+	withFiles := len(delivery.Upload.Files()) > 0
+	if runner, fast := handler.fastRunner(binding); fast && !withFiles {
 		handler.serveFast(w, r, released, binding, payload, runner)
 		return
 	}
-	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
+	if runner, inline := handler.inlineRunner(r, binding, kind); inline && !withFiles && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	var record execution.Record
+	var queued bool
+	if withFiles {
+		record, queued = handler.queueUpload(w, r, released, binding, payload.Text, delivery.Upload)
+	} else {
+		record, queued = handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	}
 	if !queued {
 		return
 	}
@@ -630,7 +672,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.respondImmediate(w, r, binding, kind)
 		return
 	case modeStreaming:
-		handler.streamResponse(w, r, binding, record)
+		handler.streamResponse(w, r, binding, record, nil)
 		return
 	}
 	// The request's own context: the wait tells a stop from a hang-up by it.
@@ -744,10 +786,7 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// A retry dedupe may fail open; the replay guard may not, or a
 				// database hiccup would let a captured request run twice. The
 				// sender is told to try again, which a genuine sender can.
-				handler.logger.Warn("a signed delivery could not be checked for replay",
-					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", claimErr)
-				handler.count(binding.TenantID, metrics.WebhookRefused)
-				problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+				handler.replayUnchecked(w, binding, claimErr)
 				return execution.Record{}, false
 			}
 			ownerID, unfinished := repository.DeliveryExecution(owner)
@@ -814,13 +853,6 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 		_ = handler.bindings.RecordDeliveryExecution(accept, binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
-		// Logged rather than only answered: the caller gets a generic 500 on
-		// purpose, and without this the cause — a workflow that fails to
-		// compile, a version that was archived — is invisible to the operator.
-		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
-			handler.logger.Error("a webhook delivery could not be queued",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		}
 		if deliveryID != "" && executionID == "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
@@ -836,20 +868,40 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		if notStarted(err) {
-			answerNotStarted(w, err)
-			return execution.Record{}, false
-		}
-		if errors.Is(err, binary.ErrTooLarge) {
-			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
-			return execution.Record{}, false
-		}
-		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+		handler.refuseUnqueued(w, binding, err)
 		return execution.Record{}, false
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// refuseUnqueued answers a request whose run could not be queued.
+func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	// Logged rather than only answered: the caller gets a generic 500 on
+	// purpose, and without this the cause — a workflow that fails to compile, a
+	// version that was archived — is invisible to the operator.
+	if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+		handler.logger.Error("a webhook delivery could not be queued",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	switch {
+	case notStarted(err):
+		answerNotStarted(w, err)
+	case errors.Is(err, binary.ErrTooLarge):
+		problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
+	default:
+		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+	}
+}
+
+// replayUnchecked refuses a signed request that could not be checked for
+// replay.
+func (handler *Handler) replayUnchecked(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	handler.logger.Warn("a signed delivery could not be checked for replay",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
 }
 
 // claimAttempts is how often a delivery reads its claim again after another
@@ -1544,12 +1596,10 @@ func equal(got, want string) bool {
 // re-marshalled body does not hash to the same value, so HMAC verification was
 // not merely unimplemented but impossible.
 func (handler *Handler) readDelivery(r *http.Request, binding repository.WebhookBinding, params map[string]any) (Delivery, error) {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	contentType := r.Header.Get("Content-Type")
+	raw, body, upload, err := handler.readBody(r, binding, contentType)
 	if err != nil {
-		return Delivery{}, errors.New("The request body could not be read.")
-	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
-		return Delivery{}, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+		return Delivery{}, err
 	}
 
 	// Header names are lower-cased, which is what n8n's item carries and what
@@ -1573,19 +1623,10 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 
 	query := RequestQuery(r)
 
-	contentType := r.Header.Get("Content-Type")
-	// A chat and an MCP server read the raw body themselves, each with its
-	// own bounds (a chat's multipart reader counts its parts; the generic one
-	// does not, and would parse a form the chat refuses anyway). Decoding it
-	// here too would only spend the work the size cap above still bounds.
-	var body any
-	if kind := handler.triggers.Lookup(binding.NodeType); !kind.Chat && !kind.MCP {
-		body = decodeBody(raw, contentType)
-	}
 	return Delivery{
 		Request: r, RawBody: raw, ContentType: contentType, Binding: binding,
 		Headers: headers, Query: query, Params: params, WebhookURL: requestURL(r),
-		Body: body,
+		Body: body, Upload: upload,
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
@@ -1597,6 +1638,42 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 			return handler.credentialFields(r.Context(), binding, credentialType)
 		},
 	}, nil
+}
+
+// readBody reads the request's body and decodes it for its trigger. raw is empty
+// when the body was stored as it arrived, as an upload to a trigger that takes
+// files is.
+func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBinding, contentType string) (raw []byte, body any, upload *chatfiles.Upload, err error) {
+	kind := handler.triggers.Lookup(binding.NodeType)
+	naming, takesFiles := kind.takesFiles(binding)
+	if takesFiles && isUpload(binding, contentType) {
+		body, upload, err = handler.readUpload(r, binding, naming, contentType)
+		return nil, body, upload, err
+	}
+	raw, err = io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	if err != nil {
+		return nil, nil, nil, errors.New("The request body could not be read.")
+	}
+	if int64(len(raw)) > handler.limits.MaxBodyBytes {
+		return nil, nil, nil, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+	}
+	// A chat and an MCP server read the raw body themselves, each with its
+	// own bounds (a chat's multipart reader counts its parts; the generic one
+	// does not, and would parse a form the chat refuses anyway). Decoding it
+	// here too would only spend the work the size cap above still bounds.
+	if kind.Chat || kind.MCP {
+		return raw, nil, nil, nil
+	}
+	if !takesFiles {
+		return raw, decodeBody(raw, contentType), nil, nil
+	}
+	decoded, isText := decodeText(raw, contentType)
+	if isText {
+		return raw, decoded, nil, nil
+	}
+	// Whatever its type says, it is not text, so it is a file.
+	body, upload, err = handler.storeBody(r, binding, naming, bytes.NewReader(raw), contentType)
+	return raw, body, upload, err
 }
 
 // requestURL is the address the request arrived at, which n8n puts on the item
@@ -2045,8 +2122,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node. The trigger is the answer only
-// where nothing else ran: its data is the caller's own request.
+// node the caller would call the last node. So is a sub-node, which configures
+// another node (see configuresANode). The trigger is the answer only where
+// nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2093,11 +2171,26 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// configuresANode reports items that are the settings a sub-node (a chat model,
+// embeddings, a memory, a tool) hands the node it is attached to: one $ai
+// descriptor each and nothing else. A sub-node runs whether or not the node it
+// serves does or succeeds, so it can be the last one that ran, and its settings,
+// a provider's address and a credential's id among them, are no answer to a
+// caller.
+func configuresANode(items []workflow.Item) bool {
+	for _, item := range items {
+		if _, found := item.JSON["$ai"].(map[string]any); !found || len(item.JSON) != 1 {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 // nodeRunItems returns the items one node run put out, over all its ports, and
@@ -2292,6 +2385,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
+	if answer, held := w.(*keptAnswer); held {
+		// The boundary's word and not the workflow's.
+		answer.refusal = true
+	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{

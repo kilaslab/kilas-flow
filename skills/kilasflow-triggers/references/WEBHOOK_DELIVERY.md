@@ -25,7 +25,12 @@ credential.
   and then the credential, in that order, so a refused caller cannot use the
   endpoint to probe for valid secrets. A body that cannot be read is **413**,
   including an oversized one (`webhook.max_body_bytes`, 1 MiB by default);
-  `readDelivery` maps every failure at that step to the same status.
+  `readDelivery` maps every failure at that step to the same status. A request
+  with files to an API Endpoint, or to a Webhook with **Receive Files** on, may
+  have `webhook.max_upload_bytes` (32 MiB) instead. Its files are stored while they
+  arrive and are binary properties of the trigger's item, named after their form
+  fields, or `data` for a body that is a file; `body` holds only their name, type
+  and size.
 - Two limits belong to the tenant and answer **429** with `Retry-After`, before
   anything is queued: deliveries per minute (`ratelimit.webhook_per_minute`, 600
   by default, `code: rate_limited`), and runs already waiting for a worker

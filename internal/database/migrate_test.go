@@ -45,10 +45,12 @@ var baselineTables = []string{
 // first — an omission does not fail until somebody runs the suite twice
 // against the same server, which is exactly when it is hardest to read.
 var postBaselineTables = []string{
+	"endpoint_answers",
 	"execution_custom_data",
 	"dedupe_marks",
 	"dedupe_keys",
 	"datastore_import_jobs",
+	"endpoint_request_gaps",
 	"endpoint_requests",
 	"chat_memory_messages",
 	"endpoint_keys",

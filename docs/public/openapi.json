@@ -2884,6 +2884,32 @@
         ],
         "type": "object"
       },
+      "EndpointRequestGapResource": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Start of the first minute with requests missing",
+            "format": "date-time",
+            "type": "string"
+          },
+          "requests": {
+            "description": "How many are missing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "End of the last one",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "requests"
+        ],
+        "type": "object"
+      },
       "EndpointRequestListResource": {
         "additionalProperties": false,
         "properties": {
@@ -2896,6 +2922,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "gaps": {
+            "description": "Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route",
+            "items": {
+              "$ref": "#/components/schemas/EndpointRequestGapResource"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/EndpointRequestResource"
@@ -2907,16 +2943,16 @@
           },
           "next": {
             "description": "Pass as before for the next, older page; null on the last page",
-            "format": "int64",
             "type": [
-              "integer",
+              "string",
               "null"
             ]
           }
         },
         "required": [
           "items",
-          "next"
+          "next",
+          "gaps"
         ],
         "type": "object"
       },
@@ -3062,8 +3098,13 @@
               "null"
             ]
           },
+          "missing": {
+            "description": "Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still",
+            "format": "int64",
+            "type": "integer"
+          },
           "sampled": {
-            "description": "True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact",
+            "description": "True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled",
             "type": "boolean"
           },
           "since": {
@@ -3084,6 +3125,7 @@
           "window",
           "since",
           "sampled",
+          "missing",
           "items"
         ],
         "type": "object"
@@ -11079,7 +11121,7 @@
     },
     "/api/v1/endpoints/requests": {
       "get": {
-        "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.",
+        "description": "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.",
         "operationId": "list-endpoint-requests",
         "parameters": [
           {
@@ -11120,15 +11162,14 @@
             }
           },
           {
-            "description": "Only requests older than this id",
+            "description": "Opaque cursor: the next of the page before, for the requests older than that page",
             "explode": false,
             "in": "query",
             "name": "before",
             "schema": {
-              "description": "Only requests older than this id",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "Opaque cursor: the next of the page before, for the requests older than that page",
+              "pattern": "^[1-9][0-9]{0,17}-[0-9]{1,17}$",
+              "type": "string"
             }
           },
           {
@@ -11176,7 +11217,7 @@
     },
     "/api/v1/endpoints/stats": {
       "get": {
-        "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.",
+        "description": "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.",
         "operationId": "get-endpoint-stats",
         "parameters": [
           {

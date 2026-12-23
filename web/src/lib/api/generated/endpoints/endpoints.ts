@@ -626,7 +626,7 @@ export const getListEndpointRequestsUrl = (params?: ListEndpointRequestsParams,)
 }
 
 /**
- * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
  * @summary List requests API endpoints answered
  */
 export const listEndpointRequests = async (params?: ListEndpointRequestsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listEndpointRequestsResponse> => {
@@ -675,7 +675,7 @@ export type ListEndpointRequestsQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days.
+ * Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. No body, header, query or path value is kept. Requests are kept for seven days. gaps says where requests could not be logged, and how many.
  * @summary List requests API endpoints answered
  */
 export function createListEndpointRequests<TData = Awaited<ReturnType<typeof listEndpointRequests>>, TError = ErrorType<ErrorModel>>(
@@ -730,7 +730,7 @@ export const getGetEndpointStatsUrl = (params?: GetEndpointStatsParams,) => {
 }
 
 /**
- * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
  * @summary Get each API endpoint's request stats
  */
 export const getEndpointStats = async (params?: GetEndpointStatsParams, options?: Parameters<typeof apiFetch>[1]): Promise<getEndpointStatsResponse> => {
@@ -779,7 +779,7 @@ export type GetEndpointStatsQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted.
+ * Counts the requests each route answered in the window, how many got a 4xx or a 5xx, and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. Requests are kept for seven days; a path no route matches is not counted. missing says how many requests of the window could not be logged and are in no figure.
  * @summary Get each API endpoint's request stats
  */
 export function createGetEndpointStats<TData = Awaited<ReturnType<typeof getEndpointStats>>, TError = ErrorType<ErrorModel>>(

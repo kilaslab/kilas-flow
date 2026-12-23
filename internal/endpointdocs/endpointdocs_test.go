@@ -2,6 +2,7 @@ package endpointdocs_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestTheDocumentDescribesWhatTheEndpointsEnforce(t *testing.T) {
 		t.Error("a published document names the workflow")
 	}
 	parameters := at(t, post, "parameters").([]any)
-	want := []string{"path storeId true integer", "query channel true ", "query dryRun false boolean"}
+	want := []string{"path storeId true integer", "query channel true ", "query dryRun false boolean", "header Idempotency-Key false string"}
 	if len(parameters) != len(want) {
 		t.Fatalf("parameters = %v", parameters)
 	}
@@ -355,5 +356,90 @@ func TestAStreamingEndpointIsDocumentedAsAnEventStream(t *testing.T) {
 	}
 	if _, streams := at(t, paths, "/v1/ping", "get", "responses", "2XX").(map[string]any)["content"]; streams {
 		t.Error("an endpoint that does not stream is documented with stream content")
+	}
+}
+
+// A file is described the way OpenAPI tools upload one: a multipart field, or
+// the whole body, of format binary.
+func TestAFileIsDescribedAsAnUpload(t *testing.T) {
+	t.Parallel()
+	body := func(schema string) map[string]any {
+		document := build(t, false, endpoint("POST", "v1", "/v1/claims", map[string]any{"options": map[string]any{"bodySchema": schema}}))
+		return at(t, document, "paths", "/v1/claims", "post", "requestBody", "content").(map[string]any)
+	}
+	form := body(`{"type":"object","properties":{"title":{"type":"string"},"photo":{"type":"string","format":"binary"}}}`)
+	if len(form) != 1 || at(t, form, "multipart/form-data", "schema", "properties", "photo", "format") != "binary" {
+		t.Errorf("a form with a file = %v, want multipart/form-data alone", form)
+	}
+	several := body(`{"type":"object","properties":{"photos":{"type":"array","items":{"type":"string","format":"binary"}}}}`)
+	if len(several) != 1 || several["multipart/form-data"] == nil {
+		t.Errorf("a form with a list of files = %v, want multipart/form-data alone", several)
+	}
+	whole := body(`{"type":"string","format":"binary"}`)
+	if len(whole) != 1 || at(t, whole, "*/*", "schema", "format") != "binary" {
+		t.Errorf("a body that is a file = %v", whole)
+	}
+	if plain := body(`{"type":"object","properties":{"title":{"type":"string"}}}`); len(plain) != 3 {
+		t.Errorf("a body without files = %v, want the three ways to send it", plain)
+	}
+}
+
+// A caller learns from the document that it may send a key, that it must where
+// the endpoint insists, and nothing of it where the header means nothing.
+func TestTheDocumentShowsTheIdempotencyKeyWhereItCounts(t *testing.T) {
+	option := func(choice string) map[string]any {
+		return map[string]any{"options": map[string]any{"idempotencyKey": choice}}
+	}
+	schema := option("require")
+	schema["options"].(map[string]any)["bodySchema"] = `{"type":"object"}`
+	document := build(t, false,
+		endpoint("POST", "v1", "/v1/default", nil),
+		endpoint("DELETE", "v1", "/v1/required", option("require")),
+		endpoint("PUT", "v1", "/v1/checked", schema),
+		endpoint("PATCH", "v1", "/v1/ignored", option("ignore")),
+		endpoint("GET", "v1", "/v1/read", option("require")),
+		endpoint("POST", "v1", "/v1/keyed", map[string]any{"authentication": "apiKey"}),
+	)
+	// Cookies are looked at only where the endpoint does not check its callers.
+	for path, looks := range map[string]bool{"/v1/default": true, "/v1/keyed": false} {
+		conflict := at(t, document, "paths", path, "post", "responses", "409", "description").(string)
+		if strings.Contains(conflict, "idempotency_key_other_cookies") != looks {
+			t.Errorf("%s: the 409 is described as %q", path, conflict)
+		}
+	}
+	for route, want := range map[string]struct {
+		shown, required bool
+		refusal         any
+	}{
+		"/v1/default post":    {shown: true},
+		"/v1/required delete": {shown: true, required: true, refusal: map[string]any{"$ref": "#/components/schemas/Problem"}},
+		"/v1/checked put": {shown: true, required: true, refusal: map[string]any{"anyOf": []any{
+			map[string]any{"$ref": "#/components/schemas/ValidationProblem"}, map[string]any{"$ref": "#/components/schemas/Problem"},
+		}}},
+		"/v1/ignored patch": {},
+		"/v1/read get":      {},
+	} {
+		path, method, _ := strings.Cut(route, " ")
+		operation := at(t, document, "paths", path, method).(map[string]any)
+		parameters, _ := operation["parameters"].([]any)
+		if shown := len(parameters) == 1 && at(t, parameters[0], "name") == "Idempotency-Key" && at(t, parameters[0], "in") == "header"; shown != want.shown {
+			t.Errorf("%s: parameters = %v, want the header shown: %v", route, parameters, want.shown)
+		}
+		responses := at(t, operation, "responses").(map[string]any)
+		_, conflict := responses["409"]
+		_, marked := at(t, responses, "2XX").(map[string]any)["headers"]
+		if conflict != want.shown || marked != want.shown {
+			t.Errorf("%s: a 409 is described: %v, the replayed header: %v, want %v", route, conflict, marked, want.shown)
+		}
+		if want.shown && at(t, parameters[0], "required") != want.required {
+			t.Errorf("%s: required = %v", route, at(t, parameters[0], "required"))
+		}
+		var refusal any
+		if described, found := responses["400"]; found {
+			refusal = at(t, described, "content", "application/problem+json", "schema")
+		}
+		if !reflect.DeepEqual(refusal, want.refusal) {
+			t.Errorf("%s: a missing key is refused with %v, want %v", route, refusal, want.refusal)
+		}
 	}
 }

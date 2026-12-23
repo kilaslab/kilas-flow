@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -2058,6 +2059,17 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["options"] = fromN8NTree(options)
 		issues = append(issues, repeatedHeadersImported(options)...)
 	}
+	if webhookTakesBody(parameters) {
+		// n8n's Webhook always hands a file over as binary data. This server's
+		// does so only when it is told to, because workflows saved before it
+		// could read the file from the body.
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		options[webhookReceivesFiles] = true
+		parameters["options"] = options
+	}
 
 	switch responseMode := stringParameter(node.Parameters, "responseMode"); responseMode {
 	case "responseNode":
@@ -2096,6 +2108,25 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return parameters, issues
+}
+
+// webhookReceivesFiles is this server's Webhook option that hands a file over as
+// a file. n8n has no such option: its Webhook always does.
+const webhookReceivesFiles = "receiveFiles"
+
+// webhookTakesBody reports whether a converted webhook answers a method that
+// sends a body. One that only answers GET is spared an option it cannot use.
+func webhookTakesBody(parameters map[string]any) bool {
+	methods, isList := parameters["httpMethods"].([]any)
+	if !isList {
+		methods = []any{parameters["httpMethod"]}
+	}
+	for _, method := range methods {
+		if method != "GET" && method != "HEAD" {
+			return true
+		}
+	}
+	return false
 }
 
 // webhookMinimumVersion is the oldest n8n Webhook typeVersion that can express
@@ -2155,6 +2186,8 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	}
 	var issues []ExportIssue
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
+		options = maps.Clone(options)
+		delete(options, webhookReceivesFiles)
 		converted := toN8NTree(options)
 		// An imported node still holds n8n's list; the editor's own field holds
 		// a map, which n8n reads as no headers at all.

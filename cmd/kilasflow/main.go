@@ -676,6 +676,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
+	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -1031,6 +1032,10 @@ func run(args []string) error {
 	defer endpointRequestLog.Close()
 	webhookHandler.WithEndpointRequests(endpointRequestLog)
 
+	// What a request with an Idempotency-Key was answered, for its retries. As
+	// long as the management API remembers a key.
+	webhookHandler.WithEndpointAnswers(endpointAnswers, cfg.Idempotency.Retention)
+
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
 	// request finished would stop the moment it started.
@@ -1181,6 +1186,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1372,6 +1378,7 @@ func startWebhookHandler(
 ) *webhook.Handler {
 	handler := webhook.NewHandler(bindings, runner, credentialStore, broker, webhook.Limits{
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
+		MaxUploadBytes:  cfg.Webhook.MaxUploadBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
 		// A streaming endpoint stays open while its run goes on, so its
@@ -1704,9 +1711,9 @@ func startUnsavedExecutionSweeper(
 	}()
 }
 
-// startHeldFilesSweeper deletes the files of chat messages that were stored
-// but whose run never was: the process died in between, or lost the database
-// while it queued the run. It is the only thing that can find them, because
+// startHeldFilesSweeper deletes the files of chat messages and requests that
+// were stored but whose run never was: the process died in between, or lost the
+// database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
 // retention tick; the look is one directory that is almost always empty.
@@ -1727,10 +1734,10 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 		for {
 			deleted, err := chatfiles.Sweep(ctx, store, exists, time.Now().Add(-chatfiles.HoldGrace))
 			if err != nil && ctx.Err() == nil {
-				log.Error("deleting the files of chat messages that never became a run", "error", err)
+				log.Error("deleting the files of requests that never became a run", "error", err)
 			}
 			if deleted > 0 {
-				log.Info("deleted the files of chat messages that never became a run", "messages", deleted)
+				log.Info("deleted the files of requests that never became a run", "requests", deleted)
 			}
 			select {
 			case <-ctx.Done():

@@ -181,7 +181,7 @@ func runStream(t *testing.T, handler *Handler, runner *streamRunner, binding rep
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.streamResponse(recorder, request, binding, execution.Record{ID: streamExecution, TenantID: streamTenant})
+		handler.streamResponse(recorder, request, binding, execution.Record{ID: streamExecution, TenantID: streamTenant}, nil)
 	}()
 	runner.waitPolling(t)
 	if publish != nil {
@@ -403,7 +403,7 @@ func TestAStreamStopsWhenItsCallerLeaves(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.streamResponse(recorder, request, streamBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant})
+		handler.streamResponse(recorder, request, streamBinding(nil), execution.Record{ID: streamExecution, TenantID: streamTenant}, nil)
 	}()
 	runner.waitPolling(t)
 	cancel()

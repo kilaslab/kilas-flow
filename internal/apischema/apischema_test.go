@@ -349,3 +349,55 @@ func TestCachedIsSafeToShare(t *testing.T) {
 	}
 	group.Wait()
 }
+
+// A file is a string of format binary, and an object to a schema that looks at
+// what the workflow is told of it.
+func TestAFileIsCheckedWithoutItsContents(t *testing.T) {
+	t.Parallel()
+	photo := apischema.File{Size: 2048, Fields: map[string]any{"fileName": "p.png", "mimeType": "image/png", "fileSize": float64(2048)}}
+	for _, test := range []struct {
+		name, schema string
+		value        any
+		want         string
+	}{
+		{"a file", `{"type":"string","format":"binary"}`, photo, ""},
+		{"within its size", `{"type":"string","format":"binary","minLength":1,"maxLength":2048}`, photo, ""},
+		{"too large", `{"type":"string","format":"binary","maxLength":2047}`, photo, "must be at most 2047 bytes"},
+		{"too small", `{"type":"string","format":"binary","minLength":2049}`, photo, "must be at least 2049 bytes"},
+		{"text for a file", `{"type":"string","format":"binary"}`, "p.png", "must be a file"},
+		{"an object for a file", `{"type":"string","format":"binary"}`, map[string]any{"fileName": "p.png"}, "must be a file"},
+		{"null for one that may be missing", `{"type":["string","null"],"format":"binary"}`, nil, ""},
+		{"null for one that may not", `{"type":"string","format":"binary"}`, nil, "must be a file"},
+		{"a file for text", `{"type":"string"}`, photo, "must be a string, not a file"},
+		{"a file for anything", `{}`, photo, ""},
+		{"a type it may be", `{"type":"object","properties":{"mimeType":{"enum":["image/png","image/jpeg"]}}}`, photo, ""},
+		{"a type it may not", `{"type":"object","properties":{"mimeType":{"const":"application/pdf"}}}`, photo, `must be "application/pdf"`},
+		{"a list of files", `{"type":"array","uniqueItems":true,"items":{"type":"string","format":"binary"}}`, []any{photo, apischema.File{Size: 1, Fields: map[string]any{"fileName": "q"}}}, ""},
+	} {
+		document, _, err := apischema.Decode(test.schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schema, err := apischema.Compile(document)
+		if err != nil {
+			t.Fatalf("%s: Compile() error = %v", test.name, err)
+		}
+		got := ""
+		if failures := schema.Validate("body", test.value); len(failures) > 0 {
+			got = failures[0].Message
+		}
+		if got != test.want {
+			t.Errorf("%s: %q, want %q", test.name, got, test.want)
+		}
+	}
+	// What would not be checked is refused where the schema is written.
+	for _, schema := range []string{
+		`{"type":"object","format":"binary"}`, `{"format":"binary"}`,
+		`{"type":"string","format":"binary","pattern":"^%PDF"}`, `{"type":"string","format":"binary","enum":["a"]}`,
+	} {
+		document, _, _ := apischema.Decode(schema)
+		if _, err := apischema.Compile(document); err == nil {
+			t.Errorf("%s compiles", schema)
+		}
+	}
+}
