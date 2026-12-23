@@ -248,7 +248,7 @@ func TestNothingAnAgentStartedOutlivesItsRun(t *testing.T) {
 	t.Run("when the server dies", func(t *testing.T) {
 		t.Parallel()
 		folder := t.TempDir()
-		child, err := start(command{Path: "/bin/sh", Args: []string{"-c", "echo $$ > pid; trap '' TERM; setsid sleep 300 & wait"}, Env: []string{"PATH=/usr/bin:/bin"}, Dir: folder})
+		child, err := start(command{Path: "/bin/sh", Args: []string{"-c", "trap '' TERM; setsid sleep 300 & echo $$ > pid; wait"}, Env: []string{"PATH=/usr/bin:/bin"}, Dir: folder})
 		if err != nil {
 			t.Fatal(err)
 		}
