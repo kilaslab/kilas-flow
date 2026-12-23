@@ -104,5 +104,6 @@
 	"canvas_node_unpin_aria": "Unpin data of {name}",
 	"canvas_node_edit_pinned_aria": "Edit pinned data of {name}",
 	"canvas_run_reused": "from the last run",
-	"canvas_run_stale": "from before your last edit"
+	"canvas_run_stale": "from before your last edit",
+	"canvas_note_text": "Note text"
 }

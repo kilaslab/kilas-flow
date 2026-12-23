@@ -25,11 +25,12 @@
 	} from '#lib/workflow-editor/import-diagnostics.js';
 	import {
 		TILE,
-		attachmentLabelRows,
 		attachmentPorts,
 		friendlyOriginalType,
 		glyphClass,
+		hubMinWidth,
 		isAnnotation,
+		labelsAttachments,
 		mainPorts,
 		nodeChromeBorder,
 		nodeChromeShadow,
@@ -39,7 +40,8 @@
 		nodeSubtitle,
 		nodeVisual,
 		placeholderDefinition,
-		portOffset
+		portOffset,
+		slotOffset
 	} from '#lib/workflow-editor/node-visual.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
@@ -115,6 +117,39 @@
 	const runNote = $derived(runCaption(run));
 	const annotation = $derived(isAnnotation(data.definition));
 	const palette = $derived(stickyPalette(node.parameters?.color));
+	// A note is written where it is read: a double click turns its text into
+	// a field, and leaving the field (or Escape, or Ctrl/Cmd+Enter) keeps what
+	// was typed as one undoable edit. An expression has no text to type over,
+	// so it opens in the panel as before.
+	let writing = $state(false);
+	let noteText = $state('');
+	const plainNote = $derived(typeof (node.parameters?.content ?? '') === 'string');
+	function startWriting() {
+		if (!editable || !plainNote) {
+			actions?.open(node.id);
+			return;
+		}
+		noteText = String(node.parameters?.content ?? '');
+		writing = true;
+	}
+	function stopWriting() {
+		if (!writing) return;
+		writing = false;
+		actions?.writeNote(node.id, noteText);
+	}
+	function onNoteKeydown(event: KeyboardEvent) {
+		// The canvas's own keys (Delete, D, Escape) are letters in here.
+		event.stopPropagation();
+		if (event.key !== 'Escape' && !(event.key === 'Enter' && (event.metaKey || event.ctrlKey))) return;
+		event.preventDefault();
+		const tile = (event.currentTarget as HTMLElement).closest<HTMLElement>('.svelte-flow__node');
+		stopWriting();
+		tile?.focus({ preventScroll: true });
+	}
+	function focusAtEnd(field: HTMLTextAreaElement) {
+		field.focus({ preventScroll: true });
+		field.setSelectionRange(field.value.length, field.value.length);
+	}
 	const runs = $derived(markdownRuns(node.parameters?.content));
 
 	const mainInputs = $derived(mainPorts(ports.inputs));
@@ -129,10 +164,9 @@
 	const showOutputLabels = $derived(mainOutputs.length > 1);
 	const editable = $derived(actions ? !actions.readOnly() : false);
 
-	// Attachment labels fan across this many rows under the hub (null: too many
-	// to label), and the fill button sits below the deepest row instead of
-	// printing over the first one.
-	const attachmentRows = $derived(attachmentLabelRows(attachmentInputs.length));
+	// The slots under a hub print their names, unless there are too many; the
+	// tile is cut wide enough for them, and the fill button sits below them.
+	const slotLabels = $derived(labelsAttachments(attachmentInputs.length));
 
 	const chrome = $derived({ selected: Boolean(selected), invalid });
 	const border = $derived(nodeChromeBorder(chrome));
@@ -173,12 +207,26 @@
 	     never interpreted as markup. -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		class="relative flex h-full w-full flex-col overflow-auto rounded-md border p-2 text-left"
+		class="focus-within-ring relative flex h-full w-full flex-col overflow-auto rounded-md border p-2 text-left"
 		style={`background: ${palette.fill}; border-color: ${palette.border}`}
 		data-testid="sticky-note"
 		role="note"
-		ondblclick={() => actions?.open(node.id)}
+		ondblclick={() => {
+			if (!writing) startWriting();
+		}}
 	>
+		{#if writing}
+			<textarea
+				class="nodrag nopan nowheel nokey focus-delegate -m-2 min-h-0 flex-1 resize-none bg-transparent p-2 text-xs leading-4"
+				style="color: var(--kf-sticky-text)"
+				aria-label={m.canvas_note_text()}
+				data-testid="sticky-note-field"
+				bind:value={noteText}
+				use:focusAtEnd
+				onkeydown={onNoteKeydown}
+				onblur={stopWriting}
+			></textarea>
+		{:else}
 		<p class="whitespace-pre-wrap break-words text-xs leading-4" style="color: var(--kf-sticky-text)">
 			{#each runs as run, index (index)}
 				{#if run.link}
@@ -188,12 +236,13 @@
 				{:else if run.image}
 					<span class="mx-1 inline-flex max-w-full items-center gap-1 truncate rounded border border-current/30 bg-current/10 px-1 font-sans text-2xs" title={run.text}>🖼 {run.text}</span>
 				{:else if run.bullet}
-					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">• </span>{run.text}</span>
+					<span class={run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}><span class="opacity-60">{run.marker ?? '•'}{' '}</span>{run.text}</span>
 				{:else}
-					<span class={run.heading ? 'font-semibold' : run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}>{run.text}</span>
+					<span class={run.heading ? 'text-sm font-semibold' : run.code ? 'font-mono' : run.bold ? 'font-semibold' : ''}>{run.text}</span>
 				{/if}
 			{/each}
 		</p>
+		{/if}
 		{#if editable && selected}
 			<NodeResizer
 				isVisible
@@ -298,6 +347,7 @@
 		<div
 			class="kf-node-tile flex items-center justify-center gap-3 border bg-card transition-[border-color,box-shadow] {TILE[visual.shape]}"
 			style={`border-color: ${border}; box-shadow: ${shadow}`}
+			style:min-width={visual.shape === 'hub' ? `${hubMinWidth(attachmentInputs.length)}px` : undefined}
 			title={node.disabled ? m.canvas_node_disabled_title() : undefined}
 		>
 			<span
@@ -391,7 +441,9 @@
 		     (w-32) matching the 68px tile pitch so long chains fit. -->
 		<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
 			{#if visual.shape !== 'hub'}
-				<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
+				<!-- Two lines, and the whole name on hover: a name says what the step
+				     is for, and cut at one line most of an imported workflow's did not. -->
+				<p class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" title={node.name}>{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
 			{/if}
 			{#if capsuleType}
 				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>
@@ -458,7 +510,7 @@
 		{/each}
 
 		{#each attachmentInputs as port, index (port.name)}
-			{@const left = portOffset(index, attachmentInputs.length)}
+			{@const left = slotOffset(index, attachmentInputs.length)}
 			{@const empty = !filledPorts.has(port.name)}
 			<Handle
 				type="target"
@@ -482,24 +534,24 @@
 					type="button"
 					data-add-attachment={node.id}
 					class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					style={`left: ${left}; top: calc(100% + ${attachmentRows === null ? '1.25' : `${0.375 + attachmentRows * 1.25}`}rem)`}
+					style={`left: ${left}; top: calc(100% + ${slotLabels ? '2.5rem' : '1.25rem'})`}
 					aria-label={m.canvas_node_attachment_add_aria({ name: node.name, port: portLabel(port) })}
 					onclick={() => actions?.addAttached(node.id, port.name, port.kind)}
 				>
 					<Plus aria-hidden="true" class="size-3.5" />
 				</button>
 			{/if}
-			<!-- Labels fan across as many rows as the port spacing needs, one row
-			     per index modulo the count: four of them across a 144px tile used to
-			     collide into one unreadable line ("Chat Mode|Tools"). -->
-			{#if attachmentRows !== null}
-				{@const row = index % attachmentRows}
+			<!-- One row under the diamonds, each label in its own slot and on the
+			     canvas's own ground, so the wire below it does not run through the
+			     word. A long one takes a second line. -->
+			{#if slotLabels}
 				<span
-					class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-sans text-2xs leading-tight text-muted-foreground"
-					style={`left: ${left}; top: calc(100% + ${0.125 + row * 1.25}rem)`}
+					data-attachment-label={port.name}
+					class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
+					style={`left: ${left}; top: calc(100% + 0.5rem)`}
 					title={port.required && empty ? m.canvas_node_port_required_title({ port: portLabel(port) }) : portLabel(port)}
 				>
-					{portLabel(port)}{#if port.required && empty}<span class="text-destructive" aria-hidden="true"> *</span>{/if}
+					<span class="rounded-sm bg-(--kf-canvas) box-decoration-clone px-0">{portLabel(port)}{#if port.required && empty}<span class="text-destructive" aria-hidden="true">{' *'}</span>{/if}</span>
 				</span>
 			{/if}
 		{/each}

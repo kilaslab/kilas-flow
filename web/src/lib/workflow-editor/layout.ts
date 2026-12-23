@@ -10,11 +10,13 @@ import type { Document } from '#lib/api/generated/models/index.js';
 export const DEFAULT_NODE_WIDTH = 72;
 export const DEFAULT_NODE_HEIGHT = 96;
 export const DEFAULT_RANK_SEP = 80;
-export const DEFAULT_NODE_SEP = 44;
+export const DEFAULT_NODE_SEP = 50;
 export const DEFAULT_MARGIN_X = 48;
 export const DEFAULT_MARGIN_Y = 48;
-/** Vertical clearance between a node and the tiles attached beneath it. */
-export const DEFAULT_ATTACHMENT_GAP = 32;
+/** Vertical clearance between a node and the tiles attached beneath it: the slots' two-line labels, and air. */
+export const DEFAULT_ATTACHMENT_GAP = 56;
+/** Clearance put between two tiles the layout left on top of each other. */
+const OVERLAP_GAP = 32;
 
 export type LayoutNodeInput = {
 	id: string;
@@ -153,7 +155,7 @@ export function layoutGraph(
 		.filter((node) => positions.has(node.id))
 		.map((node) => ({ id: node.id, rect: { ...positions.get(node.id)!, ...sizeOf(node.id) } }));
 
-	return separateOverlaps(laid, attachmentGap).map((entry) => ({ id: entry.id, position: { x: entry.rect.x, y: entry.rect.y } }));
+	return separateOverlaps(laid, OVERLAP_GAP).map((entry) => ({ id: entry.id, position: { x: entry.rect.x, y: entry.rect.y } }));
 }
 
 type Sized = { id: string; rect: { x: number; y: number; width: number; height: number } };
