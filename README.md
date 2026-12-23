@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 668d7adaf522410c441ef1dcb106cae317234423.
+Captured by the Showcase workflow from main at b8b1525d5fcb515f5724fc7201a6fe6c4d3a89c8.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -280,6 +280,38 @@ The capture's own output is in [capture.log](./capture.log).
 ## 70-human-review-approved-dark
 
 ![70-human-review-approved-dark](./70-human-review-approved-dark.png)
+
+## 72-agent-team-canvas-light
+
+![72-agent-team-canvas-light](./72-agent-team-canvas-light.png)
+
+## 73-agent-tool-node-light
+
+![73-agent-tool-node-light](./73-agent-tool-node-light.png)
+
+## 74-agent-team-run-light
+
+![74-agent-team-run-light](./74-agent-team-run-light.png)
+
+## 75-agent-node-light
+
+![75-agent-node-light](./75-agent-node-light.png)
+
+## 76-agent-team-canvas-dark
+
+![76-agent-team-canvas-dark](./76-agent-team-canvas-dark.png)
+
+## 77-agent-tool-node-dark
+
+![77-agent-tool-node-dark](./77-agent-tool-node-dark.png)
+
+## 78-agent-team-run-dark
+
+![78-agent-team-run-dark](./78-agent-team-run-dark.png)
+
+## 79-agent-node-dark
+
+![79-agent-node-dark](./79-agent-node-dark.png)
 
 ## example-nextjs-01-automations
 
