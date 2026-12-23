@@ -67,6 +67,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
+  an agent that another agent calls: it has its own model, memory, tools and
+  instructions, gets one task, and hands back only its answer. Several can work
+  at the same time, one can have more behind it, and their calls are in the
+  run's logs under the call that started them. n8n's AI Agent Tool imports and
+  exports. A new event, `ai.tool.progress`, shows their calls while they work.
+  See the [guide](docs/src/content/docs/guides/ai-agents.md#let-one-agent-give-work-to-another).
 - **A person can approve what an AI agent does.** Put the new **Human Review** node
   between an agent and its tools, and the run stops before one of them is used
   until somebody says yes. They are asked on the run's page, in the chat, on
@@ -2486,6 +2493,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
+  its own, such as the Vector Store Tool, left those calls out of the run's AI
+  log when an MCP client called it, so usage metering missed their tokens.
 - **An agent exported to n8n keeps its output parser connected.** The switch
   that gives n8n's agent and LLM chain a parser input was left out, so n8n
   dropped the parser when it opened the file.

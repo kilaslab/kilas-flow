@@ -606,8 +606,10 @@ server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
 **MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
 it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
 Claude Desktop, an IDE or another agent can list and call them. It takes tool
-sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
-output.
+sub-nodes on its Tools input, the same ones an AI Agent takes except Human
+Review, because a client waits for its answer. It has no output. With an
+[AI Agent Tool](/guides/ai-agents/#let-one-agent-give-work-to-another) attached,
+the client gives a whole agent a task and gets its answer.
 
 Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
 webhook in every way that protects the server: it exists only while the
