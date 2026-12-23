@@ -1,8 +1,11 @@
 {
- "useful": 548,
- "height": 833,
+ "useful": 1139,
+ "height": 800,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a9-1b2d-7daf-aef5-549b2b58c0d5] 176x16"
+  ],
   "covered": [
    "div[Tag masukan main] under div[]"
   ]
@@ -10,23 +13,29 @@
  "perf": {
   "long": [
    {
-    "at": 255,
-    "ms": 125
-   },
-   {
-    "at": 469,
-    "ms": 54
+    "at": 416,
+    "ms": 186
    }
   ],
   "shift": [
    {
-    "at": 461,
+    "at": 621,
     "value": 0,
     "input": false,
     "who": [
      "#text  739->738",
      "SPAN text-xs font-normal 738->738",
      "#text  15->14"
+    ]
+   },
+   {
+    "at": 698,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "A max-w-64 truncate rounded border border-border bg-muted/40 p 154->154",
+     "A max-w-64 truncate rounded border border-border bg-muted/40 p 154->154",
+     "A max-w-64 truncate rounded border border-border bg-muted/40 p 154->154"
     ]
    }
   ],

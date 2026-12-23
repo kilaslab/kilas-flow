@@ -1,26 +1,21 @@
 
-Running 22 tests using 3 workers, shard 3 of 3
+Running 17 tests using 3 workers, shard 3 of 4
 
-[1/22] sweep/look.spec.ts:33:4 › 1280-id-light › grid-empty
-[2/22] sweep/look.spec.ts:33:4 › 1280-id-light › apis
-[3/22] sweep/look.spec.ts:33:4 › 1280-id-light › settings
-[4/22] sweep/look.spec.ts:33:4 › 390 › overview
-[5/22] sweep/look.spec.ts:33:4 › 390 › workflows
-[6/22] sweep/look.spec.ts:33:4 › 390 › executions
-[7/22] sweep/look.spec.ts:33:4 › 390 › exec-ok
-[8/22] sweep/look.spec.ts:33:4 › 390 › exec-failed
-[9/22] sweep/look.spec.ts:33:4 › 390 › exec-waiting
-[10/22] sweep/look.spec.ts:33:4 › 390 › exec-running
-[11/22] sweep/look.spec.ts:33:4 › 390 › exec-cancelled
-[12/22] sweep/look.spec.ts:33:4 › 390 › exec-big
-[13/22] sweep/look.spec.ts:33:4 › 390 › exec-custom
-[14/22] sweep/look.spec.ts:33:4 › 390 › schedules
-[15/22] sweep/look.spec.ts:33:4 › 390 › credentials
-[16/22] sweep/look.spec.ts:33:4 › 390 › datastores
-[17/22] sweep/look.spec.ts:33:4 › 390 › grid-orders
-[18/22] sweep/look.spec.ts:33:4 › 390 › grid-wide
-[19/22] sweep/look.spec.ts:33:4 › 390 › grid-types
-[20/22] sweep/look.spec.ts:33:4 › 390 › grid-empty
-[21/22] sweep/look.spec.ts:33:4 › 390 › apis
-[22/22] sweep/look.spec.ts:33:4 › 390 › settings
-  22 passed (47.3s)
+[1/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-running
+[2/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-waiting
+[3/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-cancelled
+[4/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-big
+[5/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-custom
+[6/17] sweep/look.spec.ts:33:4 › 1280-id-light › schedules
+[7/17] sweep/look.spec.ts:33:4 › 1280-id-light › credentials
+[8/17] sweep/look.spec.ts:33:4 › 1280-id-light › datastores
+[9/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-orders
+[10/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-wide
+[11/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-types
+[12/17] sweep/look.spec.ts:33:4 › 1280-id-light › grid-empty
+[13/17] sweep/look.spec.ts:33:4 › 1280-id-light › apis
+[14/17] sweep/look.spec.ts:33:4 › 1280-id-light › settings
+[15/17] sweep/look.spec.ts:33:4 › 390 › overview
+[16/17] sweep/look.spec.ts:33:4 › 390 › workflows
+[17/17] sweep/look.spec.ts:33:4 › 390 › executions
+  17 passed (39.8s)

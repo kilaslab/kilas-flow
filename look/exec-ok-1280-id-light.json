@@ -1,8 +1,11 @@
 {
- "useful": 1406,
- "height": 833,
+ "useful": 467,
+ "height": 800,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a7-7167-7365-96b6-38079fa310fe] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger port keluaran main] under div[]",
    "div[Load orders masukan main] under div[]",
@@ -13,25 +16,13 @@
  "perf": {
   "long": [
    {
-    "at": 491,
-    "ms": 380
-   },
-   {
-    "at": 935,
-    "ms": 54
-   },
-   {
-    "at": 1037,
-    "ms": 73
-   },
-   {
-    "at": 1110,
-    "ms": 59
+    "at": 284,
+    "ms": 75
    }
   ],
   "shift": [
    {
-    "at": 933,
+    "at": 367,
     "value": 0,
     "input": false,
     "who": [

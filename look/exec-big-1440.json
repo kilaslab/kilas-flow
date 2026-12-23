@@ -1,8 +1,11 @@
 {
- "useful": 1018,
- "height": 933,
+ "useful": 1354,
+ "height": 900,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a7-d395-77e8-bb7f-2e4641b1455e] 176x16"
+  ],
   "covered": [
    "div[Load 2,000 products input main] under div[]",
    "div[Done input main] under div[]"
@@ -11,17 +14,29 @@
  "perf": {
   "long": [
    {
-    "at": 244,
-    "ms": 113
+    "at": 174,
+    "ms": 51
+   },
+   {
+    "at": 449,
+    "ms": 367
+   },
+   {
+    "at": 883,
+    "ms": 85
+   },
+   {
+    "at": 1034,
+    "ms": 156
    }
   ],
   "shift": [
    {
-    "at": 409,
+    "at": 981,
     "value": 0,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "#text  839->838",
      "SPAN text-xs font-normal 838->838"
     ]

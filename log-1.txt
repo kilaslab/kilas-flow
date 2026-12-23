@@ -1,48 +1,21 @@
 
-Running 23 tests using 3 workers, shard 1 of 3
+Running 17 tests using 3 workers, shard 1 of 4
 
-[1/23] sweep/flows.spec.ts:36:1 › workflows big
-[2/23] sweep/auth.spec.ts:4:1 › sign in, wrong password, session gone, sign out
-[3/23] sweep/flows.spec.ts:56:1 › workflows small
-  1) sweep/auth.spec.ts:4:1 › sign in, wrong password, session gone, sign out ──────────────────────
-
-    TimeoutError: locator.click: Timeout 10000ms exceeded.
-    Call log:
-      - waiting for getByRole('banner').getByRole('button', { name: 'Sign out' })
-
-
-      55 | 		await page.waitForTimeout(1500);
-      56 | 		log.backAfterExpiry = page.url();
-    > 57 | 		await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
-         | 		                                                                         ^
-      58 | 		await page.waitForURL(/login/);
-      59 | 		await settle(page);
-      60 | 		log.out = page.url();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/auth.spec.ts:57:76
-
-    Error Context: sweep/test-results/auth-sign-in-wrong-password-session-gone-sign-out/error-context.md
-
-
-[4/23] sweep/flows.spec.ts:111:1 › executions live
-[5/23] sweep/flows.spec.ts:83:1 › executions
-[6/23] sweep/flows.spec.ts:125:1 › execution detail
-[7/23] sweep/flows.spec.ts:147:1 › grid
-[8/23] sweep/flows.spec.ts:192:1 › lists and settings
-[9/23] sweep/flows.spec.ts:229:1 › shell
-[10/23] sweep/flows.spec.ts:251:1 › errors
-[11/23] sweep/look.spec.ts:33:4 › 1440 › overview
-[12/23] sweep/look.spec.ts:33:4 › 1440 › workflows
-[13/23] sweep/look.spec.ts:33:4 › 1440 › executions
-[14/23] sweep/look.spec.ts:33:4 › 1440 › exec-ok
-[15/23] sweep/look.spec.ts:33:4 › 1440 › exec-failed
-[16/23] sweep/look.spec.ts:33:4 › 1440 › exec-waiting
-[17/23] sweep/look.spec.ts:33:4 › 1440 › exec-running
-[18/23] sweep/look.spec.ts:33:4 › 1440 › exec-cancelled
-[19/23] sweep/look.spec.ts:33:4 › 1440 › exec-big
-[20/23] sweep/look.spec.ts:33:4 › 1440 › exec-custom
-[21/23] sweep/look.spec.ts:33:4 › 1440 › schedules
-[22/23] sweep/look.spec.ts:33:4 › 1440 › credentials
-[23/23] sweep/look.spec.ts:33:4 › 1440 › datastores
-  1 failed
-    sweep/auth.spec.ts:4:1 › sign in, wrong password, session gone, sign out ───────────────────────
-  22 passed (2.8m)
+[1/17] sweep/auth.spec.ts:4:1 › sign in, wrong password, session gone, sign out
+[2/17] sweep/flows.spec.ts:36:1 › workflows big
+[3/17] sweep/flows.spec.ts:56:1 › workflows small
+[4/17] sweep/flows.spec.ts:83:1 › executions
+[5/17] sweep/flows.spec.ts:111:1 › executions live
+[6/17] sweep/flows.spec.ts:125:1 › execution detail
+[7/17] sweep/flows.spec.ts:147:1 › grid
+[8/17] sweep/flows.spec.ts:192:1 › lists and settings
+[9/17] sweep/flows.spec.ts:229:1 › shell
+[10/17] sweep/flows.spec.ts:251:1 › errors
+[11/17] sweep/look.spec.ts:33:4 › 1440 › overview
+[12/17] sweep/look.spec.ts:33:4 › 1440 › workflows
+[13/17] sweep/look.spec.ts:33:4 › 1440 › executions
+[14/17] sweep/look.spec.ts:33:4 › 1440 › exec-ok
+[15/17] sweep/look.spec.ts:33:4 › 1440 › exec-failed
+[16/17] sweep/look.spec.ts:33:4 › 1440 › exec-waiting
+[17/17] sweep/look.spec.ts:33:4 › 1440 › exec-running
+  17 passed (2.5m)

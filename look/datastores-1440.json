@@ -1,19 +1,27 @@
 {
- "useful": 390,
+ "useful": 742,
  "height": 900,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 208,
-    "ms": 71
+    "at": 176,
+    "ms": 53
+   },
+   {
+    "at": 380,
+    "ms": 230
+   },
+   {
+    "at": 640,
+    "ms": 51
    }
   ],
   "shift": [
    {
-    "at": 287,
-    "value": 0.001,
+    "at": 700,
+    "value": 0.0017,
     "input": false,
     "who": [
      "DIV mt-4 132->116",

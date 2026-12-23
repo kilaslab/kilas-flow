@@ -1,5 +1,5 @@
 {
- "useful": 380,
+ "useful": 729,
  "height": 1118,
  "errors": [],
  "audit": {
@@ -49,17 +49,21 @@
  "perf": {
   "long": [
    {
-    "at": 241,
-    "ms": 58
+    "at": 236,
+    "ms": 154
+   },
+   {
+    "at": 415,
+    "ms": 249
    }
   ],
   "shift": [
    {
-    "at": 305,
+    "at": 404,
     "value": 0.0001,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "LI shrink-0 text-muted-foreground 14->14",
      "#text  15->14"
     ]

@@ -1,8 +1,11 @@
 {
- "useful": 497,
- "height": 933,
+ "useful": 1127,
+ "height": 900,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a7-d2db-7176-afd2-d95e061717a1] 176x16"
+  ],
   "covered": [
    "div[Wait a day input main] under div[]",
    "div[Refund input main] under div[]"
@@ -11,17 +14,29 @@
  "perf": {
   "long": [
    {
-    "at": 243,
-    "ms": 106
+    "at": 174,
+    "ms": 57
+   },
+   {
+    "at": 433,
+    "ms": 161
+   },
+   {
+    "at": 641,
+    "ms": 65
+   },
+   {
+    "at": 805,
+    "ms": 105
    }
   ],
   "shift": [
    {
-    "at": 415,
+    "at": 753,
     "value": 0,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "#text  839->838",
      "SPAN text-xs font-normal 838->838"
     ]

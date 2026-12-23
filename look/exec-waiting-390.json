@@ -1,8 +1,11 @@
 {
- "useful": 1162,
- "height": 1101,
+ "useful": 592,
+ "height": 1078,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a6-9fd7-7637-b858-987ce615ad10] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger output main] under div[]",
    "div[Wait a day input main] under div[]",
@@ -13,46 +16,11 @@
  "perf": {
   "long": [
    {
-    "at": 437,
-    "ms": 308
-   },
-   {
-    "at": 826,
-    "ms": 53
-   },
-   {
-    "at": 981,
-    "ms": 71
-   },
-   {
-    "at": 1052,
-    "ms": 50
-   },
-   {
-    "at": 1107,
-    "ms": 54
+    "at": 331,
+    "ms": 97
    }
   ],
-  "shift": [
-   {
-    "at": 776,
-    "value": 0.0001,
-    "input": false,
-    "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
-     "LI shrink-0 text-muted-foreground 14->14",
-     "#text  15->14"
-    ]
-   },
-   {
-    "at": 1120,
-    "value": 0.0004,
-    "input": false,
-    "who": [
-     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 105->105"
-    ]
-   }
-  ],
+  "shift": [],
   "event": []
  }
 }

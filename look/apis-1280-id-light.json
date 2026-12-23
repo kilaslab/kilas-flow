@@ -1,18 +1,26 @@
 {
- "useful": 654,
+ "useful": 879,
  "height": 2403,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 342,
-    "ms": 113
+    "at": 313,
+    "ms": 211
+   },
+   {
+    "at": 532,
+    "ms": 61
+   },
+   {
+    "at": 597,
+    "ms": 90
    }
   ],
   "shift": [
    {
-    "at": 617,
+    "at": 754,
     "value": 0.2035,
     "input": false,
     "who": [
@@ -22,22 +30,13 @@
     ]
    },
    {
-    "at": 656,
+    "at": 845,
     "value": 0.0001,
     "input": false,
     "who": [
      "#text  460->459",
      "#text  512->511",
      "#text  564->563"
-    ]
-   },
-   {
-    "at": 1530,
-    "value": 0.0005,
-    "input": true,
-    "who": [
-     "svg lucide lucide-refresh-cw lucide-icon 0->82",
-     "svg lucide lucide-key-round lucide-icon 0->0"
     ]
    }
   ],

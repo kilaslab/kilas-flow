@@ -1,5 +1,5 @@
 {
- "useful": 1002,
+ "useful": 1339,
  "height": 1018,
  "errors": [],
  "audit": {
@@ -49,33 +49,27 @@
  "perf": {
   "long": [
    {
-    "at": 483,
-    "ms": 194
+    "at": 222,
+    "ms": 89
    },
    {
-    "at": 776,
-    "ms": 147
+    "at": 527,
+    "ms": 269
+   },
+   {
+    "at": 848,
+    "ms": 99
    }
   ],
   "shift": [
    {
-    "at": 714,
+    "at": 820,
     "value": 0,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "#text  839->838",
      "SPAN text-xs font-normal 838->838"
-    ]
-   },
-   {
-    "at": 2033,
-    "value": 0.0014,
-    "input": true,
-    "who": [
-     "svg lucide lucide-plus lucide-icon 0->106",
-     "svg lucide lucide-upload lucide-icon 0->106",
-     "svg lucide lucide-download lucide-icon 0->106"
     ]
    }
   ],

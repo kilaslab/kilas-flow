@@ -1,60 +1,34 @@
 {
- "useful": 645,
- "height": 1166,
+ "useful": 631,
+ "height": 1126,
  "errors": [],
- "audit": {
-  "pageOverflow": [
-   "page is 2149px wide in 1280px"
-  ],
-  "outside": [
-   "button[Kunci API baru] right=2132 of 1280",
-   "button[Tindakan untuk The nightly job on the finance serv] right=2119 of 1280",
-   "button[Tindakan untuk Mobile app] right=2119 of 1280",
-   "button[Tindakan untuk Storefront backend] right=2119 of 1280",
-   "input[] right=2007 of 1280",
-   "button[Tambah variabel] right=2132 of 1280",
-   "button[Ubah API_BASE] right=2091 of 1280",
-   "button[Tindakan untuk API_BASE] right=2119 of 1280",
-   "button[Ubah LONG] right=2091 of 1280",
-   "button[Tindakan untuk LONG] right=2119 of 1280",
-   "button[Ubah REGION] right=2091 of 1280",
-   "button[Tindakan untuk REGION] right=2119 of 1280"
-  ]
- },
+ "audit": {},
  "perf": {
   "long": [
    {
-    "at": 317,
-    "ms": 166
+    "at": 294,
+    "ms": 208
    }
   ],
   "shift": [
    {
-    "at": 517,
+    "at": 555,
     "value": 0.0001,
     "input": false,
     "who": [
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 263->263",
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 579->579",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 247->247",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 555->555",
      "#text  739->738"
     ]
    },
    {
-    "at": 643,
-    "value": 0.4006,
+    "at": 636,
+    "value": 0.0601,
     "input": false,
     "who": [
-     "SECTION rounded-xl border border-border bg-card p-4 462->542",
-     "SECTION rounded-xl border border-border bg-card p-4 238->242",
-     "SECTION rounded-xl border border-border bg-card p-4 770->0"
-    ]
-   },
-   {
-    "at": 1440,
-    "value": 0.0003,
-    "input": true,
-    "who": [
-     "svg lucide lucide-key-round lucide-icon 0->0"
+     "SECTION rounded-xl border border-border bg-card p-4 438->518",
+     "SECTION rounded-xl border border-border bg-card p-4 222->226",
+     "SECTION rounded-xl border border-border bg-card p-4 738->0"
     ]
    }
   ],

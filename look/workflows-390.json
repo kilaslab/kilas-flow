@@ -1,6 +1,6 @@
 {
- "useful": 541,
- "height": 1403,
+ "useful": 426,
+ "height": 1463,
  "errors": [],
  "audit": {
   "small": [
@@ -25,54 +25,47 @@
    "button[Active: Daily order summary] 32x18",
    "input[Select Clean up reviews from the website form] 14x14",
    "button[Active: Clean up reviews from the website form] 32x18",
+   "input[Select Check reviews from the website form] 14x14",
+   "button[Active: Check reviews from the website form] 32x18",
    "input[Select Export reviews every morning] 14x14",
    "button[Active: Export reviews every morning] 32x18",
    "input[Select Notify about reviews in the warehouse] 14x14",
    "button[Active: Notify about reviews in the warehouse] 32x18",
-   "input[Select Check reviews from the website form] 14x14",
-   "button[Active: Check reviews from the website form] 32x18",
    "input[Select Score reviews for the Jakarta team] 14x14",
    "button[Active: Score reviews for the Jakarta team] 32x18",
-   "input[Select Import reviews to Google Sheets] 14x14",
-   "button[Active: Import reviews to Google Sheets] 32x18",
-   "input[Select Export payments to Google Sheets] 14x14",
-   "button[Active: Export payments to Google Sheets] 32x18",
    "input[Select Archive reviews to the CRM] 14x14",
    "button[Active: Archive reviews to the CRM] 32x18",
+   "input[Select Export payments to Google Sheets] 14x14",
+   "button[Active: Export payments to Google Sheets] 32x18",
+   "input[Select Import reviews to Google Sheets] 14x14",
+   "button[Active: Import reviews to Google Sheets] 32x18",
+   "input[Select Enrich payments every morning] 14x14",
+   "button[Active: Enrich payments every morning] 32x18",
    "input[Select Enrich reviews from Shopify] 14x14",
    "button[Active: Enrich reviews from Shopify] 32x18",
-   "input[Select Send reviews every morning] 14x14",
-   "button[Active: Send reviews every morning] 32x18",
-   "input[Select Score payments from Shopify] 14x14"
+   "input[Select Notify about payments to the CRM] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 282,
-    "ms": 108
+    "at": 181,
+    "ms": 120
    },
    {
-    "at": 426,
-    "ms": 77
+    "at": 311,
+    "ms": 96
    }
   ],
   "shift": [
    {
-    "at": 415,
-    "value": 0.0002,
+    "at": 416,
+    "value": 0.1429,
     "input": false,
     "who": [
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 112->112",
-     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 242->242"
-    ]
-   },
-   {
-    "at": 518,
-    "value": 0.0055,
-    "input": false,
-    "who": [
-     "DIV grid gap-1 216->216"
+     "DIV mt-4 280->340",
+     "DIV grid gap-1 216->276",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 112->112"
     ]
    }
   ],

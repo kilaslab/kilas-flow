@@ -1,8 +1,11 @@
 {
- "useful": 727,
- "height": 1003,
+ "useful": 303,
+ "height": 800,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a7-d144-759b-affc-6750268fbaa7] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger port keluaran main] under div[]",
    "div[Load orders masukan main] under div[]",
@@ -15,29 +18,19 @@
  "perf": {
   "long": [
    {
-    "at": 304,
-    "ms": 190
+    "at": 134,
+    "ms": 59
    }
   ],
   "shift": [
    {
-    "at": 526,
+    "at": 199,
     "value": 0,
     "input": false,
     "who": [
      "#text  739->738",
      "SPAN text-xs font-normal 738->738",
      "#text  15->14"
-    ]
-   },
-   {
-    "at": 1547,
-    "value": 0.0003,
-    "input": true,
-    "who": [
-     "svg lucide lucide-arrow-left lucide-icon 0->70",
-     "svg lucide lucide-x lucide-icon size-3.5 shrink-0  0->112",
-     "svg lucide lucide-chevron-down lucide-icon size-3.5 0->112"
     ]
    }
   ],

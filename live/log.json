@@ -1,54 +1,68 @@
 [
  {
   "name": "new-runs-arrive",
-  "ms": 9050,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 9044,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->516",
   "toast": [],
   "alerts": [],
-  "shift": 0.1164,
+  "shift": 0.124,
   "who": [
    {
-    "at": 5792,
-    "value": 0.0582,
+    "at": 6163,
+    "value": 0.062,
     "input": false,
     "who": [
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 70->178",
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 106->214",
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 142->250"
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 54->162",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 90->198",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 126->234"
     ]
    },
    {
-    "at": 10838,
-    "value": 0.0582,
+    "at": 11256,
+    "value": 0.062,
     "input": false,
     "who": [
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 70->178",
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 106->214",
-     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 142->250"
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 54->162",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 90->198",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 126->234"
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 6000,
+    "ms": 152
+   },
+   {
+    "at": 11178,
+    "ms": 70
+   }
+  ],
   "slow": []
  },
  {
   "name": "poll-idle-requests",
-  "ms": 12008,
+  "ms": 12007,
   "result": 2,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [],
+  "long": [
+   {
+    "at": 21333,
+    "ms": 70
+   }
+  ],
   "slow": []
  },
  {
   "name": "server-away",
-  "ms": 12005,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 12012,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
@@ -59,8 +73,8 @@
  },
  {
   "name": "server-away-refresh",
-  "ms": 107,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 125,
+  "focus": "button#[Refresh]",
   "scroll": "516->0",
   "toast": [],
   "alerts": [],
@@ -71,8 +85,8 @@
  },
  {
   "name": "back-again",
-  "ms": 8008,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 8007,
+  "focus": "button#[Refresh]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

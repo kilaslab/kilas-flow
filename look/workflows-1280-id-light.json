@@ -1,5 +1,5 @@
 {
- "useful": 681,
+ "useful": 703,
  "height": 1303,
  "errors": [],
  "audit": {
@@ -43,23 +43,27 @@
    "button[Aktif: Enrich reviews from Shopify] 32x18",
    "input[Pilih Export payments to Google Sheets] 14x14",
    "button[Aktif: Export payments to Google Sheets] 32x18",
-   "input[Pilih Send reviews every morning] 14x14"
+   "input[Pilih Sync reviews for the Jakarta team] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 297,
-    "ms": 172
+    "at": 151,
+    "ms": 53
    },
    {
-    "at": 496,
-    "ms": 92
+    "at": 310,
+    "ms": 157
+   },
+   {
+    "at": 524,
+    "ms": 127
    }
   ],
   "shift": [
    {
-    "at": 486,
+    "at": 508,
     "value": 0.0001,
     "input": false,
     "who": [
@@ -69,19 +73,11 @@
     ]
    },
    {
-    "at": 616,
+    "at": 667,
     "value": 0.0012,
     "input": false,
     "who": [
      "DIV grid gap-1 116->116"
-    ]
-   },
-   {
-    "at": 1720,
-    "value": 0.7891,
-    "input": true,
-    "who": [
-     "SECTION min-w-0 0->0"
     ]
    }
   ],

@@ -1,8 +1,11 @@
 {
- "useful": 606,
- "height": 1153,
+ "useful": 723,
+ "height": 1094,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a6-99e0-70a2-96d8-877de2692f35] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger output main] under div[]",
    "div[Load orders input main] under div[]",
@@ -15,29 +18,23 @@
  "perf": {
   "long": [
    {
-    "at": 343,
-    "ms": 103
+    "at": 272,
+    "ms": 149
+   },
+   {
+    "at": 609,
+    "ms": 64
    }
   ],
   "shift": [
    {
-    "at": 469,
+    "at": 442,
     "value": 0.0001,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "LI shrink-0 text-muted-foreground 14->14",
      "#text  15->14"
-    ]
-   },
-   {
-    "at": 1425,
-    "value": 0.7233,
-    "input": true,
-    "who": [
-     "DIV grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)] 0->479",
-     "DIV rounded-xl border border-destructive/25 bg-destructive/5 p-4 568->293",
-     "DL grid grid-cols-3 gap-x-6 gap-y-1 text-sm 456->221"
     ]
    }
   ],

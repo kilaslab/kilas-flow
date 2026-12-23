@@ -1,8 +1,11 @@
 {
- "useful": 503,
- "height": 1103,
+ "useful": 715,
+ "height": 900,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a5-c5c5-7b3d-9acb-a5157b2a4439] 176x16"
+  ],
   "covered": [
    "div[Slow step input main] under div[]",
    "div[Done input main] under div[]"
@@ -11,29 +14,23 @@
  "perf": {
   "long": [
    {
-    "at": 254,
-    "ms": 104
+    "at": 150,
+    "ms": 53
+   },
+   {
+    "at": 357,
+    "ms": 149
    }
   ],
   "shift": [
    {
-    "at": 371,
+    "at": 533,
     "value": 0,
     "input": false,
     "who": [
-     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI min-w-0 truncate text-muted-foreground 14->14",
      "#text  839->838",
      "SPAN text-xs font-normal 838->838"
-    ]
-   },
-   {
-    "at": 1306,
-    "value": 0.0002,
-    "input": true,
-    "who": [
-     "svg lucide lucide-arrow-left lucide-icon 0->70",
-     "svg lucide lucide-x lucide-icon size-3.5 shrink-0  0->112",
-     "svg lucide lucide-chevron-down lucide-icon size-3.5 0->112"
     ]
    }
   ],

@@ -1,60 +1,34 @@
 {
- "useful": 702,
- "height": 1150,
+ "useful": 606,
+ "height": 1110,
  "errors": [],
- "audit": {
-  "pageOverflow": [
-   "page is 2185px wide in 1440px"
-  ],
-  "outside": [
-   "button[New API key] right=2168 of 1440",
-   "button[Actions for The nightly job on the finance server ] right=2155 of 1440",
-   "button[Actions for Mobile app] right=2155 of 1440",
-   "button[Actions for Storefront backend] right=2155 of 1440",
-   "input[] right=2066 of 1440",
-   "button[Add variable] right=2168 of 1440",
-   "button[Edit API_BASE] right=2127 of 1440",
-   "button[Actions for API_BASE] right=2155 of 1440",
-   "button[Edit LONG] right=2127 of 1440",
-   "button[Actions for LONG] right=2155 of 1440",
-   "button[Edit REGION] right=2127 of 1440",
-   "button[Actions for REGION] right=2155 of 1440"
-  ]
- },
+ "audit": {},
  "perf": {
   "long": [
    {
-    "at": 378,
-    "ms": 147
+    "at": 356,
+    "ms": 144
    }
   ],
   "shift": [
    {
-    "at": 566,
-    "value": 0.0006,
+    "at": 539,
+    "value": 0.0014,
     "input": false,
     "who": [
-     "UL mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs 863->843",
-     "#text  864->843",
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 247->247"
+     "SECTION rounded-xl border border-border bg-card p-4 880->860",
+     "UL mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs 831->811",
+     "#text  832->811"
     ]
    },
    {
-    "at": 691,
-    "value": 0.3362,
+    "at": 610,
+    "value": 0.0577,
     "input": false,
     "who": [
-     "SECTION rounded-xl border border-border bg-card p-4 446->526",
-     "SECTION rounded-xl border border-border bg-card p-4 222->226",
-     "SECTION rounded-xl border border-border bg-card p-4 754->886"
-    ]
-   },
-   {
-    "at": 1712,
-    "value": 0.0002,
-    "input": true,
-    "who": [
-     "svg lucide lucide-key-round lucide-icon 0->0"
+     "SECTION rounded-xl border border-border bg-card p-4 422->502",
+     "SECTION rounded-xl border border-border bg-card p-4 206->210",
+     "SECTION rounded-xl border border-border bg-card p-4 722->854"
     ]
    }
   ],

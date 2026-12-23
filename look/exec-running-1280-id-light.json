@@ -1,8 +1,11 @@
 {
- "useful": 558,
- "height": 1003,
+ "useful": 1105,
+ "height": 800,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a9-1d87-765e-999f-a4a64920c4fe] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger port keluaran main] under div[]",
    "div[Slow step masukan main] under div[]",
@@ -13,13 +16,13 @@
  "perf": {
   "long": [
    {
-    "at": 301,
-    "ms": 101
+    "at": 400,
+    "ms": 159
    }
   ],
   "shift": [
    {
-    "at": 412,
+    "at": 594,
     "value": 0,
     "input": false,
     "who": [
@@ -29,13 +32,13 @@
     ]
    },
    {
-    "at": 1338,
-    "value": 0.0003,
-    "input": true,
+    "at": 811,
+    "value": 0.0006,
+    "input": false,
     "who": [
-     "svg lucide lucide-arrow-left lucide-icon 0->70",
-     "svg lucide lucide-x lucide-icon size-3.5 shrink-0  0->112",
-     "svg lucide lucide-chevron-down lucide-icon size-3.5 0->112"
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129",
+     "A rounded text-(--kf-accent-text) underline-offset-4 hover:und 129->129"
     ]
    }
   ],

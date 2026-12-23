@@ -1,0 +1,250 @@
+
+        pnpm exec playwright show-trace test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByRole('dialog').getByRole('button', { name: 'Copy', exact: true })
+    Expected: in viewport
+    Received: viewport ratio 0
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByRole('dialog').getByRole('button', { name: 'Copy', exact: true }) with timeout 15000ms
+      - waiting for getByRole('dialog').getByRole('button', { name: 'Copy', exact: true })
+        32 × locator resolved to <button type="button" data-slot="button" class="rounded-lg border bg-clip-padding text-sm font-medium active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-[color,background-color,border-color,opacity,translate] duration-(--kf-dur-fast) select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointe…>…</button>
+           - unexpected value "viewport ratio 0"
+
+
+      25 | 		await dialog.getByLabel('Label').fill(`Key ${size.width}`);
+      26 | 		await page.keyboard.press('Enter');
+    > 27 | 		for (const name of ['Copy', 'Done']) await expect(dialog.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+         | 		                                                                                                     ^
+      28 | 		const [box, copy] = [(await dialog.boundingBox())!, (await dialog.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!];
+      29 | 		expect(copy.x + copy.width).toBeLessThanOrEqual(box.x + box.width);
+      30 | 		await dialog.getByRole('button', { name: 'Done' }).click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-smooth.spec.ts:27:104
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/attachments/kilasflow-server-log-fd6fee860a3e864392e893c51b460f4d089a480d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-smooth-a-one-tim-91f77-eeps-the-page-in-the-window-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[29/69] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
+[30/69] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
+[31/69] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
+[32/69] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
+[33/69] [chromium] › tests/dashboard-styled-controls.spec.ts:66:1 › the workflow list filters are styled selects a keyboard drives, and the URL follows
+[34/69] [chromium] › tests/dashboard-styled-controls.spec.ts:139:1 › the executions filters are styled selects a keyboard drives, and the URL follows
+[35/69] [chromium] › tests/dashboard-styled-controls.spec.ts:189:1 › a workflow's Executions status filter is a styled select a keyboard drives
+[36/69] [chromium] › tests/dashboard-styled-controls.spec.ts:209:1 › the n8n import dialog opens its file picker from the keyboard and maps a called workflow by keyboard
+[37/69] [chromium] › tests/dashboard-styled-controls.spec.ts:258:1 › the CSV import opens its file picker from the keyboard
+[38/69] [chromium] › tests/dashboard-styled-controls.spec.ts:281:1 › the datastore list right-aligns its column counts in tabular figures
+[39/69] [chromium] › tests/dashboard-styled-controls.spec.ts:293:1 › the data table grid's row form, filter and column dialog are styled selects
+[40/69] (retries) [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away (retry #1)
+[41/69] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
+[42/69] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
+[43/69] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
+[44/69] [chromium] › tests/i18n.spec.ts:31:1 › the embedded editor follows the locale its host sends
+[45/69] [chromium] › tests/panel-tabs.spec.ts:69:1 › the inspector, the run panel and the version history share one tab style
+[46/69] [chromium] › tests/row-actions.spec.ts:58:1 › a credential is deleted through its row menu with the keyboard
+[47/69] [chromium] › tests/row-actions.spec.ts:69:1 › a data table is deleted through its row menu with the keyboard
+[48/69] [chromium] › tests/row-actions.spec.ts:77:1 › an API key is revoked through its row menu with the keyboard, and its row then has no menu
+[49/69] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
+[50/69] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
+[51/69] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
+[52/69] [chromium] › tests/row-actions.spec.ts:137:1 › ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row
+[53/69] (retries) [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away (retry #2)
+[54/69] [chromium] › tests/row-actions.spec.ts:182:1 › a waiting run is stopped from its row, which then offers the menu of a finished one
+[55/69] [chromium] › tests/row-actions.spec.ts:218:1 › every list draws its row actions as 24 px icon buttons with a tooltip, and at most one filled or outlined button a row
+[56/69] [chromium] › tests/row-actions.spec.ts:264:1 › a destructive item is neutral until it has focus, then takes the danger colour
+[57/69] [chromium] › tests/row-actions.spec.ts:284:1 › the duration column is right-aligned under a right-aligned header
+[58/69] [chromium] › tests/skeletons.spec.ts:122:2 › with motion › the editor loads behind a skeleton of itself, and the editor lands without shifting the layout
+[59/69] [chromium] › tests/skeletons.spec.ts:155:2 › with motion › an execution loads behind a skeleton of its detail, and the detail lands without shifting the layout
+[60/69] [chromium] › tests/skeletons.spec.ts:183:2 › with motion › an execution’s graph loads behind a canvas skeleton
+[61/69] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (saved, its default width): card 140 to 140 px, cls 0.0000 []
+
+[62/69] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a live webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its default width
+[skeletons] webhook address (live, its default width): card 124 to 124 px, cls 0.0000 []
+
+[63/69] [chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+  3) [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Executions could not be loaded')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Executions could not be loaded') with timeout 15000ms
+      - waiting for getByText('Executions could not be loaded')
+
+
+      66 | 	await page.route(list, (route) => route.abort());
+      67 | 	await page.reload();
+    > 68 | 	await expect(page.getByText('Executions could not be loaded')).toBeVisible();
+         | 	                                                               ^
+      69 | 	await page.unroute(list);
+      70 | 	await expect(rows(page)).toHaveCount(4, { timeout: 15_000 });
+      71 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-smooth.spec.ts:68:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/attachments/kilasflow-server-log-0be3b19fe6122307d732913673c2d07ab989734b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Executions could not be loaded')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Executions could not be loaded') with timeout 15000ms
+      - waiting for getByText('Executions could not be loaded')
+
+
+      66 | 	await page.route(list, (route) => route.abort());
+      67 | 	await page.reload();
+    > 68 | 	await expect(page.getByText('Executions could not be loaded')).toBeVisible();
+         | 	                                                               ^
+      69 | 	await page.unroute(list);
+      70 | 	await expect(rows(page)).toHaveCount(4, { timeout: 15_000 });
+      71 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-smooth.spec.ts:68:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/attachments/kilasflow-server-log-cb62e33225b25240f76980f6158929b6e17dd4ff.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Executions could not be loaded')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Executions could not be loaded') with timeout 15000ms
+      - waiting for getByText('Executions could not be loaded')
+
+
+      66 | 	await page.route(list, (route) => route.abort());
+      67 | 	await page.reload();
+    > 68 | 	await expect(page.getByText('Executions could not be loaded')).toBeVisible();
+         | 	                                                               ^
+      69 | 	await page.unroute(list);
+      70 | 	await expect(rows(page)).toHaveCount(4, { timeout: 15_000 });
+      71 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-smooth.spec.ts:68:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/attachments/kilasflow-server-log-38adb020ac2c45d1064d2baba7ae2ab723b6e809.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/dashboard-smooth-the-execu-43309-f-after-the-server-was-away-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[64/69] [chromium] › tests/skeletons.spec.ts:264:2 › with reduced motion › the skeletons stand still
+[chromium] › tests/skeletons.spec.ts:210:3 › with motion › a saved webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at its widest
+[skeletons] webhook address (saved, its widest): card 108 to 108 px, cls 0.0000 []
+
+[65/69] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
+[66/69] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
+[67/69] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
+[68/69] [chromium] › tests/toasts.spec.ts:66:1 › a name that fails validation does not toast
+[69/69] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[70/69] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[71/69] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[72/69] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[73/69] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[74/69] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[75/69] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+  3 failed
+    [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone 
+    [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window 
+    [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away 
+  66 passed (3.1m)

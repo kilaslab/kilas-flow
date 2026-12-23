@@ -1,7 +1,7 @@
 [
  {
   "name": "node-click",
-  "ms": 342,
+  "ms": 367,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
   "toast": [],
@@ -29,7 +29,7 @@
  },
  {
   "name": "wheel-over-canvas",
-  "ms": 333,
+  "ms": 351,
   "result": 0,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
@@ -44,7 +44,7 @@
  },
  {
   "name": "retry-menu",
-  "ms": 60,
+  "ms": 93,
   "focus": "div#bits-c12[Retry with original workflow Retry with current wo]",
   "scroll": "0->0",
   "toast": [],
@@ -58,7 +58,7 @@
  },
  {
   "name": "delete-dialog",
-  "ms": 915,
+  "ms": 247,
   "focus": "button#[Cancel]",
   "scroll": "0->0",
   "toast": [],
@@ -67,8 +67,42 @@
   ],
   "shift": 0,
   "who": [],
-  "long": [],
-  "slow": []
+  "long": [
+   {
+    "at": 4199,
+    "ms": 62
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 4198,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerleave",
+    "at": 4198,
+    "ms": 120
+   },
+   {
+    "type": "pointerover",
+    "at": 4198,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 4198,
+    "ms": 120
+   },
+   {
+    "type": "mouseout",
+    "at": 4198,
+    "ms": 120,
+    "target": "BUTTON"
+   }
+  ]
  },
  {
   "name": "delete-esc",
@@ -85,37 +119,36 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 5051,
-    "ms": 136,
+    "at": 5011,
+    "ms": 120,
     "target": "BUTTON"
    },
    {
     "type": "keyup",
-    "at": 5054,
-    "ms": 128,
+    "at": 5019,
+    "ms": 264,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "retry",
-  "ms": 1874,
-  "result": "http://127.0.0.1:30042/executions/exec_01a2a094-f3a6-700f-bf54-acfab2eee697",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 1886,
+  "result": "http://127.0.0.1:30045/executions/exec_01a2a0a6-191b-7105-8a61-f98b9d034376",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [
    "Execution error execute node \"Push to ledger\": Error: Ledger rejected order 1042: total is missing a currency [line 1] code: execution.failed Full error JSON {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
   ],
-  "shift": 0,
+  "shift": 0.0001,
   "who": [
    {
-    "at": 5822,
-    "value": 0,
+    "at": 5789,
+    "value": 0.0001,
     "input": true,
     "who": [
-     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 105->105",
-     "svg lucide lucide-chevron-down lucide-icon size-3.5 112->112"
+     "DIV flex flex-wrap items-center gap-2 96->96"
     ]
    }
   ],
@@ -124,9 +157,9 @@
  },
  {
   "name": "debug",
-  "ms": 2563,
-  "result": "http://127.0.0.1:30042/app/workflows/wf_01a2a094-cfe2-78af-b064-234265e2a85b",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 2562,
+  "result": "http://127.0.0.1:30045/app/workflows/wf_01a2a0a5-f177-79cb-abe9-dd2f7420a707",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [
    "   Loaded 2 node outputs from the run as pinned data. Execute replays them; save to keep them.   "
@@ -135,7 +168,7 @@
   "shift": 0.0262,
   "who": [
    {
-    "at": 7921,
+    "at": 8009,
     "value": 0.0261,
     "input": true,
     "who": [
@@ -143,7 +176,7 @@
     ]
    },
    {
-    "at": 8012,
+    "at": 8098,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -158,7 +191,7 @@
  },
  {
   "name": "big-node",
-  "ms": 334,
+  "ms": 369,
   "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
   "scroll": "0->0",
   "toast": [],
@@ -170,13 +203,13 @@
  },
  {
   "name": "big-scroll",
-  "ms": 1017,
+  "ms": 1022,
   "result": {
-   "count": 60,
+   "count": 61,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 1000
+   "ms": 1017
   },
   "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
   "scroll": "0->0",
@@ -190,7 +223,7 @@
  {
   "name": "not-found",
   "ms": 0,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

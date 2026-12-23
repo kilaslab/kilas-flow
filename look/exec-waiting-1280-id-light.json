@@ -1,8 +1,11 @@
 {
- "useful": 632,
- "height": 927,
+ "useful": 942,
+ "height": 800,
  "errors": [],
  "audit": {
+  "small": [
+   "button[exec_01a2a0a9-1bd8-7f2a-9058-1e948fbe6605] 176x16"
+  ],
   "covered": [
    "div[Manual Trigger port keluaran main] under div[]",
    "div[Wait a day masukan main] under div[]",
@@ -13,17 +16,25 @@
  "perf": {
   "long": [
    {
-    "at": 291,
-    "ms": 138
+    "at": 310,
+    "ms": 137
    },
    {
-    "at": 504,
-    "ms": 54
+    "at": 511,
+    "ms": 77
+   },
+   {
+    "at": 725,
+    "ms": 108
+   },
+   {
+    "at": 833,
+    "ms": 92
    }
   ],
   "shift": [
    {
-    "at": 489,
+    "at": 481,
     "value": 0,
     "input": false,
     "who": [
@@ -33,20 +44,13 @@
     ]
    },
    {
-    "at": 616,
-    "value": 0.0002,
+    "at": 714,
+    "value": 0.0006,
     "input": false,
     "who": [
-     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 105->105"
-    ]
-   },
-   {
-    "at": 1331,
-    "value": 0.0002,
-    "input": true,
-    "who": [
-     "svg lucide lucide-arrow-left lucide-icon 0->70",
-     "svg lucide lucide-clock lucide-icon size-3.5 shrink-0  0->112"
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129",
+     "A rounded text-(--kf-accent-text) underline-offset-4 hover:und 129->129"
     ]
    }
   ],

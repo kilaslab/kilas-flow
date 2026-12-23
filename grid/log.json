@@ -14,74 +14,87 @@
    "button[Help] outline @8,800",
    "button[Theme: Dark] outline @8,832",
    "button[Language] outline @8,864",
-   "a[Data tables] outline @264,66",
-   "button[Import] outline @862,100",
-   "button[Export] outline @949,100",
-   "button[Create REST API] outline @1035,100",
-   "button[Add row] outline @1181,100",
-   "button[Add column] outline @1276,100",
-   "input[Search rows] outline @264,144",
-   "button[Filter] outline @528,144",
-   "button[Select all rows on this page] outline @277,191",
-   "button[Sort by id ascending] outline @305,191",
-   "button[Sort by customer ascending] outline @345,191",
-   "button[Make customer unique] outline @449,187",
-   "button[Rename column customer] outline @481,187",
-   "button[Delete column customer] outline @513,187",
-   "button[Sort by total ascending] outline @561,191",
-   "button[Make total unique] outline @647,187",
-   "button[Rename column total] outline @679,187"
+   "a[Data tables] outline @228,66",
+   "button[Import] outline @898,100",
+   "button[Export] outline @985,100",
+   "button[Create REST API] outline @1071,100",
+   "button[Add row] outline @1217,100",
+   "button[Add column] outline @1312,100",
+   "input[Search rows] outline @228,144",
+   "button[Filter] outline @492,144",
+   "button[Select all rows on this page] outline @241,191",
+   "button[Sort by id ascending] outline @269,191",
+   "button[Sort by customer ascending] outline @309,191",
+   "button[Make customer unique] outline @413,187",
+   "button[Rename column customer] outline @445,187",
+   "button[Delete column customer] outline @477,187",
+   "button[Sort by total ascending] outline @525,191",
+   "button[Make total unique] outline @611,187",
+   "button[Rename column total] outline @643,187"
   ]
  },
  {
   "name": "load-more",
-  "ms": 869,
+  "ms": 1120,
   "result": 80,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->1598",
   "toast": [],
   "alerts": [],
-  "shift": 0.0372,
+  "shift": 0.0396,
   "who": [
    {
-    "at": 1068,
-    "value": 0.0124,
+    "at": 1263,
+    "value": 0.0132,
     "input": true,
     "who": [
      "DIV mt-4 flex justify-center 852->0"
     ]
    },
    {
-    "at": 1362,
-    "value": 0.0124,
+    "at": 1589,
+    "value": 0.0132,
     "input": true,
     "who": [
      "DIV mt-4 flex justify-center 852->0"
     ]
    },
    {
-    "at": 1635,
-    "value": 0.0124,
+    "at": 1901,
+    "value": 0.0132,
     "input": true,
     "who": [
      "DIV mt-4 flex justify-center 852->0"
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 1171,
+    "ms": 75
+   },
+   {
+    "at": 1521,
+    "ms": 53
+   },
+   {
+    "at": 1835,
+    "ms": 50
+   }
+  ],
   "slow": []
  },
  {
   "name": "cell-edit",
-  "ms": 66,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 73,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "1598->1598",
   "toast": [],
   "alerts": [],
   "shift": 0.001,
   "who": [
    {
-    "at": 2332,
+    "at": 2732,
     "value": 0.001,
     "input": true,
     "who": [
@@ -96,12 +109,12 @@
  },
  {
   "name": "cell-save",
-  "ms": 289,
+  "ms": 299,
   "result": {
    "skeletonFrames": 0,
    "rows": 80
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "1598->2342",
   "toast": [],
   "alerts": [],
@@ -112,29 +125,39 @@
  },
  {
   "name": "sort",
-  "ms": 324,
+  "ms": 498,
   "result": {
    "skeletonFrames": 1
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [],
+  "long": [
+   {
+    "at": 1125,
+    "ms": 70
+   }
+  ],
   "slow": []
  },
  {
   "name": "search",
-  "ms": 509,
+  "ms": 521,
   "focus": "input#datastore-search[]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [],
+  "long": [
+   {
+    "at": 2409,
+    "ms": 86
+   }
+  ],
   "slow": []
  },
  {
@@ -151,16 +174,16 @@
  },
  {
   "name": "filter-panel",
-  "ms": 410,
+  "ms": 382,
   "focus": "button#[Add condition]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.0996,
+  "shift": 0.1059,
   "who": [
    {
-    "at": 3830,
-    "value": 0.0696,
+    "at": 4058,
+    "value": 0.074,
     "input": true,
     "who": [
      "DIV grid min-h-56 place-items-center rounded-lg border border-da 184->298",
@@ -168,8 +191,8 @@
     ]
    },
    {
-    "at": 4190,
-    "value": 0.03,
+    "at": 4392,
+    "value": 0.0319,
     "input": true,
     "who": [
      "DIV overflow-hidden rounded-xl border border-border bg-card 298->370",
@@ -178,12 +201,17 @@
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 4267,
+    "ms": 54
+   }
+  ],
   "slow": []
  },
  {
   "name": "add-row",
-  "ms": 80,
+  "ms": 64,
   "focus": "input#row-field-customer[]",
   "scroll": "0->0",
   "toast": [],
@@ -195,7 +223,7 @@
  },
  {
   "name": "add-column",
-  "ms": 312,
+  "ms": 262,
   "focus": "input#column-name[]",
   "scroll": "0->0",
   "toast": [],
@@ -205,15 +233,9 @@
   "long": [],
   "slow": [
    {
-    "type": "keydown",
-    "at": 5338,
-    "ms": 128,
-    "target": "INPUT"
-   },
-   {
     "type": "keyup",
-    "at": 5341,
-    "ms": 120,
+    "at": 5350,
+    "ms": 136,
     "target": "BUTTON"
    }
   ]
@@ -231,39 +253,39 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 6157,
-    "ms": 144,
+    "at": 6139,
+    "ms": 192,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 6157,
-    "ms": 144,
+    "at": 6139,
+    "ms": 192,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 6158,
-    "ms": 144,
+    "at": 6140,
+    "ms": 192,
     "target": "INPUT"
    },
    {
     "type": "click",
-    "at": 6158,
-    "ms": 144,
+    "at": 6140,
+    "ms": 192,
     "target": "BUTTON"
    },
    {
     "type": "keyup",
-    "at": 6161,
-    "ms": 136,
+    "at": 6142,
+    "ms": 192,
     "target": "INPUT"
    }
   ]
  },
  {
   "name": "import",
-  "ms": 278,
+  "ms": 336,
   "focus": "input#transfer-file[]",
   "scroll": "0->0",
   "toast": [],
@@ -274,21 +296,21 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 6709,
-    "ms": 152,
+    "at": 6664,
+    "ms": 144,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 6714,
-    "ms": 144,
+    "at": 6674,
+    "ms": 136,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "export",
-  "ms": 279,
+  "ms": 262,
   "focus": "input#[]",
   "scroll": "0->0",
   "toast": [],
@@ -296,24 +318,11 @@
   "shift": 0,
   "who": [],
   "long": [],
-  "slow": [
-   {
-    "type": "keydown",
-    "at": 7577,
-    "ms": 136,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 7586,
-    "ms": 128,
-    "target": "BUTTON"
-   }
-  ]
+  "slow": []
  },
  {
   "name": "create-api",
-  "ms": 367,
+  "ms": 269,
   "focus": "input#restapi-resource[]",
   "scroll": "0->0",
   "toast": [],
@@ -324,29 +333,29 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 8413,
-    "ms": 160
+    "at": 8472,
+    "ms": 144
    },
    {
     "type": "keyup",
-    "at": 8418,
-    "ms": 152,
+    "at": 8476,
+    "ms": 144,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "select-row",
-  "ms": 321,
+  "ms": 218,
   "focus": "button#bits-c89[Select row 1]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.0263,
+  "shift": 0.028,
   "who": [
    {
-    "at": 9585,
-    "value": 0.0263,
+    "at": 9607,
+    "value": 0.028,
     "input": true,
     "who": [
      "DIV mt-3 144->202"
@@ -357,30 +366,30 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 9313,
-    "ms": 144,
+    "at": 9381,
+    "ms": 136,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 9316,
-    "ms": 144,
+    "at": 9387,
+    "ms": 128,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "bool-edit",
-  "ms": 32,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 42,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.0007,
+  "shift": 0.0008,
   "who": [
    {
-    "at": 10068,
-    "value": 0.0007,
+    "at": 10055,
+    "value": 0.0008,
     "input": true,
     "who": [
      "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 605->609",
@@ -394,8 +403,8 @@
  },
  {
   "name": "date-edit",
-  "ms": 41,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 38,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -406,8 +415,8 @@
  },
  {
   "name": "date-bad",
-  "ms": 20,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 18,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -418,7 +427,7 @@
  },
  {
   "name": "types-add-row",
-  "ms": 95,
+  "ms": 88,
   "focus": "input#row-field-title[]",
   "scroll": "0->0",
   "toast": [],
@@ -430,16 +439,16 @@
  },
  {
   "name": "types-options-edit",
-  "ms": 226,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 351,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.0005,
+  "shift": 0.0006,
   "who": [
    {
-    "at": 1725,
-    "value": 0.0005,
+    "at": 2054,
+    "value": 0.0006,
     "input": true,
     "who": [
      "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 250->254",
@@ -452,22 +461,22 @@
   "slow": [
    {
     "type": "keydown",
-    "at": 1495,
-    "ms": 120,
+    "at": 1698,
+    "ms": 144,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 1500,
-    "ms": 112,
+    "at": 1706,
+    "ms": 232,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "types-json-edit",
-  "ms": 33,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 44,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -478,15 +487,15 @@
  },
  {
   "name": "wide-scroll",
-  "ms": 1015,
+  "ms": 1008,
   "result": {
-   "count": 48,
+   "count": 47,
    "worst": 33,
    "over34": 0,
    "over100": 0,
    "ms": 1000
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_e1x6lv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

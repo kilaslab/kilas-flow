@@ -1,5 +1,5 @@
 {
- "useful": 520,
+ "useful": 572,
  "height": 1303,
  "errors": [],
  "audit": {
@@ -25,41 +25,41 @@
    "button[Active: Daily order summary] 32x18",
    "input[Select Notify about reviews in the warehouse] 14x14",
    "button[Active: Notify about reviews in the warehouse] 32x18",
+   "input[Select Clean up reviews from the website form] 14x14",
+   "button[Active: Clean up reviews from the website form] 32x18",
    "input[Select Export reviews every morning] 14x14",
    "button[Active: Export reviews every morning] 32x18",
    "input[Select Score reviews for the Jakarta team] 14x14",
    "button[Active: Score reviews for the Jakarta team] 32x18",
-   "input[Select Clean up reviews from the website form] 14x14",
-   "button[Active: Clean up reviews from the website form] 32x18",
+   "input[Select Enrich payments every morning] 14x14",
+   "button[Active: Enrich payments every morning] 32x18",
    "input[Select Import reviews to Google Sheets] 14x14",
    "button[Active: Import reviews to Google Sheets] 32x18",
    "input[Select Check reviews from the website form] 14x14",
    "button[Active: Check reviews from the website form] 32x18",
    "input[Select Enrich reviews from Shopify] 14x14",
    "button[Active: Enrich reviews from Shopify] 32x18",
-   "input[Select Send reviews every morning] 14x14",
-   "button[Active: Send reviews every morning] 32x18",
-   "input[Select Sync reviews for the Jakarta team] 14x14",
-   "button[Active: Sync reviews for the Jakarta team] 32x18",
+   "input[Select Export payments to Google Sheets] 14x14",
+   "button[Active: Export payments to Google Sheets] 32x18",
    "input[Select Archive reviews to the CRM] 14x14",
    "button[Active: Archive reviews to the CRM] 32x18",
-   "input[Select Enrich payments every morning] 14x14"
+   "input[Select Send reviews every morning] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 253,
-    "ms": 104
+    "at": 283,
+    "ms": 117
    },
    {
-    "at": 378,
-    "ms": 76
+    "at": 419,
+    "ms": 110
    }
   ],
   "shift": [
    {
-    "at": 375,
+    "at": 414,
     "value": 0.0001,
     "input": false,
     "who": [
@@ -69,21 +69,11 @@
     ]
    },
    {
-    "at": 474,
+    "at": 549,
     "value": 0.0008,
     "input": false,
     "who": [
      "DIV grid gap-1 116->116"
-    ]
-   },
-   {
-    "at": 1403,
-    "value": 0.001,
-    "input": true,
-    "who": [
-     "svg lucide lucide-upload lucide-icon 0->74",
-     "svg lucide lucide-file-plus-corner lucide-file-plus-2 lucide-ico 0->74",
-     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 0->142"
     ]
    }
   ],
