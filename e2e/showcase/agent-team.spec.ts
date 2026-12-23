@@ -31,7 +31,10 @@ for (const [first, theme] of [
 		const server = await startServer({ stubEndpoint: `127.0.0.1:${stub.port}` });
 		try {
 			await forceTheme(page, theme);
-			const workflow = await createWorkflow(server.baseURL, agentTeamDocument('Shop team', stub.port));
+			const document = agentTeamDocument('Shop team', stub.port) as { nodes: { id: string; parameters?: Record<string, unknown> }[] };
+			const lead = document.nodes.find((node) => node.id === 'agent');
+			lead!.parameters = { ...lead!.parameters, options: { toolConcurrency: 3, maxToolCalls: 20, maxTotalTokens: 100000, summarizeAboveTokens: 50000 } };
+			const workflow = await createWorkflow(server.baseURL, document);
 			await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 			await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(6);
 			await shoot(page, `${first}-agent-team-canvas-${theme}`);
