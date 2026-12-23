@@ -1466,7 +1466,7 @@
 
 	/** Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up. */
 	function onCanvasKeyup(event: KeyboardEvent) {
-		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !event.target.matches('.svelte-flow__node.selected')) return;
+		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected')) return;
 		syncCanvas();
 	}
 
@@ -2922,7 +2922,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleShortcut} />
+<svelte:window onkeyup={onCanvasKeyup} onkeydown={handleShortcut} />
 
 <!-- What the selected node recorded in the last run from this editor: the
      execution page's own data view, under the node's parameters. -->
@@ -3149,7 +3149,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onkeyup={onCanvasKeyup} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
