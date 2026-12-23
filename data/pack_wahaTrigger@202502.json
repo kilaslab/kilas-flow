@@ -1,0 +1,37 @@
+{
+ "entry": "pack.wahaTrigger@202502",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 262x18",
+   "button[credential-create-here] 144x16",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nStarts a workflow when a WAHA session delivers an event.\n\npack.wahaTrigger@202502",
+ "text": "Node name\n\nWAHA Trigger\n\nDocs\nParameters\nSettings\n\nWEBHOOK URL\n\nSet the path below and save the workflow — the public URL appears here once it is saved.\n\nCREDENTIAL*\n(REQUIRED)\n\nWAHA\nChoose…\n\nThis node needs a credential before it can run. Create a credential for WAHA\n\nPath*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nSession\nFixed\nExpression\nWebhook HMAC secret\nFixed\nExpression\nRegister this URL with WAHA\nDelivery ID header\nFixed\nExpression\nDownload media\nOnly run when\nFixed\nExpression\nMatch\nAll (AND)\nAdd condition\n\nStarts a workflow when a WAHA session delivers an event.\n\npack.wahaTrigger@202502",
+ "edit": {
+  "label": "Path*",
+  "back": "kept text",
+  "stored": "{\"path\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 727x18",
+   "button[credential-create-here] 144x16",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

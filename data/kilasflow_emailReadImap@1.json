@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.emailReadImap@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 140x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nStarts a workflow when a new email arrives in a mailbox. Each email starts the workflow once.\n\nkilasflow.emailReadImap@1",
+ "text": "Node name\n\nEmail Trigger (IMAP)\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nIMAP\nChoose…\n\nThis node needs a credential before it can run. Create a credential for IMAP\n\nMailbox Name\nFixed\nExpression\nAction\nFixed\nExpression\nMark as Read\nFormat\nFixed\nExpression\nSimple\nCheck for New Items\nInterval 1\nHow Often\nFixed\nExpression\nEvery minute\nAdd Interval\n\nStarts a workflow when a new email arrives in a mailbox. Each email starts the workflow once.\n\nkilasflow.emailReadImap@1",
+ "edit": {
+  "label": "Mailbox Name",
+  "back": "kept text",
+  "stored": "{\"mailbox\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 768x18",
+   "button[credential-create-here] 140x16"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,52 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ],
+ "focusAfterAdd": "Fields to Set field name",
+ "setInputs": [
+  "Fields to Set field name|fieldName",
+  "Fields to Set field value|"
+ ],
+ "set by hand": "ok",
+ "tab": [
+  "button[Parameters] outline @1089,121",
+  "button[What is this for?] outline @1120,159",
+  "button[Mode: expression mode] outline @1318,159",
+  "button[Mode] outline @1089,187",
+  "button[What is this for?] outline @1165,229",
+  "button[Fields to Set: expression mode] outline @1318,229",
+  "input[Fields to Set field name] outline @1094,262",
+  "button[Fields to Set field type] outline @1323,262",
+  "input[Fields to Set field value] outline @1094,294",
+  "button[Fields to Set total: expression mode] outline @1281,294",
+  "button[Remove total] outline @1399,294",
+  "button[Add field] outline @1089,371",
+  "button[What is this for?] outline @1217,408",
+  "button[Input Fields to Include: expression mode] outline @1318,408",
+  "button[Input Fields to Include] outline @1089,436",
+  "button[What is this for?] outline @1170,473",
+  "button[Duplicate Item] outline @1400,476",
+  "button[Add Options] outline @1089,526",
+  "li[This workflow can’t run yet. Fix these f] shadow @542,718",
+  "button[Dismiss] outline @861,731",
+  "button[node \"Shape\" configuration is invalid: a] outline @555,759",
+  "button[Shape: Fields to Set is required] outline @555,803"
+ ],
+ "assistValue": "Hi {{ $json.customer }}",
+ "caret": "20/23",
+ "expression assist": "ok",
+ "kvAfterDrag": "Method*\nFixed\nExpression\nGET\nURL*\nFixed\nExpression\nResult 1/3:\nhttp://127.0.0.1:1/ row 1\n‹\n›\n\nResolved per item on the server, for example {{ $json.id }}.\n\nAuthentication\nNone\nSend query parameters\nSpecify query parameters\nFixed\nExpression\nUsing fields below\nQuery parameters\nFixed\nExpression\nFixed\nExpression\nAdd field\nSend headers\nSend body\nResponse format\nFixed\nExpression\nAutodetect\nInclude response headers and status\nFollow redirects\nNever fail on HTTP error status\nRequest timeout (seconds)\nFixed\nExpression\n\nCalls an external HTTP API and returns its response as items.\n\nkilasflow.httpRequest@1",
+ "drag from input": "ok",
+ "jsonSaveEnabledWhileFocused": true,
+ "jsonAfterCtrlS": {
+  "save": false,
+  "value": "{\"a\": 1}"
+ },
+ "jsonInvalidAfterLeaving": "{\"a\": ",
+ "json field while typing": "ok",
+ "numberEmptied": "1",
+ "number field": "ok",
+ "waitText": "Node name\n\nWait\n\nParameters\nSettings\nResume*\nFixed\nExpression\nAt a specified time\nDate and time\nFixed\nExpression\nTimezone\nFixed\nExpression\n\nPauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. Waiting for hours or days is fine.\n\nkilasflow.wait@1",
+ "wait datetime": "ok",
+ "long names": "ok"
+}

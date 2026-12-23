@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.limit@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nPasses on at most a fixed number of items.\n\nkilasflow.limit@1",
+ "text": "Node name\n\nLimit\n\nParameters\nSettings\nMax Items\nFixed\nExpression\nKeep\nFixed\nExpression\nFirst Items\n\nPasses on at most a fixed number of items.\n\nkilasflow.limit@1",
+ "edit": {
+  "label": "Max Items",
+  "back": "7",
+  "stored": "{\"maxItems\":7}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.chainSummarization@2",
+ "width": 359,
+ "params": {
+  "scroll": 1000,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSummarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff.\n\nkilasflow.chainSummarization@2",
+ "text": "Node name\n\nSummarization Chain\n\nParameters\nSettings\nData to Summarize*\nFixed\nExpression\nUse Node Input (JSON)\nText to Summarize\nFixed\nExpression\nChunking Strategy\nFixed\nExpression\nSimple (Define Below)\nCharacters Per Chunk\nFixed\nExpression\nChunk Overlap (Characters)\nFixed\nExpression\nSummarization Method\nFixed\nExpression\nMap Reduce\nIndividual Summary Prompt\nFixed\nExpression\nFinal Prompt to Combine\nFixed\nExpression\nOutput Field\nFixed\nExpression\nresponse\nOptions\n+ Add option\n\nSummarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff.\n\nkilasflow.chainSummarization@2",
+ "edit": {
+  "label": "Text to Summarize",
+  "back": "kept text",
+  "stored": "{\"textToSummarize\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

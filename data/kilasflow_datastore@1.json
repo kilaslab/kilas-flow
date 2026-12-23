@@ -1,0 +1,30 @@
+{
+ "entry": "kilasflow.datastore@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nStores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.\n\nkilasflow.datastore@1",
+ "text": "Node name\n\nData table\n\nParameters\nSettings\nResource*\nFixed\nExpression\nRow\nOperation*\nFixed\nExpression\nInsert\nData table*\nFixed\nExpression\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nThe columns have not loaded yet.\n\nStores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.\n\nkilasflow.datastore@1",
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}

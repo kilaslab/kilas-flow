@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.googleTasksTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 217x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nLets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. You choose the operation and the fields it sends; the model fills in their values.\n\nkilasflow.googleTasksTool@1",
+ "text": "Node name\n\nGoogle Tasks Tool\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nGoogle Tasks OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Google Tasks OAuth2\n\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nResource\nFixed\nExpression\nTask\nOperation\nFixed\nExpression\nCreate\nTask List*\nFixed\nExpression\nTitle*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option\n\nLets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. You choose the operation and the fields it sends; the model fills in their values.\n\nkilasflow.googleTasksTool@1",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 217x16"
+  ]
+ },
+ "errors": []
+}

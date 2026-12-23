@@ -1,0 +1,1649 @@
+{
+ "select": {
+  "count": 23,
+  "worst": 50,
+  "over34": 2,
+  "over100": 0,
+  "ms": 483
+ },
+ "selectPerf": {
+  "long": [],
+  "shift": [
+   {
+    "at": 2155,
+    "value": 0.002,
+    "input": true,
+    "who": [
+     "DIV flex gap-2 846->846"
+    ]
+   }
+  ],
+  "event": [
+   {
+    "type": "pointerover",
+    "at": 2123,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "pointerenter",
+    "at": 2123,
+    "ms": 88
+   },
+   {
+    "type": "mouseover",
+    "at": 2123,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "pointerdown",
+    "at": 2123,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "mousedown",
+    "at": 2123,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 2124,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 2124,
+    "ms": 88,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 2124,
+    "ms": 88,
+    "target": "svg"
+   }
+  ]
+ },
+ "type": {
+  "count": 64,
+  "worst": 67,
+  "over34": 4,
+  "over100": 0,
+  "ms": 1367
+ },
+ "typePerf": {
+  "long": [],
+  "shift": [
+   {
+    "at": 2720,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+     "SPAN ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text- 12->12",
+     "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+    ]
+   }
+  ],
+  "event": [
+   {
+    "type": "pointerout",
+    "at": 2616,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerleave",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerover",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "pointerenter",
+    "at": 2616,
+    "ms": 40
+   },
+   {
+    "type": "mouseout",
+    "at": 2616,
+    "ms": 40,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerdown",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "mousedown",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerup",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "mouseup",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "click",
+    "at": 2616,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2696,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2696,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2698,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2698,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2745,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2746,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2746,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2747,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2748,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2789,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2793,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2793,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2794,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2797,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2858,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2879,
+    "ms": 128,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2879,
+    "ms": 128,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2889,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2892,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2934,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2940,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2940,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2940,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2942,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2991,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3002,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3002,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3005,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3007,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3064,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3066,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3066,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3067,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3068,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3115,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3117,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3117,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3117,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3119,
+    "ms": 96,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3185,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3185,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3186,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3190,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3242,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3244,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3244,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3245,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3246,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3294,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3296,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3296,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3297,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3298,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3345,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3350,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3350,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3351,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3353,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3400,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3402,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3402,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3404,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3406,
+    "ms": 112,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3444,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3457,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3457,
+    "ms": 88,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3473,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3476,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3529,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3530,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3530,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3531,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3532,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3573,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3575,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3575,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3575,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3577,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3618,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3620,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3620,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3620,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3622,
+    "ms": 80,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3660,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3661,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3661,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3662,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3663,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3715,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3717,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3717,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3717,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3718,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3760,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3761,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3761,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3761,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3763,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3803,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3805,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3805,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3805,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3806,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3843,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3847,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3847,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3847,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3848,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3884,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3884,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3885,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3887,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3926,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3928,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3928,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3929,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3930,
+    "ms": 40,
+    "target": "INPUT"
+   }
+  ]
+ },
+ "next": {
+  "count": 24,
+  "worst": 50,
+  "over34": 3,
+  "over100": 0,
+  "ms": 550
+ },
+ "nextPerf": {
+  "long": [],
+  "shift": [
+   {
+    "at": 4134,
+    "value": 0.0037,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 border-t border-border pt-3 text-2xs leading-4 te 651->446"
+    ]
+   },
+   {
+    "at": 4202,
+    "value": 0.0035,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 border-t border-border pt-3 text-2xs leading-4 te 446->253"
+    ]
+   },
+   {
+    "at": 4335,
+    "value": 0.0072,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 border-t border-border pt-3 text-2xs leading-4 te 253->651"
+    ]
+   },
+   {
+    "at": 4506,
+    "value": 0.0037,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 border-t border-border pt-3 text-2xs leading-4 te 651->446"
+    ]
+   },
+   {
+    "at": 4632,
+    "value": 0.0037,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 border-t border-border pt-3 text-2xs leading-4 te 446->651"
+    ]
+   }
+  ],
+  "event": [
+   {
+    "type": "keyup",
+    "at": 3967,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3968,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3968,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3969,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3970,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 4005,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 4006,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 4006,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 4007,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 4009,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerout",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerover",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "mouseout",
+    "at": 4104,
+    "ms": 64
+   },
+   {
+    "type": "mouseover",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerdown",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mousedown",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 4104,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerleave",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerover",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "pointerenter",
+    "at": 4180,
+    "ms": 64
+   },
+   {
+    "type": "mouseout",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerdown",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mousedown",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 4180,
+    "ms": 64,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerleave",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerleave",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerleave",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerleave",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerover",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 4291,
+    "ms": 104
+   },
+   {
+    "type": "mouseout",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "pointerdown",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "mousedown",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 4291,
+    "ms": 104,
+    "target": "svg"
+   },
+   {
+    "type": "pointerout",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "pointerleave",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerleave",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerleave",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerleave",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerleave",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerover",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "pointerenter",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerenter",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerenter",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerenter",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "pointerenter",
+    "at": 4464,
+    "ms": 96
+   },
+   {
+    "type": "mouseout",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "pointerdown",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "mousedown",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "pointerup",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "mouseup",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   },
+   {
+    "type": "click",
+    "at": 4464,
+    "ms": 96,
+    "target": "svg"
+   }
+  ]
+ }
+}

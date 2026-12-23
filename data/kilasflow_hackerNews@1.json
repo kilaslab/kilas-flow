@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.hackerNews@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSearches Hacker News, or reads one item with its comments or one user's profile, through the public search API. No credential is needed.\n\nkilasflow.hackerNews@1",
+ "text": "Node name\n\nHacker News\n\nParameters\nSettings\nResource\nFixed\nExpression\nArticle\nOperation\nFixed\nExpression\nGet\nArticle ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option\n\nSearches Hacker News, or reads one item with its comments or one user's profile, through the public search API. No credential is needed.\n\nkilasflow.hackerNews@1",
+ "edit": {
+  "label": "Article ID*",
+  "back": "kept text",
+  "stored": "{\"articleId\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

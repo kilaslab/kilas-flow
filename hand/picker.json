@@ -1,0 +1,251 @@
+{
+ "errors": [],
+ "open": {
+  "count": 34,
+  "worst": 50,
+  "over34": 1,
+  "over100": 0,
+  "ms": 650
+ },
+ "openPerf": {
+  "long": [],
+  "shift": [],
+  "event": [
+   {
+    "type": "pointerover",
+    "at": 1420,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "pointerenter",
+    "at": 1420,
+    "ms": 72
+   },
+   {
+    "type": "mouseover",
+    "at": 1420,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerdown",
+    "at": 1424,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "mousedown",
+    "at": 1424,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerup",
+    "at": 1424,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "mouseup",
+    "at": 1424,
+    "ms": 72,
+    "target": "BUTTON"
+   },
+   {
+    "type": "click",
+    "at": 1424,
+    "ms": 72,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ "scroll": {
+  "s": 6910,
+  "c": 794
+ },
+ "q http": [
+  "HTTP Request",
+  "Respond to Webhook",
+  "HTTP Request Tool",
+  "API Endpoint",
+  "Webhook"
+ ],
+ "q whatsapp": [
+  "WhatsApp Business Cloud",
+  "WhatsApp Trigger",
+  "WAHA Trigger",
+  "WAHA"
+ ],
+ "q email": [
+  "Email Trigger (IMAP)",
+  "Gmail Trigger",
+  "Send Email",
+  "Gmail",
+  "Microsoft Outlook",
+  "Gmail Tool"
+ ],
+ "q ai": [
+  "AI Agent",
+  "Google Gemini",
+  "Basic LLM Chain",
+  "Chat Memory Manager",
+  "Default Data Loader",
+  "Embeddings",
+  "Information Extractor",
+  "OpenAI"
+ ],
+ "q if": [
+  "IF",
+  "Execute Sub-workflow"
+ ],
+ "q loop": [
+  "Loop Over Items"
+ ],
+ "q database": [
+  "Airtable",
+  "MySQL",
+  "PostgreSQL",
+  "Redis",
+  "SQLite",
+  "Supabase",
+  "Data table",
+  "Notion"
+ ],
+ "q sql": [
+  "SQLite",
+  "MySQL",
+  "PostgreSQL",
+  "Supabase",
+  "PostgreSQL Tool",
+  "Vector Store"
+ ],
+ "q send message": [
+  "Respond to Chat",
+  "WhatsApp Business Cloud",
+  "Telegram",
+  "WAHA",
+  "Slack Tool",
+  "Telegram Tool"
+ ],
+ "q cron": [
+  "Schedule"
+ ],
+ "q excel": [
+  "Microsoft Excel 365",
+  "Convert to File",
+  "Google Sheets"
+ ],
+ "q jadwal": [
+  "Use HTTP Request"
+ ],
+ "q delay": [
+  "Wait"
+ ],
+ "q condition": [
+  "IF",
+  "Filter",
+  "Switch",
+  "Supabase"
+ ],
+ "q json": [
+  "Convert to File",
+  "JWT",
+  "XML",
+  "Information Extractor",
+  "Default Data Loader",
+  "Structured Output Parser",
+  "Extract From File",
+  "Facebook Graph API"
+ ],
+ "q stripe": [
+  "Use HTTP Request"
+ ],
+ "q gpt": [
+  "AI Agent",
+  "Basic LLM Chain",
+  "OpenAI",
+  "Azure OpenAI Chat Model",
+  "OpenAI Chat Model",
+  "OpenAI-Compatible Chat Model"
+ ],
+ "q claude": [
+  "Anthropic Chat Model"
+ ],
+ "q file": [
+  "Extract From File",
+  "Convert to File",
+  "Compression",
+  "Read/Write Files from Disk",
+  "Google Drive",
+  "Google Sheets",
+  "Google Drive Trigger",
+  "Facebook Graph API"
+ ],
+ "q variable": [
+  "Set",
+  "WhatsApp Business Cloud"
+ ],
+ "typePerf": {
+  "long": [],
+  "shift": [],
+  "event": []
+ },
+ "focusAfterEscape": "Add step",
+ "phone": "ok"
+}

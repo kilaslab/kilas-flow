@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.datastoreTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 819,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nLets an AI Agent read and write rows in a data table. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.\n\nkilasflow.datastoreTool@1",
+ "text": "Node name\n\nData table Tool\n\nParameters\nSettings\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nFixed\nExpression\nRow\nOperation*\nFixed\nExpression\nGet\nData table*\nFixed\nExpression\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nFixed\nExpression\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group\nOrder By\nAdd sort key\nReturn All\nLimit Per Input Row\nFixed\nExpression\n\nLets an AI Agent read and write rows in a data table. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write.\n\nkilasflow.datastoreTool@1",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

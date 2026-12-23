@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.apiEndpoint@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nServes this workflow as one endpoint of your API, such as GET /v1/users/:id.\n\nkilasflow.apiEndpoint@1",
+ "text": "Node name\n\nAPI Endpoint\n\nParameters\nSettings\n\nENDPOINT URL\n\nSet the path below and save the workflow — the public URL appears here once it is saved.\n\nMethod*\nFixed\nExpression\nGET\nVersion\nFixed\nExpression\nPath*\nFixed\nExpression\nSummary\nFixed\nExpression\nAuthentication*\nFixed\nExpression\nNone\nRespond*\nFixed\nExpression\nUsing a Respond to Webhook node\nOptions\n+ Add option\n\nServes this workflow as one endpoint of your API, such as GET /v1/users/:id.\n\nkilasflow.apiEndpoint@1",
+ "edit": {
+  "label": "Version",
+  "back": "kept text",
+  "stored": "{\"version\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 768x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,35 @@
+{
+ "entry": "kilasflow.gmailTrigger@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 182x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nStarts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.\n\nkilasflow.gmailTrigger@1",
+ "text": "Node name\n\nGmail Trigger\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nGmail OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Gmail OAuth2\n\nSimplify\nSearch\nFixed\nExpression\nFilters\n+ Add option\nOptions\n+ Add option\nCheck for New Items\nInterval 1\nHow Often\nFixed\nExpression\nEvery minute\nAdd Interval\n\nStarts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.\n\nkilasflow.gmailTrigger@1",
+ "edit": {
+  "label": "Search",
+  "back": "kept text",
+  "stored": "{\"q\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 768x18",
+   "button[credential-create-here] 182x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,38 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ],
+ "audit": {
+  "small": [
+   "input[] 262x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Notify] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 275x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Notify input Input] under p[panel-node-kind]",
+   "div[Notify output Output] under div[Node name Telegram Docs]",
+   "a[Svelte Flow attribution] under input[]",
+   "button[Zoom In] under div[Operation* Fixed Expression]",
+   "button[Zoom Out] under span[Send Message]",
+   "button[Fit View] under div[Chat ID* Fixed Expression]",
+   "button[Tidy up] under div[Chat ID* Fixed Expression]",
+   "button[Execute step Notify] under div[Node name Telegram Docs]",
+   "button[Pin data of Notify] under div[Node name Telegram Docs]",
+   "button[Rename Notify] under div[Node name Telegram Docs]",
+   "button[Disable Notify] under div[Node name Telegram Docs]",
+   "button[canvas-execute] under div[Chat ID* Fixed Expression]"
+  ]
+ }
+}

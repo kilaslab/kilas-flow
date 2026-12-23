@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.characterTextSplitter@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSplits documents on one separator, then joins the pieces into chunks of at most Chunk size characters.\n\nkilasflow.characterTextSplitter@1",
+ "text": "Node name\n\nCharacter Text Splitter\n\nParameters\nSettings\nSeparator\nFixed\nExpression\nChunk size\nFixed\nExpression\nChunk overlap\nFixed\nExpression\n\nSplits documents on one separator, then joins the pieces into chunks of at most Chunk size characters.\n\nkilasflow.characterTextSplitter@1",
+ "edit": {
+  "label": "Separator",
+  "back": "kept text",
+  "stored": "{\"separator\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

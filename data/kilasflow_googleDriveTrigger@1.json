@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.googleDriveTrigger@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 216x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nStarts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive.\n\nkilasflow.googleDriveTrigger@1",
+ "text": "Node name\n\nGoogle Drive Trigger\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nGoogle Drive OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Google Drive OAuth2\n\nTrigger On\nFixed\nExpression\nChanges Involving a Specific Folder\nEvent\nFixed\nExpression\nFile Updated\nFolder to watch\nFixed\nExpression\nOptions\n+ Add option\nCheck for New Items\nInterval 1\nHow Often\nFixed\nExpression\nEvery minute\nAdd Interval\n\nStarts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive.\n\nkilasflow.googleDriveTrigger@1",
+ "edit": {
+  "label": "Folder to watch",
+  "back": "kept text",
+  "stored": "{\"folderToWatch\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 768x18",
+   "button[credential-create-here] 216x16"
+  ]
+ },
+ "errors": []
+}

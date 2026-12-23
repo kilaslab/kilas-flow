@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.slackTool@2",
+ "width": 359,
+ "params": {
+  "scroll": 1070,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 139x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nLets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. You choose the operation and who a message comes from; the model fills in the channel, the member and the text.\n\nkilasflow.slackTool@2",
+ "text": "Node name\n\nSlack Tool\n\nParameters\nSettings\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nFixed\nExpression\nAccess Token\n\nCREDENTIAL*\n(REQUIRED)\n\nSlack\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Slack\n\nResource\nFixed\nExpression\nMessage\nOperation\nFixed\nExpression\nSend\nSend Message To\nFixed\nExpression\nChannel\nChannel\nFixed\nExpression\nBy ID\nUser\nFixed\nExpression\nBy ID\nMessage Type\nFixed\nExpression\nSimple Text Message\nMessage Text\nFixed\nExpression\nOptions\n+ Add option\n\nLets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. You choose the operation and who a message comes from; the model fills in the channel, the member and the text.\n\nkilasflow.slackTool@2",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 139x16"
+  ]
+ },
+ "errors": []
+}

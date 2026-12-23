@@ -1,0 +1,38 @@
+
+Running 33 tests using 2 workers, shard 1 of 4
+
+[1/33] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
+[2/33] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[3/33] [chromium] › tests/code-editor.spec.ts:35:1 › a Go body pasted into the Code node keeps its lines, takes Enter, compiles and runs
+[4/33] [chromium] › tests/code-editor.spec.ts:84:1 › workflow JSON pasted into a code editor is code, not nodes for the canvas
+[5/33] [chromium] › tests/code-editor.spec.ts:110:1 › moving between two nodes whose code fields share a key never carries one node's code or undo into the other
+[6/33] [chromium] › tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
+[7/33] [chromium] › tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
+[8/33] [chromium] › tests/control-shortcuts.spec.ts:19:1 › toolbar and canvas controls show their shortcut and carry it for assistive tech
+[9/33] [chromium] › tests/credential-picker-names.spec.ts:8:1 › the credential picker tells same-name credentials apart and keeps long names inside the panel
+[10/33] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
+[11/33] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
+[12/33] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
+[13/33] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
+[14/33] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
+[15/33] [chromium] › tests/datastore.spec.ts:112:1 › a column is made unique in the editor and toggled from its header
+[16/33] [chromium] › tests/datastore.spec.ts:146:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[17/33] [chromium] › tests/datastore.spec.ts:180:1 › a workflow node writes rows and reads them with a filter
+[18/33] [chromium] › tests/datastore.spec.ts:216:1 › the editor grid shows the rows a workflow wrote
+[19/33] [chromium] › tests/datastore.spec.ts:245:1 › a column header sorts the whole table on the server, not only the loaded page
+[20/33] [chromium] › tests/datastore.spec.ts:272:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[21/33] [chromium] › tests/datastore.spec.ts:327:1 › an n8n Data Table workflow binds to a datastore and runs
+[22/33] [chromium] › tests/datastore.spec.ts:368:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[23/33] [chromium] › tests/datastore.spec.ts:440:1 › a datastore is renamed through the editor and by the node
+[24/33] [chromium] › tests/datastore.spec.ts:493:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[25/33] [chromium] › tests/datastore.spec.ts:535:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[26/33] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[27/33] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[28/33] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[29/33] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[30/33] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[31/33] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
+[32/33] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[33/33] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
+  3 skipped
+  30 passed (49.8s)

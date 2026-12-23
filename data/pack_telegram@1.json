@@ -1,0 +1,35 @@
+{
+ "entry": "pack.telegram@1",
+ "width": 359,
+ "params": {
+  "scroll": 831,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 262x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nSend messages, media and chat actions through a Telegram bot.\n\npack.telegram@1",
+ "text": "Node name\n\nTelegram\n\nDocs\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nTelegram\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Telegram\n\nResource*\nFixed\nExpression\nMessage\nOperation*\nFixed\nExpression\nSend Message\nChat ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nText\nFixed\nExpression\nParse Mode\nFixed\nExpression\nNone\nReply Markup\nFixed\nExpression\nReply To Message ID\nFixed\nExpression\nDisable Notification\n\nSend messages, media and chat actions through a Telegram bot.\n\npack.telegram@1",
+ "edit": {
+  "label": "Chat ID*",
+  "back": "kept text",
+  "stored": "{\"chatId\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 317x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

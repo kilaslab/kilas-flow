@@ -1,0 +1,32 @@
+{
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Reply] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Reply input main] under p[panel-node-kind]",
+   "div[Reply output main] under p[panel-node-kind]",
+   "a[Svelte Flow attribution] under span[Fixed Expression]",
+   "button[Zoom In] under textarea[]",
+   "button[Zoom Out] under div[Headers Fixed Expression]",
+   "button[Fit View] under div[Headers Fixed Expression]",
+   "button[Tidy up] under button[Add field]",
+   "button[Execute step Reply] under div[Node name Respond to Webhook]",
+   "button[Pin data of Reply] under div[Node name Respond to Webhook]",
+   "button[Rename Reply] under div[Node name Respond to Webhook]",
+   "button[Disable Reply] under div[Node name Respond to Webhook]",
+   "button[canvas-execute] under div[Add field]"
+  ]
+ }
+}

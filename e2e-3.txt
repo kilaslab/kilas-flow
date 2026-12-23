@@ -1,0 +1,38 @@
+
+Running 33 tests using 2 workers, shard 3 of 4
+
+[1/33] [chromium] › tests/js-code.spec.ts:594:1 › code runs in worker processes of the server, never in Node.js, and the workers end with it
+[2/33] [chromium] › tests/js-code.spec.ts:624:2 › no Node.js process › an imported n8n workflow runs its Code nodes in both modes with no Node.js process anywhere during the run
+[3/33] [chromium] › tests/js-code.spec.ts:662:1 › Code (JavaScript) is picked from the palette, written, saved and run from the editor
+[4/33] [chromium] › tests/js-code.spec.ts:633:2 › no Node.js process › the process-table sampler reports a Node.js process that appears outside the harness
+[5/33] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
+[6/33] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
+[7/33] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
+[8/33] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[9/33] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[10/33] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[11/33] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[12/33] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[13/33] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[14/33] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[15/33] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[16/33] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[17/33] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[18/33] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[19/33] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[20/33] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[21/33] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[22/33] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[23/33] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[24/33] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
+[25/33] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[26/33] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[27/33] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[28/33] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[29/33] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[30/33] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[31/33] [chromium] › tests/pack-editor.spec.ts:44:1 › a pack node is picked from the node picker and saved
+[32/33] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
+[33/33] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
+  1 skipped
+  32 passed (2.3m)

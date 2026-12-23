@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.jwt@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 160x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSigns a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.\n\nkilasflow.jwt@1",
+ "text": "Node name\n\nJWT\n\nParameters\nSettings\nOperation*\nFixed\nExpression\nSign\n\nCREDENTIAL*\n(REQUIRED)\n\nJWT Auth\nChoose…\n\nThis node needs a credential before it can run. Create a credential for JWT Auth\n\nClaims\nFixed\nExpression\nExpires In (Seconds)\nFixed\nExpression\nProperty Name\nFixed\nExpression\n\nSigns a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.\n\nkilasflow.jwt@1",
+ "edit": {
+  "label": "Claims",
+  "back": "kept text",
+  "stored": "{\"claims\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 160x16"
+  ]
+ },
+ "errors": []
+}

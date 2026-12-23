@@ -1,0 +1,35 @@
+{
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Route] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Route input main] under p[panel-node-kind]",
+   "div[Route output VIP] under p[panel-node-kind]",
+   "div[Route output Rule 2] under div[Node name Switch]",
+   "a[Svelte Flow attribution] under button[Output Name: expression mode]",
+   "button[Zoom In] under div[Condition 1 Fixed Expression Number larger than Fi]",
+   "button[Zoom Out] under div[Match All (AND) Condition 1 Fixed Expression Numbe]",
+   "button[Fit View] under button[Add condition]",
+   "button[Tidy up] under label[Output Name]",
+   "button[Execute step Route] under div[Node name Switch]",
+   "button[Pin data of Route] under div[Node name Switch]",
+   "button[Rename Route] under div[Node name Switch]",
+   "button[Disable Route] under div[Node name Switch]",
+   "button[canvas-execute] under div[Output Name Fixed Expression]"
+  ]
+ }
+}

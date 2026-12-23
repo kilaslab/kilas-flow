@@ -1,0 +1,39 @@
+{
+ "entry": "kilasflow.vectorStorePinecone@1",
+ "width": 359,
+ "params": {
+  "scroll": 1031,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nInserts documents into and retrieves them from a Pinecone index you own. The index must already exist, with the dimension of the connected embeddings model.\n\nkilasflow.vectorStorePinecone@1",
+ "text": "Node name\n\nPinecone Vector Store\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nPinecone\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Pinecone\n\nMode\nFixed\nExpression\nInsert Documents\nPinecone index*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nNamespace\nFixed\nExpression\nClear namespace\nMetadata filter\nFixed\nExpression\nQuery\nFixed\nExpression\nTop K\nFixed\nExpression\nRerank Results\nInclude metadata\nEmbedding batch size\nFixed\nExpression\nTool name\nFixed\nExpression\nTool description\nFixed\nExpression\n\nInserts documents into and retrieves them from a Pinecone index you own. The index must already exist, with the dimension of the connected embeddings model.\n\nkilasflow.vectorStorePinecone@1",
+ "edit": {
+  "label": "Pinecone index*",
+  "back": "kept text",
+  "stored": "{\"pineconeIndex\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 158x16",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

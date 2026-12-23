@@ -1,0 +1,37 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ],
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Webhook] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Webhook output main] under p[panel-node-kind]",
+   "a[Svelte Flow attribution] under button[POST]",
+   "button[Zoom In] under div[Delivery ID Header Fixed Expression]",
+   "button[Zoom Out] under input[]",
+   "button[Fit View] under div[HTTP method* Fixed Expression]",
+   "button[Tidy up] under div[HTTP method* Fixed Expression POST]",
+   "button[Execute step Webhook] under div[Node name Triggers]",
+   "button[Pin data of Webhook] under div[Node name Triggers]",
+   "button[Rename Webhook] under div[Node name Triggers]",
+   "button[Disable Webhook] under div[Node name Triggers]",
+   "button[canvas-execute] under div[HTTP method* Fixed Expression]"
+  ]
+ }
+}

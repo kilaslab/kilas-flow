@@ -1,0 +1,45 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ],
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Ask] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Ask output main] under p[panel-node-kind]",
+   "a[Svelte Flow attribution] under input[]",
+   "button[Zoom In] under input[]",
+   "button[Zoom Out] under input[]",
+   "button[Fit View] under label[Form Title*]",
+   "button[Tidy up] under input[]",
+   "button[Execute step Ask] under div[Node name Form]",
+   "button[Pin data of Ask] under div[Node name Form]",
+   "button[Rename Ask] under div[Node name Form]",
+   "button[Disable Ask] under div[Node name Form]",
+   "button[canvas-execute] under div[Form Title* Fixed Expression]"
+  ]
+ }
+}

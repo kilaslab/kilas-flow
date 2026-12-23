@@ -1,0 +1,26 @@
+{
+ "entry": "kilasflow.hostEvent@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nStarts a workflow when the app KilasFlow is built into sends an event you choose.\n\nkilasflow.hostEvent@1",
+ "text": "Node name\n\nHost Event\n\nParameters\nSettings\nEvents\n\nNo node pack on this server declares a host event catalogue yet, so there are no event types to offer. Types can still be published and subscribed to; they are just not listed here.\n\nOnly run when\nFixed\nExpression\nMatch\nAll (AND)\nAdd condition\n\nStarts a workflow when the app KilasFlow is built into sends an event you choose.\n\nkilasflow.hostEvent@1",
+ "viewAudit": {
+  "small": [
+   "input[] 768x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,172 @@
+
+Running 33 tests using 2 workers, shard 4 of 4
+
+[1/33] [chromium] › tests/pack-install.spec.ts:45:1 › an authored pack installs from a directory and runs a workflow through it
+[2/33] [chromium] › tests/pack-editor.spec.ts:202:1 › a credential created for the pack type authenticates the outbound call
+[3/33] [chromium] › tests/pack-install.spec.ts:122:1 › a pack whose manifest no longer matches its checksum refuses startup naming the pack
+[4/33] [chromium] › tests/pack-install.spec.ts:135:1 › a malformed pack refuses startup naming the pack and its manifest
+[5/33] [chromium] › tests/pack-install.spec.ts:160:1 › a pack claiming the reserved namespace refuses startup naming the pack
+[6/33] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[7/33] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[8/33] [chromium] › tests/panel-fields.spec.ts:106:1 › a condition fits the panel, and a new row is ready to type in
+[9/33] [chromium] › tests/panel-fields.spec.ts:147:1 › HTTP Request asks once how it signs in
+[10/33] [chromium] › tests/panel-fields.spec.ts:178:1 › an operation follows its resource
+[11/33] [chromium] › tests/panel-tabs.spec.ts:69:1 › the inspector, the run panel and the version history share one tab style
+[12/33] [chromium] › tests/parameter-help.spec.ts:17:1 › a parameter says what it is for, and Fast says what it gives up
+[13/33] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[14/33] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[15/33] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[16/33] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+[17/33] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[18/33] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+[19/33] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[20/33] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[21/33] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[22/33] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[23/33] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[24/33] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[25/33] [chromium] › tests/waha-migration.spec.ts:82:1 › the official WAHA chatting template imports, activates, and replies to a real webhook delivery
+[26/33] [chromium] › tests/waha-migration.spec.ts:131:1 › the migrated workflow opens in the editor with icons, parameter panels, and copyable webhook URLs
+[27/33] [chromium] › tests/waha-migration.spec.ts:181:1 › the same template imported twice serves two tenants in isolation
+[28/33] [chromium] › tests/waha-migration.spec.ts:241:1 › an unmapped node arrives as a capsule that names itself and refuses activation
+[29/33] [chromium] › tests/webhook-path.spec.ts:16:1 › a Webhook from the picker has a path of its own and an address on the first save
+[30/33] [chromium] › tests/workflow-tool-inputs.spec.ts:99:1 › a Workflow Tool lists the workflow’s fields, each the model’s or fixed, and a run honours both
+[31/33] [chromium] › tests/workflow-tool-inputs.spec.ts:319:1 › a tool whose inputs are one expression keeps it until the author confirms the per-field form
+[32/33] [chromium] › tests/workflow-tool-inputs.spec.ts:359:1 › the static inputs a plain-JSON tool kept stay visible and removable when the workflow declares no fields
+[33/33] [chromium] › tests/workflow-tool-inputs.spec.ts:381:1 › braces typed into a fixed column make an expression, and a cleared number column is empty, not zero
+[34/33] (retries) [chromium] › tests/panel-fields.spec.ts:178:1 › an operation follows its resource (retry #1)
+[35/33] (retries) [chromium] › tests/panel-fields.spec.ts:178:1 › an operation follows its resource (retry #2)
+  1) [chromium] › tests/panel-fields.spec.ts:178:1 › an operation follows its resource ─────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-slot="select-content"]').getByRole('option', { name: 'file', exact: true })
+
+
+       at ../helpers/styled-select.ts:31
+
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+    > 31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+         | 	                                                              ^
+      32 | 	await expect(list).toBeHidden();
+      33 | }
+      34 |
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:31:64)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:194:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium/attachments/kilasflow-server-log-a40ff96a10d447f7811ce6772624b06143cc0506.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-an-operation-follows-its-resource-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-an-operation-follows-its-resource-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-slot="select-content"]').getByRole('option', { name: 'file', exact: true })
+
+
+       at ../helpers/styled-select.ts:31
+
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+    > 31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+         | 	                                                              ^
+      32 | 	await expect(list).toBeHidden();
+      33 | }
+      34 |
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:31:64)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:194:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/attachments/kilasflow-server-log-fca4eda3bdd1682057ceab8c94d84201bdd30698.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-an-operation-follows-its-resource-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-slot="select-content"]').getByRole('option', { name: 'file', exact: true })
+
+
+       at ../helpers/styled-select.ts:31
+
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+    > 31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+         | 	                                                              ^
+      32 | 	await expect(list).toBeHidden();
+      33 | }
+      34 |
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:31:64)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:194:2
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/attachments/kilasflow-server-log-7d47f68b37bfe9fdaed4ee8799afb833edd884c4.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-an-operation-follows-its-resource-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/panel-fields.spec.ts:178:1 › an operation follows its resource ──────────────
+  3 skipped
+  29 passed (7.7m)

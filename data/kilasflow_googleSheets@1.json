@@ -1,0 +1,28 @@
+{
+ "entry": "kilasflow.googleSheets@1",
+ "width": 359,
+ "params": {
+  "scroll": 825,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 225x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nReads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account.\n\nkilasflow.googleSheets@1",
+ "text": "Node name\n\nGoogle Sheets\n\nParameters\nSettings\nAuthentication\nFixed\nExpression\nOAuth2 (recommended)\n\nCREDENTIAL*\n(REQUIRED)\n\nGoogle Sheets OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Google Sheets OAuth2\n\nResource\nFixed\nExpression\nSheet Within Document\nOperation\nFixed\nExpression\nGet Row(s)\nDocument\nFixed\nExpression\nFrom list\nChoose…\n\nChoose a credential first to load this list.\n\nSheet*\nFixed\nExpression\nFrom list\nChoose…\n\nChoose a credential first to load this list.\n\nRequired. The node can’t run until this is filled in.\n\nFilters\nAdd filter\nCombine Filters\nFixed\nExpression\nAND\nOptions\n+ Add option\n\nReads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account.\n\nkilasflow.googleSheets@1",
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 225x16"
+  ]
+ },
+ "errors": []
+}

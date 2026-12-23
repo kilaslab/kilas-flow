@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.airtable@1",
+ "width": 359,
+ "params": {
+  "scroll": 837,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 265x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nCreates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. Writes go ten records to a request, as Airtable allows. Attachments are not downloaded, and bases and tables themselves are not changed.\n\nkilasflow.airtable@1",
+ "text": "Node name\n\nAirtable\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nAirtable Personal Access Token\nChoose…\n\nThis node needs a credential before it can run. Create a credential for Airtable Personal Access Token\n\nAuthentication\nFixed\nExpression\nAccess Token\nResource\nFixed\nExpression\nRecord\nOperation\nFixed\nExpression\nGet\nBase*\nFixed\nExpression\nFrom list\nChoose…\n\nChoose a credential first to load this list.\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFixed\nExpression\nFrom list\nChoose…\n\nChoose a credential first to load this list.\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nOutput Layout\nFixed\nExpression\nFields Under fields\n\nCreates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. Writes go ten records to a request, as Airtable allows. Attachments are not downloaded, and bases and tables themselves are not changed.\n\nkilasflow.airtable@1",
+ "edit": {
+  "label": "Record ID*",
+  "back": "kept text",
+  "stored": "{\"id\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 265x16"
+  ]
+ },
+ "errors": []
+}
