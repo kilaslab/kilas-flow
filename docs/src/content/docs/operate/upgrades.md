@@ -241,6 +241,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Steps**
 
+- [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
+  embeddings API, writes to the collection, and clears it first with **Clear Store** on. Look
+  at these workflows before you upgrade.
 - [ ] **A Wait resumed by a call passes on the call as one item**: `{headers, params, query, body}`.
   Read `$json.body` after it.
 - [ ] **A Wait that continues on an error pauses once for all items.** To wait for each, put it in a

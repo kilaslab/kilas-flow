@@ -25,6 +25,9 @@ that turns text into vectors.
 Each run adds to the collection. Turn on **Clear Store** to replace what is there, once
 the new documents are ready.
 
+In a loop, leave **Clear Store** off, or only the last batch stays. Connect one loader to a
+store in a loop. With two, the loop can stop at the store.
+
 Use the same embeddings model to fill and to search, because vectors of two models can't
 be compared. A collection refuses only vectors of another size.
 
