@@ -114,6 +114,13 @@
 // unit name. They read the workflow's `settings.timezone`, so `$today` is the
 // local calendar day rather than midnight UTC.
 //
+// To an operator a date is what it is in JavaScript. `<`, `>`, `<=`, `>=` and
+// arithmetic read its milliseconds, so `$now > $today` compares and
+// `$now - $today` is a number. Two things differ from JavaScript, where a date
+// is an object: `==` and `===` between two dates ask whether they are the same
+// instant, so `$today == $now.startOf('day')` is true, and beside text a date is
+// its ISO text, for `==` as for `+`, not its milliseconds.
+//
 // A date never escapes as this package's own type. A lone `{{ $now }}` is a
 // time.Time — what the Set, DateTime and IF nodes accept — and a date inside an
 // object or a list marshals as ISO 8601 with milliseconds and an offset, which

@@ -52,6 +52,7 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 	if err != nil {
 		return "", err
 	}
+	ctx = ctx.clockStopped()
 	var builder strings.Builder
 	for _, segment := range segments {
 		if !segment.isExpression {
