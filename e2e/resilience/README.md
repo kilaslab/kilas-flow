@@ -70,6 +70,8 @@ answers as if all were well about a call that was not made.
 
 The panic scenarios build the server with a No Operation node that panics, for
 a node with a bug. That run fails, once, and nothing else notices.
+The one with long expressions has the server check, store and run some past the
+limits; their runs fail, and it goes on.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.

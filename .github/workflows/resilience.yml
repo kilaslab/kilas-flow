@@ -115,6 +115,7 @@ jobs:
           - { name: worker, only: cut-off-worker }
           - { name: clock, only: clock- }
           - { name: bug, only: panic- }
+          - { name: input, only: long- }
           - { name: disk, only: full-disk, as: 'sudo env "PATH=$PATH"' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -57,6 +57,9 @@ type bench struct {
 	// bugs are the keys of the runs that were started to panic, one each of
 	// the three workflows that do.
 	bugs []string
+	// runsOfLong tells how the one run of a workflow with a long expression
+	// ends.
+	runsOfLong map[string]string
 }
 
 // scenarios is the matrix. Leases are 30 seconds, the shortest the server
@@ -232,7 +235,69 @@ func scenarios() []scenario {
 		{
 			name: "panic-on-workers", breaks: "a node panics, in five runs a second", postgres: true, workers: 2, bug: true, act: panicForAWhile,
 		},
+		{
+			name: "long-expressions", breaks: "expressions of 800 kB, and nested 200,000 levels deep, are checked, stored and run", act: writeLongExpressions,
+		},
 	}
+}
+
+// long are expressions past what the server reads, by what makes them long, and
+// one that is within it.
+var long = map[string]string{
+	"a sum":       strings.Repeat("1+", 400_000) + "1",
+	"a path":      "$json" + strings.Repeat(".a", 400_000),
+	"brackets":    strings.Repeat("[", 200_000) + strings.Repeat("]", 200_000),
+	"parentheses": strings.Repeat("(", 1_100) + "1" + strings.Repeat(")", 1_100),
+	"within":      strings.Repeat("(", 900) + "1" + strings.Repeat(")", 900),
+}
+
+// writeLongExpressions has the server check, store and run each of them. It may
+// refuse one at any of the three, and has to say so and go on.
+func writeLongExpressions(ctx context.Context, bench *bench) error {
+	alive := len(bench.Processes())
+	client := bench.tenant.Client
+	for round := range 5 {
+		for _, name := range sortedKeys(long) {
+			pause(ctx, 300*time.Millisecond)
+			document := chain(fmt.Sprintf("Long expression, %s %d", name, round), node("manual", "kilasflow.manual", object{}), set("answer", object{"value": expr(long[name])}))
+			checked, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/validate", document)
+			if err != nil {
+				return fmt.Errorf("%s, to be checked: %w", name, err)
+			}
+			created, err := client.send(ctx, http.MethodPost, "/api/v1/workflows", document)
+			if err != nil {
+				return fmt.Errorf("%s, to be stored: %w", name, err)
+			}
+			if checked.Status >= 500 || created.Status >= 500 {
+				return fmt.Errorf("%s was answered %d when checked and %d when stored", name, checked.Status, created.Status)
+			}
+			want := "failed"
+			if name == "within" {
+				want = "succeeded"
+			}
+			if created.Status/100 != 2 {
+				if want == "succeeded" {
+					return fmt.Errorf("%s was refused: %d %.300s", name, created.Status, created.text())
+				}
+				continue
+			}
+			started, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+text(created.JSON(), "id")+"/run", object{"input": object{}})
+			if err != nil {
+				return fmt.Errorf("%s, to be run: %w", name, err)
+			}
+			if started.Status/100 != 2 {
+				if want == "succeeded" || started.Status >= 500 {
+					return fmt.Errorf("the run of %s was answered %d %.300s", name, started.Status, started.text())
+				}
+				continue
+			}
+			bench.runsOfLong[text(created.JSON(), "id")] = want
+		}
+		if now := len(bench.Processes()); now != alive {
+			return fmt.Errorf("%d processes of %d are running after round %d", now, alive, round)
+		}
+	}
+	return nil
 }
 
 // panicForAWhile starts runs of the workflows whose node panics, each once, and
@@ -340,7 +405,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		return nil, err
 	}
 	defer stub.Close()
-	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report}
+	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report, runsOfLong: map[string]string{}}
 	driver, dsn := "sqlite", ""
 	if scenario.postgres {
 		if bench.server, err = newCluster(ctx, options.PGBin, options.WorkDir); err != nil {
@@ -865,6 +930,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 				continue
 			}
 			if slices.Contains(ledger.bench.bugWorkflows(), row["workflow_id"]) && row["status"] == "failed" {
+				continue
+			}
+			if want, ok := ledger.bench.runsOfLong[row["workflow_id"]]; ok && row["status"] == want {
 				continue
 			}
 			if row["status"] != "succeeded" {
