@@ -33,17 +33,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Fixed
-
-- Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
-  always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
-  built on one took the wrong branch. They now compare by instant and subtract
-  to milliseconds, `==` between two dates still asks for the same instant, and `$now` stays the same instant for all of a node's fields.
-- The Sort node, and Summarize's Min and Max, put date values in time order
-  when they have different offsets or fractions of a second.
-- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
-  the workflow's time zone, else in `execution.default_timezone`, as the run
-  did. It always answered in UTC.
 ### Added
 
 - The Send Email node can ask a question by mail and wait for the answer
