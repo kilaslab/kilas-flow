@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/pgpayload"
 )
 
 // An inline run executes in the process that took its request, without passing
@@ -225,6 +226,9 @@ func unnested(columns []nodeRunColumn) (string, []any) {
 	for index, column := range columns {
 		arrays[index] = "$" + strconv.Itoa(index+1) + "::" + column.kind + "[]"
 		arguments[index] = column.values
+		if payloads, ok := column.values.([][]byte); ok {
+			arguments[index] = pgpayload.Array(payloads)
+		}
 	}
 	return "unnest(" + strings.Join(arrays, ", ") + ")", arguments
 }

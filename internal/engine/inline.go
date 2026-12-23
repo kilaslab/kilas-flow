@@ -160,7 +160,7 @@ func (run *inlineRun) count() {
 // accepted is for a caller that is answered as soon as the run is taken, and
 // does not ask again: the run is stored before this returns. It takes a place
 // that is free and does not wait for one, because the queue is as good to it.
-func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, accepted bool) (*FastRun, error) {
+func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload Payload, accepted bool) (*FastRun, error) {
 	inline := service.inline
 	if inline == nil {
 		return nil, ErrNotInline
@@ -171,7 +171,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	record := execution.Record{
 		TenantID: binding.TenantID, WorkflowID: binding.WorkflowID, WorkflowVersionID: binding.WorkflowVersionID,
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
-		Input: payload,
+		Input: payload.Text,
 	}
 	version, err := service.cachedVersion(ctx, inline.compiled, record)
 	if err != nil {
@@ -210,7 +210,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		return nil, err
 	}
 	run := &inlineRun{service: service, record: record,
-		FastRun: &FastRun{ID: record.ID, answered: make(chan struct{}), done: make(chan struct{})}}
+		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
 	cancellable, cancel := context.WithCancel(runCtx)
 	run.cancel = cancel
@@ -356,7 +356,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	if version.refused != nil {
 		return Result{}, version.refused
 	}
-	item, err := inputItem(record.Input)
+	item, err := run.payload.item()
 	if err != nil {
 		return Result{}, err
 	}

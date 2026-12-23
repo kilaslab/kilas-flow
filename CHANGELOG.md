@@ -1993,6 +1993,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Large request bodies cost less.** A run that starts in the process that took
+  its request uses the body that was read there instead of reading it again, and
+  what is stored of its nodes is no longer copied several times on the way to
+  PostgreSQL. A 500 KB body takes about a quarter less CPU.
 - **Expressions are read once.** The server remembers the ones it evaluated
   lately instead of parsing them again for every item and every run, so a workflow
   that computes over many items takes noticeably less CPU.
