@@ -102,8 +102,32 @@ func TestDatastoreSchemaLoaderNeedsATable(t *testing.T) {
 	if len(schema.Fields) != 1 || schema.Fields[0].ID != "title" || schema.Fields[0].Type != "string" {
 		t.Fatalf("schema = %+v, want the title column", schema)
 	}
-	if _, err := resolver.LoadSchema(context.Background(), loader,
-		loadoptions.Scope{TenantID: "t1"}, "", nil); err == nil {
-		t.Error("LoadSchema() without a table = nil, want a refusal")
+	// Not a failure: the person has not chosen the table yet.
+	unchosen, err := resolver.LoadSchema(context.Background(), loader, loadoptions.Scope{TenantID: "t1"}, "", nil)
+	if err != nil || len(unchosen.Fields) != 0 || unchosen.Reason == "" {
+		t.Errorf("LoadSchema() without a table = %+v, %v, want no columns and the reason", unchosen, err)
+	}
+}
+
+// A person makes the table and comes back to the picker: an answer remembered
+// for half a minute told them there was still none.
+func TestAListOfThisServersOwnRecordsIsNeverRemembered(t *testing.T) {
+	t.Parallel()
+	resolver := loadoptions.NewResolver(safehttp.DefaultPolicy(), time.Minute)
+	calls := 0
+	if err := resolver.RegisterInternal("own", func(context.Context, loadoptions.Scope) (loadoptions.Result, error) {
+		calls++
+		return loadoptions.Result{Options: []loadoptions.Option{}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := resolver.Load(context.Background(), property.OptionsLoader{Source: property.LoaderInternal, Name: "own"},
+			loadoptions.Scope{TenantID: "t1"}, "", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("the list was read %d times for two requests, want 2", calls)
 	}
 }

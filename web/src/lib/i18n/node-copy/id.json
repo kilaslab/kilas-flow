@@ -41,6 +41,7 @@
 		"kilasflow.executeWorkflow",
 		"kilasflow.executeWorkflowTrigger",
 		"kilasflow.filter",
+		"kilasflow.formTrigger",
 		"kilasflow.httpRequest",
 		"kilasflow.if",
 		"kilasflow.jsCode",
@@ -97,7 +98,7 @@
 		"Name": "Nama",
 		"The table's name.": "Nama tabelnya.",
 		"Columns": "Kolom",
-		"What goes into each column. Automatic maps incoming fields by name; manual sets each column.": "Isi tiap kolom. Otomatis mencocokkan field yang masuk dari namanya, manual mengisi kolom satu per satu.",
+		"What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column.": "Isi tiap kolom. Otomatis mencocokkan field yang masuk dari namanya, tanpa membedakan huruf besar, spasi, garis bawah, dan tanda hubung selama hanya ada satu kolom yang cocok. Manual mengisi kolom satu per satu.",
 		"Values to Send": "Nilai yang dikirim",
 		"Column": "Kolom",
 		"The number column to add to. A column name, never an expression.": "Kolom angka yang ditambah. Isi nama kolomnya, tidak bisa memakai expression.",
@@ -623,6 +624,239 @@
 		"Ignore Bots": "Abaikan bot",
 		"Deliveries whose User-Agent names a crawler are acknowledged and not run.": "Kiriman dengan User-Agent crawler dijawab tapi tidak dijalankan.",
 		"Raw Body": "Body mentah",
-		"Send the acknowledgement with the body exactly as configured rather than as JSON.": "Mengirim jawabannya persis seperti yang ditulis, bukan sebagai JSON."
+		"Send the acknowledgement with the body exactly as configured rather than as JSON.": "Mengirim jawabannya persis seperti yang ditulis, bukan sebagai JSON.",
+		"Form": "Formulir",
+		"Shows a form at the workflow's URL and starts the workflow when someone submits it.": "Menampilkan formulir di alamat sendiri, lalu menjalankan otomasi saat ada yang mengirimnya.",
+		"Shown under the title on the page.": "Tampil di bawah judul halaman.",
+		"Add a line naming KilasFlow under the form.": "Menambahkan satu baris bernama KilasFlow di bawah formulir.",
+		"What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node.": "Yang dibaca pengunjung setelah mengirim. Kalau kosong, halamannya memberi tahu bahwa jawabannya sudah tersimpan. Untuk halaman lain, atau untuk mengarahkan pengunjung ke sebuah situs, tambahkan node Form Page.",
+		"Thank-You Text": "Ucapan terima kasih",
+		"Comma-separated addresses or CIDR ranges allowed to open and submit this form.": "Alamat IP atau rentang CIDR yang boleh membuka dan mengirim formulir ini, dipisah koma.",
+		"A label of your own. It is not part of the form's address, which is at the top of this panel.": "Nama untuk Anda sendiri, bukan bagian dari alamat formulir. Alamatnya ada di atas panel ini.",
+		"Methods": "Metode",
+		"A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form.": "Formulir memakai GET untuk menampilkan halaman dan POST untuk mengirimnya. Keduanya wajib ada. Kalau diubah, formulirnya tidak jalan."
+	},
+	"words": {
+		"kilasflow.formTrigger": [
+			"formulir",
+			"isian",
+			"pendaftaran",
+			"kuesioner",
+			"survei"
+		],
+		"kilasflow.form": [
+			"formulir",
+			"halaman formulir",
+			"terima kasih"
+		],
+		"kilasflow.datastore": [
+			"tabel",
+			"tabel data",
+			"simpan",
+			"simpan data",
+			"penyimpanan",
+			"basis data"
+		],
+		"kilasflow.datastoreTool": [
+			"tabel",
+			"tabel data",
+			"simpan data"
+		],
+		"kilasflow.schedule": [
+			"jadwal",
+			"terjadwal",
+			"setiap hari",
+			"harian",
+			"mingguan",
+			"berkala"
+		],
+		"kilasflow.manual": [
+			"jalankan",
+			"mulai",
+			"coba"
+		],
+		"kilasflow.webhook": [
+			"terima data",
+			"panggilan masuk"
+		],
+		"kilasflow.if": [
+			"jika",
+			"kalau",
+			"kondisi",
+			"syarat",
+			"percabangan"
+		],
+		"kilasflow.switch": [
+			"pilah",
+			"percabangan",
+			"kondisi"
+		],
+		"kilasflow.filter": [
+			"saring",
+			"penyaring"
+		],
+		"kilasflow.set": [
+			"ubah data",
+			"isi field",
+			"atur nilai"
+		],
+		"kilasflow.merge": [
+			"gabung",
+			"gabungkan",
+			"satukan"
+		],
+		"kilasflow.wait": [
+			"tunggu",
+			"jeda",
+			"tunda"
+		],
+		"kilasflow.loop": [
+			"ulang",
+			"perulangan",
+			"berulang"
+		],
+		"kilasflow.sort": [
+			"urutkan",
+			"urut"
+		],
+		"kilasflow.limit": [
+			"batasi",
+			"batas"
+		],
+		"kilasflow.aggregate": [
+			"kumpulkan",
+			"gabung"
+		],
+		"kilasflow.summarize": [
+			"jumlahkan",
+			"hitung",
+			"rekap",
+			"rata-rata"
+		],
+		"kilasflow.removeDuplicates": [
+			"duplikat",
+			"hapus duplikat",
+			"data ganda"
+		],
+		"kilasflow.dateTime": [
+			"tanggal",
+			"waktu",
+			"jam"
+		],
+		"kilasflow.httpRequest": [
+			"panggil api",
+			"permintaan",
+			"ambil data"
+		],
+		"kilasflow.emailSend": [
+			"surel",
+			"kirim email",
+			"kirim surel"
+		],
+		"kilasflow.gmail": [
+			"surel",
+			"kirim email",
+			"kirim surel"
+		],
+		"kilasflow.emailReadImap": [
+			"surel",
+			"email masuk"
+		],
+		"kilasflow.gmailTrigger": [
+			"surel",
+			"email masuk"
+		],
+		"kilasflow.googleSheets": [
+			"lembar kerja",
+			"sel"
+		],
+		"kilasflow.chatTrigger": [
+			"obrolan",
+			"percakapan",
+			"pesan"
+		],
+		"kilasflow.whatsApp": [
+			"kirim pesan",
+			"kirim wa"
+		],
+		"pack.waha": [
+			"kirim pesan",
+			"kirim wa"
+		],
+		"pack.wahaTrigger": [
+			"pesan masuk",
+			"wa masuk"
+		],
+		"pack.telegram": [
+			"kirim pesan"
+		],
+		"kilasflow.telegramTrigger": [
+			"pesan masuk"
+		],
+		"kilasflow.executeWorkflow": [
+			"jalankan otomasi",
+			"panggil otomasi"
+		],
+		"kilasflow.errorTrigger": [
+			"kesalahan",
+			"gagal"
+		],
+		"kilasflow.stopAndError": [
+			"hentikan",
+			"kesalahan"
+		],
+		"kilasflow.extractFromFile": [
+			"baca file",
+			"berkas"
+		],
+		"kilasflow.convertToFile": [
+			"buat file",
+			"berkas",
+			"ekspor"
+		],
+		"kilasflow.readWriteFile": [
+			"berkas",
+			"tulis file"
+		],
+		"kilasflow.editImage": [
+			"gambar",
+			"foto"
+		],
+		"kilasflow.calculator": [
+			"hitung",
+			"kalkulator"
+		],
+		"kilasflow.calculatorTool": [
+			"hitung",
+			"kalkulator"
+		],
+		"kilasflow.agent": [
+			"asisten",
+			"agen"
+		],
+		"kilasflow.memoryBuffer": [
+			"ingatan",
+			"riwayat percakapan"
+		],
+		"kilasflow.textClassifier": [
+			"kelompokkan",
+			"kategori"
+		],
+		"kilasflow.chainSummarization": [
+			"ringkas",
+			"rangkum",
+			"ringkasan"
+		],
+		"kilasflow.humanReview": [
+			"persetujuan",
+			"setujui"
+		],
+		"kilasflow.stickyNote": [
+			"catatan"
+		],
+		"kilasflow.crypto": [
+			"enkripsi",
+			"kata sandi"
+		]
 	}
 }

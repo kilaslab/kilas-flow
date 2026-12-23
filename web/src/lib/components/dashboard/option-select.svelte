@@ -137,6 +137,7 @@
 		value = $bindable(),
 		options,
 		onchange,
+		onopen,
 		controlled = false,
 		disabled = false,
 		ref = $bindable(null),
@@ -148,6 +149,8 @@
 		value: T;
 		options: readonly OptionSelectOption<T>[];
 		onchange?: (value: T) => void;
+		/** The list was opened: the moment to ask again for options that may have grown. */
+		onopen?: () => void;
 		/**
 		 * The trigger shows `value` as the caller passes it and nothing else: a
 		 * pick is only reported through `onchange`, and shows once the caller
@@ -213,6 +216,7 @@
 	{disabled}
 	onOpenChange={(open) => {
 		if (open) mounted = true;
+		if (open) onopen?.();
 	}}
 >
 	<!-- nokey: the canvas library's own mark for an element whose keys are

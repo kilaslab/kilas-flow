@@ -5669,6 +5669,7 @@
               "null"
             ]
           },
+          "initial": {},
           "key": {
             "type": "string"
           },
@@ -6098,6 +6099,9 @@
       "ResourceMapperDeclaration": {
         "additionalProperties": false,
         "properties": {
+          "matchesLoosely": {
+            "type": "boolean"
+          },
           "matchingColumnsRequired": {
             "type": "boolean"
           },

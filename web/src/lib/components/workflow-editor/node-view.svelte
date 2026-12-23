@@ -8,6 +8,7 @@
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
+	import RunWarnings from '#lib/components/workflow-editor/run-warnings.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
@@ -131,6 +132,7 @@
 						</div>
 					{/if}
 					{#if run}
+						<RunWarnings {run} />
 						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} /></div>
 					{:else}
 						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-empty', run: onRunStep })}
