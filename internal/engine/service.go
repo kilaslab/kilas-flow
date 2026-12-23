@@ -278,7 +278,8 @@ type Service struct {
 	// queued. See EnableFast.
 	fast *fastRuns
 	// inline is set by EnableInline.
-	inline *inlineRuns
+	inline    *inlineRuns
+	unwritten unwrittenRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -379,9 +380,15 @@ func (service *Service) RunOnce(ctx context.Context) (bool, error) {
 	return service.runOnce(ctx, ctx, service.workerID)
 }
 
-// Get reads the durable execution record and its deterministic node-run log.
+// Get reads the durable execution record and its deterministic node-run log. A
+// run this process has just answered is written down first.
 func (service *Service) Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error) {
-	return service.executions.Get(ctx, tenant, executionID)
+	record, err := service.executions.Get(ctx, tenant, executionID)
+	if errors.Is(err, repository.ErrNotFound) {
+		service.CatchUp(ctx, tenant.ID)
+		return service.executions.Get(ctx, tenant, executionID)
+	}
+	return record, err
 }
 
 // ExecutionState reads one execution's status and nothing else: no node runs,

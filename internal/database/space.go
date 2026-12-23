@@ -2,8 +2,11 @@ package database
 
 import (
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
 )
 
 // OutOfSpace reports whether a write failed because the disk under the
@@ -18,4 +21,21 @@ func OutOfSpace(err error) bool {
 	// the low byte: SQLITE_FULL.
 	var sqlite interface{ Code() int }
 	return errors.As(err, &sqlite) && sqlite.Code()&0xff == 13
+}
+
+// RowRefused reports whether the database refused what a write holds, such as a
+// value out of range or a reference to a row that is gone. Written again it is
+// refused again, and what was written beside it is not to blame.
+func RowRefused(err error) bool {
+	if errors.Is(err, gorm.ErrForeignKeyViolated) || errors.Is(err, gorm.ErrDuplicatedKey) || errors.Is(err, gorm.ErrCheckConstraintViolated) {
+		return true
+	}
+	var postgres *pgconn.PgError
+	if errors.As(err, &postgres) {
+		// Data exceptions and integrity constraints.
+		return strings.HasPrefix(postgres.Code, "22") || strings.HasPrefix(postgres.Code, "23")
+	}
+	// SQLITE_TOOBIG, SQLITE_CONSTRAINT and SQLITE_MISMATCH.
+	var sqlite interface{ Code() int }
+	return errors.As(err, &sqlite) && slices.Contains([]int{18, 19, 20}, sqlite.Code()&0xff)
 }

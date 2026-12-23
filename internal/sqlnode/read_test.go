@@ -172,6 +172,54 @@ func TestAQueryOfMoreThanTablesIsNotRun(t *testing.T) {
 	}
 }
 
+// Nor one that calls a function of somebody's own in a way its text does not
+// show. A function that says it does not act is taken at its word, as the
+// server takes it.
+func TestAHiddenCallIsNoRead(t *testing.T) {
+	live := newLivePostgres(t, 1, time.Minute)
+	owner, err := pgx.Connect(context.Background(), os.Getenv("KILASFLOW_TEST_POSTGRES_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close(context.Background())
+	defer sqlnode.SetTablesCheckedForForTest(0)()
+	const reset = `DROP SCHEMA IF EXISTS read_hidden CASCADE; CREATE SCHEMA read_hidden; CREATE TABLE read_hidden.plain (n int); INSERT INTO read_hidden.plain VALUES (7);
+		CREATE TABLE read_hidden.parted (n int) PARTITION BY LIST (n); CREATE TABLE read_hidden.part PARTITION OF read_hidden.parted FOR VALUES IN (7); INSERT INTO read_hidden.parted VALUES (7);`
+	const act = ` AS 'SELECT pg_try_advisory_xact_lock(470013)' LANGUAGE sql `
+	defer func() {
+		if _, err := owner.Exec(context.Background(), "DROP SCHEMA read_hidden CASCADE"); err != nil {
+			t.Error(err)
+		}
+	}()
+	for _, test := range []struct {
+		name, define, query string
+		reads               bool
+	}{
+		{"nothing", "", "SELECT n FROM read_hidden.plain", true},
+		{"partitions", "", "SELECT n FROM read_hidden.parted", true},
+		{"a function it does not name", "CREATE FUNCTION read_hidden.elsewhere(int) RETURNS bool" + act, "SELECT n FROM read_hidden.plain", true},
+		{"a function as a field", "CREATE FUNCTION read_hidden.hails(read_hidden.plain) RETURNS bool" + act, "SELECT t.hails FROM read_hidden.plain AS t", false},
+		{"a function that does not act", "CREATE FUNCTION read_hidden.hails(read_hidden.plain) RETURNS int AS 'SELECT 1' LANGUAGE sql IMMUTABLE", "SELECT n FROM read_hidden.plain AS hails", true},
+		{"an overload", "CREATE FUNCTION public.lower(int) RETURNS bool" + act, "SELECT lower(n) FROM read_hidden.plain", false},
+		{"an operator", "CREATE FUNCTION read_hidden.hails(int, int) RETURNS bool" + act + "; CREATE OPERATOR public.#### (LEFTARG = int, RIGHTARG = int, FUNCTION = read_hidden.hails)", "SELECT n #### 1 FROM read_hidden.plain", false},
+		{"a cast", "CREATE TYPE read_hidden.mark AS (b bool); CREATE FUNCTION read_hidden.hails(int) RETURNS read_hidden.mark AS 'SELECT ROW(true)::read_hidden.mark' LANGUAGE sql; CREATE CAST (int AS read_hidden.mark) WITH FUNCTION read_hidden.hails(int)", "SELECT CAST(n AS read_hidden.mark) FROM read_hidden.plain", false},
+		{"the check of a domain", "CREATE FUNCTION read_hidden.hails(int) RETURNS bool" + act + "; CREATE DOMAIN read_hidden.checked AS int CHECK (read_hidden.hails(VALUE))", "SELECT CAST(n AS read_hidden.checked) FROM read_hidden.plain", false},
+	} {
+		if _, err := owner.Exec(context.Background(), "DROP FUNCTION IF EXISTS public.lower(int); DROP OPERATOR IF EXISTS public.#### (int, int);"+reset+test.define); err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		connection := live.open(t)
+		_, err := connection.QueryTables(context.Background(), test.query, nil, sqlnode.Limits{MaxRows: 5})
+		connection.Close()
+		if (err == nil) != test.reads || (err != nil && !errors.Is(err, sqlnode.ErrMayAct)) {
+			t.Errorf("%s: error = %v, want it read: %v", test.name, err, test.reads)
+		}
+	}
+	if _, err := owner.Exec(context.Background(), "DROP FUNCTION IF EXISTS public.lower(int); DROP OPERATOR IF EXISTS public.#### (int, int)"); err != nil {
+		t.Error(err)
+	}
+}
+
 // Policies run functions as well, for everybody they apply to.
 func TestATableWithPoliciesIsNotReadAsOne(t *testing.T) {
 	live := newLivePostgres(t, 1, time.Minute)

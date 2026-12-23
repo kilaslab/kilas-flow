@@ -148,7 +148,8 @@ func TestAnInlineRunThatCannotBeStoredDoesNotAct(t *testing.T) {
 }
 
 // The answer to a write can be lost after the write was done. The run has a
-// row then, which must neither be executed again later nor be left running.
+// row then. Found, the run goes on; not found, its caller is told that it was
+// not taken, and the row must not be executed later nor stay.
 func TestAnInlineRunWhoseStoringWentUnconfirmedIsNotRunLater(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		for name, unreadable := range map[string]bool{"and is found": false, "and cannot be looked up": true} {
@@ -160,16 +161,19 @@ func TestAnInlineRunWhoseStoringWentUnconfirmedIsNotRunLater(t *testing.T) {
 				h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 				active := h.activate(t, endpointDocument("Order "+name, automaticEndpoint("/order", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
 				router, base := h.endpointServer(t)
-				status, calls, ended := http.StatusOK, int64(1), "succeeded"
+				status, calls := http.StatusOK, int64(1)
 				if unreadable {
-					status, calls, ended = http.StatusServiceUnavailable, 0, "failed"
+					status, calls = http.StatusServiceUnavailable, 0
 				}
 				if response := call(router, base+"/v1/order"); response.Code != status {
 					t.Errorf("status = %d %s, want %d", response.Code, response.Body, status)
 				}
 				eventually(t, "the run is settled", func() bool {
 					rows := h.rows(t, active.ID)
-					return len(rows) == 1 && rows[0].Status == ended && rows[0].LeaseOwner == ""
+					if unreadable {
+						return len(rows) == 0
+					}
+					return len(rows) == 1 && rows[0].Status == "succeeded" && rows[0].LeaseOwner == ""
 				})
 				if acts.calls.Load() != calls {
 					t.Errorf("the node ran %d times, want %d", acts.calls.Load(), calls)
@@ -199,14 +203,14 @@ func (store *failingStore) HeldRunning(ctx context.Context, owner string, ids []
 	return store.GORMExecutionStore.HeldRunning(ctx, owner, ids)
 }
 
-func (store *failingStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) error {
+func (store *failingStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) (map[string]bool, error) {
 	if store.stores {
-		if err := store.GORMExecutionStore.StoreRunning(ctx, records, until); err != nil {
-			return err
+		if outdated, err := store.GORMExecutionStore.StoreRunning(ctx, records, until); err != nil {
+			return outdated, err
 		}
 	}
 	if store.storing != nil {
-		return store.storing
+		return nil, store.storing
 	}
 	return store.GORMExecutionStore.StoreRunning(ctx, records, until)
 }

@@ -24,7 +24,8 @@ KilasFlow is a single Go binary that does three things at once.
 It serves an HTTP API under `/api/v1`, built with [huma](https://huma.rocks) so
 that the OpenAPI document is generated from the same Go types that serve the
 requests. It runs a pool of worker goroutines that claim queued executions from
-the database and run them. And it serves the editor: a SvelteKit application
+the database and run them, and starts the run of a webhook or an API endpoint at
+once when it has a place free. And it serves the editor: a SvelteKit application
 compiled to static files and embedded with `//go:embed all:dist` in
 `internal/web`, so the API and the user interface arrive on the same origin from
 the same process.

@@ -186,19 +186,30 @@ again. A workflow that only reads and computes is saved after its answer. All a
 crash can lose of it is an answer the caller asks for again, and the record of
 the last 0.2 seconds.
 
+Whoever opens Executions, or asks the API for the run once the answer is there,
+finds it: the server writes down what it has answered before it shows the
+history. Of several servers over one database each does that for its own answers,
+so a run that another one answered can appear up to 0.2 seconds later.
+
 Which nodes only read is a fixed list, and a node that is not on it counts as one
 that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are on
 it when they read. Code has the run saved when it calls a helper, and PostgreSQL
 before anything but a plain `SELECT` from tables: one that calls a function the
 server does not know to be harmless, or reads a view, a foreign table or a table
-whose row-level security applies to the credential's user, counts as writing. What
-KilasFlow cannot see is an operator, or another version of a built-in function,
-that somebody defined in your database and that does more than compute.
+whose row-level security applies to the credential's user, counts as writing. So
+does one that names a function defined in your database, unless that function is
+marked `STABLE` or `IMMUTABLE`.
 
 A caller that has its answer does not ask again. So if a node that is not on the
 list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is saved
 before the answer goes out. In a workflow with an error workflow, any node after
 the answer has that effect, because it may fail.
+
+When the database cannot take the run at that point, because it is away, full or
+too slow, the run ends there: nothing was sent or written, no run is left behind,
+and the caller gets a `503` with `Retry-After`. A node that is set to continue on
+an error does not change that. A run is not saved either once its workflow has
+been switched off or replaced by a newer version.
 
 **Durable** queues the run before anything happens, and saves it after every
 node. That is a few dozen database statements around a workflow that may send
@@ -240,9 +251,11 @@ counted apart from its queued runs. An automatic run takes one of the places of
 instead, which it shares with the workers.
 
 Both need a process that serves the API and runs workers; an API process without
-workers queues the request as usual. *Immediately* and *Streaming* always use the
-queue. So does an automatic endpoint whose requests are signed or name their
-delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs.
+workers queues the request as usual. *Streaming* always uses the
+queue, and so does *Immediately* with Fast. An automatic endpoint that answers
+*Immediately* is saved before it does. One whose requests are signed or name their
+delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+goes through the queue.
 
 ### Streaming AI output
 
