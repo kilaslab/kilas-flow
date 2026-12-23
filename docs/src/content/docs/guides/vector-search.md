@@ -14,7 +14,9 @@ that turns text into vectors.
    item is stored beside the text.
 2. Add a **Vector Store** after it. Set **Mode** to *Insert Documents* first, because
    the mode decides which inputs the node has. Then give a name in **Collection**.
-3. Connect a **Default Data Loader** to **Document**.
+3. Connect a **Default Data Loader** to **Document**. If the text is somewhere else on the
+   item, write an expression such as `{{ $json.body.text }}` in its **Text** field. The
+   values under **Metadata** take expressions too, and are stored beside the text.
 4. Connect a **Recursive Character Text Splitter** to the loader. It cuts long text into
    chunks, of 1,000 characters with an overlap of 200 unless you change it. A search
    returns whole chunks.
