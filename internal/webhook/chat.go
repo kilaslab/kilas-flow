@@ -879,41 +879,32 @@ func (handler *Handler) answerChatHistory(w http.ResponseWriter, r *http.Request
 }
 
 // chatReadSlots bounds the history reads in flight, per workspace.
-type chatReadSlots struct{ tenantSlots }
-
-// acquire takes a read slot for tenantID, waiting at most wait for one.
-func (set *chatReadSlots) acquire(ctx context.Context, tenantID string, wait time.Duration) (func(), bool) {
-	if wait <= 0 {
-		wait = chatHistoryReadWait
-	}
-	return set.tenantSlots.acquire(ctx, tenantID, maxChatHistoryReadsPerTenant, wait)
-}
-
-// tenantSlots bounds how much of one thing a workspace may have in flight: the
-// history reads of its chats, or the uploads its signed endpoints hold.
 //
-// One slot set per tenant that has asked for one, kept for the process's life:
-// the tenant table bounds how many there are, and each is a channel of a few
-// empty structs.
-type tenantSlots struct {
+// One slot set per tenant that has loaded a conversation, kept for the
+// process's life: the tenant table bounds how many there are, and each is a
+// channel of maxChatHistoryReadsPerTenant empty structs.
+type chatReadSlots struct {
 	mu    sync.Mutex
 	slots map[string]chan struct{}
 }
 
-// acquire takes one of tenantID's limit slots, waiting at most wait for one, and
+// acquire takes a read slot for tenantID, waiting at most wait for one, and
 // returns its release. It reports false when no slot came free in time, or
 // the caller left while it waited.
-func (set *tenantSlots) acquire(ctx context.Context, tenantID string, limit int, wait time.Duration) (func(), bool) {
+func (set *chatReadSlots) acquire(ctx context.Context, tenantID string, wait time.Duration) (func(), bool) {
 	set.mu.Lock()
 	if set.slots == nil {
 		set.slots = map[string]chan struct{}{}
 	}
 	slots, found := set.slots[tenantID]
 	if !found {
-		slots = make(chan struct{}, limit)
+		slots = make(chan struct{}, maxChatHistoryReadsPerTenant)
 		set.slots[tenantID] = slots
 	}
 	set.mu.Unlock()
+	if wait <= 0 {
+		wait = chatHistoryReadWait
+	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {

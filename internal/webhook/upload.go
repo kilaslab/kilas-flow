@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/apischema"
@@ -25,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
 
 // The files of a request to a trigger that takes files, which is an API
@@ -47,20 +47,17 @@ const (
 	// over the whole body and a caller who does not hold the secret may have
 	// nothing stored, so the body is held in memory until it is checked.
 	maxSignedUploadBytes = 16 << 20
-	// maxSignedUploads is how many of those one workspace's endpoints hold at
-	// once, and signedUploadWait how long another waits for a place.
-	maxSignedUploads = 4
-	signedUploadWait = 5 * time.Second
 	// MaxUploadFiles and maxUploadParts bound the parts of one form.
 	MaxUploadFiles = 50
 	maxUploadParts = 1000
-	// uploadArrival is how long an upload may take to arrive. It has to stay
-	// well under chatfiles.HoldGrace: past that the sweep would take the files
-	// of a request that is still being read for those of a dead one.
-	uploadArrival = chatfiles.HoldGrace / 2
+	// maxFileTypeBytes is the longest media type a file is kept with. RFC 6838
+	// allows two names of 127 characters.
+	maxFileTypeBytes = 255
 	// bodyFileProperty is the binary property of a body that is a file itself,
 	// where every node looks for a file unless it is told otherwise.
 	bodyFileProperty = "data"
+	// unnamedFile is the field of a file that came without one.
+	unnamedFile = "file"
 )
 
 // FileNaming says how a trigger names the files of a request.
@@ -81,9 +78,24 @@ func (kind TriggerKind) takesFiles(binding repository.WebhookBinding) (FileNamin
 }
 
 // isUpload reports whether a body of this type is stored as it arrives.
-func isUpload(contentType string) bool {
+func isUpload(binding repository.WebhookBinding, contentType string) bool {
 	media := strings.ToLower(mediaType(contentType))
-	return media == "multipart/form-data" || isFileType(media)
+	return media == "multipart/form-data" || isFileType(media) || bodyIsFile(binding)
+}
+
+// bodyIsFile reports whether an endpoint declares its whole body as a file, which
+// it then is whatever its type says: a CSV and a JSON document are files too.
+func bodyIsFile(binding repository.WebhookBinding) bool {
+	if binding.Endpoint == nil {
+		return false
+	}
+	options, _ := binding.Parameters["options"].(map[string]any)
+	schema, declared, err := apischema.Cached(options["bodySchema"])
+	if err != nil || !declared {
+		return false
+	}
+	whole, _ := schema.Files()
+	return whole
 }
 
 // fileTypes are the application types that are files. The rest of the family is
@@ -125,58 +137,28 @@ func (refusal *bodyRefusal) Unwrap() error { return refusal.cause }
 
 // refuseUnread answers a request whose body was not taken.
 func (handler *Handler) refuseUnread(w http.ResponseWriter, released *http.Request, binding repository.WebhookBinding, err error) {
+	var refusal *bodyRefusal
+	refused := errors.As(err, &refusal)
 	// An upload the stop cut short is told to come back, not that it is broken.
-	if handler.refuseEnded(w, released, binding.TenantID) {
+	// One that took too long looks like a caller that left, because net/http
+	// ends the context at any read that fails, but that caller is still there.
+	late := refused && refusal.status == http.StatusRequestTimeout
+	if !late && handler.refuseEnded(w, released, binding.TenantID) {
 		return
 	}
 	handler.count(binding.TenantID, metrics.WebhookRefused)
 	status := http.StatusRequestEntityTooLarge
-	var refusal *bodyRefusal
-	if errors.As(err, &refusal) {
+	if refused {
 		status = refusal.status
+		if status == http.StatusServiceUnavailable {
+			w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		}
 		if refusal.cause != nil {
 			handler.logger.Error("the files of a request were not stored",
 				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", refusal.cause)
 		}
 	}
 	problem(w, status, err.Error())
-}
-
-type uploadKey struct{}
-
-// uploadFrom is the workspace whose trigger takes the files of this request, if
-// it is an upload to one.
-func uploadFrom(r *http.Request) (tenantID string, uploading bool) {
-	tenantID, uploading = r.Context().Value(uploadKey{}).(string)
-	return tenantID, uploading
-}
-
-// expectUpload prepares for a request whose files will be stored as they
-// arrive, and reports false for any other. Such a body may be large and slow,
-// so it gets a time to arrive in, and a server that begins to stop does not
-// wait for the rest of it: nothing was accepted, and the caller sends it again.
-//
-// arrived ends that. It is called once the body was read, because a deadline
-// left on the connection would later pass for the caller hanging up.
-func (handler *Handler) expectUpload(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) (uploading bool, arrived func()) {
-	if _, takesFiles := handler.triggers.Lookup(binding.NodeType).takesFiles(binding); !takesFiles || !isUpload(r.Header.Get("Content-Type")) {
-		return false, func() {}
-	}
-	*r = *r.WithContext(context.WithValue(r.Context(), uploadKey{}, binding.TenantID))
-	// A connection without deadlines, as in a test, is read for as long as it
-	// takes.
-	connection := http.NewResponseController(w)
-	_ = connection.SetReadDeadline(time.Now().Add(uploadArrival))
-	stop := context.AfterFunc(released.Context(), func() { _ = connection.SetReadDeadline(time.Now()) })
-	return true, sync.OnceFunc(func() {
-		// Its place is free again, whether or not anybody read it.
-		if held, ok := r.Body.(*heldBody); ok {
-			_ = held.Close()
-		}
-		if stop() {
-			_ = connection.SetReadDeadline(time.Time{})
-		}
-	})
 }
 
 // readUpload stores the files of an upload and returns the body the workflow
@@ -186,8 +168,13 @@ func (handler *Handler) readUpload(r *http.Request, binding repository.WebhookBi
 	if r.ContentLength > limit {
 		return nil, nil, uploadTooLarge(limit)
 	}
+	if arriving := arrivalOf(r); arriving != nil {
+		if err := arriving.begin(r.Context()); err != nil {
+			return nil, nil, err
+		}
+	}
 	body := http.MaxBytesReader(nil, r.Body, limit)
-	if strings.ToLower(mediaType(contentType)) != "multipart/form-data" {
+	if strings.ToLower(mediaType(contentType)) != "multipart/form-data" || bodyIsFile(binding) {
 		return handler.storeBody(r, binding, naming, body, contentType)
 	}
 	_, parameters, err := mime.ParseMediaType(contentType)
@@ -199,6 +186,14 @@ func (handler *Handler) readUpload(r *http.Request, binding repository.WebhookBi
 		return nil, nil, err
 	}
 	decoded, err := handler.readForm(multipart.NewReader(body, parameters["boundary"]), upload, binding, naming)
+	if err == nil {
+		// The form's end is not the body's. What comes after it says nothing,
+		// but only once the body has ended does net/http notice a caller that
+		// hangs up while it waits.
+		if _, rest := io.Copy(io.Discard, body); rest != nil {
+			err = unreadable(rest)
+		}
+	}
 	if err != nil {
 		handler.discardUpload(binding, upload)
 		return nil, nil, err
@@ -226,7 +221,9 @@ func (handler *Handler) readForm(form *multipart.Reader, upload *chatfiles.Uploa
 		if parts == maxUploadParts {
 			return nil, &bodyRefusal{status: http.StatusBadRequest, detail: fmt.Sprintf("The multipart body has more than %d parts.", maxUploadParts)}
 		}
-		name, fileName := part.FormName(), part.FileName()
+		// Made valid first: the item is written as JSON, where two names that
+		// are not UTF-8 would become the same one and lose a file.
+		name, fileName := strings.ToValidUTF8(part.FormName(), "\uFFFD"), part.FileName()
 		if left -= int64(len(name)); left < 0 {
 			return nil, handler.fieldsTooLarge()
 		}
@@ -248,9 +245,13 @@ func (handler *Handler) readForm(form *multipart.Reader, upload *chatfiles.Uploa
 			return nil, &bodyRefusal{status: http.StatusBadRequest, detail: fmt.Sprintf("A request may bring at most %d files.", MaxUploadFiles)}
 		}
 		if name == "" {
-			name = "file"
+			name = unnamedFile
 		}
-		description, err := handler.storeFile(upload, binding, fileName, part.Header.Get("Content-Type"), part)
+		declared := part.Header.Get("Content-Type")
+		if left -= int64(len(fileName) + len(declared)); left < 0 {
+			return nil, handler.fieldsTooLarge()
+		}
+		description, err := handler.storeFile(upload, binding, fileName, declared, part)
 		if err != nil {
 			return nil, err
 		}
@@ -325,7 +326,10 @@ func (handler *Handler) storeFile(upload *chatfiles.Upload, binding repository.W
 func (naming FileNaming) properties(fields []string) []string {
 	base := func(field string) string {
 		// PHP and jQuery write a field that takes several files as photos[].
-		return strings.TrimSuffix(field, "[]")
+		if name := strings.TrimSuffix(field, "[]"); name != "" {
+			return name
+		}
+		return unnamedFile
 	}
 	times, seen := map[string]int{}, map[string]int{}
 	for _, field := range fields {
@@ -355,7 +359,7 @@ func (naming FileNaming) properties(fields []string) []string {
 // or what the name says when they declared nothing better.
 func declaredFileType(declared, name string) string {
 	media, _, err := mime.ParseMediaType(declared)
-	if err != nil || !strings.Contains(media, "/") {
+	if err != nil || !strings.Contains(media, "/") || len(media) > maxFileTypeBytes {
 		media = ""
 	}
 	if media == "" || media == "application/octet-stream" {
@@ -378,6 +382,8 @@ func extensionOf(contentType string) string {
 	case "image/jpeg":
 		// The first of several, by the alphabet, is one nobody uses.
 		return ".jpg"
+	case "text/plain":
+		return ".txt"
 	}
 	if extensions, err := mime.ExtensionsByType(media); err == nil && len(extensions) > 0 {
 		return extensions[0]
@@ -385,7 +391,7 @@ func extensionOf(contentType string) string {
 	return ""
 }
 
-func uploadTooLarge(limit int64) error {
+func uploadTooLarge(limit int64) *bodyRefusal {
 	return &bodyRefusal{status: http.StatusRequestEntityTooLarge, detail: fmt.Sprintf("The request exceeds the %d byte limit of a request with files.", limit)}
 }
 
@@ -395,11 +401,13 @@ func (handler *Handler) fieldsTooLarge() error {
 }
 
 // unreadable is the refusal of a body that could not be read to its end.
-func unreadable(err error) error {
+func unreadable(err error) *bodyRefusal {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
 		return uploadTooLarge(tooLarge.Limit)
+	case errors.Is(err, errUploadStopped):
+		return &bodyRefusal{status: http.StatusServiceUnavailable, detail: shutdown.NotAcceptedDetail}
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		return &bodyRefusal{status: http.StatusRequestTimeout, detail: "The request took too long to arrive."}
 	}
@@ -411,43 +419,25 @@ func unreadable(err error) error {
 // stored for a caller whose signature is wrong, so the whole of it is in
 // memory: bounded in size, and in how many a workspace holds at once, because
 // whoever is sending it has not been authenticated.
-func (handler *Handler) readSignedUpload(r *http.Request, tenantID string, raw []byte) ([]byte, int, error) {
+func (handler *Handler) readSignedUpload(r *http.Request, upload *arrival, raw []byte) ([]byte, int, error) {
 	limit := max(min(handler.limits.MaxUploadBytes, maxSignedUploadBytes), handler.limits.MaxBodyBytes)
 	if r.ContentLength > limit || int64(len(raw)) > limit {
 		return nil, http.StatusRequestEntityTooLarge, uploadTooLarge(limit)
 	}
-	release, admitted := handler.signedUploads.acquire(r.Context(), tenantID, maxSignedUploads, signedUploadWait)
-	if !admitted {
-		return nil, http.StatusServiceUnavailable, errors.New("Too many signed uploads are arriving right now. Try again shortly.")
+	if err := upload.holdInMemory(r.Context()); err != nil {
+		return nil, http.StatusServiceUnavailable, err
 	}
 	buffer := bytes.NewBuffer(raw)
-	if _, err := buffer.ReadFrom(http.MaxBytesReader(nil, io.NopCloser(r.Body), limit-int64(len(raw)))); err != nil {
-		release()
+	if _, err := buffer.ReadFrom(http.MaxBytesReader(nil, r.Body, limit-int64(len(raw)))); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			return nil, http.StatusRequestEntityTooLarge, uploadTooLarge(limit)
 		}
-		var refusal *bodyRefusal
-		if errors.As(unreadable(err), &refusal) {
-			return nil, refusal.status, refusal
-		}
-		return nil, http.StatusBadRequest, err
+		refusal := unreadable(err)
+		return nil, refusal.status, refusal
 	}
-	r.Body = &heldBody{Reader: bytes.NewReader(buffer.Bytes()), release: sync.OnceFunc(release)}
+	r.Body = io.NopCloser(bytes.NewReader(buffer.Bytes()))
 	return buffer.Bytes(), 0, nil
-}
-
-// heldBody is a body read into memory, which its place is given back for when it
-// is closed.
-type heldBody struct {
-	*bytes.Reader
-	release func()
-}
-
-func (body *heldBody) Close() error {
-	body.Reader = bytes.NewReader(nil)
-	body.release()
-	return nil
 }
 
 // discardUpload deletes the files of a request that started no run. The sweep
@@ -482,12 +472,13 @@ func (handler *Handler) queueUpload(w http.ResponseWriter, r, released *http.Req
 }
 
 // checkedBody is the body as its schema is checked, with a File for each file.
-func (delivery Delivery) checkedBody() any {
+// isFile says that the endpoint takes the whole body as one, a form's too.
+func (delivery Delivery) checkedBody(isFile bool) any {
 	if len(delivery.Upload.Files()) == 0 {
 		return delivery.Body
 	}
 	form, isForm := delivery.Body.(map[string]any)
-	if !isForm || !isFormBody(delivery.ContentType) {
+	if isFile || !isForm || !isFormBody(delivery.ContentType) {
 		return checkedFile(delivery.Body)
 	}
 	checked := make(map[string]any, len(form))

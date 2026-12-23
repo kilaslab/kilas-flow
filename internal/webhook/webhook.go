@@ -134,9 +134,10 @@ type Handler struct {
 	// (zero: chatHistoryReadWait).
 	chatReads    chatReadSlots
 	chatReadWait time.Duration
-	// signedUploads bounds the uploads each workspace's signed endpoints hold
-	// in memory at once; see readSignedUpload.
-	signedUploads tenantSlots
+	// uploads counts the uploads that are arriving, and uploadGrace is how long
+	// one may send nothing (zero: the constant of that name).
+	uploads     uploadPlaces
+	uploadGrace time.Duration
 	// publicURL is server.public_url: where browsers reach this instance.
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
@@ -1655,7 +1656,7 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBinding, contentType string) (raw []byte, body any, upload *chatfiles.Upload, err error) {
 	kind := handler.triggers.Lookup(binding.NodeType)
 	naming, takesFiles := kind.takesFiles(binding)
-	if takesFiles && isUpload(contentType) {
+	if takesFiles && isUpload(binding, contentType) {
 		body, upload, err = handler.readUpload(r, binding, naming, contentType)
 		return nil, body, upload, err
 	}

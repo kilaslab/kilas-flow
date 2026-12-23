@@ -58,12 +58,13 @@ func (handler *Handler) checkEndpointRequest(w http.ResponseWriter, binding repo
 			failures = append(failures, apischema.FieldError{Location: part.root, Message: "is not valid JSON"})
 			continue
 		}
-		if isFormBody(delivery.ContentType) {
+		isFile, _ := schema.Files()
+		if isFormBody(delivery.ContentType) && !isFile {
 			if fields, isObject := delivery.Body.(map[string]any); isObject {
 				schema.Coerce(fields)
 			}
 		}
-		failures = append(failures, schema.Validate(part.root, delivery.checkedBody())...)
+		failures = append(failures, schema.Validate(part.root, delivery.checkedBody(isFile))...)
 	}
 	if len(failures) == 0 {
 		return true

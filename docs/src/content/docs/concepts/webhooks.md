@@ -120,8 +120,10 @@ Nothing was accepted, and the sender should send the request again.
 
 An oversized body is `413`, not a truncated read. So is any other failure to
 read the delivery, since the handler maps every error from that step to the same
-status. A workflow that does not finish inside the response timeout gets `504`;
-the execution keeps running, only the synchronous answer is abandoned.
+status. Only a request with files the trigger receives gets
+[a status for each reason](/concepts/api-endpoints/#files). A workflow that does not
+finish inside the response timeout gets `504`; the execution keeps running, only the
+synchronous answer is abandoned.
 
 Where the server that receives a delivery also runs workers and has a place free,
 the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).

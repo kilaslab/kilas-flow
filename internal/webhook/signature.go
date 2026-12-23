@@ -266,13 +266,23 @@ func (handler *Handler) readSignedBody(r *http.Request) ([]byte, int, error) {
 	if r.Body == nil {
 		return nil, 0, nil
 	}
+	upload := arrivalOf(r)
+	if upload != nil {
+		if err := upload.begin(r.Context()); err != nil {
+			return nil, http.StatusServiceUnavailable, err
+		}
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	if err != nil && upload != nil {
+		refusal := unreadable(err)
+		return nil, refusal.status, refusal
+	}
 	if err != nil {
 		return nil, http.StatusBadRequest, errors.New("The request body could not be read.")
 	}
 	if int64(len(raw)) > handler.limits.MaxBodyBytes {
-		if tenantID, uploading := uploadFrom(r); uploading {
-			return handler.readSignedUpload(r, tenantID, raw)
+		if upload != nil {
+			return handler.readSignedUpload(r, upload, raw)
 		}
 		return nil, http.StatusRequestEntityTooLarge, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
 	}

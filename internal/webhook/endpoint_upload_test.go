@@ -6,6 +6,7 @@ package webhook_test
 // leaves nothing behind. Cases that depend on the database run on both.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -16,9 +17,11 @@ import (
 	"log/slog"
 	"maps"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,6 +299,7 @@ func TestAFilesNameAndTypeAreMadeSafe(t *testing.T) {
 		"a type that is none":   {"a.bin1", "nonsense", "a.bin1", "application/octet-stream"},
 		"a type with a payload": {"a.txt", "text/html; charset=\"x\r\n y\"", "a.txt", ""},
 		"no type":               {"a.pdf", "", "a.pdf", "application/pdf"},
+		"a type without an end": {"a.bin1", "image/" + strings.Repeat("a", 255), "a.bin1", "application/octet-stream"},
 		"a type in capitals":    {"a.png", "IMAGE/PNG", "a.png", "image/png"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -473,6 +477,8 @@ func TestARefusedUploadLeavesNothing(t *testing.T) {
 		"the files together":           {"/open", many(9, formPart{"f", "f", "", strings.Repeat("x", 8<<10)}), 413, "65536 byte limit"},
 		"too much text":                {"/open", []formPart{photo, {field: "t", contents: strings.Repeat("x", 2<<10)}}, 413, "2048 byte limit"},
 		"too much text in names":       {"/open", []formPart{photo, {strings.Repeat("n", 2<<10), "f", "", "x"}}, 413, "2048 byte limit"},
+		"too much text in types":       {"/open", []formPart{photo, {"f", "f", "image/" + strings.Repeat("a", 2<<10), "x"}}, 413, "2048 byte limit"},
+		"too much text in file names":  {"/open", []formPart{photo, {"f", strings.Repeat("n", 2<<10), "", "x"}}, 413, "2048 byte limit"},
 		"too many files":               {"/open", many(webhook.MaxUploadFiles+1, photo), 400, "at most 50 files"},
 	} {
 		for _, declared := range []bool{true, false} {
@@ -497,6 +503,12 @@ func TestARefusedUploadLeavesNothing(t *testing.T) {
 		t.Errorf("a body cut short = %d %s", answer.Code, answer.Body)
 	}
 	site.nothingLeft(t, "cut short", 0)
+	fields := httptest.NewRequest(http.MethodPost, site.base+"/open", strings.NewReader(
+		strings.Repeat("--B\r\nContent-Disposition: form-data; name=\"t\"\r\n\r\n\r\n", 1001)+"--B--\r\n"))
+	fields.Header.Set("Content-Type", "multipart/form-data; boundary=B")
+	if answer := site.call(fields); answer.Code != http.StatusBadRequest || !strings.Contains(answer.Body.String(), "more than 1000 parts") {
+		t.Errorf("1001 parts = %d %s", answer.Code, answer.Body)
+	}
 	unbounded := formRequest(site.base+"/open", photo)
 	unbounded.Header.Set("Content-Type", "multipart/form-data")
 	if answer := site.call(unbounded); answer.Code != http.StatusBadRequest {
@@ -569,6 +581,73 @@ func TestAFullQueueDoesNotReadAnUpload(t *testing.T) {
 	}
 }
 
+// Two field names that are not UTF-8 read the same in the item, and a field
+// called [] has no name left: neither may cost the workflow a file or its run.
+func TestFieldNamesThatNameNothing(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{}, 1<<20)
+	site.takes(t, "/files", nil)
+	if answer := site.call(formRequest(site.base+"/files", formPart{"[]", "a", "", "1"})); answer.Code != http.StatusOK {
+		t.Errorf("a file in a field called [] = %d %s", answer.Code, answer.Body)
+	}
+	if _, contents := site.triggerItem(t, site.lastExecution(t)); !maps.Equal(contents, map[string]string{"file": "1"}) {
+		t.Errorf("a file in a field called [] arrived as %q", contents)
+	}
+
+	part := "--B\r\nContent-Disposition: form-data; name=\"%s\"; filename=\"f\"\r\n\r\n%s\r\n"
+	request := httptest.NewRequest(http.MethodPost, site.base+"/files", strings.NewReader(fmt.Sprintf(part+part+"--B--\r\n", "\xff", "one", "\xfe", "two")))
+	request.Header.Set("Content-Type", "multipart/form-data; boundary=B")
+	if answer := site.call(request); answer.Code != http.StatusOK {
+		t.Errorf("fields that are not UTF-8 = %d %s", answer.Code, answer.Body)
+	}
+	item, contents := site.triggerItem(t, site.lastExecution(t))
+	if !maps.Equal(contents, map[string]string{"\uFFFD0": "one", "\uFFFD1": "two"}) {
+		t.Errorf("files in fields that are not UTF-8 arrived as %q", contents)
+	}
+	body, _ := item.JSON["body"].(map[string]any)
+	if described, _ := body["\uFFFD"].([]any); len(described) != 2 {
+		t.Errorf("body describes %v, want both files", body)
+	}
+}
+
+// An endpoint whose body is declared as a file takes any body as one, as its
+// OpenAPI document says.
+func TestABodyDeclaredAsAFileIsOneWhateverItsType(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{MaxBodyBytes: 1 << 10}, 1<<20)
+	site.takes(t, "/import", map[string]any{"options": map[string]any{"bodySchema": `{"type":"string","format":"binary","maxLength":4000}`}})
+	send := func(contentType, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, site.base+"/import", strings.NewReader(body))
+		request.Header.Set("Content-Type", contentType)
+		return site.call(request)
+	}
+	for contentType, want := range map[string]struct{ body, name, media string }{
+		"text/csv; charset=utf-8":           {strings.Repeat("a,b\n", 500), "file.csv", "text/csv"},
+		"text/plain":                        {"words", "file.txt", "text/plain"},
+		"application/json":                  {`{"not": "valid`, "file.json", "application/json"},
+		"application/x-www-form-urlencoded": {"a=1", "file", "application/x-www-form-urlencoded"},
+		"multipart/form-data; boundary=B":   {"--B\r\n\r\nx\r\n--B--", "file", "multipart/form-data"},
+		"image/png":                         {"\x89PNG", "file.png", "image/png"},
+		"":                                  {"[1]", "file", "application/octet-stream"},
+	} {
+		if answer := send(contentType, want.body); answer.Code != http.StatusOK {
+			t.Errorf("%q = %d %s", contentType, answer.Code, answer.Body)
+			continue
+		}
+		item, contents := site.triggerItem(t, site.lastExecution(t))
+		if got := item.Binary["data"]; contents["data"] != want.body || got.FileName != want.name || got.MediaType != want.media {
+			t.Errorf("%q is %+v holding %q, want %+v", contentType, got, contents["data"], want)
+		}
+	}
+	runs, files := site.queuedCount(), len(site.storedFiles(t))
+	for _, body := range []string{"", strings.Repeat("x", 4001)} {
+		if answer := send("text/csv", body); answer.Code != http.StatusBadRequest {
+			t.Errorf("%d bytes = %d %s, want 400", len(body), answer.Code, answer.Body)
+		}
+	}
+	if site.queuedCount() != runs || len(site.storedFiles(t)) != files {
+		t.Errorf("a refused body started a run or left a file: %v", site.storedFiles(t))
+	}
+}
+
 // slowForm is a form whose last part does not come until it is let go.
 func slowForm(first formPart) (body *io.PipeReader, contentType string, end func(error)) {
 	reader, writer := io.Pipe()
@@ -636,6 +715,190 @@ func TestAnUploadIsStoredAsItArrives(t *testing.T) {
 	}
 	eventually(t, "the files of a stopped upload are deleted", func() bool { return len(site.storedFiles(t)) == 0 })
 	site.nothingLeft(t, "neither ran", 0)
+}
+
+// signedEndpoint activates POST /signed, which answers with the size of f.
+func (site endpointSite) signedEndpoint(t *testing.T) {
+	t.Helper()
+	document := endpointDocument("Signed", map[string]any{"method": "POST", "version": "v1", "path": "/signed", "authentication": "hmacAuth"},
+		respondNode(`{{ JSON.stringify($json.body.f.fileSize) }}`, 200))
+	document.Nodes[0].Credentials = map[string]string{"hmacAuth": site.hmacCredential(t, site.tenant, "s3cret")}
+	site.activate(t, document)
+}
+
+// openUpload begins a form of length bytes on a connection of its own and sends
+// nothing after its first file's sent bytes.
+func (site endpointSite) openUpload(t *testing.T, address string, header string, sent, length int) net.Conn {
+	t.Helper()
+	target, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := net.Dial("tcp", target.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = connection.Close() })
+	fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: %d\r\n%s\r\n"+
+		"--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"f\"\r\n\r\n%s", target.Path, length, header, strings.Repeat("x", sent))
+	return connection
+}
+
+// answered is what an upload that was given up on is told. The connection must
+// be closed after it, because the rest of the body may still come.
+func answered(t *testing.T, connection net.Conn) *http.Response {
+	t.Helper()
+	_ = connection.SetReadDeadline(time.Now().Add(5 * time.Second))
+	reader := bufio.NewReader(connection)
+	response, err := http.ReadResponse(reader, nil)
+	if err != nil {
+		t.Fatalf("no answer: %v", err)
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
+		t.Errorf("the connection was left open: %v", err)
+	}
+	return response
+}
+
+// An upload that stops arriving is given up on, at whatever point it stops, and
+// one that is only slow is not.
+func TestAnUploadHasToKeepArriving(t *testing.T) {
+	const grace = 300 * time.Millisecond
+	site := newUploadSite(t, webhook.Limits{MaxBodyBytes: 1 << 10, MaxUploadBytes: 1 << 20}, 1<<20,
+		func(handler *webhook.Handler) { handler.WithUploadTimesForTest(grace, 0) })
+	site.takes(t, "/files", nil)
+	site.signedEndpoint(t)
+	address, stop := site.overTheWire(t)
+	guess := fmt.Sprintf("X-Signature: %064d\r\nX-Signature-Timestamp: %d\r\n", 0, time.Now().Unix())
+	for name, test := range map[string]struct {
+		path, header string
+		sent, length int
+	}{
+		"in a file":                           {"/files", "", 8 << 10, 20 << 10},
+		"in a large file":                     {"/files", "", 8 << 10, 900 << 10},
+		"in the first bytes of a signed body": {"/signed", guess, 100, 20 << 10},
+		"in a signed body held in memory":     {"/signed", guess, 8 << 10, 20 << 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			started := time.Now()
+			connection := site.openUpload(t, address+test.path, test.header, test.sent, test.length)
+			if response := answered(t, connection); response.StatusCode != http.StatusRequestTimeout {
+				t.Errorf("an idle upload = %d, want 408", response.StatusCode)
+			}
+			if waited := time.Since(started); waited < grace {
+				t.Errorf("it was given up on after %s, before its time", waited)
+			}
+		})
+	}
+	eventually(t, "the files of idle uploads are deleted", func() bool { return len(site.storedFiles(t)) == 0 })
+	site.nothingLeft(t, "idle", 0)
+
+	// Four times the grace, in small pieces, over the slowest rate.
+	reader, writer := io.Pipe()
+	form := multipart.NewWriter(writer)
+	go func() {
+		part, _ := form.CreateFormFile("f", "f")
+		for range 12 {
+			_, _ = io.WriteString(part, strings.Repeat("x", 4<<10))
+			time.Sleep(grace / 3)
+		}
+		_ = form.Close()
+		_ = writer.Close()
+	}()
+	answers := make(chan int, 1)
+	go func() {
+		response, err := http.Post(address+"/files", form.FormDataContentType(), reader)
+		if err != nil {
+			t.Error(err)
+			answers <- 0
+			return
+		}
+		_ = response.Body.Close()
+		answers <- response.StatusCode
+	}()
+	eventually(t, "the slow upload is queued", func() bool { return site.queuedCount() == 1 })
+	site.drain(t)
+	if status := <-answers; status != http.StatusOK {
+		t.Errorf("a slow upload = %d", status)
+	}
+
+	// A signed one the stop cut short is told to come again too.
+	connection := site.openUpload(t, address+"/signed", guess, 8<<10, 20<<10)
+	time.Sleep(grace / 3)
+	stop()
+	if response := answered(t, connection); response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") == "" {
+		t.Errorf("a signed upload the stop cut short = %d %v, want 503 with Retry-After", response.StatusCode, response.Header)
+	}
+}
+
+// One address cannot take a workspace's places, and what it holds does not stop
+// anybody else's upload, signed or not.
+func TestIdleUploadsDoNotKeepOthersOut(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{MaxBodyBytes: 1 << 10, MaxUploadBytes: 64 << 10}, 1<<20,
+		func(handler *webhook.Handler) { handler.WithUploadTimesForTest(20*time.Second, 100*time.Millisecond) })
+	site.takes(t, "/files", nil)
+	site.signedEndpoint(t)
+	address, _ := site.overTheWire(t)
+	guess := fmt.Sprintf("X-Signature: %064d\r\nX-Signature-Timestamp: %d\r\n", 0, time.Now().Unix())
+	for range webhook.MaxCallerSignedUploadsForTest {
+		site.openUpload(t, address+"/signed", guess, 8<<10, 20<<10)
+	}
+	for range webhook.MaxCallerUploadsForTest - webhook.MaxCallerSignedUploadsForTest {
+		site.openUpload(t, address+"/files", "", 8<<10, 60<<10)
+	}
+	eventually(t, "the idle uploads have their places", func() bool {
+		return len(site.storedFiles(t)) >= 2*(webhook.MaxCallerUploadsForTest-webhook.MaxCallerSignedUploadsForTest)
+	})
+	time.Sleep(100 * time.Millisecond)
+	send := func(path, caller string) *httptest.ResponseRecorder {
+		request := formRequest(site.base+path, formPart{"f", "f.bin", "", strings.Repeat("x", 20<<10)})
+		request.RemoteAddr = caller + ":4000"
+		sign(request, "s3cret")
+		return site.call(request)
+	}
+	for _, path := range []string{"/files", "/signed"} {
+		if answer := send(path, "198.51.100.7"); answer.Code != http.StatusOK {
+			t.Errorf("%s from another address = %d %s", path, answer.Code, answer.Body)
+		}
+		if answer := send(path, "127.0.0.1"); answer.Code != http.StatusServiceUnavailable || answer.Header().Get("Retry-After") == "" {
+			t.Errorf("%s past the address's share = %d %v, want 503 with Retry-After", path, answer.Code, answer.Header())
+		}
+	}
+	if answer := site.call(httptest.NewRequest(http.MethodPost, site.base+"/files", strings.NewReader(`{}`))); answer.Code != http.StatusOK {
+		t.Errorf("a request without files = %d %s", answer.Code, answer.Body)
+	}
+}
+
+// A caller that hangs up while it waits is noticed, also when it sent the end
+// of its chunked body after the end of the form.
+func TestACallerThatHangsUpAfterItsUploadIsNoticed(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{ResponseTimeout: 20 * time.Second}, 1<<20)
+	site.takes(t, "/files", nil)
+	done := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		site.router.ServeHTTP(w, r)
+		close(done)
+	}))
+	defer server.Close()
+	connection, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	form := "--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"f\"\r\n\r\none\r\n--B--\r\n"
+	fmt.Fprintf(connection, "POST %s/files HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=B\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n",
+		site.base, len(form), form)
+	time.Sleep(50 * time.Millisecond)
+	fmt.Fprint(connection, "0\r\n\r\n")
+	eventually(t, "the run is queued", func() bool { return site.queuedCount() == 1 })
+	time.Sleep(50 * time.Millisecond)
+	_ = connection.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("the request went on waiting for a caller that had hung up")
+	}
 }
 
 // After its upload has arrived a caller waits like any other: the time the
@@ -830,11 +1093,7 @@ func TestAnUploadCancelledInTheQueueGoesWithItsRun(t *testing.T) {
 // the same request sent again is not run again and leaves nothing.
 func TestASignedUploadIsCheckedBeforeItIsStored(t *testing.T) {
 	site := newUploadSite(t, webhook.Limits{MaxBodyBytes: 1 << 10, MaxUploadBytes: 32 << 10}, 1<<20)
-	credential := site.hmacCredential(t, site.tenant, "s3cret")
-	document := endpointDocument("Signed", map[string]any{"method": "POST", "version": "v1", "path": "/signed", "authentication": "hmacAuth"},
-		respondNode(`{{ JSON.stringify($json.body.f.fileSize) }}`, 200))
-	document.Nodes[0].Credentials = map[string]string{"hmacAuth": credential}
-	site.activate(t, document)
+	site.signedEndpoint(t)
 	large := formPart{"f", "f.bin", "", strings.Repeat("x", 20<<10)}
 
 	request := formRequest(site.base+"/signed", large)

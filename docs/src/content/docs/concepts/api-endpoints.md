@@ -128,8 +128,10 @@ needs the file, for example as *Input binary field* of Extract From File.
   property: one `photos[]` is `photos`.
 - **A request that is a file itself** gives one file, `data`. That is a body with the
   type of a picture, audio, video, PDF, archive or office document, or
-  `application/octet-stream`. JSON, forms, XML and text, CSV too, stay in `body`:
-  send a CSV as a form field to have it as a file.
+  `application/octet-stream`. JSON, forms, XML and text, CSV too, stay in `body`.
+  To have a CSV as a file, send it as a form field, or make the Body Schema
+  `{"type": "string", "format": "binary"}`: then every body is the file, whatever
+  its type.
 - **The name and the type are what the caller said.** The name is reduced to a safe
   one. The type is not checked against the contents, so check it yourself before
   you rely on it.
@@ -150,21 +152,27 @@ Schema](#request-validation). A file is a string of format `binary`, and
 }
 ```
 
-A field declared `{"type": "object"}` is checked by what `body` says of the file
-instead, so `{"properties": {"mimeType": {"enum": ["image/png", "image/jpeg"]}}}`
-takes pictures only, going by the type the caller gave.
+Only `"format": "binary"` guarantees a file, and it takes any type. To take pictures
+only, declare the field like this and check `{{ $json.body.photo.mimeType }}` in the
+workflow, for example with an IF node.
 
 | Limit | Default | Past it |
 | --- | --- | --- |
 | The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
 | One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
-| The text fields together | 1 MiB, `webhook.max_body_bytes` | `413` |
+| The text fields together, with the names and types of the files | 1 MiB, `webhook.max_body_bytes` | `413` |
 | Files in one request | 50 | `400` |
+| Parts of one form, text fields and files | 1,000 | `400` |
 | A request signed with [HMAC](#hmac-signatures) | 16 MiB, or the first limit if that is lower | `413` |
 | Time for the request to arrive | 30 minutes | `408` |
+| Silence while it arrives | 30 seconds, and after the first 30 at least 16 KiB a second on average | `408` |
+| Requests with files arriving at once | 32 for a workspace, 8 of them from one address, and 128 for the server | `503` with `Retry-After`, after waiting 5 seconds |
+| Signed requests over 1 MiB arriving at once | 4 for a workspace, 2 of them from one address | `503` with `Retry-After`, after waiting 5 seconds |
 
 A reverse proxy in front of the server has a limit too. nginx takes 1 MiB until
-you set `client_max_body_size`.
+you set `client_max_body_size`. The server counts addresses by the connection, so
+behind a proxy all callers share one. By default nginx hands a request on only once
+it has all of it, so slow callers do not take these places.
 
 The files are stored while they arrive and are not held in memory. A signed
 request is the exception, because its signature covers all of it. Nothing is
@@ -180,7 +188,8 @@ separate, they have to share that directory.
 
 The sample request that the editor asks for when you press Execute is JSON and
 holds no file. To try the workflow with one, activate it and send a real request;
-the run shows its files under **Attachments**.
+the run shows its files under **Attachments**. **Execute step** does not have that
+request again, so after a change to the workflow send another one.
 
 ## Request validation
 
