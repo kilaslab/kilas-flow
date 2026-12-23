@@ -926,8 +926,10 @@ const grid = mountDatastore({
 await grid.refresh();
 ```
 
-- **What it shows.** The table's columns with their types (`id`, the user
-  columns, `createdAt`, `updatedAt`), rows paged by the server's cursor with
+- **What it shows.** The table's columns (`id`, the user columns, `createdAt`,
+  `updatedAt`) under readable titles, so `full_name` is "Full name" and
+  `createdAt` is "Created" in the reader's language. A UUID is cut to its first
+  eight characters with the whole value on hover. Rows are paged by the server's cursor with
   "Load more" and the matching total, a search box over the text columns,
   condition filters, sort by a column header, and CSV export.
 - **Filters** are the API's own filter model: each condition is a column, an

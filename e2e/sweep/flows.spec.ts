@@ -175,11 +175,15 @@ test('grid', async ({ page, small }) => {
 	await r.step('bool-edit', async () => { await page.locator('main tbody tr').nth(3).locator('td').nth(4).getByRole('button').click(); });
 	await page.keyboard.press('Escape');
 	await r.step('date-edit', async () => { await page.locator('main tbody tr').nth(3).locator('td').nth(5).getByRole('button').click(); });
-	await r.step('date-bad', async () => { await page.keyboard.press('Control+A'); await page.keyboard.type('yesterday'); await page.keyboard.press('Enter'); });
+	await page.keyboard.press('Escape');
+	await r.step('column-menu', () => page.getByRole('button', { name: /^Actions for column/ }).nth(1).click());
+	await r.step('column-rename', () => page.getByRole('menuitem', { name: 'Rename column' }).click());
+	await page.keyboard.press('Escape');
 	await open(page, `${small.base}/datastores/${small.tables.types}`);
 	await r.step('types-add-row', () => button(page, /Add row/).click());
 	await page.keyboard.press('Escape');
 	await r.step('types-options-edit', async () => { await page.locator('main tbody tr').first().locator('td').nth(8).getByRole('button').first().click(); });
+	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 	await r.step('types-json-edit', async () => { await page.locator('main tbody tr').first().locator('td').nth(9).getByRole('button').first().click(); });
 	await page.keyboard.press('Escape');

@@ -1,6 +1,6 @@
 {
 	"datastores_page_title": "Tabel data · KilasFlow",
-	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh alur kerja Anda, di samping alur kerja dan kredensial yang memakainya.",
+	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh otomasi Anda, di samping otomasi dan kredensial yang memakainya.",
 	"datastores_new": "Tabel data baru",
 	"datastores_noun": "tabel data",
 	"datastores_column_count": [
@@ -19,7 +19,7 @@
 		}
 	],
 	"datastores_empty_title": "Belum ada tabel data",
-	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar alur kerja, dan melacak metrik untuk evaluasi.",
+	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar otomasi, dan melacak metrik untuk evaluasi.",
 	"datastores_rename_title": "Ganti nama tabel data",
 	"datastores_rename_description": "Nama kolom tetap; hanya tabel yang diganti namanya.",
 	"datastores_create_description": "Cukup beri nama — kolom ditambahkan setelahnya.",
@@ -41,21 +41,6 @@
 	"datastores_not_found": "Tabel data ini tidak ada",
 	"datastores_not_found_body": "Mungkin sudah dihapus, atau tautannya menunjuk ke tabel yang tidak pernah dibuat di sini.",
 	"datastores_back_to_datastores": "Kembali ke tabel data",
-	"datastores_columns_summary": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "{count} kolom pengguna · 20 baris per halaman",
-				"countPlural=other": "{count} kolom pengguna · 20 baris per halaman"
-			}
-		}
-	],
 	"datastores_import": "Impor",
 	"datastores_export": "Ekspor",
 	"datastores_add_row": "Tambah baris",
@@ -78,7 +63,7 @@
 	"datastores_delete_selected": "Hapus yang dipilih",
 	"datastores_clear_selection": "Kosongkan pilihan",
 	"datastores_search_rows": "Cari baris",
-	"datastores_search_placeholder": "Cari kolom teks…",
+	"datastores_search_placeholder": "Cari di kolom teks…",
 	"datastores_rows_on_page": [
 		{
 			"declarations": [
@@ -95,19 +80,51 @@
 		}
 	],
 	"datastores_rows": "Baris",
-	"datastores_rows_caption": "Baris di {name}, urutan id",
+	"datastores_rows_caption": "Baris di {name}",
 	"datastores_select_all_rows": "Pilih semua baris di halaman ini",
 	"datastores_select_row_aria": "Pilih baris {row}",
 	"datastores_sort_by": "Urutkan menurut {column}",
 	"datastores_sort_by_ascending": "Urutkan menurut {column} menaik",
 	"datastores_sort_by_descending": "Urutkan menurut {column} menurun",
-	"datastores_rename_column_aria": "Ganti nama kolom {column}",
-	"datastores_delete_column_aria": "Hapus kolom {column}",
+	"datastores_column_actions": "Tindakan untuk kolom {column}",
+	"datastores_rename_column": "Ganti nama kolom",
+	"datastores_rename_column_description": "Nilainya tetap. Otomasi dan formulir yang memakai nama lama perlu diganti ke nama baru.",
+	"datastores_make_unique": "Jadikan unik",
+	"datastores_allow_repeats": "Izinkan nilai berulang",
+	"datastores_column_added": "Kolom {column} ditambahkan",
+	"datastores_column_renamed": "Nama kolom diganti menjadi {column}",
+	"datastores_column_deleted": "Kolom {column} dihapus",
+	"datastores_column_made_unique": "{column} sekarang unik",
+	"datastores_column_repeats_allowed": "{column} sekarang boleh berisi nilai berulang",
+	"datastores_row_added": "Baris ditambahkan",
+	"datastores_rows_deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} baris dihapus",
+				"countPlural=other": "{count} baris dihapus"
+			}
+		}
+	],
+	"datastores_no_match_title": "Tidak ada baris yang cocok",
+	"datastores_no_match_body": "Tidak ada isi tabel ini yang cocok dengan pencarian dan filter.",
+	"datastores_no_match_clear": "Hapus pencarian dan filter",
+	"datastores_empty_columns_body": "Tambahkan kolom dulu, lalu baris untuk mengisinya.",
 	"datastores_edit_cell_aria": "Ubah {column} di baris {row}",
 	"datastores_cell_empty_aria": "{column} kosong",
 	"datastores_cell_readonly_title": "Kolom sistem — hanya baca",
 	"datastores_cell_empty_title": "Kosong — klik untuk mengubah",
 	"datastores_cell_value_title": "{value} — klik untuk mengubah",
+	"datastores_yes": "Ya",
+	"datastores_no": "Tidak",
+	"datastores_column_created": "Dibuat",
+	"datastores_column_updated": "Diubah",
 	"datastores_null": "Null",
 	"datastores_load_more": "Muat lebih banyak",
 	"datastores_loading_more": "Memuat…",
@@ -120,11 +137,9 @@
 	"datastores_column_name_placeholder": "mis. skor",
 	"datastores_type_label": "Tipe",
 	"datastores_unique_label": "Nilai unik",
-	"datastores_unique_note": "Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa workflow jalan bersamaan.",
+	"datastores_unique_note": "Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa otomasi jalan bersamaan.",
 	"datastores_unique_badge": "unik",
 	"datastores_unique_title": "Tidak ada dua baris dengan nilai yang sama",
-	"datastores_unique_on_aria": "Jadikan {column} unik",
-	"datastores_unique_off_aria": "Izinkan nilai berulang di {column}",
 	"datastores_error_column_unique_response": "Respons perubahan kolom unik tidak terduga",
 	"datastores_error_column_name_required": "Beri nama kolom ini.",
 	"datastores_column_name_hint": "Awali dengan huruf, lalu gunakan huruf, angka, dan garis bawah. Maksimal 63 karakter, tanpa spasi.",
@@ -215,7 +230,7 @@
 		}
 	],
 	"datastores_column_needs_number": "{column} perlu angka.",
-	"datastores_column_needs_boolean": "{column} perlu true atau false.",
+	"datastores_column_needs_boolean": "{column} perlu Ya atau Tidak.",
 	"datastores_column_needs_datetime": "{column} perlu tanggal dan waktu.",
 	"datastores_severity_blocking": "Menghalangi",
 	"datastores_severity_lossy": "Berbeda",
@@ -244,15 +259,15 @@
 	"datastores_error_references_required": "Pilih tabel data yang dirujuk kolom ini.",
 	"datastores_choose_option": "Pilih nilai",
 	"datastores_error_accept_too_many": "Isi paling banyak {max} jenis yang diterima.",
-	"datastores_accept_label": "Jenis berkas yang diterima",
-	"datastores_accept_hint": "Media type seperti application/pdf atau image/*, satu per baris atau dipisah koma. Kosongkan untuk menerima berkas apa pun. Isi berkas menentukan jenisnya, dan wildcard tidak pernah menerima HTML, SVG, atau skrip.",
-	"datastores_row_file_note": "Kolom berkas diisi setelah baris ditambahkan: unggah berkas ke sel baris itu di grid.",
+	"datastores_accept_label": "Jenis file yang diterima",
+	"datastores_accept_hint": "Media type seperti application/pdf atau image/*, satu per baris atau dipisah koma. Kosongkan untuk menerima file apa pun. Isi file menentukan jenisnya, dan wildcard tidak pernah menerima HTML, SVG, atau skrip.",
+	"datastores_row_file_note": "Kolom file diisi setelah baris ditambahkan: unggah file ke sel baris itu di grid.",
 	"datastores_file_download_aria": "Unduh {name} dari {column} di baris {row}",
-	"datastores_file_upload": "Unggah berkas",
+	"datastores_file_upload": "Unggah file",
 	"datastores_file_uploading": "Sedang diproses…",
-	"datastores_file_upload_aria": "Unggah berkas ke {column} di baris {row}",
-	"datastores_file_clear": "Hapus berkas",
-	"datastores_file_clear_aria": "Hapus berkas dari {column} di baris {row}",
+	"datastores_file_upload_aria": "Unggah file ke {column} di baris {row}",
+	"datastores_file_clear": "Hapus file",
+	"datastores_file_clear_aria": "Hapus file dari {column} di baris {row}",
 	"datastores_rows_of_total": [
 		{
 			"declarations": ["input count", "input total", "local totalPlural = total: plural"],

@@ -54,6 +54,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
+- A webhook whose nodes put nothing out no longer answers with its own request.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -1948,6 +1949,23 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The Indonesian editor speaks one language.** The names, descriptions and
+  settings of 28 common built-in nodes, the settings every node has and the
+  true/false branches are translated, where only the editor around them was. A
+  node is still found by its English name. A workflow is now called "otomasi",
+  and words that read stiffly in Indonesian (input, output, error, browser) are
+  the ones people use. English is unchanged.
+- **A failed step says what went wrong first.** The run view and the editor show
+  the sentence the service answered with; the method, path, status and error code
+  are folded under "Technical detail".
+- **An embedded editor has one Execute button**, the one on the canvas. The
+  toolbar's second one is gone there, and a session minted with `testRuns` shows
+  a "Test run" label in place of a switch that could not be switched. The
+  dashboard's editor keeps both.
+- **The embedded data table reads like a table, not a schema.** Columns have
+  titles ("Full name", "Created") without their types, dates and yes or no follow
+  the reader's language, and a UUID is cut to eight characters with the whole
+  value on hover.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time
@@ -2425,6 +2443,18 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- Editing a boolean cell of a data table stored false for anything but the word
+  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
+- An embedded editor no longer links a run to the dashboard's page of it, which
+  its frame cannot open.
+- **An endpoint or webhook that ends on a data table answers with its rows.**
+  With *Respond* on *When the last node finishes*, a workflow whose last node read
+  or wrote a data table answered with the node before it, which was usually the
+  caller's own request, headers included. It now answers with the rows, and so does
+  a chat, whose visitor used to get an empty answer. A workflow in which nothing
+  after the trigger put out an item echoed the request too; it now answers `[]` for
+  *All entries* and otherwise `500 {"message":"No item to return was found"}`, as
+  the documentation said it would.
 - **A run no longer gives up on a token refresh just before it could do it
   itself.** With several servers, a run that found another one renewing the same
   OAuth2 token waits for it, and takes over when that server has died. A database
