@@ -28,7 +28,7 @@
 	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 	// Self-import rather than <svelte:self>, which Svelte 5 deprecates.
 	import PropertyField from './property-field.svelte';
-	import { keyValueObject, keyValueRows, renameKeyValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
+	import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
 	import {
 		ASSIGNMENT_TYPES,
 		defaultForType,
@@ -791,10 +791,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			if (turned.value.value !== text) void placeCaretIn(control, turned.caret);
 			return;
 		}
-		// Where a list means several rows, text that reads as one is still text:
-		// parsed, it would come apart into rows under the caret.
+		const parsed = parseValue(text);
 		const literal = repeatedNames && (item === null || typeof item !== 'object');
-		changeKeyValue(index, { value: literal ? text : parseValue(text) });
+		changeKeyValue(index, { value: literal ? repeatedNameValue(text, parsed) : parsed });
 	}
 
 	function renameKey(index: number, nextKey: string) {

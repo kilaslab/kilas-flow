@@ -44,7 +44,20 @@ func TestRespondPublishesARepeatedHeaderInFullAndOnce(t *testing.T) {
 			map[string]any{"Set-Cookie": "b=2"},
 			map[string]any{"Set-Cookie": []any{"a=1", "b=2"}},
 		},
-		"an empty list is no header": {
+		"a row that comes out as a list is one cookie each, and an empty one none": {
+			map[string]any{"Set-Cookie": []any{"first=0", expression("{{ $json.cookies }}"), expression("{{ $json.missing }}"), ""}},
+			map[string]any{"Set-Cookie": "b=2"},
+			map[string]any{"Set-Cookie": []any{"first=0", "a=1", "b=2"}},
+		},
+		"a list of numbers or objects is one value": {
+			map[string]any{"X-Ids": []any{1.0, 2.0}, "X-Groups": []any{map[string]any{"g": 1.0}, map[string]any{"g": 2.0}}, "X-None": []any{}},
+			map[string]any{"X-Ids": "[1,2]", "X-Groups": `[{"g":1},{"g":2}]`, "X-None": "[]"}, nil,
+		},
+		"a security policy is sent once": {
+			map[string]any{"Cross-Origin-Opener-Policy": []any{"unsafe-none", "same-origin"}},
+			map[string]any{"Cross-Origin-Opener-Policy": "same-origin"}, nil,
+		},
+		"no cookie is no header": {
 			map[string]any{"Set-Cookie": []any{}, "X-Id": "7"},
 			map[string]any{"X-Id": "7"}, nil,
 		},

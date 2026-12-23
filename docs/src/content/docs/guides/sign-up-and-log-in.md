@@ -180,7 +180,8 @@ Webhook**, with *Authentication* **None**:
 The page calls this address when a request is answered `401`, and sends the request
 again. To log out, answer with both cookies, each empty, with `Max-Age=0` and the
 *Path* it was set with. This is also the place to check that a user may still come
-in: read the `session_version` before the second step.
+in: put the `session_version` into the claims of the refresh token as well, and
+compare it with the one in the database before the second step.
 
 ## What the runs keep
 

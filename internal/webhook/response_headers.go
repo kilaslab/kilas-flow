@@ -43,11 +43,18 @@ var sentOnce = map[string]struct{}{
 	"Server":                           {},
 	"Transfer-Encoding":                {},
 
-	"Content-Security-Policy":   {},
-	"Referrer-Policy":           {},
-	"Strict-Transport-Security": {},
-	"X-Content-Type-Options":    {},
-	"X-Frame-Options":           {},
+	"Content-Security-Policy":                  {},
+	"Cross-Origin-Embedder-Policy":             {},
+	"Cross-Origin-Embedder-Policy-Report-Only": {},
+	"Cross-Origin-Opener-Policy":               {},
+	"Cross-Origin-Opener-Policy-Report-Only":   {},
+	"Cross-Origin-Resource-Policy":             {},
+	"Origin-Agent-Cluster":                     {},
+	"Referrer-Policy":                          {},
+	"Strict-Transport-Security":                {},
+	"X-Content-Type-Options":                   {},
+	"X-Frame-Options":                          {},
+	"X-Xss-Protection":                         {},
 }
 
 // SentOnce reports whether an answer carries this header at most once. The last
@@ -83,8 +90,9 @@ func replaceHeaders(target, headers http.Header) {
 // `{entries: [{name, value}]}` collection, or KilasFlow's own key/value map,
 // where a header sent several times holds a list.
 //
-// The map is read in the order of its names, so two spellings of one header
-// answer the same way on every request.
+// In n8n's list only Set-Cookie repeats. Any other header listed twice has
+// always answered with its last value, there and here, and a workflow saved with
+// such a list keeps its answer.
 func responseHeaderEntries(value any) http.Header {
 	headers := http.Header{}
 	wrapper, ok := value.(map[string]any)
@@ -99,12 +107,25 @@ func responseHeaderEntries(value any) http.Header {
 			}
 			name, _ := fields["name"].(string)
 			text, _ := fields["value"].(string)
-			if strings.TrimSpace(name) != "" {
-				appendHeader(headers, name, text)
+			switch {
+			case strings.TrimSpace(name) == "":
+			case http.CanonicalHeaderKey(name) == "Set-Cookie":
+				headers.Add(name, text)
+			default:
+				headers.Set(name, text)
 			}
 		}
 		return headers
 	}
+	return headerMap(wrapper)
+}
+
+// headerMap reads a map of header names, each with its value or a list of them.
+// It is read in the order of its names, so two spellings of one header answer the
+// same way on every request.
+func headerMap(value any) http.Header {
+	headers := http.Header{}
+	wrapper, _ := value.(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(wrapper)) {
 		switch entry := wrapper[name].(type) {
 		case string:
