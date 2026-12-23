@@ -158,6 +158,7 @@ test('keyboard on 300', async ({ page, server }) => {
 	for (let i = 0; i < 1000; i += 1) {
 		const at = Date.now();
 		await page.keyboard.press('Tab');
+		if (entered) await page.waitForFunction(() => document.activeElement !== document.body, null, { polling: 'raf' }).catch(() => undefined);
 		const now = await page.evaluate(() => {
 			const element = document.activeElement as HTMLElement | null;
 			const item = element?.closest('.svelte-flow__node, .svelte-flow__edge') as HTMLElement | null;
@@ -167,7 +168,7 @@ test('keyboard on 300', async ({ page, server }) => {
 		reached.push(now);
 		if (!now.startsWith('other')) entered = true;
 		else if (entered) break;
-		if (i === 60 || i === 300) await shot(page, `large-tab-${i}`);
+		if (i === 60 || i === 130) await shot(page, `large-tab-${i}`);
 	}
 	slow.sort((a, b) => a - b);
 	write('large', { pan, mounted, stops: reached.length, nodes: new Set(reached.filter((r) => r.startsWith('node'))).size, median: slow[slow.length >> 1], worst: slow.at(-1), last: reached.slice(-3), reached: reached.slice(0, 60) });
