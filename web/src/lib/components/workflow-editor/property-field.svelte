@@ -78,13 +78,18 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 	} from '#lib/workflow-editor/resource-mapper.js';
 	import {
 		editableGroup,
+		followRows,
+		formValue,
 		groupEntries,
 		groupFields,
 		newGroupEntry,
 		repeatedGroup,
+		rowsShow,
+		singleGroup,
 		visibleGroupFields,
 		writeGroupEntries,
-		writeGroupField
+		writeGroupField,
+		type FollowedRow
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
 		addOption,
@@ -96,13 +101,14 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
+	import SchemaEditor from './schema-editor.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 import { listsOwnRecords, loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
-import { offeredOptions } from '#lib/workflow-editor/visibility.js';
+import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -197,7 +203,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			property.kind === 'resourceLocator' ||
 			property.kind === 'keyValue' ||
 			property.kind === 'assignmentCollection' ||
-			property.kind === 'conditions'
+			property.kind === 'conditions' ||
+			// Rows that the node reads as a whole too.
+			(property.kind === 'fixedCollection' && (property.typeOptions?.jsonValue ?? false))
 	);
 
 	/** Every kind this panel knows how to render. */
@@ -208,6 +216,8 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	]);
 
 	const typeOptions = $derived(property.typeOptions ?? {});
+	const schemaEditor = $derived(property.kind === 'string' && typeOptions.editor === 'jsonSchema');
+	const colorEditor = $derived(property.kind === 'string' && typeOptions.editor === 'color');
 	const codeEditor = $derived(property.kind === 'string' && typeOptions.editor === 'code' && !!typeOptions.editorLanguage);
 
 	/**
@@ -241,17 +251,31 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	// object after every edit, and an effect reading it directly runs again on
 	// each keystroke, which threw away the JSON being typed.
 	const ownerID = $derived(ownerKey);
-	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor ? `property-${fieldID}` : null);
+	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor && !(schemaEditor && !isExpression(value)) ? `property-${fieldID}` : null);
 
-	/** The one group of a repeatable fixedCollection, when the property is one. */
-	const group = $derived(repeatedGroup(property));
-	const entries = $derived(group ? groupEntries(group, value) : []);
+	/** The one group of a repeatable fixedCollection, when the property is one its rows can show whole. */
+	const repeated = $derived(repeatedGroup(property));
+	const formed = $derived(formValue(property, value));
+	const group = $derived(repeated && rowsShow(property, formed) ? repeated : null);
+	const entries = $derived(group ? groupEntries(group, formed) : []);
+	// The ids stay in the editor: the rows are stored without them.
+	let made = 0;
+	let followed: { owner: string; rows: FollowedRow[] } = { owner: '', rows: [] };
+	const rowIDs = $derived.by(() => {
+		followed = { owner: ownerID, rows: followRows(followed.owner === ownerID ? followed.rows : [], entries, () => ++made) };
+		return followed.rows.map((row) => row.id);
+	});
 	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
-	const fieldsGroup = $derived(editableGroup(property, value));
+	const fieldsGroup = $derived(editableGroup(property, formed));
+
+	/** A row as its fields show it; what is stored is left as it is until it is edited. */
+	function readRow(entry: Record<string, unknown>): Record<string, unknown> {
+		return Object.fromEntries(Object.entries(entry).map(([key, stored]) => [key, readMarked(stored)]));
+	}
 
 	function commitEntries(next: Record<string, unknown>[]): void {
 		if (!group) return;
-		onChange(writeGroupEntries(group, value, next));
+		onChange(writeGroupEntries(group, formed, next));
 	}
 
 	function addGroupEntry(): void {
@@ -260,8 +284,13 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		void focusNewRow();
 	}
 
-	function removeGroupEntry(index: number): void {
+	/** The keyboard goes on from the row that took the removed one's place, or from the button that adds one. */
+	async function removeGroupEntry(index: number) {
+		const list = root?.querySelector<HTMLElement>(':scope > [data-rows]');
 		commitEntries(entries.filter((_, position) => position !== index));
+		await tick();
+		const rows = list?.querySelectorAll<HTMLElement>(':scope > [data-row]');
+		(rows?.[index]?.querySelector<HTMLElement>('[data-remove-row]') ?? list?.querySelector<HTMLElement>(':scope > button'))?.focus();
 	}
 
 	function updateGroupEntry(index: number, key: string, next: unknown): void {
@@ -595,7 +624,14 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	let jsonTyped = $state.raw<{ text: string; value: string } | null>(null);
 	const jsonOwnText = $derived(jsonTyped !== null && jsonTyped.value === value ? jsonTyped.text : null);
 	const jsonShown = $derived(jsonDraft ?? jsonOwnText ?? jsonText(value));
-	const jsonInvalid = $derived(property.kind === 'json' && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
+	/**
+	 * A collection with a form, holding what the form cannot show. While its
+	 * JSON is being typed it stays JSON, though it may already read as a form.
+	 */
+	const outsideForm = $derived(
+		property.kind === 'fixedCollection' && (repeated !== null || singleGroup(property) !== null) && !isExpression(value) && (jsonDraft !== null || (!group && !fieldsGroup))
+	);
+	const jsonInvalid = $derived((property.kind === 'json' || outsideForm) && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
 	$effect(() => {
 		void ownerID;
 		jsonDraft = null;
@@ -1135,7 +1171,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		{#if property.kind === 'boolean' && !expressionMode}
 			<!-- An on/off setting is one line: its name, and its switch. -->
 			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
-		{:else if expressionCapable}
+		{:else if expressionCapable || (expressionMode && property.kind === 'fixedCollection')}
 			<!-- At rest a fixed field shows no switch: every field is fixed until
 			     it is not. It comes with the pointer or the keyboard, and stays
 			     where there is no pointer and while the field is an expression. -->
@@ -1164,7 +1200,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			oninput={(event) => {
 				justTurned = false;
 				const next = event.currentTarget.value;
-				onChange(next.includes('{{') ? { mode: 'expression', value: next } : next);
+				// Rows have no box that could take over in mid-word, so they stay
+				// an expression until the switch says Fixed.
+				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
 		/>
@@ -1234,8 +1272,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		</p>
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
-	{:else if property.kind === 'json'}
-		<textarea id={`property-${fieldID}`} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={jsonInvalid ? `property-${fieldID}-json-error` : undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
+	{:else if property.kind === 'json' || outsideForm}
+		{#if outsideForm}<p id={`property-${fieldID}-outside`} class="text-2xs leading-4 text-muted-foreground" data-outside-form>{m.properties_not_in_form()}</p>{/if}
+		<textarea id={`property-${fieldID}`} aria-label={outsideForm ? m.properties_property_value_aria({ label: property.label }) : undefined} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={[outsideForm && `property-${fieldID}-outside`, jsonInvalid && `property-${fieldID}-json-error`].filter(Boolean).join(' ') || undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
 		{#if jsonInvalid}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_error_invalid_json()}</p>{/if}
 	{:else if property.kind === 'options'}
 		<!-- A property whose valid values are declared (or fetched) is a
@@ -1280,22 +1319,25 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		     does not have to know what it serialises to. The one column is
 		     named: an automatic one grows to its widest control, and a row
 		     of conditions would run off the panel. -->
-		<div class="grid grid-cols-1 gap-2">
-			{#each entries as entry, index (index)}
+		<div class="grid grid-cols-1 gap-2" data-rows>
+			{#each entries as entry, index (rowIDs[index])}
+				{@const read = readRow(entry)}
+				{@const filled = { ...shown, ...withDefaults(group.fields ?? [], read) }}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border border-border/70 p-2" data-row>
 					<div class="flex items-center justify-between">
 						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
-						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
+						<button type="button" data-remove-row aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
-					{#each visibleGroupFields(group, entry) as field (field.key)}
+					{#each visibleGroupFields(group, read) as field (field.key)}
 						<!-- Self-recursion: a nested field is just another
 						     property, so it gets the same control the top level
 						     would give it, including its own nesting. -->
 						<PropertyField
 							property={field}
-							value={entry[field.key] ?? field.default}
+							value={read[field.key] ?? field.default}
+							shownWith={filled}
 							{contextKey}
 							{ownerKey}
 							{upstreamNodeNames}
@@ -1315,7 +1357,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	{:else if property.kind === 'fixedCollection' && fieldsGroup}
 		<!-- One set of named fields: the repeatable group's fields, without the
 		     rows. -->
-		{@const stored = groupFields(fieldsGroup, value)}
+		{@const stored = readRow(groupFields(fieldsGroup, formed))}
 		<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 			{#each visibleGroupFields(fieldsGroup, stored) as field (field.key)}
 				<PropertyField
@@ -1327,7 +1369,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 					{upstreamFieldPaths}
 					{workflowNodeNames}
 					{preview}
-					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, value, field.key, next))}
+					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, formed, field.key, next))}
 					{loadOptions}
 				/>
 			{/each}
@@ -1661,6 +1703,19 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_condition()}
 			</button>
 		</div>
+{:else if schemaEditor}
+	<!-- An item list's schema is of one item, which can be plain text; any
+	     other answer is an object unless its schema already says otherwise. -->
+	{#key `${ownerKey}\u0000${property.key}`}
+		<SchemaEditor {value} label={property.label} anyRoot={shown.schemaType === 'itemList'} {onChange} />
+	{/key}
+{:else if colorEditor}
+	<div class="flex items-center gap-1">
+		<!-- A picker always shows a colour, black while there is none: the
+		     text beside it says which it is. -->
+		<input type="color" aria-label={m.properties_color_picker_aria({ label: property.label })} value={pickerColor(value) ?? ''} class="h-7 w-9 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1" oninput={(event) => onChange(event.currentTarget.value)} />
+		<input id={`property-${fieldID}`} value={typeof value === 'number' ? (pickerColor(value) ?? stringValue) : stringValue} spellcheck="false" class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs" ondrop={dropMapping} oninput={typeFixedText} />
+	</div>
 {:else if codeEditor && typeOptions.editorLanguage}
 	{#key `${ownerKey}\u0000${property.key}`}
 		<CodeEditor value={stringValue} language={typeOptions.editorLanguage} label={property.label} rows={typeOptions.rows ?? 12} nodeNames={upstreamNodeNames} onChange={(text) => onChange(text)} />

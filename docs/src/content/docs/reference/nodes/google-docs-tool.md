@@ -31,6 +31,5 @@ The editor shows a field when it applies, and a field is required only then.
 | Title<br />`title` | string, required |
 | Doc ID or URL<br />`documentURL` | string, required<br />The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
 | Simplify<br />`simple` | boolean, default `true`<br />Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
-| Actions<br />`actionsUi` | json<br />`{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
-| Update Fields<br />`updateFields` | collection |
-| Write Control<br />`updateFields.writeControlObject` | json<br />`{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
+| Actions<br />`actionsUi` | fixedCollection<br />What to change in the document. They run from top to bottom. |
+| Write Control<br />`updateFields` | fixedCollection<br />Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is. |
