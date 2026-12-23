@@ -1,7 +1,7 @@
 # KilasFlow, running.
 #
 #   cp .env.example .env     # and read it: one line matters, the rest are optional
-#   docker compose up -d     # with KILASFLOW_IMAGE set in .env to a release
+#   docker compose up -d
 #   open http://localhost:8080/app/workflows
 #
 # This file only pulls and runs. It never builds, because a reader whose goal is
