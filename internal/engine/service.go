@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -435,7 +436,7 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
-func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (bool, error) {
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
@@ -459,6 +460,15 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err != nil || !claimed {
 		return claimed, err
 	}
+	defer func() {
+		if value := recover(); value != nil {
+			// Outside the graph, which guarded covers. Left running, the
+			// execution would be claimed again when its lease runs out, do
+			// everything once more, and panic at the same place.
+			panics.Log(service.log, "a worker", value, "execution", record.ID, "workflow", record.WorkflowID)
+			worked, err = service.failPersist(context.WithoutCancel(ctx), repository.TenantScope{ID: record.TenantID}, record, &document, errRunPanicked)
+		}
+	}()
 	// Where there was one there may be more: a burst queued faster than wakes
 	// are taken leaves a single token, and another process's burst leaves none.
 	service.Wake()
@@ -555,13 +565,12 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// effort by design — the terminal flush below writes the same rows from the
 	// result in memory — so a failure here costs a live update, never a trace.
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
-	var result Result
-	var runErr error
-	if resumeState != nil {
-		result, runErr = service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
-	} else {
-		result, runErr = service.run(runCtx, record, document, resume, trace)
-	}
+	result, runErr := service.guarded(record, func() (Result, error) {
+		if resumeState != nil {
+			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
+		}
+		return service.run(runCtx, record, document, resume, trace)
+	})
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
@@ -572,6 +581,30 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	service.activeMu.Unlock()
 	cancel()
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
+}
+
+// guarded runs an execution on a goroutine of its own, so that nothing its
+// nodes do ends the worker or its caller: not a panic outside them (one inside
+// is the node's error, see executeNode), nor a runtime.Goexit, which no recover
+// stops.
+func (service *Service) guarded(record execution.Record, run func() (Result, error)) (Result, error) {
+	var result Result
+	err, ended := errRunPanicked, false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() {
+			if value := recover(); value != nil {
+				panics.Log(service.log, "a run", value, "execution", record.ID, "workflow", record.WorkflowID)
+			} else if !ended {
+				service.log.Error("a node ended the goroutine of its run", "execution", record.ID, "workflow", record.WorkflowID)
+			}
+		}()
+		result, err = run()
+		ended = true
+	}()
+	<-done
+	return result, err
 }
 
 // settleRun writes how a run this process holds ended, or parks it: its trace,
@@ -1215,7 +1248,14 @@ func (writer *traceWriter) work() {
 		}
 		writer.mu.Unlock()
 		for len(steps) > 0 {
-			steps = steps[writer.store(steps):]
+			// Rows a panic kept from being stored are left to the flush at the
+			// end of the run, whose panic fails the run.
+			taken := len(steps)
+			_ = panics.Catch(writer.service.log, "storing live progress", func() error {
+				taken = writer.store(steps)
+				return nil
+			}, "execution", writer.record.ID)
+			steps = steps[taken:]
 		}
 	}
 }
@@ -2307,7 +2347,9 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// with its own sequencing once the call returns, so there is no window to
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
-	result, runErr := service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+	result, runErr := service.guarded(record, func() (Result, error) {
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+	})
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		runErr = refuseSuspendInChild(target, suspended)
@@ -2315,7 +2357,16 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// Like runOnce's terminal writes: the caller's context may already be
 	// cancelled (shutdown, or the parent's own cancellation), and the child's
 	// record must still settle rather than stay running with a held lease.
-	if err := service.persistChild(context.WithoutCancel(ctx), tenant, record, &document, result, runErr); err != nil {
+	settleCtx := context.WithoutCancel(ctx)
+	if _, err := service.guarded(record, func() (Result, error) {
+		return Result{}, service.persistChild(settleCtx, tenant, record, &document, result, runErr)
+	}); err != nil {
+		// The child is a durable execution with a lease of its own, so one
+		// that cannot be stored is settled the way a top-level run is: left
+		// running, a reclaim would run the child's graph — and its side
+		// effects — a second time to fail at the same write. The cause is
+		// returned, so the node that called it fails with the same reason.
+		_, _ = service.failPersist(settleCtx, tenant, record, &document, err)
 		return WorkflowCallResult{}, err
 	}
 	if runErr != nil {
@@ -2405,7 +2456,8 @@ func checkCallStack(stack []string, target string) error {
 	return nil
 }
 
-// persistChild writes the child's node runs and its terminal state.
+// persistChild writes the child's node runs and its terminal state. Its caller
+// settles a child it fails for.
 func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, result Result, runErr error) error {
 	// One transaction, like the top-level trace: a sub-workflow is a whole
 	// execution and its child lease has to survive its trace write too.
@@ -2441,14 +2493,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		rows = append(rows, stored)
 	}
 	if _, err := service.executions.CreateNodeRuns(ctx, tenant, rows); err != nil {
-		// The child is a durable execution with a lease of its own, so a trace it
-		// cannot write is settled the way a top-level run's is: left running, a
-		// reclaim would run the child's graph — and its side effects — a second
-		// time to fail at the same write. The cause is returned either way, so
-		// the node that called it fails with the same reason.
-		cause := fmt.Errorf("persist sub-workflow trace: %w", err)
-		_, _ = service.failPersist(ctx, tenant, record, document, cause)
-		return cause
+		return fmt.Errorf("persist sub-workflow trace: %w", err)
 	}
 
 	finishedAt := time.Now().UTC()

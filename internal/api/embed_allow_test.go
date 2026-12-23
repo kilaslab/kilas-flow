@@ -12,8 +12,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -63,8 +65,18 @@ func newAllowAPI(t *testing.T) allowAPI {
 	workflows := repository.NewWorkflowStore(db.DB).WithWebhooks(webhook.Extract(registry, nodes.WebhookPath))
 	credentialStore := repository.NewCredentialStore(db.DB, cipher)
 	issuer := embedIssuer(t)
+	// The data-table pickers production registers, so what an editor is
+	// offered can be held against what its session may save.
+	loader := loadoptions.NewResolver(safehttp.DefaultPolicy(), time.Minute)
+	if err := loadoptions.RegisterDatastores(loader, datastores); err != nil {
+		t.Fatalf("RegisterDatastores() error = %v", err)
+	}
 	server := func(tenant string) http.Handler {
 		return newTestServer(t, api.Deps{
+			OptionLoader: loader,
+			CredentialResolverFor: func(scope repository.TenantScope) loadoptions.CredentialResolver {
+				return credentialLookup{store: credentialStore, tenant: scope}
+			},
 			DB: db, NodeRegistry: registry, Workflows: workflows, Executions: executions,
 			Credentials: credentialStore, Datastores: datastores, ExecutionController: runtime,
 			Events: broker, EmbedIssuer: issuer, Tenants: fixedTenant{id: tenant},

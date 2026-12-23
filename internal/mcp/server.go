@@ -29,6 +29,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // JSONRPCVersion is the only JSON-RPC version MCP uses.
@@ -481,7 +483,8 @@ func (s *Server) call(request request) response {
 func (s *Server) invoke(name string, arguments map[string]any) (answer Result, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			answer, err = Result{}, fmt.Errorf("the tool panicked: %v", recovered)
+			panics.Log(nil, "a tool", recovered, "tool", name)
+			answer, err = Result{}, fmt.Errorf("the tool %w", panics.ErrStopped)
 		}
 	}()
 
