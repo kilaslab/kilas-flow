@@ -102,6 +102,11 @@ export default defineConfig({
 					output: {
 						codeSplitting: {
 							groups: [
+								// What starts the app, on its own: SvelteKit hands over the base and
+								// the version here and only then loads the rest, which reads both as
+								// it is evaluated. In one file with it the version was undefined, so
+								// every error page took itself for an old build and reloaded for ever.
+								{ name: 'boot', priority: 10, test: /@sveltejs[\\/]kit[\\/]src[\\/]runtime[\\/]client[\\/]payload\.js|vite[\\/]preload-helper/ },
 								{ name: 'core', priority: 5, minShareCount: 2, test: /node_modules[\\/](svelte|@sveltejs[\\/]kit|devalue|esm-env|clsx|@tanstack|svelte-sonner)[\\/]|[\\/]lib[\\/](paraglide[\\/](runtime|registry)|i18n[\\/]locale|workflow-editor[\\/]workflow-input)/ },
 								{ name: 'words', priority: 4, minShareCount: 4, test: /node_modules[\\/]@lucide[\\/]|virtual:paraglide|[\\/]workflow-editor[\\/]run-words/ },
 								{ name: 'styles', priority: 4, minShareCount: 6, test: /node_modules[\\/](tailwind-merge|tailwind-variants)[\\/]|[\\/]components[\\/]ui[\\/]button[\\/]/ },

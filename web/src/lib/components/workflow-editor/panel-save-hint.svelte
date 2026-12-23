@@ -36,12 +36,11 @@
 		type="button"
 		class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border px-2 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-50"
 		disabled={saving}
-		title={withShortcut(m.common_save(), 'save', mac)}
-		aria-label={saving ? undefined : m.editor_shortcut_save()}
+		title={withShortcut(m.editor_shortcut_save(), 'save', mac)}
 		aria-keyshortcuts={ariaKeyShortcuts('save', mac)}
 		onclick={() => void save()}
 	>
-		<Save aria-hidden="true" class="size-3.5" />{saving ? m.editor_saving() : m.common_save()}
+		<Save aria-hidden="true" class="size-3.5" />{saving ? m.editor_saving() : m.editor_shortcut_save()}
 		{#if !saving}<kbd class="hidden font-sans text-2xs font-normal text-muted-foreground sm:inline">{shortcutKeys('save', mac)}</kbd>{/if}
 	</button>
 </div>
