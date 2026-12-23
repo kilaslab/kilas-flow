@@ -92,6 +92,19 @@ export function viewportRevealing(node: Box, viewport: Viewport, area: { width: 
 }
 
 /**
+ * The viewport that moves a node out from under the minimap, or null when it
+ * is clear of it. Whoever goes from step to step with the keyboard has to see
+ * the one that has the focus (WCAG 2.4.11).
+ */
+export function viewportClearOfMinimap(node: Box, viewport: Viewport, area: { width: number; height: number }): Viewport | null {
+	const { x, y, zoom } = viewport;
+	const right = (node.x + node.width) * zoom + x;
+	const bottom = (node.y + node.height) * zoom + y;
+	if (right <= area.width - PANEL_MARGIN - MINIMAP_WIDTH || bottom <= area.height - MINIMAP_BOTTOM - MINIMAP_HEIGHT) return null;
+	return { x, y: area.height / 2 - (node.y + node.height / 2) * zoom, zoom };
+}
+
+/**
  * The box to bring into view for a node and the one it was added to: both,
  * with room for the new node's toolbar beside them and its name below. Where
  * the two do not fit the canvas together, the new node alone.
@@ -119,4 +132,41 @@ export function boxReaching(node: Box, reach: { right: number; below: number }, 
 	const box = { ...node, width: node.width + Math.max(0, reach.right), height: node.height + Math.max(0, reach.below) };
 	const fits = box.width * view.zoom <= view.area.width - 2 * margin && box.height * view.zoom <= view.area.height - 2 * margin;
 	return fits ? box : node;
+}
+
+/**
+ * The room kept around the workflow when all of it is shown. On a phone the
+ * share of the width that is left at the right was less than the + of the last
+ * step takes, so it was cut.
+ */
+export function fitPadding(width: number = globalThis.innerWidth): number | { top: number; bottom: number; left: number; right: `${number}px` } {
+	return width < 640 ? { top: 0.15, bottom: 0.15, left: 0.15, right: '48px' } : 0.15;
+}
+
+/** What a node's toolbar keeps from the canvas's edge, and from the tile. */
+export const TOOLBAR_GAP = 8;
+/** The room a node's name takes under its tile, in the graph's units. */
+const NAME_ROOM = 36;
+
+/**
+ * How far a node's toolbar moves from its place, centred over the tile, so that
+ * all of it stays on the canvas.
+ *
+ * It is wider than the tile it belongs to, so on a phone the toolbar of the first
+ * and the last step ran off the side and took a button with it. It moves
+ * sideways by what is missing, and goes under the node's name where there is no
+ * room above. `tile` is the node on screen. A tile that leaves the canvas takes
+ * its toolbar along.
+ */
+export function toolbarShift(tile: Box, toolbar: { width: number; height: number }, zoom: number, area: { width: number; height: number }): { x: number; y: number } {
+	if (area.width <= 0 || area.height <= 0 || toolbar.width <= 0) return { x: 0, y: 0 };
+	const left = tile.x + (tile.width - toolbar.width) / 2;
+	const wanted = Math.max(TOOLBAR_GAP, Math.min(left, area.width - TOOLBAR_GAP - toolbar.width));
+	// No further than where it still touches the tile's own side.
+	const held = Math.max(tile.x + tile.width - toolbar.width, Math.min(tile.x, wanted));
+	const x = toolbar.width > tile.width ? held - left : 0;
+	const above = tile.y - TOOLBAR_GAP - toolbar.height;
+	const below = tile.y + tile.height + NAME_ROOM * zoom + TOOLBAR_GAP;
+	const flips = above < 0 && below + toolbar.height <= area.height;
+	return { x, y: flips ? below - above : 0 };
 }

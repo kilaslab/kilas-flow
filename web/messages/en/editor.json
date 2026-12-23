@@ -147,6 +147,7 @@
 	"editor_shortcut_select_all": "Select all nodes",
 	"editor_shortcut_save": "Save workflow",
 	"editor_shortcut_add_step": "Add a step",
+	"editor_shortcut_first_step": "Go to the first / last step",
 	"editor_shortcut_tidy": "Tidy up",
 	"editor_shortcut_fit_view": "Zoom to fit",
 	"editor_shortcut_reset_zoom": "Reset zoom",
