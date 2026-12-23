@@ -40,7 +40,7 @@ test('workflows big', async ({ page, big }) => {
 	const search = page.getByRole('searchbox', { name: 'Search' });
 	await r.step('type-search', async () => { await search.pressSequentially('invoices', { delay: 40 }); return page.url(); });
 	await r.step('no-match', async () => { await search.fill('zzzz'); });
-	await r.step('clear-filters', () => button(page, 'Clear filters').click());
+	await r.step('clear-filters', () => button(page, 'Clear search and filters').click());
 	await r.step('scroll', () => frames(page, async () => { for (let i = 0; i < 12; i += 1) { await page.mouse.wheel(0, 200); await page.waitForTimeout(40); } }));
 	await r.step('next-page-bottom', async () => { await button(page, 'Next').last().click(); return page.url(); });
 	await r.step('open-row', async () => { await page.locator('main ul li a').nth(3).click(); await page.waitForURL(/workflows\/wf_/); });

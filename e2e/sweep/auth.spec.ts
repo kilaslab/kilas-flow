@@ -54,7 +54,7 @@ test('sign in, wrong password, session gone, sign out', async ({ page }) => {
 		await page.keyboard.press('Enter');
 		await page.waitForTimeout(1500);
 		log.backAfterExpiry = page.url();
-		await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
+		await page.locator('header').getByRole('button', { name: 'Sign out' }).click();
 		await page.waitForURL(/login/);
 		await settle(page);
 		log.out = page.url();

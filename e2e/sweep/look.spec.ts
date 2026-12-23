@@ -3,7 +3,7 @@ import { test, type World } from './world';
 
 const PAGES: [string, (w: World) => string, string][] = [
 	['overview', () => '/overview', '[data-overview-figures]'],
-	['workflows', () => '/app/workflows', '[data-testid="workflow-revision"], main ul li a'],
+	['workflows', () => '/app/workflows', 'main ul li a'],
 	['executions', () => '/executions', '[data-testid="open-execution"]'],
 	['exec-ok', (w) => `/executions/${w.runs.ok}`, '[data-testid="retry-execution"]'],
 	['exec-failed', (w) => `/executions/${w.runs.failed}`, '[data-testid="retry-execution"]'],
@@ -38,9 +38,10 @@ for (const [look, options] of LOOKS) {
 				const useful = await page.evaluate(() => Math.round(performance.now()));
 				await settle(page);
 				await shot(page, `look/${name}-${look}`, { png: look === '1440' });
+				const p = await perf(page);
 				const height = await page.evaluate(() => document.documentElement.scrollHeight);
 				if (height > (options.height ?? 900) + 40) await shot(page, `look/${name}-${look}-full`, { fullPage: true });
-				write(`look/${name}-${look}`, { useful, start: undefined && start, height, errors, audit: await audit(page), perf: await perf(page) });
+				write(`look/${name}-${look}`, { useful, start: undefined && start, height, errors, audit: await audit(page), perf: p });
 			});
 		}
 	});
