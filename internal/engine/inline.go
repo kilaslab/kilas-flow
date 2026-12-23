@@ -318,7 +318,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	}
 	request.Input, request.TriggerNodeID = item, record.TriggerNodeID
 	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID}
-	request.BeforeEffects = run.store
+	request.BeforeEffects, request.ReportsFailure = run.store, errorWorkflowID(version.document) != ""
 	watch := request.Events
 	request.Events = func(event NodeEvent) {
 		if event.Name == ResponseEventName {
@@ -355,8 +355,15 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		run.refuse(ctx, runErr)
 		return
 	}
-	close(run.done)
+	if !outcome.reports {
+		close(run.done)
+	}
 	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)
+	if outcome.reports {
+		// The caller hears of a failure that somebody is told about once it is
+		// written.
+		close(run.done)
+	}
 	run.follow(ctx, version, result, runErr, outcome)
 }
 

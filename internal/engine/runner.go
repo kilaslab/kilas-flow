@@ -433,6 +433,8 @@ type Request struct {
 	// make it forget; see Request.Effects. Nil for a run that is stored
 	// already, which is every one but an inline run.
 	BeforeEffects func(context.Context) error
+	// ReportsFailure says that the run starts an error workflow if it fails.
+	ReportsFailure bool
 	// Workflows runs another workflow of the same tenant.
 	//
 	// Threaded here beside the credential resolver and for the same reason: an
@@ -1686,7 +1688,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
-	if request.BeforeEffects != nil && state.mustBeStored(graph, node) {
+	if request.BeforeEffects != nil && state.mustBeStored(graph, node, request.ReportsFailure) {
 		if err := request.Effects(ctx); err != nil {
 			return nil, err
 		}
@@ -2560,7 +2562,7 @@ func cloneRequest(request Request) Request {
 		Input:         request.Input,
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
-		BeforeEffects: request.BeforeEffects,
+		BeforeEffects: request.BeforeEffects, ReportsFailure: request.ReportsFailure,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
 		Partial:  request.Partial,
 		Workflow: request.Workflow,
