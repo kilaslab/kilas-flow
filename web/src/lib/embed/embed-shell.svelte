@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
+	import { appearanceProperties, brandDocument, rememberEmbedTheme, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
 	import { holdTheme } from '#lib/design-system/theme.svelte.js';
 	import { embedSession, type EmbedSession } from '#lib/embed/session.svelte.js';
 
@@ -77,6 +77,9 @@
 			release?.();
 		};
 	});
+	$effect(() => {
+		if (embed.session) rememberEmbedTheme(theme);
+	});
 	const shellStyle = $derived(
 		[
 			branding.accent ? `--kf-accent-src: ${branding.accent};` : '',
@@ -110,7 +113,7 @@
 	data-embed-shell
 	data-kf-brand
 	data-theme={theme}
-	class="flex h-dvh min-h-0 flex-col bg-background text-foreground"
+	class="flex h-dvh min-h-0 flex-col overflow-clip bg-background text-foreground"
 	style={shellStyle}
 >
 	{#if embed.waiting}

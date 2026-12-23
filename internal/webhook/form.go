@@ -312,7 +312,7 @@ func renderForm(language string, form Form, action string, submitted map[string]
 	}
 	builder.WriteString("<form method=\"post\" enctype=\"multipart/form-data\" action=\"" + html.EscapeString(strings.TrimSpace(action)) + "\">\n<div class=\"fields\">\n")
 	for index, field := range form.Fields {
-		state := fieldState{language: language, index: index, value: submitted[field.Label], again: submitted != nil}
+		state := fieldState{language: language, index: index, value: submitted[field.Label]}
 		if slices.Contains(missing, field.Label) {
 			state.problem = missingFieldProblem(field)
 		}
@@ -384,9 +384,7 @@ type fieldState struct {
 	language string
 	index    int
 	// value is what was submitted for the field: text, or a list.
-	value any
-	// again is whether the page answers a submission at all.
-	again   bool
+	value   any
 	problem string
 }
 
@@ -439,7 +437,7 @@ func renderField(field FormField, state fieldState) string {
 	problem := ""
 	if state.problem != "" {
 		problem = "<p class=\"problem\" id=\"" + problemID + "\">" + word(state.problem) + "</p>\n"
-	} else if field.Kind == "file" && state.again {
+	} else if field.Kind == "file" && !blankSubmission(state.value) {
 		// A browser never lets a page fill a file box in, so the choice made
 		// before is gone and the person has to know.
 		problem = "<p class=\"note\">" + word("Choose the file again.") + "</p>\n"

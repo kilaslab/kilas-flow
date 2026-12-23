@@ -13,6 +13,7 @@
 	"embed_workflow_load_failed": "Alur kerja ini tidak dapat dimuat",
 	"embed_loading_workflow": "Memuat alur kerja…",
 	"embed_run_abandoned": "Editor berhenti memantau eksekusi yang masih berjalan.",
+	"embed_save_session_ended": "sesi Anda sudah berakhir. Perubahan Anda masih ada di sini; simpan lagi sebentar lagi.",
 	"embed_executions_page_title": "Eksekusi alur kerja",
 	"embed_executions_page_title_branded": "Eksekusi {brand}",
 	"embed_executions_heading": "Eksekusi",

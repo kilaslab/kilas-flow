@@ -80,9 +80,12 @@ func TestAnIncompleteFormComesBackWithItsAnswers(t *testing.T) {
 		`<fieldset class="field" id="field-4" aria-describedby="problem-4">`,
 		`<p class="problem" id="problem-4">Choose at least one.</p>`,
 		`value="Ayu &#34;Sari&#34; &lt;b&gt;"`, `value="2.5"`, `>Ring &lt;the&gt; bell</textarea>`,
-		`<option value="Bandung" selected>`, `value="Card" checked>`, "Choose the file again.",
+		`<option value="Bandung" selected>`, `value="Card" checked>`,
 		`action="http://example.com/webhook/`,
 	)
+	if strings.Contains(body, "Choose the file again.") {
+		t.Error("the page asks for a file again that nobody chose")
+	}
 	if strings.Contains(body, "1234") {
 		t.Error("the page repeats the password it was sent")
 	}
@@ -117,7 +120,7 @@ func TestAnIncompleteMultipartFormComesBackWithItsAnswers(t *testing.T) {
 	if refused.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", refused.Code)
 	}
-	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0"`, "Fill in this field.", `value="Tue" checked`)
+	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0"`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
 }
 
 // A browser takes whole numbers only unless the box says otherwise.
