@@ -55,8 +55,8 @@ an app that you register with the provider. The steps are the same for each:
    the provider names it.
 
 When you change the scopes, the client ID or the tenant of a saved credential,
-save it first and then press **Reconnect**. The scopes the user agreed to are the
-ones it had when they signed in.
+save it first and then press **Reconnect**: the sign-in uses what is saved, and new
+scopes hold only after it.
 
 **Google.** In the [Google Cloud console](https://console.cloud.google.com/),
 create a project, enable the APIs of the types you want, set up the consent
