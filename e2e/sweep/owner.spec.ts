@@ -15,7 +15,7 @@ const LOOKS = [
 const out: Record<string, any> = {};
 async function look(page: Page, name: string) {
 	await settle(page);
-	await shot(page, name, { png: true, fullPage: true });
+	await shot(page, name, { png: true, fullPage: false });
 	out[name] = { axe: (await scan(page)).map((v: any) => `${v.impact} ${v.rule}: ${v.nodes.slice(0, 4).join(' || ')}`), audit: await audit(page), lang: await page.evaluate(() => document.documentElement.lang), title: await page.title(), focus: await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName) };
 }
 
