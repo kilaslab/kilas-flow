@@ -68,8 +68,21 @@ func serveLive(t *testing.T, h harness, hub *eventstream.Hub) live {
 	t.Helper()
 	h.handler.(*webhook.Handler).WithEventStreams(hub)
 	router, base := h.endpointServer(t)
-	stopping, stop := context.WithCancelCause(context.Background())
-	server := httptest.NewServer(shutdown.Release(stopping, router))
+	stopping, signal := context.WithCancelCause(context.Background())
+	var requests sync.Map
+	server := httptest.NewServer(shutdown.Release(stopping, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Store(r.Context(), nil)
+		router.ServeHTTP(w, r)
+	})))
+	// The signal reaches a request that is under way on a goroutine of its own,
+	// so a test that stops the server waits until it has reached them all.
+	stop := func(cause error) {
+		signal(cause)
+		requests.Range(func(request, _ any) bool {
+			<-request.(context.Context).Done()
+			return true
+		})
+	}
 	t.Cleanup(func() {
 		stop(shutdown.Cause(time.Now(), time.Second))
 		server.Close()
@@ -78,6 +91,26 @@ func serveLive(t *testing.T, h harness, hub *eventstream.Hub) live {
 		}
 	})
 	return live{harness: h, hub: hub, url: server.URL + base, stop: func() { stop(shutdown.Cause(time.Now(), 10*time.Second)) }}
+}
+
+// whenDone sends a request until its key is free. The caller has the stream a
+// moment before the run is over, and a repeat inside it is asked to come back.
+func whenDone(t *testing.T, send func() (*http.Response, error)) *http.Response {
+	t.Helper()
+	var response *http.Response
+	eventually(t, "the run behind the key to end", func() bool {
+		var err error
+		if response, err = send(); err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusConflict || response.Header.Get("Retry-After") == "" {
+			return true
+		}
+		_ = response.Body.Close()
+		return false
+	})
+	t.Cleanup(func() { _ = response.Body.Close() })
+	return response
 }
 
 type listening struct {
@@ -307,18 +340,16 @@ func TestAnOpenStreamHasLeftThePipeline(t *testing.T) {
 			t.Run(execution+"/key="+key, func(t *testing.T) {
 				ctx, leave := context.WithCancel(context.Background())
 				defer leave()
-				request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1"+path, strings.NewReader(`{"a":1}`))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if key != "" {
-					request.Header.Set("Idempotency-Key", key)
-				}
-				response, err := http.DefaultClient.Do(request)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = response.Body.Close() }()
+				response := whenDone(t, func() (*http.Response, error) {
+					request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1"+path, strings.NewReader(`{"a":1}`))
+					if err != nil {
+						return nil, err
+					}
+					if key != "" {
+						request.Header.Set("Idempotency-Key", key)
+					}
+					return http.DefaultClient.Do(request)
+				})
 				listening{Response: response, events: readFrames(response.Body), leave: leave}.opened(t)
 				stacks := make([]byte, 4<<20)
 				stacks = stacks[:runtime.Stack(stacks, true)]
@@ -378,6 +409,8 @@ func TestAQuietStreamStaysOpenOverHTTP2(t *testing.T) {
 		}
 	}
 	leave()
+	// Closing this server does not wait for its HTTP/2 requests.
+	eventually(t, "its place to be given back", func() bool { return l.hub.Open() == 0 })
 }
 
 // What the node sets cannot make the answer something other than a stream.
@@ -709,16 +742,14 @@ func TestAStreamAnswersARequestThatCarriesAKey(t *testing.T) {
 	open := func() (listening, string) {
 		ctx, leave := context.WithCancel(context.Background())
 		t.Cleanup(leave)
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1/import", strings.NewReader("{}"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header.Set("Idempotency-Key", "import-1")
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = response.Body.Close() })
+		response := whenDone(t, func() (*http.Response, error) {
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1/import", strings.NewReader("{}"))
+			if err != nil {
+				return nil, err
+			}
+			request.Header.Set("Idempotency-Key", "import-1")
+			return http.DefaultClient.Do(request)
+		})
 		listener := listening{Response: response, events: readFrames(response.Body), leave: leave}.opened(t)
 		return listener, listener.next(t).data
 	}
