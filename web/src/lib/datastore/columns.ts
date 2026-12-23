@@ -208,6 +208,28 @@ export function cellHover(value: unknown, column: GridColumn): string {
 	return dateInstant(value, column) ?? cellText(value, column);
 }
 
+/**
+ * A stored value as its cell is edited. A json cell edits as its JSON, never
+ * "[object Object]"; a datetime as the reader's own clock, the way the grid
+ * shows it and a date field takes it, which coerceValue reads back as the same
+ * instant; everything else as stored.
+ */
+export function cellDraft(value: unknown, column: GridColumn): string {
+	if (value === null || value === undefined) return '';
+	if (column.type === 'json') return cellText(value, column);
+	const instant = dateInstant(value, column);
+	if (instant === null) return String(value);
+	const date = new Date(instant);
+	const two = (part: number) => String(part).padStart(2, '0');
+	const seconds = date.getSeconds();
+	return `${String(date.getFullYear()).padStart(4, '0')}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}${seconds === 0 ? '' : `:${two(seconds)}`}`;
+}
+
+/** Whether a column's values are figures, set to the right so their digits line up. */
+export function figures(column: GridColumn): boolean {
+	return column.type === 'number' || column.type === 'integer' || column.type === 'decimal';
+}
+
 export type CellLabelInput = {
 	column: string;
 	system: boolean;

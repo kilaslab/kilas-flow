@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
 	COLUMN_TYPES,
 	cellButtonLabel,
+	cellDraft,
 	cellHover,
 	cellText,
 	coerceValue,
@@ -12,6 +13,7 @@ import {
 	columnSpec,
 	columnTitle,
 	displayType,
+	figures,
 	fileCell,
 	formatFileSize,
 	gridColumns,
@@ -54,6 +56,32 @@ describe('the add-column vocabulary', () => {
 		expect(displayType('date')).toBe('datetime');
 		expect(wireType('datetime')).toBe('date');
 		expect(displayType('string')).toBe('string');
+	});
+});
+
+describe('cellDraft', () => {
+	const column = (type: string) => ({ name: 'value', type, system: false });
+
+	it('gives a datetime in the reader’s clock, and coerceValue reads the same instant back', () => {
+		for (const instant of [new Date(2026, 4, 12, 8, 5), new Date(2026, 4, 12, 23, 59, 7)]) {
+			const draft = cellDraft(instant.toISOString(), column('date'));
+			expect(draft).toBe(instant.getSeconds() === 0 ? '2026-05-12T08:05' : '2026-05-12T23:59:07');
+			expect(coerceValue('date', 'value', draft)).toEqual({ ok: true, value: instant.toISOString() });
+		}
+	});
+
+	it('gives every other value as it is stored', () => {
+		expect(cellDraft('2026-05-12', column('dateOnly'))).toBe('2026-05-12');
+		expect(cellDraft(true, column('boolean'))).toBe('true');
+		expect(cellDraft(12.5, column('number'))).toBe('12.5');
+		expect(cellDraft({ a: [1] }, column('json'))).toBe('{"a":[1]}');
+		expect(cellDraft(null, column('string'))).toBe('');
+		// A stored date that is none stays as it is, for the reader to mend.
+		expect(cellDraft('soon', column('date'))).toBe('soon');
+	});
+
+	it('sets figures to the right, but not the ids a reference holds', () => {
+		expect(['number', 'integer', 'decimal', 'reference', 'string', 'date'].filter((type) => figures(column(type)))).toEqual(['number', 'integer', 'decimal']);
 	});
 });
 

@@ -17,7 +17,7 @@
 	<title>{m.datastores_detail_page_title({ name: detail?.name ?? m.datastores_noun() })}</title>
 </svelte:head>
 
-<section class="mx-auto w-full max-w-(--kf-page-max)">
+<section class="mx-auto w-full max-w-(--kf-page-max) 2xl:max-w-none">
 	<a
 		href="/datastores"
 		class="inline-flex items-center gap-2 rounded text-xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
