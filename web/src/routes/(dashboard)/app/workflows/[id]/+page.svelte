@@ -8,6 +8,8 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -30,6 +32,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -44,14 +47,18 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: {
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
-				return response.data ?? [];
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: {
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
+					return localizeDefinitions(response.data ?? [], locale);
+				}
 			}
-		}
-	}));
+		};
+	});
 
 	// The expression grammar is served rather than duplicated in the editor, so
 	// a root added in Go needs no client change. A failure here is not fatal:
@@ -549,8 +556,7 @@
 				current: () => token === pollingRun
 			});
 			if (outcome.kind === 'finished') {
-				const { status, error } = outcome.execution;
-				if (status !== 'succeeded') runError = typeof error === 'object' && error && 'message' in error ? String(error.message) : m.workflows_execution_status({ status });
+				if (outcome.execution.status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				return outcome.execution;
 			}
 			if (outcome.kind === 'asked') return outcome.execution;
