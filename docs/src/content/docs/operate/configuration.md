@@ -78,8 +78,9 @@ misreads in production:
   unconfigured, and every embed token is refused. Embedding is off until both
   the key and at least one `embed.allowed_origins` entry are set; an empty
   allowlist fails closed even with a key.
-- **No config file at all.** Fully supported. The server boots on SQLite with
-  an unauthenticated API on port 8080 and says so in the logs.
+- **No config file at all.** Fully supported. The server boots on SQLite on
+  port 8080 and waits for its owner: the first visit creates the account, and until
+  then the API answers nobody.
 - **An empty `sql.sqlite_root`** (`KILASFLOW_SQL_SQLITE_ROOT=""`). The server
   starts and logs that SQLite credentials are disabled. A test or a node run
   using one is then refused, with a message naming the key. The default,
@@ -88,7 +89,7 @@ misreads in production:
   absolute paths, and it logs a warning at every boot. See
   [credentials](/concepts/credentials/#sqlite-files).
 
-One missing key refuses to start rather than warn: `auth.enabled: true` with
-no signing key. A server that answered every request with `401` would look
-like a broken deployment rather than a misconfigured one, so the boot fails
-with an error naming the variable.
+- **No session signing key** (`KILASFLOW_AUTH_SIGNING_KEY` unset). Nothing is
+  missing. The server derives one from the encryption key, or keeps one it made in
+  its database when there is no encryption key, so a session outlives a restart and
+  counts on every replica. A key that is set but malformed refuses to start.

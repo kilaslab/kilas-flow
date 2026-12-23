@@ -22,9 +22,11 @@ const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * again whatever `fn` does. This is the boot half of `dumpOpenAPISpec` on its
  * own, for generators that read other endpoints of a real binary — the docs'
  * node catalogue reads `/api/v1/node-types` and `/api/v1/credential-types`
- * the same way this module reads `/api/openapi.json`.
+ * the same way this module reads `/api/openapi.json`. Those endpoints want a
+ * sign-in on a server left to its defaults, so this one asks for none unless
+ * `env` says otherwise.
  */
-export async function withServerURL(fn) {
+export async function withServerURL(fn, env = {}) {
 	const workspace = await mkdtemp(join(tmpdir(), 'kilasflow-openapi-'));
 	const port = await freePort();
 	const baseURL = `http://127.0.0.1:${port}`;
@@ -40,7 +42,9 @@ export async function withServerURL(fn) {
 				...process.env,
 				KILASFLOW_SERVER_HOST: '127.0.0.1',
 				KILASFLOW_SERVER_PORT: String(port),
-				KILASFLOW_DATABASE_DSN: join(workspace, 'kilasflow.db')
+				KILASFLOW_DATABASE_DSN: join(workspace, 'kilasflow.db'),
+				KILASFLOW_AUTH_ENABLED: 'false',
+				...env
 			},
 			stdio: 'pipe'
 		});
@@ -76,7 +80,7 @@ export async function dumpOpenAPISpec(specPath) {
 		await mkdir(dirname(specPath), { recursive: true });
 		await writeFile(specPath, `${JSON.stringify(document, null, 2)}\n`);
 		return document;
-	});
+	}, { KILASFLOW_AUTH_ENABLED: 'true' });
 }
 
 async function freePort() {

@@ -40,6 +40,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/skills"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -85,6 +86,7 @@ func newExampleServer(t *testing.T) exampleServer {
 	}
 
 	server := httptest.NewServer(api.NewServer(api.Deps{
+		SignIn:       signin.Fixed(config.AuthOff),
 		Config:       config.Default(),
 		Logger:       discard,
 		DB:           db,

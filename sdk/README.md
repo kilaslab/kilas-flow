@@ -78,7 +78,9 @@ key — and every embed session — is refused by the server. A host that provis
 its customers from its own control plane uses these; a host that provisions them
 out of band, the way `examples/reference-host` does, never calls them.
 
-One operation has no method on purpose: `start-credential-oauth` (`POST
+The operations only a person's browser can use have no method: answering a test
+chat (`reply-to-execution-chat`), the page a new server opens with (`get-setup`,
+`create-owner`), and `start-credential-oauth` (`POST
 /credentials/{id}/oauth/start`), the Google Connect popup. The sign-in is bound
 to the browser that starts it — the response sets an `HttpOnly` cookie that the
 OAuth callback requires, and a backend client would keep that cookie in the

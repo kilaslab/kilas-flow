@@ -358,14 +358,22 @@ func (store *GORMAuthStore) CreateUser(ctx context.Context, tenant TenantScope, 
 		ID: id, TenantID: tenant.ID, Email: email, PasswordHash: passwordHash,
 		Name: strings.TrimSpace(name), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := store.db.WithContext(ctx).Omit("Tenant").Create(&model).Error; err != nil {
-		// The unique index on users.email is deployment-wide, so a duplicate
-		// reports the same way whichever tenant asked for it: two accounts on
-		// one address would leave login guessing which password to check.
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return User{}, fmt.Errorf("%w: account %q", ErrAlreadyExists, email)
+	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Omit("Tenant").Create(&model).Error; err != nil {
+			// The unique index on users.email is deployment-wide, so a duplicate
+			// reports the same way whichever tenant asked for it: two accounts on
+			// one address would leave login guessing which password to check.
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return fmt.Errorf("%w: account %q", ErrAlreadyExists, email)
+			}
+			return fmt.Errorf("create user: %w", err)
 		}
-		return User{}, fmt.Errorf("create user: %w", err)
+		// A new server whose operator gives it accounts through the API is
+		// theirs, and the page that creates its owner closes.
+		return requireSignIn(tx.Where("sign_in = ?", string(SignInSetup)), store.now()).Error
+	})
+	if err != nil {
+		return User{}, err
 	}
 	return userFromModel(model, false), nil
 }

@@ -14,52 +14,35 @@ with the command line.
 ## Before you start
 
 **You followed [Installation](/start/install/) with Docker?** Then KilasFlow is
-running and asks for no sign-in. Go straight to [step
+running and you have an account. Go straight to [step
 2](#2-build-the-workflow-in-the-editor). You need `curl`, and `jq` for step 5.
 
 **You built the binary yourself?** ([Building from
-source](/start/install/#building-from-source) makes `bin/kilasflow`.) Do step 1,
-which also turns sign-in on. If the Docker one is still running, stop it first with
-`docker compose down`, because both use port 8080. You need two terminals in the root of the checkout,
-and `curl`, `jq` and `openssl`.
+source](/start/install/#building-from-source) makes `bin/kilasflow`.) Do step 1. If
+the Docker one is still running, stop it first with `docker compose down`, because
+both use port 8080. You need two terminals in the root of the checkout, `curl` and
+`jq`.
 
 CI runs every command on this page against a fresh build and compares the
-answers. The clicks in steps 2 to 4 it replaces with the file from step 5.
+answers. The clicks in steps 1 to 4 it replaces with API calls and the file from
+step 5.
 
 ## 1. Start the server from a build
 
-Put the settings for this try-out in a file. They turn sign-in on, make an
-account, and keep the database in a folder of its own:
-
-<!-- snippet: e2e settings -->
-```sh
-cat > .env.first-workflow <<EOF
-KILASFLOW_SERVER_PORT=8080
-KILASFLOW_DATABASE_DSN=first-workflow-data/kilasflow.db
-KILASFLOW_AUTH_ENABLED=true
-KILASFLOW_AUTH_SIGNING_KEY=$(openssl rand -base64 32)
-KILASFLOW_AUTH_BOOTSTRAP_EMAIL=you@example.com
-KILASFLOW_BOOTSTRAP_PASSWORD=change-me-locally
-KILASFLOW_AUTH_COOKIE_INSECURE=true
-EOF
-```
-
-The last line lets the browser stay signed in over plain `http://localhost`.
-Never set it on a server others can reach.
-
-In the first terminal, start the server:
+In the first terminal, start the server with its database in a folder of its own:
 
 <!-- snippet: e2e server -->
 ```sh
-set -a; . ./.env.first-workflow; set +a
+export KILASFLOW_SERVER_PORT=8080
+export KILASFLOW_DATABASE_DSN=first-workflow-data/kilasflow.db
 ./bin/kilasflow
 ```
 
 It is ready when the log says `http server listening`. The warnings about an
 encryption key and an embed signing key don't matter here. Leave it running.
 
-Open **http://localhost:8080/app/workflows** and sign in as `you@example.com`
-with the password `change-me-locally`.
+Open **http://localhost:8080** and create the owner account with your email
+address and a password. That also signs you in.
 
 ## 2. Build the workflow in the editor
 
@@ -169,22 +152,15 @@ Steps 5 and 6 do the same without the editor.
 
 ## 5. The same workflow over the API
 
-Everything you did in the editor is also an API call. With sign-in on, the API
-needs a key. These lines sign in and make one. (With sign-in off, as after a
-Docker install, run only the first line.)
+Everything you did in the editor is also an API call, and those take a key. In the
+editor, open **Settings**, **API keys**, and create one with the label `first
+workflow`. It starts with `kfa1_` and is shown only once. Put it in a variable:
 
 <!-- snippet: e2e api-key -->
 ```sh
 export KILASFLOW_URL=http://127.0.0.1:8080
-curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"change-me-locally"}' \
-  $KILASFLOW_URL/api/v1/auth/login > /dev/null
-export KILASFLOW_TOKEN=$(curl -fsS -b cookies.txt -H 'Content-Type: application/json' \
-  -d '{"label":"first workflow"}' $KILASFLOW_URL/api/v1/api-keys | jq -r .token)
+export KILASFLOW_TOKEN=kfa1_…   # the key you just made
 ```
-
-The key starts `kfa1_` and is shown only once. You can also make one in the
-editor, under **Settings**, **API keys**.
 
 This is the workflow you built, as a file. Where a value is an expression, the
 file says so with `{"mode": "expression", "value": "…"}`:
@@ -314,7 +290,7 @@ from a build, stop it with Ctrl-C and remove what this page made:
 
 <!-- snippet: e2e cleanup -->
 ```sh
-rm -rf first-workflow-data .env.first-workflow cookies.txt order-triage.json
+rm -rf first-workflow-data order-triage.json
 ```
 
 The server also made a `data` folder for its caches. Delete that too, unless you
