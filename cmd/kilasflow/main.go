@@ -1087,7 +1087,7 @@ func run(args []string) error {
 		// because it was called early.
 		if err := runtime.EnableFast(engine.FastOptions{
 			Concurrency:       cfg.Execution.FastConcurrency,
-			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log),
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 0),
 			Changes:           &configurationChanges,
 		}); err != nil {
 			return fmt.Errorf("enable fast endpoints: %w", err)
@@ -1096,7 +1096,7 @@ func run(args []string) error {
 	if role.runsWorkers() && role.runsAPI() {
 		if err := runtime.EnableInline(engine.InlineOptions{
 			Concurrency:       cfg.Execution.MaxConcurrent,
-			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log),
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 1),
 			Changes:           &configurationChanges,
 		}); err != nil {
 			return fmt.Errorf("enable inline runs: %w", err)

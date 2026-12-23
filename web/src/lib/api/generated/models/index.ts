@@ -29,6 +29,7 @@ export * from './aIModelFailedEvent';
 export * from './aIModelStartedEvent';
 export * from './aIToolCompletedEvent';
 export * from './aIToolFailedEvent';
+export * from './aIToolProgressEvent';
 export * from './aIToolStartedEvent';
 export * from './aIToolWaitingEvent';
 export * from './aPIKeyResource';

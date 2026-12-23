@@ -105,6 +105,15 @@ func (usage *Usage) Add(other Usage) {
 	usage.TotalTokens += other.TotalTokens
 }
 
+// Since is what was spent after before, an earlier state of the same count.
+func (usage Usage) Since(before Usage) Usage {
+	return Usage{
+		PromptTokens:     usage.PromptTokens - before.PromptTokens,
+		CompletionTokens: usage.CompletionTokens - before.CompletionTokens,
+		TotalTokens:      usage.TotalTokens - before.TotalTokens,
+	}
+}
+
 // ModelRequest is one completion request.
 //
 // Every sampling knob is a pointer because absent and zero are different
@@ -230,7 +239,10 @@ const (
 	// EventToolWaiting is a tool call whose answer has not come yet: the run
 	// is paused until it does. The call ends with EventToolCompleted or
 	// EventToolFailed once the run has gone on.
-	EventToolWaiting    EventKind = "ai.tool.waiting"
+	EventToolWaiting EventKind = "ai.tool.waiting"
+	// EventToolProgress carries the calls an agent makes while it runs as a
+	// tool, as they happen (Event.Nested).
+	EventToolProgress   EventKind = "ai.tool.progress"
 	EventAgentCompleted EventKind = "ai.agent.completed"
 	EventAgentFailed    EventKind = "ai.agent.failed"
 )
@@ -259,8 +271,9 @@ type Event struct {
 	// in on a started event, what came out on the event that ends the call.
 	// Nil when the caller keeps no log (AgentRequest.Calls).
 	Call *CallEntry `json:"call,omitempty"`
-	// Nested are the calls a tool made while it ran — a model call of its
-	// own — whole, on the event that ends the tool call.
+	// Nested are calls a tool made while it ran. A tool's own model call is
+	// here whole, on the event that ends the tool call; the calls of an agent
+	// that is a tool are here in halves, on EventToolProgress.
 	Nested []CallEntry `json:"nested,omitempty"`
 }
 
