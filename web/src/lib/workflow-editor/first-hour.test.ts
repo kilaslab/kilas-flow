@@ -76,6 +76,7 @@ describe('incomingColumns', () => {
 		expect(filled(columns('full_name'), ['Full name', 'full-name'])).toEqual([]);
 		expect(filled(columns('fullname', 'full_name'), ['Full Name'])).toEqual([]);
 		expect(filled(columns('title'), ['ID'])).toEqual([]);
+		expect(filled(columns('fullname', 'full_name'), ['full_name', 'Full Name'])).toEqual(['full_name']);
 		expect(filled(columns('email'), ['Email'], false)).toEqual([]);
 	});
 

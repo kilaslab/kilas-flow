@@ -300,12 +300,12 @@ export function incomingColumns(columns: MapperColumn[], names: readonly string[
 		return counts;
 	};
 	const writable = columns.filter((column) => !column.readOnly);
-	const free = count(writable.filter((column) => !given.has(column.id)).map((column) => column.id));
+	const alike = count(writable.map((column) => column.id));
 	const spare = count([...given].filter((name) => !known.has(name)));
 	const fills = (column: MapperColumn) => {
 		if (given.has(column.id)) return true;
 		const folded = foldedName(column.id);
-		return loosely && folded !== '' && free.get(folded) === 1 && spare.get(folded) === 1;
+		return loosely && folded !== '' && alike.get(folded) === 1 && spare.get(folded) === 1;
 	};
 	return { filled: writable.filter(fills), empty: writable.filter((column) => !fills(column)) };
 }

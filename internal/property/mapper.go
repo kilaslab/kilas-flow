@@ -322,13 +322,14 @@ func MappedColumns(schema []MapperField, mapping Mapping, item map[string]any) (
 // another key, and a key that names a column stays there. The rest are paired
 // only when the pair is the one possible one. Two keys that could fill the same
 // column, or two columns one key could fill, are left alone, because choosing
-// would be a guess with somebody's data. A read-only column is never a match.
+// would be a guess with somebody's data, also when the item names one of the
+// two itself. A read-only column is never a match.
 func LooseColumns(schema []MapperField, item map[string]any) map[string]string {
 	exact := make(map[string]struct{}, len(schema))
 	columns := make(map[string][]string, len(schema))
 	for _, field := range schema {
 		exact[field.ID] = struct{}{}
-		if _, named := item[field.ID]; !named && !field.ReadOnly {
+		if !field.ReadOnly {
 			folded := foldedName(field.ID)
 			columns[folded] = append(columns[folded], field.ID)
 		}
@@ -342,7 +343,10 @@ func LooseColumns(schema []MapperField, item map[string]any) map[string]string {
 	}
 	matched := map[string]string{}
 	for folded, candidates := range columns {
-		if folded != "" && len(candidates) == 1 && len(keys[folded]) == 1 {
+		if folded == "" || len(candidates) != 1 || len(keys[folded]) != 1 {
+			continue
+		}
+		if _, named := item[candidates[0]]; !named {
 			matched[keys[folded][0]] = candidates[0]
 		}
 	}
