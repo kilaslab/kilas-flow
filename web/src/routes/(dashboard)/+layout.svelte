@@ -91,6 +91,16 @@
 	<meta name="theme-color" content={themeColor} />
 </svelte:head>
 
+<!-- The first Tab stop: past the menu to the page itself. A button, because a
+     link to #dashboard-content would put the hash in the address, and with it
+     in the page a reader goes back to. -->
+<button
+	type="button"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:h-7 focus:rounded-md focus:border focus:border-border focus:bg-popover focus:px-3 focus:text-sm focus:font-medium focus:text-popover-foreground"
+	onclick={() => document.getElementById('dashboard-content')?.focus()}
+>
+	{m.common_skip_to_content()}
+</button>
 <div
 	data-dashboard-shell
 	data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}

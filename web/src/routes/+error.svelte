@@ -4,4 +4,6 @@
 	import ErrorPage from '#lib/components/error-page.svelte';
 </script>
 
-<ErrorPage status={page.status} unreachable={page.error?.unreachable} />
+<main>
+	<ErrorPage status={page.status} unreachable={page.error?.unreachable} />
+</main>

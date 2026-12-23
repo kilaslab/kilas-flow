@@ -209,7 +209,7 @@
 				title={dragFields ? m.ndv_drag_field_hint({ expression: fieldExpression(field.path) }) : field.path}
 				data-schema-field={field.path}
 			>
-				<span class="grid size-4 shrink-0 place-items-center text-muted-foreground" aria-label={field.kind}>
+				<span class="grid size-4 shrink-0 place-items-center text-muted-foreground" role="img" aria-label={field.kind}>
 					{#if Icon}<Icon aria-hidden="true" class="size-3.5" />{:else}<span aria-hidden="true" class="text-2xs">±</span>{/if}
 				</span>
 				<span class="shrink-0 rounded-sm bg-muted px-1 font-mono text-2xs leading-5">{@render highlighted(field.key)}</span>

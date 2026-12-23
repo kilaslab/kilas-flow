@@ -25,6 +25,26 @@ export async function installAxe(page: Page): Promise<void> {
 	await page.addInitScript({ content: axe.source });
 }
 
+/**
+ * What axe finds on a hosted page. Those are sandboxed: no script runs on them,
+ * axe included, and an `evaluate` that waits for anything never returns. So
+ * their markup, as it stands, is read into a page of its own and scanned there.
+ */
+export async function scanHosted(page: Page, options: { tags?: string[] } = {}): Promise<Violation[]> {
+	const scheme = await page.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+	const copy = await page.context().newPage();
+	try {
+		await installAxe(copy);
+		await copy.emulateMedia({ colorScheme: scheme });
+		await copy.setViewportSize(page.viewportSize() ?? { width: 1280, height: 720 });
+		await copy.goto('about:blank');
+		await copy.setContent(await page.content());
+		return await scan(copy, options);
+	} finally {
+		await copy.close();
+	}
+}
+
 /** What axe finds in `target`; frames inside it are scanned by passing them. */
 export async function scan(target: Page | Frame, options: { tags?: string[]; include?: string } = {}): Promise<Violation[]> {
 	// Colours are read as painted, so a menu halfway through its fade counts

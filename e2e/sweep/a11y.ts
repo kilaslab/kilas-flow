@@ -1,5 +1,5 @@
 import type { Frame, Page } from '@playwright/test';
-import { installAxe, scan } from '../helpers/axe';
+import { installAxe, scan, scanHosted } from '../helpers/axe';
 import { audit, prepare, shot, tabOrder, write, type Look } from './lib';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 export const who = (t: Page | Frame) => t.evaluate(() => { let e = document.activeElement as HTMLElement | null; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement as HTMLElement; if (!e || e === document.body) return 'BODY'; return `${e.tagName.toLowerCase()}${e.getAttribute('role') ? `(${e.getAttribute('role')})` : ''}[${(e.getAttribute('aria-label') ?? (e as any).labels?.[0]?.textContent ?? e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 60)}]`; });
@@ -7,8 +7,9 @@ export class Book {
 	out: any = { scans: {}, notes: {}, fails: {} };
 	constructor(public page: Page, public name: string) {}
 	static async start(page: Page, name: string, look: Look): Promise<Book> { await installAxe(page); const b = new Book(page, name); b.out.errors = await prepare(page, { width: 1440, height: 900, ...look }); return b; }
+	hosted = false;
 	async scan(key: string, target: Page | Frame = this.page) {
-		const v = await scan(target, { tags: TAGS }).catch((e) => [{ rule: 'SCAN FAILED', impact: '', help: String(e).slice(0, 200), nodes: [] }]);
+		const v = await (this.hosted ? scanHosted(this.page, { tags: TAGS }) : scan(target, { tags: TAGS })).catch((e) => [{ rule: 'SCAN FAILED', impact: '', help: String(e).slice(0, 200), nodes: [] }]);
 		const facts = await target.evaluate(() => ({ lang: document.documentElement.lang, title: document.title, h: [...document.querySelectorAll('h1,h2,h3,h4')].filter((h) => (h as HTMLElement).offsetParent).map((h) => `${h.tagName} ${h.textContent?.trim().slice(0, 40)}`), over: document.documentElement.scrollWidth - innerWidth })).catch(() => null);
 		this.out.scans[key] = { v, ...facts };
 		await shot(this.page, `${this.name}/${key}`).catch(() => undefined);
@@ -23,6 +24,7 @@ export class Book {
 		const size = this.page.viewportSize()!;
 		await this.note(`${key} reflow320`, async () => { await this.page.setViewportSize({ width: 320, height: 640 }); await this.page.waitForTimeout(400); await shot(this.page, `${this.name}/${key}-320`); const a = await audit(this.page); return { pageOverflow: a.pageOverflow, outside: a.outside, cut: a.cut }; });
 		await this.page.setViewportSize(size);
+		if (this.hosted) return;
 		await this.note(`${key} spacing`, async () => { const before = (await audit(this.page)).cut ?? []; const s = await this.page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}' }).catch(() => null); await this.page.waitForTimeout(200); const a = await audit(this.page); await shot(this.page, `${this.name}/${key}-spacing`); await s?.evaluate((e) => (e as Element).remove()); return { newCut: (a.cut ?? []).filter((c) => !before.some((b) => b.split(']')[0] === c.split(']')[0])), outside: a.outside, covered: a.covered }; });
 	}
 	/** Targets under 24x24 with no 24 px circle free around them (2.5.8, roughly). */

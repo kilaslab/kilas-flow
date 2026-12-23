@@ -305,7 +305,8 @@
 						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.parts ? m.canvas_picker_parts({ category: group.category }) : group.category}</h3>
+							<!-- It names the group; a list box may hold no heading. -->
+							<h3 id={headingID} role="presentation" class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.parts ? m.canvas_picker_parts({ category: group.category }) : group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button

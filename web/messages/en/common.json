@@ -45,5 +45,7 @@
 	"common_close": "Close",
 	"common_actions_for": "Actions for {name}",
 	"common_choose_file": "Choose file",
-	"common_no_file_chosen": "No file chosen"
+	"common_no_file_chosen": "No file chosen",
+	"common_skip_to_content": "Skip to content",
+	"common_notifications": "Notifications"
 }

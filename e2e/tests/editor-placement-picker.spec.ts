@@ -159,7 +159,7 @@ test('the trigger list is one group led by Manual Trigger, and Escape hands focu
 
 	const picker = page.getByRole('dialog');
 	await expect(picker.locator('#node-picker-search')).toBeFocused();
-	await expect(picker.getByRole('heading', { level: 3 })).toHaveText(['Triggers']);
+	await expect(picker.locator('h3')).toHaveText(['Triggers']);
 	const options = picker.getByRole('option');
 	await expect(options.first()).toContainText('Manual Trigger');
 	await expect(options.first()).toHaveAttribute('aria-selected', 'true');

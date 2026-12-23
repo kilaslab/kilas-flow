@@ -35,7 +35,9 @@
 			{/if}
 		{/each}
 	</div>
-	<div class={layout === 'split' ? 'min-h-0 overflow-y-auto p-3' : ''} role="region" aria-label={call ? m.executions_ai_detail_aria({ name: call.name }) : m.executions_ai_logs()}>
+	<!-- Scrolls on its own, so the keyboard has to be able to get to it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class={layout === 'split' ? 'focus-inset min-h-0 overflow-y-auto p-3' : ''} tabindex={layout === 'split' ? 0 : undefined} role="region" aria-label={call ? m.executions_ai_detail_aria({ name: call.name }) : m.executions_ai_logs()}>
 		{#if call}
 			<AiCallDetail {call} />
 		{:else}

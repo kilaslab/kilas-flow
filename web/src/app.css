@@ -328,6 +328,8 @@
 	--kf-border-subtle: oklch(0.255 0.008 var(--kf-neutral-h));
 	--kf-border: oklch(0.315 0.01 var(--kf-neutral-h));
 	--kf-border-strong: oklch(0.42 0.012 var(--kf-neutral-h));
+	/* A field's edge is what says there is a field: 3:1 on every surface one sits on (WCAG 1.4.11). */
+	--kf-border-field: oklch(0.545 0.012 var(--kf-neutral-h));
 
 	--kf-fg: oklch(0.955 0.003 var(--kf-neutral-h));
 	--kf-fg-muted: oklch(0.775 0.01 var(--kf-neutral-h));
@@ -465,6 +467,7 @@
 	--kf-border-subtle: oklch(0.93 0.004 var(--kf-neutral-h));
 	--kf-border: oklch(0.895 0.006 var(--kf-neutral-h));
 	--kf-border-strong: oklch(0.8 0.008 var(--kf-neutral-h));
+	--kf-border-field: oklch(0.64 0.01 var(--kf-neutral-h));
 
 	--kf-fg: oklch(0.205 0.012 var(--kf-neutral-h));
 	--kf-fg-muted: oklch(0.44 0.012 var(--kf-neutral-h));
@@ -598,7 +601,7 @@
 	/* A control's border under the pointer: a quarter of the way from the
 	   resting control border toward the text colour, so it reads in both
 	   themes (darker in light, lighter in dark). */
-	--kf-border-hover: color-mix(in oklch, var(--kf-border-strong), var(--kf-fg) 25%);
+	--kf-border-hover: color-mix(in oklch, var(--kf-border-field), var(--kf-fg) 25%);
 	--kf-port: var(--kf-edge);
 	--kf-port-fill: var(--kf-raised);
 	--kf-port-hover: var(--kf-selection);
@@ -639,7 +642,7 @@
 	--warning: var(--kf-warning);
 	--info: var(--kf-info);
 	--border: var(--kf-border);
-	--input: var(--kf-border-strong);
+	--input: var(--kf-border-field);
 	--ring: var(--kf-focus);
 	--sidebar: var(--kf-panel);
 	--sidebar-foreground: var(--kf-fg-muted);
@@ -723,6 +726,10 @@
 	/* The library sets 10px; the type scale's floor is 11px (FEAT-pqnxx4). */
 	font-size: var(--text-2xs);
 	line-height: var(--text-2xs--line-height);
+	/* 24px to hit, without moving the text (WCAG 2.5.8). */
+	display: inline-block;
+	padding-block: 5px;
+	margin-block: -5px;
 }
 
 ::selection {
@@ -1249,5 +1256,30 @@
 
 	body {
 		@apply bg-background text-foreground;
+	}
+}
+
+/* Windows High Contrast and its kin replace every colour, and with them the
+   fills that say which page is open, which tab is picked and whether a switch
+   is on. The reader's own highlight says it instead (WCAG 1.4.1). */
+@media (forced-colors: active) {
+	[data-slot='switch-thumb'] {
+		background-color: ButtonText;
+	}
+
+	[role='switch'][aria-checked='true'][data-slot='switch'],
+	a[aria-current='page'],
+	button[aria-pressed='true'],
+	[role='tab'][aria-selected='true'],
+	[role='option'][aria-selected='true'],
+	[role='menuitem']:focus {
+		forced-color-adjust: none;
+		background-color: Highlight;
+		color: HighlightText;
+	}
+
+	[data-slot='switch'][aria-checked='true'] [data-slot='switch-thumb'] {
+		forced-color-adjust: none;
+		background-color: HighlightText;
 	}
 }

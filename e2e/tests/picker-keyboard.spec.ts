@@ -11,7 +11,7 @@ async function openPicker(page: Page, baseURL: string): Promise<void> {
 	const workflow = await createWorkflow(baseURL, manualWorkflowDocument('E2E Picker Keyboard'));
 	await page.goto(`${baseURL}/app/workflows/${workflow.id}`);
 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').first()).toBeVisible();
-	await page.keyboard.press('Tab');
+	await page.keyboard.press('n');
 	await expect(page.getByRole('combobox', { name: 'Search nodes' })).toBeFocused();
 }
 
@@ -91,7 +91,7 @@ test('End works while the list is still being drawn, and going back up takes no 
 	const result = await page.evaluate(async () => {
 		const settle = () => new Promise<void>((done) => setTimeout(done, 0));
 		const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
-		key(document.activeElement ?? document.body, 'Tab');
+		key(document.activeElement ?? document.body, 'n');
 		await settle();
 		const list = document.getElementById('node-picker-list')!;
 		const search = document.getElementById('node-picker-search')!;

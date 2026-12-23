@@ -1426,7 +1426,7 @@ func renderChatPage(title string, config []byte, script, nonce string) string {
 	page.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
 	page.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	page.WriteString("<title>" + html.EscapeString(title) + "</title>\n</head>\n<body>\n")
-	page.WriteString("<div id=\"kilasflow-chat\"></div>\n")
+	page.WriteString("<main id=\"kilasflow-chat\"></main>\n")
 	page.WriteString("<script type=\"application/json\" id=\"kilasflow-chat-config\">")
 	page.Write(config)
 	page.WriteString("</script>\n")

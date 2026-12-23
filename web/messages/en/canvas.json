@@ -109,5 +109,11 @@
 	"canvas_menu_aria_wire": "Connection actions",
 	"canvas_menu_aria_canvas": "Canvas actions",
 	"canvas_run_stale": "from before your last edit",
-	"canvas_note_text": "Note text"
+	"canvas_note_text": "Note text",
+	"canvas_keys_node": "Enter selects the node, Enter again opens it. While it is selected, the arrow keys move it, Tab adds a step after it and Escape lets go of it. Shift+F10 opens its actions, which also connect it to another step.",
+	"canvas_keys_edge": "Enter selects the connection. Delete then removes it, and Escape lets go of it.",
+	"canvas_node_moved": "Moved. {x} across, {y} down.",
+	"canvas_edge_name": "{from} to {to}",
+	"canvas_menu_connect": "Connect to…",
+	"canvas_keys_replay": "Enter shows what this step did."
 }

@@ -14,6 +14,7 @@ for (const [look, o] of LOOKS) {
 		await page.emulateMedia({ colorScheme: o.theme ?? 'dark' });
 		if (o.locale) await page.setExtraHTTPHeaders({ 'accept-language': 'id' });
 		const { url } = await publish(U, form('Project request', { formDescription: 'Tell us about the work.', formFields: { values: FIELDS } }, [node('p', 'Page', 'kilasflow.form', 240, { operation: 'page', formFields: { values: [{ fieldLabel: 'Colour', fieldType: 'dropdown', requiredField: true, fieldOptions: { values: [{ option: 'Red' }] } }] } }), node('e', 'End', 'kilasflow.form', 480, { operation: 'completion', completionTitle: 'All set', completionMessage: 'Thanks' })], [link('1', 'form', 'p'), link('2', 'p', 'e')]), 'form');
+		b.hosted = true;
 		await b.step('form', async () => { await page.goto(url); });
 		await b.tree('form'); await b.small('form'); if (look !== 'dark') await b.stress('form');
 		await b.step('form-invalid', async () => { await page.getByRole('button').last().click(); await page.waitForTimeout(300); return { focus: await who(page), html: await page.locator('form').innerHTML().then((h) => h.slice(0, 1500)) }; });
@@ -21,11 +22,13 @@ for (const [look, o] of LOOKS) {
 		await b.step('form-page2', async () => { await page.getByLabel('Monday').check(); await page.getByRole('button').last().click(); await page.getByLabel(/^Colour/).waitFor(); });
 		await b.step('form-done', async () => { await page.getByLabel(/^Colour/).selectOption('Red'); await page.getByRole('button').last().click(); await page.waitForTimeout(1200); return who(page); });
 		await b.step('form-gone', async () => { await page.goto(`${U}/webhook/0123456789abcdef0123456789abcdef`); });
+		b.hosted = false;
 		const made = await api(U, 'POST', '/workflows', doc('Leave request', [node('m', 'Manual', 'kilasflow.manual', 0), node('w', 'Manager approves', 'kilasflow.wait', 240, { resume: 'form' })], [link('1', 'm', 'w')]));
 		await b.step('approve', async () => { const { approvalUrl } = await waiting(U, made.id); await page.goto(U + approvalUrl); await page.waitForTimeout(700); });
 		await b.tree('approve');
 		await b.step('approve-done', async () => { await page.getByRole('button').first().click(); await page.waitForTimeout(900); return who(page); });
 		await b.step('approve-wrong', async () => { await page.goto(`${U}/approve/nope`); await page.waitForTimeout(700); });
+		b.hosted = true;
 		await b.step('hosted-404', async () => { await page.goto(`${U}/form-waiting/nope`); });
 	});
 	test(`chat ${look}`, async ({ page }) => {
@@ -36,7 +39,7 @@ for (const [look, o] of LOOKS) {
 		const opts = { title: 'Warung Sari', subtitle: 'We answer fast.', responseMode: 'streaming', loadPreviousSession: 'memory', allowFileUploads: true } as any;
 		const chat = await publishChat(kf.baseURL, agentChatDocument('Warung Sari', { initialMessages: 'Halo!', options: { ...opts, showWelcomeScreen: true } }, { baseURL: model.baseURL, stream: true }, { memory: true }));
 		await b.step('welcome', async () => { await page.goto(chat.url); await page.waitForTimeout(400); });
-		await b.step('open', async () => { await page.locator('button').first().click(); await page.waitForTimeout(300); return who(page); });
+		await b.step('open', async () => { await page.locator('.kf-welcome button').click(); await page.waitForTimeout(300); return who(page); });
 		await b.step('reply', async () => { await page.locator('textarea.kf-input').fill('Where?'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); return { focus: await who(page), log: await page.locator('.kf-messages').evaluate((e) => e.outerHTML.slice(0, 700)) }; });
 		await b.tree('reply'); await b.small('reply'); await b.stress('reply');
 		await b.step('error', async () => { await page.route(chat.url, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, body: '{}' }) : r.continue())); await page.locator('textarea.kf-input').fill('x'); await page.keyboard.press('Enter'); await page.waitForTimeout(500); return page.locator('[role=alert],[role=status],[aria-live]').evaluateAll((l) => l.map((e) => e.outerHTML.slice(0, 160))); });
@@ -69,9 +72,11 @@ for (const [look, o] of LOOKS) {
 		const w = await createWorkflow(s.baseURL, reviewedAgentDocument('Refund assistant', stub.port));
 		const id = await runWorkflow(s.baseURL, w.id);
 		await b.step('waiting-run', async () => { await page.goto(`${s.baseURL}/executions/${id}`); await page.getByTestId('waiting-question').waitFor(); });
+		b.hosted = true;
 		await b.step('review', async () => { const href = await page.getByTestId('waiting-question').getByRole('link').first().getAttribute('href'); await page.goto(new URL(href!, s.baseURL).href); await page.waitForTimeout(500); });
 		await b.tree('review'); await b.small('review');
 		await b.step('review-done', async () => { await page.getByRole('button').first().click(); await page.waitForTimeout(800); return who(page); });
+		b.hosted = false;
 		await s.close(); await stub.close();
 		if (look !== 'light390id') { const p = await publishOrdersApi({ publicDocs: true }); await b.step('apidocs', async () => { await page.goto(`${p.server.baseURL}${p.baseUrl}/docs`); await page.getByText('Place an order').first().waitFor(); await page.waitForTimeout(800); }); await p.server.close(); }
 	});

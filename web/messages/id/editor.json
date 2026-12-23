@@ -289,5 +289,8 @@
 		}
 	],
 	"editor_stop_run": "Hentikan",
-	"editor_activation_blocked": "Otomasi ini belum bisa diaktifkan. Perbaiki dulu:"
+	"editor_activation_blocked": "Otomasi ini belum bisa diaktifkan. Perbaiki dulu:",
+	"editor_connected": "{from} terhubung ke {to}.",
+	"editor_single_keys": "Pintasan satu tombol",
+	"editor_single_keys_help": "N, D, 1, ? dan sejenisnya. Matikan jika Anda mengetik dengan suara, atau sering menekan tombol tanpa sengaja."
 }

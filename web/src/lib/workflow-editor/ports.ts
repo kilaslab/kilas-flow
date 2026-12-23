@@ -158,6 +158,30 @@ export function connectionToNode(
 	return null;
 }
 
+/** One wire a step could be given: from which of its outputs, to which step. */
+export type ConnectTarget = { nodeID: string; name: string; output: Port; connection: CanvasConnection };
+
+/**
+ * Every wire that can still be drawn out of a node, for the menu that draws
+ * one without a drag: the outputs in their order, and for each the steps that
+ * would take it, the nearest first.
+ */
+export function connectTargets(nodeID: string, nodes: Node[], definitions: Definition[], existing: Connection[]): ConnectTarget[] {
+	const from = nodes.find((candidate) => candidate.id === nodeID);
+	const definition = from ? resolveDefinition(from.type, from.typeVersion, definitions) : undefined;
+	if (!from || !definition) return [];
+	const distance = (node: Node) => Math.hypot(node.position.x - from.position.x, node.position.y - from.position.y);
+	const others = nodes.filter((node) => node.id !== nodeID).sort((a, b) => distance(a) - distance(b));
+	return resolvedPorts(from, definition).outputs.flatMap((output) =>
+		others.flatMap((node) => {
+			// A second wire between the same two ports is refused, so a step that
+			// is connected already is only offered by a port it has left.
+			const connection = connectionToNode({ nodeID, port: output.name, type: 'source' }, node.id, nodes, definitions, existing);
+			return connection ? [{ nodeID: node.id, name: node.name, output, connection }] : [];
+		})
+	);
+}
+
 /**
  * The connection a node picked from the picker gets, when the picker was opened
  * from a port of an existing node.

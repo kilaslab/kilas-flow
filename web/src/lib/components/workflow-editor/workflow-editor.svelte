@@ -148,8 +148,9 @@
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
-	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
-	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
+	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isCharacterKey, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
+	import { connectTargets, hasLabelledOutputs, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsPlacement, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
@@ -528,6 +529,8 @@
 	let nodeMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
 	/** The menu of the empty canvas or of a wire, while one is open; `flowAt` is where in the graph it was asked for. */
 	let canvasMenu = $state<{ edgeID: string | null; at: { x: number; y: number }; flowAt: { x: number; y: number } | null; returnFocus: HTMLElement | null } | null>(null);
+	/** The list of steps a node can be connected to, while one is open. */
+	let connectMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
 	/** What the last clipboard action did, until the next action or CANVAS_MESSAGE_MS. */
 	let canvasMessage = $state<string | null>(null);
 	// Long enough to read "Undo brings them back" twice. One that leads to a
@@ -565,7 +568,13 @@
 		'controls.ariaLabel': m.canvas_controls_aria(),
 		'controls.zoomIn.ariaLabel': m.canvas_zoom_in(),
 		'controls.zoomOut.ariaLabel': m.canvas_zoom_out(),
-		'controls.fitView.ariaLabel': m.canvas_fit_view()
+		'controls.fitView.ariaLabel': m.canvas_fit_view(),
+		// Svelte Flow reads the first when its keys are off and the second when
+		// they are on, whatever the names say.
+		'node.a11yDescription.default': m.canvas_keys_node(),
+		'node.a11yDescription.keyboardDisabled': m.canvas_keys_node(),
+		'edge.a11yDescription.default': m.canvas_keys_edge(),
+		'node.a11yDescription.ariaLiveMessage': ({ x, y }: { x: number; y: number }) => m.canvas_node_moved({ x, y })
 	});
 	let propertyPanelOpen = $state(false);
 	/** The node view over the canvas (double click or Enter on a node, wide screens). */
@@ -759,7 +768,7 @@
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || connectMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
@@ -784,7 +793,18 @@
 		}
 		return targets;
 	});
-	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep));
+	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep, nodeMenu !== null && nodeMenuTargets.length === 1 && wiresFrom(nodeMenu.nodeID).length > 0));
+	/** The wires that can still be drawn out of a node, by the key its menu item carries. */
+	function wiresFrom(nodeID: string) {
+		return connectTargets(nodeID, draft.nodes ?? [], definitions, draft.connections ?? []).map((target) => ({ ...target, key: `${target.output.name}>${target.nodeID}` }));
+	}
+	const connectEntries = $derived.by(() => {
+		if (!connectMenu || locked) return [];
+		const targets = wiresFrom(connectMenu.nodeID);
+		// An IF has two ways out; a step with one needs no word on which.
+		const named = new Set(targets.map((target) => target.output.name)).size > 1;
+		return targets.map((target) => ({ action: target.key, label: named ? `${portLabel(target.output)}: ${target.name}` : target.name }));
+	});
 	// A menu with nothing left to offer (its node was removed, or the canvas
 	// locked under it) is not rendered, and must not stay "open": it would keep
 	// every canvas shortcut switched off behind an invisible overlay.
@@ -1731,6 +1751,26 @@
 		if (restore && menu) restoreFocus(menu.returnFocus);
 	}
 
+	function closeConnectMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+		const menu = connectMenu;
+		connectMenu = null;
+		if (restore && menu) restoreFocus(menu.returnFocus);
+	}
+
+	/** Draws the chosen wire, the same edit a drag from port to port makes. */
+	function runConnectMenu(key: string) {
+		const menu = connectMenu;
+		if (!menu) return;
+		const target = wiresFrom(menu.nodeID).find((candidate) => candidate.key === key);
+		const from = (draft.nodes ?? []).find((node) => node.id === menu.nodeID);
+		connectMenu = null;
+		if (target && from) {
+			onConnect(target.connection as FlowConnection);
+			canvasMessage = m.editor_connected({ from: from.name, to: target.name });
+		}
+		restoreFocus(menu.returnFocus);
+	}
+
 	/** Runs the chosen item through the editor's own action for it. */
 	function runNodeMenuAction(action: NodeMenuAction) {
 		const menu = nodeMenu;
@@ -1749,6 +1789,10 @@
 			case 'duplicate':
 				duplicateSelection();
 				break;
+			case 'connect':
+				// The next menu opens where this one was and takes the focus.
+				connectMenu = menu;
+				return;
 			case 'toggle-disabled':
 				toggleSelectionDisabled();
 				break;
@@ -2145,6 +2189,9 @@
 			event.preventDefault();
 			return;
 		}
+		if (event.key === 'Escape') keepFocusOnCanvasItem(event.target);
+		if (event.key === 'Tab' && tabMovesOn(event.target)) return;
+		if (!singleKeys.on && isCharacterKey(event)) return;
 		const action = editorShortcut(event, event.target);
 		if (!action) return;
 		const focused = globalThis.document.activeElement;
@@ -2164,6 +2211,37 @@
 		// The status line reports the last clipboard action; any other key makes
 		// it stale.
 		if (action !== 'copy' && action !== 'cut' && action !== 'paste' && action !== 'duplicate') canvasMessage = null;
+	}
+
+	/**
+	 * Whether Tab goes to the next stop here instead of adding a step.
+	 *
+	 * Tab continues the graph from a selected node, and from the canvas itself.
+	 * On a node or a wire that only has focus it moves on: with every Tab
+	 * opening the picker, nobody without a mouse got past the first node to
+	 * the ones after it, the zoom, Execute and the panel. The same on a page
+	 * that was just opened, where nothing has focus yet.
+	 */
+	function tabMovesOn(target: EventTarget | null): boolean {
+		if (!(target instanceof Element)) return false;
+		if (target === globalThis.document.body) return true;
+		const item = target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge');
+		return item !== null && !selectedNodeIDs.includes(item.dataset.id ?? '');
+	}
+
+	/**
+	 * Svelte Flow clears the selection on Escape and drops the focus with it,
+	 * so the next Tab started from the top of the page. It stays on the node,
+	 * where the next Tab moves on.
+	 */
+	function keepFocusOnCanvasItem(target: EventTarget | null) {
+		const item = target instanceof Element ? target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge') : null;
+		if (!item || item !== target) return;
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				if (item.isConnected && globalThis.document.activeElement === globalThis.document.body) item.focus({ preventScroll: true });
+			})
+		);
 	}
 
 	function performShortcut(action: CanvasShortcut): boolean {
@@ -2485,6 +2563,7 @@
 	// was dismissed.
 	const runNote = $derived(runRefused ? null : (runError ?? runMessage));
 	let dismissedRunNote = $state<string | null>(null);
+	const runNoteShown = $derived(Boolean(runNote) && dismissedRunNote !== runNote);
 	$effect(() => {
 		if (running) dismissedRunNote = null;
 	});
@@ -2693,7 +2772,8 @@
 			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
 				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 				<span>{m.editor_last_run()}</span>
-				<StatusBadge status={selectedLastRun.status} />
+				<!-- On its own ground: over the hovered row its words fell to 4:1. -->
+				<span class="inline-flex rounded-full bg-card"><StatusBadge status={selectedLastRun.status} /></span>
 			</button>
 			{#if lastRunOpen}
 				<div class="min-h-0 space-y-3 overflow-y-auto px-2 pb-2">
@@ -2938,6 +3018,7 @@
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });
+					if (connectMenu) closeConnectMenu({ restoreFocus: false });
 				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
@@ -3010,6 +3091,8 @@
 					onSelect={runNodeMenuAction}
 					onClose={closeNodeMenu}
 				/>
+			{:else if connectMenu && connectEntries.length > 0}
+				<NodeContextMenu at={connectMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={connectEntries} label={m.canvas_menu_connect()} mac={macKeys} onSelect={runConnectMenu} onClose={closeConnectMenu} />
 			{:else if canvasMenu?.edgeID}
 				<NodeContextMenu at={canvasMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={wireMenuItems(locked)} label={m.canvas_menu_aria_wire()} mac={macKeys} onSelect={runWireMenuAction} onClose={closeCanvasMenu} />
 			{:else if canvasMenu}
@@ -3074,10 +3157,13 @@
 			<!-- What an action or a run came to. Over the canvas, not above it: a
 			     strip in the page's flow pushed every node down on each copy, and
 			     back up on the next key. -->
-			{#if canvasMessage || (runNote && dismissedRunNote !== runNote)}
-				<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-3" data-testid="canvas-notes">
+			<!-- The status region is there before anything is said in it: one that
+			     arrives together with its text is often not read out. A failure is
+			     an alert, which is read when it appears. -->
+			<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-3" data-testid={canvasMessage || runNoteShown ? 'canvas-notes' : undefined}>
+				<div role="status" class="flex max-w-full flex-col items-center gap-2">
 					{#if canvasMessage}
-						<div role="status" class="{CANVAS_NOTE} items-center">
+						<div class="{CANVAS_NOTE} items-center">
 							<p class="min-w-0 break-words">
 								{canvasMessage}
 								{#if pasteReport && pasteReport.message === canvasMessage}
@@ -3087,28 +3173,32 @@
 							{@render dismissNote(() => (canvasMessage = null))}
 						</div>
 					{/if}
-					{#if runNote && dismissedRunNote !== runNote}
-						<div role={runError ? 'alert' : 'status'} class="{CANVAS_NOTE} items-start">
-							{#if runError}
-								<CircleX aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-destructive" />
-							{:else if running}
-								<LoaderCircle aria-hidden="true" class="mt-1 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
-							{:else if lastRun?.status === 'succeeded'}
-								<CircleCheck aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-success" />
-							{/if}
-							<p class="min-w-0 break-words">
-								{runError ? m.editor_run_failed({ error: runError }) : runMessage}
-								<!-- The run's page is the dashboard's: a framed editor has no way
-								     there, so only the dashboard, which passes a header, links it. -->
-								{#if header && lastExecutionId}
-									<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
-								{/if}
-							</p>
-							{@render dismissNote(() => (dismissedRunNote = runNote))}
-						</div>
-					{/if}
+					{#if runNoteShown && !runError}{@render runNoteBox()}{/if}
 				</div>
-			{/if}
+				{#if runNoteShown && runError}
+					<div role="alert" class="max-w-full {canvasMessage ? 'mt-2' : ''}">{@render runNoteBox()}</div>
+				{/if}
+			</div>
+			{#snippet runNoteBox()}
+				<div class="{CANVAS_NOTE} items-start">
+					{#if runError}
+						<CircleX aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-destructive" />
+					{:else if running}
+						<LoaderCircle aria-hidden="true" class="mt-1 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
+					{:else if lastRun?.status === 'succeeded'}
+						<CircleCheck aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-success" />
+					{/if}
+					<p class="min-w-0 break-words">
+						{runError ? m.editor_run_failed({ error: runError }) : runMessage}
+						<!-- The run's page is the dashboard's: a framed editor has no way
+						     there, so only the dashboard, which passes a header, links it. -->
+						{#if header && lastExecutionId}
+							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
+						{/if}
+					</p>
+					{@render dismissNote(() => (dismissedRunNote = runNote))}
+				</div>
+			{/snippet}
 
 			{#if (displayed.nodes?.length ?? 0) === 0 && !locked}
 				<div class="pointer-events-none absolute inset-0 grid place-items-center p-4">
