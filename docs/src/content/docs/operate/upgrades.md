@@ -634,6 +634,17 @@ changelog section that has the full entry.
   message text should look for `<field> is required` instead of
   `requires parameter "<field>"`; the `config.required` code is unchanged.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A workflow that loads documents into a Vector Store now does so when a
+  trigger starts it.** It calls the embeddings API and writes to the collection,
+  and clears it first with **Clear Store** on. Look at such workflows before you
+  upgrade.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+
+- [ ] **Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`**, and for
+  `DateTime.fromISO()` and `.toDateTime()` on a day without a time. They now give
+  what Luxon gives: `ZZ` is `+07:00` and `ZZZ` is `+0700`, and `2026-12-23` is
+  midnight in the workflow's zone, no longer in UTC. The changelog has
+  [every expression that answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
 
 **CLI and MCP**
 

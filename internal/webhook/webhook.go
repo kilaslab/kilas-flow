@@ -131,6 +131,9 @@ type Handler struct {
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
 	publicURL string
+	// formFollow keeps somebody whose run pauses before a form's next page.
+	// Nil thanks them instead.
+	formFollow *FormFollow
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -611,7 +614,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
 			var step formStep
 			if continuesIntoFormPages(binding) {
-				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+				since := handler.formFollow.submittedAt(record)
+				step = awaitFormStep(r.Context(), follower, handler.formFollow, formVisit{run: record, since: since}, handler.limits.ResponseTimeout)
+				if handler.followFormRun(w, r, step, record, since, message, attribution) {
+					return
+				}
 			} else {
 				var answer nodeResponse
 				var answered bool
@@ -620,7 +627,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 					return
 				}
 			}
-			answerFormStep(w, r, step, "", title, message, attribution)
+			answerFormStep(w, r, step, title, message, attribution)
 			return
 		}
 	}
@@ -2076,8 +2083,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node. The trigger is the answer only
-// where nothing else ran: its data is the caller's own request.
+// node the caller would call the last node. So is a sub-node, which configures
+// another node (see configuresANode). The trigger is the answer only where
+// nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2124,11 +2132,26 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// configuresANode reports items that are the settings a sub-node (a chat model,
+// embeddings, a memory, a tool) hands the node it is attached to: one $ai
+// descriptor each and nothing else. A sub-node runs whether or not the node it
+// serves does or succeeds, so it can be the last one that ran, and its settings,
+// a provider's address and a credential's id among them, are no answer to a
+// caller.
+func configuresANode(items []workflow.Item) bool {
+	for _, item := range items {
+		if _, found := item.JSON["$ai"].(map[string]any); !found || len(item.JSON) != 1 {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 // nodeRunItems returns the items one node run put out, over all its ports, and
@@ -2474,18 +2497,21 @@ const formPagesParameter = "$formPages"
 // appears here either.
 func hasFormPages(catalog Catalog, document workflow.Document) bool {
 	for _, node := range document.Nodes {
-		if node.Disabled {
-			continue
-		}
-		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
-		if !found {
-			continue
-		}
-		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
+		if servesFormPage(catalog, node) {
 			return true
 		}
 	}
 	return false
+}
+
+// servesFormPage reports whether a node serves a page of a hosted multi-page
+// form, or its ending.
+func servesFormPage(catalog Catalog, node workflow.Node) bool {
+	if node.Disabled {
+		return false
+	}
+	definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+	return found && (definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)))
 }
 
 // continuesIntoFormPages reports whether a binding's workflow goes on to

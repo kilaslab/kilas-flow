@@ -14,8 +14,10 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
+	import type { Port } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { nodeDescriptionID, type EditorFlowNode } from '#lib/workflow-editor/document.js';
+	import { TOOLBAR_GAP } from '#lib/workflow-editor/canvas-chrome.js';
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
 	import { CHAT_TRIGGER_TYPE } from '#lib/workflow-editor/chat.js';
 	import { runCaption, runState, runStateIcon, runStateLabel } from '#lib/workflow-editor/execution.js';
@@ -36,6 +38,7 @@
 		mainPorts,
 		nodeChromeBorder,
 		nodeChromeShadow,
+		nodeGlyphKind,
 		nodeIconBadgeClass,
 		nodeIconHasBadge,
 		nodeShape,
@@ -43,14 +46,18 @@
 		nodeVisual,
 		placeholderDefinition,
 		portOffset,
-		slotOffset
+		portsInRows,
+		slotOffset,
+		tallTile
 	} from '#lib/workflow-editor/node-visual.js';
+	import { iconCopy } from '#lib/workflow-editor/icon-copies.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { markdownRuns, stickyPalette } from '#lib/workflow-editor/sticky.js';
 
+	import NodeToolbarFrame from './node-toolbar-frame.svelte';
 	import RunStateDecoration from './run-state-decoration.svelte';
 
 	let { id, data, selected }: NodeProps<EditorFlowNode> = $props();
@@ -188,12 +195,16 @@
 	// Only a branching node needs its outputs named on the canvas. A single
 	// `main` port is the obvious one, and labelling it would be noise.
 	const showOutputLabels = $derived(mainOutputs.length > 1);
+	// Four and more get a row each, on a tile as tall as they need.
+	const rows = $derived(portsInRows(mainOutputs.length));
+	const tall = $derived(tallTile(visual.shape, mainInputs.length, mainOutputs.length));
 	const editable = $derived(actions ? !actions.readOnly() : false);
 
 	// The slots under a hub print their names, unless there are too many; the
 	// tile is cut wide enough for them, and the fill button sits below them.
 	const slotLabels = $derived(labelsAttachments(attachmentInputs.length));
 
+	const copiesIcon = $derived(nodeGlyphKind(visual) === 'glyph');
 	const chrome = $derived({ selected: Boolean(selected), invalid });
 	const border = $derived(nodeChromeBorder(chrome));
 	const shadow = $derived(nodeChromeShadow(chrome));
@@ -297,9 +308,11 @@
 		data-run-state={runVisual ?? undefined}
 		data-run-stale={stale ? 'true' : undefined}
 	>
-		{#if editable}
-			<NodeToolbar position={Position.Top} offset={8}>
-				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
+		<!-- The library shows a bar on the one node selected, and asks every tile
+		     whether that is it. Asked here first, the other tiles have no bar. -->
+		{#if editable && selected && (actions?.isOnlyNodeSelected() ?? false)}
+			<NodeToolbar position={Position.Top} offset={TOOLBAR_GAP}>
+				<NodeToolbarFrame nodeID={id}>
 					{#if actions?.offersRun() && !chatTrigger}
 						<button
 							type="button"
@@ -370,7 +383,7 @@
 					>
 						<Trash2 aria-hidden="true" class="size-3.5" />
 					</button>
-				</div>
+				</NodeToolbarFrame>
 			</NodeToolbar>
 		{/if}
 
@@ -378,14 +391,18 @@
 		<div
 			class="kf-node-tile flex items-center justify-center gap-3 border bg-card transition-[border-color,box-shadow] {TILE[visual.shape]}"
 			style={`border-color: ${border}; box-shadow: ${shadow}`}
+			style:height={tall ? `${tall.height}px` : undefined}
 			style:min-width={visual.shape === 'hub' ? `${hubMinWidth(attachmentInputs.length)}px` : undefined}
 			title={node.disabled ? m.canvas_node_disabled_title() : undefined}
 		>
 			<span
 				class={nodeIconBadgeClass(visual.shape)}
+				{@attach copiesIcon ? iconCopy(visual.icon, glyphClass(visual.shape)) : undefined}
 				style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
 			>
-				<NodeGlyph {visual} class={glyphClass(visual.shape)} />
+				{#if !copiesIcon}
+					<NodeGlyph {visual} class={glyphClass(visual.shape)} />
+				{/if}
 			</span>
 			{#if visual.shape === 'hub'}
 				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
@@ -465,7 +482,9 @@
 			</button>
 		{/if}
 
-		<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
+		{#if run || data.pinned}
+			<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
+		{/if}
 
 		<!-- Name and the one parameter worth reading at a glance. The hub carries its
 		     name inside the tile, so it only needs the subtitle here. Compact band
@@ -514,7 +533,17 @@
 			<Handle type="source" id={port.name} position={Position.Right} style={`top: ${top}`} aria-label={m.canvas_node_output_aria({ name: node.name, port: portLabel(port) })}>
 				<span class="kf-port"></span>
 			</Handle>
-			{#if showOutputLabels}
+			{#if rows}
+				<!-- A row of its own: the name on the canvas's ground, so the wire passes
+				     behind it and not through the word, then the + of a free output.
+				     The gap before it is where a selected wire's grip is. -->
+				<div class="pointer-events-none absolute left-full ml-6 flex h-6 -translate-y-1/2 items-center gap-1" style={`top: ${top}`}>
+					<span data-output-label={port.name} class="max-w-24 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground">{portLabel(port)}</span>
+					{#if editable && !connectedPorts.has(port.name)}
+						{@render addStep(port, 'pointer-events-auto')}
+					{/if}
+				</div>
+			{:else if showOutputLabels}
 				<!-- Above the wire, not centred on it: the edge leaves the handle at
 				     its own vertical centre, and a label sitting there reads as a
 				     strikethrough ("t̶r̶u̶e̶"). -->
@@ -522,21 +551,14 @@
 					{portLabel(port)}
 				</span>
 			{/if}
-			{#if editable && !connectedPorts.has(port.name)}
-				<!-- The shortest path to the next step: one click adds it already wired
-				     to this port, which is why the toolbar has no add button. On a
-				     labelled node it drops below the wire line, where the outgoing
+			{#if !rows && editable && !connectedPorts.has(port.name)}
+				<!-- On a labelled node it drops below the wire line, where the outgoing
 				     edge of a connected sibling used to run through it. -->
-				<button
-					type="button"
-					data-add-step={node.id}
-					class="nodrag absolute grid size-6 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-					style={`top: ${showOutputLabels ? `calc(${top} + 0.375rem)` : top}; left: calc(100% + ${showOutputLabels ? '3.25rem' : '1.5rem'}); ${showOutputLabels ? '' : 'transform: translateY(-50%);'}`}
-					aria-label={showOutputLabels ? m.canvas_node_add_after_port_aria({ name: node.name, port: portLabel(port) }) : m.canvas_node_add_after_aria({ name: node.name })}
-					onclick={() => actions?.addFrom(node.id, port.name)}
-				>
-					<Plus aria-hidden="true" class="size-3.5" />
-				</button>
+				{@render addStep(
+					port,
+					'absolute',
+					`top: ${showOutputLabels ? `calc(${top} + 0.375rem)` : top}; left: calc(100% + ${showOutputLabels ? '3.25rem' : '1.5rem'}); ${showOutputLabels ? '' : 'transform: translateY(-50%);'}`
+				)}
 			{/if}
 		{/each}
 
@@ -600,3 +622,18 @@
 		{/each}
 	</div>
 {/if}
+
+<!-- The shortest path to the next step: one click adds it already wired to this
+     port, which is why the toolbar has no add button. -->
+{#snippet addStep(port: Port, placed: string, style?: string)}
+	<button
+		type="button"
+		data-add-step={node.id}
+		class="nodrag {placed} grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		{style}
+		aria-label={showOutputLabels ? m.canvas_node_add_after_port_aria({ name: node.name, port: portLabel(port) }) : m.canvas_node_add_after_aria({ name: node.name })}
+		onclick={() => actions?.addFrom(node.id, port.name)}
+	>
+		<Plus aria-hidden="true" class="size-3.5" />
+	</button>
+{/snippet}

@@ -84,6 +84,10 @@ warm-up does not count. Short soaks only prove that the harness works: an hour
 is the least that says anything. Its log gets a line every ten minutes, which
 is what is left when the machine it ran on disappears.
 
+It also runs Execute Command. Each command has to run once, and none of the programs
+they start in the background may be left at the end. `KILASFLOW_RESILIENCE_CUSTOMER_COMMANDS=1` adds commands of customers, which
+the kernel confines: for Linux 6.12 or newer, and not as root.
+
 ## When a new release is out
 
 Point `RESILIENCE_OLD_IMAGE` in the Makefile and in the workflow at it, delete
