@@ -47,14 +47,13 @@ export writes another n8n type. Your own server has the live list in
 
 ### Webhook and Form Trigger
 
-Not in the report:
-
-- One request may hold 1 MiB, uploads included. The operator changes this with
+- A Webhook that answers with the last node's file is `blocking`. Use a [Respond to
+  Webhook](#respond-to-webhook) with **Binary file**.
+- A Form Trigger that redirects the visitor is `blocking`. End the workflow with a Form
+  page that redirects.
+- Not in the report: one request may hold 1 MiB, uploads included. The operator changes
+  this with
   [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes).
-- A Webhook that answers with the last node's file answers with its JSON. Use a [Respond
-  to Webhook](#respond-to-webhook) with **Binary file**.
-- The Form Trigger's options stay behind, such as the button's label and what the visitor
-  sees after submitting. Write **Thank-You Text** again, or end with a Form page.
 
 Forms have [more differences](#form).
 
@@ -432,8 +431,6 @@ split the read.
 
 Not in the report:
 
-- Versions 1 and 2 arrive as a GET with nothing but the URL. Set the method, query,
-  headers and body again.
 - A request ends after 30 seconds, also when the node's timeout is longer. An answer over
   8 MiB fails the node. The operator raises
   [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
@@ -444,15 +441,11 @@ Not in the report:
 
 - Query Replacement becomes **Query Parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
+- A write that maps its columns automatically is `blocking` when the file doesn't list
+  them. Attach the credential, open **Columns** and load them.
 
 Not in the report:
 
-- **Check every insert, update and upsert before you activate.** In a PostgreSQL node from
-  version 2.2, an expression in a column arrives as plain text. The node then writes that
-  text to the table. Set the column to an expression again.
-- MySQL nodes of every version, and PostgreSQL nodes below 2.2, arrive without the columns
-  they write. Map the columns again.
-- A version 1 node can't be activated, whatever it does. Replace it with a new one.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - Two options stay on the form and do nothing. `delayClosingIdleConnection` is the
@@ -898,8 +891,9 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 ### Information Extractor
 
-Not in the report: a schema given as a JSON example or a JSON schema does not arrive.
-Add the attributes by hand. The workflow can't be activated until you do.
+A schema given as a JSON example or a JSON schema does not arrive. The report names it
+only when it is an expression. Add the attributes by hand. The workflow can't be activated
+until you do.
 
 ### Text Classifier
 
