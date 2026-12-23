@@ -3,15 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { addressOf, closure, filesOfRoute, preloadScript } from '../../scripts/preload-routes.mjs';
 
 const manifest = {
-	start: { file: 'start.js', isEntry: true, imports: ['core'] },
+	// Every page is an entry in SvelteKit's build, so being one says nothing.
+	start: { file: 'start.js', name: 'entry/start', isEntry: true, imports: ['core'] },
+	app: { file: 'app.js', name: 'entry/app', isEntry: true },
 	core: { file: 'core.js' },
 	root: { file: 'root.js', imports: ['core'] },
 	shell: { file: 'shell.js', imports: ['core', 'nav'] },
 	nav: { file: 'nav.js', imports: ['shell'] },
 	list: { file: 'list.js', imports: ['core'], dynamicImports: ['later'] },
-	item: { file: 'item.js' },
+	item: { file: 'item.js', isEntry: true },
 	later: { file: 'later.js' },
-	login: { file: 'login.js' }
+	login: { file: 'login.js', isEntry: true }
 };
 const LIST = 'src/routes/(dashboard)/app/workflows/+page.svelte';
 const nodes = new Map([
@@ -49,10 +51,10 @@ describe('the files a page asks for from the document', () => {
 	});
 
 	it('asks for a page and its layouts, and never twice for what the document names', () => {
-		const list = ['modulepreload /list.js', 'modulepreload /nav.js', 'modulepreload /root.js', 'modulepreload /shell.js', 'modulepreload /start.js'];
+		const list = ['modulepreload /app.js', 'modulepreload /list.js', 'modulepreload /nav.js', 'modulepreload /root.js', 'modulepreload /shell.js', 'modulepreload /start.js'];
 		expect(preloaded('/app/workflows')).toEqual(list);
 		expect(preloaded('/')).toEqual(list);
-		expect(preloaded('/login')).toEqual(['modulepreload /login.js', 'modulepreload /root.js', 'modulepreload /start.js']);
+		expect(preloaded('/login')).toEqual(['modulepreload /app.js', 'modulepreload /login.js', 'modulepreload /root.js', 'modulepreload /start.js']);
 		expect(preloaded('/no/such/page')).toEqual([]);
 	});
 });
