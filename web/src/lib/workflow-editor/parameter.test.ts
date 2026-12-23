@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline, parameterMode } from './parameter';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
 
 
 describe('parameter mode', () => {
@@ -106,5 +106,50 @@ describe('typing into a fixed field', () => {
 		// After switching back to Fixed, editing the text must not flip it again.
 		expect(expressionFromTyping('{{ literal }}', '{{ literal }}!')).toBeNull();
 		expect(expressionFromTyping('{{', '{{{')).toBeNull();
+	});
+});
+
+describe('flipMode', () => {
+	it.each([
+		['keyValue', { Accept: 'application/json', 'X-Id': { mode: 'expression', value: '{{ $json.id }}' } }],
+		['json', { a: [1, 2] }],
+		['conditions', { combinator: 'and', conditions: [{ leftValue: 'a' }] }],
+		['assignmentCollection', { assignments: [{ id: 'a', name: 'x', type: 'string', value: 'y' }] }],
+		['number', 12],
+		['string', 'plain text']
+	])('gives a %s back as it was after a trip to Expression', (kind, value) => {
+		const expression = flipMode(kind, value) as { value: string };
+		expect(isExpression(expression)).toBe(true);
+		expect(expression.value).not.toContain('[object Object]');
+		expect(flipMode(kind, expression)).toEqual(value);
+	});
+
+	it('leaves a list empty, not full of text, when its expression is no JSON', () => {
+		expect(flipMode('keyValue', { mode: 'expression', value: '{{ $json.headers }}' })).toBeUndefined();
+		expect(flipMode('string', { mode: 'expression', value: '{{ $json.name }}' })).toBe('{{ $json.name }}');
+	});
+});
+
+describe('choiceAfterMove', () => {
+	const chat = [{ value: 'getChat' }, { value: 'leave' }];
+	it('settles on the first of a list that no longer has the choice', () => {
+		expect(choiceAfterMove('sendMessage', chat)).toBe('getChat');
+	});
+	it('leaves a choice the list has, an empty one, an expression, and any choice while there is no list', () => {
+		expect(choiceAfterMove('leave', chat)).toBeUndefined();
+		expect(choiceAfterMove('', chat)).toBeUndefined();
+		expect(choiceAfterMove({ mode: 'expression', value: '{{ $json.op }}' }, chat)).toBeUndefined();
+		expect(choiceAfterMove('sendMessage', [])).toBeUndefined();
+	});
+});
+
+describe('shownText', () => {
+	it('reads the ID out of a locator an import kept', () => {
+		expect(shownText({ __rl: true, mode: 'list', value: 'folder-1', cachedResultName: 'Invoices' })).toBe('folder-1');
+		expect(shownText({ __rl: true, mode: 'id', value: { mode: 'expression', value: '{{ $json.id }}' } })).toBe('{{ $json.id }}');
+		expect(shownText({ __rl: true, mode: 'list' })).toBe('');
+	});
+	it('leaves every other value as it was shown', () => {
+		expect([shownText('a'), shownText(3), shownText(undefined), shownText(null)]).toEqual(['a', '3', '', '']);
 	});
 });

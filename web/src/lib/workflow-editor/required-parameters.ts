@@ -213,7 +213,19 @@ export function mergeRequiredIssues(
 		if (!current) canvas.push(readable);
 		else if (current.message !== message) canvas[canvas.indexOf(current)] = { ...current, message };
 	}
-	return { list, canvas };
+	return { list: list.filter((issue) => !saysListedField(issue, listed)), canvas };
+}
+
+/**
+ * Whether a server issue only says again what the list already says readably:
+ * the compiler reports an empty required field once as the missing field and
+ * once as the node's validator put it ("configuration is invalid: assignments
+ * must be a non-empty object"), and both named the same field of the same node.
+ */
+function saysListedField(issue: CanvasValidationIssue, listed: ReadonlySet<string>): boolean {
+	if (!issue.nodeID || issue.code === SERVER_REQUIRED_CODE) return false;
+	const field = /configuration is invalid: ([A-Za-z_]\w*)\b/.exec(issue.message)?.[1];
+	return field !== undefined && listed.has(fieldKey(issue.nodeID, field));
 }
 
 /**

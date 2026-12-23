@@ -59,7 +59,6 @@ var portsGoldenNeighbours = []string{
 	nodes.DocumentLoaderNodeType,
 	nodes.TextSplitterNodeType,
 	nodes.VectorStoreToolNodeType,
-	nodes.AgentNodeType,
 	"kilasflow.lmChatOpenAi",
 	"kilasflow.manual",
 }
@@ -240,6 +239,34 @@ var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
 	{"top-level switch is not the option", map[string]any{"memoryConnection": true}},
 }
 
+// portsGoldenModelRootParameters are the configurations the AI Agent and the
+// Basic LLM Chain are resolved for: the stored boolean true, and nothing else,
+// adds the Fallback Model input.
+var portsGoldenModelRootParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"fallback on", map[string]any{"needsFallback": true}},
+	{"fallback off", map[string]any{"needsFallback": false}},
+	{"fallback null", map[string]any{"needsFallback": nil}},
+	{"fallback as text", map[string]any{"needsFallback": "true"}},
+	{"fallback as a number", map[string]any{"needsFallback": float64(1)}},
+	{"fallback as an expression", map[string]any{"needsFallback": map[string]any{"mode": "expression", "value": "{{ true }}"}}},
+	{"fallback inside options is not the switch", map[string]any{"options": map[string]any{"needsFallback": true}}},
+}
+
+var portsGoldenModelSelectorParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"three models", map[string]any{"numberInputs": float64(3)}},
+	{"the most models", map[string]any{"numberInputs": float64(10)}},
+	{"more than the most", map[string]any{"numberInputs": float64(11)}},
+	{"one model", map[string]any{"numberInputs": float64(1)}},
+	{"a fraction", map[string]any{"numberInputs": 2.7}},
+	{"null", map[string]any{"numberInputs": nil}},
+	{"as text", map[string]any{"numberInputs": "4"}},
+	{"as an expression", map[string]any{"numberInputs": map[string]any{"mode": "expression", "value": "{{ 4 }}"}}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -278,6 +305,10 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
 		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
 		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
+		{nodes.AgentNodeType, portsGoldenModelRootParameters},
+		{nodes.AgentToolNodeType, portsGoldenModelRootParameters},
+		{nodes.ChainNodeType, portsGoldenModelRootParameters},
+		{nodes.ModelSelectorNodeType, portsGoldenModelSelectorParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)

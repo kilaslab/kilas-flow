@@ -622,13 +622,13 @@ func nodeReadMethod(name string, pick func([]any) any) func(any, []any) (any, er
 			if err != nil {
 				return nil, err
 			}
-			return pick(wrapItems(needed(name, list))), nil
+			return pick(read.lists.of(needed(name, list))), nil
 		}
 		if len(args) > 0 {
 			return nil, fixed(0).check(name, len(args))
 		}
 		if source, ok := receiver.(inputSource); ok {
-			return pick(wrapItems(needed(name, source.items()))), nil
+			return pick(source.lists.of(needed(name, source.items()))), nil
 		}
 		list, ok := listFrom(receiver)
 		if !ok {

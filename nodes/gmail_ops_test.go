@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -288,6 +289,22 @@ func TestGmailGetManyFollowsPagesUpToTheLimit(t *testing.T) {
 		if !strings.Contains(first.query, want) {
 			t.Errorf("list query %q lacks %q", first.query, want)
 		}
+	}
+}
+
+func TestGmailSearchesByWhatTheFormWrites(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"messages":[]}`})
+	fake.run(t, map[string]any{
+		"operation": "getAll", "q": "has:attachment",
+		// What the date picker gives has no seconds and no offset.
+		"filters": map[string]any{"labelIds": "Paid Invoices, INBOX", "readStatus": "unread", "receivedAfter": "2026-01-02T09:30"},
+	}, workflow.Item{JSON: map[string]any{}}, nil)
+	query, err := url.ParseQuery(fake.requests[0].query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := query.Get("q"), "has:attachment label:Paid-Invoices label:INBOX is:unread after:1767346200"; got != want {
+		t.Errorf("searched for %q, want %q", got, want)
 	}
 }
 

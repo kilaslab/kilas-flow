@@ -17,6 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { EDITOR_SIDEBAR_BREAKPOINT, isEditorRoute, sidebarCollapsed as collapsedFor } from '#lib/dashboard/sidebar.js';
+	import { crumbName } from '#lib/dashboard/crumb.svelte.js';
 	import { sectionForPath, sectionLabel } from '#lib/dashboard/nav-sections.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { DEFAULT_THEME_COLOR, watchThemeColor } from '#lib/design-system/theme-color.js';
@@ -80,9 +81,10 @@
 	// The top bar carries only the breadcrumb (FEAT-npc3ge): the page's title
 	// is the H1 in the content, so a section is named once per screen. The
 	// trail runs from the workspace root through the section; a detail route
-	// (an execution, a datastore) adds its id as the current crumb.
+	// (an execution, a data table) adds its name as the current crumb.
 	const section = $derived(sectionForPath(page.url.pathname));
-	const detailCrumb = $derived(['executions', 'datastores'].includes(section) ? (page.params.id ?? '') : '');
+	const detailID = $derived(['executions', 'datastores'].includes(section) ? (page.params.id ?? '') : '');
+	const detailCrumb = $derived(crumbName(detailID) ?? detailID);
 </script>
 
 <svelte:head>
@@ -169,7 +171,7 @@
 		     sidebar's one job and every detail route keeps its own back
 		     control, so a clickable crumb would be a second link named exactly
 		     like the sidebar's — two affordances pretending to be one. The
-		     trail states the current section, then the item's id. -->
+		     trail states the current section, then the item's name. -->
 		<nav aria-label={m.common_breadcrumb()} class="min-w-0 flex-1">
 			<ol class="flex min-w-0 items-center gap-1 text-xs">
 				<li class="shrink-0 truncate font-medium text-muted-foreground" aria-current={detailCrumb ? undefined : 'page'}>
@@ -177,7 +179,7 @@
 				</li>
 				{#if detailCrumb}
 					<li aria-hidden="true" class="shrink-0 text-muted-foreground">/</li>
-					<li class="min-w-0 truncate font-mono text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
+					<li class="min-w-0 truncate text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
 				{/if}
 			</ol>
 		</nav>

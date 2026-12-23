@@ -24,7 +24,16 @@ type TypeCatalog interface {
 // NodeDefinition is the compiler-facing portion of registered node metadata.
 type NodeDefinition struct {
 	// Pauses marks a node that may park its run; see validateFastEndpoints.
-	Pauses  bool
+	Pauses bool
+	// Harmless reports whether running a node so configured again, or losing
+	// that it ran, changes nothing outside its run. Nil is a node that may do
+	// anything, which is what one nobody looked at is.
+	Harmless func(parameters map[string]any) bool
+	// AsksFirst marks a node that finds out only while it runs whether it is
+	// about to have an effect, and calls engine.Request.Effects before it does.
+	AsksFirst bool
+	// Answers marks a node that answers the caller while the run goes on.
+	Answers bool
 	Type    string
 	Version TypeVersion
 	Inputs  []Port
@@ -1075,29 +1084,12 @@ func restatedRequirement(invalid error, missing []string) string {
 }
 
 func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
-	return NodeDefinition{
-		Type:                   definition.Type,
-		Version:                definition.Version,
-		LoopEntry:              definition.LoopEntry,
-		ReentryPoint:           definition.ReentryPoint,
-		WholeBatch:             definition.WholeBatch,
-		ErrorAsMessage:         definition.ErrorAsMessage,
-		AttachmentRoot:         definition.AttachmentRoot,
-		Inputs:                 append([]Port(nil), definition.Inputs...),
-		Outputs:                append([]Port(nil), definition.Outputs...),
-		RequiredParameters:     append([]string(nil), definition.RequiredParameters...),
-		RequiredFor:            definition.RequiredFor,
-		ParameterMissing:       definition.ParameterMissing,
-		PortsFor:               definition.PortsFor,
-		RequiredInputsFor:      definition.RequiredInputsFor,
-		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),
-		RequiredCredentialsFor: definition.RequiredCredentialsFor,
-		CredentialTypes:        append([]string(nil), definition.CredentialTypes...),
-		AcceptsCredential:      definition.AcceptsCredential,
-		ExecutorID:             definition.ExecutorID,
-		Validate:               definition.Validate,
-		ParameterLabel:         definition.ParameterLabel,
-	}
+	definition.Inputs = append([]Port(nil), definition.Inputs...)
+	definition.Outputs = append([]Port(nil), definition.Outputs...)
+	definition.RequiredParameters = append([]string(nil), definition.RequiredParameters...)
+	definition.RequiredCredentials = append([]string(nil), definition.RequiredCredentials...)
+	definition.CredentialTypes = append([]string(nil), definition.CredentialTypes...)
+	return definition
 }
 
 // undeclaredCredentials refuses every credential a node attaches under a type

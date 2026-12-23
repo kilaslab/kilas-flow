@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -220,6 +221,10 @@ func run(args []string) error {
 	db, err := database.Open(ctx, cfg.Database, log)
 	if err != nil {
 		return err
+	}
+	var configurationChanges freshcache.Changes
+	if err := repository.WatchConfiguration(db.DB, configurationChanges.Changed); err != nil {
+		return fmt.Errorf("watch the configuration: %w", err)
 	}
 	defer func() {
 		if err := db.Close(); err != nil {
@@ -1082,9 +1087,19 @@ func run(args []string) error {
 		// because it was called early.
 		if err := runtime.EnableFast(engine.FastOptions{
 			Concurrency:       cfg.Execution.FastConcurrency,
-			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log),
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 0),
+			Changes:           &configurationChanges,
 		}); err != nil {
 			return fmt.Errorf("enable fast endpoints: %w", err)
+		}
+	}
+	if role.runsWorkers() && role.runsAPI() {
+		if err := runtime.EnableInline(engine.InlineOptions{
+			Concurrency:       cfg.Execution.MaxConcurrent,
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 1),
+			Changes:           &configurationChanges,
+		}); err != nil {
+			return fmt.Errorf("enable inline runs: %w", err)
 		}
 	}
 	if role.runsWorkers() {
@@ -1260,7 +1275,7 @@ func run(args []string) error {
 		Usage:            repository.NewUsageStore(db.DB),
 		NotificationLog:  outbox,
 		Webhook:          webhookHandler,
-		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log).
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
 		OptionLoader: optionLoader,

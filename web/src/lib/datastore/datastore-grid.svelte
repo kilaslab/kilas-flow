@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Download from '@lucide/svelte/icons/download';
-	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Upload from '@lucide/svelte/icons/upload';
 	import X from '@lucide/svelte/icons/x';
-	import KeyRound from '@lucide/svelte/icons/key-round';
+	import Rows3 from '@lucide/svelte/icons/rows-3';
+	import SearchX from '@lucide/svelte/icons/search-x';
 
 	import { fieldErrors, message } from '#lib/api/http.js';
 	import { getDatastore, listDatastores } from '#lib/api/generated/datastores/datastores.js';
@@ -34,9 +34,11 @@
 	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
 	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import RowActions, { type RowAction } from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import SyncedCheckbox from '#lib/components/dashboard/synced-checkbox.svelte';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -68,8 +70,11 @@
 		rowInputKind,
 		sortable,
 		typedCell,
+		columnTitle,
+		shortCellText,
 		uniqueAllowed,
 		displayType,
+		figures,
 		gridColumns,
 		isSystemColumn,
 		type GridColumn
@@ -86,6 +91,7 @@
 	import { toast } from 'svelte-sonner';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import CreateApiDialog from './create-api-dialog.svelte';
+	import GridCellEditor from './grid-cell-editor.svelte';
 	import GridFilterBar from './grid-filter-bar.svelte';
 	import { filterParam, gridFilter, liveConditions, searchConditions, type ApiFilterCondition, type FilterMatch } from './grid-filter';
 
@@ -130,7 +136,9 @@
 		onFailure?: (code: 'not-found' | 'load-failed' | 'write-failed', message: string) => void;
 	} = $props();
 
-	const PAGE_SIZE = 20;
+	const PAGE_SIZE = 50;
+	// The most rows read again in one go to put a change on screen.
+	const MAX_RELOADED_ROWS = DRAIN_PAGE_LIMIT;
 
 	const id = $derived(datastoreId);
 
@@ -142,6 +150,9 @@
 	let loading = $state(true);
 	let loadingMore = $state(false);
 	let failure = $state<unknown>(null);
+	// Whether this table's rows were read once: from then on they stay, dimmed,
+	// while other ones are read.
+	let loadedOnce = $state(false);
 
 	// Row selection is by id: the system column every datastore carries. A
 	// record rather than a Set, because the checkbox primitive declares its
@@ -181,9 +192,17 @@
 
 	let renaming = $state<string | null>(null);
 	let renameValue = $state('');
-	// The header's inline rename has one field, and its refusal is tied to it.
 	let renameError = $state<string | null>(null);
+	let renameForm = $state<HTMLFormElement | null>(null);
+	let savingRename = $state(false);
 	const headers = $derived<GridColumn[]>(gridColumns(detail?.columns ?? []));
+	// A table whose columns this reader cannot change is read, not built: its
+	// headers are titles, and what only the builder needs (types, the count of
+	// columns, a whole identifier) stays out of the cells.
+	const reading = $derived(!canManageColumns);
+	const emptyText = $derived(reading ? '—' : m.datastores_null());
+	const titleOf = (column: { name: string }) => (reading ? columnTitle(column) : column.name);
+	const textOf = (value: unknown, column: GridColumn) => (reading ? shortCellText(value, column) : cellText(value, column));
 	const userColumns = $derived<DatastoreColumnResource[]>(
 		(detail?.columns ?? []).filter((column) => !isSystemColumn(column.name))
 	);
@@ -195,9 +214,11 @@
 	let sortColumn = $state('');
 	let sortDirection = $state<'asc' | 'desc'>('asc');
 	let editingCell = $state<{ rowID: string; column: string } | null>(null);
-	let cellDraft = $state('');
 	let cellError = $state<string | null>(null);
-	let savingCell = $state(false);
+	/** The cell whose value is on its way to the server. */
+	let savingCell = $state<string | null>(null);
+	let filterBar = $state<ReturnType<typeof GridFilterBar> | null>(null);
+	let gridElement = $state<HTMLElement | null>(null);
 	// The file cell a file is being picked for, or uploaded to; one at a time.
 	let fileTarget = $state<{ rowID: string; column: string } | null>(null);
 	let fileBusy = $state<string | null>(null);
@@ -248,6 +269,9 @@
 	$effect(() => {
 		const current = id;
 		detail = null;
+		rows = emptyPage();
+		loadedOnce = false;
+		editingCell = null;
 		search = '';
 		filterConditions = [];
 		filterMatch = 'and';
@@ -302,24 +326,36 @@
 			detailLoading = false;
 		}
 	}
-	async function load(datastoreID: string) {
+	/**
+	 * Reads the rows from the top. The ones on screen stay until the answer is
+	 * in. `keep` is a reread of the same list after a change to it: as many
+	 * rows are read as were loaded, and the ticked ones stay ticked, so the
+	 * reader is not sent back to the first page.
+	 */
+	async function load(datastoreID: string, keep = false) {
 		const token = guard.start();
+		const wanted = keep ? Math.min(MAX_RELOADED_ROWS, Math.max(PAGE_SIZE, rows.items.length + (canLoadMore(rows) ? 0 : 1))) : PAGE_SIZE;
 		loading = true;
 		failure = null;
-		checkState = {};
-		allChecked = false;
-		total = null;
+		if (!keep) checkState = {};
 		const filter = filterParam(currentFilter());
 		try {
-			const response = await listDatastoreRows(datastoreID, listParams());
+			const response = await listDatastoreRows(datastoreID, { ...listParams(), limit: wanted });
 			if (response.status !== 200) throw new Error(m.datastores_error_row_list_response());
 			if (!guard.holds(token)) return;
 			rows = readPage(response.data);
-			void loadTotal(datastoreID, filter, token);
+			loadedOnce = true;
+			// A page with nothing after it is its own count.
+			if (!canLoadMore(rows)) total = rows.items.length;
+			else {
+				if (!keep) total = null;
+				void loadTotal(datastoreID, filter, token);
+			}
 		} catch (cause) {
 			if (!guard.holds(token)) return;
 			failure = cause;
 			rows = emptyPage();
+			total = null;
 			onFailure?.(hasStatus(cause, 404) ? 'not-found' : 'load-failed', message(cause));
 		} finally {
 			if (guard.holds(token)) loading = false;
@@ -369,8 +405,41 @@
 	 * embed answers the host's `refresh` with it rather than with success. */
 	export async function refresh(): Promise<boolean> {
 		await loadDetail(id);
-		await load(id);
+		await load(id, true);
 		return detailFailure === null && failure === null;
+	}
+
+	/** Whether the rows shown are a search's or a filter's, not the whole table. */
+	const narrowed = $derived(search.trim() !== '' || appliedConditions.length > 0);
+
+	function clearNarrowing() {
+		const wasSearching = search !== '';
+		search = '';
+		filterConditions = [];
+		filterMatch = 'and';
+		filterBar?.reset();
+		// Clearing the search box starts its own read.
+		if (!wasSearching) void load(id);
+		focusSearch();
+	}
+
+	/** Where focus goes when the control that had it is gone with what it did. */
+	function focusSearch() {
+		setTimeout(() => {
+			const active = document.activeElement;
+			if (!active || active === document.body) document.getElementById('datastore-search')?.focus();
+		});
+	}
+
+	/** One row again, after a change that only the server can spell out. */
+	async function rereadRow(rowID: string) {
+		const response = await listDatastoreRows(id, { limit: 1, ...filterParam({ type: 'and', filters: [{ columnName: 'id', condition: 'eq', value: Number(rowID) }] }) });
+		if (response.status === 200) replaceRow(rowID, readPage(response.data).items[0]);
+	}
+
+	/** Puts a changed row where it is: a sort or a filter is applied again by the reader, not under them. */
+	function replaceRow(rowID: string, next: RowListOutputBodyItemsItem | undefined) {
+		if (next) rows = { ...rows, items: rows.items.map((row) => (String(row.id) === rowID ? { ...row, ...next } : row)) };
 	}
 
 	// Rows arrive in the server's order: the sort is a query parameter, so
@@ -387,41 +456,36 @@
 		void load(id);
 	}
 
-	function startCellEdit(rowID: string, column: GridColumn, current: unknown) {
+	const cellKey = (rowID: string, column: string) => `${rowID}:${column}`;
+
+	function startCellEdit(rowID: string, column: GridColumn) {
 		if (!canWriteRows || column.system || isSystemColumn(column.name)) return;
 		// A file cell is set by upload, never typed: the row endpoints refuse one.
 		if (!typedCell(column.type)) return;
 		editingCell = { rowID, column: column.name };
-		// A json cell edits as its JSON (never "[object Object]"); every other
-		// cell edits as stored, so a datetime keeps its ISO instant rather than
-		// the localized, yearless text the grid shows, which would not parse back.
-		cellDraft =
-			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : String(current);
 		cellError = null;
 	}
 
-	function cancelCellEdit() {
+	/** Ends the edit of a cell, unless another one has been opened meanwhile. */
+	function endCellEdit(rowID: string, column: string, stay: boolean) {
+		if (editingCell?.rowID !== rowID || editingCell.column !== column) return;
 		editingCell = null;
-		cellDraft = '';
 		cellError = null;
+		if (!stay) return;
+		void tick().then(() => gridElement?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(rowID, column))}"]`)?.focus());
 	}
 
-	async function commitCellEdit(column: GridColumn) {
-		const targetCell = editingCell;
-		if (!targetCell || savingCell) return;
-		const target = rows.items.find((row) => String(row.id) === targetCell.rowID);
-		if (!target) {
-			cancelCellEdit();
-			return;
-		}
+	async function commitCellEdit(rowID: string, column: GridColumn, draft: string, stay: boolean) {
+		const key = cellKey(rowID, column.name);
+		// The field that closes loses focus as it goes, and leaving a field saves
+		// it: an edit that has ended is not saved again.
+		if (savingCell === key || editingCell?.rowID !== rowID || editingCell.column !== column.name) return;
 		const declaration = userColumns.find((candidate) => candidate.name === column.name);
-		let next: unknown = cellDraft;
-		if (declaration && declaration.type === 'boolean') {
-			next = cellDraft.trim().toLowerCase() === 'true';
-		} else if (declaration) {
-			if (cellDraft.trim() === '') next = null;
+		let next: unknown = draft;
+		if (declaration) {
+			if (draft.trim() === '') next = null;
 			else {
-				const coerced = coerceValue(declaration.type, declaration.name, cellDraft, declaration.options ?? []);
+				const coerced = coerceValue(declaration.type, titleOf(declaration), draft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
 					return;
@@ -429,27 +493,23 @@
 				next = coerced.value;
 			}
 		}
-		savingCell = true;
+		savingCell = key;
 		cellError = null;
-	try {
-		const response = await updateDatastoreRows(id, {
-			filter: { type: 'and', filters: [{ columnName: 'id', condition: 'eq', value: Number(targetCell.rowID) }] },
-			values: { [column.name]: next }
-		});
+		try {
+			const response = await updateDatastoreRows(id, {
+				filter: { type: 'and', filters: [{ columnName: 'id', condition: 'eq', value: Number(rowID) }] },
+				values: { [column.name]: next }
+			});
 			if (response.status !== 200) throw new Error(m.datastores_error_row_update_response());
-			cancelCellEdit();
+			replaceRow(rowID, response.data.rows?.[0] ?? { [column.name]: next });
+			endCellEdit(rowID, column.name, stay);
 			onRowsChanged?.('updated', 1);
-			await load(id);
 		} catch (error) {
 			cellError = message(error);
 			onFailure?.('write-failed', cellError);
 		} finally {
-			savingCell = false;
+			if (savingCell === key) savingCell = null;
 		}
-	}
-
-	function fileKey(rowID: string, column: string): string {
-		return `${rowID}\u0000${column}`;
 	}
 
 	function pickFile(rowID: string, column: string) {
@@ -461,16 +521,16 @@
 	}
 
 	/** One file action at a time. An upload or a clear changes the row, so it
-	 * rereads the page and tells the host; a download changes nothing. */
+	 * rereads that row and tells the host; a download changes nothing. */
 	async function runFileAction(rowID: string, column: string, action: () => Promise<unknown>, write: boolean) {
 		if (fileBusy !== null) return;
-		fileBusy = fileKey(rowID, column);
+		fileBusy = cellKey(rowID, column);
 		cellError = null;
 		try {
 			await action();
 			if (write) {
 				onRowsChanged?.('updated', 1);
-				await load(id);
+				await rereadRow(rowID);
 			}
 		} catch (error) {
 			cellError = message(error);
@@ -526,7 +586,7 @@
 				values[column.name] = boolDraft[column.name] ?? false;
 				continue;
 			}
-		const coerced = coerceValue(column.type, column.name, draft[column.name] ?? '', column.options ?? []);
+		const coerced = coerceValue(column.type, titleOf(column), draft[column.name] ?? '', column.options ?? []);
 		// An empty string means "leave it Null" rather than "store a
 		// wrongly-typed zero": the grid shows Null for missing cells.
 		if ((draft[column.name] ?? '').trim() === '') continue;
@@ -542,8 +602,9 @@
 			const response = await insertDatastoreRow(id, { values });
 			if (response.status !== 201) throw new Error(m.datastores_error_row_insert_response());
 			rowDialogOpen = false;
+			toast.success(m.datastores_row_added());
 			onRowsChanged?.('inserted', 1);
-			await load(id);
+			await load(id, true);
 		} catch (error) {
 			rowError = message(error);
 			onFailure?.('write-failed', rowError);
@@ -581,6 +642,7 @@
 			const response = await addDatastoreColumn(id, spec.value);
 			if (response.status !== 200) throw new Error(m.datastores_error_column_add_response());
 			columnDialogOpen = false;
+			toast.success(m.datastores_column_added({ column: spec.value.name }));
 			resetColumnForm();
 			await refresh();
 		} catch (error) {
@@ -623,30 +685,34 @@
 		renameError = null;
 	}
 
-	function cancelRename() {
-		renaming = null;
-		renameValue = '';
-		renameError = null;
-	}
-
-	async function commitRename(column: GridColumn) {
+	async function commitRename() {
+		const column = renaming;
+		if (column === null || savingRename) return;
 		const next = renameValue.trim();
-		if (!next || next === column.name) {
-			cancelRename();
+		if (next === column) {
+			renaming = null;
 			return;
 		}
 		// The column's own name is left out, so a change of case alone passes.
-		const others = userColumns.map((other) => other.name).filter((name) => name !== column.name);
+		const others = userColumns.map((other) => other.name).filter((name) => name !== column);
 		renameError = columnNameProblem(next, others);
-		if (renameError) return;
+		if (renameError) {
+			void focusFirstInvalid(renameForm);
+			return;
+		}
+		savingRename = true;
 		try {
-			const response = await renameDatastoreColumn(id, column.name, { name: next });
+			const response = await renameDatastoreColumn(id, column, { name: next });
 			if (response.status !== 200) throw new Error(m.datastores_error_column_rename_response());
-			cancelRename();
+			renaming = null;
+			toast.success(m.datastores_column_renamed({ column: next }));
 			await refresh();
 		} catch (error) {
 			renameError = fieldErrors(error).name ?? message(error);
+		} finally {
+			savingRename = false;
 		}
+		if (renameError) void focusFirstInvalid(renameForm);
 	}
 
 	// Making a column unique over rows that already repeat a value answers 409
@@ -659,6 +725,7 @@
 		try {
 			const response = await setDatastoreColumnUnique(id, column.name, { unique: !column.unique });
 			if (response.status !== 200) throw new Error(m.datastores_error_column_unique_response());
+			toast.success(column.unique ? m.datastores_column_repeats_allowed({ column: column.name }) : m.datastores_column_made_unique({ column: column.name }));
 			await refresh();
 		} catch (error) {
 			headerError = message(error);
@@ -674,6 +741,7 @@
 		try {
 			const response = await deleteDatastoreColumn(id, deletingColumn);
 			if (response.status !== 204) throw new Error(m.datastores_error_column_delete_response());
+			toast.success(m.datastores_column_deleted({ column: deletingColumn }));
 			deletingColumn = null;
 			await refresh();
 		} catch (error) {
@@ -681,6 +749,24 @@
 		} finally {
 			removingColumn = false;
 		}
+	}
+
+	/** What a column's menu offers. */
+	function columnActions(column: GridColumn): RowAction[] {
+		return [
+			{ label: m.datastores_rename_column(), onSelect: () => startRename(column) },
+			...(uniqueAllowed(column.type)
+				? [{ label: column.unique ? m.datastores_allow_repeats() : m.datastores_make_unique(), disabled: togglingUnique !== null, onSelect: () => void toggleUnique(column) }]
+				: []),
+			{
+				label: m.datastores_delete_column_submit(),
+				destructive: true,
+				onSelect: () => {
+					headerError = null;
+					deletingColumn = column.name;
+				}
+			}
+		];
 	}
 
 	async function removeRows() {
@@ -700,8 +786,16 @@
 			});
 			if (response.status !== 200) throw new Error(m.datastores_error_row_delete_response());
 			confirmingRows = false;
-			onRowsChanged?.('deleted', targets.length);
-			await load(id);
+			const count = targets.length;
+			toast.success(m.datastores_rows_deleted({ count }));
+			onRowsChanged?.('deleted', count);
+			// The rows go from what is loaded: the cursor Load more resumes from
+			// does not move when rows above it are gone.
+			const gone = new Set(targets);
+			rows = { ...rows, items: rows.items.filter((row) => !gone.has(String(row.id))) };
+			checkState = {};
+			if (total !== null) total = Math.max(0, total - count);
+			if (rows.items.length === 0 && canLoadMore(rows)) await load(id);
 		} catch (error) {
 			headerError = message(error);
 			onFailure?.('write-failed', headerError);
@@ -752,7 +846,7 @@
 			// refreshes the grid underneath the dialog.
 			if (report.failed.length === 0) {
 				if (report.inserted > 0) onRowsChanged?.('imported', report.inserted);
-				await load(id);
+				await load(id, true);
 			}
 		} catch (error) {
 			transferError = message(error);
@@ -781,9 +875,22 @@
 
 
 {#if detailLoading}
-	<div aria-live="polite" class="mt-3 overflow-hidden rounded-lg border border-border">
+	<!-- The shape of what comes: the name, the search box, the rows. -->
+	<div aria-live="polite">
 		<p class="sr-only">{m.common_loading({ label: m.datastores_noun() })}</p>
-		<div class="kf-skeleton h-(--kf-row-h-table)" aria-hidden="true"></div>
+		<div class="mt-3 grid gap-3" aria-hidden="true">
+			<div class="kf-skeleton h-9 w-48 rounded-md"></div>
+			<div class="kf-skeleton h-7 w-64 rounded-md"></div>
+			<div class="overflow-hidden rounded-xl border border-border bg-card">
+				{#each Array(8) as _}
+					<div class="flex h-(--kf-row-h-table) items-center gap-6 border-b border-border px-3 last:border-0">
+						<span class="kf-skeleton block h-3 w-8 rounded-sm"></span>
+						<span class="kf-skeleton block h-3 w-1/4 rounded-sm"></span>
+						<span class="kf-skeleton block h-3 w-1/5 rounded-sm"></span>
+					</div>
+				{/each}
+			</div>
+		</div>
 	</div>
 {:else if detailFailure || !detail}
 	<div class="mt-3 max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">
@@ -810,9 +917,11 @@
 	<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
 		<PageHeader title={detail.name}>
 			{#snippet description()}
-				<p class="text-xs text-muted-foreground">
-					{m.datastores_columns_summary({ count: userColumns.length })}
-				</p>
+				{#if !reading}
+					<p class="text-xs text-muted-foreground">
+						{m.datastores_column_count({ count: userColumns.length })}
+					</p>
+				{/if}
 			{/snippet}
 		</PageHeader>
 		<div class="flex flex-wrap gap-2">
@@ -865,46 +974,46 @@
 	{#if headerError}
 		<p role="alert" class="mt-3 text-xs text-destructive">{headerError}</p>
 	{/if}
-	<!-- Above the grid rather than in the header cell: the cell is as wide as
-	     the column, and a sentence there would stretch it. The rename input
-	     names this line, so it is read with the field. -->
-	{#if renameError}<div class="mt-3"><FieldError id="column-rename-error" text={renameError} /></div>{/if}
 
 	<div class="mt-3">
 		<div class="mb-3 flex flex-wrap items-center gap-2">
 			<label for="datastore-search" class="sr-only">{m.datastores_search_rows()}</label>
 			<Input
 				id="datastore-search"
+				type="search"
 				value={search}
 				placeholder={m.datastores_search_placeholder()}
 				class="max-w-64 text-xs"
 				oninput={(event) => (search = event.currentTarget.value)}
 			/>
-			<GridFilterBar columns={headers} active={appliedConditions.length} onApply={applyFilter} />
+			<GridFilterBar bind:this={filterBar} columns={headers} {titleOf} active={appliedConditions.length} onApply={applyFilter} />
 			<p class="text-xs tabular-nums text-muted-foreground" role="status">
 				{total === null
 					? m.datastores_rows_on_page({ count: rows.items.length })
 					: m.datastores_rows_of_total({ count: rows.items.length, total })}
 			</p>
-			{#if cellError}<p role="alert" class="text-xs text-destructive">{cellError}</p>{/if}
+			{#if cellError}<p id="datastore-cell-error" role="alert" class="text-xs text-destructive">{cellError}</p>{/if}
 			{#if canWriteRows}
 				<input bind:this={fileInput} type="file" class="hidden" tabindex="-1" aria-hidden="true" onchange={uploadPicked} />
 			{/if}
 		</div>
 		<ListStates
 			label={m.datastores_rows()}
-			{loading}
+			loading={loading && !loadedOnce}
 			failed={failure !== null}
 			error={failure}
-		count={rows.items.length}
-		rowClass="h-(--kf-row-h-table)"
-		onRetry={() => void load(id)}
-		onRetryMore={() => void loadMore()}
-			emptyIcon={Plus}
+			count={failure !== null ? rows.items.length : 1}
+			rows={8}
+			rowClass="h-(--kf-row-h-table)"
+			onRetry={() => void load(id)}
+			onRetryMore={() => void loadMore()}
+			emptyIcon={Rows3}
 			emptyTitle={m.datastores_empty_rows_title()}
 			emptyBody={m.datastores_empty_rows_body()}
 		>
-			<div class="overflow-hidden rounded-xl border border-border bg-card">
+			<!-- An empty table keeps its header: the columns are what the reader
+			     built, and what a search looked through. -->
+			<div bind:this={gridElement} class="overflow-hidden rounded-xl border border-border bg-card transition-opacity duration-(--kf-dur-fast) {loading ? 'opacity-60' : ''}" aria-busy={loading}>
 				<Table.Root class="min-w-[44rem]">
 					<Table.Caption class="sr-only">{m.datastores_rows_caption({ name: detail.name })}</Table.Caption>
 					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground [&_td]:h-(--kf-row-h-table)">
@@ -919,94 +1028,30 @@
 								</Table.Head>
 							{/if}
 							{#each headers as column (column.name)}
-								<Table.Head scope="col">
+								<Table.Head scope="col" class={figures(column) ? 'text-right' : ''} aria-sort={sortColumn === column.name ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}>
 									<span class="inline-flex items-center gap-2 normal-case">
 										{#if sortable(column.type)}
 											<button
 												type="button"
 												class="rounded font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-1"
 												aria-label={sortColumn === column.name && sortDirection === 'asc'
-													? m.datastores_sort_by_descending({ column: column.name })
-													: m.datastores_sort_by_ascending({ column: column.name })}
-												title={m.datastores_sort_by({ column: column.name })}
+													? m.datastores_sort_by_descending({ column: titleOf(column) })
+													: m.datastores_sort_by_ascending({ column: titleOf(column) })}
+												title={m.datastores_sort_by({ column: titleOf(column) })}
 												onclick={() => toggleSort(column.name)}
 											>
-												{column.name}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
+												{titleOf(column)}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
 											</button>
 										{:else}
 											<!-- The engine sorts neither a file nor a json column, and a refused sort fails the whole query. -->
-											<span class="font-medium">{column.name}</span>
+											<span class="font-medium">{titleOf(column)}</span>
 										{/if}
-										{#if renaming === column.name}
-											<Input
-												class="h-6 w-32 text-xs normal-case"
-												value={renameValue}
-												aria-label={m.datastores_rename_column_aria({ column: column.name })}
-												aria-invalid={renameError ? 'true' : undefined}
-												aria-describedby={describedBy(renameError && 'column-rename-error')}
-												oninput={(event) => {
-													renameValue = event.currentTarget.value;
-													renameError = null;
-												}}
-												onkeydown={(event) => {
-													if (event.key === 'Enter') void commitRename(column);
-													if (event.key === 'Escape') cancelRename();
-												}}
-												onblur={() => {
-													if (renaming === column.name) void commitRename(column);
-												}}
-											/>
-										{:else}
-											{#if !column.system}
-												<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
-												{#each columnBadges(column) as badge (badge)}
-													<span class="rounded border border-border px-1 text-2xs font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
-												{/each}
-											{/if}
-											{#if !column.system && canManageColumns}
-												{#if uniqueAllowed(column.type)}
-													<Button
-														type="button"
-														variant="ghost"
-														size="icon"
-														class="size-6 {column.unique ? 'text-foreground' : 'text-muted-foreground'}"
-														aria-pressed={column.unique ? 'true' : 'false'}
-														aria-label={column.unique
-															? m.datastores_unique_off_aria({ column: column.name })
-															: m.datastores_unique_on_aria({ column: column.name })}
-														title={column.unique
-															? m.datastores_unique_off_aria({ column: column.name })
-															: m.datastores_unique_on_aria({ column: column.name })}
-														disabled={togglingUnique === column.name}
-														onclick={() => toggleUnique(column)}
-													>
-														<KeyRound aria-hidden="true" class="size-3.5" />
-													</Button>
-												{/if}
-												<Button
-													type="button"
-													variant="ghost"
-													size="icon"
-													class="size-6"
-													aria-label={m.datastores_rename_column_aria({ column: column.name })}
-													onclick={() => startRename(column)}
-												>
-													<Pencil aria-hidden="true" class="size-3.5" />
-												</Button>
-												<Button
-													type="button"
-													variant="ghost"
-													size="icon"
-													class="size-6 text-muted-foreground hover:text-destructive"
-													aria-label={m.datastores_delete_column_aria({ column: column.name })}
-													onclick={() => {
-														headerError = null;
-														deletingColumn = column.name;
-													}}
-												>
-													<Trash2 aria-hidden="true" class="size-3.5" />
-												</Button>
-											{/if}
+										{#if !column.system && !reading}
+											<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
+											{#each columnBadges(column) as badge (badge)}
+												<span class="rounded border border-border px-1 text-2xs font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
+											{/each}
+											<RowActions label={m.datastores_column_actions({ column: column.name })} actions={columnActions(column)} />
 										{/if}
 									</span>
 								</Table.Head>
@@ -1029,27 +1074,25 @@
 								{#each headers as column (column.name)}
 									{@const editing = editingCell?.rowID === rowID && editingCell?.column === column.name}
 									{@const locked = column.system || !canWriteRows}
-									<Table.Cell class="max-w-56 truncate px-3 py-2 tabular-nums">
+									<Table.Cell class="max-w-56 px-3 py-2 tabular-nums {editing ? 'relative' : 'truncate'} {figures(column) ? 'text-right' : ''}">
 										{#if editing}
-											<Input
-												value={cellDraft}
-												aria-label={m.datastores_edit_cell_aria({ column: column.name, row: rowID })}
-												class="h-6 text-xs"
-												disabled={savingCell}
-												oninput={(event) => (cellDraft = event.currentTarget.value)}
-												onkeydown={(event) => {
-													if (event.key === 'Enter') void commitCellEdit(column);
-													if (event.key === 'Escape') cancelCellEdit();
-												}}
-												onblur={() => {
-													if (editingCell?.rowID === rowID) void commitCellEdit(column);
-												}}
+											<GridCellEditor
+												{column}
+												value={row[column.name]}
+												label={m.datastores_edit_cell_aria({ column: titleOf(column), row: rowID })}
+												{emptyText}
+												textOf={(value) => textOf(value, column)}
+												saving={savingCell === cellKey(rowID, column.name)}
+												invalid={cellError !== null}
+												errorId="datastore-cell-error"
+												onCommit={(draft, stay) => void commitCellEdit(rowID, column, draft, stay)}
+												onCancel={(stay) => endCellEdit(rowID, column.name, stay)}
 											/>
 										{:else if !column.system && column.type === 'file'}
 											{@const file = fileCell(row[column.name])}
 											{@const empty = isNullCell(row, column)}
 											{@const actions = fileCellActions(canWriteRows, file !== null, empty)}
-											{@const busy = fileBusy === fileKey(rowID, column.name)}
+											{@const busy = fileBusy === cellKey(rowID, column.name)}
 											<span class="flex max-w-full items-center gap-1">
 												{#if file && actions.download}
 													<button type="button" title={cellHover(row[column.name], column)} aria-label={m.datastores_file_download_aria({ name: file.name, column: column.name, row: rowID })} class="flex min-w-0 items-center gap-1 hover:underline" disabled={busy} onclick={() => void runFileAction(rowID, column.name, () => downloadFileCell(id, rowID, column.name, file), false)}>
@@ -1058,7 +1101,7 @@
 														<span class="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
 													</button>
 												{:else if empty}
-													<span class="text-muted-foreground">{m.datastores_null()}</span>
+													<span class="text-muted-foreground">{emptyText}</span>
 												{:else}
 													<span class="truncate" title={cellText(row[column.name], column)}>{cellText(row[column.name], column)}</span>
 												{/if}
@@ -1075,19 +1118,19 @@
 											</span>
 										{:else if isNullCell(row, column)}
 											{#if canWriteRows}
-												<button type="button" title={column.system ? m.datastores_cell_readonly_title() : m.datastores_cell_empty_title()} aria-label={cellButtonLabel({ column: column.name, system: column.system, rowID, text: cellText(row[column.name], column), empty: isNullCell(row, column) })} class="text-muted-foreground {column.system ? '' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
-													<span>{m.datastores_null()}</span>
+												<button type="button" title={column.system ? m.datastores_cell_readonly_title() : m.datastores_cell_empty_title()} aria-label={cellButtonLabel({ column: titleOf(column), system: column.system, rowID, text: textOf(row[column.name], column), empty: isNullCell(row, column) })} class="text-muted-foreground {column.system ? '' : 'hover:underline'}" data-cell={cellKey(rowID, column.name)} onclick={() => startCellEdit(rowID, column)} disabled={locked}>
+													<span>{emptyText}</span>
 												</button>
 											{:else}
-												<span class="text-muted-foreground">{m.datastores_null()}</span>
+												<span class="text-muted-foreground">{emptyText}</span>
 											{/if}
 										{:else}
 											{#if canWriteRows}
-												<button type="button" title={column.system ? cellHover(row[column.name], column) : m.datastores_cell_value_title({ value: cellHover(row[column.name], column) })} aria-label={cellButtonLabel({ column: column.name, system: column.system, rowID, text: cellText(row[column.name], column), empty: isNullCell(row, column) })} class="max-w-full truncate {column.system ? 'cursor-default' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
-													{cellText(row[column.name], column)}
+												<button type="button" title={column.system ? cellHover(row[column.name], column) : m.datastores_cell_value_title({ value: cellHover(row[column.name], column) })} aria-label={cellButtonLabel({ column: titleOf(column), system: column.system, rowID, text: textOf(row[column.name], column), empty: isNullCell(row, column) })} class="max-w-full truncate {column.system ? 'cursor-default' : 'hover:underline'}" data-cell={cellKey(rowID, column.name)} onclick={() => startCellEdit(rowID, column)} disabled={locked}>
+													{textOf(row[column.name], column)}
 												</button>
 											{:else}
-												<span title={cellHover(row[column.name], column)}>{cellText(row[column.name], column)}</span>
+												<span title={cellHover(row[column.name], column)}>{textOf(row[column.name], column)}</span>
 											{/if}
 										{/if}
 									</Table.Cell>
@@ -1096,10 +1139,26 @@
 						{/each}
 					</Table.Body>
 				</Table.Root>
+				{#if visibleItems.length === 0}
+					{#if narrowed}
+						<EmptyState class="min-h-40 rounded-none border-0" icon={SearchX} title={m.datastores_no_match_title()} body={m.datastores_no_match_body()}>
+							{#snippet action()}
+								<Button class="mt-3" variant="outline" onclick={clearNarrowing}>{m.datastores_no_match_clear()}</Button>
+							{/snippet}
+						</EmptyState>
+					{:else}
+						<EmptyState
+							class="min-h-40 rounded-none border-0"
+							icon={Rows3}
+							title={m.datastores_empty_rows_title()}
+							body={canManageColumns && userColumns.length === 0 ? m.datastores_empty_columns_body() : canWriteRows ? m.datastores_empty_rows_body() : undefined}
+						/>
+					{/if}
+				{/if}
 			</div>
 			{#if canLoadMore(rows) && !pagingFailure}
 				<div class="mt-4 flex justify-center">
-					<Button variant="outline" onclick={() => void loadMore()} disabled={loadingMore}>
+					<Button variant="outline" onclick={() => void loadMore()} aria-disabled={loadingMore}>
 						{loadingMore ? m.datastores_loading_more() : m.datastores_load_more()}
 					</Button>
 				</div>
@@ -1124,13 +1183,13 @@
 				{@const kind = rowInputKind(column.type)}
 				<div class="grid gap-2">
 					<label for={kind === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
-						{column.name}{column.required ? ' *' : ''}
-						<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>
+						{titleOf(column)}{column.required ? ' *' : ''}
+						{#if !reading}<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>{/if}
 					</label>
 					{#if kind === 'boolean'}
 						<div class="flex items-center gap-2">
 							<SyncedCheckbox
-								label={column.name}
+								label={titleOf(column)}
 								checked={boolDraft[column.name] ?? false}
 								onToggle={(next) => (boolDraft = { ...boolDraft, [column.name]: next })}
 							/>
@@ -1330,8 +1389,37 @@
 	</Dialog.Content>
 </Dialog.Root>
 
+<Dialog.Root open={renaming !== null} onOpenChange={(open) => { if (!open && !savingRename) renaming = null; }}>
+	<Dialog.Content aria-describedby="column-rename-description" onCloseAutoFocus={focusSearch}>
+		<Dialog.Header>
+			<Dialog.Title>{m.datastores_rename_column()}</Dialog.Title>
+			<Dialog.Description id="column-rename-description">{m.datastores_rename_column_description()}</Dialog.Description>
+		</Dialog.Header>
+		<form bind:this={renameForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void commitRename(); }}>
+			<div class="grid gap-2">
+				<label for="column-rename" class="text-sm font-medium">{m.datastores_name_label()}</label>
+				<Input
+					id="column-rename"
+					bind:value={renameValue}
+					autocomplete="off"
+					spellcheck={false}
+					aria-invalid={renameError ? 'true' : undefined}
+					aria-describedby={describedBy(renameError && 'column-rename-error', 'column-rename-hint')}
+					oninput={() => (renameError = null)}
+				/>
+				<FieldError id="column-rename-error" text={renameError} />
+				<p id="column-rename-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_column_name_hint()}</p>
+			</div>
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (renaming = null)} disabled={savingRename}>{m.datastores_cancel()}</Button>
+				<Button type="submit" disabled={savingRename}>{savingRename ? m.datastores_saving() : m.datastores_rename_column()}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
 <Dialog.Root open={deletingColumn !== null} onOpenChange={(open) => { if (!open) deletingColumn = null; }}>
-	<Dialog.Content aria-describedby="column-delete-description">
+	<Dialog.Content aria-describedby="column-delete-description" onCloseAutoFocus={focusSearch}>
 		<Dialog.Header>
 			<Dialog.Title>{m.datastores_delete_column_title({ column: deletingColumn ?? '' })}</Dialog.Title>
 			<Dialog.Description id="column-delete-description">
@@ -1349,7 +1437,7 @@
 </Dialog.Root>
 
 <Dialog.Root bind:open={confirmingRows}>
-	<Dialog.Content aria-describedby="rows-delete-description">
+	<Dialog.Content aria-describedby="rows-delete-description" onCloseAutoFocus={focusSearch}>
 		<Dialog.Header>
 			<Dialog.Title>{m.datastores_delete_rows_title({ count: selectedIDs.length })}</Dialog.Title>
 			<Dialog.Description id="rows-delete-description">

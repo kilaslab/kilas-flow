@@ -8,6 +8,7 @@ vi.mock('#lib/api/generated/executions/executions.js', () => api);
 vi.mock('./execution-watch', () => stream);
 
 import { followRun } from './follow-run';
+import { RunLog } from './run-log.svelte';
 
 let emit: (event: Partial<ExecutionEvent>) => void;
 let end: () => void;
@@ -44,6 +45,22 @@ describe('followRun', () => {
 		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
 		expect(statuses).toEqual(['running', 'succeeded']);
 		expect(closed).toBe(true);
+	});
+
+	it('shows a run that waits for a person as it is read, and keeps following it', async () => {
+		records({ status: 'waiting', waitingQuestion: 'Refund?', resumeUrl: '/form-waiting/t' }, { status: 'running' }, { status: 'succeeded' });
+		const log = new RunLog();
+		const asked: (string | undefined)[] = [];
+		const following = followRun('ex_1', {
+			current: () => true,
+			onExecution: (execution) => {
+				log.watch(execution);
+				asked.push(log.asking?.question);
+			}
+		});
+		await vi.advanceTimersByTimeAsync(3100);
+		expect(await following).toMatchObject({ kind: 'finished' });
+		expect(asked).toEqual(['Refund?', undefined, undefined]);
 	});
 
 	it('hands the Chat panel its run back at a question, once the stream has delivered the pause', async () => {

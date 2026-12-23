@@ -160,10 +160,10 @@ func youTubeVideoFields(update bool) []node.PropertyDefinition {
 	}
 	if !update {
 		fields = append(fields, node.PropertyDefinition{Key: "notifySubscribers", Label: "Notify Subscribers", Kind: node.PropertyBoolean, Default: false,
-			Description: "Whether the channel's subscribers are told about the new video. Off unless set, as in n8n."})
+			Description: "Whether the channel's subscribers are told about the new video. Off unless set."})
 	} else {
 		fields = append(fields, node.PropertyDefinition{Key: "notifySubscribers", Label: "Notify Subscribers", Kind: node.PropertyBoolean, Default: false,
-			Description: "Kept for n8n's parameter shape: YouTube notifies subscribers only of an upload, so an update sends nothing for it."})
+			Description: "YouTube tells subscribers only about an upload, so this changes nothing for an update."})
 	}
 	return fields
 }
@@ -196,7 +196,7 @@ func youTubeNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "getAll",
-				Options: []node.PropertyOption{
+				Options: offeredBy(operationLists(youTubeOperations), []node.PropertyOption{
 					{Label: "Add", Value: "add"},
 					{Label: "Create", Value: "create"},
 					{Label: "Delete", Value: "delete"},
@@ -205,9 +205,7 @@ func youTubeNode() node.Definition {
 					{Label: "Rate", Value: "rate"},
 					{Label: "Update", Value: "update"},
 					{Label: "Upload", Value: "upload"},
-				},
-				Description: "Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. " +
-					"Video: Get, Get Many, Update, Upload, Rate, Delete. Video Category: Get Many.",
+				}),
 			},
 			{
 				Key: "channelId", Label: "Channel ID", Kind: node.PropertyString, Required: true,
@@ -247,7 +245,7 @@ func youTubeNode() node.Definition {
 				VisibleWhen: youTubeShownFor([]string{"video"}, "upload"),
 			},
 			{
-				Key: "rating", Label: "Rating", Kind: node.PropertyOptions, Required: true,
+				Key: "rating", Label: "Rating", Kind: node.PropertyOptions, Required: true, Default: "like",
 				Options: []node.PropertyOption{
 					{Label: "Dislike", Value: "dislike"}, {Label: "Like", Value: "like"}, {Label: "None", Value: "none"},
 				},
@@ -257,7 +255,7 @@ func youTubeNode() node.Definition {
 			{
 				Key: "part", Label: "Fields", Kind: node.PropertyMultiOptions, Default: []any{"*"},
 				Options: []node.PropertyOption{
-					{Label: "*", Value: "*"},
+					{Label: "All", Value: "*"},
 					{Label: "Branding Settings", Value: "brandingSettings"},
 					{Label: "Content Details", Value: "contentDetails"},
 					{Label: "Content Owner Details", Value: "contentOwnerDetails"},

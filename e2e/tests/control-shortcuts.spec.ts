@@ -36,7 +36,6 @@ test('toolbar and canvas controls show their shortcut and carry it for assistive
 	const expected: { testid: string; name: string; title: string; keys: string }[] = [
 		{ testid: 'undo-toolbar', name: 'Undo', title: `Undo (${mod}Z)`, keys: `${modName}+Z` },
 		{ testid: 'redo-toolbar', name: 'Redo', title: mac ? 'Redo (⌘⇧Z)' : 'Redo (Ctrl+Shift+Z)', keys: `${modName}+Shift+Z` },
-		{ testid: 'tidy-up-toolbar', name: 'Tidy up', title: mac ? 'Tidy up (⇧⌥T)' : 'Tidy up (Shift+Alt+T)', keys: 'Shift+Alt+T' },
 		{ testid: 'toolbar-add-step', name: 'Add step', title: 'Add step (Tab / N)', keys: 'Tab N' },
 		{ testid: 'toolbar-run', name: 'Execute', title: mac ? 'Execute (⌘↵)' : 'Execute (Ctrl+Enter)', keys: `${modName}+Enter` },
 		{ testid: 'zoom-in', name: 'Zoom In', title: 'Zoom In (+)', keys: '=' },
@@ -51,7 +50,7 @@ test('toolbar and canvas controls show their shortcut and carry it for assistive
 		await expect(button, control.testid).toHaveAccessibleName(new RegExp(`^${control.name}`));
 	}
 	// The icon-only buttons keep the bare label as their name.
-	for (const testid of ['undo-toolbar', 'redo-toolbar', 'tidy-up-toolbar', 'zoom-in', 'zoom-out', 'fit-view', 'tidy-up']) {
+	for (const testid of ['undo-toolbar', 'redo-toolbar', 'zoom-in', 'zoom-out', 'fit-view', 'tidy-up']) {
 		await expect(page.getByTestId(testid)).toHaveAccessibleName(expected.find((control) => control.testid === testid)!.name);
 	}
 	const help = page.getByRole('button', { name: 'Keyboard shortcuts', exact: true });

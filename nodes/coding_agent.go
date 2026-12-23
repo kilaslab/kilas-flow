@@ -204,7 +204,7 @@ func validateCodingAgent(n workflow.Node) error {
 		text, isText := n.Parameters[key].(string)
 		return strings.TrimSpace(text), isText && !strings.Contains(text, "{{") && !strings.HasPrefix(text, "=")
 	}
-	if strings.TrimSpace(textParameter(n.Parameters, "prompt")) == "" {
+	if statementText(n.Parameters, "prompt") == "" {
 		return errors.New("prompt is required")
 	}
 	if folder, known := literal("folder"); known && n.Parameters["folder"] != nil {
@@ -420,7 +420,7 @@ func (found *codingAgentAttached) shape(asked *codingagent.Request) error {
 // the same rules and never leaves the server.
 func (found *codingAgentAttached) offer(asked *codingagent.Request, ir workflow.IRNode, request engine.Request, item workflow.Item, index int) {
 	bound := map[string]ai.Tool{}
-	for _, tool := range bindToolsToItem(found.tools, item) {
+	for _, tool := range bindToolsToItem(found.tools, item, index) {
 		definition := tool.Definition()
 		schema, _ := json.Marshal(definition.Parameters)
 		if definition.Parameters == nil {

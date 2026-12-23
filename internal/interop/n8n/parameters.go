@@ -1317,8 +1317,18 @@ func legacySwitchUnusedOutput() map[string]any {
 	}
 }
 
+// groupedRows are the rows of a list kept as it is, as an import writes it,
+// or under "values", as the editor does.
+func groupedRows(value any) []any {
+	if wrapper, wrapped := value.(map[string]any); wrapped {
+		value = wrapper["values"]
+	}
+	rows, _ := value.([]any)
+	return rows
+}
+
 func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	rules, _ := node.Parameters["rules"].([]any)
+	rules := groupedRows(node.Parameters["rules"])
 	values := make([]any, 0, len(rules))
 	for _, entry := range rules {
 		rule, ok := entry.(map[string]any)
@@ -5553,7 +5563,7 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	columns, _ := node.Parameters["fieldsToSummarize"].([]any)
+	columns := groupedRows(node.Parameters["fieldsToSummarize"])
 	values := make([]any, 0, len(columns))
 	for _, entry := range columns {
 		row, _ := entry.(map[string]any)
@@ -5926,6 +5936,12 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The template was dropped: the prompt is sent as written and the tools are described to the model directly.",
 		})
 	}
+	if force, present := options["forceToolCallOnFirstIteration"]; present && force != nil {
+		// The same option under the same name, in this agent's own Options.
+		if force != false {
+			parameters["options"] = map[string]any{"forceToolCallOnFirstIteration": fromN8NValue(force)}
+		}
+	}
 	// Batching is accepted into neither document: this server runs items in
 	// order, so a batch size n8n ran in parallel would silently become
 	// sequential. Reported as dropped rather than carried.
@@ -5937,10 +5953,9 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	// Both of these are sub-node slots this server does not have. Reported
-	// rather than ignored: an agent that silently stops parsing its output, or
-	// silently loses its fallback model, still answers — it just answers
-	// differently from the workflow that was imported.
+	// Reported rather than ignored: an agent that silently stops parsing its
+	// output still answers — it just answers differently from the workflow
+	// that was imported.
 	if parser, _ := node.Parameters["hasOutputParser"].(bool); parser {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "hasOutputParser",
@@ -5948,14 +5963,17 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The agent was imported without it and returns the model's text unparsed until the parser is wired back up.",
 		})
 	}
-	if fallback, _ := node.Parameters["needsFallback"].(bool); fallback {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "needsFallback",
-			Reason: "this agent had a fallback chat model for when the first one fails, and this server's agent takes exactly one model. " +
-				"Only the primary model was carried.",
-		})
-	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	return parameters, issues
+}
+
+// carryFallbackSwitch carries the switch that gives an agent or a chain its
+// Fallback Model input, which is the same setting under the same name on both
+// sides. Off is the default of both, and is not written.
+func carryFallbackSwitch(target, source map[string]any) {
+	if fallback, _ := source["needsFallback"].(bool); fallback {
+		target["needsFallback"] = true
+	}
 }
 
 // agentToN8N writes the agent back.
@@ -5979,14 +5997,27 @@ func agentToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			options[key] = value
 		}
 	}
-	return map[string]any{
+	own, _ := node.Parameters["options"].(map[string]any)
+	for _, key := range sortedKeys(own) {
+		if key == "forceToolCallOnFirstIteration" {
+			options[key] = toN8NValue(own[key])
+			continue
+		}
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "options." + key,
+			Reason: fmt.Sprintf("this agent sets the option %q, which n8n's agent does not have; the exported agent runs without it.", key),
+		})
+	}
+	parameters := map[string]any{
 		// "define" rather than "auto": the prompt is written on this node, and
 		// telling n8n to take it from a connected chat trigger instead would
 		// discard the text being exported.
 		"promptType": "define",
 		"text":       toN8NValue(node.Parameters["prompt"]),
 		"options":    options,
-	}, lossy
+	}
+	carryFallbackSwitch(parameters, node.Parameters)
+	return parameters, lossy
 }
 
 // chainToKilas maps n8n's Basic LLM Chain onto this server's. The prompt
@@ -6034,13 +6065,7 @@ func chainToKilas(node Node) (map[string]any, []Unsupported) {
 				"The chain was imported without it and returns the model's text unparsed until the parser is wired back up.",
 		})
 	}
-	if fallback, _ := node.Parameters["needsFallback"].(bool); fallback {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "needsFallback",
-			Reason: "this chain had a fallback chat model for when the first one fails, and this server's chain takes exactly one model. " +
-				"Only the primary model was carried.",
-		})
-	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	return parameters, issues
 }
 
@@ -6057,6 +6082,7 @@ func chainToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if messages := chainMessagesToN8N(node.Parameters["messages"]); messages != nil {
 		parameters["messages"] = messages
 	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	// n8n's auto mode always reads chatInput; a renamed field cannot be
 	// expressed there.
 	if field := stringParameter(node.Parameters, "inputField"); field != "" && field != "chatInput" {
@@ -8326,8 +8352,17 @@ func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
 // cross as themselves, and the read node's ignoreSSL note applies here too.
+//
+// An export leaves out a value that is the default, and n8n's trigger starts
+// on n8n's own feed. The node here starts empty, so the address is written out.
 func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	if _, named := converted["feedUrl"]; !named {
+		converted["feedUrl"] = "https://blog.n8n.io/rss/"
+	}
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {

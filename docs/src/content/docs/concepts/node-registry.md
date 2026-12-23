@@ -11,7 +11,7 @@ You need the details below when you write a node or a node pack, or want to know
 which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 157 distinct node types across 166 type-and-version pairs: 153 types (160 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 160 distinct node types across 169 type-and-version pairs: 156 types (163 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. To see what your own server has,
@@ -203,6 +203,11 @@ with it, so a property has exactly one rule and there is never a question of
 which wins. The shorthand is kept because it is genuinely the common case, and
 the older single-value form it replaced could not express "one of these", could
 not hide, and could not gate on version.
+
+An entry of `options` takes `visibleWhen` too, by the same rule. It is how one
+Operation list serves every resource: *Trash* is offered for a thread and not
+for a label. It says what a form offers, not what the node accepts, so a stored
+value that is no longer offered still shows and still runs.
 
 Visibility is always evaluated against parameters *with defaults filled in*. A
 rule reading `mode` on a node whose `mode` was never written would otherwise see

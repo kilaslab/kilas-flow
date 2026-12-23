@@ -30,8 +30,9 @@
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { toast } from 'svelte-sonner';
 	import { copyToClipboard } from '#lib/clipboard.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { whenInline } from '#lib/dashboard/when.js';
 
 	/**
 	 * Settings: account, API keys and instance info (FEAT-x5km1z).
@@ -105,7 +106,7 @@
 	let copied = $state(false);
 	let revoking = $state<APIKeyResource | null>(null);
 	let revokingBusy = $state(false);
-	let pageError = $state<string | null>(null);
+	let revokeError = $state<string | null>(null);
 
 	const authOff = $derived(health.data?.authEnabled === false);
 
@@ -148,16 +149,17 @@
 	async function confirmRevoke() {
 		if (!revoking || revokingBusy) return;
 		revokingBusy = true;
-		pageError = null;
+		revokeError = null;
 		try {
-			const { id } = revoking;
+			const { id, label: name } = revoking;
 			await revokeApiKey(id);
 			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadKeys();
 			focusNext(revoking !== null);
 			revoking = null;
+			toast.success(m.settings_revoked_toast({ name }));
 		} catch (error) {
-			pageError = message(error);
+			revokeError = message(error);
 		} finally {
 			revokingBusy = false;
 		}
@@ -196,11 +198,8 @@
 			<p class="text-xs text-muted-foreground">{m.settings_intro()}</p>
 		{/snippet}
 	</PageHeader>
-	{#if pageError}
-		<p role="alert" class="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{pageError}</p>
-	{/if}
 
-	<div class="mt-6 grid gap-6">
+	<div class="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4">
 		<section aria-label={m.settings_account()} class="rounded-xl border border-border bg-card p-4">
 			<h2 class="text-sm font-semibold">{m.settings_account()}</h2>
 			{#if authOff}
@@ -252,7 +251,7 @@
 							</Dialog.Description>
 						</Dialog.Header>
 						{#if minted}
-							<div class="grid gap-2">
+							<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 								<label for="minted-key" class="text-sm font-medium">{m.settings_copy_now()}</label>
 								<div class="flex items-center gap-2">
 									<code id="minted-key" class="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs select-all">{minted.token}</code>
@@ -313,15 +312,15 @@
 									<p class="truncate text-sm font-medium">{key.label}</p>
 									<p class="truncate text-xs text-muted-foreground" title={keyTitle(key)}>
 										<span class="font-mono">{key.prefix}</span>
-										{m.settings_key_created({ at: formatTimestamp(key.createdAt) })}
-										{#if key.lastUsedAt}{m.settings_key_last_used({ at: formatTimestamp(key.lastUsedAt) })}{/if}
+										{m.settings_key_created({ at: whenInline(key.createdAt) })}
+										{#if key.lastUsedAt}{m.settings_key_last_used({ at: whenInline(key.lastUsedAt) })}{/if}
 										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-2xs">{m.settings_key_revoked()}</span>{/if}
 									</p>
 								</div>
 								{#if !key.revokedAt}
 									<RowActions
 										label={m.common_actions_for({ name: key.label })}
-										actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => (revoking = key) }]}
+										actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => { revokeError = null; revoking = key; } }]}
 									/>
 								{/if}
 							</li>
@@ -376,6 +375,7 @@
 					{m.settings_revoke_description()}
 				</Dialog.Description>
 			</Dialog.Header>
+			{#if revokeError}<p role="alert" class="text-sm text-destructive">{revokeError}</p>{/if}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (revoking = null)} disabled={revokingBusy}>{m.settings_cancel()}</Button>
 				<Button type="button" variant="destructive" onclick={() => void confirmRevoke()} disabled={revokingBusy}>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
 
-// FinishedRun is a run that already ended when it is first stored: a fast
-// endpoint's, which was never queued and never held a lease.
+// FinishedRun is a run that ended in the process that took its request. It is
+// first stored now, or was stored while it ran if its record names a lease
+// (StoreRunning).
 type FinishedRun struct {
 	Record   execution.Record
 	NodeRuns []execution.NodeRun
@@ -32,6 +34,15 @@ type FinishedRun struct {
 	// AILogs then.
 	Nodes  int
 	AILogs []json.RawMessage
+	// Settled, if set, is told the status a run that was stored while it ran
+	// ended with, once that is written: its own, or cancelled if somebody asked
+	// for that first. It stays as it is when the run is another worker's by now.
+	Settled *execution.Status
+	// Withdrawn is a run whose sender was told that it was not taken, because
+	// storing it failed, or seemed to: the answer can be lost after the row was
+	// written. It has done nothing, so the row goes, unless another worker has
+	// it by now, and nothing is counted or announced.
+	Withdrawn bool
 }
 
 // RecordFinished stores runs that already ended, in one transaction: their
@@ -39,21 +50,28 @@ type FinishedRun struct {
 // for a queued run. All of them are written or none.
 //
 // A run that is already stored is passed over, usage included, so a write
-// whose answer was lost can be sent again. A run that is not kept leaves
-// nothing to recognise it by, and is then counted and announced twice.
+// whose answer was lost can be sent again. So is one stored while it ran whose
+// lease another worker has by now: the outcome is that worker's to write. A run
+// that is not kept leaves nothing to recognise it by, and is then counted and
+// announced twice.
 func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []FinishedRun) error {
 	var executions []executionModel
 	var nodeRuns []executionNodeRunModel
 	var customData []executionCustomDataModel
 	usage := newUsageBatch()
+	runs, withdrawn := splitWithdrawn(runs)
 	outcomes := make([]executionModel, 0, len(runs))
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
-		if run.Keep {
+		if run.Keep && run.Record.LeaseOwner == "" {
 			ids = append(ids, run.Record.ID)
 		}
 	}
-	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var settled map[string]string
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := withdraw(tx, withdrawn); err != nil {
+			return err
+		}
 		stored := map[string]bool{}
 		if len(ids) > 0 {
 			var found []string
@@ -64,13 +82,36 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				stored[id] = true
 			}
 		}
-		for _, run := range runs {
-			if stored[run.Record.ID] {
+		models := make([]executionModel, len(runs))
+		var running []executionModel
+		var owners []string
+		for index, run := range runs {
+			var err error
+			if models[index], err = finishedExecutionModel(run); err != nil {
+				return err
+			}
+			if run.Record.LeaseOwner != "" {
+				running, owners = append(running, models[index]), append(owners, run.Record.LeaseOwner)
+			}
+		}
+		if len(running) > 0 {
+			var err error
+			if settled, err = settleRunning(tx, running, owners); err != nil {
+				return fmt.Errorf("settle running executions: %w", err)
+			}
+		}
+		for index, run := range runs {
+			model := models[index]
+			ran := run.Record.LeaseOwner != ""
+			if stored[model.ID] && !ran {
 				continue
 			}
-			model, err := finishedExecutionModel(run)
-			if err != nil {
-				return err
+			if ran {
+				status, held := settled[model.ID]
+				if !held {
+					continue
+				}
+				model.Status = status
 			}
 			outcomes = append(outcomes, model)
 			logs := run.AILogs
@@ -83,7 +124,9 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			if !run.Keep {
 				continue
 			}
-			executions = append(executions, model)
+			if !ran {
+				executions = append(executions, model)
+			}
 			customData = append(customData, customDataRows(model.TenantID, model.ID, run.CustomData)...)
 			rows, err := finishedNodeRunModels(run)
 			if err != nil {
@@ -92,12 +135,12 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			nodeRuns = append(nodeRuns, rows...)
 		}
 		if len(executions) > 0 {
-			if err := tx.Omit("Workflow", "WorkflowVersion").CreateInBatches(&executions, nodeRunInsertRows).Error; err != nil {
+			if err := insertExecutions(tx, executions); err != nil {
 				return fmt.Errorf("store finished runs: %w", err)
 			}
 		}
 		if len(nodeRuns) > 0 {
-			if err := tx.Omit("Execution").CreateInBatches(&nodeRuns, nodeRunInsertRows).Error; err != nil {
+			if err := insertNodeRuns(tx, nodeRuns); err != nil {
 				return fmt.Errorf("store the node runs of finished runs: %w", err)
 			}
 		}
@@ -127,6 +170,42 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 		// until this commits.
 		return usage.write(tx)
 	})
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if status, held := settled[run.Record.ID]; held && run.Settled != nil {
+			*run.Settled = execution.Status(status)
+		}
+	}
+	return nil
+}
+
+func splitWithdrawn(runs []FinishedRun) (finished, withdrawn []FinishedRun) {
+	if !slices.ContainsFunc(runs, func(run FinishedRun) bool { return run.Withdrawn }) {
+		return runs, nil
+	}
+	for _, run := range runs {
+		if run.Withdrawn {
+			withdrawn = append(withdrawn, run)
+		} else {
+			finished = append(finished, run)
+		}
+	}
+	return finished, withdrawn
+}
+
+func withdraw(tx *gorm.DB, runs []FinishedRun) error {
+	for _, run := range runs {
+		if run.Record.LeaseOwner == "" {
+			return fmt.Errorf("run %s cannot be withdrawn: it names no lease", run.Record.ID)
+		}
+		if err := tx.Where("id = ? AND tenant_id = ? AND lease_owner = ? AND status IN ?", run.Record.ID, run.Record.TenantID, run.Record.LeaseOwner,
+			[]string{string(execution.StatusRunning), string(execution.StatusCancelling)}).Delete(&executionModel{}).Error; err != nil {
+			return fmt.Errorf("withdraw run %s: %w", run.Record.ID, err)
+		}
+	}
+	return nil
 }
 
 func finishedExecutionModel(run FinishedRun) (executionModel, error) {

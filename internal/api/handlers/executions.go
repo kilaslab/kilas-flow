@@ -70,9 +70,12 @@ type (
 	AIModelStartedEvent     ExecutionEvent
 	AIModelDeltaEvent       ExecutionEvent
 	AIModelCompletedEvent   ExecutionEvent
+	AIModelFailedEvent      ExecutionEvent
 	AIToolStartedEvent      ExecutionEvent
 	AIToolCompletedEvent    ExecutionEvent
 	AIToolFailedEvent       ExecutionEvent
+	AIToolWaitingEvent      ExecutionEvent
+	AIToolProgressEvent     ExecutionEvent
 	AIAgentCompletedEvent   ExecutionEvent
 	AIAgentFailedEvent      ExecutionEvent
 	OtherEvent              ExecutionEvent
@@ -123,12 +126,18 @@ func typedEvent(event ExecutionEvent, eventType events.Type) any {
 		return AIModelDeltaEvent(event)
 	case events.Type(ai.EventModelCompleted):
 		return AIModelCompletedEvent(event)
+	case events.Type(ai.EventModelFailed):
+		return AIModelFailedEvent(event)
 	case events.Type(ai.EventToolStarted):
 		return AIToolStartedEvent(event)
 	case events.Type(ai.EventToolCompleted):
 		return AIToolCompletedEvent(event)
 	case events.Type(ai.EventToolFailed):
 		return AIToolFailedEvent(event)
+	case events.Type(ai.EventToolWaiting):
+		return AIToolWaitingEvent(event)
+	case events.Type(ai.EventToolProgress):
+		return AIToolProgressEvent(event)
 	case events.Type(ai.EventAgentCompleted):
 		return AIAgentCompletedEvent(event)
 	case events.Type(ai.EventAgentFailed):
@@ -160,9 +169,12 @@ func executionEventSchemas() map[string]any {
 		string(ai.EventModelStarted):         AIModelStartedEvent{},
 		string(ai.EventModelDelta):           AIModelDeltaEvent{},
 		string(ai.EventModelCompleted):       AIModelCompletedEvent{},
+		string(ai.EventModelFailed):          AIModelFailedEvent{},
 		string(ai.EventToolStarted):          AIToolStartedEvent{},
 		string(ai.EventToolCompleted):        AIToolCompletedEvent{},
 		string(ai.EventToolFailed):           AIToolFailedEvent{},
+		string(ai.EventToolWaiting):          AIToolWaitingEvent{},
+		string(ai.EventToolProgress):         AIToolProgressEvent{},
 		string(ai.EventAgentCompleted):       AIAgentCompletedEvent{},
 		string(ai.EventAgentFailed):          AIAgentFailedEvent{},
 		OtherEventName:                       OtherEvent{},
@@ -777,7 +789,11 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 	}
 	filter.CustomData = matches
 
-	page, err := handler.history.List(ctx, handler.tenants.Resolve(ctx), filter)
+	tenant := handler.tenants.Resolve(ctx)
+	if server, ok := handler.controller.(historyWriter); ok {
+		server.CatchUp(ctx, tenant.ID)
+	}
+	page, err := handler.history.List(ctx, tenant, filter)
 	// A cursor the client did not receive from this API is a bad request, not a
 	// server fault, so it must not be reported as a 500.
 	if errors.Is(err, repository.ErrInvalidCursor) {
@@ -945,6 +961,12 @@ func boundWorkflow(ctx context.Context) (string, bool) {
 	return "", false
 }
 
+// historyWriter writes down the runs it has answered, so that a caller who
+// asks for its run next finds it (engine.Service).
+type historyWriter interface {
+	CatchUp(ctx context.Context, tenantID string)
+}
+
 // waitingLinker is the optional controller half that says how a waiting
 // execution continues. Named so a test can hold the engine to it: an
 // anonymous assertion that drifts from the engine's signature fails silently
@@ -987,6 +1009,7 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 					resource.ApprovalURL = links.ApprovalURL
 				}
 				resource.ResumeAt = links.ResumeAt
+				resource.WaitingQuestion = links.Question
 				if links.ChatWait {
 					question := links.ChatMessage
 					resource.WaitingChatMessage = &question

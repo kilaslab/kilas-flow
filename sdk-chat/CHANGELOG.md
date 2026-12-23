@@ -17,6 +17,12 @@ yet (`"private": true`); every KilasFlow instance serves its modules at
   headers, a bearer `authToken` (a function is awaited before every request),
   `credentials`, `theme`, `customCss`, session `storage`, `showPoweredBy`,
   every string through `i18n`, and an `onEvent` hook.
+- **Additive**: replies render markdown tables (scrolling inside the bubble
+  when they are wide), horizontal rules and `~~struck~~` text, and a bare
+  `http(s)` address is a link.
+- **Additive**: `indonesianI18n` is every string in Indonesian, to pass as
+  `i18n`. The hosted chat page uses it for a visitor whose browser asks for
+  Indonesian, and keeps the texts the workflow's author wrote.
 - **Breaking**: `storage` now applies only with `loadPreviousSession`.
   Without it the session id lives for one mount and nothing is read from or
   written to the browser, so the next person on a shared device starts a

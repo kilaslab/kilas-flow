@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +86,10 @@ type Form struct {
 	// Action is where the page submits to. Empty posts to the page's own
 	// address, which is what a form served at its own URL wants.
 	Action string `json:"-"`
+	// SendKey is this copy of the page's own one-time value, posted back with
+	// the answers so that sending them twice starts one run (see
+	// form_repeat.go). Empty renders none.
+	SendKey string `json:"-"`
 }
 
 // Form field kinds beyond the ones a form trigger has always rendered, using
@@ -280,36 +286,71 @@ func fieldValueText(value any) string {
 // editor writes and another tenant's browser reads, so an unescaped label is a
 // stored cross-site scripting hole rather than a formatting bug.
 //
-// The page carries no JavaScript and posts to its own address with
-// `enctype="multipart/form-data"`, so a file field works without any client
-// script and the submission arrives at the same URL that rendered the page.
+// The page posts to its own address with `enctype="multipart/form-data"`, so a
+// file field works without any client script and the submission arrives at the
+// same URL that rendered the page.
 func RenderForm(form Form, action string) []byte {
-	if strings.TrimSpace(action) == "" {
-		action = ""
-	}
+	return renderForm(pageEnglish, form, action, nil, nil)
+}
+
+// renderForm builds the page in a language. submitted and missing are set when
+// a submission left required fields out: the page then comes back with the
+// answers it was sent and the fields to look at marked, so nobody has to fill
+// a form in twice.
+func renderForm(language string, form Form, action string, submitted map[string]any, missing []string) []byte {
 	var builder strings.Builder
-	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	builder.WriteString("<title>" + html.EscapeString(form.Title) + "</title>\n")
-	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	builder.WriteString("<h1>" + html.EscapeString(form.Title) + "</h1>\n")
+	openPage(&builder, language, form.Title, "")
 	if strings.TrimSpace(form.Description) != "" {
 		builder.WriteString("<p class=\"description\">" + html.EscapeString(form.Description) + "</p>\n")
 	}
-	builder.WriteString("<form method=\"post\" enctype=\"multipart/form-data\" action=\"" + html.EscapeString(action) + "\">\n")
-	for _, field := range form.Fields {
-		builder.WriteString(renderField(field))
+	if len(missing) > 0 {
+		// Each name leads to its field: a long form is not searched for them.
+		links := make([]string, 0, len(missing))
+		for index, field := range form.Fields {
+			if slices.Contains(missing, field.Label) {
+				links = append(links, "<a href=\"#field-"+strconv.Itoa(index)+"\">"+html.EscapeString(field.Label)+"</a>")
+			}
+		}
+		builder.WriteString("<p class=\"problems\" role=\"alert\">" +
+			html.EscapeString(pageWord(language, "Nothing has been sent yet. Please check:")) + " " + strings.Join(links, ", ") + ".</p>\n")
+	}
+	builder.WriteString("<form method=\"post\" enctype=\"multipart/form-data\" action=\"" + html.EscapeString(strings.TrimSpace(action)) + "\">\n")
+	if form.SendKey != "" {
+		// autocomplete off: Firefox otherwise puts an earlier copy's value
+		// back into a page it reloads.
+		builder.WriteString("<input type=\"hidden\" name=\"" + formSendKeyField + "\" value=\"" + html.EscapeString(form.SendKey) + "\" autocomplete=\"off\">\n")
+	}
+	builder.WriteString("<div class=\"fields\">\n")
+	for index, field := range form.Fields {
+		state := fieldState{language: language, index: index, value: submitted[field.Label]}
+		if slices.Contains(missing, field.Label) {
+			state.problem = missingFieldProblem(field)
+		}
+		builder.WriteString(renderField(field, state))
 	}
 	button := strings.TrimSpace(form.ButtonLabel)
 	if button == "" {
 		button = "Submit"
 	}
-	builder.WriteString("<button type=\"submit\">" + html.EscapeString(button) + "</button>\n</form>\n")
+	builder.WriteString("</div>\n" + sendButton(language, button) + "\n</form>\n")
+	line := ""
 	if form.Attribution {
-		builder.WriteString("<p class=\"attribution\">This form was created with KilasFlow.</p>\n")
+		line = pageWord(language, "This form was created with KilasFlow.")
 	}
-	builder.WriteString("</main>\n</body>\n</html>\n")
+	closePage(&builder, line)
 	return []byte(builder.String())
+}
+
+// sendButton is a form's submit button, which says that it is sending once
+// it was pressed and the browser waits for the answer. The page runs no
+// script, so the stylesheet decides (see .send): the button was clicked and
+// nothing on the page is left to fill in, which is when a browser sends. The
+// second word is hidden from a screen reader, which would read both.
+//
+// tabindex: Safari gives a clicked button no focus without one.
+func sendButton(language, label string) string {
+	return "<button type=\"submit\" class=\"send\" tabindex=\"0\"><span>" + html.EscapeString(pageWord(language, label)) +
+		"</span><span aria-hidden=\"true\">" + html.EscapeString(pageWord(language, "Sending…")) + "</span></button>"
 }
 
 // RenderFormMessage builds the page a submission is answered with.
@@ -319,20 +360,7 @@ func RenderForm(form Form, action string) []byte {
 // reason, and a caller staring at `{"message":"Workflow was started"}` has no
 // way to tell whether their submission was received.
 func RenderFormMessage(title, message string, attribution bool) []byte {
-	var builder strings.Builder
-	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	builder.WriteString("<title>" + html.EscapeString(title) + "</title>\n")
-	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	builder.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n")
-	if strings.TrimSpace(message) != "" {
-		builder.WriteString("<p class=\"description\">" + html.EscapeString(message) + "</p>\n")
-	}
-	if attribution {
-		builder.WriteString("<p class=\"attribution\">This form was created with KilasFlow.</p>\n")
-	}
-	builder.WriteString("</main>\n</body>\n</html>\n")
-	return []byte(builder.String())
+	return renderMessage(pageEnglish, title, message, attribution)
 }
 
 // RenderFormEnding builds a form's last screen. A redirect ending is answered
@@ -340,55 +368,107 @@ func RenderFormMessage(title, message string, attribution bool) []byte {
 // followable (see RedirectTarget) falls back to this page, so the person
 // still learns that their answers arrived.
 func RenderFormEnding(ending FormEnding) []byte {
-	switch ending.RespondWith {
-	case FormEndingShowText:
-		title := strings.TrimSpace(ending.Title)
-		if title == "" {
-			title = "Form submitted"
-		}
-		return RenderFormMessage(title, ending.Text, ending.Attribution)
-	default:
-		title := strings.TrimSpace(ending.Title)
-		if title == "" {
-			title = "Form submitted"
-		}
-		message := ending.Message
-		if ending.RespondWith == FormEndingRedirect && strings.TrimSpace(message) == "" {
-			message = "Your response has been recorded."
-		}
-		return RenderFormMessage(title, message, ending.Attribution)
-	}
+	return renderFormEnding(pageEnglish, ending)
 }
 
-// RenderFormWorking builds the page shown while the run between two pages is
+func renderFormEnding(language string, ending FormEnding) []byte {
+	title := strings.TrimSpace(ending.Title)
+	if title == "" {
+		title = "Form submitted"
+	}
+	message := ending.Message
+	switch {
+	case ending.RespondWith == FormEndingShowText:
+		message = ending.Text
+	case ending.RespondWith == FormEndingRedirect && strings.TrimSpace(message) == "":
+		message = "Your response has been recorded."
+	}
+	return renderMessage(language, title, message, ending.Attribution)
+}
+
+// renderFormWorking builds the page shown while the run between two pages is
 // still working: it reloads itself from the address it names, which the
-// caller keeps scoped to the execution. A meta refresh rather than script,
-// because the page policy allows no script at all.
-func RenderFormWorking(refresh string) []byte {
+// caller keeps scoped to the execution. A meta refresh rather than script, so
+// it works in a browser that runs none.
+func renderFormWorking(language, refresh string) []byte {
 	var builder strings.Builder
-	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	builder.WriteString("<meta http-equiv=\"refresh\" content=\"2;url=" + html.EscapeString(refresh) + "\">\n")
-	builder.WriteString("<title>One moment</title>\n")
-	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	builder.WriteString("<h1>One moment</h1>\n<p class=\"description\">Your answers were received and the next step is being prepared. " +
-		"This page reloads on its own.</p>\n")
-	builder.WriteString("</main>\n</body>\n</html>\n")
+	openPage(&builder, language, pageWord(language, "One moment"),
+		"<meta http-equiv=\"refresh\" content=\"2;url="+html.EscapeString(refresh)+"\">\n")
+	builder.WriteString("<p class=\"description\" role=\"status\">" + html.EscapeString(pageWord(language,
+		"Your answers were received and the next step is being prepared. This page reloads on its own.")) + "</p>\n")
+	builder.WriteString("<div class=\"working\" aria-hidden=\"true\"></div>\n")
+	closePage(&builder, "")
 	return []byte(builder.String())
 }
 
+// fieldState is what a page being shown again knows about one field.
+type fieldState struct {
+	language string
+	index    int
+	// value is what was submitted for the field: text, or a list.
+	value   any
+	problem string
+}
+
+// has reports whether option is among the submitted choices.
+func (state fieldState) has(option string) bool {
+	if state.value == nil {
+		return false
+	}
+	for _, entry := range asList(state.value) {
+		if text(entry) == option {
+			return true
+		}
+	}
+	return false
+}
+
+func missingFieldProblem(field FormField) string {
+	switch {
+	case field.Kind == formFieldCheckbox || (field.Kind == "dropdown" && field.Multiple):
+		return "Choose at least one."
+	case field.Kind == formFieldRadio || field.Kind == "dropdown":
+		return "Choose one."
+	case field.Kind == "file":
+		return "Choose a file."
+	default:
+		return "Fill in this field."
+	}
+}
+
 // renderField writes one control, chosen by the field's own kind.
-func renderField(field FormField) string {
+func renderField(field FormField, state fieldState) string {
 	name := html.EscapeString(field.Label)
-	required := ""
+	word := func(english string) string { return html.EscapeString(pageWord(state.language, english)) }
+	problemID := "problem-" + strconv.Itoa(state.index)
+	attributes := ""
 	if field.Required {
-		required = " required"
+		attributes += " required"
 	}
-	placeholder := ""
 	if strings.TrimSpace(field.Placeholder) != "" {
-		placeholder = " placeholder=\"" + html.EscapeString(field.Placeholder) + "\""
+		attributes += " placeholder=\"" + html.EscapeString(field.Placeholder) + "\""
 	}
-	label := "<label for=\"" + name + "\">" + name + "</label>\n"
+	if state.problem != "" {
+		attributes += " aria-invalid=\"true\" aria-describedby=\"" + problemID + "\""
+	}
+	mark := ""
+	if field.Required {
+		// The control itself says "required" to a screen reader.
+		mark = " <span class=\"mark\" aria-hidden=\"true\">*</span>"
+	}
+	problem := ""
+	if state.problem != "" {
+		problem = "<p class=\"problem\" id=\"" + problemID + "\">" + word(state.problem) + "</p>\n"
+	} else if field.Kind == "file" && !blankSubmission(state.value) {
+		// A browser never lets a page fill a file box in, so the choice made
+		// before is gone and the person has to know.
+		problem = "<p class=\"note\">" + word("Choose the file again.") + "</p>\n"
+	}
+	wrap := func(control string) string {
+		return "<div class=\"field\" id=\"field-" + strconv.Itoa(state.index) + "\">\n<label for=\"" + name + "\">" + name + mark + "</label>\n" + control + "\n" + problem + "</div>\n"
+	}
+	identity := " id=\"" + name + "\" name=\"" + name + "\""
+	value := html.EscapeString(fieldValueText(state.value))
 	switch field.Kind {
 	case formFieldHidden:
 		return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + html.EscapeString(field.Value) + "\">\n"
@@ -396,99 +476,126 @@ func renderField(field FormField) string {
 		// n8n's Custom HTML field puts the author's markup into the page. Here
 		// it is shown as its text alone: these pages are served on the
 		// instance's own origin, written by one tenant and read by anyone, and
-		// the page policy allows no script — so markup is the one thing a
-		// field may not carry. The text survives, which is what most such
-		// fields are for (an intro, a terms paragraph).
+		// the page policy allows no script — so markup is the one
+		// thing a field may not carry. The text survives, which is what most
+		// such fields are for (an intro, a terms paragraph).
 		content := htmlText(field.HTML)
 		if strings.TrimSpace(content) == "" {
 			return ""
 		}
 		return "<div class=\"field note\">" + html.EscapeString(content) + "</div>\n"
 	case formFieldCheckbox, formFieldRadio:
-		kind := "checkbox"
-		if field.Kind == formFieldRadio {
-			kind = "radio"
-		}
-		var group strings.Builder
-		group.WriteString("<fieldset class=\"field\">\n<legend>" + name + "</legend>\n")
-		for index, option := range field.Options {
-			value := html.EscapeString(option)
-			id := name + "-" + fmt.Sprint(index)
-			// A radio group is required by marking any one of its inputs; a
-			// checkbox group cannot say "at least one" in HTML, so the
-			// boundary's own required check is what holds for it.
-			attribute := ""
-			if kind == "radio" && field.Required {
-				attribute = " required"
-			}
-			group.WriteString("<label class=\"choice\"><input type=\"" + kind + "\" id=\"" + id + "\" name=\"" + name +
-				"\" value=\"" + value + "\"" + attribute + "> " + value + "</label>\n")
-		}
-		group.WriteString("</fieldset>\n")
-		return group.String()
+		return renderChoices(field, state, field.Kind, mark, problem)
 	case formFieldPassword:
-		return "<div class=\"field\">\n" + label + "<input type=\"password\" id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + ">\n</div>\n"
+		return wrap("<input type=\"password\"" + identity + attributes + ">")
 	case "textarea":
-		return "<div class=\"field\">\n" + label + "<textarea id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + "></textarea>\n</div>\n"
+		return wrap("<textarea" + identity + attributes + ">" + value + "</textarea>")
 	case "dropdown":
-		var options strings.Builder
-		multiple := ""
 		if field.Multiple {
-			multiple = " multiple"
+			// A list box takes several choices only with a key held down,
+			// which few people know and a phone does not have. Boxes to tick
+			// post the same values under the same name.
+			return renderChoices(field, state, formFieldCheckbox, mark, problem)
 		}
-		options.WriteString("<div class=\"field\">\n" + label + "<select id=\"" + name + "\" name=\"" + name + "\"" + required + multiple + ">\n")
-		if !field.Multiple {
-			options.WriteString("<option value=\"\"></option>\n")
-		}
+		var options strings.Builder
+		options.WriteString("<select" + identity + attributes + ">\n<option value=\"\">" + word("Choose…") + "</option>\n")
 		for _, option := range field.Options {
-			options.WriteString("<option value=\"" + html.EscapeString(option) + "\">" + html.EscapeString(option) + "</option>\n")
+			selected := ""
+			if state.has(option) {
+				selected = " selected"
+			}
+			options.WriteString("<option value=\"" + html.EscapeString(option) + "\"" + selected + ">" + html.EscapeString(option) + "</option>\n")
 		}
-		options.WriteString("</select>\n</div>\n")
-		return options.String()
+		return wrap(options.String() + "</select>")
 	case "file":
 		// A required file input cannot be satisfied by a browser that has no
 		// file to attach, which is the author's intent when they mark it
 		// required; the boundary refuses a submission that omits it.
-		return "<div class=\"field\">\n" + label + "<input type=\"file\" id=\"" + name + "\" name=\"" + name + "\"" + required + ">\n</div>\n"
+		return wrap("<input type=\"file\"" + identity + attributes + ">")
 	default:
 		kind := field.Kind
 		switch kind {
-		case "email", "number", "date", "text":
+		case "email", "date":
+		case "number":
+			// Without a step a browser takes whole numbers only.
+			attributes += " step=\"any\""
 		default:
 			kind = "text"
 		}
-		return "<div class=\"field\">\n" + label + "<input type=\"" + kind + "\" id=\"" + name + "\" name=\"" + name + "\"" + required + placeholder + ">\n</div>\n"
+		if state.value != nil {
+			attributes += " value=\"" + value + "\""
+		}
+		return wrap("<input type=\"" + kind + "\"" + identity + attributes + ">")
 	}
 }
 
-// htmlText is the text a fragment of markup shows, with its tags removed and
-// the contents of script and style elements dropped. A fragment that does not
-// parse yields what was read before the error, never the raw markup.
+// renderChoices writes a group of boxes to tick or one of several to pick.
+//
+// A radio group is required by marking any one of its inputs; a checkbox group
+// cannot say "at least one" in HTML, so the boundary's own required check is
+// what holds for it, and the page comes back with the group marked.
+func renderChoices(field FormField, state fieldState, kind, mark, problem string) string {
+	name := html.EscapeString(field.Label)
+	attribute := ""
+	if kind == formFieldRadio && field.Required {
+		attribute = " required"
+	}
+	var group strings.Builder
+	group.WriteString("<fieldset class=\"field\" id=\"field-" + strconv.Itoa(state.index) + "\"")
+	if state.problem != "" {
+		group.WriteString(" aria-describedby=\"problem-" + strconv.Itoa(state.index) + "\"")
+	}
+	group.WriteString(">\n<legend>" + name + mark + "</legend>\n<div class=\"choices\">\n")
+	for index, option := range field.Options {
+		value := html.EscapeString(option)
+		extra := attribute
+		if state.has(option) {
+			extra += " checked"
+		}
+		group.WriteString("<label class=\"choice\"><input type=\"" + kind + "\" id=\"" + name + "-" + strconv.Itoa(index) + "\" name=\"" + name +
+			"\" value=\"" + value + "\"" + extra + "> <span>" + value + "</span></label>\n")
+	}
+	group.WriteString("</div>\n" + problem)
+	group.WriteString("</fieldset>\n")
+	return group.String()
+}
+
+// htmlText is the text a fragment of markup shows, with its tags removed, the
+// contents of script and style elements dropped and each block on a line of its
+// own. A fragment that does not parse yields what was read before the error,
+// never the raw markup.
 func htmlText(fragment string) string {
 	tokenizer := nethtml.NewTokenizer(strings.NewReader(fragment))
 	var builder strings.Builder
 	skipping := 0
 	for {
-		switch tokenizer.Next() {
+		token := tokenizer.Next()
+		switch token {
 		case nethtml.ErrorToken:
-			return strings.Join(strings.Fields(builder.String()), " ")
-		case nethtml.StartTagToken:
+			lines := make([]string, 0, 4)
+			for _, line := range strings.Split(builder.String(), "\x00") {
+				if line = strings.Join(strings.Fields(line), " "); line != "" {
+					lines = append(lines, line)
+				}
+			}
+			return strings.Join(lines, "\n")
+		case nethtml.StartTagToken, nethtml.EndTagToken, nethtml.SelfClosingTagToken:
 			name, _ := tokenizer.TagName()
 			switch string(name) {
 			case "script", "style":
-				skipping++
-			case "br", "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6":
+				if token == nethtml.StartTagToken {
+					skipping++
+				} else if skipping > 0 {
+					skipping--
+				}
+			case "td", "th":
 				builder.WriteString(" ")
+			case "br", "p", "div", "li", "ul", "ol", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "blockquote", "hr":
+				builder.WriteString("\x00")
 			}
-		case nethtml.EndTagToken:
-			name, _ := tokenizer.TagName()
-			if (string(name) == "script" || string(name) == "style") && skipping > 0 {
-				skipping--
-			}
-			builder.WriteString(" ")
 		case nethtml.TextToken:
 			if skipping == 0 {
-				builder.Write(tokenizer.Text())
+				builder.WriteString(strings.ReplaceAll(string(tokenizer.Text()), "\x00", ""))
 			}
 		}
 	}
@@ -555,27 +662,3 @@ func blankSubmission(value any) bool {
 		return strings.TrimSpace(fmt.Sprint(typed)) == ""
 	}
 }
-
-// formStyles is inline because the page has to work on a server that serves no
-// other asset: a form trigger's route is the only URL it owns.
-const formStyles = `:root { color-scheme: light dark; }
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f7f9; color: #111827; }
-main { max-width: 34rem; margin: 3rem auto; padding: 2rem; background: #ffffff; border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
-h1 { margin-top: 0; font-size: 1.5rem; }
-.description { color: #4b5563; }
-.field { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
-label { font-weight: 600; font-size: 0.9rem; }
-input, textarea, select { padding: 0.55rem 0.65rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font: inherit; }
-textarea { min-height: 6rem; }
-fieldset { border: 0; padding: 0; }
-legend { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; }
-.choice { font-weight: 400; display: flex; gap: 0.5rem; align-items: center; }
-.note { color: #4b5563; white-space: pre-line; }
-button { margin-top: 0.5rem; padding: 0.6rem 1.1rem; border: 0; border-radius: 0.5rem; background: #7c3aed; color: #ffffff; font: inherit; cursor: pointer; }
-.attribution { margin-top: 1.5rem; color: #6b7280; font-size: 0.8rem; }
-@media (prefers-color-scheme: dark) {
-  body { background: #0b1020; color: #e5e7eb; }
-  main { background: #151a2d; box-shadow: none; }
-  .description, .attribution { color: #9ca3af; }
-  input, textarea, select { background: #0b1020; color: #e5e7eb; border-color: #374151; }
-}`

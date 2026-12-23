@@ -23,9 +23,13 @@
 	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
 	import CalledWorkflows from '#lib/components/dashboard/called-workflows.svelte';
 	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
+
+	// Read when somebody opens the dialog: the report brings the node
+	// catalogue's looks along, a quarter of what the workflow list would
+	// otherwise load before it shows anything.
+	const loadReport = () => import('#lib/components/workflow-editor/import-report.svelte');
 
 	/**
 	 * n8n import beside workflow creation: a file upload, a URL and a paste box
@@ -318,13 +322,15 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if result}
-			<ImportReport
-				issues={result.unsupported ?? []}
-				workflowName={result.workflow.name}
-				webhooks={result.webhooks ?? []}
-				nodeNames={importedNodeNames}
-				onOpenWorkflow={() => void openWorkflow()}
-			/>
+			{#await loadReport() then { default: ImportReport }}
+				<ImportReport
+					issues={result.unsupported ?? []}
+					workflowName={result.workflow.name}
+					webhooks={result.webhooks ?? []}
+					nodeNames={importedNodeNames}
+					onOpenWorkflow={() => void openWorkflow()}
+				/>
+			{/await}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={reset}>{m.workflows_import_another()}</Button>
 				<Button type="button" onclick={() => void openWorkflow()}>{m.workflows_open_in_editor()}</Button>

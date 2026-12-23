@@ -86,6 +86,9 @@ func RegisterAll(registry *node.Registry) error {
 		calculatorNode(),
 		calculatorToolNode(),
 		thinkToolNode(),
+		humanReviewNode(),
+		agentToolNode(),
+		modelSelectorNode(),
 		wikipediaToolNode(),
 		serpAPIToolNode(),
 		codeToolNode(),
@@ -213,7 +216,7 @@ func RegisterAll(registry *node.Registry) error {
 		codingAgentNode(),
 		agentSkillNode(),
 	} {
-		if err := registry.Register(definition); err != nil {
+		if err := registry.Register(markHarmless(definition)); err != nil {
 			return err
 		}
 	}

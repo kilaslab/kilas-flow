@@ -18,7 +18,7 @@ test('the dashboard editor renders a second locale', async ({ page, server }) =>
 	await page.getByRole('option', { name: 'Bahasa Indonesia', exact: true }).click();
 
 	await expect(page.locator('html')).toHaveAttribute('lang', 'id');
-	await expect(page.getByRole('link', { name: 'Alur kerja', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Otomasi', exact: true })).toBeVisible();
 
 	// A fresh navigation, so this also proves the choice survives a reload —
 	// and that the editor itself, not only the shell, is localized: the Save

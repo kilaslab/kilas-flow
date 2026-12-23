@@ -160,3 +160,13 @@ export function strandedOptions(
 	const shown = new Set(availableOptions(property, siblings).map((field) => field.key));
 	return Object.keys(collectionValue(value)).filter((key) => !shown.has(key));
 }
+
+/**
+ * Whether an options collection has nothing to show: no option applies, none
+ * is set, and nothing unreadable is stored. A heading over "no options apply"
+ * is a setting that is not one, so the panel leaves the property out.
+ */
+export function nothingToSet(property: PropertyDefinition, value: unknown, siblings: Record<string, unknown>): boolean {
+	if (property.kind !== 'collection') return false;
+	return availableOptions(property, siblings).length === 0 && unreadable(value) === null && Object.keys(collectionValue(value)).length === 0;
+}

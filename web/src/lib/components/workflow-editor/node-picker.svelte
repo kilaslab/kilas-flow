@@ -7,7 +7,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 
 	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
-	import { buildPickerRows, firstPickerRows, movePickerCursor, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
+	import { buildPickerRows, firstPickerRows, movePickerCursor, pickerGroupKey, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
 	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
@@ -300,12 +300,12 @@
 						</button>
 					</div>
 				{:else}
-					{#each shownGroups as group (group.suggested ? '\u0000suggested' : group.category)}
-						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-category-${group.category}`}
+					{#each shownGroups as group (pickerGroupKey(group))}
+						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-${pickerGroupKey(group)}`}
 						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.category}</h3>
+							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.parts ? m.canvas_picker_parts({ category: group.category }) : group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button

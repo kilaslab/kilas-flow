@@ -230,7 +230,7 @@ func memoryManagerNode() node.Definition {
 								{Label: "User", Value: "user"},
 							},
 						},
-						{Key: "message", Label: "Message", Kind: node.PropertyString, Required: true},
+						{Key: "message", Label: "Message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, Required: true},
 						{
 							Key: "hideFromUI", Label: "Hide message in chat", Kind: node.PropertyBoolean, Default: false,
 							Description: "Kept for n8n workflows. This server stores the message either way.",

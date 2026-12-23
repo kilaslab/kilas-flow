@@ -66,6 +66,8 @@ type FastOptions struct {
 	Wait time.Duration
 	// TenantConcurrency is the tenant's own cap on runs at once; zero is none.
 	TenantConcurrency func(ctx context.Context, tenantID string) int
+	// Changes is InlineOptions.Changes.
+	Changes *freshcache.Changes
 }
 
 // fastRuns is a process's side of fast endpoints.
@@ -84,6 +86,8 @@ type fastVersion struct {
 	ir        workflow.IR
 	nodeTypes map[string]string
 	saving    workflow.ExecutionSaving
+	// pauses is whether a node of it may park the run.
+	pauses bool
 	// refused is why the version does not compile any more: a node that was
 	// removed, or that the tenant may no longer use. Its runs fail with it.
 	refused error
@@ -97,6 +101,8 @@ type FastRun struct {
 	once     sync.Once
 	done     chan struct{}
 	record   execution.Record
+	parked   bool
+	refused  bool
 }
 
 // Answered is closed when a Respond to Webhook node answered the caller, with
@@ -111,6 +117,15 @@ func (run *FastRun) Done() <-chan struct{} { return run.done }
 
 // Record is the ended run with its node runs. Read it once Done is closed.
 func (run *FastRun) Record() execution.Record { return run.record }
+
+// Parked reports that the run did not end but waits for something, and is the
+// queue's from here on. Read it once Done is closed. A fast run never is.
+func (run *FastRun) Parked() bool { return run.parked }
+
+// Refused reports that the run could not be stored when it had to be, so it did
+// not go on. It changed nothing and has no record, like a request the queue
+// did not take. Read it once Done is closed.
+func (run *FastRun) Refused() bool { return run.refused }
 
 // EnableFast lets this process execute fast runs. Call it once, before the
 // first request, in a process that also runs workers; without it StartFast
@@ -130,8 +145,8 @@ func (service *Service) EnableFast(options FastOptions) error {
 		options: options, slots: newFastSlots(options.Concurrency),
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log),
 		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
-		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries),
-		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries),
+		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
+		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	return nil
 }
@@ -176,7 +191,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
 		Input: payload, StartedAt: service.clock().UTC(),
 	}
-	version, err := service.fastVersion(ctx, record)
+	version, err := service.cachedVersion(ctx, fast.compiled, record)
 	if err == nil {
 		record.ID, err = workflow.NewID("exec")
 	}
@@ -188,14 +203,15 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
+	service.unwritten.add(run, record.TenantID)
 	go service.runFast(runCtx, run, record, version, release)
 	return run, nil
 }
 
-// fastVersion is the version record runs, compiled, from memory when it was
+// cachedVersion is the version record runs, compiled, from memory when it was
 // read a moment ago.
-func (service *Service) fastVersion(ctx context.Context, record execution.Record) (fastVersion, error) {
-	return service.fast.compiled.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
+func (service *Service) cachedVersion(ctx context.Context, cache *freshcache.Cache[fastVersion], record execution.Record) (fastVersion, error) {
+	return cache.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
 		document, err := service.executions.RanDocument(ctx, repository.TenantScope{ID: record.TenantID}, record)
 		if err != nil {
 			if !errors.Is(err, repository.ErrNotFound) {
@@ -208,37 +224,78 @@ func (service *Service) fastVersion(ctx context.Context, record execution.Record
 		for _, node := range document.Nodes {
 			types[node.ID] = node.Type
 		}
-		return fastVersion{document: document, ir: ir, nodeTypes: types, refused: refused, saving: workflow.ReadExecutionSaving(document.Settings)}, nil
+		return fastVersion{document: document, ir: ir, nodeTypes: types, pauses: workflow.MayPause(ir, record.TriggerNodeID), refused: refused, saving: workflow.ReadExecutionSaving(document.Settings)}, nil
 	})
 }
 
 // runFast executes a run to its end and hands its record over to be written.
 func (service *Service) runFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, release func()) {
 	defer release()
+	defer service.unwritten.handedOver(run)
 	service.fast.running.Add(1)
 	defer service.fast.running.Add(-1)
 
 	left := &leftBehind{}
 	result, runErr := service.executeFast(ctx, run, record, version, left)
+	outcome := service.outcomeOf(record, version, result, runErr, !run.hasAnswered())
+	record, finished := outcome.record, outcome.finished
+	if finished.Keep {
+		finished.CustomData = left.customData
+	} else if outcome.reports || left.stored.Load() {
+		// What the run stored is deleted with its row, and its error workflow
+		// links to it, so it gets one, for as long as any other run that is
+		// not kept.
+		discard := record.FinishedAt.Add(service.unsavedGrace)
+		finished.Keep, finished.DiscardAfter, finished.CustomData = true, &discard, left.customData
+	}
+	// What follows settles the run and must happen even when a shutdown has
+	// ended ctx, as in runOnce.
+	settle := context.WithoutCancel(ctx)
+	// Before a caller without a Respond node is answered, so that its next
+	// request finds what this one remembered.
+	service.saveStaticData(settle, record, result.StaticData)
+	run.record = record
+	close(run.done)
+
+	// A full backlog holds this run, and with it its place, until the database
+	// has caught up. An error workflow reads the run it reports, so that one
+	// is written first.
+	service.fast.recorder.add(ctx, finished, outcome.reports)
+	service.unwritten.handedOver(run)
+	service.logTerminal(settle, record, version.document.Name)
+	if outcome.reports {
+		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, outcome.code, runErr)
+	}
+}
+
+// runOutcome is how a run ended, as it is told and as it is written.
+type runOutcome struct {
+	record   execution.Record
+	finished repository.FinishedRun
+	// code is the error code of a run that failed.
+	code string
+	// reports is whether its error workflow is told.
+	reports bool
+}
+
+// outcomeOf is the outcome of a run that this process executed, whose node
+// runs are written with it. rows asks for them even if the run is not kept:
+// they are what a caller without a Respond node is answered from.
+func (service *Service) outcomeOf(record execution.Record, version fastVersion, result Result, runErr error, rows bool) runOutcome {
+	outcome := runOutcome{}
 	finishedAt := service.clock().UTC()
 	record.FinishedAt = &finishedAt
-	// Everything below settles the run and must happen even when a shutdown
-	// has ended ctx, as in runOnce.
-	settle := context.WithoutCancel(ctx)
-
 	encoder := &execution.ItemEncoder{}
-	code := ""
-	reports := false
 	// A node produced something JSON cannot carry, such as a NaN. The run
 	// fails as failPersist fails a queued one, with no error workflow.
 	unstorable := func(cause error) {
-		record.Status, record.Output, reports = execution.StatusFailed, json.RawMessage("null"), false
+		record.Status, record.Output, outcome.reports = execution.StatusFailed, json.RawMessage("null"), false
 		record.Error = structuredError("execution.persist_failed", cause)
 	}
 	if runErr != nil {
-		record.Status, code = failureOf(result, runErr)
-		record.Error = structuredError(code, runErr)
-		reports = record.Status == execution.StatusFailed && errorWorkflowID(version.document) != ""
+		record.Status, outcome.code = failureOf(result, runErr)
+		record.Error = structuredError(outcome.code, runErr)
+		outcome.reports = record.Status == execution.StatusFailed && errorWorkflowID(version.document) != ""
 	} else if output, err := encoder.Outputs(result.Output); err != nil {
 		unstorable(fmt.Errorf("marshal execution output: %w", err))
 	} else {
@@ -246,29 +303,20 @@ func (service *Service) runFast(ctx context.Context, run *FastRun, record execut
 		record.SetRedactedOutput(output)
 		record.Error = json.RawMessage("null")
 	}
-	finished := repository.FinishedRun{Keep: keepsRun(record, version.saving), Nodes: len(result.NodeRuns), CustomData: left.customData}
-	if !finished.Keep && (reports || left.stored.Load()) {
-		// What the run stored is deleted with its row, and its error workflow
-		// links to it, so it gets one, for as long as any other run that is
-		// not kept.
-		discard := finishedAt.Add(service.unsavedGrace)
-		finished.Keep, finished.DiscardAfter = true, &discard
-	}
-	// The rows of a run that nobody keeps are still what a caller without a
-	// Respond node is answered from.
-	if finished.Keep || !run.hasAnswered() {
+	finished := repository.FinishedRun{Keep: keepsRun(record, version.saving), Nodes: len(result.NodeRuns)}
+	if finished.Keep || outcome.reports || rows {
 		record.NodeRuns = make([]execution.NodeRun, 0, len(result.NodeRuns))
 		for index := range result.NodeRuns {
-			rows, err := service.traceRows(record, version.nodeTypes, index, result.NodeRuns[index:index+1], encoder)
+			built, err := service.traceRows(record, version.nodeTypes, index, result.NodeRuns[index:index+1], encoder)
 			if err != nil {
 				// The other nodes are stored without it, as a run saved step by
 				// step has them by then.
 				unstorable(err)
 				finished.Nodes--
-				finished.Keep, finished.DiscardAfter = true, nil
+				finished.Keep = true
 				continue
 			}
-			record.NodeRuns = append(record.NodeRuns, rows[0].run)
+			record.NodeRuns = append(record.NodeRuns, built[0].run)
 		}
 	} else {
 		for _, node := range result.NodeRuns {
@@ -277,34 +325,25 @@ func (service *Service) runFast(ctx context.Context, run *FastRun, record execut
 			}
 		}
 	}
-	// Before a caller without a Respond node is answered, so that its next
-	// request finds what this one remembered.
-	service.saveStaticData(settle, record, result.StaticData)
-	run.record = record
-	close(run.done)
+	finished.Record, finished.NodeRuns = record, record.NodeRuns
+	outcome.record, outcome.finished = record, finished
+	return outcome
+}
 
-	finished.Record = record
-	finished.NodeRuns = record.NodeRuns
-	// A full backlog holds this run, and with it its place, until the database
-	// has caught up. An error workflow reads the run it reports, so that one
-	// is written first.
-	service.fast.recorder.add(ctx, finished, reports)
-	service.logTerminal(settle, record, version.document.Name)
-	if reports {
-		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, code, runErr)
+// recoverRun turns a panic into the failure of the run it happened in, which
+// no lease would have another worker find.
+func (service *Service) recoverRun(record execution.Record, err *error) {
+	if panicked := recover(); panicked != nil {
+		service.log.Error("a run panicked", "execution", record.ID, "workflow", record.WorkflowID,
+			"panic", panicked, "stack", string(debug.Stack()))
+		*err = errors.New("the run stopped on an internal error")
 	}
 }
 
 // executeFast runs the graph. A panic fails the run it happened in: there is
 // no lease here for another worker to find it by.
 func (service *Service) executeFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, left *leftBehind) (result Result, err error) {
-	defer func() {
-		if panicked := recover(); panicked != nil {
-			service.log.Error("a fast run panicked", "execution", record.ID, "workflow", record.WorkflowID,
-				"panic", panicked, "stack", string(debug.Stack()))
-			err = errors.New("the run stopped on an internal error")
-		}
-	}()
+	defer service.recoverRun(record, &err)
 	if version.refused != nil {
 		return Result{}, version.refused
 	}

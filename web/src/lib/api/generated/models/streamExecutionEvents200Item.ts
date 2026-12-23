@@ -9,10 +9,13 @@ import type { AIAgentCompletedEvent } from './aIAgentCompletedEvent';
 import type { AIAgentFailedEvent } from './aIAgentFailedEvent';
 import type { AIModelCompletedEvent } from './aIModelCompletedEvent';
 import type { AIModelDeltaEvent } from './aIModelDeltaEvent';
+import type { AIModelFailedEvent } from './aIModelFailedEvent';
 import type { AIModelStartedEvent } from './aIModelStartedEvent';
 import type { AIToolCompletedEvent } from './aIToolCompletedEvent';
 import type { AIToolFailedEvent } from './aIToolFailedEvent';
+import type { AIToolProgressEvent } from './aIToolProgressEvent';
 import type { AIToolStartedEvent } from './aIToolStartedEvent';
+import type { AIToolWaitingEvent } from './aIToolWaitingEvent';
 import type { CodeConsoleEvent } from './codeConsoleEvent';
 import type { ExecutionCancelledEvent } from './executionCancelledEvent';
 import type { ExecutionCompletedEvent } from './executionCompletedEvent';
@@ -60,6 +63,14 @@ export type StreamExecutionEvents200Item = {
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
+  data: AIModelFailedEvent;
+  /** The event name. */
+  event: 'ai.model.failed';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
   data: AIModelStartedEvent;
   /** The event name. */
   event: 'ai.model.started';
@@ -84,9 +95,25 @@ export type StreamExecutionEvents200Item = {
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
+  data: AIToolProgressEvent;
+  /** The event name. */
+  event: 'ai.tool.progress';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
   data: AIToolStartedEvent;
   /** The event name. */
   event: 'ai.tool.started';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolWaitingEvent;
+  /** The event name. */
+  event: 'ai.tool.waiting';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */
