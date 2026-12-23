@@ -1,0 +1,60 @@
+{
+ "table": {
+  "close select all": {
+   "frame": 17,
+   "worst": 33,
+   "task": 0,
+   "all": "17 17 33 17 17"
+  },
+  "close drop all": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33 17 33 33"
+  },
+  "close undo all": {
+   "frame": 34,
+   "worst": 67,
+   "task": 0,
+   "all": "67 50 34 33 33"
+  },
+  "close redo all": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "17 17 33 33 33"
+  },
+  "close tidy": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33 33 33 33"
+  },
+  "close undo tidy": {
+   "frame": 233,
+   "worst": 267,
+   "task": 217,
+   "all": "200 217 267 233 267"
+  },
+  "close redo tidy": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33 33 33 33"
+  }
+ },
+ "notes": {
+  "whole tiles": 300,
+  "whole view": [
+   "translate(80px, 71.3733px) scale(0.277146)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "whole errors": [],
+  "close tiles": 100,
+  "close view": [
+   "translate(-717.74px, -462.378px) scale(0.689627)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "close errors": []
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "table": {
+  "whole select all": {
+   "frame": 67,
+   "worst": 83,
+   "task": 0,
+   "all": "83 67 67 83 67"
+  },
+  "whole drop all": {
+   "frame": 67,
+   "worst": 67,
+   "task": 0,
+   "all": "67 67 67 67 67"
+  },
+  "whole undo all": {
+   "frame": 83,
+   "worst": 100,
+   "task": 78,
+   "all": "100 83 67 83 83"
+  },
+  "whole redo all": {
+   "frame": 83,
+   "worst": 100,
+   "task": 79,
+   "all": "83 83 83 100 83"
+  },
+  "whole tidy": {
+   "frame": 50,
+   "worst": 67,
+   "task": 0,
+   "all": "67 50 50 33 33"
+  },
+  "whole undo tidy": {
+   "frame": 233,
+   "worst": 250,
+   "task": 219,
+   "all": "233 250 200 233 217"
+  },
+  "whole redo tidy": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33 33 33 33"
+  }
+ },
+ "notes": {
+  "whole tiles": 300,
+  "whole view": [
+   "translate(80px, 71.3733px) scale(0.277146)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "whole errors": []
+ }
+}

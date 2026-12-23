@@ -1,0 +1,7 @@
+
+Running 3 tests using 1 worker
+
+[1/3] sweep/speed.spec.ts:87:2 › speed whole
+[2/3] sweep/speed.spec.ts:87:2 › speed close
+[3/3] sweep/speed.spec.ts:87:2 › speed branched
+  3 passed (2.9m)

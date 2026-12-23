@@ -1,0 +1,66 @@
+{
+ "table": {
+  "branched select all": {
+   "frame": 67,
+   "worst": 83,
+   "task": 0,
+   "all": "83 67 83 67 67"
+  },
+  "branched drop all": {
+   "frame": 50,
+   "worst": 67,
+   "task": 0,
+   "all": "50 50 50 67 50"
+  },
+  "branched undo all": {
+   "frame": 83,
+   "worst": 83,
+   "task": 77,
+   "all": "83 83 83 83 83"
+  },
+  "branched redo all": {
+   "frame": 83,
+   "worst": 100,
+   "task": 72,
+   "all": "83 83 83 100 83"
+  },
+  "branched tidy": {
+   "frame": 100,
+   "worst": 100,
+   "task": 94,
+   "all": "100 100 83 100 100"
+  },
+  "branched undo tidy": {
+   "frame": 83,
+   "worst": 83,
+   "task": 73,
+   "all": "83 83 67 83 83"
+  },
+  "branched redo tidy": {
+   "frame": 117,
+   "worst": 117,
+   "task": 81,
+   "all": "117 117 117 117 117"
+  }
+ },
+ "notes": {
+  "whole tiles": 300,
+  "whole view": [
+   "translate(80px, 71.3733px) scale(0.277146)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "whole errors": [],
+  "close tiles": 100,
+  "close view": [
+   "translate(-717.74px, -462.378px) scale(0.689627)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "close errors": [],
+  "branched tiles": 300,
+  "branched view": [
+   "translate(80px, 71.3733px) scale(0.277146)",
+   "translate(66.1797px, 186.083px) scale(0.308756)"
+  ],
+  "branched errors": []
+ }
+}
