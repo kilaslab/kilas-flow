@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -76,5 +77,28 @@ func TestTheKernelsCountOfAUsersProcessesIsFound(t *testing.T) {
 	// Other tests of this user come and go meanwhile.
 	if after := count(); before < 1 || after < before+more/2 || after > before+2*more {
 		t.Errorf("counted %d, and %d with %d more processes", before, after, more)
+	}
+}
+
+func TestARunLeavesItsContainerRoomForTheServer(t *testing.T) {
+	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+	for name, c := range map[string]struct {
+		machine fstest.MapFS
+		room    uint64
+		bounded bool
+	}{
+		"no control groups": {fstest.MapFS{}, 0, false},
+		"no limit":          {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n")}, 0, false},
+		"a container": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"),
+			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, 1000, true},
+		"a service, in a slice with less": {fstest.MapFS{"proc/self/cgroup": file("0::/system.slice/kilasflow.service\n"),
+			"sys/fs/cgroup/system.slice/kilasflow.service/pids.max": file("4915\n"), "sys/fs/cgroup/system.slice/kilasflow.service/pids.current": file("15\n"),
+			"sys/fs/cgroup/system.slice/pids.max": file("400\n"), "sys/fs/cgroup/system.slice/pids.current": file("100\n")}, 300, true},
+		"an older machine, told the path outside": {fstest.MapFS{"proc/self/cgroup": file("9:name=systemd:/docker/1\n8:pids:/docker/1\n"),
+			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, 0, true},
+	} {
+		if room, bounded := freeProcesses(c.machine); room != c.room || bounded != c.bounded {
+			t.Errorf("%s: %d, %v, want %d, %v", name, room, bounded, c.room, c.bounded)
+		}
 	}
 }

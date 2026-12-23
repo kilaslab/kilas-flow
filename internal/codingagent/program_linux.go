@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"strconv"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -56,19 +59,32 @@ func treeUse(supervisor int) (memory int64, processes int, known bool) {
 // their threads: with a user namespace of its own the program and its supervisor
 // alone, and otherwise all of that user's, the server among them, so the limit
 // starts from what there is now.
+//
+// A container or a service has a number of its own for all in it. A server that
+// finds no place there for a thread ends, so a command gets a part of what is free.
 func limitProcesses(processes int, alone bool) error {
 	if processes <= 0 {
 		return nil
 	}
-	const threadsEach, others = 8, 256
+	const threadsEach, others, least = 8, 256, 32
 	limit := threadsEach * uint64(processes)
+	if !alone {
+		limit += others // For what the server itself starts meanwhile.
+	}
+	if room, bounded := freeProcesses(os.DirFS("/")); bounded {
+		// Commands that count alone each get their own part.
+		part := uint64(2)
+		if alone {
+			part = 8
+		}
+		limit = min(limit, max(room/part, least))
+	}
 	if !alone {
 		counted, err := countedProcesses()
 		if err != nil {
 			return fmt.Errorf("the processes of KilasFlow's user could not be counted (%w)", err)
 		}
-		// others is for what the server itself starts meanwhile.
-		limit += counted + others
+		limit += counted
 	}
 	var before unix.Rlimit
 	if err := unix.Getrlimit(unix.RLIMIT_NPROC, &before); err == nil {
@@ -78,6 +94,47 @@ func limitProcesses(processes int, alone bool) error {
 		return fmt.Errorf("its number of processes could not be limited (%w)", err)
 	}
 	return nil
+}
+
+// freeProcesses is how many more processes and threads the control groups around
+// this one have room for, if any of them has a limit.
+func freeProcesses(root fs.FS) (room uint64, bounded bool) {
+	groups, err := fs.ReadFile(root, "proc/self/cgroup")
+	if err != nil {
+		return 0, false
+	}
+	number := func(folder, name string) (uint64, bool) {
+		text, err := fs.ReadFile(root, path.Join(folder, name))
+		if err != nil {
+			return 0, false
+		}
+		value, err := strconv.ParseUint(strings.TrimSpace(string(text)), 10, 64)
+		return value, err == nil
+	}
+	for line := range strings.Lines(string(groups)) {
+		_, line, _ = strings.Cut(strings.TrimSpace(line), ":")
+		controllers, group, _ := strings.Cut(line, ":")
+		mounted := "sys/fs/cgroup"
+		if controllers == "pids" {
+			mounted += "/pids"
+		} else if controllers != "" {
+			continue
+		}
+		// A container sees its own group as the root one, and may be told the path
+		// it has outside, which is not there.
+		for folder := path.Join(mounted, group); ; folder = path.Dir(folder) {
+			if most, limited := number(folder, "pids.max"); limited {
+				now, _ := number(folder, "pids.current")
+				if free := most - min(now, most); !bounded || free < room {
+					room, bounded = free, true
+				}
+			}
+			if len(folder) <= len(mounted) {
+				break
+			}
+		}
+	}
+	return room, bounded
 }
 
 // countedProcesses is how many processes the kernel counts for this one's user.

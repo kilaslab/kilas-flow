@@ -113,6 +113,18 @@ func (w workspace) run(server *agentProcess, id string) (status, everything stri
 	return status, everything
 }
 
+// claim creates the owner with the code from the server's log.
+func (w workspace) claim(server *agentProcess) {
+	w.d.t.Helper()
+	_, code, _ := strings.Cut(server.log.String(), "/setup#")
+	code, _, _ = strings.Cut(code, "\n")
+	if status, body := w.call(http.MethodPost, "/setup/owner", map[string]any{
+		"email": "owner@example.com", "password": "a-long-password-1", "code": strings.Trim(code, "\" "),
+	}, nil); status >= 300 {
+		w.d.t.Fatalf("create the owner: %d %s", status, body)
+	}
+}
+
 func manualNode() map[string]any {
 	return map[string]any{"id": "start", "name": "Start", "type": "kilasflow.manual", "parameters": map[string]any{}}
 }
@@ -342,9 +354,7 @@ func TestExecuteCommandWaitsForTheOwnerOfANewServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := workspace{d: d, session: jar}
-	if code, body := owner.call(http.MethodPost, "/setup/owner", map[string]any{"email": "owner@example.com", "password": "a-long-password-1"}, nil); code >= 300 {
-		t.Fatalf("create the owner: %d %s", code, body)
-	}
+	owner.claim(server)
 	id := owner.save("Mark", manualNode(), commandNode("echo made >> made.txt"))
 	refused("with one", [2]string{http.MethodPost, "/workflows/" + id + "/run"}, [2]string{http.MethodPost, "/workflows"})
 	if status, everything := owner.run(server, id); status != "succeeded" {
@@ -397,11 +407,7 @@ func TestExecuteCommandStaysOffWhereAnybodyCouldEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := workspace{d: d, session: jar}
-	_, code, _ := strings.Cut(server.log.String(), "/setup#")
-	code, _, _ = strings.Cut(code, "\n")
-	if status, body := owner.call(http.MethodPost, "/setup/owner", map[string]any{"email": "owner@example.com", "password": "a-long-password-1", "code": strings.Trim(code, "\" ")}, nil); status >= 300 {
-		t.Fatalf("create the owner: %d %s", status, body)
-	}
+	owner.claim(server)
 	withKey := workspace{d: d, key: key.Token}
 	for who, try := range map[string]func() (string, string){
 		"the visitor's workflow": func() (string, string) { return withKey.run(server, planted) },
