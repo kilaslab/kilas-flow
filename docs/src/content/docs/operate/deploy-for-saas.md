@@ -116,7 +116,7 @@ and at most 50. `database.max_open_conns` sets another number.
 PostgreSQL allows 100 connections by default (`max_connections`), and your app uses them
 too. Add everything up before you add workers.
 
-Workflows that query PostgreSQL open connections of their own, up to
+Workflows that query PostgreSQL or MySQL open connections of their own, up to
 `sql.pool_connections` (default 10) for each credential in each process. Count those as
 well if a credential points at the same server.
 
