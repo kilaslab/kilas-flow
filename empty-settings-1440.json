@@ -1,0 +1,43 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 252,
+    "ms": 78
+   }
+  ],
+  "shift": [
+   {
+    "at": 347,
+    "value": 0.0006,
+    "input": false,
+    "who": [
+     "UL mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs 863->843",
+     "#text  864->843",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 247->247"
+    ]
+   },
+   {
+    "at": 363,
+    "value": 0.0573,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 446->474",
+     "SECTION rounded-xl border border-border bg-card p-4 222->226",
+     "SECTION rounded-xl border border-border bg-card p-4 754->0"
+    ]
+   },
+   {
+    "at": 375,
+    "value": 0.0302,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 474->592"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

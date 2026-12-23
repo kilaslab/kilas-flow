@@ -1,0 +1,27 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 188,
+    "ms": 68
+   },
+   {
+    "at": 442,
+    "ms": 92
+   }
+  ],
+  "shift": [
+   {
+    "at": 540,
+    "value": 0,
+    "input": false,
+    "who": [
+     "svg lucide lucide-database lucide-icon 134->134"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 133,
+    "ms": 62
+   }
+  ],
+  "shift": [
+   {
+    "at": 208,
+    "value": 0.1765,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 238->282",
+     "SECTION rounded-xl border border-border bg-card p-4 522->748",
+     "FORM mt-3 grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_ 679->0"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

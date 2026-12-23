@@ -1,0 +1,23 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 210,
+    "ms": 71
+   }
+  ],
+  "shift": [
+   {
+    "at": 300,
+    "value": 0,
+    "input": false,
+    "who": [
+     "svg lucide lucide-calendar-clock lucide-icon 134->134"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

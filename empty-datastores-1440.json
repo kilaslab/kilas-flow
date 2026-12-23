@@ -1,0 +1,29 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 155,
+    "ms": 66
+   },
+   {
+    "at": 350,
+    "ms": 117
+   }
+  ],
+  "shift": [
+   {
+    "at": 483,
+    "value": 0.0022,
+    "input": false,
+    "who": [
+     "DIV mt-4 132->116",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 76->68",
+     "#text  839->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

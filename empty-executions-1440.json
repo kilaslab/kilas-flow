@@ -1,0 +1,29 @@
+{
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 14x14"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 231,
+    "ms": 109
+   }
+  ],
+  "shift": [
+   {
+    "at": 364,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

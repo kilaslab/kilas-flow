@@ -1,0 +1,33 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 282,
+    "ms": 69
+   }
+  ],
+  "shift": [
+   {
+    "at": 360,
+    "value": 0.0103,
+    "input": false,
+    "who": [
+     "DIV mt-6 374->358",
+     "DIV mt-4 188->172",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 144->128"
+    ]
+   },
+   {
+    "at": 374,
+    "value": 0.0499,
+    "input": false,
+    "who": [
+     "DIV mt-6 358->446"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

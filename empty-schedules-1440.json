@@ -1,0 +1,25 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 150,
+    "ms": 93
+   }
+  ],
+  "shift": [
+   {
+    "at": 260,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 68->68",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

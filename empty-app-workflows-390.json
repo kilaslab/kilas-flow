@@ -1,0 +1,24 @@
+{
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 232,
+    "ms": 88
+   }
+  ],
+  "shift": [
+   {
+    "at": 336,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 112->112",
+     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 242->242"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

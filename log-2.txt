@@ -1,0 +1,13 @@
+
+Running 9 tests using 3 workers, shard 2 of 2
+
+[1/9] sweep/pages.spec.ts:6:3 › empty /datastores 1440
+[2/9] sweep/pages.spec.ts:6:3 › empty /datastores 390
+[3/9] sweep/pages.spec.ts:6:3 › empty /credentials 390
+[4/9] sweep/pages.spec.ts:6:3 › empty /apis 1440
+[5/9] sweep/pages.spec.ts:6:3 › empty /apis 390
+[6/9] sweep/pages.spec.ts:6:3 › empty /settings 1440
+[7/9] sweep/pages.spec.ts:6:3 › empty /settings 390
+[8/9] sweep/pages.spec.ts:6:3 › empty /login 1440
+[9/9] sweep/pages.spec.ts:6:3 › empty /login 390
+  9 passed (5.7s)
