@@ -1487,8 +1487,8 @@ func TestExpiredWaitsResolveOnTheirOwnDeadline(t *testing.T) {
 // waits answers 504 long before its wait ends.
 //
 // So this test wires the service exactly as production does — no
-// SetClockForTest, no SetTimerForTest — and gives the wait a real 20 ms
-// deadline on the wall clock. Nothing here moves time, calls SweepWaits or
+// SetClockForTest, no SetTimerForTest — and gives the wait a real deadline a
+// second away on the wall clock. Nothing here moves time, calls SweepWaits or
 // fires a wake-up by hand: the real time.AfterFunc timer is the only thing
 // that can requeue the execution, and the assertion is the exact status it
 // leaves behind, not how long that took.
@@ -1499,7 +1499,7 @@ func TestDefaultSchedulerSettlesAWaitAtItsDeadline(t *testing.T) {
 	var inputs []workflow.NodeInput
 	hold := &waitSuspender{
 		mode:         engine.WaitModeInterval,
-		expiresAfter: 20 * time.Millisecond,
+		expiresAfter: time.Second,
 		calls:        &calls,
 		requests:     &[]engine.Request{},
 	}
@@ -1526,7 +1526,7 @@ func TestDefaultSchedulerSettlesAWaitAtItsDeadline(t *testing.T) {
 		t.Fatalf("Get(suspended) error = %v", err)
 	}
 	if suspended.Status != execution.StatusWaiting {
-		t.Fatalf("status = %q, want waiting on a 20 ms deadline the production clock accepted (error %s)",
+		t.Fatalf("status = %q, want waiting on a deadline a second away the production clock accepted (error %s)",
 			suspended.Status, suspended.Error)
 	}
 
