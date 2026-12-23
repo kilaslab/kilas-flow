@@ -8,12 +8,16 @@ package nodes_test
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
 	"net"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -26,6 +30,9 @@ import (
 // fakeMailSMTP records one submitted message and answers the minimum.
 type fakeMailSMTP struct {
 	listener net.Listener
+
+	// hangsUp makes it close the connection at QUIT without its 221.
+	hangsUp atomic.Bool
 
 	mu       sync.Mutex
 	commands []string
@@ -85,7 +92,9 @@ func (server *fakeMailSMTP) serve() {
 					server.mu.Unlock()
 					writeLine("250 queued")
 				case strings.HasPrefix(strings.ToUpper(line), "QUIT"):
-					writeLine("221 bye")
+					if !server.hangsUp.Load() {
+						writeLine("221 bye")
+					}
 					return
 				default:
 					writeLine("250 ok")
@@ -315,6 +324,84 @@ func TestSendEmailRefusesAHeaderInjectionAtRunTime(t *testing.T) {
 	if len(server.delivered()) != 0 {
 		t.Error("a refused message was delivered anyway")
 	}
+}
+
+// A recipient may carry a name, and the name a comma. The server is told the
+// bare address, the header keeps the name, and a list without names goes out as
+// it always has.
+func TestSendEmailTellsTheServerBareAddresses(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		to, header string
+		envelope   []string
+		bcc        string
+	}{
+		"a name":                  {to: `Boss <boss@example.test>`, header: `Boss <boss@example.test>`, envelope: []string{"boss@example.test"}},
+		"a blind copy's name":     {to: `boss@example.test`, header: `boss@example.test`, envelope: []string{"boss@example.test"}, bcc: `"Hidden, Copy" <hidden@example.test>`},
+		"a comma in a name":       {to: `"Doe, Jane" <jane@example.test>, boss@example.test`, header: `"Doe, Jane" <jane@example.test>, boss@example.test`, envelope: []string{"jane@example.test", "boss@example.test"}},
+		"a comma in a comment":    {to: `Boss (Sales, EU) <boss@example.test>,jane@example.test (Jane)`, header: `Boss (Sales, EU) <boss@example.test>, jane@example.test (Jane)`, envelope: []string{"boss@example.test", "jane@example.test"}},
+		"an escaped quote":        {to: `"Jane \"JD, Jr\" Doe" <jane@example.test>`, header: `"Jane \"JD, Jr\" Doe" <jane@example.test>`, envelope: []string{"jane@example.test"}},
+		"a name net/mail refuses": {to: `Boss @ Work <boss@example.test>`, header: `Boss @ Work <boss@example.test>`, envelope: []string{"boss@example.test"}},
+		"a name to encode":        {to: `Zoë <zoe@example.test>`, header: `=?utf-8?q?Zo=C3=AB?= <zoe@example.test>`, envelope: []string{"zoe@example.test"}},
+		"only brackets":           {to: `<boss@example.test>`, header: `<boss@example.test>`, envelope: []string{"boss@example.test"}},
+		"a quoted local part":     {to: `Desk <"front desk"@example.test>`, header: `Desk <"front desk"@example.test>`, envelope: []string{`"front desk"@example.test`}},
+		// As before.
+		"plain, with stray commas": {to: `,a@example.test, b@example.test,,`, header: `a@example.test, b@example.test`, envelope: []string{"a@example.test", "b@example.test"}},
+		"a local mailbox":          {to: `root, Ops@Example.test`, header: `root, Ops@Example.test`, envelope: []string{"root", "Ops@Example.test"}},
+		"a quote left open":        {to: `"a@example.test, b@example.test`, header: `"a@example.test, b@example.test`, envelope: []string{`"a@example.test`, "b@example.test"}},
+		"a semicolon":              {to: `a@example.test;b@example.test`, header: `a@example.test;b@example.test`, envelope: []string{"a@example.test;b@example.test"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := startFakeMailSMTP(t)
+			output, err := runEmailSend(t, map[string]any{"fromEmail": "ops@example.test", "toEmail": test.to, "subject": "Hi", "text": "hi",
+				"options": map[string]any{"bccEmail": cmp.Or(test.bcc, "hidden@example.test")}}, smtpCredential(plainSMTP(server)), nil, engine.Request{})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			want := append(slices.Clone(test.envelope), "hidden@example.test")
+			var told []string
+			server.mu.Lock()
+			for _, command := range server.commands {
+				if address, isRecipient := strings.CutPrefix(command, "RCPT TO:<"); isRecipient {
+					told = append(told, strings.TrimSuffix(address, ">"))
+				}
+			}
+			server.mu.Unlock()
+			if !slices.Equal(told, want) {
+				t.Errorf("told the server %q, want %q", told, want)
+			}
+			if got := output[0][0].JSON["accepted"]; !reflect.DeepEqual(got, anySlice(want)) {
+				t.Errorf("accepted = %#v, want %#v", got, want)
+			}
+			message := server.delivered()[0]
+			if !strings.Contains(message, "\r\nTo: "+test.header+"\r\n") || strings.Contains(strings.ToLower(message), "hidden") {
+				t.Errorf("the message = %s\nwant To: %s, and no sign of the blind copy", message, test.header)
+			}
+		})
+	}
+
+	// A name reaches a header, so a line break in one is refused though the
+	// address it comes with is a good one.
+	server := startFakeMailSMTP(t)
+	for _, to := range []string{"Boss\r\nBcc: x@evil.example <boss@example.test>", "\"Boss\r\n Bcc: x@evil.example\" <boss@example.test>"} {
+		if _, err := runEmailSend(t, map[string]any{"fromEmail": "ops@example.test", "toEmail": to, "text": "hi"},
+			smtpCredential(plainSMTP(server)), nil, engine.Request{}); err == nil || !strings.Contains(err.Error(), "line break") {
+			t.Errorf("%q: error = %v, want the line break refused", to, err)
+		}
+	}
+	if sent := server.delivered(); len(sent) != 0 {
+		t.Errorf("sent %d mails with a broken header", len(sent))
+	}
+}
+
+func anySlice(values []string) []any {
+	out := make([]any, 0, len(values))
+	for _, value := range values {
+		out = append(out, value)
+	}
+	return out
 }
 
 func TestSendEmailRefusesAMissingBinaryAttachment(t *testing.T) {

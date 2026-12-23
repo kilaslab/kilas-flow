@@ -93,9 +93,26 @@ type fastVersion struct {
 	refused error
 }
 
+// Payload is what a run starts from: the item its trigger made, as the text
+// that is stored. Item is that text read back, if the caller has it already,
+// and is the run's from then on. Nil has the engine read it, which for a large
+// body took as long as reading the request did.
+type Payload struct {
+	Text json.RawMessage
+	Item map[string]any
+}
+
+func (payload Payload) item() (workflow.Item, error) {
+	if payload.Item != nil {
+		return workflow.Item{JSON: payload.Item}, nil
+	}
+	return inputItem(payload.Text)
+}
+
 // FastRun is a fast run a request waits for.
 type FastRun struct {
 	ID       string
+	payload  Payload
 	answered chan struct{}
 	answer   json.RawMessage
 	once     sync.Once
@@ -165,7 +182,7 @@ func (service *Service) storeAnswers(ctx context.Context) bool {
 // StartFast starts binding's workflow on payload in this process. ctx bounds
 // only the wait for a place and the reads before the run; the run itself goes
 // on whatever becomes of the caller, as a queued one does.
-func (service *Service) StartFast(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*FastRun, error) {
+func (service *Service) StartFast(ctx context.Context, binding repository.WebhookBinding, payload Payload) (*FastRun, error) {
 	fast := service.fast
 	if fast == nil {
 		return nil, fmt.Errorf("fast runs are not enabled in this process")
@@ -189,7 +206,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 	record := execution.Record{
 		TenantID: binding.TenantID, WorkflowID: binding.WorkflowID, WorkflowVersionID: binding.WorkflowVersionID,
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
-		Input: payload, StartedAt: service.clock().UTC(),
+		Input: payload.Text, StartedAt: service.clock().UTC(),
 	}
 	version, err := service.cachedVersion(ctx, fast.compiled, record)
 	if err == nil {
@@ -199,7 +216,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		release()
 		return nil, err
 	}
-	run := &FastRun{ID: record.ID, answered: make(chan struct{}), done: make(chan struct{})}
+	run := &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
@@ -349,7 +366,7 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 	}
 	runCtx, cancel := service.runBudget(ctx, version.document)
 	defer cancel()
-	item, err := inputItem(record.Input)
+	item, err := run.payload.item()
 	if err != nil {
 		return Result{}, err
 	}

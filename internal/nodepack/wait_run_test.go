@@ -87,6 +87,25 @@ func TestTheValidatorNamesAMisspelledWaitField(t *testing.T) {
 	}
 }
 
+// A pack's waiting operation is one request per item: set to continue on an
+// error it is asked for each item in turn, and handed several at once it
+// refuses. That holds whatever the operation is called.
+func TestAPackOperationThatWaitsIsNotRunForTheWholeInput(t *testing.T) {
+	for _, name := range []string{"ask", "sendAndWait"} {
+		pack, err := nodepack.Decode([]byte(strings.Replace(strings.ReplaceAll(askPackManifest, `"ask"`, `"`+name+`"`), "%BASE%", "https://shop.example", 1)))
+		if err != nil {
+			t.Fatalf("Decode() error = %v", err)
+		}
+		definition, _, err := nodepack.Load(pack)
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if whole := definition.WholeBatchFor; definition.WholeBatch || whole != nil && whole(map[string]any{"resource": "conversation", "operation": name}) {
+			t.Errorf("%s would be handed the whole input at once", name)
+		}
+	}
+}
+
 // A pack operation that waits, run by the real engine over storage: the
 // service is asked with the run's resume URL, the run sleeps, a second worker
 // wakes it with the answer, and the next node reads that answer as its item.
