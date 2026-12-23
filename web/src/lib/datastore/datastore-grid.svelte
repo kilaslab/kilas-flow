@@ -62,6 +62,7 @@
 		cellText,
 		coerceValue,
 		columnNameProblem,
+		suggestedColumnName,
 		columnBadges,
 		columnFormFields,
 		columnSpec,
@@ -612,6 +613,11 @@
 			savingRow = false;
 		}
 	}
+
+	// A name as people write one ("Nama lengkap") is refused for its space, so
+	// the name it could have is a press away while they type it.
+	const columnSuggestion = $derived(suggestedColumnName(columnName, userColumns.map((column) => column.name)));
+	const renameSuggestion = $derived(suggestedColumnName(renameValue, userColumns.map((column) => column.name)));
 
 	async function saveColumn() {
 		columnErrors.reset();
@@ -1283,6 +1289,9 @@
 					oninput={() => columnErrors.clear('name')}
 				/>
 				<FieldError id="column-name-error" text={columnErrors.of('name')} />
+				{#if columnSuggestion}
+					<Button type="button" variant="outline" size="xs" class="justify-self-start font-mono" onclick={() => { if (columnSuggestion) columnName = columnSuggestion; columnErrors.clear('name'); void tick().then(() => document.getElementById('column-name')?.focus()); }}>{m.datastores_column_name_use({ name: columnSuggestion })}</Button>
+				{/if}
 				<p id="column-name-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_column_name_hint()}</p>
 			</div>
 			<div class="grid gap-2">
@@ -1408,6 +1417,9 @@
 					oninput={() => (renameError = null)}
 				/>
 				<FieldError id="column-rename-error" text={renameError} />
+				{#if renameSuggestion}
+					<Button type="button" variant="outline" size="xs" class="justify-self-start font-mono" onclick={() => { if (renameSuggestion) renameValue = renameSuggestion; renameError = null; void tick().then(() => document.getElementById('column-rename')?.focus()); }}>{m.datastores_column_name_use({ name: renameSuggestion })}</Button>
+				{/if}
 				<p id="column-rename-hint" class="text-xs leading-5 text-muted-foreground">{m.datastores_column_name_hint()}</p>
 			</div>
 			<Dialog.Footer>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cn } from '#lib/utils.js';
 	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { currentLocale, localeOptions, rememberLocale, setLocale } from '#lib/i18n/locale.svelte.js';
@@ -16,7 +17,11 @@
 	 * in the dark theme. The trigger is a combobox named "Language"; a choice
 	 * applies as soon as it is picked, through the one module that owns the
 	 * locale.
+	 *
+	 * Settings shows it too, where people look for it first; `plain` leaves the
+	 * sidebar's colours off.
 	 */
+	let { plain = false }: { plain?: boolean } = $props();
 </script>
 
 <OptionSelect
@@ -26,5 +31,5 @@
 	onchange={(next) => {
 		if (setLocale(next)) rememberLocale(next);
 	}}
-	class="w-full border-sidebar-border bg-sidebar text-sidebar-foreground dark:bg-sidebar focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
+	class={cn('w-full', plain ? 'max-w-60' : 'border-sidebar-border bg-sidebar text-sidebar-foreground dark:bg-sidebar focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring')}
 />

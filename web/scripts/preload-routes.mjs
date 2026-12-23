@@ -1,3 +1,4 @@
+// @ts-nocheck: a build script, run by node as it is.
 /**
  * Writes into the built index.html which files each page needs, so a browser
  * asks for all of them while it reads the document.
@@ -57,7 +58,9 @@ export function closure(manifest, keys) {
 export function preloadScript(manifest, nodes, already, extra = {}) {
 	const files = [];
 	const routes = [];
-	const app = Object.keys(manifest).filter((key) => manifest[key].isEntry);
+	// SvelteKit builds every layout and page as an entry too; these two are the app.
+	const app = Object.keys(manifest).filter((key) => /^entry\/(start|app)$/.test(manifest[key].name ?? ''));
+	if (app.length !== 2) throw new Error('preload-routes: the start and app files are not in the manifest.');
 	for (const page of nodes.keys()) {
 		if (!page.endsWith('/+page.svelte')) continue;
 		const keys = filesOfRoute(page, nodes).map((file) => nodes.get(file));

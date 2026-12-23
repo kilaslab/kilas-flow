@@ -564,3 +564,22 @@ export function columnNameProblem(name: string, existing: readonly string[]): st
 	if (taken !== undefined) return m.datastores_error_column_name_taken({ name: taken });
 	return null;
 }
+
+/**
+ * The nearest name the rule above takes for what somebody typed: "Nama
+ * lengkap" becomes nama_lengkap, "Prénom" prenom. Null when the text is a
+ * fine name already, or holds nothing to make one from.
+ */
+export function suggestedColumnName(text: string, existing: readonly string[]): string | null {
+	const typed = text.trim();
+	if (!typed || /^[a-zA-Z][a-zA-Z0-9_]*$/.test(typed)) return null;
+	const name = typed
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^[^a-z]+/, '')
+		.slice(0, 63)
+		.replace(/_+$/, '');
+	return name && columnNameProblem(name, existing) === null ? name : null;
+}

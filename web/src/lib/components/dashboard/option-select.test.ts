@@ -201,7 +201,7 @@ describe('a raised select list', () => {
 	it('is raised for every select the credential editor dialog opens', () => {
 		const editor = readFileSync(new URL('./credential-editor.svelte', import.meta.url), 'utf8');
 		expect(editor).toContain("const POPUP_ABOVE_DIALOG = 'z-[70]';");
-		expect(editor).toMatch(/<OptionSelect\s+id="credential-type"[^/]*contentClass=\{POPUP_ABOVE_DIALOG\}/);
+		expect(editor).toMatch(/<SearchSelect\s+id="credential-type"[^/]*contentClass=\{POPUP_ABOVE_DIALOG\}/);
 		expect(editor).toMatch(/<CredentialField[^/]*selectContentClass=\{POPUP_ABOVE_DIALOG\}/);
 		const field = readFileSync(new URL('./credential-field.svelte', import.meta.url), 'utf8');
 		expect(field).toMatch(/<OptionSelect[^/]*contentClass=\{selectContentClass\}/);
@@ -238,7 +238,7 @@ describe('dashboard routes use the styled controls', () => {
 		for (const path of shared) {
 			const source = readFileSync(new URL(path, import.meta.url), 'utf8');
 			expect(source, path).not.toMatch(/<select[\s>]/);
-			expect(source, path).toContain('<OptionSelect');
+			expect(source, path).toMatch(/<(Option|Search)Select/);
 		}
 	});
 

@@ -196,7 +196,7 @@
 
 	// The editor's own files, asked for as soon as somebody is about to need
 	// them: naming the workflow takes about as long as they do.
-	const warmEditor = () => void preloadCode('/app/workflows/new').catch(() => {});
+	const warmEditor = () => void preloadCode('/(dashboard)/app/workflows/[id]').catch(() => {});
 	$effect(() => {
 		if (createOpen) warmEditor();
 	});
