@@ -190,6 +190,20 @@ func validateEmailSend(n workflow.Node) error {
 	if strings.TrimSpace(n.Credentials[SMTPCredentialType]) == "" {
 		return fmt.Errorf("a %s credential holding the server and login is required", SMTPCredentialType)
 	}
+	// This node sends and does nothing else. n8n's also sends and waits for an
+	// answer, and a node stored with that operation would mail the message
+	// without its question and carry on as if somebody had approved. An
+	// expression is refused with it: nothing here reads what it says.
+	for _, selector := range [][2]string{{"resource", "email"}, {"operation", "send"}} {
+		value := n.Parameters[selector[0]]
+		if value == nil || value == "" || value == selector[1] {
+			continue
+		}
+		if expression.IsExpression(value) {
+			value = "chosen by an expression"
+		}
+		return fmt.Errorf("%s %v is not supported: this node sends a mail and nothing else", selector[0], value)
+	}
 	for _, key := range []string{"fromEmail", "toEmail"} {
 		if strings.TrimSpace(statementText(n.Parameters, key)) == "" && !expression.IsExpression(n.Parameters[key]) {
 			return fmt.Errorf("%s is required", key)

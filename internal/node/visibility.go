@@ -348,6 +348,15 @@ func (view TenantView) Lookup(nodeType string, version workflow.TypeVersion) (wo
 	return view.registry.Lookup(nodeType, version)
 }
 
+// Resolve is the tenant-narrowed half of Registry.Resolve. The importer reads
+// the options a node offers from it.
+func (view TenantView) Resolve(nodeType string, version workflow.TypeVersion) (Definition, bool) {
+	if !view.visible(nodeType) {
+		return Definition{}, false
+	}
+	return view.registry.Resolve(nodeType, version)
+}
+
 // HasType implements workflow.TypeCatalog: the type is registered AND this
 // tenant may see it. A hidden type is therefore reported exactly like one that
 // does not exist, unless the caller asks Restricted.

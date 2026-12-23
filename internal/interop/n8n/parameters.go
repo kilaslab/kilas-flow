@@ -3339,10 +3339,10 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 				parameters["operation"] = "subtractFromDate"
 			}
 		default:
-			issues = append(issues, Unsupported{Field: "action", Reason: fmt.Sprintf(
-				"the n8n Date & Time action %q has no equivalent; the node was imported as a format operation", action)})
-			parameters["operation"] = "formatDate"
-			parameters["date"] = fromN8NValue(node.Parameters["value"])
+			// Carried as written, which the node refuses to activate with.
+			issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "action", Reason: fmt.Sprintf(
+				"the n8n Date & Time action %q has no equivalent; choose the operation this node should run before activating", action)})
+			parameters["operation"] = action
 		}
 		if from := stringParameter(node.Parameters, "fromFormat"); from != "" {
 			issues = append(issues, Unsupported{Field: "fromFormat", Reason: fmt.Sprintf(
@@ -3361,9 +3361,9 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	case "getCurrentDate", "addToDate", "subtractFromDate", "formatDate", "roundDate", "extractDate", "getTimeBetweenDates":
 		parameters["operation"] = operation
 	default:
-		issues = append(issues, Unsupported{Field: "operation", Reason: fmt.Sprintf(
-			"the n8n Date & Time operation %q has no equivalent; the node was imported as \"get current date\"", operation)})
-		operation = "getCurrentDate"
+		// Carried as written, which the node refuses to activate with.
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: fmt.Sprintf(
+			"the n8n Date & Time operation %q has no equivalent; choose the operation this node should run before activating", operation)})
 		parameters["operation"] = operation
 	}
 	for _, key := range []string{"magnitude", "date", "startDate"} {
@@ -4206,9 +4206,10 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["limit"] = limit
 		}
 	default:
-		issues = append(issues, Unsupported{Field: "operation", Reason: fmt.Sprintf(
-			"the n8n PostgreSQL operation %q has no equivalent; the node was imported as an execute query", operation)})
-		parameters["operation"] = "executeQuery"
+		// Carried as written, which the node refuses to activate with: any
+		// operation put in its place is one the author never chose.
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: fmt.Sprintf(
+			"the n8n database operation %q has no equivalent here; choose the operation this node should run before activating", operation)})
 	}
 
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
@@ -5596,9 +5597,10 @@ func removeDuplicatesToKilas(node Node) (map[string]any, []Unsupported) {
 		return converted, issues
 	case "removeItemsSeenInPreviousExecutions", "clearDeduplicationHistory":
 	default:
-		return map[string]any{"operation": "removeDuplicateInputItems"}, append(issues, Unsupported{
+		// Carried as written, so unknownOperation refuses the node.
+		return converted, append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: fmt.Sprintf("operation %q is not one KilasFlow knows; it was imported as removing duplicates within one run", operation),
+			Reason: fmt.Sprintf("operation %q is not one KilasFlow knows", operation),
 		})
 	}
 
@@ -7502,38 +7504,40 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	if resource == "" {
 		resource = "row"
 	}
-	if resource != "row" && resource != "table" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "resource",
-			Reason: fmt.Sprintf("this node read resource %q, which this server does not implement. "+
-				"It was imported as a row node: set the resource before activating.", resource),
-		})
-		resource = "row"
-	}
-
 	operation := stringParameter(node.Parameters, "operation")
 	mapped := ""
-	if resource == "row" {
+	switch resource {
+	case "row":
 		mapped = dataTableRowOperations[operation]
-	} else {
+	case "table":
 		mapped = dataTableTableOperations[operation]
+	default:
+		// Carried as written, so unknownOperation refuses the node: any
+		// resource or operation put in its place could write to a table.
+		return map[string]any{"resource": resource, "operation": operation}, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "resource",
+			Reason: fmt.Sprintf("this node read resource %q, which this server does not implement", resource),
+		})
 	}
 	switch {
-	case mapped == "":
-		fallback := "insert"
+	case operation == "":
+		mapped = "insert"
 		if tool {
 			// A tool falls back to its own default, the read: a blocked tool
 			// that is activated anyway must not be the one that writes.
-			resource, fallback = "row", "get"
+			resource, mapped = "row", "get"
 		} else if resource == "table" {
-			fallback = "create"
+			mapped = "create"
 		}
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement. "+
-				"It was imported as %q: set the operation before activating.", operation, fallback),
+			Reason: fmt.Sprintf("this node named no operation. It was imported as %q: set the operation before activating.", mapped),
 		})
-		mapped = fallback
+	case mapped == "":
+		return map[string]any{"resource": resource, "operation": operation}, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement", operation),
+		})
 	case tool && !dataTableToolOperations[mapped]:
 		// This server's tool gets, inserts, updates, upserts and deletes rows.
 		// The row-exists branches fork, which a tool's one output cannot, and a
@@ -8246,6 +8250,25 @@ func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	return converted, issues
+}
+
+// refuseUnsupportedEmailSend refuses a Send Email node that does anything but
+// send. n8n's version 2 can also send and wait for an answer, and imported as
+// a send that node would mail the message without its question and carry on as
+// if somebody had approved.
+func refuseUnsupportedEmailSend(node Node) string {
+	resource, operation := node.Parameters["resource"], node.Parameters["operation"]
+	switch {
+	case operation == "sendAndWait":
+		return "this Send Email node sends a mail and waits for the answer to it, and KilasFlow's Send Email node only sends: " +
+			"the workflow would carry on without the answer. Ask with the Send and Wait operation of the Gmail or the Telegram node instead" +
+			chatOpsRefusalTail
+	case resource != nil && resource != "" && resource != "email":
+		return fmt.Sprintf("this Send Email node works on the resource %v, and KilasFlow's Send Email node sends mail and nothing else", resource) + chatOpsRefusalTail
+	case operation != nil && operation != "" && operation != "send":
+		return fmt.Sprintf("this Send Email node runs the operation %v, and KilasFlow's Send Email node sends mail and nothing else", operation) + chatOpsRefusalTail
+	}
+	return ""
 }
 
 // emailSendToN8N writes them back; the keys round-trip as themselves.

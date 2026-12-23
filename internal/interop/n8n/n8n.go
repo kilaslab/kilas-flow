@@ -215,6 +215,14 @@ type mapping struct {
 	// carries a variant selector this server does not implement: importing
 	// the variant as the target would run a workflow the author never wrote.
 	refuseKilas func(node Node) string
+	// alsoRuns are operation names the target node runs without offering them
+	// in its picker, so unknownOperation lets them through.
+	alsoRuns map[string]bool
+	// refusesUnknown marks a mapping that carries an unknown resource or
+	// operation as written, with a blocking issue saying what to use instead,
+	// onto a node whose own validation refuses it. unknownOperation leaves it
+	// alone.
+	refusesUnknown bool
 	// exportTypeVersion is the n8n typeVersion written on export.
 	exportTypeVersion float64
 	// publishedVersions are the n8n typeVersions the mapped node actually has,
@@ -420,6 +428,7 @@ var mappings = []mapping{
 		// asks for — so an imported node lands here and its operation carries
 		// across as itself rather than being flattened to an empty query.
 		n8nType: "n8n-nodes-base.postgres", kilasType: "kilasflow.postgres", kilasVersion: workflow.V(2),
+		refusesUnknown: true,
 		// 2.7 rather than a lower pin, because 2.7 is the version whose
 		// behaviour matches this server's. Below it n8n hands DATE and
 		// date-array columns back as JS Date objects where this server returns
@@ -437,6 +446,7 @@ var mappings = []mapping{
 		// exports carries a typeVersion of 2 or higher and would otherwise land
 		// on v1 with v2's parameters.
 		n8nType: "n8n-nodes-base.mySql", kilasType: "kilasflow.mysql", kilasVersion: workflow.V(2),
+		refusesUnknown: true,
 		// 2.5 is the highest MySql.node.ts registers, and the one above whose
 		// gate n8n validates that every $n placeholder a query names actually
 		// has a bound value.
@@ -597,6 +607,7 @@ var mappings = []mapping{
 	// a single date calculation blocked a whole imported workflow.
 	{
 		n8nType: "n8n-nodes-base.dateTime", kilasType: DateTimeNodeType, kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 2, toKilas: dateTimeToKilas, toN8N: dateTimeToN8N,
 	},
 	{
@@ -923,10 +934,12 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "n8n-nodes-base.extractFromFile", kilasType: ExtractFromFileNodeType, kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 1, toKilas: extractFromFileToKilas, toN8N: extractFromFileToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.googleDrive", kilasType: GoogleDriveNodeType, kilasVersion: workflow.V(1),
+		alsoRuns:          map[string]bool{"deleteFile": true, "deleteFolder": true},
 		exportTypeVersion: 3, toKilas: packToKilas, toN8N: packToN8N,
 	},
 	{
@@ -954,6 +967,7 @@ var mappings = []mapping{
 	// listed, so an import of it is blocked and an export never writes it.
 	{
 		n8nType: "n8n-nodes-base.googleSheets", kilasType: GoogleSheetsNodeType, kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 4.7, publishedVersions: googleSheetsPublishedVersions,
 		toKilas: googleSheetsToKilas, toN8N: googleSheetsToN8N,
 	},
@@ -968,6 +982,7 @@ var mappings = []mapping{
 	// version written.
 	{
 		n8nType: "n8n-nodes-base.airtable", kilasType: AirtableNodeType, kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 2.2, publishedVersions: airtablePublishedVersions,
 		toKilas: airtableToKilas, toN8N: airtableToN8N,
 		exportVersionFor: airtableExportVersion, importSettings: airtableSettings,
@@ -1016,7 +1031,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.emailSend", kilasType: EmailSendNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 2.1, publishedVersions: []float64{1, 2, 2.1},
-		toKilas: emailSendToKilas, toN8N: emailSendToN8N,
+		toKilas: emailSendToKilas, toN8N: emailSendToN8N, refuseKilas: refuseUnsupportedEmailSend,
 	},
 	{
 		n8nType: "n8n-nodes-base.emailReadImap", kilasType: EmailReadImapNodeType, kilasVersion: workflow.V(1),
@@ -1200,6 +1215,7 @@ var mappings = []mapping{
 	// native node reads under n8n's keys and defaults.
 	{
 		n8nType: "n8n-nodes-base.openWeatherMap", kilasType: "kilasflow.openWeatherMap", kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 1, publishedVersions: openWeatherMapPublishedVersions,
 		toKilas: openWeatherMapToKilas, toN8N: openWeatherMapToN8N,
 	},
@@ -1207,6 +1223,7 @@ var mappings = []mapping{
 	// defaults; n8n publishes version 1 alone. See hacker_news.go.
 	{
 		n8nType: "n8n-nodes-base.hackerNews", kilasType: "kilasflow.hackerNews", kilasVersion: workflow.V(1),
+		refusesUnknown:    true,
 		exportTypeVersion: 1, publishedVersions: hackerNewsPublishedVersions,
 		toKilas: hackerNewsToKilas, toN8N: hackerNewsToN8N,
 	},
@@ -1671,6 +1688,7 @@ func toolVariantMapping(nodeType string) (mapping, bool) {
 	return mapping{
 		n8nType: nodeType, kilasType: variant.kilasType, kilasVersion: base.kilasVersion,
 		toKilas: toKilas, refuseKilas: base.refuseKilas, importOnly: true,
+		alsoRuns: base.alsoRuns, refusesUnknown: base.refusesUnknown,
 		// The tool form reads the base node's parameters, its authentication
 		// among them, so the same credentials are in use.
 		credentialsInUse: base.credentialsInUse,
@@ -2052,6 +2070,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 			}
 		}
 
+		reported := len(unsupported)
 		// Node-level elements the mapping does not carry. This runs only for a
 		// *mapped* node: an unsupported one keeps the whole source node in its
 		// capsule and returns it on export, so reporting these there would say
@@ -2122,6 +2141,19 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 				issue.NodeID = id
 				unsupported = append(unsupported, issue)
 			}
+		}
+		// A resource or operation the target node does not have, once the
+		// translator has put both in the target's own names. The placeholder
+		// keeps the whole source node, so what was reported about carrying it
+		// is taken back.
+		if field, reason := unknownOperation(catalog, entry, node, converted); reason != "" {
+			unsupported = unsupported[:reported]
+			converted.Credentials, converted.Settings = nil, nil
+			issue := placeholderFor(&converted, name, id, node, arityByName, reason+". "+placeholderSentence, reason+".", refusedReplacement(entry, node))
+			issue.Field = field
+			unsupported = append(unsupported, issue)
+			nodes = append(nodes, converted)
+			continue
 		}
 		// After the translator, never before: a translator returns the whole
 		// parameter map and would overwrite anything written ahead of it.

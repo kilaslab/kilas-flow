@@ -33,6 +33,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Fixed
+
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. n8n's Send Email node set to *Send and Wait for Response*
+  imported as a plain send, with nothing in the report: the mail went out
+  without its question and the workflow carried on as if it had been approved.
+  It is now blocking in the report and cannot be activated, and so is an unknown
+  operation on every other mapped node. A Send Email node already stored with
+  such an operation is refused at activation.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0

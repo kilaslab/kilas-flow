@@ -71,6 +71,37 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 	}
 }
 
+// A send and wait is not a send: imported as one, the mail would go without its
+// question and the workflow carry on as if somebody had approved. It arrives as
+// the placeholder, which cannot run, and goes back to n8n as it came.
+func TestASendAndWaitNeverImportsAsAPlainSend(t *testing.T) {
+	t.Parallel()
+
+	for nodeType, parameters := range map[string]string{
+		"n8n-nodes-base.emailSend": `{"operation":"sendAndWait","fromEmail":"ops@example.test","toEmail":"alice@example.test","subject":"Refund?","message":"Approve the refund?","options":{}}`,
+		// The one operation of a Discord webhook is taken whatever the bot's
+		// picker holds, except for this.
+		"n8n-nodes-base.discord": `{"authentication":"webhook","operation":"sendAndWait","message":"Approve the refund?"}`,
+	} {
+		result := importFixture(t, emailNodeFixture(nodeType, 2, parameters))
+		if node := nodeByName(result.Document, "Legacy"); node.Type != n8n.UnsupportedNodeType {
+			t.Errorf("%s imported as %q, want the placeholder", nodeType, node.Type)
+		}
+		if blocking := blockingFor(result, "Legacy"); len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "waits for the answer") {
+			t.Errorf("%s: blocking issues = %#v, want one that says it waits for an answer", nodeType, blocking)
+		}
+		exported, err := n8n.Export(result.Document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		for _, node := range exported.Document.Nodes {
+			if node.Name == "Legacy" && (node.Type != nodeType || node.Parameters["operation"] != "sendAndWait") {
+				t.Errorf("%s exported as %s with %v, want it back as it came", nodeType, node.Type, node.Parameters)
+			}
+		}
+	}
+}
+
 func TestSendEmailRoundTripsAtItsAuthoredVersion(t *testing.T) {
 	t.Parallel()
 
