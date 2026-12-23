@@ -74,6 +74,7 @@ type (
 	AIToolStartedEvent      ExecutionEvent
 	AIToolCompletedEvent    ExecutionEvent
 	AIToolFailedEvent       ExecutionEvent
+	AIToolWaitingEvent      ExecutionEvent
 	AIAgentCompletedEvent   ExecutionEvent
 	AIAgentFailedEvent      ExecutionEvent
 	OtherEvent              ExecutionEvent
@@ -132,6 +133,8 @@ func typedEvent(event ExecutionEvent, eventType events.Type) any {
 		return AIToolCompletedEvent(event)
 	case events.Type(ai.EventToolFailed):
 		return AIToolFailedEvent(event)
+	case events.Type(ai.EventToolWaiting):
+		return AIToolWaitingEvent(event)
 	case events.Type(ai.EventAgentCompleted):
 		return AIAgentCompletedEvent(event)
 	case events.Type(ai.EventAgentFailed):
@@ -167,6 +170,7 @@ func executionEventSchemas() map[string]any {
 		string(ai.EventToolStarted):          AIToolStartedEvent{},
 		string(ai.EventToolCompleted):        AIToolCompletedEvent{},
 		string(ai.EventToolFailed):           AIToolFailedEvent{},
+		string(ai.EventToolWaiting):          AIToolWaitingEvent{},
 		string(ai.EventAgentCompleted):       AIAgentCompletedEvent{},
 		string(ai.EventAgentFailed):          AIAgentFailedEvent{},
 		OtherEventName:                       OtherEvent{},
@@ -991,6 +995,7 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 					resource.ApprovalURL = links.ApprovalURL
 				}
 				resource.ResumeAt = links.ResumeAt
+				resource.WaitingQuestion = links.Question
 				if links.ChatWait {
 					question := links.ChatMessage
 					resource.WaitingChatMessage = &question

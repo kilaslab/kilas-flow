@@ -67,6 +67,15 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **A person can approve what an AI agent does.** Put the new **Human Review** node
+  between an agent and its tools, and the run stops before one of them is used
+  until somebody says yes. They are asked on the run's page, in the chat, on
+  Telegram, by Gmail or through a workflow of yours, and see exactly what the
+  agent wants to do. A no, with a reason, goes back to the agent. The wait
+  survives a restart and holds no worker. n8n's human review nodes import as it.
+  A waiting run reads `waitingQuestion`, and a new event, `ai.tool.waiting`,
+  says that a tool waits for an answer. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#ask-a-person-before-a-tool-runs).
 - **The AI Agent works through longer tasks, and stops when you say so.** It can
   run the tools of one step at the same time, hand over to a **fallback model**
   when the main one fails, write a plan and keep it current, summarize a long
@@ -1971,6 +1980,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **An expression that reads every item no longer slows a node down with their
+  number.** `$input.all()` and `$('Name').all()` made their list again for each item
+  that read it: 1,000 items divided by `$input.all().length` took two thirds of a
+  second of CPU, and take a twentieth now.
 - **The PostgreSQL node costs your database less.** A Select, or an Execute Query
   that can only read, is sent as one READ ONLY transaction in one round trip, and
   its connection needs no clean-up afterwards. After any other statement the
@@ -2455,7 +2468,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   settings of 28 common built-in nodes, the settings every node has and the
   true/false branches are translated, where only the editor around them was. A
   node is still found by its English name. A workflow is now called "otomasi",
-  and words that read stiffly in Indonesian (input, output, error, browser) are
+  and words that read stiffly in Indonesian (trigger, input, output, error) are
   the ones people use. English is unchanged.
 - **A failed step says what went wrong first.** The run view and the editor show
   the sentence the service answered with; the method, path, status and error code
