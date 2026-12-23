@@ -2114,6 +2114,8 @@
 
 	function handlePropertyDialogKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
+			// An open list closes on this press; the panel on the next.
+			if (event.target instanceof Element && event.target.matches('[role="combobox"][aria-expanded="true"]')) return;
 			closePropertyPanel();
 			return;
 		}
