@@ -2680,6 +2680,20 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **Files work after a pause.** Once a run had gone on after a Wait, a Send and
+  Wait for Response, a form page or a review, the nodes that open or make a file
+  failed, saying the run or the install had no binary storage: approve a
+  picture, then post it, could not work. An AI Agent answered without seeing the
+  picture, and an HTTP Request on *Autodetect* handed on a file as text. The run
+  now has its files after the pause as before it, whichever worker goes on with
+  it. 0.1.0 had this too.
+- **A webhook that answers from its last node no longer answers with a chat
+  model's settings.** A model, embeddings node or tool runs even where the node
+  it serves is on a branch nobody took, or fails and the workflow goes on. When
+  it was the last to succeed, its settings were the answer: the provider's
+  address, the model's name and the credential's id, though not the key in it.
+  The answer is now the last step that ran, for a webhook, an API Endpoint, a
+  form and a chat. 0.1.0 had this too.
 - **A workflow that answers what it receives no longer answers itself.** The
   Gmail Trigger started for the mail its own workflow sent and for drafts, so
   "reply to every new mail" replied to its own reply at the next poll, to the
