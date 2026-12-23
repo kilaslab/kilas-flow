@@ -33,15 +33,22 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
+
 ### Fixed
 
 - An n8n node with an operation KilasFlow does not have no longer imports as
   another one. n8n's Send Email node set to *Send and Wait for Response*
   imported as a plain send, with nothing in the report: the mail went out
   without its question and the workflow carried on as if it had been approved.
-  It is now blocking in the report and cannot be activated, and so is an unknown
-  operation on every other mapped node. A Send Email node already stored with
-  such an operation is refused at activation.
+  Any operation a mapped node does not have is now blocking in the report and
+  cannot be activated, and a Send Email node already stored with one is refused
+  at activation.
 
 ## [0.2.0] - 2026-12-23
 

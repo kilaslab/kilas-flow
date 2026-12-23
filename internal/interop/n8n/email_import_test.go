@@ -6,6 +6,7 @@ package n8n_test
 // drops is named in the report rather than silently changed.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -71,34 +72,100 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 	}
 }
 
-// A send and wait is not a send: imported as one, the mail would go without its
-// question and the workflow carry on as if somebody had approved. It arrives as
-// the placeholder, which cannot run, and goes back to n8n as it came.
-func TestASendAndWaitNeverImportsAsAPlainSend(t *testing.T) {
+// n8n's send and wait imports as this node's own, ready but for its credential,
+// and goes back out as it came. Imported as a plain send, which it once was, the
+// mail went without its question and the workflow on as if it had been approved.
+func TestSendEmailCarriesASendAndWaitBothWays(t *testing.T) {
 	t.Parallel()
 
-	for nodeType, parameters := range map[string]string{
-		"n8n-nodes-base.emailSend": `{"operation":"sendAndWait","fromEmail":"ops@example.test","toEmail":"alice@example.test","subject":"Refund?","message":"Approve the refund?","options":{}}`,
-		// The one operation of a Discord webhook is taken whatever the bot's
-		// picker holds, except for this.
-		"n8n-nodes-base.discord": `{"authentication":"webhook","operation":"sendAndWait","message":"Approve the refund?"}`,
-	} {
-		result := importFixture(t, emailNodeFixture(nodeType, 2, parameters))
-		if node := nodeByName(result.Document, "Legacy"); node.Type != n8n.UnsupportedNodeType {
-			t.Errorf("%s imported as %q, want the placeholder", nodeType, node.Type)
+	const approval = `{"operation":"sendAndWait","fromEmail":"ops@example.test","toEmail":"alice@example.test","subject":"Refund?",
+	  "message":"=Approve {{ $json.amount }}?","approvalOptions":{"values":{"approvalType":"double","disapproveLabel":"=No, {{ $json.name }}"}},
+	  "options":{"limitWaitTime":{"values":{"limitType":"afterTimeInterval","resumeAmount":"={{ $json.hours }}","resumeUnit":"hours"}},
+	    "appendAttribution":false,"allowUnauthorizedCerts":true,"responseFormCustomCss":"body{}"}}`
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, approval))
+	node := nodeByName(result.Document, "Legacy")
+	if node.Type != n8n.EmailSendNodeType || node.Parameters["operation"] != "sendAndWait" {
+		t.Fatalf("imported as %s running %v, want Send Email's send and wait", node.Type, node.Parameters["operation"])
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+		t.Fatalf("blocking issues = %#v, want none", blocking)
+	}
+	if got := expressionTemplate(t, node.Parameters["message"]); got != "Approve {{ $json.amount }}?" {
+		t.Errorf("message = %q", got)
+	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	limit, _ := options["limitWaitTime"].(map[string]any)["values"].(map[string]any)
+	if got := expressionTemplate(t, limit["resumeAmount"]); got != "{{ $json.hours }}" {
+		t.Errorf("the limit = %#v, want its expression converted", limit)
+	}
+	if options["appendAttribution"] != false || options["allowUnauthorizedCerts"] != true {
+		t.Errorf("options = %#v, want n8n's carried", options)
+	}
+	if issue, found := issueOn(result, "options.responseFormCustomCss"); !found || issue.Severity != n8n.SeverityDropped {
+		t.Errorf("the custom CSS was not reported as dropped: %#v", result.Unsupported)
+	}
+	compileImported(t, result.Document, registry(t))
+
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name != "Legacy" {
+			continue
 		}
-		if blocking := blockingFor(result, "Legacy"); len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "waits for the answer") {
-			t.Errorf("%s: blocking issues = %#v, want one that says it waits for an answer", nodeType, blocking)
+		var want map[string]any
+		if err := json.Unmarshal([]byte(approval), &want); err != nil {
+			t.Fatal(err)
 		}
-		exported, err := n8n.Export(result.Document, registry(t))
-		if err != nil {
-			t.Fatalf("Export() error = %v", err)
+		delete(want["options"].(map[string]any), "responseFormCustomCss")
+		if got := mustJSON(t, node.Parameters); node.TypeVersion != 2.1 || got != mustJSON(t, want) {
+			t.Errorf("exported v%v as\n%s\nwant\n%s", node.TypeVersion, got, mustJSON(t, want))
 		}
-		for _, node := range exported.Document.Nodes {
-			if node.Name == "Legacy" && (node.Type != nodeType || node.Parameters["operation"] != "sendAndWait") {
-				t.Errorf("%s exported as %s with %v, want it back as it came", nodeType, node.Type, node.Parameters)
-			}
+	}
+}
+
+// Version 1 has no send and wait, so a node written at 1 that now waits goes
+// out at one that has it.
+func TestASendAndWaitIsNotExportedAtVersionOne(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","text":"hi"}`))
+	for index := range result.Document.Nodes {
+		if result.Document.Nodes[index].Name == "Legacy" {
+			result.Document.Nodes[index].Parameters = map[string]any{"operation": "sendAndWait", "message": "ok?",
+				"responseType": "customForm", "formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Why", "fieldName": "reason"}}}}
 		}
+	}
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name == "Legacy" && node.TypeVersion < 2 {
+			t.Errorf("exported at %v, which has no send and wait", node.TypeVersion)
+		}
+	}
+	named := false
+	for _, issue := range exported.Lossy {
+		named = named || issue.Field == "formFields"
+	}
+	if !named {
+		t.Errorf("nothing says the field's custom name is ignored: %#v", exported.Lossy)
+	}
+}
+
+// A webhook connection to Discord has the one operation, taken whatever the
+// bot's picker was left on, except for this.
+func TestADiscordSendAndWaitNeverImportsAsAPlainSend(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.discord", 2, `{"authentication":"webhook","operation":"sendAndWait","message":"Approve the refund?"}`))
+	if node := nodeByName(result.Document, "Legacy"); node.Type != n8n.UnsupportedNodeType {
+		t.Errorf("imported as %q, want the placeholder", node.Type)
+	}
+	if blocking := blockingFor(result, "Legacy"); len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "waits for the answer") {
+		t.Errorf("blocking issues = %#v, want one that says it waits for an answer", blocking)
 	}
 }
 

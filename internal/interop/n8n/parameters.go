@@ -8234,46 +8234,77 @@ func dataTableToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // emailSendToKilas carries n8n's Send Email parameters across. Every key is
 // the same on both sides — v1's top-level ccEmail, bccEmail and attachments
-// and v2's options members are all spellings the target node reads — so the
-// one thing to report is n8n's attribution footer, which this server will
-// not append to anybody's mail.
+// and v2's options members are all spellings the target node reads — so for a
+// send the one thing to report is n8n's attribution footer, which this server
+// will not append to anybody's mail. A send and wait is Gmail's, under the same
+// keys, and does carry the footer: it is this server's own line there.
 func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
-	issues := make([]Unsupported, 0)
-	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
-		if value, present := options["appendAttribution"]; present && value != false {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "options.appendAttribution",
-				Reason: "this node appended n8n's own attribution footer to the mail it sent. " +
-					"This server sends the body as written and appends nothing.",
-			})
+	options, _ := node.Parameters["options"].(map[string]any)
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
+		issues := sendAndWaitToKilas("Send Email", true, node, converted)
+		carried := map[string]any{}
+		for _, key := range sortedKeys(options) {
+			switch {
+			case options[key] == nil:
+			case gmailSendAndWaitOptions[key] || key == "allowUnauthorizedCerts":
+				carried[key] = deepFromN8NValue(options[key])
+			default:
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options." + key,
+					Reason: fmt.Sprintf("the n8n send-and-wait option %q has no equivalent in this server's Send Email node and was not carried", key),
+				})
+			}
 		}
+		converted["options"] = carried
+		return converted, issues
+	}
+	issues := make([]Unsupported, 0)
+	if value, present := options["appendAttribution"]; present && value != false {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "options.appendAttribution",
+			Reason: "this node appended n8n's own attribution footer to the mail it sent. " +
+				"This server sends the body as written and appends nothing.",
+		})
 	}
 	return converted, issues
 }
 
-// refuseUnsupportedEmailSend refuses a Send Email node that does anything but
-// send. n8n's version 2 can also send and wait for an answer, and imported as
-// a send that node would mail the message without its question and carry on as
-// if somebody had approved.
+// refuseUnsupportedEmailSend refuses a Send Email node that works on something
+// other than mail, or whose operation is only known when it runs. An operation
+// the node does not have is unknownOperation's.
 func refuseUnsupportedEmailSend(node Node) string {
-	resource, operation := node.Parameters["resource"], node.Parameters["operation"]
-	switch {
-	case operation == "sendAndWait":
-		return "this Send Email node sends a mail and waits for the answer to it, and KilasFlow's Send Email node only sends: " +
-			"the workflow would carry on without the answer. Ask with the Send and Wait operation of the Gmail or the Telegram node instead" +
-			chatOpsRefusalTail
-	case resource != nil && resource != "" && resource != "email":
-		return fmt.Sprintf("this Send Email node works on the resource %v, and KilasFlow's Send Email node sends mail and nothing else", resource) + chatOpsRefusalTail
-	case operation != nil && operation != "" && operation != "send":
-		return fmt.Sprintf("this Send Email node runs the operation %v, and KilasFlow's Send Email node sends mail and nothing else", operation) + chatOpsRefusalTail
+	if resource, _ := chatSelector(node, "resource", "email"); resource != "email" {
+		return "this Send Email node's resource is not email, and KilasFlow's Send Email node sends mail and nothing else" + chatOpsRefusalTail
+	}
+	if _, expression := chatSelector(node, "operation", ""); expression {
+		return "this Send Email node picks its operation with an expression, and KilasFlow's Send Email node runs the one its author chose" + chatOpsRefusalTail
 	}
 	return ""
 }
 
 // emailSendToN8N writes them back; the keys round-trip as themselves.
 func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return packToN8N(node)
+	parameters, issues := packToN8N(node)
+	if stringParameter(node.Parameters, "operation") != "sendAndWait" {
+		return parameters, issues
+	}
+	for _, collection := range []string{"options", "approvalOptions"} {
+		if nested, present := parameters[collection]; present {
+			parameters[collection] = deepToN8NValue(nested)
+		}
+	}
+	if _, present := parameters["formFields"]; present {
+		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+	}
+	if gmailMinimumExportVersion(node) > 0 {
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "formFields",
+			Reason: "n8n's Send Email node keys a custom form's answer by each field's label and ignores its custom name; " +
+				"read the answer by the labels in n8n",
+		})
+	}
+	return parameters, issues
 }
 
 // emailReadImapToKilas carries the IMAP trigger across. mailbox, action,

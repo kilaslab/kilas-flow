@@ -299,6 +299,51 @@ func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string,
 	return limit, mode, nil
 }
 
+// sendAndWaitAnswerProperties are the settings that say how a mailed question
+// is answered, for the nodes whose send and wait takes every way there is.
+func sendAndWaitAnswerProperties() []node.PropertyDefinition {
+	return []node.PropertyDefinition{
+		{
+			Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
+			Options: []node.PropertyOption{
+				{Label: "Approval", Value: "approval"},
+				{Label: "Free Text", Value: "freeText"},
+				{Label: "Custom Form", Value: "customForm"},
+			},
+			Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
+				"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
+				"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
+			VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
+		},
+		{
+			Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
+			Options: []node.PropertyOption{
+				{Label: "Using Fields Below", Value: formDefineFields},
+				{Label: "Using JSON", Value: formDefineJSON},
+			},
+			VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}},
+		},
+		{
+			Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
+			Description: "An array of fields in the same shape as the rows below, such as " +
+				"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
+			VisibleWhen: []node.VisibilityCondition{
+				{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineJSON},
+			},
+		},
+		formFieldsProperty([]node.VisibilityCondition{
+			{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineFields},
+		}),
+		{
+			Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
+			Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
+				"values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle " +
+				"(primary or secondary).",
+			VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "approval"}},
+		},
+	}
+}
+
 // sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime, for
 // a node whose options are declared field by field.
 func sendAndWaitLimitFields() []node.PropertyDefinition {

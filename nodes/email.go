@@ -49,6 +49,11 @@ const (
 	EmailSendNodeType     = "kilasflow.emailSend"
 	EmailReadImapNodeType = "kilasflow.emailReadImap"
 
+	// The Send Email node's operations, in n8n's spelling. A node that names
+	// none sends, as every one did before there were two.
+	emailSendOperation        = "send"
+	emailSendAndWaitOperation = "sendAndWait"
+
 	// SMTPCredentialType and IMAPCredentialType are n8n's own credential IDs,
 	// so an imported workflow that names `smtp` or `imap` finds a type of
 	// exactly that name — the same rule every provider credential here
@@ -76,11 +81,14 @@ const maxEmailAttachmentBytes = 10 << 20
 const imapPollBatch = 20
 
 func emailSendNode() node.Definition {
+	sends := []node.VisibilityCondition{{Key: "operation", Equals: emailSendOperation}}
+	waits := []node.VisibilityCondition{{Key: "operation", Equals: emailSendAndWaitOperation}}
 	return node.Definition{
 		Type:        EmailSendNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Send Email",
-		Description: "Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data.",
+		Description: "Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data. " +
+			"Can also ask a question by email and wait for the answer.",
 		Category:    "Communication",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "emailSend"},
@@ -90,7 +98,16 @@ func emailSendNode() node.Definition {
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{{Type: SMTPCredentialType, Required: true}},
-		Parameters: []node.PropertyDefinition{
+		Parameters: append([]node.PropertyDefinition{
+			{
+				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: emailSendOperation,
+				Options: []node.PropertyOption{
+					{Label: "Send", Value: emailSendOperation},
+					{Label: "Send and Wait for Response", Value: emailSendAndWaitOperation},
+				},
+				Description: "Send and Wait mails one question with links to answer it, for the whole input. " +
+					"The workflow continues when somebody answers.",
+			},
 			{
 				Key: "fromEmail", Label: "From Email", Kind: node.PropertyString, Required: true,
 				Description: "The sender's address, optionally with a name: Ops <ops@example.test>.",
@@ -101,6 +118,12 @@ func emailSendNode() node.Definition {
 			},
 			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
 			{
+				Key: "message", Label: "Message", Kind: node.PropertyString, Required: true,
+				TypeOptions: &node.TypeOptions{Rows: 5},
+				Description: "The question, as plain text. The links to answer it follow. Supports expressions.",
+				VisibleWhen: waits,
+			},
+			{
 				Key: "emailFormat", Label: "Email Format", Kind: node.PropertyOptions, Default: "html",
 				Options: []node.PropertyOption{
 					{Label: "Text", Value: "text"},
@@ -108,40 +131,59 @@ func emailSendNode() node.Definition {
 					{Label: "Both", Value: "both"},
 				},
 				Description: "Send the message as plain text, as HTML, or as both — the recipient's client picks.",
+				VisibleWhen: sends,
 			},
 			{
 				Key: "text", Label: "Text", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "The plain-text body. Supports expressions.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "emailFormat", Equals: "text"}, {Key: "emailFormat", Equals: "both"}},
+				VisibleWhen: []node.VisibilityCondition{sends[0], {Key: "emailFormat", Equals: "text"}, {Key: "emailFormat", Equals: "both"}},
 			},
 			{
 				Key: "html", Label: "HTML", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "The HTML body. Supports expressions.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "emailFormat", Equals: "html"}, {Key: "emailFormat", Equals: "both"}},
+				VisibleWhen: []node.VisibilityCondition{sends[0], {Key: "emailFormat", Equals: "html"}, {Key: "emailFormat", Equals: "both"}},
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "ccEmail", Label: "CC Email", Kind: node.PropertyString, Description: "Carbon-copy recipients, comma-separated."},
-					{Key: "bccEmail", Label: "BCC Email", Kind: node.PropertyString, Description: "Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them."},
-					{Key: "replyTo", Label: "Reply To", Kind: node.PropertyString, Description: "The address replies go to."},
+					{Key: "ccEmail", Label: "CC Email", Kind: node.PropertyString, Description: "Carbon-copy recipients, comma-separated.", VisibleWhen: sends},
+					{Key: "bccEmail", Label: "BCC Email", Kind: node.PropertyString, Description: "Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them.", VisibleWhen: sends},
+					{Key: "replyTo", Label: "Reply To", Kind: node.PropertyString, Description: "The address replies go to.", VisibleWhen: sends},
 					{
 						Key: "attachments", Label: "Attachments (Inline)", Kind: node.PropertyString,
 						Description: "Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName.",
+						VisibleWhen: sends,
 					},
 					{
 						Key: "fileAttachments", Label: "Attachments (File)", Kind: node.PropertyString,
 						Description: "Binary properties to attach as files, comma-separated.",
+						VisibleWhen: sends,
 					},
 					{
 						Key: "allowUnauthorizedCerts", Label: "Ignore SSL Issues (Insecure)", Kind: node.PropertyBoolean, Default: false,
 						Description: "Connect even if the server's certificate cannot be verified.",
 					},
+					{
+						Key: "limitWaitTime", Label: "Limit wait time", Kind: node.PropertyFixedCollection,
+						Description: "How long to wait for the answer, 7 days at most. When the limit passes the workflow goes on with this node's items. " +
+							"Without a limit, a question nobody answers fails the run after 7 days.",
+						VisibleWhen: waits,
+						Groups:      []node.PropertyGroup{{Key: "values", Label: "Limit", Fields: sendAndWaitLimitFields()}},
+					},
+					{
+						Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
+						Description: "End the mail and the answer page with a line that says KilasFlow sent it.",
+						VisibleWhen: waits,
+					},
+					{Key: "messageButtonLabel", Label: "Message button label", Kind: node.PropertyString, Description: "The link in the mail when the answer is a text or a form. Respond when empty.", VisibleWhen: waits},
+					{Key: "responseFormTitle", Label: "Response form title", Kind: node.PropertyString, Description: "The subject when empty.", VisibleWhen: waits},
+					{Key: "responseFormDescription", Label: "Response form description", Kind: node.PropertyString, Description: "The message when empty.", VisibleWhen: waits},
+					{Key: "responseFormButtonLabel", Label: "Response form button label", Kind: node.PropertyString, Description: "Submit when empty.", VisibleWhen: waits},
 				},
 			},
-		},
+		}, sendAndWaitAnswerProperties()...),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     EmailSendExecutorID,
 		Validate:       validateEmailSend,
@@ -190,19 +232,24 @@ func validateEmailSend(n workflow.Node) error {
 	if strings.TrimSpace(n.Credentials[SMTPCredentialType]) == "" {
 		return fmt.Errorf("a %s credential holding the server and login is required", SMTPCredentialType)
 	}
-	// This node sends and does nothing else. n8n's also sends and waits for an
-	// answer, and a node stored with that operation would mail the message
-	// without its question and carry on as if somebody had approved. An
-	// expression is refused with it: nothing here reads what it says.
-	for _, selector := range [][2]string{{"resource", "email"}, {"operation", "send"}} {
-		value := n.Parameters[selector[0]]
-		if value == nil || value == "" || value == selector[1] {
-			continue
+	// Anything but these is refused rather than run as a send: a question
+	// mailed as one goes without its links, and the workflow carries on as if
+	// somebody had approved. An expression is refused with it, because the
+	// operation is read as it is stored.
+	if resource := n.Parameters["resource"]; resource != nil && resource != "" && resource != "email" {
+		return fmt.Errorf("resource %v is not supported: this node sends mail and nothing else", resource)
+	}
+	switch operation := n.Parameters["operation"]; operation {
+	case nil, "", emailSendOperation:
+	case emailSendAndWaitOperation:
+		if err := validateSendAndWaitForm(n.Parameters); err != nil {
+			return err
 		}
-		if expression.IsExpression(value) {
-			value = "chosen by an expression"
+	default:
+		if expression.IsExpression(operation) {
+			return fmt.Errorf("operation cannot be an expression: choose send or sendAndWait")
 		}
-		return fmt.Errorf("%s %v is not supported: this node sends a mail and nothing else", selector[0], value)
+		return fmt.Errorf("operation %v is not supported: use send or sendAndWait", operation)
 	}
 	for _, key := range []string{"fromEmail", "toEmail"} {
 		if strings.TrimSpace(statementText(n.Parameters, key)) == "" && !expression.IsExpression(n.Parameters[key]) {
@@ -246,6 +293,9 @@ func NewEmailSendExecutor(policy safehttp.Policy) *EmailSendExecutor {
 func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if ir.Parameters["operation"] == emailSendAndWaitOperation {
+		return executor.sendAndWait(ctx, ir, input, request)
 	}
 	credential, err := resolveMailCredential(ctx, ir, request, SMTPCredentialType)
 	if err != nil {
@@ -292,38 +342,18 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 	if strings.TrimSpace(textBody) == "" && strings.TrimSpace(htmlBody) == "" {
 		return workflow.Item{}, fmt.Errorf("node %q: the message has no body; set text or html", ir.Name)
 	}
-	for _, header := range append(
-		[]struct{ key, value string }{{"fromEmail", from}, {"subject", subject}, {"replyTo", replyTo}},
-		recipientsWithNames(to, cc, bcc)...) {
-		if strings.ContainsAny(header.value, "\r\n") {
-			return workflow.Item{}, fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, header.key)
-		}
-	}
-
 	attachments, err := emailAttachments(ir, item, request, resolved, options)
 	if err != nil {
 		return workflow.Item{}, err
 	}
 	recipients := append(append([]string{}, to...), append(cc, bcc...)...)
 	messageID := newMessageID(from)
-	message, err := buildEmailMessage(emailMessage{
+	if err := executor.deliver(ctx, ir, credential, options, recipients, emailMessage{
 		from: from, to: to, cc: cc, replyTo: replyTo,
 		subject: subject, text: textBody, html: htmlBody,
 		messageID: messageID, attachments: attachments,
-	})
-	if err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	if err := mail.Send(ctx, mail.SMTPSettings{
-		Host: credential.Fields["host"], Port: credential.Fields["port"],
-		Secure: credentialBool(credential.Fields["secure"], true),
-		User:   credential.Fields["user"], Password: credential.Fields["password"],
-		DisableStartTLS: credentialBool(credential.Fields["disableStartTls"], false),
-		InsecureCerts:   credentialBool(textValue(options["allowUnauthorizedCerts"], ""), false),
-		From:            envelopeAddress(from), Recipients: recipients,
-		Message: message, Policy: executor.policy, AllowedHost: credential.AllowsHost,
 	}); err != nil {
-		return workflow.Item{}, fmt.Errorf("node %q: %w", ir.Name, err)
+		return workflow.Item{}, err
 	}
 	return workflow.Item{JSON: map[string]any{
 		"accepted":  toAny(recipients),
@@ -332,6 +362,80 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 		"envelope":  map[string]any{"from": envelopeAddress(from), "to": toAny(recipients)},
 		"response":  "accepted by the server",
 	}, Paired: item.Paired}, nil
+}
+
+// deliver hands one message to the credential's server for every recipient,
+// the blind copies among them, which no header names.
+func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNode, credential engine.Credential, options map[string]any,
+	recipients []string, outgoing emailMessage) error {
+	for _, header := range append(
+		[]struct{ key, value string }{{"fromEmail", outgoing.from}, {"subject", outgoing.subject}, {"replyTo", outgoing.replyTo}},
+		recipientsWithNames(recipients)...) {
+		if strings.ContainsAny(header.value, "\r\n") {
+			return fmt.Errorf("node %q: %s contains a line break, which would start another mail header", ir.Name, header.key)
+		}
+	}
+	message, err := buildEmailMessage(outgoing)
+	if err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if err := mail.Send(ctx, mail.SMTPSettings{
+		Host: credential.Fields["host"], Port: credential.Fields["port"],
+		Secure: credentialBool(credential.Fields["secure"], true),
+		User:   credential.Fields["user"], Password: credential.Fields["password"],
+		DisableStartTLS: credentialBool(credential.Fields["disableStartTls"], false),
+		InsecureCerts:   credentialBool(textValue(options["allowUnauthorizedCerts"], ""), false),
+		From:            envelopeAddress(outgoing.from), Recipients: recipients,
+		Message: message, Policy: executor.policy, AllowedHost: credential.AllowsHost,
+	}); err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return nil
+}
+
+// sendAndWait mails a question with links to answer it and parks the run until
+// somebody does: Gmail's send and wait over SMTP, with the same mail, page,
+// limit and output (send_and_wait.go, gmail_send_and_wait.go).
+//
+// It sends once for the node, read against the first item, as n8n does. A
+// question may go to several people; the first answer is the one that counts.
+func (executor *EmailSendExecutor) sendAndWait(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	if err := sendAndWaitRefusesUnrunnable(ir, request); err != nil {
+		return nil, err
+	}
+	first := workflow.Item{JSON: map[string]any{}}
+	if items := input["main"]; len(items) > 0 {
+		first = items[0]
+	}
+	parameters, err := expression.Resolve(ir.Parameters, expressionContext(first, input, request, 0))
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+
+	// Everything that can refuse is read before the mail goes: a mail whose
+	// links could never be answered must not be sent.
+	from := strings.TrimSpace(textValue(parameters["fromEmail"], ""))
+	to := emailAddresses(textValue(parameters["toEmail"], ""))
+	if from == "" || len(to) == 0 {
+		return nil, fmt.Errorf("node %q: send and wait needs fromEmail and toEmail", ir.Name)
+	}
+	subject := strings.TrimSpace(textValue(parameters["subject"], ""))
+	message := strings.TrimSpace(textValue(parameters["message"], ""))
+	plan, err := planSendAndWait(ir, parameters, request, "mail", subject, message, gmailSendAndWaitChannel)
+	if err != nil {
+		return nil, err
+	}
+	credential, err := resolveMailCredential(ctx, ir, request, SMTPCredentialType)
+	if err != nil {
+		return nil, err
+	}
+	if err := executor.deliver(ctx, ir, credential, mapValue(parameters["options"]), to, emailMessage{
+		from: from, to: to, subject: subject, messageID: newMessageID(from),
+		html: gmailSendAndWaitBody(message, plan.buttons, plan.attribution),
+	}); err != nil {
+		return nil, err
+	}
+	return nil, plan.suspend()
 }
 
 func recipientsWithNames(groups ...[]string) []struct{ key, value string } {

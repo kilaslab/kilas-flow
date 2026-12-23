@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -43,7 +44,7 @@ func gmailNode() node.Definition {
 		Inputs:      mainInput(),
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
-		Parameters: []node.PropertyDefinition{
+		Parameters: slices.Concat([]node.PropertyDefinition{
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "message",
 				Options: []node.PropertyOption{
@@ -103,44 +104,7 @@ func gmailNode() node.Definition {
 					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
 				},
 			},
-			{
-				Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
-				Options: []node.PropertyOption{
-					{Label: "Approval", Value: "approval"},
-					{Label: "Free Text", Value: "freeText"},
-					{Label: "Custom Form", Value: "customForm"},
-				},
-				Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
-					"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
-					"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
-			},
-			{
-				Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
-				Options: []node.PropertyOption{
-					{Label: "Using Fields Below", Value: formDefineFields},
-					{Label: "Using JSON", Value: formDefineJSON},
-				},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}},
-			},
-			{
-				Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
-				Description: "An array of fields in the same shape as the rows below, such as " +
-					"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineJSON},
-				},
-			},
-			formFieldsProperty([]node.VisibilityCondition{
-				{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineFields},
-			}),
-			{
-				Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
-				Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
-					"values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle " +
-					"(primary or secondary).",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "approval"}},
-			},
+		}, sendAndWaitAnswerProperties(), []node.PropertyDefinition{
 			{Key: "q", Label: "Search", Kind: node.PropertyString},
 			{
 				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
@@ -164,7 +128,7 @@ func gmailNode() node.Definition {
 					"atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, " +
 					"responseFormDescription, responseFormButtonLabel.",
 			},
-		},
+		}),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
 		Validate:       validateGmailConfiguration,
@@ -177,18 +141,25 @@ func validateGmailConfiguration(n workflow.Node) error {
 	if !gmailIsSendAndWait(n.Parameters) {
 		return nil
 	}
-	responseType, literal := n.Parameters["responseType"].(string)
+	return validateSendAndWaitForm(n.Parameters)
+}
+
+// validateSendAndWaitForm refuses the response settings a send and wait that
+// also answers by a custom form cannot run. Values an expression supplies are
+// checked when the node runs.
+func validateSendAndWaitForm(parameters map[string]any) error {
+	responseType, literal := parameters["responseType"].(string)
 	if literal && responseType != "" {
 		if err := webhook.SendAndWaitResponseTypeRefusal(responseType, true); err != nil {
 			return fmt.Errorf("send and wait %w", err)
 		}
 		if responseType == webhook.SendAndWaitCustomForm {
-			if err := validateGmailCustomForm(n.Parameters); err != nil {
+			if err := validateGmailCustomForm(parameters); err != nil {
 				return err
 			}
 		}
 	}
-	return webhook.ValidateSendAndWaitLimit(n.Parameters)
+	return webhook.ValidateSendAndWaitLimit(parameters)
 }
 
 // validateGmailCustomForm checks a custom form's fields as written; fields an

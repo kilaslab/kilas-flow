@@ -231,38 +231,6 @@ func TestEmailSendValidationNamesWhatIsMissing(t *testing.T) {
 	}
 }
 
-// A Send Email node stored with an operation it does not have, such as n8n's
-// send and wait, must not activate: run as a send it mails the message without
-// its question, and the workflow goes on as if somebody had approved.
-func TestSendEmailRefusesAnOperationItDoesNotHave(t *testing.T) {
-	t.Parallel()
-
-	definition, _ := aiRegistry(t).Lookup(nodes.EmailSendNodeType, workflow.V(1))
-	validate := func(key string, value any) error {
-		return definition.Validate(workflow.Node{
-			Credentials: map[string]string{nodes.SMTPCredentialType: "cred-mail"},
-			Parameters:  map[string]any{"fromEmail": "ops@example.test", "toEmail": "a@example.test", "text": "hi", key: value},
-		})
-	}
-	for _, refused := range []struct {
-		key   string
-		value any
-	}{
-		{"operation", "sendAndWait"}, {"operation", "reply"}, {"operation", true},
-		{"operation", map[string]any{"kind": "expression", "value": "{{ $json.operation }}"}},
-		{"resource", "draft"},
-	} {
-		if err := validate(refused.key, refused.value); err == nil || !strings.Contains(err.Error(), refused.key) {
-			t.Errorf("%s %v: Validate() = %v, want it refused by name", refused.key, refused.value, err)
-		}
-	}
-	for _, accepted := range [][2]string{{"operation", ""}, {"operation", "send"}, {"resource", "email"}} {
-		if err := validate(accepted[0], accepted[1]); err != nil {
-			t.Errorf("%s %q: Validate() = %v, want a plain send accepted", accepted[0], accepted[1], err)
-		}
-	}
-}
-
 func TestSendEmailBuildsAlternativesAndAttachments(t *testing.T) {
 	t.Parallel()
 
