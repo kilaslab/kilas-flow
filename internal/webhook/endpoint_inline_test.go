@@ -203,14 +203,14 @@ func (store *failingStore) HeldRunning(ctx context.Context, owner string, ids []
 	return store.GORMExecutionStore.HeldRunning(ctx, owner, ids)
 }
 
-func (store *failingStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) error {
+func (store *failingStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) (map[string]bool, error) {
 	if store.stores {
-		if err := store.GORMExecutionStore.StoreRunning(ctx, records, until); err != nil {
-			return err
+		if outdated, err := store.GORMExecutionStore.StoreRunning(ctx, records, until); err != nil {
+			return outdated, err
 		}
 	}
 	if store.storing != nil {
-		return store.storing
+		return nil, store.storing
 	}
 	return store.GORMExecutionStore.StoreRunning(ctx, records, until)
 }

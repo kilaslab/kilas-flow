@@ -101,7 +101,8 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 		recorder.room.Broadcast()
 	})()
 	recorder.mu.Lock()
-	for !recorder.closed && ctx.Err() == nil && (len(recorder.pending) >= fastBacklogRuns ||
+	// A withdrawal holds nothing, and a sender waits for its no.
+	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (len(recorder.pending) >= fastBacklogRuns ||
 		(recorder.bytes > 0 && recorder.bytes+entry.size > fastBacklogBytes)) {
 		recorder.room.Wait()
 	}

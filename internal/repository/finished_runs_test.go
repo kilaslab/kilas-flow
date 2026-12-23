@@ -119,7 +119,7 @@ func TestRecordFinishedTakesBackAWithdrawnRun(t *testing.T) {
 			record := finished(id, tenant, source, execution.StatusSucceeded).Record
 			record.Status, record.FinishedAt, record.LeaseOwner = execution.StatusRunning, nil, "api/1"
 			if id != "exec_w3" {
-				if err := store.StoreRunning(ctx, []execution.Record{record}, time.Now().Add(time.Minute)); err != nil {
+				if _, err := store.StoreRunning(ctx, []execution.Record{record}, time.Now().Add(time.Minute)); err != nil {
 					t.Fatal(err)
 				}
 			}

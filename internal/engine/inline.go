@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
@@ -50,6 +51,9 @@ const (
 	inlineQuiet = time.Second
 	// inlineStoreRuns bounds how many runs are stored in one statement.
 	inlineStoreRuns = 100
+	// inlineStoreTimeout bounds that statement, and the look for what became
+	// of it. A sender waits for both.
+	inlineStoreTimeout = 5 * time.Second
 	// workersPlace is whom a worker's place is held for. No tenant has that ID.
 	workersPlace = "\x00workers"
 )
@@ -57,7 +61,7 @@ const (
 // inlineStore is the half of a store inline runs need.
 type inlineStore interface {
 	finishedRunStore
-	StoreRunning(ctx context.Context, records []execution.Record, leaseUntil time.Time) error
+	StoreRunning(ctx context.Context, records []execution.Record, leaseUntil time.Time) (outdated map[string]bool, err error)
 	RenewRunning(ctx context.Context, owner string, executionIDs []string, leaseUntil time.Time) (map[string]bool, error)
 	HeldRunning(ctx context.Context, owner string, executionIDs []string) (map[string]bool, error)
 }
@@ -135,6 +139,18 @@ type inlineRun struct {
 	record execution.Record
 	// stored is set once the run has a row; its record names the lease then.
 	stored bool
+	// notStored is why it has none, once something waited for one: the run is
+	// over then, whatever its nodes make of the error.
+	notStored error
+	// counted has the metrics told once that it started.
+	counted sync.Once
+}
+
+// count tells the metrics of a run that was taken.
+func (run *inlineRun) count() {
+	if metrics := run.service.metrics; metrics != nil {
+		run.counted.Do(func() { metrics.ExecutionStarted(run.record.TenantID, string(run.record.Trigger)) })
+	}
 }
 
 // StartInline starts binding's workflow on payload in this process. ctx bounds
@@ -195,11 +211,8 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	}
 	run := &inlineRun{service: service, record: record,
 		FastRun: &FastRun{ID: record.ID, answered: make(chan struct{}), done: make(chan struct{})}}
-	if service.metrics != nil {
-		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
-	}
 	service.inline.unstored.Add(1)
-	budget, cancel := service.runBudget(runCtx, version.document)
+	cancellable, cancel := context.WithCancel(runCtx)
 	run.cancel = cancel
 	if accepted {
 		if err := run.store(ctx); err != nil {
@@ -210,7 +223,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 			return nil, err
 		}
 	}
-	go run.work(runCtx, budget, version, resume, freePlace, release)
+	go run.work(runCtx, cancellable, version, resume, freePlace, release)
 	return run.FastRun, nil
 }
 
@@ -219,8 +232,26 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 func (run *inlineRun) store(ctx context.Context) error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
-	if run.stored {
-		return nil
+	return run.storeLocked(ctx)
+}
+
+// beforeEffects is store for a node that is about to have an effect. When it
+// fails the run is over: a node can catch the error or carry on past it, and
+// the caller would be told that all is well.
+func (run *inlineRun) beforeEffects(ctx context.Context) error {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	err := run.storeLocked(ctx)
+	if err != nil && ctx.Err() == nil && run.notStored == nil {
+		run.notStored = err
+		run.cancel()
+	}
+	return err
+}
+
+func (run *inlineRun) storeLocked(ctx context.Context) error {
+	if run.stored || run.notStored != nil {
+		return run.notStored
 	}
 	leases := run.service.inline.leases
 	record := run.record
@@ -231,6 +262,7 @@ func (run *inlineRun) store(ctx context.Context) error {
 	leases.hold(record.ID, run.cancel)
 	run.service.inline.unstored.Add(-1)
 	run.record, run.stored = record, true
+	run.count()
 	run.service.activeMu.Lock()
 	run.service.active[record.ID] = run.cancel
 	run.service.activeMu.Unlock()
@@ -242,6 +274,13 @@ func (run *inlineRun) current() execution.Record {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	return run.record
+}
+
+// refusal is why the run was ended before it could be stored, if it was.
+func (run *inlineRun) refusal() error {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return run.notStored
 }
 
 // letGo ends what store began.
@@ -267,7 +306,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 }
 
 // work executes the run and hands its outcome over to be written.
-func (run *inlineRun) work(ctx, runCtx context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
+func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
 	defer release()
 	service := run.service
 	defer func() {
@@ -276,6 +315,9 @@ func (run *inlineRun) work(ctx, runCtx context.Context, version fastVersion, res
 		}
 	}()
 	defer run.cancel()
+	// Counted from here: what it took to store the run is not the workflow's.
+	runCtx, endBudget := service.runBudget(cancellable, version.document)
+	defer endBudget()
 	run.trace = service.newTraceWriter(runCtx, repository.TenantScope{ID: run.record.TenantID}, run.record, version.document, version.nodeTypes, 0)
 	run.trace.held = true
 	shown := make(chan bool, 1)
@@ -283,12 +325,15 @@ func (run *inlineRun) work(ctx, runCtx context.Context, version fastVersion, res
 
 	result, runErr := run.execute(runCtx, version, resume)
 	visible := !timer.Stop() && <-shown
+	if refused := run.refusal(); refused != nil {
+		result, runErr = Result{}, refused
+	}
 	var suspended *SuspendError
 	if !visible && errors.As(runErr, &suspended) {
 		// Nothing in the workflow said it would wait. It is parked like a
 		// queued run, which it has to be first.
 		if visible = run.show(context.WithoutCancel(ctx)); !visible {
-			runErr = ErrNotStored
+			runErr = fmt.Errorf("%w: %w", ErrNotStored, errUnconfirmed)
 		}
 	}
 	if visible {
@@ -318,18 +363,20 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	}
 	request.Input, request.TriggerNodeID = item, record.TriggerNodeID
 	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID}
-	request.BeforeEffects, request.ReportsFailure = run.store, errorWorkflowID(version.document) != ""
+	request.BeforeEffects, request.ReportsFailure = run.beforeEffects, errorWorkflowID(version.document) != ""
 	watch := request.Events
 	request.Events = func(event NodeEvent) {
 		if event.Name == ResponseEventName {
 			// Whoever waits for it waits here, not in another process.
-			run.respond(event.Detail)
+			if run.refusal() == nil {
+				run.respond(event.Detail)
+			}
 			return
 		}
 		watch(event)
 	}
 	if service.binaries != nil {
-		request.Binaries = &askingBinaries{BinaryStore: binary.For(service.binaries, record.TenantID, record.ID), ask: func() error { return run.store(ctx) }}
+		request.Binaries = &askingBinaries{BinaryStore: binary.For(service.binaries, record.TenantID, record.ID), ask: func() error { return run.beforeEffects(ctx) }}
 	}
 	return service.runner.Run(ctx, version.ir, request)
 }
@@ -355,6 +402,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		run.refuse(ctx, runErr)
 		return
 	}
+	run.count()
 	if !outcome.reports {
 		close(run.done)
 	}
@@ -372,8 +420,14 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 // taken back: left there it would run for nobody.
 func (run *inlineRun) refuse(ctx context.Context, cause error) {
 	service, record := run.service, run.record
+	if errors.Is(cause, errOutdated) {
+		return
+	}
 	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", record.WorkflowID, "error", cause)
-	record.LeaseOwner = service.inline.leases.owner
+	if !errors.Is(cause, errUnconfirmed) {
+		return
+	}
+	record.LeaseOwner, record.Input = service.inline.leases.owner, nil
 	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil)
 }
 
@@ -402,6 +456,15 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 	// Before the caller hears of it, whose next request may count on it.
 	run.service.saveStaticData(context.WithoutCancel(ctx), outcome.record, result.StaticData)
 	close(run.done)
+	// It was to be seen as running, so whoever looks hears that it ended.
+	var data json.RawMessage
+	switch status {
+	case execution.StatusSucceeded:
+		data = outcome.record.Output
+	case execution.StatusFailed:
+		data = outcome.record.Error
+	}
+	run.service.publishTerminal(outcome.record, data)
 	run.follow(ctx, version, result, runErr, outcome)
 }
 
@@ -500,8 +563,29 @@ func (leases *inlineLeases) store(ctx context.Context, record execution.Record) 
 		go leases.write()
 	}
 	leases.mu.Unlock()
-	return <-entry.done
+	select {
+	case err := <-entry.done:
+		return err
+	case <-ctx.Done():
+	}
+	leases.mu.Lock()
+	before := len(leases.waiting)
+	leases.waiting = slices.DeleteFunc(leases.waiting, func(other *storing) bool { return other == entry })
+	begun := len(leases.waiting) == before
+	leases.mu.Unlock()
+	if begun {
+		return <-entry.done
+	}
+	return ctx.Err()
 }
+
+// errOutdated is a run of a version that is not the active one any more, or of
+// a workflow that was switched off or deleted: a deployment came in between.
+// The queue does not take it either.
+var errOutdated = errors.New("the workflow is no longer active in this version")
+
+// errUnconfirmed is a run of which nobody knows whether it was stored.
+var errUnconfirmed = errors.New("whether it was stored is not known")
 
 func (leases *inlineLeases) write() {
 	for {
@@ -517,26 +601,43 @@ func (leases *inlineLeases) write() {
 		for index, entry := range batch {
 			records[index] = entry.record
 		}
-		err := leases.insert(records)
-		var held map[string]bool
-		if err != nil {
-			held = leases.confirm(records)
-		}
+		answers := leases.insert(records)
 		for index, entry := range batch {
-			answer := err
-			if _, stored := held[entry.record.ID]; stored {
-				answer = nil
-			} else if err != nil && held != nil && len(batch) > 1 {
-				// One of them was refused (its workflow was deleted), and with it all.
-				if answer = leases.insert(records[index : index+1]); answer != nil {
-					if _, stored := leases.confirm(records[index : index+1])[entry.record.ID]; stored {
-						answer = nil
-					}
-				}
-			}
-			entry.done <- answer
+			entry.done <- answers[index]
 		}
 	}
+}
+
+// insert stores runs together, and says for each why it is not stored. When the
+// database refuses the data of one, each is tried alone; when it is slow, full
+// or away, that would only have their senders wait in line.
+func (leases *inlineLeases) insert(records []execution.Record) []error {
+	answers := make([]error, len(records))
+	ctx, cancel := context.WithTimeout(context.Background(), inlineStoreTimeout)
+	outdated, err := leases.runs.StoreRunning(ctx, records, time.Now().Add(leases.lease))
+	cancel()
+	if err != nil && len(records) > 1 && database.RowRefused(err) {
+		for index := range records {
+			answers[index] = leases.insert(records[index : index+1])[0]
+		}
+		return answers
+	}
+	var held map[string]bool
+	if err != nil {
+		if held = leases.confirm(records); held == nil {
+			err = fmt.Errorf("%w: %w", errUnconfirmed, err)
+		}
+	}
+	for index, record := range records {
+		_, stored := held[record.ID]
+		switch {
+		case outdated[record.ID]:
+			answers[index] = errOutdated
+		case !stored:
+			answers[index] = err
+		}
+	}
+	return answers
 }
 
 // confirm asks which of the runs are stored after all: an insert can have
@@ -547,19 +648,13 @@ func (leases *inlineLeases) confirm(records []execution.Record) map[string]bool 
 	for index, record := range records {
 		ids[index] = record.ID
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fastWriteTimeout/3)
+	ctx, cancel := context.WithTimeout(context.Background(), inlineStoreTimeout)
 	defer cancel()
 	held, err := leases.runs.HeldRunning(ctx, leases.owner, ids)
 	if err != nil {
 		return nil
 	}
 	return held
-}
-
-func (leases *inlineLeases) insert(records []execution.Record) error {
-	ctx, cancel := context.WithTimeout(context.Background(), fastWriteTimeout/3)
-	defer cancel()
-	return leases.runs.StoreRunning(ctx, records, time.Now().Add(leases.lease))
 }
 
 func (leases *inlineLeases) hold(executionID string, cancel context.CancelFunc) {

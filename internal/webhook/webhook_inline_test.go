@@ -7,12 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 func (h harness) deliver(t *testing.T, active workflow.StoredWorkflow) *httptest.ResponseRecorder {
@@ -105,4 +109,170 @@ func TestAWebhookAnswersFromItsInlineRun(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A run that cannot be stored did nothing and says so, also where a node
+// carries on past the failure: the caller would hear that all is well while the
+// request it asked for was never sent.
+func TestARunThatCannotBeStoredIsRefusedWhateverItsNodesMakeOfThat(t *testing.T) {
+	h, _ := fastHarness(t, newHarnessWith(t, func(deps *engine.ServiceDeps) {
+		deps.Executions = &failingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), storing: errors.New("no space left")}
+	}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+	router, base := h.endpointServer(t)
+	send := "await this.helpers.httpRequest({ url: 'https://example.test' });"
+	for name, code := range map[string]workflow.Node{
+		"code that catches it": {Parameters: map[string]any{"jsCode": "try { " + send + " } catch (error) {} return items"}},
+		"a node that goes on":  {Parameters: map[string]any{"jsCode": send + " return items"}, Settings: map[string]any{"onError": "continueRegularOutput"}},
+		"a node that tries again": {Parameters: map[string]any{"jsCode": "try { " + send + " } catch (error) { throw new Error('mine') } return items"},
+			Settings: map[string]any{"retryOnFail": true, "maxTries": 2, "waitBetweenTries": 1}},
+	} {
+		code.ID, code.Name, code.Type, code.TypeVersion = "code", "code", nodes.JSCodeNodeType, workflow.V(2)
+		path := strings.ReplaceAll(name, " ", "-")
+		hook := h.activate(t, webhookDocument("Hook "+name, map[string]any{"httpMethod": "POST", "path": path, "responseMode": "responseNode"}, code, respondNode(`{"ok":true}`, 200)))
+		last := h.activate(t, webhookDocument("Last "+name, map[string]any{"httpMethod": "POST", "path": path + "-last", "responseMode": "lastNode"}, code))
+		h.activate(t, endpointDocument("Endpoint "+name, automaticEndpoint("/"+path, nil), code, respondNode(`{"ok":true}`, 200)))
+		for by, response := range map[string]*httptest.ResponseRecorder{
+			"a webhook": h.deliver(t, hook), "a last node": h.deliver(t, last), "an endpoint": call(router, base+"/v1/"+path),
+		} {
+			if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+				t.Errorf("%s, asked for by %s: %d %s, want the caller told to come back", name, by, response.Code, response.Body)
+			}
+		}
+	}
+	settled()
+	if executions, _ := h.usage(t); executions != 0 {
+		t.Errorf("%d runs were counted that were not taken", executions)
+	}
+}
+
+// slowStore takes its time to store a run, until told otherwise or given up on.
+type slowStore struct {
+	*repository.GORMExecutionStore
+	takes time.Duration
+}
+
+func (store *slowStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) (map[string]bool, error) {
+	select {
+	case <-time.After(store.takes):
+		return store.GORMExecutionStore.StoreRunning(ctx, records, until)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// What the database takes to store a run is not the workflow's own time.
+func TestASlowStoreTakesNothingOfTheWorkflowsTime(t *testing.T) {
+	h, acts := fastHarness(t, newHarnessWith(t, func(deps *engine.ServiceDeps) {
+		deps.Executions = &slowStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), takes: 1300 * time.Millisecond}
+	}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+	document := webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act"))
+	document.Settings["executionTimeout"] = 1
+	active := h.activate(t, document)
+	if response := h.deliver(t, active); response.Code != http.StatusOK {
+		t.Fatalf("answered %d %s", response.Code, response.Body)
+	}
+	if record := h.stored(t, active.ID, 1)[0]; record.Status != execution.StatusSucceeded || acts.calls.Load() != 1 {
+		t.Errorf("the run ended as %s after the node ran %d times: %s", record.Status, acts.calls.Load(), record.Error)
+	}
+}
+
+// Senders do not wait in line for a database that does not answer.
+func TestSendersWaitOnceForADatabaseThatHangs(t *testing.T) {
+	h, acts := fastHarness(t, newHarnessWith(t, func(deps *engine.ServiceDeps) {
+		deps.Executions = &slowStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), takes: time.Hour}
+	}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 16})
+	active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
+	address, began := h.url(t, active), time.Now()
+	var group sync.WaitGroup
+	for range 6 {
+		group.Go(func() {
+			if response := h.serve(http.MethodPost, address); response.Code != http.StatusServiceUnavailable {
+				t.Errorf("answered %d %s", response.Code, response.Body)
+			}
+		})
+	}
+	group.Wait()
+	if took := time.Since(began); took > 12*time.Second {
+		t.Errorf("the last of 6 senders was answered after %v", took)
+	}
+	if acts.calls.Load() != 0 {
+		t.Errorf("the node ran %d times", acts.calls.Load())
+	}
+}
+
+// A workflow that was switched off or replaced while its request was on the
+// way does not run any more, as the queue does not take it.
+func TestAWorkflowSwitchedOffMeanwhileDoesNotAct(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		for name, change := range map[string]func(workflow.StoredWorkflow) error{
+			"switched off": func(active workflow.StoredWorkflow) error {
+				_, err := h.workflows.Deactivate(context.Background(), h.tenant, active.ID)
+				return err
+			},
+			"replaced": func(active workflow.StoredWorkflow) error {
+				return h.db.Exec("UPDATE workflows SET active_version_id = 'wfv_other' WHERE id = ?", active.ID).Error
+			},
+		} {
+			for _, accepted := range []bool{true, false} {
+				active := h.activate(t, webhookDocument(name, map[string]any{"httpMethod": "POST", "path": fmt.Sprint(name[:4], accepted)}, acts.node("act")))
+				url := h.url(t, active)
+				binding, err := h.workflows.Resolve(context.Background(), http.MethodPost, url[strings.LastIndex(url, "/")+1:])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := change(active); err != nil {
+					t.Fatal(err)
+				}
+				run, err := h.runtime.StartInline(context.Background(), binding, []byte(`{}`), accepted)
+				if accepted {
+					if !errors.Is(err, engine.ErrNotStored) {
+						t.Errorf("%s: StartInline() error = %v, want ErrNotStored", name, err)
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				} else if <-run.Done(); !run.Refused() {
+					t.Errorf("%s: a run went on with %+v", name, run.Record())
+				}
+				if rows := h.rows(t, active.ID); len(rows) != 0 {
+					t.Errorf("%s: it left %+v", name, rows)
+				}
+			}
+		}
+		if acts.calls.Load() != 0 {
+			t.Errorf("the node ran %d times", acts.calls.Load())
+		}
+	})
+}
+
+// A run that can be seen running is seen to end.
+func TestTheEndOfAnAcknowledgedRunIsAnnounced(t *testing.T) {
+	h, acts := fastHarness(t, newHarness(t), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+	for _, fails := range []bool{false, true} {
+		entered, release := make(chan struct{}, 1), make(chan struct{})
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			entered <- struct{}{}
+			<-release
+			if fails {
+				return nil, errors.New("no")
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		active := h.activate(t, webhookDocument(fmt.Sprint("Hook", fails), map[string]any{"httpMethod": "POST", "path": fmt.Sprint("hook", fails)}, acts.node("act")))
+		h.deliver(t, active)
+		<-entered
+		subscription := h.broker.Subscribe(h.tenant.ID, h.rows(t, active.ID)[0].ID, 0)
+		close(release)
+		want := map[bool]events.Type{false: events.ExecutionCompleted, true: events.ExecutionFailed}[fails]
+		deadline := time.After(5 * time.Second)
+		for ended := false; !ended; {
+			select {
+			case event := <-subscription.Events():
+				ended = event.Type == want
+			case <-deadline:
+				t.Fatalf("no %s was announced", want)
+			}
+		}
+		subscription.Close()
+	}
 }

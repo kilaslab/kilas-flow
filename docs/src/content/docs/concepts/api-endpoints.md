@@ -191,9 +191,9 @@ that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are 
 it when they read. Code has the run saved when it calls a helper, and PostgreSQL
 before anything but a plain `SELECT` from tables: one that calls a function the
 server does not know to be harmless, or reads a view, a foreign table or a table
-whose row-level security applies to the credential's user, counts as writing. What
-KilasFlow cannot see is an operator, or another version of a built-in function,
-that somebody defined in your database and that does more than compute.
+whose row-level security applies to the credential's user, counts as writing. So
+does one that names a function defined in your database, unless that function is
+marked `STABLE` or `IMMUTABLE`.
 
 A caller that has its answer does not ask again. So if a node that is not on the
 list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is saved
