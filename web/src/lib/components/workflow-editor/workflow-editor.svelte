@@ -2898,10 +2898,11 @@
 						<button
 							type="button"
 							data-testid="canvas-execute"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 {canStop
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 {canStop
 								? 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'
 								: 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary'}"
-							disabled={canStop ? stopping : running || previewing}
+							disabled={!canStop && (running || previewing)}
+							aria-disabled={(canStop && stopping) || undefined}
 							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
 							onclick={() => (canStop ? void stopRun() : execute())}
 						>
