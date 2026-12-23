@@ -41,8 +41,9 @@ import (
 // ErrNotInline is returned for a run that has to be queued. Nothing ran.
 var ErrNotInline = errors.New("this run has to be queued")
 
-// errNotStored ends a run that would have had an effect next.
-var errNotStored = errors.New("the run could not be stored, so it did not go on")
+// ErrNotStored ends a run that would have had an effect next, and refuses one
+// that was to be stored first. Nothing was changed.
+var ErrNotStored = errors.New("the run could not be stored, so it did not go on")
 
 const (
 	// inlineQuiet is how long a run may go on before it is shown.
@@ -139,7 +140,11 @@ type inlineRun struct {
 // StartInline starts binding's workflow on payload in this process. ctx bounds
 // only the wait for a place and the reads before the run. ErrNotInline means
 // the run has to be queued instead.
-func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*FastRun, error) {
+//
+// accepted is for a caller that is answered as soon as the run is taken, and
+// does not ask again: the run is stored before this returns. It takes a place
+// that is free and does not wait for one, because the queue is as good to it.
+func (service *Service) StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, accepted bool) (*FastRun, error) {
 	inline := service.inline
 	if inline == nil {
 		return nil, ErrNotInline
@@ -163,7 +168,11 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !ok {
 		return nil, ErrStopping
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, 0, inline.options.Wait); err != nil {
+	wait := inline.options.Wait
+	if accepted {
+		wait = 0
+	}
+	if err := inline.places.acquire(ctx, binding.TenantID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
@@ -189,7 +198,19 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
-	go run.work(runCtx, version, resume, freePlace, release)
+	service.inline.unstored.Add(1)
+	budget, cancel := service.runBudget(runCtx, version.document)
+	run.cancel = cancel
+	if accepted {
+		if err := run.store(ctx); err != nil {
+			defer release()
+			service.inline.unstored.Add(-1)
+			cancel()
+			run.refuse(runCtx, version, err)
+			return nil, err
+		}
+	}
+	go run.work(runCtx, budget, version, resume, freePlace, release)
 	return run.FastRun, nil
 }
 
@@ -205,7 +226,7 @@ func (run *inlineRun) store(ctx context.Context) error {
 	record := run.record
 	record.LeaseOwner = leases.owner
 	if err := leases.store(ctx, record); err != nil {
-		return fmt.Errorf("%w: %w", errNotStored, err)
+		return fmt.Errorf("%w: %w", ErrNotStored, err)
 	}
 	leases.hold(record.ID, run.cancel)
 	run.service.inline.unstored.Add(-1)
@@ -246,18 +267,15 @@ func (run *inlineRun) show(ctx context.Context) bool {
 }
 
 // work executes the run and hands its outcome over to be written.
-func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
+func (run *inlineRun) work(ctx, runCtx context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
 	defer release()
 	service := run.service
-	service.inline.unstored.Add(1)
 	defer func() {
 		if !run.stored {
 			service.inline.unstored.Add(-1)
 		}
 	}()
-	runCtx, cancel := service.runBudget(ctx, version.document)
-	defer cancel()
-	run.cancel = cancel
+	defer run.cancel()
 	run.trace = service.newTraceWriter(runCtx, repository.TenantScope{ID: run.record.TenantID}, run.record, version.document, version.nodeTypes, 0)
 	run.trace.held = true
 	shown := make(chan bool, 1)
@@ -270,7 +288,7 @@ func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resu
 		// Nothing in the workflow said it would wait. It is parked like a
 		// queued run, which it has to be first.
 		if visible = run.show(context.WithoutCancel(ctx)); !visible {
-			runErr = errNotStored
+			runErr = ErrNotStored
 		}
 	}
 	if visible {
@@ -278,7 +296,7 @@ func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resu
 		run.settleShown(ctx, version, result, runErr, resume)
 		return
 	}
-	cancel()
+	run.cancel()
 	run.settle(ctx, version, result, runErr, freePlace)
 }
 
@@ -331,19 +349,25 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		run.settleStored(ctx, version, result, runErr, outcome, finished, freePlace)
 		return
 	}
-	if errors.Is(runErr, errNotStored) && !run.hasAnswered() {
+	if errors.Is(runErr, ErrNotStored) && !run.hasAnswered() {
 		run.refused = true
 		close(run.done)
-		service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", run.record.WorkflowID, "error", runErr)
-		// Storing it can have failed in the answer only. Under its lease this
-		// ends the row there is, if any, and adds none.
-		finished.Record.LeaseOwner = service.inline.leases.owner
-		service.inline.recorder.addThen(ctx, finished, false, nil)
+		run.refuse(ctx, version, runErr)
 		return
 	}
 	close(run.done)
 	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)
 	run.follow(ctx, version, result, runErr, outcome)
+}
+
+// refuse ends a run that could not be stored. That can have failed in the
+// answer only: under its lease this ends the row there is, if any, and adds none.
+func (run *inlineRun) refuse(ctx context.Context, version fastVersion, cause error) {
+	service := run.service
+	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", run.record.WorkflowID, "error", cause)
+	finished := service.outcomeOf(run.record, version, Result{}, cause, false).finished
+	finished.Record.LeaseOwner = service.inline.leases.owner
+	service.inline.recorder.addThen(ctx, finished, false, nil)
 }
 
 // settleStored writes the outcome of a run that has a row, and only then acts
