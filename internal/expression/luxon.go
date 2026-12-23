@@ -40,7 +40,11 @@ func isDate(value any) bool {
 // numeric offset.
 const isoMilliLayout = "2006-01-02T15:04:05.000-07:00"
 
-func (value dateValue) String() string { return value.at.Format(isoMilliLayout) }
+func (value dateValue) String() string { return DateText(value.at) }
+
+// DateText is a date as text, the way an expression writes one into a longer
+// text. A node that puts a date it was handed into a text field uses it.
+func DateText(at time.Time) string { return at.Format(isoMilliLayout) }
 
 // MarshalJSON keeps a date that ends up inside an object or a list readable.
 func (value dateValue) MarshalJSON() ([]byte, error) {
