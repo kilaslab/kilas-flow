@@ -511,8 +511,16 @@ export function glyphClass(shape: NodeShape): string {
 	return 'size-5';
 }
 
-/** Even spacing for `count` ports along one edge of a tile, as a percentage. */
+/** The side of the `+` an unconnected output carries, which is also the least a target may be (WCAG 2.5.8). */
+const PORT_PITCH = 24;
+
+/**
+ * Where a port sits along one edge of a tile: spread evenly, and two or three
+ * of them a `+` apart around the middle. Spread evenly over a 68px tile those
+ * are 23px and 17px apart, and the `+` of one output lay over the next one's.
+ */
 export function portOffset(index: number, count: number): string {
+	if (count === 2 || count === 3) return `calc(50% + ${(index - (count - 1) / 2) * PORT_PITCH}px)`;
 	return `${((index + 1) / (count + 1)) * 100}%`;
 }
 

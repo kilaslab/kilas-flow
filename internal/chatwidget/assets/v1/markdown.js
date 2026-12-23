@@ -24,6 +24,14 @@ const QUOTE = /^>\s?(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const ORDERED = /^\s*(\d{1,9})[.)]\s+(.*)$/;
 const RULE = /^\s*([-*_])(?:[ \t]*\1){2,}\s*$/;
+/**
+ * The widest table drawn, and how many cells the tables of one reply may have
+ * together. Every row is as wide as the head, so a wide head over lines of a
+ * single `|` makes far more cells than characters: 24 KB of it froze the tab.
+ * What is over either limit stays the text it is.
+ */
+const MAX_TABLE_COLUMNS = 50;
+const MAX_TABLE_CELLS = 5000;
 const CONTINUATION = /^\s{2,}\S/;
 export const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
 export function parseChatMarkdown(source) {
@@ -32,6 +40,7 @@ export function parseChatMarkdown(source) {
     let paragraph = [];
     let quote = [];
     let list = null;
+    let cells = MAX_TABLE_CELLS;
     const flushParagraph = () => {
         if (paragraph.length > 0)
             blocks.push({ kind: 'paragraph', inline: inlineLines(paragraph) });
@@ -83,11 +92,12 @@ export function parseChatMarkdown(source) {
             blocks.push({ kind: 'rule' });
             continue;
         }
-        const table = readTable(lines, index);
+        const table = readTable(lines, index, cells);
         if (table) {
             flushAll();
             blocks.push(table.block);
             index = table.last;
+            cells -= table.block.head.length * (table.block.rows.length + 1);
             continue;
         }
         const quoted = QUOTE.exec(line);
@@ -130,12 +140,17 @@ export function parseChatMarkdown(source) {
  * While a reply streams in, the line of dashes is not there yet or not whole.
  * A row in pipes at the very end of the text is taken as a head already, so
  * the start of a table does not show as text for a moment.
+ *
+ * `room` is how many cells the reply may still have.
  */
-function readTable(lines, index) {
+function readTable(lines, index, room) {
     const line = lines[index];
     if (!line.includes('|'))
         return null;
     const head = tableCells(line);
+    if (head.length > Math.min(MAX_TABLE_COLUMNS, room))
+        return null;
+    const most = Math.floor(room / head.length) - 1;
     const next = lines[index + 1];
     const under = next === undefined ? [] : tableCells(next);
     const whole = next !== undefined && next.includes('-') && under.length === head.length && under.every((cell) => /^:?-+:?$/.test(cell));
@@ -150,7 +165,7 @@ function readTable(lines, index) {
     });
     const rows = [];
     let last = Math.min(index + 1, lines.length - 1);
-    while (whole && last + 1 < lines.length && lines[last + 1].includes('|')) {
+    while (whole && rows.length < most && last + 1 < lines.length && lines[last + 1].includes('|')) {
         last += 1;
         const cells = tableCells(lines[last]);
         rows.push(head.map((_, column) => parseInline(cells[column] ?? '')));

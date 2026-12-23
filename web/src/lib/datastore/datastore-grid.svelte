@@ -216,6 +216,8 @@
 	let sortDirection = $state<'asc' | 'desc'>('asc');
 	let editingCell = $state<{ rowID: string; column: string } | null>(null);
 	let cellError = $state<string | null>(null);
+	/** A value the server refused after the reader had gone on to another cell. */
+	let refused = $state.raw<{ key: string; draft: string; reason: string; text: string } | null>(null);
 	/** The cell whose value is on its way to the server. */
 	let savingCell = $state<string | null>(null);
 	let filterBar = $state<ReturnType<typeof GridFilterBar> | null>(null);
@@ -273,6 +275,8 @@
 		rows = emptyPage();
 		loadedOnce = false;
 		editingCell = null;
+		cellError = null;
+		refused = null;
 		search = '';
 		filterConditions = [];
 		filterMatch = 'and';
@@ -464,7 +468,7 @@
 		// A file cell is set by upload, never typed: the row endpoints refuse one.
 		if (!typedCell(column.type)) return;
 		editingCell = { rowID, column: column.name };
-		cellError = null;
+		cellError = refused?.key === cellKey(rowID, column.name) ? refused.reason : null;
 	}
 
 	/** Ends the edit of a cell, unless another one has been opened meanwhile. */
@@ -472,6 +476,7 @@
 		if (editingCell?.rowID !== rowID || editingCell.column !== column) return;
 		editingCell = null;
 		cellError = null;
+		if (refused?.key === cellKey(rowID, column)) refused = null;
 		if (!stay) return;
 		void tick().then(() => gridElement?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(rowID, column))}"]`)?.focus());
 	}
@@ -496,18 +501,33 @@
 		}
 		savingCell = key;
 		cellError = null;
+		// The same grid goes on to show another table, whose rows count from 1 too.
+		const table = id;
 		try {
-			const response = await updateDatastoreRows(id, {
+			const response = await updateDatastoreRows(table, {
 				filter: { type: 'and', filters: [{ columnName: 'id', condition: 'eq', value: Number(rowID) }] },
 				values: { [column.name]: next }
 			});
 			if (response.status !== 200) throw new Error(m.datastores_error_row_update_response());
+			if (table !== id) return;
 			replaceRow(rowID, response.data.rows?.[0] ?? { [column.name]: next });
+			if (refused?.key === key) refused = null;
 			endCellEdit(rowID, column.name, stay);
 			onRowsChanged?.('updated', 1);
 		} catch (error) {
-			cellError = message(error);
-			onFailure?.('write-failed', cellError);
+			const text = message(error);
+			onFailure?.('write-failed', text);
+			if (table !== id) {
+				toast.error(text);
+				return;
+			}
+			if (editingCell?.rowID === rowID && editingCell.column === column.name) {
+				cellError = text;
+				return;
+			}
+			// Another cell is open by now: the error is not that one's. It
+			// names its own cell, and what was typed waits there.
+			refused = { key, draft, reason: text, text: m.datastores_cell_not_saved({ column: titleOf(column), row: rowID, error: text }) };
 		} finally {
 			if (savingCell === key) savingCell = null;
 		}
@@ -998,6 +1018,7 @@
 					? m.datastores_rows_on_page({ count: rows.items.length })
 					: m.datastores_rows_of_total({ count: rows.items.length, total })}
 			</p>
+			{#if refused && !(editingCell && refused.key === cellKey(editingCell.rowID, editingCell.column))}<p role="alert" data-testid="datastore-cell-refused" class="text-xs text-destructive">{refused.text}</p>{/if}
 			{#if cellError}<p id="datastore-cell-error" role="alert" class="text-xs text-destructive">{cellError}</p>{/if}
 			{#if canWriteRows}
 				<input bind:this={fileInput} type="file" class="hidden" tabindex="-1" aria-hidden="true" onchange={uploadPicked} />
@@ -1085,6 +1106,7 @@
 											<GridCellEditor
 												{column}
 												value={row[column.name]}
+												typed={refused?.key === cellKey(rowID, column.name) ? refused.draft : undefined}
 												label={m.datastores_edit_cell_aria({ column: titleOf(column), row: rowID })}
 												{emptyText}
 												textOf={(value) => textOf(value, column)}

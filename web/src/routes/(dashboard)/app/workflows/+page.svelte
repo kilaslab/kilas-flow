@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { goto, preloadCode } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount, tick } from 'svelte';
@@ -119,7 +120,8 @@
 	let creating = $state(false);
 	let sampleBusyKey = $state<string | null>(null);
 	let sampleError = $state<string | null>(null);
-	let togglingID = $state<string | null>(null);
+	/** The rows whose switch is being saved. Each waits only for its own answer. */
+	const toggling = new SvelteSet<string>();
 	let notices = $state<ActivationNoticeView[]>([]);
 	// Names the workflow the notices below belong to. On a list, "the trigger
 	// node" is not enough to find the thing that needs configuring.
@@ -252,8 +254,8 @@
 	}
 
 	async function toggleActivation(workflow: WorkflowSummary) {
-		if (togglingID) return;
-		togglingID = workflow.id;
+		if (toggling.has(workflow.id)) return;
+		toggling.add(workflow.id);
 		activationError = null;
 		rowError = null;
 		// The previous workflow's notices are about a workflow the user has
@@ -286,7 +288,7 @@
 			// otherwise.
 			await loadWorkflows();
 		} finally {
-			togglingID = null;
+			toggling.delete(workflow.id);
 		}
 	}
 
@@ -638,7 +640,7 @@
 							{/if}
 							<!-- On and off is one switch, as a list of workflows reads at a
 							     glance; the label beside the name says which state it is in. -->
-							<span class="inline-flex shrink-0 items-center" title={togglingID === workflow.id ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
+							<span class="inline-flex shrink-0 items-center" title={toggling.has(workflow.id) ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
 								<Switch
 									bind:checked={() => workflow.active, () => void toggleActivation(workflow)}
 									aria-label={m.workflows_active_switch({ name: workflow.name })}

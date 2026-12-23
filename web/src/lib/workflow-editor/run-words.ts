@@ -41,7 +41,7 @@ export function formatDuration(milliseconds: number | null | undefined): string 
 
 /** A calendar day (2001-05-12), which has no time zone to be moved by. */
 export function formatDay(value: string, locale?: string): string {
-	return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+	return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale ?? dateLocale(), { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 export function formatTimestamp(value: string | undefined, locale?: string): string {

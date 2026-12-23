@@ -9,6 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
 	import type { Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import type { ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -335,7 +336,7 @@
 		<Logs aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
 		<span class="truncate">{hasChat ? m.editor_logs() : m.executions_ai_logs()}</span>
 		{#if calls > 0}
-			<span class="shrink-0 font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: calls.toLocaleString() })}</span>
+			<span class="shrink-0 font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: calls.toLocaleString(dateLocale()) })}</span>
 		{/if}
 	</button>
 {/snippet}

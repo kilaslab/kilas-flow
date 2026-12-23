@@ -151,6 +151,8 @@ describe('mountHostedChat', () => {
 		const root = chatRoot(container)!;
 		expect(root.querySelector<HTMLElement>('.kf-root')!.dataset.mode).toBe('fullscreen');
 		expect(root.querySelector('.kf-title')!.textContent).toBe('Toko');
+		// The chat is the page here, so its title is the page's heading.
+		expect(root.querySelector('.kf-title')!.tagName).toBe('H1');
 		// The container is given the viewport, whatever the page's CSS says.
 		expect(document.head.querySelector('style')!.textContent).toContain('#kilasflow-chat');
 

@@ -37,6 +37,10 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
       html { color-scheme: light; background: #fff; color: #1b1b1b; }
       html[data-theme="dark"]:not(:has(body.light-mode)),
       html:has(body.dark-mode) { color-scheme: dark; background: #0f0f0f; color: #e7e7e7; }
+      /* The viewer's quiet text, and its green for GET, come under 4.5:1 on
+         its own surfaces. */
+      html body.dark-mode { --scalar-color-3: #8c8c8c; }
+      html body.light-mode { --scalar-color-3: #6b6b6b; --scalar-color-green: #007f4f; }
       /* Shown only if the bundle fails to load, which means the SPA assets
          were not built into the binary. */
       #docs-fallback { display: none; }

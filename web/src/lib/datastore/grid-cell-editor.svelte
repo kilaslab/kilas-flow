@@ -17,6 +17,7 @@
 	let {
 		column,
 		value,
+		typed,
 		label,
 		emptyText,
 		textOf,
@@ -29,6 +30,8 @@
 		column: GridColumn;
 		/** The stored value. */
 		value: unknown;
+		/** What was typed here before and refused, to go on from. */
+		typed?: string;
 		label: string;
 		/** What an empty cell shows, and the list's choice that empties one. */
 		emptyText: string;
@@ -44,7 +47,7 @@
 
 	const kind = $derived(rowInputKind(column.type));
 	const before = untrack(() => cellDraft(value, column));
-	let draft = $state(before);
+	let draft = $state(untrack(() => typed) ?? before);
 
 	const choices = $derived(
 		kind === 'boolean'

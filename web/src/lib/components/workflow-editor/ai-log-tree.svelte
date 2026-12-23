@@ -8,6 +8,7 @@
 	import Wrench from '@lucide/svelte/icons/wrench';
 	import X from '@lucide/svelte/icons/x';
 
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { callTag, totalTokens, type AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { formatDuration } from '#lib/workflow-editor/execution.js';
@@ -179,7 +180,7 @@
 			<span class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-foreground tabular-nums">
 				<!-- In a narrow list the name comes first: "s." beside its tokens said
 				     nothing, and the call's detail has them. -->
-				{#if tokens !== null}<span class="hidden @3xs:inline">{m.executions_ai_tokens({ count: tokens.toLocaleString() })}</span>{/if}
+				{#if tokens !== null}<span class="hidden @3xs:inline">{m.executions_ai_tokens({ count: tokens.toLocaleString(dateLocale()) })}</span>{/if}
 				{#if call.durationMs !== undefined}<span>{formatDuration(call.durationMs)}</span>{/if}
 				{#if call.status === 'running'}
 					<LoaderCircle aria-hidden="true" class="size-3.5 animate-spin text-(--kf-info) motion-reduce:animate-none" />

@@ -26,6 +26,7 @@
 	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { prettyJSON } from '#lib/workflow-editor/execution.js';
 	import {
@@ -158,7 +159,7 @@
 	}
 
 	function itemsLabel(count: number): string {
-		return count === 1 ? m.ndv_item_count_one() : m.ndv_item_count({ count: count.toLocaleString() });
+		return count === 1 ? m.ndv_item_count_one() : m.ndv_item_count({ count: count.toLocaleString(dateLocale()) });
 	}
 
 	function labelOf(port: number | string): string {
@@ -226,11 +227,13 @@
 	{/each}
 {/snippet}
 
-<section class="flex min-h-0 flex-col {fill ? 'h-full' : ''}" data-run-pane={slot} aria-label={title ?? (slot === 'in' ? m.executions_input() : m.executions_output())}>
+<!-- Filling a column of the node view it is that column's content, and the
+     column is the region with this name: two of one name cannot be told apart. -->
+<section class="flex min-h-0 flex-col {fill ? 'h-full' : ''}" data-run-pane={slot} aria-label={fill ? undefined : title ?? (slot === 'in' ? m.executions_input() : m.executions_output())}>
 	<header class="flex shrink-0 flex-wrap items-center gap-2 pb-2">
 		<h3 class="text-sm font-medium">{title ?? (slot === 'in' ? m.executions_input() : m.executions_output())}</h3>
 		{#if structured}
-			<span class="text-xs text-muted-foreground" data-testid="run-pane-count">{query.trim() && branch ? m.ndv_search_matches({ shown: matches.length.toLocaleString(), total: itemsLabel(branch.items.length) }) : itemsLabel(total)}</span>
+			<span class="text-xs text-muted-foreground" data-testid="run-pane-count">{query.trim() && branch ? m.ndv_search_matches({ shown: matches.length.toLocaleString(dateLocale()), total: itemsLabel(branch.items.length) }) : itemsLabel(total)}</span>
 		{/if}
 		<span class="ml-auto flex items-center gap-2">
 			{#if structured && total > 0}
@@ -275,7 +278,7 @@
 		{#if mode === 'json'}
 			{#if jsonText.length > LARGE_PAYLOAD_CHARS && !expanded.has(expandKey)}
 				<div class="p-3">
-					<p class="text-xs leading-5 text-muted-foreground">{m.executions_payload_too_large({ count: jsonText.length.toLocaleString() })}</p>
+					<p class="text-xs leading-5 text-muted-foreground">{m.executions_payload_too_large({ count: jsonText.length.toLocaleString(dateLocale()) })}</p>
 					<Button class="mt-2" variant="outline" onclick={() => (expanded = new Set(expanded).add(expandKey))}>{m.executions_show_anyway()}</Button>
 				</div>
 			{:else}
@@ -360,7 +363,7 @@
 			<button type="button" class="grid size-6 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-40" disabled={page === 0} aria-label={m.ndv_previous_page()} onclick={() => (page = Math.max(page - 1, 0))}>
 				<ChevronLeft aria-hidden="true" class="size-3.5" />
 			</button>
-			<span class="tabular-nums">{m.ndv_page_range({ from: (page * pageSize + 1).toLocaleString(), to: Math.min((page + 1) * pageSize, matches.length).toLocaleString(), total: matches.length.toLocaleString() })}</span>
+			<span class="tabular-nums">{m.ndv_page_range({ from: (page * pageSize + 1).toLocaleString(dateLocale()), to: Math.min((page + 1) * pageSize, matches.length).toLocaleString(dateLocale()), total: matches.length.toLocaleString(dateLocale()) })}</span>
 			<button type="button" class="grid size-6 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:opacity-40" disabled={page >= pageCount - 1} aria-label={m.ndv_next_page()} onclick={() => (page = Math.min(page + 1, pageCount - 1))}>
 				<ChevronRight aria-hidden="true" class="size-3.5" />
 			</button>

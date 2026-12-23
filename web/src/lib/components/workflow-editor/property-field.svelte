@@ -587,16 +587,25 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	// does not lose it; the draft only keeps the reader's own spacing while the
 	// box has focus.
 	let jsonDraft = $state<string | null>(null);
-	const jsonShown = $derived(jsonDraft ?? jsonText(value));
+	/**
+	 * The text whose JSON is the text now stored: `"hello"` is stored as hello,
+	 * which on its own is not JSON. It is shown as it was typed for as long as
+	 * that is the value, and is not called invalid.
+	 */
+	let jsonTyped = $state.raw<{ text: string; value: string } | null>(null);
+	const jsonOwnText = $derived(jsonTyped !== null && jsonTyped.value === value ? jsonTyped.text : null);
+	const jsonShown = $derived(jsonDraft ?? jsonOwnText ?? jsonText(value));
 	const jsonInvalid = $derived(property.kind === 'json' && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
 	$effect(() => {
 		void ownerID;
 		jsonDraft = null;
+		jsonTyped = null;
 	});
 
 	function typeJson(text: string) {
 		jsonDraft = text;
 		const parsed = tryParseJson(text);
+		jsonTyped = parsed.ok && typeof parsed.value === 'string' && parsed.value !== '' ? { text, value: parsed.value } : null;
 		onChange(parsed.ok ? parsed.value : text);
 	}
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isModuleLoadFailure, serverAnswers, whenServerIsBack } from './page-error';
+import { isModuleLoadFailure, mayReloadAlone, pageOpened, serverAnswers, whenServerIsBack } from './page-error';
 
 describe('a navigation that failed', () => {
 	it.each([
@@ -40,7 +40,14 @@ describe('whenServerIsBack', () => {
 		expect(back).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(probe).toHaveBeenCalledTimes(3);
-		expect(back).toHaveBeenCalledTimes(1);
+		expect(back).toHaveBeenCalledExactlyOnceWith(true);
+	});
+
+	it('says so when the server never was away', async () => {
+		const back = vi.fn();
+		whenServerIsBack(back, { every: 100, probe: async () => true });
+		await vi.advanceTimersByTimeAsync(100);
+		expect(back).toHaveBeenCalledExactlyOnceWith(false);
 	});
 
 	it('stops when told to, even with a question in flight', async () => {
@@ -52,5 +59,29 @@ describe('whenServerIsBack', () => {
 		answer(true);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(back).not.toHaveBeenCalled();
+	});
+});
+
+describe('opening a page again by itself', () => {
+	const store = () => {
+		const held = new Map<string, string>();
+		return { getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), removeItem: (key: string) => void held.delete(key) } as unknown as Storage;
+	};
+
+	it('is done once for an address, until a page has opened', () => {
+		const storage = store();
+		expect(mayReloadAlone('/schedules', () => storage)).toBe(true);
+		expect(mayReloadAlone('/schedules', () => storage)).toBe(false);
+		expect(mayReloadAlone('/overview', () => storage)).toBe(true);
+		pageOpened(() => storage);
+		expect(mayReloadAlone('/overview', () => storage)).toBe(true);
+	});
+
+	it('is not done where nothing can be remembered', () => {
+		const refused = () => {
+			throw new DOMException('denied', 'SecurityError');
+		};
+		expect(mayReloadAlone('/schedules', refused)).toBe(false);
+		expect(() => pageOpened(refused)).not.toThrow();
 	});
 });

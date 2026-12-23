@@ -107,7 +107,7 @@
 	import Square from '@lucide/svelte/icons/square';
 	import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
 
-	import type { CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
@@ -170,6 +170,8 @@
 	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
 	import { FORM_TRIGGER_TYPE, formSampleFields, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
+	import { createPressGuard } from '#lib/workflow-editor/press-guard.js';
+	import { followRows } from '#lib/workflow-editor/row-outputs.js';
 	import { canConnect, connectionForPickedNode, connectionFromCanvas, connectionToNode, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
@@ -203,6 +205,7 @@
 	import NodeView from './node-view.svelte';
 	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import WorkflowViewTabs from './workflow-view-tabs.svelte';
+	import PanelSaveHint from '#lib/components/workflow-editor/panel-save-hint.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
@@ -662,6 +665,9 @@
 	$effect(() => {
 		if (!running) stopping = false;
 	});
+	/** Execute and Stop are one button: a press meant for the other one is not taken. */
+	const runPress = createPressGuard();
+	$effect(() => runPress.turned(canStop));
 	async function stopRun() {
 		if (!onStop || stopping) return;
 		stopping = true;
@@ -886,7 +892,7 @@
 		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
 		writeNote: (nodeID, content) => {
 			if (locked || (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content === content) return;
-			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content));
+			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content), { key: `${nodeID}:note` });
 		},
 		resize: (nodeID, width, height) => {
 			if (locked) return;
@@ -1284,11 +1290,12 @@
 	 * it used to do nothing at all, so the wire had to be dragged onto a handle
 	 * that did not exist yet.
 	 */
-	function onConnectEnd(event: MouseEvent | TouchEvent, connectionState: { toNode?: unknown }) {
+	function onConnectEnd(event: MouseEvent | TouchEvent, connectionState: { isValid?: boolean | null }) {
 		if (locked || !flow) return;
-		// Ending on a handle is a connection that already exists; only a release
-		// in empty space has nothing to land on and needs a node created for it.
-		if (connectionState.toNode) return;
+		// Ending on a handle that takes the wire is a connection that already
+		// exists. One that does not (the output of the tile it was dropped on,
+		// which is within reach of a third of the tile) is a drop like any other.
+		if (connectionState.isValid) return;
 		const point = 'changedTouches' in event ? event.changedTouches[0] : event;
 		if (!point) return;
 		const source = connectSource;
@@ -1955,7 +1962,11 @@
 		// One history step per field, however many keystrokes it took: undoing a
 		// word should not need one press per letter.
 		const historyKey = `${selectedNode.id}:${scope}:${key}`;
-		replaceDraft(updateNodeProperty(draft, selectedNode.id, scope, key, value), { key: historyKey });
+		const edited = updateNodeProperty(draft, selectedNode.id, scope, key, value);
+		// A Switch rule or a category taken out or added renames the outputs after it.
+		const { document: next, dropped } = scope === 'parameters' ? followRows(draft, edited, selectedNode.id, value) : { document: edited, dropped: [] };
+		replaceDraft(next, { key: historyKey });
+		if (dropped.length > 0) sayRemoved(selectedNode.id, dropped);
 		// A change can take a port away — a mode, a Switch rule, a Merge input, an
 		// error output — and a wire to it could no longer be drawn, selected or
 		// deleted. Once the edit has settled they are removed (BUG-qfp7rf).
@@ -1974,13 +1985,17 @@
 		const stale = staleConnections(draft, nodeID, definitions);
 		if (stale.length === 0) return;
 		const gone = new Set(stale.map((connection) => connection.id));
-		const owner = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
 		replaceDraft({ ...draft, connections: (draft.connections ?? []).filter((connection) => !gone.has(connection.id)) }, { key: historyKey });
+		sayRemoved(nodeID, stale);
+	}
+
+	function sayRemoved(nodeID: string, wires: Connection[]) {
+		const gone = new Set(wires.map((connection) => connection.id));
 		selectedEdgeIDs = selectedEdgeIDs.filter((id) => !gone.has(id));
 		canvasMessage = m.editor_connections_removed({
-			count: stale.length,
-			node: owner?.name ?? nodeID,
-			detail: describeConnections(stale, draft.nodes)
+			count: wires.length,
+			node: (draft.nodes ?? []).find((candidate) => candidate.id === nodeID)?.name ?? nodeID,
+			detail: describeConnections(wires, draft.nodes)
 		});
 	}
 
@@ -2879,6 +2894,10 @@
 	{/if}
 {/snippet}
 
+{#snippet saveHint()}
+	{#if dirty && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
+{/snippet}
+
 {#snippet dismissNote(dismiss: () => void)}
 	<button type="button" class="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1" title={m.editor_dismiss()} aria-label={m.editor_dismiss()} onclick={dismiss}>
 		<X aria-hidden="true" class="size-3.5" />
@@ -2892,12 +2911,12 @@
 	<!-- One row, and two on a phone that has a name to show: what the workflow
 	     is and whether it is on stay in sight, and the tools under them scroll
 	     sideways if they must. -->
-	<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2 {header ? 'max-sm:h-19 max-sm:flex-wrap max-sm:content-center max-sm:gap-y-0 max-sm:overflow-x-hidden' : ''}">
+	<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2 {header ? 'max-sm:h-19 max-sm:flex-wrap max-sm:content-center max-sm:gap-y-0 max-sm:overflow-x-hidden' : 'max-sm:overflow-x-hidden'}">
 		{#if header}
 			{@render header(workflowTitle)}
 			<span aria-hidden="true" class="mx-1 hidden h-4 w-px shrink-0 bg-border sm:block"></span>
 		{/if}
-		<div class="{header ? 'order-last flex w-full items-center gap-1 overflow-x-auto py-1 sm:order-none sm:contents' : 'contents'}" data-testid="toolbar-tools">
+		<div class="{header ? 'order-last flex w-full items-center gap-1 overflow-x-auto py-1 sm:order-none sm:contents' : 'flex min-w-0 items-center gap-1 overflow-x-auto py-1 sm:contents'}" data-testid="toolbar-tools">
 		{#if !locked}
 			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-label={m.editor_add_step()} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{m.editor_add_step()}</span>
@@ -2915,9 +2934,9 @@
 			<!-- Save is the toolbar's one filled button, and only while there is
 			     something to save: once the draft is stored it drops back to an
 			     outline, so the canvas Execute is the only filled control left.
-			     The label hides on narrow screens; the name stays the same. -->
+			     On a narrow screen it says so in words while there is. -->
 			<button type="button" data-testid="toolbar-save" data-filled={saveFilled ? '' : undefined} class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed {saveFilled ? 'border-transparent bg-primary text-primary-foreground hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)' : 'border-border hover:bg-muted disabled:opacity-40'}" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void saveByHand()}>
-				<Save aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{saving ? m.editor_saving() : m.common_save()}</span>
+				<Save aria-hidden="true" class="size-3.5" /><span class={dirty || saving ? '' : 'hidden sm:inline'}>{saving ? m.editor_saving() : m.common_save()}</span>
 			</button>
 		{/if}
 		{#if !hideRun && testRunsOnly}
@@ -3191,7 +3210,7 @@
 							title={toolbarRun || canStop ? undefined : withShortcut(m.editor_execute_workflow(), 'execute', macKeys)}
 							aria-keyshortcuts={toolbarRun || canStop ? undefined : ariaKeyShortcuts('execute', macKeys)}
 							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
-							onclick={() => (canStop ? void stopRun() : execute())}
+							onclick={(event) => runPress.takes(event) && (canStop ? void stopRun() : execute())}
 						>
 							{#if canStop}
 								<Square aria-hidden="true" class="size-4 text-destructive" />
@@ -3365,6 +3384,7 @@
 						{#if shown.definition.version !== shown.node.typeVersion}
 							<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
 						{/if}
+						{@render saveHint()}
 					{/if}
 				</div>
 			</aside>
@@ -3407,6 +3427,7 @@
 				{#snippet parameters()}
 					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
+				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
 						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
@@ -3425,6 +3446,7 @@
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 					<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 				{/if}
+				{@render saveHint()}
 			</div>
 		{/if}
 		{#if narrow.current && propertyPanelOpen && selectedUncatalogued && selectedNode}
