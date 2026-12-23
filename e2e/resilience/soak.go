@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -283,8 +285,8 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 }
 
 // leftBehind is how long the program that every command starts in the background
-// would sleep. No other process has it on its command line.
-const leftBehind = "86397"
+// would sleep. Another number each time tells it from another soak's.
+var leftBehind = strconv.Itoa(86400 + rand.IntN(1_000_000))
 
 // provisionHome puts a workflow with Execute Command in the server's own
 // workspace, the only one that has the node without being granted it.
@@ -300,7 +302,7 @@ func provisionHome(ctx context.Context, operator *api, stub *Stub) (*Tenant, err
 func saveCommand(ctx context.Context, tenant *Tenant, stub *Stub) error {
 	return saveWorkflow(ctx, tenant, "command", chain("Command", webhookNode("command", "POST", "immediate"),
 		node("run", "kilasflow.executeCommand", object{
-			"command":   `sleep ` + leftBehind + ` & printf %s "$KEY" > "$KEY.txt" && cat "$KEY.txt" && rm "$KEY.txt"`,
+			"command":   `sleep ` + leftBehind + ` & echo "$KEY" >> ` + commandLedger + `; printf %s "$KEY" > "$KEY.txt" && cat "$KEY.txt" && rm "$KEY.txt"`,
 			"variables": object{"values": []object{{"name": "KEY", "value": expr("$json.body.key")}}},
 		}),
 		callStub("done", stub, "command", "$json.stdout", 0)), true)
@@ -317,14 +319,41 @@ func commandKind(load *soakLoad, name string, whose func(sequence int64) *Tenant
 	}}
 }
 
-// commandsLeft counts the programs that outlived the command that started them.
+// commandLedger is the file in a workspace's folder to which every command adds
+// a line: one that ran twice shows there, also if its run called the stub once.
+const commandLedger = "ran.txt"
+
+// commandsRun reads how often each command ran, over all workspaces.
+func commandsRun(deployment *Deployment) (map[string]int, error) {
+	ran := map[string]int{}
+	return ran, filepath.WalkDir(deployment.Dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Name() != commandLedger {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		for key := range strings.FieldsSeq(string(content)) {
+			ran[key]++
+		}
+		return err
+	})
+}
+
+// commandsLeft counts the background programs that outlived the command that
+// started them.
 func commandsLeft() (int, error) {
 	entries, err := filepath.Glob("/proc/[0-9]*/cmdline")
-	left := 0
+	left, read := 0, 0
 	for _, entry := range entries {
-		if line, _ := os.ReadFile(entry); strings.Contains(string(line), "sleep\x00"+leftBehind) {
+		line, _ := os.ReadFile(entry)
+		if len(line) > 0 {
+			read++
+		}
+		if strings.Contains(string(line), "sleep\x00"+leftBehind) {
 			left++
 		}
+	}
+	if err == nil && read == 0 {
+		err = errors.New("the running programs cannot be read")
 	}
 	return left, err
 }
@@ -816,6 +845,19 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		err = fmt.Errorf("%d samples of %d are missing one", sampler.unread, len(sampler.rows))
 	}
 	report.check("the gauges could be read", err)
+	ran, err := commandsRun(deployment)
+	once := 0
+	load.accepted.Range(func(key, _ any) bool {
+		if name, id, _ := strings.Cut(key.(string), "/"); name == "command" {
+			if ran[id] == 1 {
+				once++
+			} else if err == nil {
+				err = fmt.Errorf("%s ran %d times", id, ran[id])
+			}
+		}
+		return true
+	})
+	report.check(fmt.Sprintf("every command ran once (%d)", once), err)
 	report.check("no command left a program behind", eventually(ctx, 20*time.Second, func() error {
 		left, err := commandsLeft()
 		if err == nil && left > 0 {
