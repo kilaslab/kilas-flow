@@ -1666,7 +1666,7 @@ func nodeRunColumns(models []executionNodeRunModel) []nodeRunColumn {
 	}
 }
 
-func column[Value any](models []executionNodeRunModel, read func(*executionNodeRunModel) Value) []Value {
+func column[Model, Value any](models []Model, read func(*Model) Value) []Value {
 	values := make([]Value, len(models))
 	for index := range models {
 		values[index] = read(&models[index])

@@ -72,9 +72,9 @@ func TestAnEndpointThatEndsOnADataTableAnswersWithItsRows(t *testing.T) {
 			status: http.StatusOK, body: `{"status":"ready"}`,
 		},
 	} {
-		for _, execution := range []string{"durable", "fast"} {
+		for _, execution := range []string{"durable", "fast", "automatic"} {
 			t.Run(name+" "+execution, func(t *testing.T) {
-				h, _ := newFastHarness(t, engine.FastOptions{}, nil)
+				h, _ := fastHarness(t, newHarness(t), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
 				ctx := context.Background()
 				table, err := h.tables.Create(ctx, h.tenant.ID, "Notes", []datastore.ColumnInput{{Name: "title", Type: "string"}})
 				if err != nil {
@@ -96,10 +96,7 @@ func TestAnEndpointThatEndsOnADataTableAnswersWithItsRows(t *testing.T) {
 				if test.answer != "" {
 					trigger["responseData"] = test.answer
 				}
-				trigger = fastEndpoint("/notes", trigger)
-				if execution != "fast" {
-					delete(trigger, "execution")
-				}
+				trigger = withExecution(fastEndpoint("/notes", trigger), execution)
 				h.activate(t, endpointDocument("Notes", trigger, slices.Concat(test.before, []workflow.Node{{
 					ID: "table", Name: "Table", Type: nodes.DatastoreNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
 				}}, test.after)...))
