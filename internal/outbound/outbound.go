@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -240,7 +241,13 @@ func (dispatcher *Dispatcher) DispatchOne(ctx context.Context) (bool, error) {
 	if err != nil || !found {
 		return false, err
 	}
-	status, attemptErr := dispatcher.deliver(ctx, event)
+	status := 0
+	// A panic is a failed attempt like any other, so it is counted and ends in
+	// a dead letter instead of coming back with every lease.
+	attemptErr := panics.Catch(dispatcher.logger, "delivering a notification", func() (err error) {
+		status, err = dispatcher.deliver(ctx, event)
+		return err
+	}, "event", event.ID)
 	attempt := repository.OutboundAttempt{
 		ID: event.ID, LeaseOwner: event.LeaseOwner, StatusCode: status, At: dispatcher.clock(),
 	}

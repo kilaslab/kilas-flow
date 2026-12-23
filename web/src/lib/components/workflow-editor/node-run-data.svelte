@@ -4,7 +4,6 @@
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import BinaryFileActions from '#lib/components/workflow-editor/binary-file-actions.svelte';
 	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
-	import RunWarnings from '#lib/components/workflow-editor/run-warnings.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
@@ -56,7 +55,6 @@
 			<div class="mt-1"><RecordedError error={run.error} recordClass="bg-destructive/5" /></div>
 		</div>
 	{/if}
-	<RunWarnings {run} />
 	<RunDataPane value={run.input} slot="in" {nodeKey} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
 	<RunDataPane value={run.output} slot="out" {nodeKey} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
 	{#if attachments.length > 0}

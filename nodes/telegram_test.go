@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -607,4 +608,49 @@ func (stubQueue) QueueWebhook(context.Context, repository.WebhookBinding, json.R
 
 func (stubQueue) Get(context.Context, repository.TenantScope, string) (execution.Record, error) {
 	return execution.Record{ID: "exec-1"}, nil
+}
+
+// panickingQueue panics on the first update it is given.
+type panickingQueue struct {
+	stubQueue
+	seen chan string
+}
+
+func (queue panickingQueue) QueueWebhook(_ context.Context, _ repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	queue.seen <- string(payload)
+	if strings.Contains(string(payload), `"update_id":1`) {
+		panic("a bug")
+	}
+	return execution.Record{ID: "exec-1"}, nil
+}
+
+// The poller runs on a goroutine of its own, so a panic there used to end the
+// server. The update that caused it is dropped, and the one after it arrives.
+func TestAPanicOnOnePolledUpdateLeavesThePollerRunning(t *testing.T) {
+	t.Parallel()
+	policy, server := telegramAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var asked struct{ Offset int }
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		if strings.HasSuffix(r.URL.Path, "getUpdates") && asked.Offset == 0 {
+			_, _ = w.Write([]byte(`{"ok":true,"result":[{"update_id":1,"message":{"text":"a"}},{"update_id":2,"message":{"text":"b"}}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":[]}`))
+	})
+	queue := panickingQueue{seen: make(chan string, 8)}
+	pollers := nodes.NewTelegramPollers(t.Context(), policy, queue)
+	if err := nodes.NewTelegramLifecycle(pollers).Create(context.Background(), telegramLifecycleContext(t, policy, server.URL, map[string]any{"delivery": "polling"})); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"update_id":1`, `"update_id":2`} {
+		select {
+		case got := <-queue.seen:
+			if !strings.Contains(got, want) {
+				t.Errorf("queued %s, want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the poller stopped")
+		}
+	}
 }

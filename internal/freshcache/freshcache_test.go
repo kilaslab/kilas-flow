@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // clock is a time that stands still until a test moves it.
@@ -169,4 +171,15 @@ func TestAValueNobodyUsesIsForgotten(t *testing.T) {
 		defer cache.mu.Unlock()
 		return len(cache.values) == 0
 	})
+}
+
+// What is read here is compiled here too, on a goroutine of the cache's own. A
+// panic in that is a failed read.
+func TestAPanicInAReadIsAFailedRead(t *testing.T) {
+	t.Parallel()
+	cache, _, _, load := fixture(10)
+	if _, err := cache.Get(context.Background(), "key", func(context.Context) (int64, error) { panic("a bug") }); !errors.Is(err, panics.ErrStopped) {
+		t.Errorf("Get() error = %v", err)
+	}
+	want(t, cache, load, 1)
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { CredentialResource, Definition } from '#lib/api/generated/models/index.js';
 
-import { SIGN_IN_WITH_SERVICE, credentialGate, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, signInParameters, signInWay } from './credentials';
+import { SIGN_IN_WITH_SERVICE, credentialGate, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, onlyFittingCredential, probeCredentials, signInParameters, signInWay } from './credentials';
 
 function definition(): Definition {
 	return {
@@ -240,5 +240,39 @@ describe('the setting that decides a node\u2019s credential', () => {
 		expect(gated([...slack, { type: 'openAiApi' }], AUTH)).toBeNull();
 		expect(gated([{ type: 'telegramApi' }], AUTH)).toBeNull();
 		expect(gated(slack, [])).toBeNull();
+	});
+});
+
+describe('onlyFittingCredential', () => {
+	const chat = (credentials: Definition['credentials'], parameters: Definition['parameters'] = []) =>
+		({ type: 'pack.chat', version: 1, displayName: 'Chat', category: 'Test', group: [], source: 'pack', inputs: [], outputs: [], sharedSettings: [], parameters, credentials }) as unknown as Definition;
+	const listed = [
+		{ id: 'c1', type: 'chatApi' },
+		{ id: 'c2', type: 'otherApi' }
+	];
+
+	it('is the one credential a required type has', () => {
+		expect(onlyFittingCredential(chat([{ type: 'chatApi', required: true }]), {}, listed)?.id).toBe('c1');
+	});
+
+	it('is nothing when two fit, of one type or of two the node accepts', () => {
+		expect(onlyFittingCredential(chat([{ type: 'chatApi', required: true }]), {}, [...listed, { id: 'c3', type: 'chatApi' }])).toBeNull();
+		expect(onlyFittingCredential(chat([{ type: 'chatApi', required: true }, { type: 'otherApi', required: true }]), {}, listed)).toBeNull();
+	});
+
+	it('is nothing when none fits, and never one that is not listed', () => {
+		expect(onlyFittingCredential(chat([{ type: 'missingApi', required: true }]), {}, listed)).toBeNull();
+		expect(onlyFittingCredential(chat([{ type: 'chatApi', required: true }]), {}, [])).toBeNull();
+	});
+
+	it('is nothing for a credential the node can do without, or does not ask for as it is set', () => {
+		expect(onlyFittingCredential(chat([{ type: 'chatApi', required: false }]), {}, listed)).toBeNull();
+		expect(onlyFittingCredential(chat([]), {}, listed)).toBeNull();
+		expect(onlyFittingCredential(undefined, {}, listed)).toBeNull();
+		const conditional = chat([{ type: 'chatApi', required: true, visibleWhen: [{ key: 'auth', equals: 'on' }] }] as Definition['credentials'], [
+			{ key: 'auth', label: 'Auth', kind: 'string', default: 'off' }
+		] as unknown as Definition['parameters']);
+		expect(onlyFittingCredential(conditional, {}, listed)).toBeNull();
+		expect(onlyFittingCredential(conditional, { auth: 'on' }, listed)?.id).toBe('c1');
 	});
 });

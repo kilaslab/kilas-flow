@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -655,6 +656,8 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	out := make([]workflow.Item, 0, len(items))
 	second := make([]workflow.Item, 0)
 	branched := false
+	unsaved := &unsavedFields{}
+	defer func() { unsaved.warn(ir, request) }()
 	failed := func(index int, cause error) workflow.Item {
 		return workflow.Item{JSON: map[string]any{
 			engine.ErrorItemKey: map[string]any{
@@ -664,8 +667,6 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 			},
 		}, Paired: &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}}
 	}
-	unmatched := &datastoreUnmatched{}
-	defer unmatched.emit(request, ir)
 	for index, item := range items {
 		scope := expressionContext(item, input, request, index)
 		scope.FromAIArguments = executor.fromAIArguments
@@ -677,7 +678,7 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 			out = append(out, failed(index, err))
 			continue
 		}
-		produced, other, isBranch, err := executor.runOne(ctx, ir, tenant, parameters, item, index, unmatched.at(index))
+		produced, other, isBranch, err := executor.runOne(ctx, ir, tenant, parameters, item, index, unsaved)
 		if err != nil {
 			if !continueOnFail {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
@@ -697,57 +698,6 @@ func (executor *DatastoreExecutor) Execute(ctx context.Context, ir workflow.IRNo
 		return workflow.NodeOutput{out, second}, nil
 	}
 	return workflow.NodeOutput{out}, nil
-}
-
-// datastoreUnmatched gathers the items of one run that automatic mapping found
-// no column for, and says so once, in the step's console: a run of a thousand
-// such items is one mistake.
-type datastoreUnmatched struct {
-	items   int
-	first   int
-	fields  []string
-	columns []string
-}
-
-func (unmatched *datastoreUnmatched) at(index int) func([]string, []property.MapperField) {
-	return func(fields []string, schema []property.MapperField) {
-		unmatched.items++
-		if unmatched.items > 1 {
-			return
-		}
-		unmatched.first, unmatched.fields = index+1, fields
-		for _, field := range schema {
-			if !field.ReadOnly {
-				unmatched.columns = append(unmatched.columns, field.ID)
-			}
-		}
-	}
-}
-
-func (unmatched *datastoreUnmatched) emit(request engine.Request, ir workflow.IRNode) {
-	// A table with no columns of its own has nothing to match.
-	if unmatched.items == 0 || len(unmatched.columns) == 0 {
-		return
-	}
-	text := fmt.Sprintf("No incoming field matches a column, so nothing from item %d was saved. Incoming fields: %s. Columns: %s. "+
-		"Rename one side, or set Mapping column mode to manual.", unmatched.first, datastoreNames(unmatched.fields), datastoreNames(unmatched.columns))
-	if more := unmatched.items - 1; more > 0 {
-		text += fmt.Sprintf(" The same goes for %d more.", more)
-	}
-	encoded, err := json.Marshal(engine.ConsoleDetail{Lines: []engine.ConsoleLine{{Level: "warn", Text: request.Scrub(text), At: time.Now().UTC()}}})
-	if err != nil {
-		return
-	}
-	request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: engine.ConsoleEventName, Detail: encoded})
-}
-
-// datastoreNames lists names for a message, the first ten of them.
-func datastoreNames(names []string) string {
-	const most = 10
-	if len(names) <= most {
-		return strings.Join(names, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:most], ", "), len(names)-most)
 }
 
 // datastoreContinueOnFail reads the node's own setting, tolerating the string
@@ -771,7 +721,7 @@ func datastoreContinueOnFail(settings map[string]any) bool {
 
 // runOne runs the operation for one item. Branch operations return their two
 // ports; every other operation returns its items on the first.
-func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, warn func(fields []string, schema []property.MapperField)) ([]workflow.Item, []workflow.Item, bool, error) {
+func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNode, tenant string, parameters map[string]any, item workflow.Item, index int, unsaved *unsavedFields) ([]workflow.Item, []workflow.Item, bool, error) {
 	resource := textValue(parameters["resource"], datastoreResourceRow)
 	operation := textValue(parameters["operation"], DatastoreOperationInsert)
 	lineage := &workflow.PairedItem{SourceNodeID: ir.ID, SourcePort: "main", ItemIndex: index}
@@ -790,7 +740,7 @@ func (executor *DatastoreExecutor) runOne(ctx context.Context, ir workflow.IRNod
 		if operation == DatastoreOperationIfExists || operation == DatastoreOperationIfNotExists {
 			return executor.runBranch(ctx, tenant, operation, parameters, item, lineage, emit)
 		}
-		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, warn)
+		produced, err := executor.runRow(ctx, tenant, operation, parameters, item, emit, unsaved)
 		return produced, nil, false, err
 	default:
 		return nil, nil, false, fmt.Errorf("resource %q is not supported", resource)
@@ -870,14 +820,14 @@ func (executor *DatastoreExecutor) runTable(ctx context.Context, tenant, operati
 
 // runRow runs the row operations that produce one port: insert, get, update,
 // upsert and delete.
-func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, warn func(fields []string, schema []property.MapperField)) ([]workflow.Item, error) {
+func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation string, parameters map[string]any, item workflow.Item, emit func([]datastore.Row) []workflow.Item, unsaved *unsavedFields) ([]workflow.Item, error) {
 	id, err := executor.datastoreID(ctx, tenant, parameters)
 	if err != nil {
 		return nil, err
 	}
 	switch operation {
 	case DatastoreOperationInsert:
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, warn)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -917,7 +867,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if err := refuseEmptyNodeFilter(filter); err != nil {
 			return nil, err
 		}
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, warn)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -934,7 +884,7 @@ func (executor *DatastoreExecutor) runRow(ctx context.Context, tenant, operation
 		if err := refuseEmptyNodeFilter(filter); err != nil {
 			return nil, err
 		}
-		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, warn)
+		values, err := executor.datastoreValues(ctx, tenant, id, operation, parameters, item, unsaved)
 		if err != nil {
 			return nil, err
 		}
@@ -1048,12 +998,7 @@ func (executor *DatastoreExecutor) datastoreID(ctx context.Context, tenant strin
 // item. Automatic mapping takes the intersection of the item's keys and the
 // live schema — never the schema alone, which would blank untouched columns
 // with explicit nulls — and manual mapping takes the mapped values as set.
-//
-// An item whose fields match no column writes nothing of itself, which reads as
-// a lead saved and is a lead lost. warn is told, rather than the run failed: a
-// workflow may insert a row only for its timestamp, or update one only to move
-// updatedAt, and such a workflow has to keep running after an upgrade.
-func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, id, operation string, parameters map[string]any, item workflow.Item, warn func(fields []string, schema []property.MapperField)) (map[string]any, error) {
+func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, id, operation string, parameters map[string]any, item workflow.Item, unsaved *unsavedFields) (map[string]any, error) {
 	schema, err := executor.datastoreSchema(ctx, tenant, id)
 	if err != nil {
 		return nil, err
@@ -1080,10 +1025,17 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 				incoming[key] = value
 			}
 		}
-		values, unmapped := property.MappedColumns(schema, mapping, incoming)
-		if len(values) == 0 && len(unmapped) > 0 {
-			warn(unmapped, schema)
+		values, dropped := property.MappedColumns(schema, mapping, incoming)
+		if len(values) == 0 && len(dropped) > 0 {
+			// Every field missed, so the write would be a row of empty cells
+			// and a run that says it succeeded. An item with no field of its
+			// own is different: it asks for an empty row, and gets one.
+			return nil, fmt.Errorf("none of the incoming fields can be saved in this data table, because it has no column with this name: %s. "+
+				"Rename the fields to match the columns, or map each column instead", fieldList(dropped))
 		}
+		// What the hosted form stamps on every answer is not an answer: naming it
+		// would put a warning on each lead that was saved whole.
+		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
 		return values, nil
 	}
 	values := make(map[string]any, len(mapping.Values))
@@ -1091,6 +1043,60 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		values[column] = value
 	}
 	return values, nil
+}
+
+// unsavedFields collects, over one run of the node, the incoming fields
+// automatic mapping left out because the table has no column of that name.
+type unsavedFields struct{ names map[string]struct{} }
+
+func (unsaved *unsavedFields) add(names []string) {
+	for _, name := range names {
+		if unsaved.names == nil {
+			unsaved.names = make(map[string]struct{}, len(names))
+		}
+		unsaved.names[name] = struct{}{}
+	}
+}
+
+// warn says on the node's run which fields were not saved. A field the table
+// has no column for is often right to leave out (a trigger hands over far more
+// than a row needs), so the run still succeeds; but it is as often a column
+// spelled another way, and that used to leave no trace at all.
+func (unsaved *unsavedFields) warn(ir workflow.IRNode, request engine.Request) {
+	if len(unsaved.names) == 0 {
+		return
+	}
+	names := make([]string, 0, len(unsaved.names))
+	for name := range unsaved.names {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	encoded, err := json.Marshal(engine.ConsoleDetail{Lines: []engine.ConsoleLine{{
+		Level: "warn", At: time.Now().UTC(),
+		Text: "Not saved, because the data table has no column with this name: " + fieldList(names),
+	}}})
+	if err != nil {
+		return
+	}
+	request.Events.Emit(engine.NodeEvent{NodeID: ir.ID, Name: engine.ConsoleEventName, Detail: encoded})
+}
+
+// fieldList prints field names for a sentence, bounded: an item's keys are
+// data, and a sentence is not the place for a thousand of them.
+func fieldList(names []string) string {
+	const most, longest = 10, 60
+	shown := make([]string, 0, most)
+	for _, name := range names[:min(len(names), most)] {
+		if letters := []rune(name); len(letters) > longest {
+			name = string(letters[:longest]) + "…"
+		}
+		shown = append(shown, name)
+	}
+	list := strings.Join(shown, ", ")
+	if more := len(names) - most; more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return list
 }
 
 // datastoreSchema reads the live column list the mapper validates and maps

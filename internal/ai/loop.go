@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime/debug"
 	"strings"
 	"sync"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // LoopRuntime is the built-in AgentRuntime: a deterministic tool loop.
@@ -758,7 +759,7 @@ func (loop *agentLoop) runTogether(ctx context.Context, iteration int, parentID 
 	})
 	var running sync.WaitGroup
 	var panicked sync.Once
-	var failure *toolPanic
+	var failure *panics.Carried
 	slots := make(chan struct{}, concurrency)
 	for index := range answers {
 		slots <- struct{}{}
@@ -768,7 +769,7 @@ func (loop *agentLoop) runTogether(ctx context.Context, iteration int, parentID 
 			defer func() { <-slots }()
 			defer func() {
 				if value := recover(); value != nil {
-					panicked.Do(func() { failure = &toolPanic{value: value, stack: debug.Stack()} })
+					panicked.Do(func() { failure = panics.Carry(value) })
 				}
 			}()
 			if loop.answer(ctx, iteration, parentID, &answers[index], sink) != nil {
@@ -786,14 +787,4 @@ func (loop *agentLoop) runTogether(ctx context.Context, iteration int, parentID 
 	for _, answer := range answers {
 		loop.settle(answer)
 	}
-}
-
-// toolPanic is a panic carried out of a tool's goroutine.
-type toolPanic struct {
-	value any
-	stack []byte
-}
-
-func (panicked *toolPanic) Error() string {
-	return fmt.Sprintf("%v\n%s", panicked.value, panicked.stack)
 }

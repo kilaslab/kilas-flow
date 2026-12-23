@@ -72,9 +72,9 @@ form's "Full name" fills `full_name` and "E-mail" fills `email`.
 
 Once the incoming fields are known, from the last run or from the form in front
 of it, the node's panel says which columns are filled and which get nothing.
-When no incoming field matches any column the step still runs, since a row may
-be wanted for its timestamp alone, and it carries a warning that names the
-fields and the columns. Only the Data table node matches near names: a database
+When no incoming field matches any column the step fails and names the fields,
+instead of saving an empty row. When some match, the run succeeds and says
+which fields it did not save. Only the Data table node matches near names: a database
 or spreadsheet node takes exact ones.
 
 ## File columns

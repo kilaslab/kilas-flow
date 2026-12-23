@@ -281,6 +281,10 @@ export function fallbackEntry(entries: CatalogEntry[]): CatalogEntry | null {
  * `date` find MySQL ("up-date-s rows") and `if` find Date & Time ("sh-if-ts"),
  * which buried the node that was asked for under nodes that only happen to
  * contain the letters.
+ *
+ * What a node *does* is searched after what it is called: one node that holds
+ * a service's twenty operations is found by any of them, and a query whose
+ * words are all there, but not side by side, still finds its node, last.
  */
 export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], query: string): Entry[] {
 	const needle = normalise(query);
@@ -312,11 +316,25 @@ function matchRank(definition: CatalogEntry, needle: string): number | null {
 	// The codex sections name where a node is filed, and they are what a user
 	// browsing rather than searching is reading.
 	if (categories(definition).some((item) => startsWord(item, needle))) return 5;
+	if (operationLabels(definition).some((label) => startsWord(label, needle))) return 6;
+	const words = needle.split(' ');
+	if (words.length > 1) {
+		const said = [entryLabel(definition), definition.type, definition.description ?? '', definition.category, ...(definition.codex?.aliases ?? []), ...categories(definition), ...operationLabels(definition)];
+		if (words.every((word) => said.some((text) => startsWord(text, word)))) return 7;
+	}
 	return null;
 }
 
+/** The parameter a node with several operations chooses between them with. */
+const OPERATION_PARAMETER = 'operation';
+
+/** The operations a node offers, by the label its own form shows. */
+function operationLabels(definition: CatalogEntry): string[] {
+	return (definition.parameters ?? []).filter((entry) => entry.key === OPERATION_PARAMETER).flatMap((entry) => (entry.options ?? []).map((option) => option.label ?? ''));
+}
+
 /**
- * The alias a query found a node by, or null when the node's own name already
+ * The alias or the operation a query found a node by, or null when the node's own name already
  * says why it is in the list. The picker prints it on the row: someone who
  * typed "edit fields" and was shown "Set" should be told they are the same
  * node.
@@ -324,7 +342,12 @@ function matchRank(definition: CatalogEntry, needle: string): number | null {
 export function matchedAlias(definition: CatalogEntry, query: string): string | null {
 	const needle = normalise(query);
 	if (needle === '' || startsWord(entryLabel(definition), needle)) return null;
-	return (definition.codex?.aliases ?? []).find((alias) => startsWord(alias, needle)) ?? null;
+	const alias = (definition.codex?.aliases ?? []).find((entry) => startsWord(entry, needle));
+	if (alias) return alias;
+	// The description is on the row, so an operation is named only when nothing
+	// the row already prints says why the node is here.
+	if (startsWord(definition.description ?? '', needle) || startsWord(definition.category, needle)) return null;
+	return operationLabels(definition).find((label) => startsWord(label, needle)) ?? null;
 }
 
 function normalise(text: string): string {

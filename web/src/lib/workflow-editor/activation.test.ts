@@ -6,7 +6,8 @@ import {
 	activationFailure,
 	activationNotices,
 	copyableURL,
-	dismissNotice
+	dismissNotice,
+	hasUnpublishedChanges
 } from './activation';
 
 // The exact sentence packs/waha/manifest-202502.json declares, with the route
@@ -127,5 +128,42 @@ describe('activationFailure', () => {
 		expect(activationFailure(new ServerUnreachableError(new TypeError('Failed to fetch')))).toBe(
 			'The server could not be reached. Check your connection and try again.'
 		);
+	});
+});
+
+describe('activationFailure for a refused document', () => {
+	const nodes = ['Trigger', 'Reply', 'Save', 'Tag'].map((name, index) => ({ id: `n${index}`, name })) as unknown as Node[];
+	const refused = (...ids: (string | undefined)[]) =>
+		new ApiError(422, 'workflow validation failed', {
+			errors: ids.map((nodeId) => ({ message: 'workflow graph must contain at least one trigger root', value: { code: 'graph.invalid_topology', nodeId } }))
+		} as ConstructorParameters<typeof ApiError>[2]);
+
+	it('names the steps to fix, each once', () => {
+		const failure = activationFailure(refused('n1', 'n2', 'n1'), nodes);
+		expect(failure).toContain('"Reply", "Save"');
+		expect(failure).not.toContain('validation failed');
+	});
+
+	it('counts the steps past the third', () => {
+		const failure = activationFailure(refused('n0', 'n1', 'n2', 'n3'), nodes);
+		expect(failure).toContain('"Trigger", "Reply", "Save" and 1 more');
+	});
+
+	it('says what is wrong when it is about no step', () => {
+		expect(activationFailure(refused(undefined), nodes)).toBe('This workflow needs a trigger to start it');
+	});
+});
+
+describe('hasUnpublishedChanges', () => {
+	const workflow = (active: boolean, serving: string | undefined, latest: string) =>
+		({ active, activeVersion: serving ? { id: serving } : undefined, latestVersion: { id: latest } }) as unknown as Parameters<typeof hasUnpublishedChanges>[0];
+
+	it('is true only of an active workflow that runs an older revision', () => {
+		expect(hasUnpublishedChanges(workflow(true, 'v1', 'v2'))).toBe(true);
+		expect(hasUnpublishedChanges(workflow(true, 'v2', 'v2'))).toBe(false);
+		// A deactivated workflow keeps the revision it last ran.
+		expect(hasUnpublishedChanges(workflow(false, 'v1', 'v2'))).toBe(false);
+		expect(hasUnpublishedChanges(workflow(false, undefined, 'v1'))).toBe(false);
+		expect(hasUnpublishedChanges(null)).toBe(false);
 	});
 });

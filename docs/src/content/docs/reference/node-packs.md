@@ -41,6 +41,7 @@ strict decoder. Required unless marked optional.
 | `iconColor` | no | Picker accent. |
 | `subtitle` | no | Template over the node's own parameters only — `{{ $parameter.<key> }}`. Anything else is refused. |
 | `documentationUrl` | no | Link shown in the editor. |
+| `aliases` | no | Other words the picker's search finds this node by, in any language: the service's other names, or what people call the task. At most 30, each up to 60 characters. The picker shows the one that matched. A node is also found by the labels of its operations. |
 | `credentialType` | no | Credential type this pack authenticates with, named by string. The operator binds a real credential after installation; the pack never carries one. |
 | `credentialTypes` | no | Credential types this pack declares for itself, each with `id`, `displayName`, `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Directory packs only. See [Credential types](#credential-types). |
 | `visibleTo` | no | Tenant IDs this pack's node type is visible to. Absent means every tenant; an empty list is refused. See [Tenant-scoped nodes](/guides/tenant-scoped-nodes/). |
@@ -210,7 +211,7 @@ Unknown field — usually `properties` where the schema wants `parameters`, or
 a routing block at the wrong depth:
 
 ```text
-pack.json: $.: unknown field "properties": want one of type, version, displayName, description, category, icon, iconColor, subtitle, documentationUrl, credentialType, credentialTypes, visibleTo, requestDefaults, trigger, parameters, resources, generator, module, sourcePackage, sourceNode
+pack.json: $.: unknown field "properties": want one of type, version, displayName, description, category, icon, iconColor, subtitle, documentationUrl, aliases, credentialType, credentialTypes, visibleTo, requestDefaults, trigger, parameters, resources, generator, module, sourcePackage, sourceNode
 ```
 
 Reserved type namespace — only built-in nodes may use it:

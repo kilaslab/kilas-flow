@@ -156,6 +156,32 @@ export function signInParameters(way: string): Record<string, unknown> {
 	return { [AUTHENTICATION]: GENERIC, [GENERIC_TYPE]: way };
 }
 
+/**
+ * The credential a new node starts with: the only one it could use.
+ *
+ * A node that cannot run without a credential used to arrive with none
+ * selected, also where there was nothing to choose, so a workflow built from
+ * scratch failed on its first run. It is attached only when the node requires
+ * one, as it is configured now, and exactly one listed credential fits any
+ * type it accepts. Two that fit are a choice, and an optional credential is a
+ * decision to send a secret, so both stay with the person.
+ *
+ * `listed` is what the node's picker shows. In an embedded editor the server
+ * lists only what the session was granted.
+ */
+export function onlyFittingCredential<Listed extends { id: string; type: string }>(
+	definition: Definition | undefined,
+	parameters: Record<string, unknown> | undefined,
+	listed: readonly Listed[]
+): Listed | null {
+	const filled = withDefaults(definition?.parameters ?? [], parameters ?? {});
+	const asked = (definition?.credentials ?? []).some((requirement) => requirement.required && credentialRequirementVisible(requirement, filled));
+	if (!asked) return null;
+	const types = credentialTypesFor(definition, parameters ?? {});
+	const fitting = listed.filter((credential) => types.includes(credential.type));
+	return fitting.length === 1 ? fitting[0] : null;
+}
+
 /** Whether a node cannot run without a credential attached. */
 export function requiresCredential(definition: Definition | undefined): boolean {
 	return (definition?.credentials ?? []).some((requirement) => requirement.required);

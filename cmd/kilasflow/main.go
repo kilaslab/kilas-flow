@@ -761,56 +761,8 @@ func run(args []string) error {
 	// Registered here because this is the only place holding the loader
 	// registry and the row store together; the node names the loaders and
 	// never reaches storage itself.
-	if err := optionLoader.RegisterInternal(loadoptions.DatastoreListLoader, loadoptions.Datastores(
-		func(ctx context.Context, tenantID string) ([]loadoptions.DatastoreOption, error) {
-			definitions, err := datastoreEngine.ListDatastores(ctx, tenantID)
-			if err != nil {
-				return nil, err
-			}
-			listed := make([]loadoptions.DatastoreOption, 0, len(definitions))
-			for _, candidate := range definitions {
-				listed = append(listed, loadoptions.DatastoreOption{ID: candidate.ID, Name: candidate.Name})
-			}
-			return listed, nil
-		})); err != nil {
-		return fmt.Errorf("register the datastore option loader: %w", err)
-	}
-	if err := optionLoader.RegisterSchema(loadoptions.DatastoreMappingColumnsLoader, loadoptions.DatastoreColumns(
-		func(ctx context.Context, tenantID, ref string) ([]loadoptions.DatastoreColumn, error) {
-			definition, err := datastoreEngine.GetDatastore(ctx, tenantID, ref)
-			if err != nil {
-				if !datastore.IsUnknown(err) {
-					return nil, err
-				}
-				// Not an id, so a name the operator typed: resolved by the
-				// one rule a run resolves it by, so the mapper never offers
-				// the columns of a table a shared name does not pick out.
-				definitions, listErr := datastoreEngine.ListDatastores(ctx, tenantID)
-				if listErr != nil {
-					return nil, listErr
-				}
-				id, resolveErr := datastore.ResolveByName(definitions, ref)
-				if resolveErr != nil {
-					return nil, resolveErr
-				}
-				for index := range definitions {
-					if definitions[index].ID == id {
-						definition = &definitions[index]
-					}
-				}
-			}
-			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
-			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{
-					Name: column.Name, Type: string(column.Type), Options: column.Options,
-					// Uploaded, never mapped: the engine refuses a row
-					// write that names a file column.
-					ReadOnly: column.Type == datastore.ColumnFile,
-				})
-			}
-			return columns, nil
-		})); err != nil {
-		return fmt.Errorf("register the datastore schema loader: %w", err)
+	if err := loadoptions.RegisterDatastores(optionLoader, datastoreEngine); err != nil {
+		return fmt.Errorf("register the data table loaders: %w", err)
 	}
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)

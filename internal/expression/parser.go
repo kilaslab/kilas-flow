@@ -402,7 +402,22 @@ type parser struct {
 	pos    int
 	// templateDepth is how many template literals this body is nested in.
 	templateDepth int
+	// depth is how many expressions the one being parsed is nested in.
+	depth int
 }
+
+// The bounds on an expression's shape. Reading one and working it out both
+// recurse on it, and a Go stack overflow is fatal: nothing recovers from it.
+// Real expressions come nowhere near them.
+const (
+	// maxExpressionBytes bounds a body, and with it what no counter sees: a
+	// chain such as `a + a + …` or `$json.a.a…`, as deep as it is long. It is
+	// checked before the body is looked at.
+	maxExpressionBytes = 128 << 10
+	// maxNesting bounds brackets, unary operators, conditionals and arrow
+	// functions inside one another.
+	maxNesting = 1000
+)
 
 // maxTemplateNesting bounds how deeply template literals nest inside one
 // another's `${ … }`.
@@ -418,6 +433,9 @@ func parseExpression(body string) (node, error) {
 }
 
 func parseNestedExpression(body string, templateDepth int) (node, error) {
+	if len(body) > maxExpressionBytes {
+		return nil, fmt.Errorf("expression is longer than %d KiB", maxExpressionBytes>>10)
+	}
 	if templateDepth > maxTemplateNesting {
 		return nil, fmt.Errorf("expression nests template literals more than %d deep", maxTemplateNesting)
 	}
@@ -462,7 +480,21 @@ func (p *parser) expect(text string) error {
 	return fmt.Errorf("expression expected %q at %q", text, strings.TrimSpace(p.source[p.peek().pos:]))
 }
 
+// nested counts one level of nesting, until the function it returns is called.
+func (p *parser) nested() (func(), error) {
+	if p.depth >= maxNesting {
+		return nil, fmt.Errorf("expression is nested more than %d levels deep", maxNesting)
+	}
+	p.depth++
+	return func() { p.depth-- }, nil
+}
+
 func (p *parser) parseConditional() (node, error) {
+	leave, err := p.nested()
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	test, err := p.parseNullish()
 	if err != nil {
 		return nil, err
@@ -542,6 +574,11 @@ func (p *parser) parseUnary() (node, error) {
 	if p.at("!") || p.at("-") || p.at("+") {
 		operator := p.peek().text
 		p.pos++
+		leave, err := p.nested()
+		if err != nil {
+			return nil, err
+		}
+		defer leave()
 		operand, err := p.parseUnary()
 		if err != nil {
 			return nil, err

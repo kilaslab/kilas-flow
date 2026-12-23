@@ -6,7 +6,6 @@ import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 import { catalogEntries, kindSearchHint, searchCatalog } from './catalog';
 import { strandedOptions } from './collection';
 import { createWorkflowNode } from './document';
-import { runWarnings } from './execution';
 import { strayClosingBraces } from './expression-grammar';
 import { declaredFieldPaths } from './expression-preview';
 import { LOAD_DEBOUNCE_MS, listsOwnRecords, loadSoon } from './loader-cache';
@@ -169,12 +168,5 @@ describe('the picker', () => {
 		const entries = catalogEntries(localizeDefinitions([table, { ...table, type: 'kilasflow.formTrigger', displayName: 'Form' }], 'id'));
 		expect(searchCatalog(entries, 'simpan').map((entry) => entry.type)).toEqual(['kilasflow.datastore']);
 		expect(searchCatalog(entries, 'formulir').map((entry) => entry.type)).toEqual(['kilasflow.formTrigger']);
-	});
-});
-
-describe('runWarnings', () => {
-	it('is what a step warned of, and not all it printed', () => {
-		expect(runWarnings({ console: { lines: [{ level: 'log', text: 'a' }, { level: 'warn', text: 'b' }] } })).toEqual(['b']);
-		expect(runWarnings({})).toEqual([]);
 	});
 });

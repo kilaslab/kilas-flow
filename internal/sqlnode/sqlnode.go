@@ -398,10 +398,15 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 	}
 	key := guard.Pool.key(driver, fields, guard)
 	guard.Pool.enter(ctx, key)
+	opened := false
+	defer func() {
+		// Also when opening it panicked: the place is not this run's to keep.
+		if !opened {
+			guard.Pool.leave(key)
+		}
+	}()
 	connection, err := guard.Pool.open(ctx, key, fields, guard)
-	if err != nil {
-		guard.Pool.leave(key)
-	}
+	opened = err == nil
 	return connection, err
 }
 
@@ -1135,6 +1140,10 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 		limits.Timeout = DefaultLimits().Timeout
 	}
 
+	// Ends the transaction on every way out, a panic's included. Not a deferred
+	// Rollback, which can wait for good on a statement whose driver panicked.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	tx, err := connection.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", answered(err))

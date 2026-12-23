@@ -290,6 +290,43 @@ func TestTheRecorderWritesEverythingOnceAndInBatches(t *testing.T) {
 	}
 }
 
+// Large runs go out a few at a time, in order and without waiting for the next
+// turn, because what is written is held several times while it is sent.
+func TestTheRecorderBoundsAWriteByItsSize(t *testing.T) {
+	t.Parallel()
+	hold := make(chan struct{})
+	store := &ledger{hold: hold}
+	recorder := recorderOn(store)
+	large := func(id string, bytes int) repository.FinishedRun {
+		run := finishedRun(id)
+		run.Record.Input = make([]byte, bytes)
+		return run
+	}
+	var want []string
+	add := func(id string, bytes int) {
+		want = append(want, id)
+		recorder.add(context.Background(), large(id, bytes), false)
+	}
+	for index := range 12 {
+		add(fmt.Sprintf("half %d", index), fastBatchBytes/2-2048)
+	}
+	add("small", 10)
+	add("larger than any write", fastBatchBytes*2)
+	add("last", 10)
+	close(hold)
+	recorder.catchUp(t.Context())
+	if !slices.Equal(store.stored, want) {
+		t.Errorf("stored %v, want %v", store.stored, want)
+	}
+	// The first write may have begun with the first run alone.
+	if largest := slices.Max(store.batches); largest > 3 || len(store.batches) < 7 {
+		t.Errorf("written as %v runs, want two large ones at a time", store.batches)
+	}
+	if lost := closeRecorder(t, recorder, time.Second); lost != 0 || recorder.bytes != 0 {
+		t.Errorf("%d runs and %d bytes were left", lost, recorder.bytes)
+	}
+}
+
 // A run that asks to be stored now is stored when add returns.
 func TestTheRecorderWritesARunSomebodyWaitsFor(t *testing.T) {
 	t.Parallel()

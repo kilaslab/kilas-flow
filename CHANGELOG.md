@@ -91,6 +91,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
 - A webhook whose nodes put nothing out no longer answers with its own request.
+- A Data table write with automatic mapping fails when no field matches a column.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - Gmail's Search and Filters both apply; Filters were ignored beside a Search.
@@ -2054,6 +2055,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Scalar's hosted client.
 - **Dates in the dashboard follow the app's language**, and a new schedule
   starts in your own time zone.
+- **Workflows with much data take half the memory on PostgreSQL.** Finished runs
+  are saved together, and large ones all went out in one statement. It holds 2 MB
+  at a time now, which also lets a quarter more such runs through.
 - **On SQLite, reading no longer waits for writing.** Lists, pages and data table
   reads use connections of their own, in place of the one that every write queues
   for. With 32 callers reading and writing a data table at once, the list of runs
@@ -2582,6 +2586,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   toolbar's second one is gone there, and a session minted with `testRuns` shows
   a "Test run" label in place of a switch that could not be switched. The
   dashboard's editor keeps both.
+- **Searching the node picker finds a node by what it does.** The labels of a
+  node's operations count, and so does a query whose words are all there but not
+  side by side. A pack can add search words of its own with `aliases`.
 - **The embedded data table reads like a table, not a schema.** Columns have
   titles ("Full name", "Created") without their types, dates and yes or no follow
   the reader's language, and a UUID is cut to eight characters with the whole
@@ -3148,6 +3155,30 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   "true", "yes" and "1" included. It reads yes and no, and refuses other text.
 - An embedded editor no longer links a run to the dashboard's page of it, which
   its frame cannot open.
+- The editor says when an active workflow still runs an older revision than the
+  one saved last. It read "All changes saved" beside "Active" while production
+  ran the version before. It now reads "Saved, not live yet", with one button,
+  Publish changes, that puts the saved revision live and saves first when it has
+  to. An embedded editor shows the button to a session with `workflow:publish` or
+  `workflow:activate`, and tells its host with `workflow-published`.
+- An embedded editor's data table picker and column list show the tables its
+  session was granted, by the published revision or the mint's `allow`. They
+  refused every embed session, so a granted table could be saved but not chosen.
+- Automatic mapping in a Data table node says which incoming fields it did not
+  save because the table has no column for them: a warning on the run, in the
+  editor and on the run's page.
+- A Data table insert, update or upsert with automatic mapping fails when none of
+  the item's fields is a column. It used to write a row of empty cells and
+  succeed. An item with no fields still inserts an empty row.
+- A node that needs a credential starts with it selected when exactly one that
+  fits is available, in place of none.
+- Common refusals of a save or an activation are in the editor's language, a
+  refused activation names the steps to fix, and an issue about a step goes away
+  when the step is deleted.
+- "Run succeeded" adds how many steps ran when the run did not go through all of
+  them. An embedded editor's test-run label no longer looks like a button.
+- After an activation that failed and was rolled back, the editor's switch shows
+  the workflow as inactive, which it is.
 
 ### Security
 

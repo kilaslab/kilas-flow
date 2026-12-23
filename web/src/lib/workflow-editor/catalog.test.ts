@@ -249,3 +249,27 @@ describe('what the picker opens with', () => {
 		expect(isPart({ ...part('kilasflow.mcpTrigger', 'MCP Server Trigger'), group: ['trigger'] })).toBe(false);
 	});
 });
+
+describe('searchCatalog by what a node does', () => {
+	const chat: Definition = {
+		...base,
+		type: 'pack.chat',
+		displayName: 'Chat Desk',
+		category: 'Messaging',
+		description: 'Answers customers.',
+		parameters: [{ key: 'operation', label: 'Operation', kind: 'options', options: [{ label: 'Send a reply', value: 'send' }, { label: 'Hand over to a person', value: 'handover' }] }] as Definition['parameters']
+	};
+	const mail: Definition = { ...base, type: 'pack.reply', displayName: 'Reply by mail', category: 'Messaging' };
+
+	it('finds a node by one of its operations, after nodes that are named for it, and says which', () => {
+		expect(searchCatalog([chat, mail, base], 'reply').map((entry) => entry.type)).toEqual(['pack.reply', 'pack.chat']);
+		expect(matchedAlias(chat, 'hand over')).toBe('Hand over to a person');
+		// The row prints the description, so there is nothing to explain.
+		expect(matchedAlias(chat, 'answers')).toBeNull();
+	});
+
+	it('finds a node whose words are all there but not side by side', () => {
+		expect(searchCatalog([chat, mail, base], 'reply customers').map((entry) => entry.type)).toEqual(['pack.chat']);
+		expect(searchCatalog([chat, mail, base], 'reply payroll')).toEqual([]);
+	});
+});

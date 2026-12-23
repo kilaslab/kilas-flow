@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -62,6 +63,11 @@ type Scope struct {
 	// scoped to one workflow enumerate every datastore in the tenant and every
 	// table reachable by any credential in it.
 	WorkflowID string
+	// Confinement is what an embed session's document may reference, set only
+	// for a session that may edit one. Nil beside a WorkflowID means the
+	// caller was granted nothing: a loader of the tenant's own resources then
+	// lists none, so a caller nobody thought about sees less, never more.
+	Confinement *embed.Confinement
 	// Dependencies are the resolved values of the parameters the loader reads.
 	Dependencies map[string]string
 	// Credential is the credential the node names, already resolved under the
@@ -449,6 +455,11 @@ func renderTemplate(template string, fields map[string]any) string {
 // credential type they accept, which is checked only when nothing is cached.
 func cacheKey(loader property.OptionsLoader, scope Scope, credentialID string) string {
 	parts := []string{scope.TenantID, scope.WorkflowID, credentialID, fmt.Sprintf("%+v", loader)}
+	if scope.Confinement != nil {
+		// Two sessions for one workflow may be granted different things, so an
+		// answer built for one is not the other's to read.
+		parts = append(parts, fmt.Sprintf("%+v", *scope.Confinement))
+	}
 	for _, key := range loader.DependsOn {
 		parts = append(parts, key+"="+scope.Dependencies[key])
 	}

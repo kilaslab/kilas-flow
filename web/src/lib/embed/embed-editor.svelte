@@ -10,7 +10,7 @@
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import { replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
-	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
+	import { activateWorkflow, deactivateWorkflow, publishWorkflowVersion, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { CredentialResource, Definition, ExecutionResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -20,7 +20,7 @@
 	import { runFailure } from './run-failure';
 	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
-	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
+	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
@@ -315,6 +315,9 @@
 		saveIssues = [];
 		saveConflict = false;
 		runIssues = [];
+		// Both are about the revision this save replaces.
+		activationIssues = [];
+		activationError = null;
 		pendingSave = document;
 		try {
 			const response = await updateWorkflow(currentWorkflow.id, {
@@ -411,13 +414,25 @@
 			cacheWorkflow(queryClient, response.data);
 			notices = activationNotices(response.data.notices, response.data.latestVersion.document.nodes);
 		} catch (error) {
-			activationError = activationFailure(error);
+			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
 			activationIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
 			// Only the server knows whether a failed activation rolled back.
-			await workflow.refetch();
+			await adoptActivation();
 		} finally {
 			activating = false;
 		}
+	}
+
+	/**
+	 * Reads back whether the workflow is active after an activation or a
+	 * deactivation failed. The revision is the same, so the effect that adopts
+	 * a newer one has nothing to do, and the switch kept saying "Active" about
+	 * a workflow the server had just switched off again.
+	 */
+	async function adoptActivation() {
+		const { data } = await workflow.refetch();
+		if (!data || !currentWorkflow || data.id !== currentWorkflow.id || data.latestVersion.id !== currentWorkflow.latestVersion.id) return;
+		currentWorkflow = data;
 	}
 
 	async function deactivate() {
@@ -431,8 +446,46 @@
 			cacheWorkflow(queryClient, response.data);
 			notices = [];
 		} catch (error) {
-			activationError = activationFailure(error);
-			await workflow.refetch();
+			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
+			await adoptActivation();
+		} finally {
+			activating = false;
+		}
+	}
+
+	/**
+	 * Makes the saved revision the one the active workflow runs.
+	 *
+	 * By activating it again where the session may: that is the request which
+	 * also tells a trigger's service where to deliver, which a new trigger in
+	 * the saved revision needs. A session that may only publish pins the
+	 * revision. Either way the host hears what it hears of a publish from the
+	 * version history.
+	 */
+	async function publishLatest() {
+		if (!currentWorkflow) return;
+		const version = currentWorkflow.latestVersion;
+		if (canActivate) await activate();
+		else await publishSaved(version.id);
+		if (!activationError && currentWorkflow.activeVersion?.id === version.id) {
+			notifyHost('workflow-published', { versionId: version.id, revision: version.revision });
+		}
+	}
+
+	async function publishSaved(versionId: string) {
+		if (!currentWorkflow || !canPublish) return;
+		activating = true;
+		activationError = null;
+		activationIssues = [];
+		try {
+			const response = await publishWorkflowVersion(currentWorkflow.id, versionId, {});
+			if (response.status !== 200) throw new Error(m.versions_unexpected_publish_response());
+			currentWorkflow = response.data;
+			cacheWorkflow(queryClient, response.data);
+		} catch (error) {
+			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
+			activationIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
+			await adoptActivation();
 		} finally {
 			activating = false;
 		}
@@ -571,6 +624,7 @@
 			onReloadConflict={() => void reloadTheirs()}
 			onOverwriteConflict={() => void overwriteTheirs()}
 			active={currentWorkflow.active}
+			notLive={hasUnpublishedChanges(currentWorkflow)}
 			{activating}
 			{notices}
 			{activationError}
@@ -579,6 +633,7 @@
 			{onChatRunCancelled}
 			onActivate={canActivate ? activate : undefined}
 			onDeactivate={canActivate ? deactivate : undefined}
+			onPublishLatest={canActivate || canPublish ? publishLatest : undefined}
 			onDismissNotice={(key) => (notices = dismissNotice(notices, key))}
 		/>
 	{/key}
