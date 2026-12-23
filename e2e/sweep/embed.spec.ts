@@ -134,6 +134,11 @@ test('embed errors and session end', async ({ page, server, stub }) => {
 	await host(page, { ...base, session });
 	await look('server-down', 9000);
 	await page.unroute('**/api/v1/**');
+	await page.frameLocator('#f').getByRole('button', { name: 'Try again' }).click({ timeout: 3000 }).catch((e) => (out.tryAgain = String(e).slice(0, 120)));
+	await look('server-back', 1500);
+	// A second visit: the frame opens in the host's theme before the session.
+	await host(page, { ...base, session, reply: false });
+	await look('waiting-second-visit', 500);
 	write('embed/errors', out);
 });
 

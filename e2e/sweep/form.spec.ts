@@ -37,7 +37,7 @@ for (const [scheme, width] of [['light', 1280], ['dark', 1280], ['light', 390], 
 		await page.waitForTimeout(800);
 		result.afterNoDay = await text(page);
 		await shot(page, `${name}-noday`, { fullPage: true, png: scheme === 'light' });
-		await page.goBack().catch(() => undefined);
+		if (!(await page.getByLabel('Full name').count())) await page.goBack().catch(() => undefined);
 		await page.waitForTimeout(400);
 		result.backKeepsName = await page.getByLabel('Full name').inputValue().catch(() => 'gone');
 		if (await page.getByLabel('Full name').count()) {
@@ -59,6 +59,7 @@ for (const [scheme, width] of [['light', 1280], ['dark', 1280], ['light', 390], 
 
 test('form long Indonesian phone', async ({ page, server }) => {
 	await prepare(page, { width: 390, height: 844, locale: 'id' });
+	await page.setExtraHTTPHeaders({ 'accept-language': 'id-ID,id;q=0.9' });
 	await page.emulateMedia({ colorScheme: 'light' });
 	const { url } = await publish(
 		server.baseURL,
