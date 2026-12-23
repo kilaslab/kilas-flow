@@ -350,7 +350,7 @@ func streamResult(binding repository.WebhookBinding, record execution.Record) (s
 	if record.Status != execution.StatusSucceeded {
 		return "error", map[string]any{"message": "Error in workflow"}
 	}
-	items := lastNodeItems(record.NodeRuns)
+	items := lastNodeItems(binding.NodeID, record)
 	switch shape, _ := binding.Parameters["responseData"].(string); shape {
 	case "noData":
 		return "done", map[string]any{}

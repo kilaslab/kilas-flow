@@ -458,6 +458,13 @@ changelog section that has the full entry.
   They used to be sent as `null`. Write `null` yourself where the receiver needs
   it: `{{ { reason: $json.reason ?? null } }}`.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A webhook that answers *When the last node finishes* no longer echoes its
+  request.** When the nodes after the trigger put nothing out, such as a Filter
+  that keeps nothing, it used to answer `200` with the trigger's own data. It now
+  answers `500 {"message":"No item to return was found"}`, or `[]` for *All
+  entries*. Where a sender retries on a `500`, set *Response data* to *No data*.
+  One that ends on a data table answers with the table's rows.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **`$('X').item` refuses an item that came round X** (down an IF's
   other arm or a Merge's other input), where it used to answer with the item
   of X at the same position. A workflow that relied on that now fails the
