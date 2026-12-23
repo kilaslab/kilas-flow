@@ -1,0 +1,52 @@
+// Package consumer keeps long-lived message consumers running: triggers that
+// hold a subscription open at a message broker instead of asking for new items
+// at intervals, as package poller does.
+//
+// A broker's messages are at-least-once here. A run is in the database before
+// its message is acknowledged, so nothing that dies in between loses one, and a
+// message the broker sends again is recognised by its Key.
+package consumer
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// Message is one broker message as a run receives it.
+type Message struct {
+	// Key names the message for good: a broker that sends it again sends the same key.
+	// Empty for a message that has no identity, which is never held to be a repeat.
+	Key string
+	// Repeat says the broker may have sent this message before. Only such a message is
+	// compared with the ones already stored; see Deliver.
+	Repeat bool
+	// JSON is the item the run starts with.
+	JSON map[string]any
+}
+
+// Deliver stores a run for one message. It returns nil once the run is in the database, or
+// once a run of the same Key was found there, and only then may the message be acknowledged.
+// It waits while the workspace's queue is full. After an error the message must stay with
+// the broker and Consume must return.
+type Deliver func(ctx context.Context, message Message) error
+
+// Claim is one trigger this process consumes for.
+type Claim struct {
+	TriggerID                       string // the row's ID, stable while the workflow stays active
+	TenantID, WorkflowID, VersionID string
+	Node                            workflow.Node
+	Document                        workflow.Document
+	Request                         engine.Request // credentials of the tenant
+	Logger                          *slog.Logger
+	// Connected is called when the subscription stands; it ends the backoff.
+	Connected func()
+}
+
+// Handler holds one subscription open. Consume blocks until ctx ends (then it returns nil
+// after leaving the broker in order) or the subscription fails.
+type Handler interface {
+	Consume(ctx context.Context, claim Claim, deliver Deliver) error
+}
