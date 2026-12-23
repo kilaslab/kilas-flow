@@ -112,6 +112,8 @@ func (v *visitor) sendRaw(t *testing.T, method, path string, body any) (int, htt
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
+	// As every browser says it, and no proxy passes it on.
+	request.Header.Set("Connection", "keep-alive")
 	for name, value := range v.headers {
 		request.Header.Set(name, value)
 	}
@@ -206,8 +208,9 @@ func TestTheFirstVisitorBecomesTheOwnerAndIsSignedIn(t *testing.T) {
 // its operator can read.
 func TestAVisitorFromElsewhereNeedsTheCode(t *testing.T) {
 	for name, headers := range map[string]map[string]string{
-		"through a proxy":       fromElsewhere,
-		"from another web page": {"Origin": "https://attacker.example"},
+		"through a proxy":                   fromElsewhere,
+		"from another web page":             {"Origin": "https://attacker.example"},
+		"through a proxy that hides itself": {"Connection": ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := newOwnerlessServer(t, repository.SignInSetup, config.AuthAuto, nil)
@@ -259,7 +262,7 @@ func TestTwoVisitorsAtOnceMakeOneOwner(t *testing.T) {
 	for index := range statuses {
 		v := server.visit(t, nil)
 		visitors.Go(func() {
-			raw, _ := json.Marshal(ownerBody(fmt.Sprintf("racer-%d@example.com", index), ""))
+			raw, _ := json.Marshal(ownerBody(fmt.Sprintf("racer-%d@example.com", index), server.code))
 			response, err := v.client.Post(server.URL+"/api/v1/setup/owner", "application/json", strings.NewReader(string(raw)))
 			if err != nil {
 				t.Error(err)
