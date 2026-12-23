@@ -474,13 +474,68 @@ func unwrapCodeFence(raw string) string {
 // the rest ($ref, format).
 //
 // Every violation is reported, not just the first, so one repair turn can
-// fix them all instead of spending a retry per mistake.
+// fix them all instead of spending a retry per mistake. Past maxViolations the
+// rest are counted: a list with thousands of bad members would otherwise be
+// answered with a message many times its size.
+//
+// The schema may be one a tool wrote in Go as well as one decoded from JSON, so
+// it means here exactly what its published JSON says.
 func ValidateValue(schema map[string]any, value any, path string) error {
-	violations := schemaViolations(schema, value, path)
+	violations := schemaViolations(decodedSchema(schema), value, path)
 	if len(violations) == 0 {
 		return nil
 	}
+	if rest := len(violations) - maxViolations; rest > 0 {
+		violations = append(violations[:maxViolations:maxViolations], fmt.Sprintf("and %d more", rest))
+	}
 	return errors.New(strings.Join(violations, "; "))
+}
+
+// maxViolations is how many violations one error spells out.
+const maxViolations = 50
+
+// decodedSchema is a schema in the types encoding/json decodes into, which are
+// the ones the checks read. A tool declares its own schema as a Go literal, and
+// an enum written as []string refused every value; a bound written as an int
+// would have been skipped. A schema that is already decoded, which is every one
+// a workflow author wrote, is returned as it is.
+func decodedSchema(schema map[string]any) map[string]any {
+	if isDecoded(schema) {
+		return schema
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		// A schema that does not encode cannot have been published either.
+		return schema
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		return schema
+	}
+	return decoded
+}
+
+// isDecoded reports a value made only of the types encoding/json decodes into.
+func isDecoded(value any) bool {
+	switch typed := value.(type) {
+	case nil, bool, float64, string:
+		return true
+	case []any:
+		for _, member := range typed {
+			if !isDecoded(member) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		for _, member := range typed {
+			if !isDecoded(member) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // schemaViolations lists every way value breaks schema, each prefixed with
@@ -517,7 +572,7 @@ func schemaViolations(schema map[string]any, value any, path string) []string {
 			}
 		}
 		if !matched {
-			report("value %s is not one of the allowed options %s", jsonText(value), jsonText(options))
+			report("value %s is not one of the allowed options %s", jsonText(value), optionsText(options))
 		}
 	}
 	if constant, present := schema["const"]; present && !jsonEqual(constant, value) {
@@ -783,6 +838,15 @@ func subschemas(value any) []map[string]any {
 		}
 	}
 	return schemas
+}
+
+// optionsText names an enum's options, the first of them when there are many.
+func optionsText(options []any) string {
+	const shown = 50
+	if len(options) <= shown {
+		return jsonText(options)
+	}
+	return fmt.Sprintf("%s and %d more", jsonText(options[:shown]), len(options)-shown)
 }
 
 // jsonText renders a decoded value as JSON for a violation message.
