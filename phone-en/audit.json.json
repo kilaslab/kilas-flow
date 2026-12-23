@@ -1,0 +1,155 @@
+{
+ "errors": [],
+ "found": {
+  "docs": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18",
+    "button[credential-create-here] 214x16",
+    "button[] 32x18"
+   ],
+   "covered": [
+    "div[Google Docs input main] under textarea[]",
+    "div[Google Docs output main] under textarea[]",
+    "button[Add a step after Google Docs] under textarea[]",
+    "a[Svelte Flow attribution] under div[Credential* (required) Google Docs OAuth2 Choose… ]",
+    "button[Zoom In] under div[Write Control Fixed Expression]",
+    "button[Zoom Out] under div[panel-about]",
+    "button[Fit View] under p[Creates Google Docs documents, reads their text an]",
+    "button[Tidy up] under p[kilasflow.googleDocs@1]",
+    "button[Execute step Google Docs] under textarea[]",
+    "button[Pin data of Google Docs] under textarea[]",
+    "button[Rename Google Docs] under textarea[]",
+    "button[Disable Google Docs] under textarea[]",
+    "button[Delete Google Docs] under textarea[]",
+    "button[canvas-execute] under p[kilasflow.googleDocs@1]",
+    "button[credential-create-here] under header[Workflows]",
+    "button[Resource: expression mode] under header[Fields Add step Save Test run Execute EditorExecut]",
+    "button[Operation: expression mode] under div[]",
+    "button[Doc ID or URL: expression mode] under div[Node name Productivity]"
+   ]
+  },
+  "chat": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18",
+    "button[credential-create-here] 169x16"
+   ],
+   "covered": [
+    "div[Discord input main] under div[Connection Type Fixed Expression Bot Token Credent]",
+    "div[Discord output main] under div[Connection Type Fixed Expression Bot Token Credent]",
+    "button[Add a step after Discord] under div[Connection Type Fixed Expression Bot Token Credent]",
+    "a[Svelte Flow attribution] under div[Connection Type Fixed Expression Bot Token Credent]",
+    "button[Zoom In] under textarea[]",
+    "button[Zoom Out] under div[panel-about]",
+    "button[Fit View] under p[Sends a Discord message, as a bot or through a cha]",
+    "button[Tidy up] under p[kilasflow.discord@2]",
+    "button[Execute step Discord] under div[Options]",
+    "button[Pin data of Discord] under div[Options]",
+    "button[Rename Discord] under div[Options]",
+    "button[Disable Discord] under div[Options]",
+    "button[Delete Discord] under div[Options]",
+    "button[canvas-execute] under p[kilasflow.discord@2]",
+    "button[Server: expression mode] under header[Fields Add step Save Test run Execute EditorExecut]",
+    "button[Server mode] under div[toolbar-tools]",
+    "button[Send To: expression mode] under header[Fields Add step Save Test run Execute EditorExecut]",
+    "button[Channel: expression mode] under input[]",
+    "button[Channel mode] under div[Node name Communication]"
+   ]
+  },
+  "odd": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18",
+    "button[credential-create-here] 169x16"
+   ],
+   "covered": [
+    "div[Odd Discord input main] under div[Message Fixed Expression]",
+    "div[Odd Discord output main] under div[Message Fixed Expression]",
+    "button[Add a step after Odd Discord] under span[Fixed]",
+    "a[Svelte Flow attribution] under div[Connection Type Fixed Expression Bot Token Credent]",
+    "button[Zoom In] under textarea[]",
+    "button[Zoom Out] under div[panel-about]",
+    "button[Fit View] under p[Sends a Discord message, as a bot or through a cha]",
+    "button[Tidy up] under p[kilasflow.discord@2]",
+    "button[Execute step Odd Discord] under div[User Fixed Expression]",
+    "button[Pin data of Odd Discord] under div[User Fixed Expression]",
+    "button[Rename Odd Discord] under div[User Fixed Expression]",
+    "button[Disable Odd Discord] under div[User Fixed Expression]",
+    "button[Delete Odd Discord] under div[User Fixed Expression]",
+    "button[canvas-execute] under p[kilasflow.discord@2]",
+    "button[credential-create-here] under ol[Workflows]",
+    "button[Resource: expression mode] under span[Inactive]",
+    "button[Operation: expression mode] under div[]",
+    "button[Server: expression mode] under p[panel-node-kind]",
+    "button[Server mode] under button[Parameters]"
+   ]
+  },
+  "shape": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18"
+   ],
+   "covered": [
+    "div[Answer Shape provides parser] under textarea[]",
+    "a[Svelte Flow attribution] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Zoom In] under input[]",
+    "button[Zoom Out] under div[panel-about]",
+    "button[Fit View] under p[Makes the model answer in a JSON shape you define.]",
+    "button[Tidy up] under p[kilasflow.outputParser@1]",
+    "button[Execute step Answer Shape] under textarea[]",
+    "button[Pin data of Answer Shape] under textarea[]",
+    "button[Rename Answer Shape] under textarea[]",
+    "button[Disable Answer Shape] under textarea[]",
+    "button[Delete Answer Shape] under textarea[]",
+    "button[canvas-execute] under p[kilasflow.outputParser@1]"
+   ]
+  },
+  "empty": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18"
+   ],
+   "covered": [
+    "div[Empty Shape provides parser] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "a[Svelte Flow attribution] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Zoom In] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Zoom Out] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Fit View] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Tidy up] under div[Schema source Fixed Expression JSON Schema JSON Sc]",
+    "button[Execute step Empty Shape] under input[]",
+    "button[Pin data of Empty Shape] under input[]",
+    "button[Rename Empty Shape] under input[]",
+    "button[Disable Empty Shape] under input[]",
+    "button[Delete Empty Shape] under input[]",
+    "button[canvas-execute] under div[Schema source Fixed Expression JSON Schema JSON Sc]"
+   ]
+  },
+  "list": {
+   "small": [
+    "button[Rename workflow: Fields] 128x16",
+    "button[Workflow active] 24x14",
+    "input[] 316x18"
+   ],
+   "covered": [
+    "div[List Shape provides parser] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "a[Svelte Flow attribution] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "button[Zoom In] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "button[Zoom Out] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "button[Fit View] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "button[Tidy up] under div[Schema source Fixed Expression Item List JSON Sche]",
+    "button[Execute step List Shape] under input[]",
+    "button[Pin data of List Shape] under input[]",
+    "button[Rename List Shape] under input[]",
+    "button[Disable List Shape] under input[]",
+    "button[Delete List Shape] under input[]",
+    "button[canvas-execute] under div[Schema source Fixed Expression Item List JSON Sche]"
+   ]
+  }
+ }
+}

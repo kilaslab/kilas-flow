@@ -1,0 +1,8 @@
+
+Running 4 tests using 3 workers, shard 1 of 1
+
+[1/4] sweep/fields.spec.ts:27:2 › desktop-id
+[2/4] sweep/fields.spec.ts:27:2 › desktop-en
+[3/4] sweep/fields.spec.ts:27:2 › phone-en
+[4/4] sweep/fields.spec.ts:27:2 › phone-id
+  4 passed (22.1s)

@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 1 of 1
+
+[1/2] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[2/2] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+  2 passed (4.8s)

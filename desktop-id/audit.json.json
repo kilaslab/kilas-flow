@@ -1,0 +1,51 @@
+{
+ "errors": [],
+ "found": {
+  "docs": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18",
+    "button[credential-create-here] 179x16",
+    "button[] 32x18"
+   ]
+  },
+  "chat": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18",
+    "button[credential-create-here] 134x16"
+   ]
+  },
+  "odd": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18",
+    "button[credential-create-here] 134x16"
+   ]
+  },
+  "shape": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18"
+   ]
+  },
+  "empty": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18"
+   ]
+  },
+  "list": {
+   "small": [
+    "button[Ubah nama otomasi: Fields] 276x16",
+    "button[Otomasi aktif] 24x14",
+    "input[] 303x18"
+   ]
+  }
+ }
+}
