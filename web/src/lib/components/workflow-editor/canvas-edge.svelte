@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BaseEdge, EdgeLabel, EdgeReconnectAnchor, type EdgeProps } from '@xyflow/svelte';
+	import { BaseEdge, EdgeLabel, EdgeReconnectAnchor, useStore, type EdgeProps } from '@xyflow/svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
@@ -7,6 +7,7 @@
 	import { getCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
 	import type { EditorFlowEdge } from '#lib/workflow-editor/document.js';
 	import { attachmentEdgeGeometry, mainEdgeGeometry } from '#lib/workflow-editor/edge-path.js';
+	import { portsInRows } from '#lib/workflow-editor/node-visual.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
 
 	/**
@@ -45,13 +46,21 @@
 	const run = $derived(overlay?.edges.get(id) ?? null);
 	// The count on a wire out of an edited node is from before the edit.
 	const stale = $derived(overlay?.stale.has(source) ?? false);
+	const store = useStore();
+	// The wires of a node with a row for each output have the names on them.
+	// Its outputs change place with their number, so its end tells when to look.
+	const named = $derived.by(() => {
+		void sourceY;
+		const ports = store.nodeLookup.get(source)?.internals.handleBounds?.source ?? [];
+		return portsInRows(ports.filter((port) => port.position === 'right').length);
+	});
 	// 'default' is an attachment wire; 'smoothstep' is the type name a main
 	// wire has always carried, kept so saved layouts and tests stay valid even
 	// though it now draws as a curve whenever the target is ahead.
 	const geometry = $derived(
 		type === 'default'
 			? attachmentEdgeGeometry({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
-			: mainEdgeGeometry({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+			: mainEdgeGeometry({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition }, named)
 	);
 
 	// The buttons live in the edge-label layer, which is outside this edge's own
@@ -103,7 +112,7 @@
 	{/if}
 	{#if showActions && !moving}
 		<EdgeLabel x={geometry[1]} y={geometry[2]} class="nodrag nopan" onmouseenter={enter} onmouseleave={leave}>
-			<div class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
+			<div data-edge-actions={id} class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
 				<button
 					type="button"
 					class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1"
