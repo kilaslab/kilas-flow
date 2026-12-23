@@ -236,7 +236,7 @@ this section is the part of it that asks something of you.
    There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 60 but this build of kilasflow knows
+   `database is at schema version 61 but this build of kilasflow knows
    migrations only up to 38`.
 4. Go through "Running the server" in the checklist below before you start
    0.2.0, above all if you set `server.public_url` or
@@ -248,8 +248,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds twenty-two, `000039` to
-`000060`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds twenty-three, `000039` to
+`000061`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -275,6 +275,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
 | `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one with accounts, or with an API key that has signed a request in, asks for a sign-in; any other that has been used keeps running [without one](#a-server-that-ran-without-a-sign-in) until it has an owner. |
 | `000060_run_history_indexes` | Drops three indexes of `executions` and `execution_node_runs` that nothing read, and narrows the one on `lease_expires_at` to runs that hold a lease. |
+| `000061_endpoint_answers` | Adds `endpoint_answers`, where an API endpoint keeps what it answered a request with an `Idempotency-Key`. |
 
 What the repository does with them:
 

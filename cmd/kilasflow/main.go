@@ -676,6 +676,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
+	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -1031,6 +1032,10 @@ func run(args []string) error {
 	defer endpointRequestLog.Close()
 	webhookHandler.WithEndpointRequests(endpointRequestLog)
 
+	// What a request with an Idempotency-Key was answered, for its retries. As
+	// long as the management API remembers a key.
+	webhookHandler.WithEndpointAnswers(endpointAnswers, cfg.Idempotency.Retention)
+
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
 	// request finished would stop the moment it started.
@@ -1181,6 +1186,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.

@@ -39,6 +39,7 @@ func Models() []any {
 		&webhookDeliveryModel{},
 		&scheduleModel{},
 		&idempotencyKeyModel{},
+		&endpointAnswerModel{},
 	}
 }
 

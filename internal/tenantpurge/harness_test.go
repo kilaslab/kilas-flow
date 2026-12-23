@@ -620,6 +620,9 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
 	}
+	if claimed, err := repository.NewEndpointAnswerStore(env.db.DB).Claim(ctx, id, "answer-"+id, "request", seed.executionID, time.Hour); err != nil || !claimed {
+		env.t.Fatalf("Claim(%s) of an endpoint answer = %v, %v", id, claimed, err)
+	}
 
 	openAI, err := env.secrets.Create(ctx, tenant, credentials.Record{
 		Name: "openai", Type: "openAiApi", Fields: map[string]string{"apiKey": "seed-" + id},

@@ -245,7 +245,8 @@ What each one does:
 | A changed variable, credential or route | Next request; within 2 seconds where several servers share a database | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
 
 Choose Fast for writes the caller can safely repeat, where Automatic is not quick
-enough; for reads the two are much alike. Do not choose it where a lost request costs something: taking a payment,
+enough; for reads the two are much alike. A request with an
+[`Idempotency-Key`](#idempotent-requests) is run as a durable one there too. Do not choose it where a lost request costs something: taking a payment,
 sending a message, anything the caller will not send again. A node in a fast run
 does its work as surely as in a durable one; what a crash can lose is the rest
 of the run and the record that it happened. A caller whose request was signed
@@ -263,8 +264,8 @@ instead, which it shares with the workers.
 Both need a process that serves the API and runs workers; an API process without
 workers queues the request as usual. *Streaming* always uses the
 queue, and so does *Immediately* with Fast. An automatic endpoint that answers
-*Immediately* is saved before it does. One whose requests are signed or name their
-delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+*Immediately* is saved before it does. One whose requests are signed or carry an
+[`Idempotency-Key`](#idempotent-requests), whose workflow may wait, or whose tenant has a limit on concurrent runs
 goes through the queue.
 
 ### Streaming AI output
@@ -340,6 +341,82 @@ Treat the deltas as a preview and `done` as the answer:
 A plain Webhook trigger does not offer this mode. n8n's Webhook has a mode
 named "streaming" with a different wire format, so an imported workflow that
 uses it is refused rather than answered in a format its callers do not read.
+
+## Idempotent requests
+
+A caller that gets no answer, because the connection broke or the wait was over,
+cannot tell whether its request ran. If it sends an `Idempotency-Key` header, it
+can send the same request again: the workflow runs once, and the repeat gets the
+first answer. The workflow needs nothing for that.
+
+```bash
+curl -i -X POST "$KILASFLOW/endpoints/$HANDLE/v1/orders" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 7a1c9f0e-2f5b-4c3d-9e10-4b2f8d6a1c33' \
+  -d '{"sku":"A-9","quantity":2}'
+```
+
+Send it a second time and the status, headers and body are the same, with
+`Idempotent-Replayed: true` added. The caller makes up one key for each thing it
+wants done, stores it before the first try, and uses it for every retry. A random
+UUID is a good key: on an endpoint without authentication, whoever knows the key
+and the request can read the answer.
+
+*Idempotency Key*, under the node's *Options*, says what the endpoint does with
+the header:
+
+| | |
+| --- | --- |
+| **Accept** (default) | Used when a caller sends one. A request without it runs as always. |
+| **Require** | A request without one is answered `400`, and nothing runs. |
+| **Ignore** | The header is only data: `{{ $json.headers['idempotency-key'] }}`. |
+
+It works for `POST`, `PUT`, `PATCH` and `DELETE`. `GET` ignores the header.
+
+**What is given again.** Whatever the workflow answered, a failure too: a run that
+failed halfway may already have sent or written something. To try once more after
+an error, send a new key. A request refused before its run started (`400`, `401`,
+`429`, `503`) has not used its key.
+
+**What makes a request the same.** The method, path parameters, query and body
+have to match. The order of JSON fields and query parameters does not matter.
+Headers are not compared. A key belongs to one endpoint and one caller: the
+endpoint key, the subject (`sub`) of the token, or the credential that basic,
+header and HMAC authentication share.
+
+| Answer | `code` | When |
+| --- | --- | --- |
+| `409` | `idempotency_key_reused` | The key was used for a different request. Send a new one. |
+| `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running. Ask again with the same key. |
+| `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer there. Nothing runs again. |
+| `422` | `idempotency_key_invalid` | A key is 1 to 255 printable ASCII characters, without spaces. |
+| `400` | `idempotency_key_required` | The endpoint requires a key. |
+| `503` with `Retry-After` | | The key could not be checked. Nothing ran. Try again with the same key. |
+
+**When the first caller got no answer.** The run goes on if the caller leaves or
+gets a `504`. Until it is done a retry gets the `409` above, and after that the
+run's answer. If the server dies in the middle of a run, another worker runs it
+again from the start, as it does with any run, which can be a few minutes later.
+
+**How long and how much.** An answer is kept for 24 hours
+([`idempotency.retention`](/operate/configuration-reference/#idempotencyretention)),
+after which the key counts as new. One larger than 1 MiB is not kept. A retry
+reads it from the run instead, and gets the `410` once that run is deleted. The
+same goes for an answer the first caller never got. Answers are kept in the
+database as the caller got them, tokens and cookies included, also when the
+workflow does not save its runs. Only the endpoint gives them out, and only to the
+same caller; no other page or API call shows them. Deleting the workspace deletes
+them. Choose **Ignore** where that is not wanted.
+
+**Streams.** A retry of a [streaming](#streaming-ai-output) request gets the
+`done` or `error` event alone, without the text that came before it.
+
+**Signed requests.** The key does not replace the
+[replay guard](#hmac-signatures). Sign a retry again with a new timestamp to get
+the first answer; the same signature twice is answered as a duplicate.
+
+A request with a key goes through the queue, as with *Execution* **Durable**, so
+it takes a little longer. That is how it runs once even if the server dies.
 
 ## Authentication, origins and addresses
 
@@ -536,6 +613,7 @@ meet:
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
 - the bodies it reads: JSON, URL-encoded forms and multipart forms;
+- the `Idempotency-Key` header, where the endpoint uses it;
 - the refusals a caller can get: `400` with the failing fields when a schema
   is set, `401` and `403` for credentials, and `429` on every endpoint, since
   the workspace's own limit applies to all of them, with the endpoint's and

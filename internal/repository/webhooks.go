@@ -514,13 +514,19 @@ func DeliveryExecution(owner string) (executionID string, pending bool) {
 	return strings.CutPrefix(owner, pendingDelivery)
 }
 
-// QueuedClaim names the claim an execution is queued under: a webhook
-// delivery's, or a published event's. The zero value names none.
+// QueuedClaim names the claims an execution is queued under: a webhook
+// delivery's, a published event's, or the Idempotency-Key of an API endpoint's
+// request, which a signed request has beside its delivery's. The zero value
+// names none.
 type QueuedClaim struct {
 	Route, DeliveryID string
 	EventID           string
 	// Window is how long the claim stands from the moment its run is queued.
 	Window time.Duration
+	// AnswerKey is a key of GORMEndpointAnswerStore, and AnswerWindow its
+	// Window.
+	AnswerKey    string
+	AnswerWindow time.Duration
 }
 
 // ErrClaimLost reports that a delivery's claim no longer waits for the
@@ -528,20 +534,32 @@ type QueuedClaim struct {
 // taken anew. Nothing was queued, and the claim has to be read again.
 var ErrClaimLost = errors.New("the delivery's claim is no longer this run's to settle")
 
-// settle points the claim at the execution that tx is storing.
+// settle points the claims at the execution that tx is storing.
 func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID string) error {
-	window := claim.Window
+	if claim.Route != "" && claim.DeliveryID != "" {
+		if err := settleClaim(tx.Model(&webhookDeliveryModel{}).
+			Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID), executionID, claim.Window); err != nil {
+			return err
+		}
+	}
+	if claim.EventID != "" {
+		if err := settleClaim(tx.Model(&hostEventDeliveryModel{}).
+			Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID), executionID, claim.Window); err != nil {
+			return err
+		}
+	}
+	if claim.AnswerKey != "" {
+		return settleClaim(tx.Model(&endpointAnswerModel{}).
+			Where("tenant_id = ? AND key_hash = ?", tenantID, claim.AnswerKey), executionID, claim.AnswerWindow)
+	}
+	return nil
+}
+
+// settleClaim takes the mark off the one claim query finds, and has it stand
+// for window from now.
+func settleClaim(query *gorm.DB, executionID string, window time.Duration) error {
 	if window <= 0 {
 		window = DefaultDeliveryWindow
-	}
-	query := tx
-	switch {
-	case claim.Route != "" && claim.DeliveryID != "":
-		query = tx.Model(&webhookDeliveryModel{}).Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID)
-	case claim.EventID != "":
-		query = tx.Model(&hostEventDeliveryModel{}).Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID)
-	default:
-		return nil
 	}
 	settled := query.Where("execution_id = ?", PendingDelivery(executionID)).
 		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)})

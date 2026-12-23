@@ -989,9 +989,10 @@ separator, so a two-word section could never be set from the environment.
 - Environment: `KILASFLOW_IDEMPOTENCY_RETENTION`
 - Required: no
 
-Retention is how long a completed request's key is remembered. Within
-it, a retry carrying the same key from the same tenant is answered with
-the first request's outcome and repeats no side effect; a key past its
+Retention is how long a completed request's key is remembered, by the
+management API and by the API endpoints workflows serve. Within it, a
+retry carrying the same key from the same tenant is answered with the
+first request's outcome and repeats no side effect; a key past its
 retention behaves as never seen and the request runs again. Bounded to
 between 1m and 720h.
 
