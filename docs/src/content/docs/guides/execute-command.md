@@ -223,17 +223,17 @@ What is left open, and yours to weigh:
   its own, as `compose.commands.yaml` does: at that one the kernel ends the command
   and not the server.
 - **Processes and threads.** A command that starts very many at once is ended within
-  a fraction of a second. Until then it can take the places other commands need: one
-  that starts in that moment, yours included, waits up to two seconds, and then fails
-  with "too many processes run beside KilasFlow", or is refused a process. Run it
-  again. The server keeps places for itself. Linux counts these for each user, also
-  outside the container, so run KilasFlow as a user that nothing else on the machine
-  has, another KilasFlow container included. Give the container a `pids_limit`, as
-  `compose.commands.yaml` does; without one, commands stay within about a third of
-  what the machine's memory can hold. Every customer's command can count on about 300
-  threads with 4096, and on about 65 with 1024; less is too small for customers.
-  FFmpeg starts a few for every core it sees, so on a machine with many cores raise
-  the limit, or give FFmpeg `-threads 4`.
+  a fraction of a second. One that starts in that moment, yours included, waits up to
+  two seconds, and then fails with "too many processes run beside KilasFlow", or is
+  refused a process. Run it again. The server keeps places for itself.
+  - Linux counts these for each user, also across containers. Run KilasFlow as a user
+    that nothing else on the machine has, another KilasFlow container included.
+  - Give the container a `pids_limit`, as `compose.commands.yaml` does. Every customer's
+    command can count on about 300 threads with 4096, and on about 65 with 1024; less is
+    too small for customers. Without a limit, commands stay within about a third of what
+    the machine's memory can hold.
+  - FFmpeg starts a few threads for every core it sees. On a machine with many cores
+    raise the limit, or give FFmpeg `-threads 4`.
 - **The kernel.** A command runs on the same kernel as the server. For customers
   you do not know, a machine or container of its own is the stronger wall.
 
