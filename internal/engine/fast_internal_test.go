@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
@@ -184,6 +186,7 @@ type ledger struct {
 	stored   []string
 	batches  []int
 	away     bool
+	full     bool
 	refuses  map[string]bool
 	stumbles int
 	hold     chan struct{}
@@ -204,6 +207,9 @@ func (ledger *ledger) RecordFinished(ctx context.Context, runs []repository.Fini
 	defer ledger.mu.Unlock()
 	if ledger.away {
 		return errors.New("connection refused")
+	}
+	if ledger.full {
+		return &pgconn.PgError{Code: "53100", Message: "could not extend file"}
 	}
 	if ledger.stumbles > 0 {
 		ledger.stumbles--
@@ -345,6 +351,21 @@ func TestTheRecorderKeepsRunsWhileTheDatabaseIsAway(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the backlog did not empty once the database was back")
 	}
+	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 2 {
+		t.Errorf("lost %d, stored %d, want both stored", lost, store.count())
+	}
+}
+
+// A full disk still answers reads, so it looks healthy. Its runs wait for room
+// as those of an absent database do; each used to be tried twice and dropped.
+func TestTheRecorderKeepsRunsWhileTheDiskIsFull(t *testing.T) {
+	t.Parallel()
+	store := &ledger{full: true}
+	recorder := recorderOn(store)
+	recorder.add(context.Background(), finishedRun("one"), false)
+	time.Sleep(3 * fastFlushEvery)
+	recorder.add(context.Background(), finishedRun("two"), false)
+	store.set(func(store *lockedLedger) { store.full = false })
 	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 2 {
 		t.Errorf("lost %d, stored %d, want both stored", lost, store.count())
 	}

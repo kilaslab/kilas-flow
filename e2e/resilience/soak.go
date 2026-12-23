@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -262,6 +263,7 @@ type soakLoad struct {
 	failures map[string]int64
 	examples map[string]string // the first failure of each kind
 	accepted sync.Map          // "name/key" of runs that must call the stub once
+	found    atomic.Int64      // lookups that found rows
 }
 
 func soakKinds(load *soakLoad) []kind {
@@ -282,6 +284,16 @@ func soakKinds(load *soakLoad) []kind {
 			reply, err := deliver(ctx, tenant.Tenant, name, object{"email": email, "total": sequence % 100})
 			if err == nil && text(reply.JSON(), "email") != email {
 				err = fmt.Errorf("the endpoint answered %s to %s", reply.text(), email)
+			}
+			if name != "lookup" || err != nil {
+				return err
+			}
+			// The table is cleared now and then, so none is an answer too.
+			if row := reply.JSON(); row["id"] != nil {
+				load.found.Add(1)
+				if row["total"] != float64(sequence%100) {
+					err = fmt.Errorf("the lookup of total %d answered %s", sequence%100, reply.text())
+				}
 			}
 			return err
 		}
@@ -708,6 +720,11 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		}
 	}
 	report.check("no request failed", err)
+	err = nil
+	if found := load.found.Load(); found < counts["lookup"]/4 {
+		err = fmt.Errorf("%d of %d did", found, counts["lookup"])
+	}
+	report.check("lookups find rows", err)
 	report.check("the logs hold no error", scanLogs(deployment, options.Binary))
 	err = nil
 	for _, row := range sampler.rows {

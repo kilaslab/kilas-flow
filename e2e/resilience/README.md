@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # nine ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # ten ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -56,9 +56,10 @@ as the documentation tells them to: the same request with the same
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
 died and another one took over, which is the documented promise. API endpoints
-are called without a retry: an answer has to be the caller's own and true, what
-an endpoint began in another system it has to finish, and one that was told to
-be fast may lose a request with its server but never run one twice.
+are called without a retry. A successful answer has to be the caller's own, and
+what it says was written has to be there. What an endpoint began in another
+system it has to finish; one that was told to be fast may lose a request with
+its server, but never runs one twice.
 
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
