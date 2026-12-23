@@ -52,7 +52,8 @@ func TestChatOpsImportAgreesWithTheNodes(t *testing.T) {
 				if authentication == "webhook" {
 					// A webhook connection has one operation, whatever the
 					// other pickers hold; the node reads it the same way.
-					want = true
+					// Except a send and wait, which must not become a send.
+					want = operation != "sendAndWait"
 				}
 				if got := imports("n8n-nodes-base.discord", 2, parameters); got != want {
 					t.Errorf("discord %s %s: %s imports as the node = %v, and the node runs it = %v", authentication, resource, operation, got, want)
