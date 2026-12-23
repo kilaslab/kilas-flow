@@ -168,7 +168,7 @@ test.describe('with motion', () => {
 		const skeletonTop = (await skeleton.boundingBox())!.y;
 
 		const detail = page.getByTestId('execution-detail');
-		await expect(detail.getByRole('heading', { level: 1, name: 'Execution' })).toBeVisible();
+		await expect(detail.getByRole('heading', { level: 1, name: 'E2E Skeleton Run' })).toBeVisible();
 		await expect(detail.locator('.svelte-flow__node').first()).toBeVisible();
 		await expect(skeleton).toHaveCount(0);
 		await expect(page.getByTestId('execution-graph-skeleton')).toHaveCount(0);
@@ -278,7 +278,7 @@ test.describe('with reduced motion', () => {
 		await page.goto(`${server.baseURL}/executions/${executionId}`);
 		await expect(page.locator(DETAIL_SKELETON)).toBeVisible();
 		expect(await animationsUnder(page, DETAIL_SKELETON)).toEqual([]);
-		await expect(page.getByTestId('execution-detail').getByRole('heading', { level: 1, name: 'Execution' })).toBeVisible();
+		await expect(page.getByTestId('execution-detail').getByRole('heading', { level: 1, name: 'E2E Skeleton Run' })).toBeVisible();
 	});
 });
 

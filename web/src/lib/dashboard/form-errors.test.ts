@@ -68,7 +68,7 @@ describe('FormErrors', () => {
 		expect(errors.blocked).toBe(false);
 
 		errors.fail(new TypeError('Failed to fetch'));
-		expect(errors.form).toBe('Failed to fetch');
+		expect(errors.form).toBe('KilasFlow could not be reached. Check your connection and try again.');
 	});
 
 	// The stale alert of the audit: it stayed after the field had been fixed.

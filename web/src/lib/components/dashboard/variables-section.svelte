@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { message } from '#lib/api/http.js';
 	import { onMount } from 'svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -15,6 +16,7 @@
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { toast } from 'svelte-sonner';
 
 	/**
 	 * Settings → Variables (FEAT-m7aw75): the tenant's key/value pairs every
@@ -45,6 +47,7 @@
 
 	let removing = $state<VariableResource | null>(null);
 	let removingBusy = $state(false);
+	let removeError = $state<string | null>(null);
 
 	async function load() {
 		const token = listGuard.start();
@@ -88,6 +91,7 @@
 			newKey = '';
 			newValue = '';
 			await load();
+			toast.success(m.settings_variables_saved_toast({ name: key }));
 		} catch (error) {
 			addErrors.fail(error);
 		} finally {
@@ -119,6 +123,7 @@
 			if (response.status !== 200) throw new Error(m.settings_variables_error_unexpected());
 			editing = null;
 			await load();
+			toast.success(m.settings_variables_saved_toast({ name: key }));
 		} catch (error) {
 			editErrors.fail(error);
 		} finally {
@@ -130,17 +135,18 @@
 	async function confirmRemove() {
 		if (!removing) return;
 		removingBusy = true;
+		removeError = null;
 		try {
-			const { id } = removing;
+			const { id, key } = removing;
 			const response = await deleteVariable(id);
 			if (response.status !== 204) throw new Error(m.settings_variables_error_unexpected());
 			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await load();
 			focusNext(removing !== null);
 			removing = null;
+			toast.success(m.settings_variables_deleted_toast({ name: key }));
 		} catch (error) {
-			listFailure = error;
-			removing = null;
+			removeError = message(error);
 		} finally {
 			removingBusy = false;
 		}
@@ -226,7 +232,7 @@
 						<RowActions
 							label={m.common_actions_for({ name: variable.key })}
 							primary={{ icon: Pencil, label: m.settings_variables_edit_title({ key: variable.key }), onclick: () => openEdit(variable) }}
-							actions={[{ label: m.settings_variables_delete(), destructive: true, onSelect: () => (removing = variable) }]}
+							actions={[{ label: m.settings_variables_delete(), destructive: true, onSelect: () => { removeError = null; removing = variable; } }]}
 						/>
 					</li>
 				{/each}
@@ -292,6 +298,7 @@
 				<Dialog.Title>{m.settings_variables_delete_title({ key: removing?.key ?? '' })}</Dialog.Title>
 				<Dialog.Description id="delete-variable-description">{m.settings_variables_delete_description()}</Dialog.Description>
 			</Dialog.Header>
+			{#if removeError}<p role="alert" class="text-sm text-destructive">{removeError}</p>{/if}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (removing = null)} disabled={removingBusy}>{m.settings_cancel()}</Button>
 				<Button type="button" variant="destructive" onclick={() => void confirmRemove()} disabled={removingBusy}>

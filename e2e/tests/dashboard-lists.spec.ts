@@ -52,14 +52,18 @@ test('a run is opened from its row, retried, filtered by start date and deleted'
 	}
 
 	// The narrowest desktop width: every column fits, so nothing scrolls
-	// sideways and the id no longer needs a column of its own.
+	// sideways.
 	await page.setViewportSize({ width: 1024, height: 800 });
 	await page.goto(`${server.baseURL}/executions?workflowId=${workflow.id}`);
 	const links = page.locator(rowLink);
 	await expect(links).toHaveCount(3);
 	const frame = page.locator('[data-slot="table-container"]');
 	expect(await frame.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-	await expect(page.getByText(ids[2], { exact: true })).toBeVisible();
+	// The id is one copy away, in the row's menu, instead of in every row.
+	await expect(page.getByText(ids[2], { exact: true })).toHaveCount(0);
+	await page.getByTestId('execution-actions').first().click();
+	await expect(page.getByRole('menuitem', { name: 'Copy execution ID' })).toBeVisible();
+	await page.keyboard.press('Escape');
 
 	// The row's controls stay inside the frame at the widths the audit named.
 	for (const width of [1280, 1600]) {
