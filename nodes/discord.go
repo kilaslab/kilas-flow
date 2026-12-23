@@ -34,7 +34,7 @@ func discordNode() node.Definition {
 		Type:        DiscordNodeType,
 		Version:     workflow.V(2),
 		DisplayName: "Discord",
-		Description: "Sends a Discord message, as a bot or through a channel webhook. Other Discord resources are not in this slice.",
+		Description: "Sends a Discord message, as a bot or through a channel webhook.",
 		Category:    "Communication",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:headset"},
@@ -112,13 +112,43 @@ func discordNode() node.Definition {
 				},
 			},
 			{
-				Key: "embeds", Label: "Embeds", Kind: node.PropertyJSON,
-				Description: "`{\"values\": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{\"inputMethod\": \"json\", \"json\": {…}}` with a whole embed object.",
+				Key: "embeds", Label: "Embeds", Kind: node.PropertyFixedCollection,
+				Description: "Cards shown under the message, up to 10.",
+				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Groups:      []node.PropertyGroup{{Key: "values", Label: "Embed", Fields: discordEmbedFields()}},
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DiscordExecutorID,
 		Validate:       validateDiscord,
+	}
+}
+
+// discordEmbedFields are one embed's fields, under n8n's names.
+func discordEmbedFields() []node.PropertyDefinition {
+	fields := []node.VisibilityCondition{{Key: "inputMethod", Equals: "fields"}}
+	return []node.PropertyDefinition{
+		{
+			Key: "inputMethod", Label: "Input Method", Kind: node.PropertyOptions, Default: "fields",
+			Options:     []node.PropertyOption{{Label: "Enter Fields", Value: "fields"}, {Label: "Raw JSON", Value: "json"}},
+			Description: "Raw JSON takes everything Discord allows in an embed, such as a footer or columns.",
+		},
+		{
+			Key: "json", Label: "Embed JSON", Kind: node.PropertyJSON, TypeOptions: &node.TypeOptions{Rows: 6},
+			Description: "One embed object as Discord documents it, or a list of them.",
+			VisibleWhen: []node.VisibilityCondition{{Key: "inputMethod", Equals: "json"}},
+		},
+		{Key: "title", Label: "Title", Kind: node.PropertyString, VisibleWhen: fields},
+		{Key: "description", Label: "Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, VisibleWhen: fields},
+		{Key: "url", Label: "URL", Kind: node.PropertyString, Description: "Where the title links to.", VisibleWhen: fields},
+		{Key: "color", Label: "Color", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Editor: node.EditorColor}, Description: "The bar on the left of the embed, such as #5865f2.", VisibleWhen: fields},
+		{Key: "author", Label: "Author", Kind: node.PropertyString, Description: "The name above the title.", VisibleWhen: fields},
+		{Key: "image", Label: "Image URL", Kind: node.PropertyString, VisibleWhen: fields},
+		{Key: "thumbnail", Label: "Thumbnail URL", Kind: node.PropertyString, Description: "The small picture on the right.", VisibleWhen: fields},
+		{
+			Key: "timestamp", Label: "Timestamp", Kind: node.PropertyString, Description: "A date and time such as 2026-12-24T09:00:00Z.",
+			VisibleWhen: fields,
+		},
 	}
 }
 

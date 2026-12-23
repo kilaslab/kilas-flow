@@ -1,6 +1,7 @@
 package n8n
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -564,6 +565,31 @@ func discordToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	delete(parameters, "files")
 	return parameters, nil
+}
+
+func discordToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := packToN8N(node)
+	rowsToN8N(parameters, node.Parameters, "embeds")
+	return parameters, lossy
+}
+
+// rowsToN8N writes the named collections as n8n reads them: an expression
+// inside a row goes back to text with its `=`, and a collection kept as its
+// JSON text, from when its field was a JSON box, to the object it says.
+func rowsToN8N(parameters, stored map[string]any, keys ...string) {
+	for _, key := range keys {
+		value, present := stored[key]
+		if !present {
+			continue
+		}
+		if text, isText := value.(string); isText {
+			var object map[string]any
+			if json.Unmarshal([]byte(text), &object) == nil && object != nil {
+				value = object
+			}
+		}
+		parameters[key] = deepToN8NValue(value)
+	}
 }
 
 // --- WhatsApp Business Cloud ---------------------------------------------------

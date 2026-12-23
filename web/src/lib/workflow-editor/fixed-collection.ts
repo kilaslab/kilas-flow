@@ -49,21 +49,64 @@ export function singleGroup(property: PropertyDefinition): PropertyGroup | null 
 export function editableGroup(property: PropertyDefinition, value: unknown): PropertyGroup | null {
 	const group = singleGroup(property);
 	if (!group) return null;
-	const stored = (value as Record<string, unknown> | null | undefined)?.[group.key];
-	if (stored === undefined || stored === null) return group;
+	const read = groupValue(value);
+	if (!read) return null;
+	const stored = parsedText(read.value?.[group.key]);
+	if (stored === undefined || stored === null || stored === '') return group;
 	return typeof stored === 'object' && !Array.isArray(stored) && !isExpression(stored) ? group : null;
+}
+
+/** JSON that is stored as text, read as what it says; text that is no JSON stays text. */
+function parsedText(value: unknown): unknown {
+	if (typeof value !== 'string' || value.trim() === '') return value;
+	try {
+		const parsed: unknown = JSON.parse(value);
+		return typeof parsed === 'object' && parsed !== null ? parsed : value;
+	} catch {
+		return value;
+	}
+}
+
+/**
+ * A collection's value as the object of its groups: nothing yet, the object
+ * itself, or the JSON text of one, which is how a field that was a JSON box
+ * could keep it. Null for anything else.
+ */
+function groupValue(value: unknown): { value: Record<string, unknown> | undefined } | null {
+	const read = parsedText(value);
+	if (read === undefined || read === null || (typeof read === 'string' && read.trim() === '')) return { value: undefined };
+	return typeof read === 'object' && !Array.isArray(read) && !isExpression(read) ? { value: read as Record<string, unknown> } : null;
+}
+
+/**
+ * Whether rows show the whole of what is stored. A value they would leave
+ * something out of (text that is no JSON, a list whose entries are not objects,
+ * an expression where the list belongs, an object without the group) is shown
+ * as JSON instead: a row added to it would replace what nobody saw.
+ */
+export function rowsShow(group: PropertyGroup, value: unknown): boolean {
+	const read = parsedText(value);
+	let list: unknown = read;
+	if (!Array.isArray(read)) {
+		const object = groupValue(read);
+		if (!object) return false;
+		if (object.value === undefined || Object.keys(object.value).length === 0) return true;
+		if (!Object.hasOwn(object.value, group.key)) return false;
+		list = object.value[group.key];
+	}
+	if (list === undefined || list === null) return true;
+	return Array.isArray(list) && list.every((entry) => typeof entry === 'object' && entry !== null && !Array.isArray(entry) && !isExpression(entry));
 }
 
 /** The stored fields of a single group, always an object to render. */
 export function groupFields(group: PropertyGroup, value: unknown): Record<string, unknown> {
-	const stored = (value as Record<string, unknown> | null | undefined)?.[group.key];
+	const stored = parsedText(groupValue(value)?.value?.[group.key]);
 	return typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
 }
 
 /** The property's new value with one of the single group's fields set, keeping the rest. */
 export function writeGroupField(group: PropertyGroup, value: unknown, key: string, next: unknown): Record<string, unknown> {
-	const existing = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-	return { ...existing, [group.key]: { ...groupFields(group, value), [key]: next } };
+	return { ...groupValue(value)?.value, [group.key]: { ...groupFields(group, value), [key]: next } };
 }
 
 /**
@@ -71,10 +114,12 @@ export function writeGroupField(group: PropertyGroup, value: unknown, key: strin
  *
  * A bare list is read as the group's entries: a Switch's rules and a
  * Summarize's fields were a JSON list before they were rows, and an import
- * still writes them so.
+ * still writes them so. So is the text of a list or an object, which a field
+ * that was a JSON box could keep.
  */
 export function groupEntries(group: PropertyGroup, value: unknown): Record<string, unknown>[] {
-	const stored = Array.isArray(value) ? value : (value as Record<string, unknown> | null | undefined)?.[group.key];
+	const read = parsedText(value);
+	const stored = Array.isArray(read) ? read : groupValue(read)?.value?.[group.key];
 	if (!Array.isArray(stored)) return [];
 	return stored.filter(
 		(entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry)
@@ -115,6 +160,5 @@ export function writeGroupEntries(
 	value: unknown,
 	entries: Record<string, unknown>[]
 ): Record<string, unknown> {
-	const existing = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-	return { ...existing, [group.key]: entries };
+	return { ...groupValue(value)?.value, [group.key]: entries };
 }

@@ -320,6 +320,7 @@ func googleDocsToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters = map[string]any{}
 	}
 	parameters["authentication"] = "oAuth2"
+	rowsToN8N(parameters, node.Parameters, "actionsUi", "updateFields")
 	var lossy []Lossy
 	actions, _ := parameters["actionsUi"].(map[string]any)
 	list, _ := actions["actionFields"].([]any)
