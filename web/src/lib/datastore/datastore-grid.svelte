@@ -1072,7 +1072,7 @@
 								{#each headers as column (column.name)}
 									{@const editing = editingCell?.rowID === rowID && editingCell?.column === column.name}
 									{@const locked = column.system || !canWriteRows}
-									<Table.Cell class="max-w-56 truncate px-3 py-2 tabular-nums {figures(column) ? 'text-right' : ''}">
+									<Table.Cell class="max-w-56 px-3 py-2 tabular-nums {editing ? 'relative' : 'truncate'} {figures(column) ? 'text-right' : ''}">
 										{#if editing}
 											<GridCellEditor
 												{column}
