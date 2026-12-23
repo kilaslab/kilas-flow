@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -317,6 +318,68 @@ func TestAnUnsupportedChatOperationFailsByNameAndSendsNothing(t *testing.T) {
 	}
 	if calls := stub.received(); len(calls) != 0 {
 		t.Fatalf("an unsupported operation sent %d request(s), want none", len(calls))
+	}
+}
+
+// Embeds were a JSON box before they were rows: their object, and its text,
+// send the same cards.
+func TestDiscordSendsTheSameEmbedsHoweverTheyAreStored(t *testing.T) {
+	t.Parallel()
+	stored := `{"values":[
+		{"title":"Release","color":"#00ff00","thumbnail":"https://example.test/b.png","timestamp":"2026-12-24T09:00:00Z"},
+		{"inputMethod":"fields","description":"by number","color":65280},
+		{"inputMethod":"json","json":{"title":"One"}},
+		{"inputMethod":"json","json":"[{\"title\":\"Two\"},{\"title\":\"Three\"}]"},
+		{}]}`
+	var rows map[string]any
+	if err := json.Unmarshal([]byte(stored), &rows); err != nil {
+		t.Fatal(err)
+	}
+	want := []any{
+		map[string]any{"title": "Release", "color": float64(0x00ff00), "thumbnail": map[string]any{"url": "https://example.test/b.png"}, "timestamp": "2026-12-24T09:00:00Z"},
+		map[string]any{"description": "by number", "color": float64(0x00ff00)},
+		map[string]any{"title": "One"}, map[string]any{"title": "Two"}, map[string]any{"title": "Three"},
+	}
+	for name, embeds := range map[string]any{"rows": rows, "text": stored} {
+		stub := newChatStub(t, func(chatCall) (int, string) { return http.StatusOK, `{"id":"900"}` })
+		executor := nodes.NewDiscordExecutorAt(stub.policy(t), stub.URL, "http")
+		request := engine.Request{Credentials: chatCredentials{"cred": scopedTo(stub, nodes.DiscordBotCredentialType, map[string]string{"botToken": "bot-token"})}}
+		if _, err := executor.Execute(context.Background(), chatIR(nodes.DiscordNodeType, nodes.DiscordBotCredentialType, map[string]any{
+			"channelId": "2", "content": "hi", "embeds": embeds,
+		}), oneItem(), request); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := stub.received()[0].Body["embeds"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: embeds = %#v, want %#v", name, got, want)
+		}
+	}
+}
+
+// A list on its own is the embeds too, and one written as Discord documents it
+// goes out as it is. The form shows such an entry as JSON.
+func TestDiscordSendsABareListOfEmbeds(t *testing.T) {
+	t.Parallel()
+	stored := `[
+		{"title":"R","author":"CI"},
+		{"title":"API","color":255,"author":{"name":"Ada","url":"https://example.test"},"image":{"url":"https://example.test/a.png"},
+		 "thumbnail":{"url":"https://example.test/b.png"},"footer":{"text":"v2"},"fields":[{"name":"A","value":"1","inline":true}]}]`
+	var list []any
+	if err := json.Unmarshal([]byte(stored), &list); err != nil {
+		t.Fatal(err)
+	}
+	want := []any{map[string]any{"title": "R", "author": map[string]any{"name": "CI"}}, list[1]}
+	for name, embeds := range map[string]any{"list": list, "text": stored, "rows": map[string]any{"values": list}} {
+		stub := newChatStub(t, func(chatCall) (int, string) { return http.StatusOK, `{"id":"900"}` })
+		executor := nodes.NewDiscordExecutorAt(stub.policy(t), stub.URL, "http")
+		request := engine.Request{Credentials: chatCredentials{"cred": scopedTo(stub, nodes.DiscordBotCredentialType, map[string]string{"botToken": "bot-token"})}}
+		if _, err := executor.Execute(context.Background(), chatIR(nodes.DiscordNodeType, nodes.DiscordBotCredentialType, map[string]any{
+			"channelId": "2", "embeds": embeds,
+		}), oneItem(), request); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := stub.received()[0].Body["embeds"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: embeds = %#v, want %#v", name, got, want)
+		}
 	}
 }
 
