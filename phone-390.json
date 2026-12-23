@@ -1,0 +1,215 @@
+{
+ "open": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -333,
+     "right": 5,
+     "bottom": -333
+    },
+    "size": [
+     15,
+     15
+    ]
+   }
+  ]
+ },
+ "start": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -333,
+     "right": 5,
+     "bottom": -333
+    },
+    "size": [
+     15,
+     15
+    ]
+   },
+   {
+    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
+    "over": {
+     "left": 25,
+     "top": -285,
+     "right": -272,
+     "bottom": -369
+    },
+    "size": [
+     143,
+     26
+    ]
+   }
+  ]
+ },
+ "shape": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -333,
+     "right": 5,
+     "bottom": -333
+    },
+    "size": [
+     15,
+     15
+    ]
+   }
+  ]
+ },
+ "if": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -333,
+     "right": 5,
+     "bottom": -333
+    },
+    "size": [
+     15,
+     15
+    ]
+   }
+  ]
+ },
+ "push": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -333,
+     "right": 5,
+     "bottom": -333
+    },
+    "size": [
+     15,
+     15
+    ]
+   },
+   {
+    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
+    "over": {
+     "left": -272,
+     "top": -285,
+     "right": 25,
+     "bottom": -369
+    },
+    "size": [
+     143,
+     26
+    ]
+   }
+  ]
+ },
+ "start-panned": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -176,
+     "right": 5,
+     "bottom": -489
+    },
+    "size": [
+     15,
+     15
+    ]
+   },
+   {
+    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
+    "over": {
+     "left": 25,
+     "top": -128,
+     "right": -272,
+     "bottom": -526
+    },
+    "size": [
+     143,
+     26
+    ]
+   }
+  ]
+ },
+ "push-panned": {
+  "area": [
+   0,
+   120,
+   390,
+   680
+  ],
+  "parts": [
+   {
+    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "over": {
+     "left": -380,
+     "top": -98,
+     "right": 5,
+     "bottom": -567
+    },
+    "size": [
+     15,
+     15
+    ]
+   },
+   {
+    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
+    "over": {
+     "left": -272,
+     "top": -50,
+     "right": 25,
+     "bottom": -604
+    },
+    "size": [
+     143,
+     26
+    ]
+   }
+  ]
+ }
+}
