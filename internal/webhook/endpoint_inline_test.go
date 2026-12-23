@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 const readingNodeType = "test.reads"
@@ -622,6 +623,74 @@ func TestAChangeTakesEffectWithTheNextInlineRun(t *testing.T) {
 		}
 		if response := call(router, base+"/v1/changing"); response.Code != http.StatusNotFound {
 			t.Errorf("deactivated, it answered %d %s", response.Code, response.Body)
+		}
+	})
+}
+
+// What an answer leaves to be done must outlive a crash, also when nobody can
+// say beforehand that there is anything: a step may fail, which starts the
+// error workflow, and Code may build the name of a helper as it runs.
+func TestAnInlineRunIsStoredBeforeAnAnswerThatMayLeaveWork(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, _ = fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 8})
+		read := h.reading(t)
+		// Holds the run where it is after its answer.
+		hold := make(chan struct{})
+		read.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			<-hold
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		defer close(hold)
+		router, base := h.endpointServer(t)
+		for index, test := range []struct {
+			name   string
+			after  []workflow.Node
+			alerts bool
+			stored bool
+		}{
+			{name: "nothing", stored: false},
+			{name: "a step that changes nothing", after: []workflow.Node{readingNode("read")}, stored: false},
+			{name: "a step whose failure is reported", after: []workflow.Node{readingNode("read")}, alerts: true, stored: true},
+			{name: "a stop whose failure is reported", after: []workflow.Node{readingNode("read"), {ID: "stop", Name: "stop", Type: nodes.StopAndErrorNodeType, TypeVersion: workflow.V(1), Parameters: map[string]any{"errorMessage": "no"}}}, alerts: true, stored: true},
+			{name: "code", after: []workflow.Node{readingNode("read"), {ID: "code", Name: "code", Type: nodes.JSCodeNodeType, TypeVersion: workflow.V(2), Parameters: map[string]any{"jsCode": "await this['help' + 'ers'].httpRequest({ url: 'https://example.test' }); return items"}}}, stored: true},
+		} {
+			path := fmt.Sprintf("/later-%d", index)
+			document := endpointDocument("Later "+test.name, automaticEndpoint(path, nil), append([]workflow.Node{respondNode(`{"ok":true}`, 200)}, test.after...)...)
+			if test.alerts {
+				document.Settings = map[string]any{"errorWorkflow": "wf_somewhere"}
+			}
+			active := h.activate(t, document)
+			if response := call(router, base+"/v1"+path); response.Code != http.StatusOK {
+				t.Fatalf("%s: status = %d %s", test.name, response.Code, response.Body)
+			}
+			if len(test.after) == 0 {
+				continue
+			}
+			if rows := h.rows(t, active.ID); (len(rows) == 1) != test.stored {
+				t.Errorf("an answer before %s: %d rows when the caller had it, want it stored: %v", test.name, len(rows), test.stored)
+			}
+		}
+	})
+}
+
+// A caller that is told of a failure may leave the rest to the error workflow,
+// so the failure is written by then.
+func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, _ = fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+		read := h.reading(t)
+		read.do = func(context.Context, workflow.NodeInput) (workflow.NodeOutput, error) { return nil, errors.New("no") }
+		document := endpointDocument("Fails", automaticEndpoint("/fails", nil), readingNode("read"), respondNode(`{"ok":true}`, 200))
+		document.Settings = map[string]any{"errorWorkflow": "wf_somewhere"}
+		active := h.activate(t, document)
+		router, base := h.endpointServer(t)
+		for asked := 1; asked <= 5; asked++ {
+			if response := call(router, base+"/v1/fails"); response.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d %s", response.Code, response.Body)
+			}
+			if rows := h.rows(t, active.ID); len(rows) != asked || rows[0].Status != "failed" {
+				t.Fatalf("%d rows after %d failures", len(rows), asked)
+			}
 		}
 	})
 }

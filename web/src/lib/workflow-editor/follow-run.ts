@@ -20,6 +20,8 @@ export type RunOutcome =
 export type FollowOptions = {
 	onEvent?: (event: ExecutionEvent) => void;
 	onStatus?: (status: string) => void;
+	/** The run as each look at it found it, for what it asks while it waits. */
+	onExecution?: (execution: ExecutionResource) => void;
 	/** Open the stream after this event: the pause of a run the chat resumes. */
 	after?: number;
 	/** The Chat panel started or answered the run, so its question is the panel's to answer. */
@@ -72,6 +74,7 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
 			const execution = response.data;
 			options.onStatus?.(execution.status);
+			options.onExecution?.(execution);
 			if (isFinished(execution.status)) return { kind: 'finished', execution };
 			// Waiting for the chat's answer: the Chat panel shows the question
 			// and its next message resumes the run.

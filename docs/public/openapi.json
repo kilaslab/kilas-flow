@@ -183,6 +183,7 @@
           "status": {
             "enum": [
               "running",
+              "waiting",
               "completed",
               "failed"
             ],
@@ -589,7 +590,95 @@
         ],
         "type": "object"
       },
+      "AIToolProgressEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
       "AIToolStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AIToolWaitingEvent": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -3654,6 +3743,10 @@
           },
           "waitingChatMessage": {
             "description": "The question a Respond to Chat node asked, for a run waiting on the chat's reply only",
+            "type": "string"
+          },
+          "waitingQuestion": {
+            "description": "What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens",
             "type": "string"
           },
           "workflowId": {
@@ -11921,6 +12014,39 @@
                       {
                         "properties": {
                           "data": {
+                            "$ref": "#/components/schemas/AIToolProgressEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.progress",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.progress",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
                             "$ref": "#/components/schemas/AIToolStartedEvent"
                           },
                           "event": {
@@ -11949,6 +12075,39 @@
                           "event"
                         ],
                         "title": "Event ai.tool.started",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AIToolWaitingEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.waiting",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.waiting",
                         "type": "object"
                       },
                       {

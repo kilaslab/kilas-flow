@@ -310,6 +310,10 @@ func SupportedMappings() []string {
 			names = append(names, base.n8nType+"Tool ↔ "+toolVariants[baseType].kilasType)
 		}
 	}
+	// The nodes that ask a person before an agent's tool runs.
+	for _, nodeType := range humanReviewSourceTypes() {
+		names = append(names, nodeType+" ↔ "+humanReviewNodeType)
+	}
 	sort.Strings(names)
 	return names
 }
@@ -693,6 +697,12 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.agent", kilasType: "kilasflow.agent", kilasVersion: workflow.V(1),
 		exportTypeVersion: 3.1, toKilas: agentToKilas, toN8N: agentToN8N,
 		refuseKilas: refuseNonToolsAgent,
+	},
+	{
+		// The same agent offered to another agent as a tool. Its versions are
+		// its own: n8n's agent has a 3.1 this one does not.
+		n8nType: "@n8n/n8n-nodes-langchain.agentTool", kilasType: "kilasflow.agentTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 3, publishedVersions: []float64{2.2, 3}, toKilas: agentToolToKilas, toN8N: agentToolToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainLlm", kilasType: "kilasflow.chainLlm", kilasVersion: workflow.V(1),
@@ -1486,6 +1496,9 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
@@ -3402,6 +3415,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// An imported provider model goes back as its provider's node.
 			entry, supported = providerModelMapping(node)
 		}
+		if !supported {
+			entry, supported = humanReviewExportMapping(node)
+		}
 		if supported && node.Type == ForeignCodeNodeType {
 			// A Function node's placeholder is the same type as a Code node's;
 			// only the parameters say which n8n node it must go back to.
@@ -3635,7 +3651,7 @@ func applySubnodeFlags(nodes []Node, typeByID map[string]string, connections []w
 			continue
 		}
 		switch typeByID[nodes[index].ID] {
-		case "kilasflow.agent", "kilasflow.chainLlm":
+		case "kilasflow.agent", agentToolNodeType, "kilasflow.chainLlm":
 		default:
 			continue
 		}
@@ -3783,7 +3799,7 @@ func inputIndexesFor(catalog workflow.Catalog, nodeType string, version workflow
 
 // takesFallbackModel reports a node type that can be given a second model.
 func takesFallbackModel(kilasType string) bool {
-	return kilasType == "kilasflow.agent" || kilasType == "kilasflow.chainLlm"
+	return kilasType == "kilasflow.agent" || kilasType == agentToolNodeType || kilasType == "kilasflow.chainLlm"
 }
 
 // typedInputIndex is the position of a typed connection's target port among the
@@ -4373,6 +4389,9 @@ func staticN8NMapping(nodeType string) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	return toolVariantMapping(nodeType)
 }
