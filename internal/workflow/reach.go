@@ -20,66 +20,67 @@ func isRoot(definition NodeDefinition) bool {
 // The forward walk follows every item edge, and an attachment edge only into
 // a node that takes no items: a data loader fed items hands its documents to
 // an insert-mode vector store, which is reached that way and no other. A node
-// that takes items is reached by items or not at all, as the runner has it
-// (activeNodes): one reached only through an attachment would have its item
-// input fed by nothing that runs.
+// that takes items is reached by items or not at all: one reached only through
+// an attachment would have its item input fed by nothing that runs.
 func reachFromRoots(nodes []IRNode, edges []IREdge) ([]string, map[string]struct{}) {
+	roots := make([]string, 0, 1)
+	for _, node := range nodes {
+		if isRoot(node.Definition) {
+			roots = append(roots, node.ID)
+		}
+	}
+	return roots, reachFrom(nodes, edges, roots...)
+}
+
+// ReachFrom is every node a run that starts at the named nodes gets to, by the
+// rules Compile measured the graph with. The runner asks it what one trigger's
+// run is made of, so a node the compiler counts as reached is a node that runs.
+func (ir IR) ReachFrom(starts ...string) map[string]struct{} {
+	return reachFrom(ir.Nodes, ir.Edges, starts...)
+}
+
+// reachFrom is the walk itself: forward from the starts, then backwards over
+// attachment edges.
+func reachFrom(nodes []IRNode, edges []IREdge, starts ...string) map[string]struct{} {
 	takesItems := make(map[string]bool, len(nodes))
 	for _, node := range nodes {
 		takesItems[node.ID] = producesItems(node.Definition.Inputs)
 	}
 	adjacent := make(map[string][]string, len(nodes))
-	for _, edge := range edges {
-		if edge.Kind != ConnectionMain && takesItems[edge.Target.NodeID] {
-			continue
-		}
-		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
-	}
-	roots := make([]string, 0, 1)
-	reachable := make(map[string]struct{}, len(nodes))
-	queue := make([]string, 0, len(nodes))
-	for _, node := range nodes {
-		if !isRoot(node.Definition) {
-			continue
-		}
-		roots = append(roots, node.ID)
-		if _, seen := reachable[node.ID]; !seen {
-			reachable[node.ID] = struct{}{}
-			queue = append(queue, node.ID)
-		}
-	}
-	for len(queue) > 0 {
-		nodeID := queue[0]
-		queue = queue[1:]
-		for _, targetID := range adjacent[nodeID] {
-			if _, found := reachable[targetID]; found {
-				continue
-			}
-			reachable[targetID] = struct{}{}
-			queue = append(queue, targetID)
-		}
-	}
 	attachedTo := make(map[string][]string, len(nodes))
 	for _, edge := range edges {
 		if edge.Kind != ConnectionMain {
 			attachedTo[edge.Target.NodeID] = append(attachedTo[edge.Target.NodeID], edge.Source.NodeID)
-		}
-	}
-	for nodeID := range reachable {
-		queue = append(queue, nodeID)
-	}
-	for len(queue) > 0 {
-		nodeID := queue[0]
-		queue = queue[1:]
-		for _, sourceID := range attachedTo[nodeID] {
-			if _, found := reachable[sourceID]; found {
+			if takesItems[edge.Target.NodeID] {
 				continue
 			}
-			reachable[sourceID] = struct{}{}
-			queue = append(queue, sourceID)
+		}
+		adjacent[edge.Source.NodeID] = append(adjacent[edge.Source.NodeID], edge.Target.NodeID)
+	}
+	reachable := make(map[string]struct{}, len(nodes))
+	walk := func(queue []string, next map[string][]string) {
+		for len(queue) > 0 {
+			nodeID := queue[0]
+			queue = queue[1:]
+			for _, id := range next[nodeID] {
+				if _, found := reachable[id]; found {
+					continue
+				}
+				reachable[id] = struct{}{}
+				queue = append(queue, id)
+			}
 		}
 	}
-	return roots, reachable
+	for _, start := range starts {
+		reachable[start] = struct{}{}
+	}
+	walk(starts, adjacent)
+	reached := make([]string, 0, len(reachable))
+	for nodeID := range reachable {
+		reached = append(reached, nodeID)
+	}
+	walk(reached, attachedTo)
+	return reachable
 }
 
 // strandedDisabled is the set of disabled nodes no root reaches.
