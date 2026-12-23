@@ -21,7 +21,9 @@ func invokeTool(ctx context.Context, calls *CallRecorder, started *CallEntry, it
 // ended, or that it waits.
 func finishTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, call ToolCall, sink EventSink, work func(context.Context) (string, error)) (string, Usage, error) {
 	ctx, spent := withToolUsage(ctx)
-	ctx, scope := withCallScope(ctx, calls, started)
+	ctx, scope := withCallScope(ctx, calls, started, func(made []CallEntry) {
+		sink.Emit(Event{Kind: EventToolProgress, Iteration: iteration, Tool: call.Name, Nested: made})
+	})
 	output, err := work(ctx)
 	var pause *PauseError
 	if errors.As(err, &pause) {

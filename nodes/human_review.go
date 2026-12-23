@@ -277,7 +277,11 @@ func splitNames(text string) []string {
 // agentToolFrom is toolFrom for the one node that can park its run on a
 // person's answer.
 func (executor *AgentExecutor) agentToolFrom(ctx context.Context, ir workflow.IRNode, descriptor map[string]any, request engine.Request) (ai.Tool, error) {
-	if textValue(descriptor["kind"], "") != toolKindReview {
+	switch textValue(descriptor["kind"], "") {
+	case toolKindReview:
+	case toolKindAgent:
+		return executor.agentAsTool(ctx, ir, descriptor, request)
+	default:
 		return executor.toolFrom(ctx, ir, descriptor, request)
 	}
 	reviewNode := textValue(descriptor["reviewNode"], "Human Review")

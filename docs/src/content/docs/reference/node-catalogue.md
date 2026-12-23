@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **158 distinct node types** across **167 type-and-version pairs**: 154 types (161 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **159 distinct node types** across **168 type-and-version pairs**: 155 types (162 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -19,6 +19,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
 | [`kilasflow.agentSkill`](#kilasflowagentskill) | Agent Skill | 1 | AI | builtin | — |
+| [`kilasflow.agentTool`](#kilasflowagenttool) | AI Agent Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agentTool` |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
 | [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
 | [`kilasflow.airtableTool`](#kilasflowairtabletool) | Airtable Tool | 1 | AI | builtin | — |
@@ -246,6 +247,43 @@ description: Writes release notes from the git history. Use when asked for a cha
 | `repositoryUrl` | string | no | — | A public repository, as https://github.com/owner/repository. |
 | `path` | string | no | — | The folder that holds the skill's SKILL.md, such as skills/pdf. Empty is the repository's root. |
 | `commit` | string | no | — | The whole 40 character commit ID. The skill stays as it was at that commit until you change it here. |
+
+## kilasflow.agentTool
+
+An agent that another AI Agent can give a task to. It has its own model and tools, and hands back only its answer.
+
+| | |
+| --- | --- |
+| Display name | AI Agent Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `model` (ai_languageModel, Chat Model), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `outputParser` (ai_outputParser, Output Parser) |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.agentTool` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `prompt` | string | yes | `{"mode":"expression","value":"{{ $fromAI('task', 'What to do, with everything needed to do it: this agent does not see the conversation') }}"}` | What this agent is asked. As it stands, the agent that calls it writes the task. It sees nothing of that agent's conversation, so the task has to say all it needs. |
+| `systemMessage` | string | no | — | What this agent is for and how it should work. Supports expressions. |
+| `maxIterations` | number | no | `10` |  |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
+| `passthroughBinaryImages` | boolean | no | `true` | Send the images of the calling agent's input item to this agent's model too. Turn off for a model that reads text only. |
+| `options` | collection | no | — | An option you do not add is off. |
+| `options.toolConcurrency` | number | no | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. |
+| `options.planning` | boolean | no | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| `options.forceToolCallOnFirstIteration` | boolean | no | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| `options.summarizeAboveTokens` | number | no | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. |
+| `options.searchToolsAbove` | number | no | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. |
+| `options.maxToolCalls` | number | no | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. |
+| `options.maxTotalTokens` | number | no | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. |
+| `options.maxCost` | number | no | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. |
+| `options.inputTokenPrice` | number | no | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. |
+| `options.outputTokenPrice` | number | no | `0` |  |
 
 ## kilasflow.aggregate
 

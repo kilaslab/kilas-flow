@@ -27,6 +27,7 @@
       ],
       "nodes": [
         "kilasflow.agent",
+        "kilasflow.agentTool",
         "kilasflow.calculatorTool",
         "kilasflow.chainLlm",
         "kilasflow.chatModel",
