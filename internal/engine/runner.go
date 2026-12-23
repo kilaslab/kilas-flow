@@ -2415,8 +2415,8 @@ func (state *runState) withEmptyItem(node workflow.IRNode, sources []workflow.IR
 		return
 	}
 	var from *workflow.Item
-	if len(sources) == 1 {
-		if incoming := input[sources[0].Target.Port]; len(incoming) == 1 {
+	if port, single := onlyPort(sources); single {
+		if incoming := input[port]; len(incoming) == 1 {
 			from = &incoming[0]
 		}
 	}
@@ -3249,11 +3249,12 @@ func (state *runState) stampProvenance(node workflow.IRNode, edges []workflow.IR
 	sources := lineageSources(edges, input)
 	for portIndex := range output {
 		// One in, one out, same count: the item at position N descends from
-		// the item at position N.
+		// the item at position N. A port that a loop leads back to has several
+		// edges, and each item it delivered carries its own hop.
 		var incoming []workflow.Item
 		oneToOne := false
-		if len(sources) == 1 {
-			incoming = input[sources[0].Target.Port]
+		if port, single := onlyPort(sources); single {
+			incoming = input[port]
 			oneToOne = len(incoming) == len(output[portIndex])
 		}
 		for itemIndex := range output[portIndex] {
@@ -3496,6 +3497,17 @@ func lineageSources(edges []workflow.IREdge, input workflow.NodeInput) []workflo
 		sources = append(sources, edge)
 	}
 	return sources
+}
+
+// onlyPort is the one item port all of sources lead to, if they share one.
+func onlyPort(sources []workflow.IREdge) (port string, single bool) {
+	for index, source := range sources {
+		if index > 0 && source.Target.Port != port {
+			return "", false
+		}
+		port = source.Target.Port
+	}
+	return port, len(sources) > 0
 }
 
 // withOutputLengths rebuilds OutputLengths for a node recorded before it
