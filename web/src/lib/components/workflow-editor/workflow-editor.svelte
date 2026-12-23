@@ -2532,8 +2532,8 @@
 			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
 		{/if}
 		{#if !locked}
-			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
-				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-label={m.editor_add_step()} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
+				<Plus aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{m.editor_add_step()}</span>
 			</button>
 		{/if}
 		{#if !locked}
