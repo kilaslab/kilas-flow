@@ -162,7 +162,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, afterNextPaint, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -1851,7 +1851,7 @@
 				selectAll();
 				break;
 			case 'tidy':
-				void tidyUp();
+				tidyUp();
 				break;
 			case 'fit-view':
 				performShortcut('fit-view');
@@ -2101,7 +2101,7 @@
 	}
 
 
-	async function tidyUp() {
+	function tidyUp() {
 		if (locked) return;
 		// Three things dagre cannot know: how big the tiles actually are, which
 		// nodes are annotations rather than steps, and which wires carry
@@ -2120,10 +2120,23 @@
 			if (hasLabelledOutputs(node, definitions)) extraWidth[node.id] = 24;
 		}
 
-		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth }));
-		await tick();
-		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
+		// Working the layout out and drawing it were one long frame on a large
+		// canvas. They are two now: a frame is painted between them, unless
+		// something is pressed first, which then finds the canvas tidied.
+		const from = draft;
+		const options = { sizes, annotations, extraWidth };
+		const laidOut = tidyDocument(from, options);
+		cancelTidy?.();
+		cancelTidy = afterNextPaintOrPress(() => {
+			if (locked) return;
+			// Edited by the host meanwhile: its edit is kept, and laid out too.
+			replaceDraft(draft === from ? laidOut : tidyDocument(draft, options));
+			void tick().then(() => flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() }));
+		});
 	}
+	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
+	let cancelTidy: (() => void) | null = null;
+	$effect(() => () => cancelTidy?.());
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
 	const TILE_CENTRE = 34;
@@ -2462,7 +2475,7 @@
 				return true;
 			case 'tidy':
 				if (locked) return false;
-				void tidyUp();
+				tidyUp();
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
@@ -3177,7 +3190,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas" data-large-canvas={(displayed.nodes?.length ?? 0) > LARGE_CANVAS_NODES ? '' : undefined}>
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->

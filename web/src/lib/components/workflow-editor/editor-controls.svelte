@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-
 	import { ControlButton, Controls, useStore, useSvelteFlow } from '@xyflow/svelte';
 	import Maximize from '@lucide/svelte/icons/maximize';
 	import Minus from '@lucide/svelte/icons/minus';
@@ -12,9 +10,8 @@
 	import { ariaKeyShortcuts, isMacPlatform, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
-	 * Canvas chrome that lives *inside* SvelteFlow so tidy can fit the view
-	 * afterwards. Parent owns the document mutation; this only triggers it and
-	 * re-frames the viewport, like the magic-wand control in n8n.
+	 * The canvas's zoom, fit and tidy buttons. Tidying is the editor's: it
+	 * changes the document and then fits the view, for this button as for the key.
 	 *
 	 * The zoom and fit buttons are drawn here rather than by the library's
 	 * Controls so each one can name its own key in its tooltip and in
@@ -35,13 +32,6 @@
 	const mac = isMacPlatform(globalThis.navigator);
 	const atMax = $derived(store.viewport.zoom >= store.maxZoom);
 	const atMin = $derived(store.viewport.zoom <= store.minZoom);
-
-	async function tidyUp() {
-		if (locked) return;
-		onTidy();
-		await tick();
-		await flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
-	}
 </script>
 
 <Controls showLock={false} showZoom={false} showFitView={false}>
@@ -88,7 +78,7 @@
 				aria-label={m.canvas_tidy()}
 				aria-keyshortcuts={ariaKeyShortcuts('tidy', mac)}
 				data-testid="tidy-up"
-				onclick={() => void tidyUp()}
+				onclick={onTidy}
 			>
 				<WandSparkles aria-hidden="true" class="size-3.5" />
 			</ControlButton>
