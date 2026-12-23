@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { appearanceProperties, brandDocument, rememberEmbedTheme, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
+	import { appearanceProperties, brandDocument, rememberedEmbedTheme, rememberEmbedTheme, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
 	import { holdTheme } from '#lib/design-system/theme.svelte.js';
 	import { embedSession, type EmbedSession } from '#lib/embed/session.svelte.js';
 
@@ -62,7 +62,10 @@
 		query.addEventListener('change', follow);
 		return () => query.removeEventListener('change', follow);
 	});
-	const theme = $derived(resolveTheme(branding.theme, prefersLight));
+	// Until the session arrives the frame keeps the colours the host named last
+	// time, which app.html already painted it in.
+	const opening = rememberedEmbedTheme();
+	const theme = $derived(embed.session ? resolveTheme(branding.theme, prefersLight) : opening);
 	const appearance = $derived(appearanceProperties(branding));
 	// A theme the host named is the host's decision: it holds `data-theme`
 	// against the reader's own stored choice for as long as it applies, and
