@@ -56,5 +56,5 @@
  },
  "en-light-390-answered": "Already answered\n\nSomeone has already decided this. There is nothing left for you to do.",
  "en-light-390-wrong": "Request not found\n\nThe link may be incomplete. Copy the whole link from the message and try again.",
- "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a0bf-5b62-73b4-b397-2f25bf161998\",\"workflowId\":\"wf_01a2a0bf-5b5e-7b3f-adb5-532be97df20d\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T02:33:45.062022999Z\"}\n"
+ "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a0cd-9c19-725b-95ea-8e5dca0cfde8\",\"workflowId\":\"wf_01a2a0cd-9c16-7671-bf6a-5d10eba6eea6\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T02:49:19.132411359Z\"}\n"
 }

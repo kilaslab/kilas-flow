@@ -9,11 +9,11 @@
  ],
  "audit": {},
  "frames": {
-  "count": 93,
+  "count": 67,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 1550
+  "ms": 1116
  },
  "perf": {
   "long": [],
@@ -22,8 +22,8 @@
  },
  "restored": 3,
  "scroll": [
-  90,
-  853,
+  79,
+  842,
   763
  ],
  "tabs": [

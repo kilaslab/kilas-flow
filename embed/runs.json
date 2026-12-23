@@ -12,7 +12,7 @@
   ]
  },
  "embed/runs-en-light-wide-focus": "BUTTON",
- "embed/runs-en-light-wide-focus-back": "BUTTON Open the run that started Dec 23, 09:36:26 AM",
+ "embed/runs-en-light-wide-focus-back": "BUTTON Open the run that started Dec 23, 10:00:25 AM",
  "embed/runs-id-dark-wide": {},
  "embed/runs-id-dark-wide-trace": {
   "cut": [
@@ -26,7 +26,7 @@
   ]
  },
  "embed/runs-id-dark-wide-focus": "BUTTON",
- "embed/runs-id-dark-wide-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 09.36.26",
+ "embed/runs-id-dark-wide-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 10.00.25",
  "embed/runs-id-light-narrow": {},
  "embed/runs-id-light-narrow-trace": {
   "cut": [
@@ -34,5 +34,5 @@
   ]
  },
  "embed/runs-id-light-narrow-focus": "BUTTON",
- "embed/runs-id-light-narrow-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 09.36.26"
+ "embed/runs-id-light-narrow-focus-back": "BUTTON Buka eksekusi yang dimulai 23 Des, 10.00.25"
 }

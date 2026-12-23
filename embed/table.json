@@ -1,5 +1,5 @@
 {
- "rows": "Error: POST /datastores/datastore_01a2a0c1-d8c9-7e7d-a58c-b21f9562e499/rows 422 {\"$schema\":\"http://127.0.0.1:25980/api/schemas/ErrorModel.json\",\"title\":\"Unprocessable Entity\",\"status\":422,\"detail\":\"validation failed\",\"errors\":[{\"message\":\"expected required property values to be present\",\"location\":\"body\"},{\"message\":\"unexpected property\",\"location\":\"body.rows\"}]}\n",
+ "rows": "Error: POST /datastores/datastore_01a2a0d7-c513-7586-bb4d-24fe6f32d674/rows 422 {\"$schema\":\"http://127.0.0.1:26796/api/schemas/ErrorModel.json\",\"title\":\"Unprocessable Entity\",\"status\":422,\"detail\":\"validation failed\",\"errors\":[{\"message\":\"expected required property values to be present\",\"location\":\"body\"},{\"message\":\"unexpected property\",\"location\":\"body.rows\"}]}\n",
  "embed/table-write-en-wide": {},
  "embed/table-read-id-wide": {},
  "embed/table-write-id-narrow": {},

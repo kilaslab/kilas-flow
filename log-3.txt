@@ -1,39 +1,12 @@
 
 Running 8 tests using 3 workers, shard 3 of 4
 
-[1/8] sweep/form.spec.ts:16:2 › form all fields dark 390
+[1/8] sweep/form.spec.ts:16:2 › form all fields dark 1280
 [2/8] sweep/form.spec.ts:16:2 › form all fields light 390
-[3/8] sweep/form.spec.ts:16:2 › form all fields dark 1280
-[4/8] sweep/form.spec.ts:60:1 › form long Indonesian phone
-[5/8] sweep/form.spec.ts:84:1 › form double and slow submit
-[6/8] sweep/form.spec.ts:111:1 › form answers: last node, no attribution, failing run, off
-[7/8] sweep/form.spec.ts:143:1 › form pages: next page, working, ending, redirect, back, reuse
-  1) sweep/form.spec.ts:84:1 › form double and slow submit ─────────────────────────────────────────
-
-    Error: page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot
-    Call log:
-      - taking page screenshot
-        - disabled all CSS animations
-      - waiting for fonts to load...
-      - fonts loaded
-
-
-       at lib.ts:128
-
-      126 | 	mkdirSync(dirname(path), { recursive: true });
-      127 | 	const common = { path, animations: 'disabled' as const, ...(options.png ? { type: 'png' as const } : { type: 'jpeg' as const, quality: 70 }) };
-    > 128 | 	if ('goto' in target) await target.screenshot({ ...common, fullPage: options.fullPage });
-          | 	                                   ^
-      129 | 	else await target.screenshot(common);
-      130 | }
-      131 |
-        at shot (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/lib.ts:128:37)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/form.spec.ts:96:8
-
-    Error Context: sweep/test-results/form-form-double-and-slow-submit/error-context.md
-
-
-[8/8] sweep/form.spec.ts:191:1 › approval pages
-  1 failed
-    sweep/form.spec.ts:84:1 › form double and slow submit ──────────────────────────────────────────
-  7 passed (18.1s)
+[3/8] sweep/form.spec.ts:16:2 › form all fields light 1280
+[4/8] sweep/form.spec.ts:16:2 › form all fields dark 390
+[5/8] sweep/form.spec.ts:60:1 › form long Indonesian phone
+[6/8] sweep/form.spec.ts:84:1 › form double and slow submit
+[7/8] sweep/form.spec.ts:111:1 › form answers: last node, no attribution, failing run, off
+[8/8] sweep/form.spec.ts:143:1 › form pages: next page, working, ending, redirect, back, reuse
+  8 passed (21.7s)

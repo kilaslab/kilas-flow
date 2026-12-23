@@ -10,7 +10,7 @@
   "/": {
    "url": "/app/workflows",
    "title": "Workflows · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Workflows"
    ]
@@ -18,7 +18,7 @@
   "/overview": {
    "url": "/overview",
    "title": "Overview · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Overview"
    ]
@@ -26,7 +26,7 @@
   "/app": {
    "url": "/app/workflows",
    "title": "Workflows · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Workflows"
    ]
@@ -34,21 +34,21 @@
   "/app/workflows": {
    "url": "/app/workflows",
    "title": "Workflows · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Workflows"
    ]
   },
-  "/app/workflows/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31": {
-   "url": "/app/workflows/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31",
+  "/app/workflows/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f": {
+   "url": "/app/workflows/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f",
    "title": "Order check · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": []
   },
-  "/app/workflows/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31/executions": {
-   "url": "/app/workflows/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31/executions",
+  "/app/workflows/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f/executions": {
+   "url": "/app/workflows/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f/executions",
    "title": "Order check · Executions · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Order check"
    ]
@@ -56,7 +56,7 @@
   "/app/workflows/wf_nope": {
    "url": "/app/workflows/wf_nope",
    "title": "Workflow · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This workflow does not exist"
    ]
@@ -64,15 +64,15 @@
   "/executions": {
    "url": "/executions",
    "title": "Executions · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Executions"
    ]
   },
-  "/executions/exec_01a2a0bf-124e-7c40-a56c-3dd2ddf0958c": {
-   "url": "/executions/exec_01a2a0bf-124e-7c40-a56c-3dd2ddf0958c",
-   "title": "exec_01a2a0bf-124e-7c40-a56c-3dd2ddf0958c · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+  "/executions/exec_01a2a0cd-56f3-7ec4-a5c3-87e627863680": {
+   "url": "/executions/exec_01a2a0cd-56f3-7ec4-a5c3-87e627863680",
+   "title": "exec_01a2a0cd-56f3-7ec4-a5c3-87e627863680 · KilasFlow",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Execution"
    ]
@@ -80,7 +80,7 @@
   "/executions/exec_nope": {
    "url": "/executions/exec_nope",
    "title": "exec_nope · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This execution does not exist"
    ]
@@ -88,7 +88,7 @@
   "/schedules": {
    "url": "/schedules",
    "title": "Schedules · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Schedules"
    ]
@@ -96,7 +96,7 @@
   "/credentials": {
    "url": "/credentials",
    "title": "Credentials · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Credentials"
    ]
@@ -104,15 +104,15 @@
   "/datastores": {
    "url": "/datastores",
    "title": "Data tables · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Data tables"
    ]
   },
-  "/datastores/datastore_01a2a0bf-1248-7bf8-a934-3a8ce53c5afa": {
-   "url": "/datastores/datastore_01a2a0bf-1248-7bf8-a934-3a8ce53c5afa",
+  "/datastores/datastore_01a2a0cd-56ee-7a0b-bff5-68955f722c16": {
+   "url": "/datastores/datastore_01a2a0cd-56ee-7a0b-bff5-68955f722c16",
    "title": "Orders · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Orders"
    ]
@@ -120,7 +120,7 @@
   "/datastores/ds_nope": {
    "url": "/datastores/ds_nope",
    "title": "data table · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This data table does not exist"
    ]
@@ -128,7 +128,7 @@
   "/apis": {
    "url": "/apis",
    "title": "API · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "API"
    ]
@@ -136,7 +136,7 @@
   "/settings": {
    "url": "/settings",
    "title": "Settings · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Settings"
    ]
@@ -144,7 +144,7 @@
   "/login": {
    "url": "/app/workflows",
    "title": "Workflows · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Workflows"
    ]
@@ -152,31 +152,31 @@
   "/approve/x": {
    "url": "/approve/x",
    "title": "Approval · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "Request not found"
    ]
   },
-  "/embed/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31": {
-   "url": "/embed/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31",
+  "/embed/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f": {
+   "url": "/embed/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f",
    "title": "Embedded workflow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This editor could not be opened"
    ]
   },
-  "/embed/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31/executions": {
-   "url": "/embed/wf_01a2a0bf-123b-73ae-9e4f-7f650ab3ed31/executions",
+  "/embed/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f/executions": {
+   "url": "/embed/wf_01a2a0cd-56e3-706d-91df-b5ff0d02a67f/executions",
    "title": "Workflow runs",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This editor could not be opened"
    ]
   },
-  "/embed/datastores/datastore_01a2a0bf-1248-7bf8-a934-3a8ce53c5afa": {
-   "url": "/embed/datastores/datastore_01a2a0bf-1248-7bf8-a934-3a8ce53c5afa",
+  "/embed/datastores/datastore_01a2a0cd-56ee-7a0b-bff5-68955f722c16": {
+   "url": "/embed/datastores/datastore_01a2a0cd-56ee-7a0b-bff5-68955f722c16",
    "title": "Embedded data table",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This editor could not be opened"
    ]
@@ -184,7 +184,7 @@
   "/embed": {
    "url": "/embed",
    "title": "This page does not exist · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This page does not exist"
    ]
@@ -192,7 +192,7 @@
   "/nope": {
    "url": "/nope",
    "title": "This page does not exist · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This page does not exist"
    ]
@@ -200,7 +200,7 @@
   "/app/nope": {
    "url": "/app/nope",
    "title": "This page does not exist · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This page does not exist"
    ]
@@ -208,7 +208,7 @@
   "/settings/nope": {
    "url": "/settings/nope",
    "title": "This page does not exist · KilasFlow",
-   "icon": "http://127.0.0.1:29894/favicon.svg",
+   "icon": "http://127.0.0.1:24387/favicon.svg",
    "h1": [
     "This page does not exist"
    ]
