@@ -829,6 +829,32 @@ type preparedGraph struct {
 	attached map[string]map[string]bool
 }
 
+// delivers reports whether an edge hands its target the items that start it, as
+// opposed to configuring it.
+//
+// A main edge does. So does a document edge into a node that takes no items,
+// which is how a data loader hands what it read to a vector store: the store has
+// nothing else that could start it, so it runs when documents arrive, once for
+// each batch of them, and not at all when none do. A model, a memory, a tool or
+// an embeddings node is configuration, and its edge never delivers.
+func (graph preparedGraph) delivers(edge workflow.IREdge) bool {
+	return edge.Kind == workflow.ConnectionMain || edge.Hands(graph.nodes[edge.Target.NodeID].Definition)
+}
+
+// collects reports a node that several document edges deliver to, such as a
+// store with two loaders. It waits for all of them, because started once per
+// loader a store that clears itself first would drop what the other one stored.
+// A loader that can no longer run does not hold it up; see late.
+func (graph preparedGraph) collects(nodeID string) bool {
+	sources := 0
+	for _, edge := range graph.incoming[nodeID] {
+		if edge.Kind == workflow.ConnectionDocument && graph.delivers(edge) {
+			sources++
+		}
+	}
+	return sources > 1
+}
+
 // prepareGraph builds the scheduling shape Run and Resume share from a
 // compiled graph: only the trigger's own subgraph executes, so a node fed by
 // two triggers waits only on the one that fired.
@@ -1150,15 +1176,51 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		ready = append(ready, nodeID)
 	}
 	if len(ready) == 0 {
+		ready = state.late(graph)
+	}
+	if len(ready) == 0 {
 		return pendingInvocation{}, false, nil
 	}
 	sort.Strings(ready)
 	nodeID := ready[0]
-	input, err := nodeInput(graph.incoming[nodeID], state.completed, state.runs)
+	input, err := nodeInput(completedEdges(graph.incoming[nodeID], state.completed), state.completed, state.runs)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
 	}
 	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
+}
+
+// late is the nodes still waiting for one of several loaders when nothing else
+// in the run can go on. A loader that has not run by then never will: it sits on
+// the arm an IF did not take, or behind a node that is switched off. What the
+// others read is handed over without it, rather than left out of the store by a
+// run that reads succeeded.
+func (state *runState) late(graph preparedGraph) []string {
+	var waiting []string
+	for nodeID, node := range graph.nodes {
+		if _, done := state.completed[nodeID]; done || node.Disabled || !graph.collects(nodeID) {
+			continue
+		}
+		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) {
+			waiting = append(waiting, nodeID)
+		}
+	}
+	return waiting
+}
+
+// completedEdges is the edges whose source has run or been skipped. For every
+// node but one that is late, that is all of them.
+func completedEdges(edges []workflow.IREdge, completed map[string]workflow.NodeOutput) []workflow.IREdge {
+	if dependenciesComplete(edges, completed) {
+		return edges
+	}
+	ended := make([]workflow.IREdge, 0, len(edges))
+	for _, edge := range edges {
+		if _, done := completed[edge.Source.NodeID]; done {
+			ended = append(ended, edge)
+		}
+	}
+	return ended
 }
 
 // delivered reports whether anything reached a node's item inputs.
@@ -1174,14 +1236,10 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 // the inputs it cannot run without; then every one of those must have.
 func delivered(graph preparedGraph, nodeID string, completed map[string]workflow.NodeOutput) bool {
 	target := graph.nodes[nodeID]
-	ports := itemInputPorts(target)
-	if ports == 0 {
-		return true
-	}
-	received := make(map[string]bool, ports)
+	received := make(map[string]bool, 1)
 	fed := false
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind != workflow.ConnectionMain {
+		if !graph.delivers(edge) {
 			continue
 		}
 		fed = true
@@ -1190,10 +1248,11 @@ func delivered(graph preparedGraph, nodeID string, completed map[string]workflow
 			received[edge.Target.Port] = true
 		}
 	}
-	// A node whose item port has no incoming edge at all cannot be delivered
-	// to, and the compiler already refuses that graph; running it keeps the
-	// executors' empty-item substitution reachable rather than changing what a
-	// hand-written document does.
+	// Nothing delivers to a trigger or to a sub-node, which the graph starts. Nor
+	// to a node whose item port has no incoming edge at all, and the compiler
+	// already refuses that graph; running it keeps the executors' empty-item
+	// substitution reachable rather than changing what a hand-written document
+	// does.
 	if !fed {
 		return true
 	}
@@ -1226,30 +1285,21 @@ func requiredInputsReceived(target workflow.IRNode, received map[string]bool) bo
 // items carries none, which is what a branch that delivered nothing leaves on
 // the stack.
 //
-// A node with no incoming item edge is never one: a trigger or a root is
-// scheduled with an empty input because nothing feeds it, not because a
-// branch came up empty.
+// A node nothing delivers to is never one: a trigger or a root is scheduled
+// with an empty input because nothing feeds it, not because a branch came up
+// empty.
 func deliveredNothing(graph preparedGraph, nodeID string, input workflow.NodeInput) bool {
-	target, found := graph.nodes[nodeID]
-	if !found {
-		return false
-	}
 	fed := false
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
-			fed = true
-			break
+		if !graph.delivers(edge) {
+			continue
 		}
-	}
-	if !fed {
-		return false
-	}
-	for _, port := range target.Definition.Inputs {
-		if port.Kind == workflow.ConnectionMain && len(input[port.Name]) > 0 {
+		if len(input[edge.Target.Port]) > 0 {
 			return false
 		}
+		fed = true
 	}
-	return true
+	return fed
 }
 
 // mergeConfigInputs fills a scheduled invocation's typed inputs from the nodes
@@ -1261,7 +1311,7 @@ func deliveredNothing(graph preparedGraph, nodeID string, input workflow.NodeInp
 // only the trigger's items would leave every attachment empty.
 func (state *runState) mergeConfigInputs(graph preparedGraph, invocation *pendingInvocation) error {
 	for _, edge := range graph.incoming[invocation.nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
+		if graph.delivers(edge) {
 			continue
 		}
 		output := state.completed[edge.Source.NodeID]
@@ -1283,7 +1333,7 @@ func (state *runState) mergeConfigInputs(graph preparedGraph, invocation *pendin
 // run once for each of them, as n8n does.
 func (state *runState) configReady(graph preparedGraph, nodeID string) bool {
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
+		if graph.delivers(edge) {
 			continue
 		}
 		if _, done := state.completed[edge.Source.NodeID]; !done {
@@ -1358,7 +1408,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 	byTarget := make(map[string]*pendingInvocation, 2)
 	ordered := make([]*pendingInvocation, 0, 2)
 	for _, edge := range graph.outgoing[node.ID] {
-		if edge.Kind != workflow.ConnectionMain {
+		if !graph.delivers(edge) {
 			continue
 		}
 		if dispatched && (edge.Source.Port == donePortName || (node.Definition.Transaction && edge.Source.Port == errorPortName)) {
@@ -1368,7 +1418,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		// A node with several item inputs is a convergence point: it needs
 		// every branch's items at once, so it is left to the fallback rather
 		// than started with one side of its input.
-		if itemInputPorts(target) > 1 {
+		if itemInputPorts(target) > 1 || graph.collects(target.ID) {
 			continue
 		}
 		items := []workflow.Item{}
@@ -2263,7 +2313,9 @@ func passThrough(node workflow.IRNode, input workflow.NodeInput) workflow.NodeOu
 	for index := range output {
 		output[index] = []workflow.Item{}
 	}
-	if len(output) == 0 {
+	// Items passed through are not documents. A data loader is switched off to
+	// stop what it reads being stored, so it hands over nothing.
+	if len(output) == 0 || node.Definition.Outputs[0].Kind == workflow.ConnectionDocument {
 		return output
 	}
 	// The first declared item input is the one n8n forwards. A disabled node
@@ -2984,11 +3036,15 @@ func cloneValue(value any) any {
 // activeNodes is the part of a compiled graph that one execution runs.
 //
 // A workflow may declare several trigger roots and only one of them fires on
-// any given run, so starting from a named trigger means walking forward over
-// the item channel from that node alone. Attachment providers — a chat model, a
-// memory, a tool — are then walked *backwards* from whatever was reached, since
-// they are upstream of the node they configure rather than downstream of a
-// trigger, and would otherwise be excluded from every run.
+// any given run, so starting from a named trigger means walking from that node
+// alone. The walk is the compiler's (workflow.IR.ReachFrom): forward over the
+// item channel, and into a node that takes only attachments, such as the vector
+// store a data loader hands its documents to. Attachment providers — a chat
+// model, a memory, a tool — are then walked *backwards* from whatever was
+// reached, since they are upstream of the node they configure rather than
+// downstream of a trigger, and would otherwise be excluded from every run.
+// This used to be a second walk here that knew only the item channel, so a
+// store fed by a loader never ran and the run still read succeeded.
 //
 // An empty trigger runs everything, which is what a manual run of a workflow
 // means and what keeps a single-root graph behaving exactly as before —
@@ -2997,8 +3053,8 @@ func cloneValue(value any) any {
 // let an edge out of one hold up the live node it feeds, waiting for a node
 // that never runs.
 func activeNodes(ir workflow.IR, triggerNodeID string) (map[string]struct{}, error) {
-	active := make(map[string]struct{}, len(ir.Nodes))
 	if triggerNodeID == "" {
+		active := make(map[string]struct{}, len(ir.Nodes))
 		stranded := ir.Stranded()
 		for _, node := range ir.Nodes {
 			if stranded[node.ID] {
@@ -3019,45 +3075,7 @@ func activeNodes(ir workflow.IR, triggerNodeID string) (map[string]struct{}, err
 		return nil, fmt.Errorf("execution names trigger node %q, which is not in this workflow", triggerNodeID)
 	}
 
-	active[triggerNodeID] = struct{}{}
-	queue := []string{triggerNodeID}
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		for _, edge := range ir.Edges {
-			if edge.Kind != workflow.ConnectionMain || edge.Source.NodeID != current {
-				continue
-			}
-			if _, seen := active[edge.Target.NodeID]; seen {
-				continue
-			}
-			active[edge.Target.NodeID] = struct{}{}
-			queue = append(queue, edge.Target.NodeID)
-		}
-	}
-
-	// Repeat until nothing changes, so a provider attached to another provider
-	// is reached too.
-	for {
-		grew := false
-		for _, edge := range ir.Edges {
-			if edge.Kind == workflow.ConnectionMain {
-				continue
-			}
-			if _, targetLive := active[edge.Target.NodeID]; !targetLive {
-				continue
-			}
-			if _, sourceLive := active[edge.Source.NodeID]; sourceLive {
-				continue
-			}
-			active[edge.Source.NodeID] = struct{}{}
-			grew = true
-		}
-		if !grew {
-			break
-		}
-	}
-	return active, nil
+	return ir.ReachFrom(triggerNodeID), nil
 }
 
 // errorMode is how a node handles a failure it could not retry away.
