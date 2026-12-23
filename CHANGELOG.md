@@ -2499,9 +2499,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
-- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
-  refused as an empty prompt, so a chat could not talk to the agent.
-  `examples/workflows/coding-agent-chat.json` is a chat with one.
 - **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
   its own, such as the Vector Store Tool, left those calls out of the run's AI
   log when an MCP client called it, so usage metering missed their tokens.
