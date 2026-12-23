@@ -1,0 +1,5 @@
+
+Running 1 test using 1 worker, shard 1 of 1
+
+[1/1] sweep/x.spec.ts:2:1 › nothing
+  1 passed (359ms)

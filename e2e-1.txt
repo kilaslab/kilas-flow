@@ -1,0 +1,11 @@
+
+Running 7 tests using 2 workers, shard 1 of 1
+
+[1/7] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[2/7] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[3/7] [chromium] › tests/accessibility.spec.ts:183:1 › a workflow is read, connected and left with the keyboard alone
+[4/7] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[5/7] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[6/7] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[7/7] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+  7 passed (18.2s)
