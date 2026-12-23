@@ -26,6 +26,7 @@
 	"canvas_picker_title_connected": "Add a connected step",
 	"canvas_picker_title_replace": "Replace node",
 	"canvas_picker_suggested": "Suggested",
+	"canvas_picker_parts": "{category} parts",
 	"canvas_picker_close_aria": "Close node picker",
 	"canvas_picker_list_aria": "Nodes",
 	"canvas_picker_no_match": "No node matches “{query}”.",
