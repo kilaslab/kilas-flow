@@ -23,7 +23,7 @@ test('a parameter says what it is for, and Fast says what it gives up', async ({
 
 	// Execution is not among the fields everybody meets: it is an option.
 	await expect(view.getByText('Execution', { exact: true })).toHaveCount(0);
-	await view.getByText('Add option', { exact: true }).click();
+	await view.getByLabel('Add Options', { exact: true }).click();
 	await page.getByRole('option', { name: 'Execution', exact: true }).click();
 	await expect(view.getByLabel('Execution', { exact: true })).toContainText('Automatic');
 
