@@ -2590,6 +2590,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **The Google Drive node takes a link wherever it takes an id**, also one that
+  comes from the data, as a listed file's `webViewLink` kept in a sheet. It was
+  sent to Drive as an id and not found. The name of the file's field among the
+  node's options is read too.
+- **An import from n8n reads a lone `=` as n8n does.** A Drive folder written as
+  `=1AbC` kept the `=` in its id, and a Google Sheets column whose text has
+  `{{ }}` without being an expression was run as one; it is kept as text, and the
+  import says so.
+- **An answer or a file past the size limit names the settings that raise it**,
+  `outbound.max_response_bytes` and `binary.max_bytes`.
 - Publishing a revision, in the version panel or over the API, registers its
   triggers with their services, as activating does. Going back to an older revision
   whose trigger the running one no longer had could leave a workflow active without

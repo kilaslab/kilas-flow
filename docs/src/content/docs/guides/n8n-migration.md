@@ -1221,8 +1221,9 @@ written. A create, upload or copy into a shared drive whose folder is `root`
 lands in the drive's root. n8n's Delete File and Delete Folder (which names its
 folder in `folderNoRootId`) are **Move to Trash** here, and delete for good only
 with `options.deletePermanently` on, as in n8n. **Delete Permanently**, an
-operation of its own, always skips the trash. n8n's Shared Drive resource runs
-create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
+operation of its own, always skips the trash. A file, folder or drive
+can be named by its id or its link, also when either comes from the data. n8n's
+Shared Drive resource runs create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
 event: file and folder created or updated in a folder or anywhere in a drive
 (`driveToWatch` for a shared drive), a specific file updated, and
 `watchFolderUpdated`, the watched folder itself changing. `options.fileType`
@@ -1884,6 +1885,9 @@ n8n's Create names none for is written down as `n8n-sheet`, n8n's default.
   `drive.file` scope: a Google Sheets OAuth2 credential connected before this
   scope was added has to be connected again, and only the file's owner can
   delete it. A service account asks for that scope for the delete alone.
+- **A column whose text has `{{ }}` but is not set to be an expression** is written
+  into the cell as that text, as in n8n. The report names it, since a value was
+  probably meant.
 - **An AI Agent's Google Sheets tool does not create or delete spreadsheets or
   tabs**, so a `googleSheetsTool` that does is **blocking**.
 - **Version 1 and 2 nodes** are rewritten onto version 4's parameters for the

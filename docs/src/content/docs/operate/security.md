@@ -39,7 +39,9 @@ the code.
 because locking out the people who use it would be worse than leaving it as it was.
 Everyone who can reach its port is an administrator. The log says so at every start
 and the dashboard shows an invitation, until somebody with the setup code [creates
-the owner account](/operate/upgrades/#a-server-that-ran-without-a-sign-in).
+the owner account](/operate/upgrades/#a-server-that-ran-without-a-sign-in). An API
+key that anybody made before then keeps full access: look through **Settings**, **API
+keys**, and remove those you don't know.
 
 [`auth.enabled`](/operate/configuration-reference/#authenabled) overrides all of
 this. `true` always asks for a credential. `false` never does: use it only where

@@ -315,9 +315,10 @@ computer, and create the owner account. It takes effect at once:
 - The dashboard and the API ask for a sign-in or an API key. **Scripts and apps
   that call the API without a key stop working**, so make them one first, under
   **Settings**, **API keys**. A key made before the change works after it.
-- API keys and endpoint keys that exist already keep working. Revoke the ones you
-  don't recognize, and look through the active workflows: until now anybody could
-  make one.
+- **API keys that exist already keep full access**, also one that somebody else
+  made while the server was open, and it can make more keys. Look through
+  **Settings**, **API keys** right after you create the account, and remove those
+  you don't know. Do the same with the endpoint keys and the active workflows.
 - Webhooks, API endpoints, forms and chats of active workflows answer as before,
   and so do embed tokens.
 - Everything you built is in the owner's workspace.
