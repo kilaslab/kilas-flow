@@ -343,6 +343,28 @@ func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
 	holding.Wait()
 }
 
+// One customer that takes more than its part while there is plenty does not keep the
+// others out: it is ended when they need it.
+func TestOneCustomersThreadsDoNotKeepOthersOut(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	probeIn(t, s, "acme")
+	for _, threads := range []int{150, 300, 440, 470, 500} {
+		var holding sync.WaitGroup
+		holding.Go(func() {
+			_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "./probe",
+				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + strconv.Itoa(threads) + " 3s 1"}}})
+		})
+		time.Sleep(500 * time.Millisecond)
+		for range 5 {
+			if result := s.must(t, "globex", "/bin/true"); result.ExitCode != 0 {
+				t.Errorf("beside %d threads: %+v", threads, result)
+			}
+		}
+		holding.Wait()
+	}
+}
+
 // Customers that let go of their threads and take them again neither keep an owner's
 // command that runs already from starting what it needs, nor get one that takes all it
 // can to fill the container.

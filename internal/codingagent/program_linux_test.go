@@ -164,3 +164,20 @@ func TestTheCeilingKeepsWhatOthersNeed(t *testing.T) {
 		}
 	}
 }
+
+// Nobody's program holds more than its part where the next customer's could not start.
+func TestACustomerWithMoreThanItsPartNeverKeepsOthersOut(t *testing.T) {
+	for _, most := range []uint64{512, 1024, 2048, 4096, 1 << 16} {
+		for _, beside := range []int{1, 4, 11, 32} {
+			if _, _, err := share(256, beside, places{bounded: true, most: most, free: most}); err != nil {
+				continue // None starts at all, and it says so.
+			}
+			for free := range most {
+				around := places{bounded: true, most: most, free: free}
+				if _, err := around.ceiling(most-free, 256, beside, true, false); err != nil && !around.short(beside) {
+					t.Fatalf("%d places, %d beside, %d free: refused and not short", most, beside, free)
+				}
+			}
+		}
+	}
+}

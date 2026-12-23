@@ -14,7 +14,7 @@ func treeUse(int) (int64, int, int, bool) { return 0, 0, 0, false }
 
 func programShare(int, int) (int, int, error) { return 0, 0, errNoConfinement }
 
-func placesShort() bool { return false }
+func placesShort(int) bool { return false }
 
 func limitProcesses(int, int, bool, bool, bool) error { return errNoConfinement }
 

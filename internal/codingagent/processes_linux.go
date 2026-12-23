@@ -94,11 +94,15 @@ func programShare(processes, beside int) (each, most int, err error) {
 	return each, most, err
 }
 
-// placesShort says whether half of the places around this process are taken.
-func placesShort() bool {
-	around := placesAround(os.DirFS("/"))
-	return around.bounded && around.free < around.most/2
+// short says whether another customer's program would hardly find a place to start.
+// One that has more than its part is ended then, and not only where none is left: the
+// next one needs its supervisor too before it is let in.
+func (around places) short(beside int) bool {
+	const supervisors = 64
+	return around.bounded && around.free < around.reserve(beside)+around.third(beside)+noRoom+supervisors
 }
+
+func placesShort(beside int) bool { return placesAround(os.DirFS("/")).short(beside) }
 
 var errNeighbours = errors.New("too many processes of KilasFlow's user run outside the container KilasFlow is in; run it as a user that nothing else on the machine has")
 
@@ -165,6 +169,9 @@ func (around places) ceiling(counted uint64, threads, beside int, customer, apar
 	if customer {
 		limit = min(limit, around.most-kept)
 		if limit < counted+noRoom {
+			if counted <= around.most-around.free+third {
+				return 0, errNoPlaces // Some have just ended here.
+			}
 			return 0, errNeighbours
 		}
 	}

@@ -113,7 +113,7 @@ func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 				exceed(LimitMemory)
 			case program.MaxProcesses > 0 && processes > program.MaxProcesses:
 				exceed(LimitProcesses)
-			case program.Folders != nil && (threads > most || threads > each && placesShort()):
+			case program.Folders != nil && (threads > most || threads > each && placesShort(program.Beside)):
 				exceed(LimitThreads)
 			}
 		}
