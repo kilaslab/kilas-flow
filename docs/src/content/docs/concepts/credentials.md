@@ -494,7 +494,7 @@ connected each credential. No endpoint reads it.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-66 credential types ship.
+67 credential types ship.
 <!-- /generated:credential-types -->
 
 [Credential types](/reference/credential-types/) has the fields of each. *HTTP Request* means
