@@ -16,6 +16,123 @@ credential with no list of allowed domains can be sent to any host a workflow
 names, so [give it one](#where-a-credential-may-be-sent) before you let other
 people edit workflows.
 
+## Add a credential
+
+Open **Credentials** in the dashboard, press **New credential** and pick the
+type, or choose **New … credential** at the end of a node's credential picker.
+Fill in the fields and save. **Test** calls the service with what you typed,
+before or after saving. Over the API it is one request, and the answer holds the
+`id` a node refers to:
+
+```bash
+curl -X POST "$KILASFLOW_HOST/api/v1/credentials" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "OpenAI", "type": "openAiApi", "fields": {"apiKey": "sk-…"}}'
+```
+
+In a workflow document a node names it by type and ID:
+`"credentials": {"openAiApi": "cred_…"}`. [Credential
+types](/reference/credential-types/) lists every type with its fields.
+
+Most types want a key you copy from the service. The sections below are for the
+ones that need more.
+
+### Types with a Connect button
+
+Google, Microsoft, Slack, Reddit and generic OAuth2 credentials sign in through
+an app that you register with the provider. The steps are the same for each:
+
+1. Set [`server.public_url`](/operate/configuration-reference/#serverpublic_url)
+   to the address people open KilasFlow at. The providers accept a public `https`
+   address. Google, Microsoft and Reddit also take `localhost`, for a browser on
+   the same machine; Slack does not.
+2. Start a new credential of the type you need. The form shows an **OAuth
+   redirect URL**, which is that address with `/oauth/callback`.
+3. Register an app with the provider, give it that redirect URL, and copy its
+   client ID and secret into the form.
+4. Press **Connect**. The form saves the credential and opens the provider's
+   sign-in in a popup. Afterwards it reads **Connected**, with the account when
+   the provider names it.
+
+When you change the scopes, the client ID or the tenant of a saved credential,
+save it first and then press **Reconnect**: the sign-in uses what is saved, and new
+scopes hold only after it.
+
+**Google.** In the [Google Cloud console](https://console.cloud.google.com/),
+create a project, enable the APIs of the types you want, set up the consent
+screen, and create an OAuth client of the type **Web application**. One client
+serves every Google type. While the consent screen is in *Testing*, only the test
+users you list can sign in, and Google ends each sign-in after seven days. Publish
+the app, or make it *Internal* in a Google Workspace, before you rely on it.
+
+| Credential | Enable in the project |
+| --- | --- |
+| Gmail OAuth2 | Gmail API |
+| Google Drive OAuth2 | Google Drive API |
+| Google Sheets OAuth2, Google Sheets Trigger OAuth2 | Google Sheets API, and Google Drive API for the list of spreadsheets |
+| Google Calendar OAuth2 | Google Calendar API |
+| Google Docs OAuth2 | Google Docs API and Google Drive API |
+| Google Tasks OAuth2 | Google Tasks API |
+| Google Analytics OAuth2 | Google Analytics Data API and Google Analytics Admin API |
+| YouTube OAuth2 | YouTube Data API v3 |
+| Google Ads OAuth2 | Google Ads API. It also needs the **Developer token** of your manager account. |
+| Google OAuth2 API | The API you call. Write its scopes in **Scope**. |
+
+An operator can register one client for everybody and set
+[`google.client_id`](/operate/configuration-reference/#googleclient_id) and its
+secret. Client ID and secret may then be left empty on a credential. To sign in as
+a server rather than as a person, use a [service account](#google-service-accounts).
+
+**Microsoft.** Register an app in Microsoft Entra ID, add the redirect URL as a
+**Web** redirect URI, and create a client secret; copy its *value*, not its ID.
+Leave **Tenant** at `common` for work and personal accounts, or name your
+directory if the app serves only that one. For a shared mailbox, turn on **Use
+shared mailbox**, fill in its address, and add `Mail.ReadWrite.Shared` and
+`Mail.Send.Shared` to **Scope** before you connect. A client secret expires on the
+date you chose: make a new one before then.
+
+**Slack.** See [Slack Connect](#slack-connect). If all you need is one workspace of
+your own, the plain *Slack* type is less work: install the app and paste its bot
+token. The Slack Trigger takes that type only, with the app's signing secret.
+
+**Reddit.** Create an app of the type **web app** at `reddit.com/prefs/apps`. Its
+client ID stands under the app's name. Reddit may ask you to request API access
+first.
+
+**Any other OAuth2 provider.** Use the generic type and its own URLs: see [Generic
+OAuth2](#generic-oauth2).
+
+### LinkedIn
+
+The LinkedIn type has no Connect button: you paste an access token. In LinkedIn's
+developer portal, create an app, add the products *Sign In with LinkedIn using
+OpenID Connect* and *Share on LinkedIn*, and make a token in the portal's OAuth
+token tool with the scopes `openid`, `profile` and `w_member_social`. Posting as a
+page needs `w_organization_social` too. The token expires and nothing renews it,
+so paste a new one when posting starts to fail.
+
+### An API that has no node of its own
+
+On the HTTP Request node, set **Authentication** to *Predefined credential type*
+and pick the service under **Credential type**. The list holds every type that can
+sign a request, those with a node of their own included, so a Notion or GitHub
+credential also reaches the calls their nodes don't make. For a service that is
+not in the list, choose *Generic credential type* and one of Basic, Header, Bearer,
+Query, Custom or OAuth2, and fill in **Allowed hosts**.
+
+### Tokens and signatures you check yourself
+
+**JWT Auth** both signs and verifies. For tokens your own workflows make, set *Key
+Type* to Passphrase, *Algorithm* to HS256, and a *Secret* of at least 32 random
+characters. To accept another system's tokens, set *Key Type* to PEM Key and paste
+its **Public Key**, with the algorithm it signs with. Signing with a PEM key takes
+the **Private Key** as well. A Webhook, an API Endpoint and the JWT node use it;
+[Sign up and log in](/guides/sign-up-and-log-in/) builds a login with one.
+
+**HMAC Signature** checks requests to an API Endpoint. [HMAC
+signatures](/concepts/api-endpoints/#hmac-signatures) shows how a caller signs
+one.
+
 ## Storage: the sealed half and the public half
 
 A credential payload is split before it is written. `credentials.Split` walks the
@@ -192,7 +309,7 @@ the type:
 | `wordpressApi` | the host of the credential's own **Site URL** |
 | `microsoftOutlookOAuth2Api`, `microsoftExcelOAuth2Api` | `graph.microsoft.com` only |
 | `redditOAuth2Api` | `oauth.reddit.com` only, over `https` only |
-| `slackApi` | `slack.com` only |
+| `slackApi`, `slackOAuth2Api` | `slack.com` only |
 | `discordBotApi` | `discord.com` only |
 | `discordWebhookApi` | `discord.com` and `discordapp.com` |
 | `whatsAppApi` | `graph.facebook.com`, and `lookaside.fbsbx.com`, where Meta serves the media a media ID resolves to |
@@ -467,7 +584,8 @@ answers `409` as before.
 Not every type has a test. OpenAI (`GET {url}/models`), OpenRouter, Telegram
 (`GET {baseUrl}/bot<token>/getMe`) and the Google types are probed over HTTP,
 and the database types by connecting. A type with neither (the generic HTTP
-types, `jwtAuth` and `hmacAuth`) answers `untestable: true` rather than a
+types, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wahaApi`, `jwtAuth` and
+`hmacAuth`) answers `untestable: true` rather than a
 failure, and `GET /api/v1/credential-types` marks each type `testable` so the
 editor leaves Test off one it cannot probe. An optional field left empty is
 probed at its declared default, so a Telegram credential with no Base URL tests
@@ -538,7 +656,7 @@ those are not in this table.
 | `httpBearerAuth` | generic bearer token |
 | `httpQueryAuth` | any fixed-query-parameter API; the parameter name is a field |
 | `httpCustomAuth` | n8n's Custom Auth: a JSON template naming several headers and query parameters at once |
-| `jwtAuth` | verifying inbound JSON Web Tokens: a passphrase for HS, a PEM public key for RS, PS and ES |
+| `jwtAuth` | verifying JSON Web Tokens that arrive at a Webhook or an API Endpoint, and signing and verifying them in the JWT node: a passphrase for HS, a PEM key for RS, PS and ES |
 | `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint: the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
 | `postgres` | PostgreSQL connections from a workflow |
 | `mysql` | MySQL and MariaDB connections from a workflow |
@@ -562,9 +680,9 @@ those are not in this table.
 | `openAiApi` | OpenAI |
 | `googleGeminiApi` | Google Gemini (the OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai` endpoint) |
 | `openRouterApi` | OpenRouter |
-| `anthropicApi` | Anthropic, for the Anthropic Chat Model: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
+| `anthropicApi` | Anthropic, for the Anthropic Chat Model and the Coding Agent: the API key, sent as `x-api-key` with `anthropic-version`, and an optional base URL for a gateway |
 | `azureOpenAiApi` | Azure OpenAI, for the Azure OpenAI Chat Model and Embeddings Azure OpenAI: the resource's API key (sent as `api-key`), its resource name, the API version, and an optional custom endpoint |
-| `cohereApi` | Cohere, for Embeddings Cohere: the API key, sent as a bearer token, and an optional base URL for a gateway |
+| `cohereApi` | Cohere, for Embeddings Cohere and Reranker Cohere: the API key, sent as a bearer token, and an optional base URL for a gateway |
 | `mistralCloudApi` | Mistral AI, for Embeddings Mistral Cloud: the API key, sent as a bearer token |
 | `huggingFaceApi` | Hugging Face, for Embeddings Hugging Face Inference and the Hugging Face Inference Model: an access token allowed to call Inference Providers, sent as a bearer token |
 | `aws` | an AWS IAM access key, for Embeddings AWS Bedrock: the region, the access key ID, the secret access key and, for a temporary key, its session token. See [AWS access keys](#aws-access-keys) |
@@ -584,11 +702,10 @@ those are not in this table.
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
 | `googleTasksOAuth2Api` | the Google Tasks node and its tool, signed in with OAuth2 (scope `tasks`); same client ID and secret rules. Its test lists one of the account's task lists |
 | `youTubeOAuth2Api` | the YouTube node, signed in with OAuth2 (scope `youtube`, which covers every call the node makes; add `youtube.force-ssl` for HTTP Request calls to captions or comments); same client ID and secret rules. Its test lists the signed-in account's own channel |
-| `googleAnalyticsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
+| `googleAnalyticsOAuth2Api` | the Google Analytics node, and an HTTP Request in Predefined Credential Type mode, for the Google Analytics APIs, signed in with OAuth2 (scope `analytics.readonly`); same client ID and secret rules; its test lists one Analytics account summary |
 | `googleOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for any Google API: you list the scopes, and Connect asks Google for exactly those (it refuses to start with none); same client ID and secret rules; it has no test, since no one call answers under every scope |
 | `googleAdsOAuth2Api` | an HTTP Request in Predefined Credential Type mode, for the Google Ads API, signed in with OAuth2 (scope `adwords`) plus your **Developer token**, sent as the `developer-token` header unless the request sets its own; same client ID and secret rules; it has no test, since Google retires each Ads API version within about a year |
 | `githubApi` | the GitHub node, and an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
-| `githubApi` | an HTTP Request in Predefined Credential Type mode, for GitHub's REST API: a personal access token sent as `Authorization: token …` to the **GitHub server** (`https://api.github.com` unless you run GitHub Enterprise Server); its test reads the signed-in user |
 | `todoistApi` | an HTTP Request in Predefined Credential Type mode, for Todoist: the API token, sent as a bearer token; its test lists the account's labels |
 | `googlePalmApi` | an HTTP Request in Predefined Credential Type mode, for Gemini's native REST API (n8n's *Google Gemini(PaLM)* credential): the **Host** (default `https://generativelanguage.googleapis.com`) and the API key, sent in the `x-goog-api-key` header rather than n8n's `key` query parameter, which Google reads the same way but which would put the key in the URL; its test reads one entry of `{host}/v1beta/models`. `googleGeminiApi` stays the type for the OpenAI-compatible endpoint, which takes the key as a bearer token the native endpoints refuse |
 | `virusTotalApi` | an HTTP Request in Predefined Credential Type mode, for VirusTotal's v3 API: the API key, sent in the `x-apikey` header; its test reads the popular threat categories |
@@ -610,8 +727,8 @@ address to call. `openAiApi`'s field is spelled `apiKey` rather than the generic
 the PEM key an RS, PS or ES token's signature is checked against, and the key
 type has to agree with the algorithm: a credential that declares a PEM key while
 naming an HMAC algorithm is refused rather than verified against a public key
-used as a shared secret. `privateKey` is kept so an n8n-shaped payload stores
-unchanged; nothing on this server reads it.
+used as a shared secret. `privateKey` is what the JWT node signs with; verifying
+never reads it.
 
 Every ID and every field key is byte-identical to what an earlier version of this
 catalogue held, because a stored credential row is keyed by that ID and its
@@ -678,7 +795,7 @@ The declaration becomes exactly the `Type` a built-in is:
 | Manifest | Registered type |
 | --- | --- |
 | `id`, `displayName`, `description` | the same fields |
-| `fields[]` (`key`, `label`, `description`, `kind`, `required`, `default`, `options`, `typeOptions`) | `Properties`, in the shared property language. `kind` and `options` are validated and stored with the type, but the credential editor renders every field as a text input today and does not enforce option membership on save. |
+| `fields[]` (`key`, `label`, `description`, `kind`, `required`, `default`, `options`, `typeOptions`) | `Properties`, in the shared property language. `kind` and `options` are validated and stored with the type, and pick the control the form shows. Whether a value is one of the options is not checked on save. |
 | `fields[].secret: true` | the key is added to `Secrets`, and the field is also masked (`typeOptions.password`); `GET /credential-types` reports `secret: true, masked: true` |
 | `fields[].typeOptions.password` without `secret` | `masked: true`: hidden in the editor while typed, still returned by the API |
 | `authenticate` | the placement descriptor above, any of the six placements |
@@ -827,7 +944,8 @@ the credential stays connected on its new access token, because a provider
 need not issue refresh tokens at all.
 
 A refused credential answers `422` with `errors[].location` naming the body
-field: `body.name`, `body.type`, `body.allowedDomains` or `body.fields.<key>`.
+field: `body.name` (at most 120 characters), `body.type`, `body.allowedDomains`
+or `body.fields.<key>`.
 The message names the field by its label, for example `Header name is
 required.`.
 
@@ -1138,8 +1256,8 @@ identity are not supported.
 `internal/credentials/microsoft.go` (the `microsoftOutlookOAuth2Api` and `microsoftExcelOAuth2Api` types, their tenant, endpoints and Connect scopes),
 `internal/credentials/reddit.go` (the `redditOAuth2Api` type, its endpoints, scope and User-Agent),
 `internal/credentials/destination.go` (`TargetFields`, `RequireSecretsOnNewTarget`: which fields say where a secret goes, and the update rule),
+`internal/credentials/slack.go` (the `slackOAuth2Api` type, its scopes and token requests),
 `internal/repository/refresh.go` (renewing an OAuth token on `Resolve`),
-
 `internal/credentials/serviceaccount.go` (the `googleApi` type, its key parsing,
 the JWT bearer exchange and the token cache),
 `internal/credentials/aws.go` (the `aws` type and its test) and

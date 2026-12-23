@@ -128,11 +128,10 @@ resolved or checked against the private-address guard. An operator who needs
 egress through a proxy terminates it outside this client, where the proxy
 enforces its own policy.
 
-Both of the call sites that used to differ here are now constructed with the
-configured policy: the edit-time option loader and the webhook lifecycle
-coordinator are both handed the policy built out of `outbound.*`, so a custom
-allowlist, timeout or response-size bound applies to them exactly as it applies
-to a workflow's own HTTP node. `cmd/kilasflow/main.go` is where that wiring
+The edit-time option loader and the webhook lifecycle coordinator are handed the
+same policy, built out of `outbound.*`, so a custom allowlist, timeout or
+response-size bound applies to them exactly as it applies to a workflow's own
+HTTP node. `cmd/kilasflow/main.go` is where that wiring
 lives, and it is worth re-reading whenever a section is added to the policy.
 
 ### Credentials narrow it further
@@ -237,7 +236,7 @@ about at boot. The zero guard, and an empty root, refuse every SQLite credential
 
 **A SQLite open cannot hold a request or a worker.** The driver opens the file
 with no context, and only a running statement can be interrupted, so a blocked
-open used to ignore every deadline. It now runs in a goroutine the caller
+open would ignore every deadline. It therefore runs in a goroutine the caller
 abandons at its deadline, or after 30 seconds when the caller has none. If the
 driver returns later, the handle it opened is closed. While that open is still
 stuck, the same file is refused straight away rather than queued behind it, and
@@ -567,12 +566,32 @@ starts from a fixed set of roots such as `$json`, and allows field reads,
 operators and calls to functions on a closed list. It has no statements, no
 assignment and no access to the host. No denylist blocks `require('fs')`: it
 cannot be written. Unknown functions fail at parse time,
-which means at save time.
+which means at save time. An evaluation stops after 10 million steps and fails its
+node, and `repeat`, `padStart` and `padEnd` build at most 16 MiB of text, so an
+expression cannot hold a worker or exhaust the server's memory.
 
 `$env` exposes only variables prefixed `KILASFLOW_WORKFLOW_ENV_`, so a workflow
 cannot read the database DSN or the credential master key out of the process
 environment. The allowlist is built once at composition; nothing reads
 `os.Environ()` during execution.
+
+## Node packs that carry code
+
+Most [node packs](/reference/node-packs/) are a description: the server makes their
+requests itself, under the policy above. A pack with a WebAssembly module runs it in
+the same sandbox as the Go Code node, with only the host functions its manifest asks
+for: `http`, which goes through the same policy and scopes, and reading or writing
+the run's binary data. See [Build a WASM module pack](/guides/wasm-module-pack/).
+
+## Files on the server's disk
+
+The **Read/Write Files from Disk** node is the only one that reads or writes the
+server's own files, and it is off until you set
+[`files.root`](/operate/configuration-reference/#filesroot). Each tenant then works
+in a folder of its own below that directory, and a leading `/` in a path means that
+folder. A `..` or a symbolic link that leads out of it is refused. The node keeps no
+disk quota, so set one on the volume, and leave the setting empty on a shared
+server unless every tenant may keep files there.
 
 ## Payloads
 
@@ -608,7 +627,11 @@ administrator, and the server logs that on every boot. See
 **Most of the API has no rate limit.** What starts work does: by default a tenant
 may start 120 manual runs, receive 600 webhook deliveries and publish 600 events a
 minute, and more than that answers `429`
-([settings](/operate/configuration-reference/#ratelimitrun_per_minute)). Sign-in
+([settings](/operate/configuration-reference/#ratelimitrun_per_minute)). A tenant
+with 10,000 runs waiting in the queue gets `429` for further webhook deliveries
+until some have started
+([`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)).
+Sign-in
 allows ten attempts a minute per account and per address, and caps how many
 password hashes are computed at once. Reads and edits through the API are not
 limited.
