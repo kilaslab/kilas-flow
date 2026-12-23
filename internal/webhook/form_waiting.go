@@ -65,6 +65,9 @@ type FormWaiting struct {
 	embedded func(context.Context) bool
 	// now is the clock expiry is read against; nil is the wall clock.
 	now func() time.Time
+	// formFollow keeps somebody whose run pauses between two pages. Nil
+	// thanks them instead.
+	formFollow *FormFollow
 }
 
 // NewFormWaiting builds the hosted form page handler. A nil waits answers
@@ -118,6 +121,10 @@ func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if handler.embedded != nil && handler.embedded(r.Context()) {
 		writeMessage(w, r, http.StatusForbidden, "Form unavailable", "This form cannot be answered from an embedded session.", false)
+		return
+	}
+	if strings.HasPrefix(token, formRunPrefix) {
+		handler.serveRun(w, r, token)
 		return
 	}
 	switch r.Method {
@@ -186,7 +193,13 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 			writeFormGone(w, r, http.StatusNotFound)
 			return
 		}
-		handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, 2*time.Second, page.Form.Attribution)
+		if page.Ending != nil {
+			// Shown before and opened again, by a reload or a tab restored:
+			// the author's own last screen, not a thank-you of the server's.
+			writeEnding(w, r, *page.Ending)
+			return
+		}
+		handler.follow(w, r, wait, *wait.ConsumedAt, token, formAskBound, page.Form.Attribution)
 		return
 	}
 	if !handler.clock().Before(wait.ExpiresAt) {
@@ -264,7 +277,7 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		}
 		return
 	}
-	handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, handler.limits.ResponseTimeout, page.Form.Attribution)
+	handler.follow(w, r, wait, handler.clock(), token, handler.limits.ResponseTimeout, page.Form.Attribution)
 }
 
 // pinHiddenFields puts each hidden field's own value into a submission,
@@ -284,11 +297,30 @@ func pinHiddenFields(form Form, fields map[string]any) {
 	}
 }
 
-// follow answers a browser whose submission resumed a run, once the run stops
-// again or the bound runs out.
-func (handler *FormWaiting) follow(w http.ResponseWriter, r *http.Request, tenant, executionID, token string, bound time.Duration, attribution bool) {
-	step := awaitFormStep(r.Context(), handler.waits, repository.TenantScope{ID: tenant}, executionID, bound)
-	answerFormStep(w, r, step, token, "Form submitted", "Your response has been recorded.", attribution)
+// follow answers a browser whose submission, at since, resumed a run, once
+// the run stops again or the bound runs out.
+func (handler *FormWaiting) follow(w http.ResponseWriter, r *http.Request, wait repository.Wait, since time.Time, token string, bound time.Duration, attribution bool) {
+	step := awaitFormStep(r.Context(), handler.waits, handler.formFollow, repository.TenantScope{ID: wait.TenantID}, wait.ExecutionID, since, bound)
+	handler.answerStep(w, r, step, token, "Your response has been recorded.", attribution)
+}
+
+// answerStep answers for where a run stood. While there is no page to show
+// yet, that is a page which asks again at the token's own address.
+func (handler *FormWaiting) answerStep(w http.ResponseWriter, r *http.Request, step formStep, token, message string, attribution bool) {
+	again := 2 * time.Second
+	switch step.kind {
+	case formStepPaused:
+		again = handler.formFollow.askAgainIn(step.until)
+	case formStepWorking:
+	default:
+		answerFormStep(w, r, step, "Form submitted", message, attribution)
+		return
+	}
+	address := engine.FormWaitingPath(token)
+	// The header and not a meta element: browsers ignore that one on a page
+	// whose sandbox allows no script, which is every page here.
+	w.Header().Set("Refresh", strconv.Itoa(int(again/time.Second))+"; url="+address)
+	writePage(w, http.StatusAccepted, renderFormWorking(pageLanguage(r), address))
 }
 
 // formStepKind is where a run stood when the boundary stopped watching it.
@@ -300,6 +332,9 @@ const (
 	// formStepElsewhere: the run waits, but not on a form — a timer, an
 	// approval, a webhook — so there is no next page to show.
 	formStepElsewhere
+	// formStepPaused: the run waits on a timer that ends soon, with a page of
+	// the form behind it (see FormFollow).
+	formStepPaused
 	// formStepFinished: the run ended.
 	formStepFinished
 	// formStepWorking: the bound ran out with the run still going, or the
@@ -311,6 +346,8 @@ type formStep struct {
 	kind   formStepKind
 	token  string
 	status execution.Status
+	// until is when a pause ends.
+	until time.Time
 }
 
 // awaitFormStep watches one execution until it stops at a form page, stops
@@ -321,10 +358,16 @@ type formStep struct {
 // the same transaction that writes the row. A run that was just resumed reads
 // queued in that same transaction, so the spent wait it was holding is never
 // mistaken for the next one.
-func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository.TenantScope, executionID string, bound time.Duration) formStep {
+//
+// keep, which may be nil, decides whether a pause that began after the
+// submission at since is worth staying for. The end of one is sat out here, a
+// little past the bound if it takes that.
+func awaitFormStep(ctx context.Context, follower FormFollower, keep *FormFollow, tenant repository.TenantScope, executionID string, since time.Time, bound time.Duration) formStep {
 	deadline := time.Now().Add(bound)
+	latest := deadline.Add(formPauseHeld)
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
+	var kept uint
 	for {
 		status, _, err := follower.ExecutionState(ctx, tenant, executionID)
 		if err == nil {
@@ -337,7 +380,26 @@ func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository
 					if raw, ok := engine.FormPageOf(wait); ok && FollowedByForms(raw) {
 						return formStep{kind: formStepPage, token: wait.ResumeToken}
 					}
-					return formStep{kind: formStepElsewhere, status: status}
+					if kept != wait.ID {
+						if !keep.keeps(ctx, wait, since) {
+							return formStep{kind: formStepElsewhere, status: status}
+						}
+						kept = wait.ID
+					}
+					rest := wait.ExpiresAt.Sub(keep.clock())
+					if rest > formPauseHeld {
+						return formStep{kind: formStepPaused, until: wait.ExpiresAt}
+					}
+					// What the run does next needs a moment after the timer.
+					if end := time.Now().Add(rest + time.Second); end.After(deadline) {
+						deadline = end
+						if deadline.After(latest) {
+							deadline = latest
+						}
+					}
+					if !sleepUntil(ctx, rest) {
+						return formStep{kind: formStepWorking}
+					}
 				}
 			case execution.StatusSucceeded, execution.StatusFailed, execution.StatusCancelled:
 				return formStep{kind: formStepFinished, status: status}
@@ -351,6 +413,21 @@ func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository
 			return formStep{kind: formStepWorking}
 		case <-ticker.C:
 		}
+	}
+}
+
+// sleepUntil waits for rest to pass, and reports false when ctx ended first.
+func sleepUntil(ctx context.Context, rest time.Duration) bool {
+	if rest <= 0 {
+		return ctx.Err() == nil
+	}
+	timer := time.NewTimer(rest)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 
@@ -387,7 +464,7 @@ func (handler *Handler) awaitFormAnswer(ctx context.Context, follower FormFollow
 			}
 		}()
 	}
-	step := awaitFormStep(watching, follower, tenant, executionID, handler.limits.ResponseTimeout)
+	step := awaitFormStep(watching, follower, nil, tenant, executionID, time.Time{}, handler.limits.ResponseTimeout)
 	select {
 	case response := <-published:
 		return step, handler.withFile(response, binding.TenantID, executionID), true
@@ -403,10 +480,10 @@ func (handler *Handler) awaitFormAnswer(ctx context.Context, follower FormFollow
 
 // answerFormStep writes the answer for where the run stood. A next page is a
 // 303 to its own address, so a reload never re-posts the page just submitted.
-// follow is the spent token the browser can reload from while the run is still
-// working; empty (a trigger's first submission has no token yet) answers with
-// the acknowledgement instead.
-func answerFormStep(w http.ResponseWriter, r *http.Request, step formStep, follow, title, message string, attribution bool) {
+// A run with no page yet is answered with the acknowledgement; whoever has an
+// address to ask again from sends the person there first (see answerStep and
+// followFormRun).
+func answerFormStep(w http.ResponseWriter, r *http.Request, step formStep, title, message string, attribution bool) {
 	switch step.kind {
 	case formStepPage:
 		w.Header().Set("Cache-Control", "no-store")
@@ -415,12 +492,6 @@ func answerFormStep(w http.ResponseWriter, r *http.Request, step formStep, follo
 		if step.status != execution.StatusSucceeded {
 			writeMessage(w, r, http.StatusInternalServerError, "Problem submitting response",
 				"Your answers were received, but the workflow behind this form did not finish.", attribution)
-			return
-		}
-		writeMessage(w, r, http.StatusOK, title, message, attribution)
-	case formStepWorking:
-		if follow != "" {
-			writePage(w, http.StatusAccepted, renderFormWorking(pageLanguage(r), engine.FormWaitingPath(follow)))
 			return
 		}
 		writeMessage(w, r, http.StatusOK, title, message, attribution)
