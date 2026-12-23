@@ -1,6 +1,7 @@
 package datastore
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 )
@@ -76,6 +77,19 @@ func ProjectTrace(nodeType string, output json.RawMessage) json.RawMessage {
 		return output
 	}
 	return summary
+}
+
+// IsTraceSummary reports whether a stored node output is the summary
+// ProjectTrace leaves in place of a data table's rows. Any other output is a
+// list of ports, so the two cannot be mistaken for each other.
+func IsTraceSummary(output json.RawMessage) bool {
+	if trimmed := bytes.TrimSpace(output); len(trimmed) == 0 || trimmed[0] != '{' {
+		return false
+	}
+	var summary struct {
+		Datastore *traceBody `json:"datastore"`
+	}
+	return json.Unmarshal(output, &summary) == nil && summary.Datastore != nil
 }
 
 // collectRowIDs counts every object with a numeric "id" and keeps the first
