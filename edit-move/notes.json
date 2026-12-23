@@ -98,17 +98,21 @@
  "perf": {
   "long": [
    {
-    "at": 567,
-    "ms": 176
+    "at": 167,
+    "ms": 66
    },
    {
-    "at": 801,
-    "ms": 157
+    "at": 531,
+    "ms": 115
+   },
+   {
+    "at": 690,
+    "ms": 100
    }
   ],
   "shift": [
    {
-    "at": 765,
+    "at": 664,
     "value": 0,
     "input": false,
     "who": [
@@ -117,13 +121,13 @@
     ]
    },
    {
-    "at": 1968,
+    "at": 1778,
     "value": 0.002,
     "input": true,
     "who": []
    },
    {
-    "at": 2000,
+    "at": 1794,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -133,7 +137,7 @@
     ]
    },
    {
-    "at": 2393,
+    "at": 2200,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -143,7 +147,7 @@
     ]
    },
    {
-    "at": 2803,
+    "at": 2588,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -151,7 +155,7 @@
     ]
    },
    {
-    "at": 3278,
+    "at": 3036,
     "value": 0.0045,
     "input": true,
     "who": [
@@ -160,13 +164,13 @@
     ]
    },
    {
-    "at": 3795,
+    "at": 3535,
     "value": 0.002,
     "input": true,
     "who": []
    },
    {
-    "at": 4414,
+    "at": 4084,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -176,7 +180,7 @@
     ]
    },
    {
-    "at": 4866,
+    "at": 4483,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -186,7 +190,7 @@
     ]
    },
    {
-    "at": 5765,
+    "at": 5337,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -194,7 +198,7 @@
     ]
    },
    {
-    "at": 6193,
+    "at": 5733,
     "value": 0.0142,
     "input": true,
     "who": [
@@ -204,7 +208,7 @@
     ]
    },
    {
-    "at": 6590,
+    "at": 6133,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -214,7 +218,7 @@
     ]
    },
    {
-    "at": 6995,
+    "at": 6500,
     "value": 0.2087,
     "input": true,
     "who": [
@@ -224,7 +228,7 @@
     ]
    },
    {
-    "at": 7392,
+    "at": 6888,
     "value": 0.2087,
     "input": true,
     "who": [
@@ -234,7 +238,7 @@
     ]
    },
    {
-    "at": 7806,
+    "at": 7300,
     "value": 0.009,
     "input": true,
     "who": [
@@ -244,7 +248,7 @@
     ]
    },
    {
-    "at": 9856,
+    "at": 9069,
     "value": 0.0013,
     "input": true,
     "who": [
@@ -254,7 +258,7 @@
     ]
    },
    {
-    "at": 10259,
+    "at": 9457,
     "value": 0.0145,
     "input": true,
     "who": [
@@ -264,7 +268,7 @@
     ]
    },
    {
-    "at": 10673,
+    "at": 9850,
     "value": 0.0042,
     "input": true,
     "who": [
@@ -274,7 +278,7 @@
     ]
    },
    {
-    "at": 11958,
+    "at": 11083,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -282,7 +286,7 @@
     ]
    },
    {
-    "at": 13239,
+    "at": 12350,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -292,7 +296,7 @@
     ]
    },
    {
-    "at": 13256,
+    "at": 12370,
     "value": 0.0002,
     "input": true,
     "who": [
@@ -305,739 +309,66 @@
   "event": [
    {
     "type": "pointerout",
-    "at": 1789,
-    "ms": 64,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1789,
-    "ms": 64
-   },
-   {
-    "type": "pointerleave",
-    "at": 1789,
-    "ms": 64
-   },
-   {
-    "type": "pointerover",
-    "at": 1789,
-    "ms": 64,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1789,
-    "ms": 64,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1789,
-    "ms": 64,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1826,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerover",
-    "at": 1826,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerenter",
-    "at": 1826,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 1826,
-    "ms": 40
-   },
-   {
-    "type": "mouseout",
-    "at": 1826,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 1826,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerout",
-    "at": 1842,
-    "ms": 56,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1842,
-    "ms": 56
-   },
-   {
-    "type": "pointerleave",
-    "at": 1842,
-    "ms": 56
-   },
-   {
-    "type": "pointerover",
-    "at": 1842,
-    "ms": 56,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1842,
-    "ms": 56,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1842,
-    "ms": 56,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1861,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerover",
-    "at": 1861,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerenter",
-    "at": 1861,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 1861,
-    "ms": 40
-   },
-   {
-    "type": "mouseout",
-    "at": 1861,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 1861,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerout",
-    "at": 1883,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1883,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 1883,
-    "ms": 48
-   },
-   {
-    "type": "pointerover",
-    "at": 1883,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1883,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1883,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1909,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerover",
-    "at": 1909,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerenter",
-    "at": 1909,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 1909,
-    "ms": 40
-   },
-   {
-    "type": "mouseout",
-    "at": 1909,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 1909,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerout",
-    "at": 1917,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1917,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 1917,
-    "ms": 48
-   },
-   {
-    "type": "pointerover",
-    "at": 1917,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1917,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1917,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1935,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1935,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 1935,
-    "ms": 48
-   },
-   {
-    "type": "pointerover",
-    "at": 1935,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1935,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1935,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1952,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "pointerleave",
-    "at": 1952,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 1952,
-    "ms": 48
-   },
-   {
-    "type": "pointerover",
-    "at": 1952,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseout",
-    "at": 1952,
-    "ms": 48,
-    "target": "svg"
-   },
-   {
-    "type": "mouseover",
-    "at": 1952,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 1961,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerover",
-    "at": 1961,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerenter",
-    "at": 1961,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 1961,
-    "ms": 40
-   },
-   {
-    "type": "mouseout",
-    "at": 1961,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 1961,
-    "ms": 40,
-    "target": "svg"
-   },
-   {
-    "type": "pointerup",
-    "at": 1968,
-    "ms": 56,
-    "target": "svg"
-   },
-   {
-    "type": "mouseup",
-    "at": 1968,
-    "ms": 56,
-    "target": "svg"
-   },
-   {
-    "type": "click",
-    "at": 1968,
-    "ms": 56,
-    "target": "svg"
-   },
-   {
-    "type": "pointerout",
-    "at": 1990,
+    "at": 1759,
     "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerleave",
-    "at": 1990,
+    "at": 1759,
     "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 1990,
-    "ms": 40
-   },
-   {
-    "type": "pointerleave",
-    "at": 1990,
-    "ms": 40
-   },
-   {
-    "type": "pointerleave",
-    "at": 1990,
-    "ms": 40
-   },
-   {
-    "type": "pointerleave",
-    "at": 1990,
-    "ms": 40
-   },
-   {
-    "type": "pointerleave",
-    "at": 1990,
-    "ms": 40
-   },
-   {
-    "type": "pointerleave",
-    "at": 1990,
+    "at": 1759,
     "ms": 40
    },
    {
     "type": "pointerover",
-    "at": 1990,
+    "at": 1759,
     "ms": 40,
     "target": "DIV"
    },
    {
     "type": "mouseout",
-    "at": 1990,
+    "at": 1759,
     "ms": 40,
     "target": "svg"
    },
    {
     "type": "mouseover",
-    "at": 1990,
+    "at": 1759,
     "ms": 40,
     "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 2779,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerover",
-    "at": 2779,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "pointerenter",
-    "at": 2779,
-    "ms": 40
-   },
-   {
-    "type": "mouseout",
-    "at": 2779,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 2779,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "pointerdown",
-    "at": 2779,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "mousedown",
-    "at": 2779,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "pointerup",
-    "at": 2780,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "mouseup",
-    "at": 2780,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "click",
-    "at": 2780,
-    "ms": 40,
-    "target": "path"
-   },
-   {
-    "type": "pointerup",
-    "at": 4397,
-    "ms": 40
-   },
-   {
-    "type": "mouseup",
-    "at": 4397,
-    "ms": 40
-   },
-   {
-    "type": "pointerover",
-    "at": 4397,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "mouseover",
-    "at": 4397,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "keydown",
-    "at": 4850,
-    "ms": 40
-   },
-   {
-    "type": "keydown",
-    "at": 4853,
-    "ms": 40
    },
    {
     "type": "keyup",
-    "at": 5769,
-    "ms": 40,
-    "target": "DIV"
-   },
-   {
-    "type": "keydown",
-    "at": 11065,
-    "ms": 80,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerout",
-    "at": 11099,
-    "ms": 48,
-    "target": "path"
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerleave",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerover",
-    "at": 11099,
-    "ms": 48,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "pointerenter",
-    "at": 11099,
-    "ms": 48
-   },
-   {
-    "type": "mouseout",
-    "at": 11099,
-    "ms": 48,
-    "target": "path"
-   },
-   {
-    "type": "mouseover",
-    "at": 11099,
+    "at": 6888,
     "ms": 48,
     "target": "DIV"
    },
    {
     "type": "keyup",
-    "at": 11099,
-    "ms": 120,
+    "at": 6893,
+    "ms": 40,
     "target": "DIV"
    },
    {
     "type": "keydown",
-    "at": 11565,
-    "ms": 56
+    "at": 10235,
+    "ms": 48,
+    "target": "DIV"
    },
    {
     "type": "keyup",
-    "at": 11576,
-    "ms": 40,
+    "at": 10257,
+    "ms": 72,
     "target": "DIV"
+   },
+   {
+    "type": "keydown",
+    "at": 10685,
+    "ms": 40
    }
   ]
  },

@@ -5,7 +5,7 @@
    "long": [],
    "shift": [
     {
-     "at": 1940,
+     "at": 1650,
      "value": 0.0001,
      "input": true,
      "who": [
@@ -15,7 +15,7 @@
      ]
     },
     {
-     "at": 1979,
+     "at": 1668,
      "value": 0.0142,
      "input": true,
      "who": [
@@ -24,23 +24,13 @@
      ]
     },
     {
-     "at": 2205,
-     "value": 0.0038,
+     "at": 1905,
+     "value": 0.005,
      "input": true,
      "who": [
       "SECTION space-y-2 677->697",
       "DIV flex gap-1 649->669",
-      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
-     ]
-    },
-    {
-     "at": 2234,
-     "value": 0.0001,
-     "input": true,
-     "who": [
-      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
-      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
-      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
      ]
     }
    ],
@@ -57,7 +47,7 @@
    "long": [],
    "shift": [
     {
-     "at": 5485,
+     "at": 5133,
      "value": 0.0144,
      "input": true,
      "who": [
@@ -67,7 +57,7 @@
      ]
     },
     {
-     "at": 5515,
+     "at": 5146,
      "value": 0.0142,
      "input": true,
      "who": [
@@ -76,7 +66,7 @@
      ]
     },
     {
-     "at": 6517,
+     "at": 6150,
      "value": 0,
      "input": false,
      "who": [
@@ -84,23 +74,13 @@
      ]
     },
     {
-     "at": 12679,
-     "value": 0.0043,
+     "at": 12324,
+     "value": 0.0054,
      "input": false,
      "who": [
       "SECTION space-y-2 677->697",
       "DIV flex gap-1 649->669",
-      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
-     ]
-    },
-    {
-     "at": 12702,
-     "value": 0.0001,
-     "input": false,
-     "who": [
-      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
-      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
-      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
      ]
     }
    ],
@@ -122,7 +102,7 @@
    "button[Show all] 44x16"
   ],
   "covered": [
-   "div[Chat model provides model] under button[Session 1620d…, copy the full session ID]",
+   "div[Chat model provides model] under button[Session 7679a…, copy the full session ID]",
    "div[Conversation memory provides memory] under button[Logs Calls: 1]",
    "div[Calculator provides tool] under button[Logs Calls: 1]"
   ]

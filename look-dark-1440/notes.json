@@ -1,0 +1,74 @@
+{
+ "empty audit": {
+  "small": [
+   "button[Rename workflow: Untitled workflow] 176x16",
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "agent audit": {
+  "cut": [
+   "p[When chat message received] 165>128",
+   "p[Is the customer a VIP member?] 178>128",
+   "p[Tell the VIP desk about it] 144>128"
+  ],
+  "small": [
+   "button[Rename workflow: Customer support agent for the wh] 176x16",
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "agent selected": {
+  "cut": [
+   "p[When chat message received] 165>128",
+   "p[Is the customer a VIP member?] 178>128",
+   "p[Tell the VIP desk about it] 144>128"
+  ],
+  "small": [
+   "button[Rename workflow: Customer support agent for the wh] 176x16",
+   "button[Workflow active] 24x14",
+   "input[] 303x18",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Tell the VIP desk about it output main] under input[]",
+   "div[Log to the order table output main] under div[Prompt* Fixed Expression Run the workflow to see t]",
+   "div[Format reply input main] under div[Maximum tool iterations Fixed Expression]",
+   "div[Format reply output main] under span[Fixed]",
+   "button[Add a step after Format reply] under span[Expression]"
+  ]
+ },
+ "mixed audit": {
+  "cut": [
+   "p[New lead from the website contact form] 226>128"
+  ],
+  "small": [
+   "button[Rename workflow: Mixed nodes] 176x16",
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "ran": "ok",
+ "executions audit": {
+  "cut": [
+   "p[GET http://127.0.0.1:42503/?ms=700] 176>128",
+   "div[Nightly order sync · Executions · KilasFlow] 297>1"
+  ],
+  "small": [
+   "input[workflow-runs-auto-refresh] 14x14"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load orders input main] under div[]",
+   "div[Load orders output main] under div[]",
+   "div[Shape them input main] under div[]",
+   "div[Shape them output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [],
+  "shift": [],
+  "event": []
+ },
+ "errors": []
+}

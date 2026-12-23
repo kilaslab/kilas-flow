@@ -1,0 +1,104 @@
+{
+ "empty audit": {
+  "small": [
+   "button[Ubah nama alur kerja: Untitled workflow] 8x16",
+   "button[Alur kerja aktif] 24x14"
+  ]
+ },
+ "agent audit": {
+  "cut": [
+   "p[When chat message received] 165>128",
+   "p[Is the customer a VIP member?] 178>128",
+   "p[Tell the VIP desk about it] 144>128"
+  ],
+  "small": [
+   "button[Ubah nama alur kerja: Customer support agent for t] 8x16",
+   "button[Alur kerja aktif] 24x14"
+  ]
+ },
+ "agent selected": {
+  "cut": [
+   "p[When chat message received] 165>128",
+   "p[Is the customer a VIP member?] 178>128",
+   "p[Tell the VIP desk about it] 144>128"
+  ],
+  "small": [
+   "button[Ubah nama alur kerja: Customer support agent for t] 8x16",
+   "button[Alur kerja aktif] 24x14",
+   "input[] 316x18",
+   "button[] 32x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[When chat message received port keluaran main] under span[Node AI]",
+   "div[Support agent masukan main] under input[]",
+   "div[Support agent port keluaran main] under input[]",
+   "div[Support agent lampiran Chat Model] under input[]",
+   "div[Support agent lampiran Memory] under input[]",
+   "div[Support agent lampiran Tools] under input[]",
+   "div[Support agent lampiran Output Parser] under input[]",
+   "button[Tambah Output Parser ke Support agent] under p[kilasflow.agent]",
+   "div[Chat model menyediakan model] under div[Konfigurasi node]",
+   "div[Conversation memory menyediakan memory] under button[Pengaturan]",
+   "div[Calculator menyediakan tool] under div[Konfigurasi node]",
+   "div[Is the customer a VIP member? masukan main] under input[]",
+   "div[Is the customer a VIP member? port keluaran true] under input[]",
+   "div[Is the customer a VIP member? port keluaran false] under input[]",
+   "div[Tell the VIP desk about it masukan main] under div[]",
+   "div[Tell the VIP desk about it port keluaran main] under div[]",
+   "div[Log to the order table masukan main] under div[Nama node kilasflow.agent]",
+   "div[Log to the order table port keluaran main] under div[Nama node kilasflow.agent]",
+   "div[Format reply masukan main] under input[]",
+   "div[Format reply port keluaran main] under input[]",
+   "button[Tambah langkah setelah Format reply] under div[Nama node kilasflow.agent]",
+   "a[Svelte Flow attribution] under span[Ekspresi]",
+   "button[Perbesar] under div[Prompt* Tetap Ekspresi Jalankan workflow untuk mel]",
+   "button[Perkecil] under label[System prompt (legacy)]",
+   "button[Sesuaikan tampilan] under input[]",
+   "button[Rapikan] under div[Prompt* Tetap Ekspresi Jalankan workflow untuk mel]",
+   "button[Jalankan langkah Support agent] under div[]",
+   "button[Sematkan data Support agent] under div[]",
+   "button[Ganti nama Support agent] under div[]",
+   "button[Nonaktifkan Support agent] under div[]",
+   "button[Hapus Support agent] under div[]",
+   "button[workflow-chat-button] under div[Prompt* Tetap Ekspresi Jalankan workflow untuk mel]",
+   "button[Chat] under span[AI Agent versi 1]",
+   "button[Log] under footer[AI Agent versi 1 Runs a model with optional memory]",
+   "button[Chat dan log] under span[Runs a model with optional memory and tools until ]"
+  ]
+ },
+ "mixed audit": {
+  "cut": [
+   "p[New lead from the website contact form] 226>128"
+  ],
+  "small": [
+   "button[Ubah nama alur kerja: Mixed nodes] 8x16",
+   "button[Alur kerja aktif] 24x14"
+  ]
+ },
+ "ran": "ok",
+ "executions audit": {
+  "cut": [
+   "p[GET http://127.0.0.1:39189/?ms=700] 174>128",
+   "div[Nightly order sync · Eksekusi · KilasFlow] 282>1"
+  ],
+  "small": [
+   "input[workflow-runs-auto-refresh] 14x14"
+  ],
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Load orders masukan main] under div[]",
+   "div[Load orders port keluaran main] under div[]",
+   "div[Shape them masukan main] under div[]",
+   "div[Shape them port keluaran main] under div[]",
+   "div[Done masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [],
+  "shift": [],
+  "event": []
+ },
+ "errors": []
+}

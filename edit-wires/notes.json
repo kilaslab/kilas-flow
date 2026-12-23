@@ -43,9 +43,9 @@
  },
  "sticky dblclick": "button[Execute step Sticky Note|Execute step]",
  "zoom keys": [
-  "+ translate(160px, 230.8px) scale(1.2)",
-  "- translate(236px, 264px) scale(1)",
-  "0 translate(236px, 264px) scale(1)",
+  "+ translate(124px, 230.8px) scale(1.2)",
+  "- translate(206px, 264px) scale(1)",
+  "0 translate(206px, 264px) scale(1)",
   "1 translate(284px, 124px) scale(1)"
  ],
  "shortcuts dialog": {

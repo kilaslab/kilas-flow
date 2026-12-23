@@ -33,7 +33,7 @@
   "a": "a[Semua alur kerja|]",
   "again": 1
  },
- "save and leave": "http://127.0.0.1:22772/app/workflows/wf_01a2a092-d411-7581-8e6e-20d6f4b8aa5e/executions",
+ "save and leave": "http://127.0.0.1:29230/app/workflows/wf_01a2a09a-1f8e-725e-a3a0-47e4bd6e3b68/executions",
  "errors": [
   "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration"
  ]

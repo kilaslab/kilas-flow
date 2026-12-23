@@ -1,24 +1,24 @@
 {
  "open": {
-  "wall": 1274,
+  "wall": 1403,
   "perf": {
    "long": [
     {
-     "at": 178,
-     "ms": 52
+     "at": 223,
+     "ms": 88
     },
     {
-     "at": 249,
-     "ms": 201
+     "at": 332,
+     "ms": 237
     },
     {
-     "at": 450,
-     "ms": 57
+     "at": 569,
+     "ms": 69
     }
    ],
    "shift": [
     {
-     "at": 237,
+     "at": 318,
      "value": 0,
      "input": false,
      "who": [
@@ -30,28 +30,28 @@
    "event": []
   }
  },
- "time to tiles": 382,
+ "time to tiles": 447,
  "wheel pan": {
-  "count": 122,
+  "count": 127,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2033
+  "ms": 2117
  },
  "wheel zoom": {
   "count": 177,
   "worst": 33,
   "over34": 0,
   "over100": 0,
-  "ms": 2980
+  "ms": 3042
  },
  "mouse pan": {
   "f": {
-   "count": 161,
+   "count": 233,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 2678
+   "ms": 3874
   },
   "moved": true
  },
@@ -60,21 +60,21 @@
   "worst": 33,
   "over34": 0,
   "over100": 0,
-  "ms": 1979
+  "ms": 2040
  },
  "select opens inspector": {
   "f": {
-   "count": 169,
-   "worst": 33,
+   "count": 179,
+   "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 2886
+   "ms": 2975
   },
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 6184,
+     "at": 6781,
      "value": 0.002,
      "input": true,
      "who": [
@@ -82,34 +82,129 @@
      ]
     }
    ],
-   "event": []
+   "event": [
+    {
+     "type": "pointerout",
+     "at": 6760,
+     "ms": 48,
+     "target": "DIV"
+    },
+    {
+     "type": "pointerover",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "pointerenter",
+     "at": 6760,
+     "ms": 48
+    },
+    {
+     "type": "mouseout",
+     "at": 6760,
+     "ms": 48,
+     "target": "DIV"
+    },
+    {
+     "type": "mouseover",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "pointerdown",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "mousedown",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "pointerup",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "mouseup",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    },
+    {
+     "type": "click",
+     "at": 6760,
+     "ms": 48,
+     "target": "path"
+    }
+   ]
   }
  },
  "select another": {
-  "count": 161,
+  "count": 173,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2677
+  "ms": 2869
  },
  "drag a node": {
   "f": {
-   "count": 692,
-   "worst": 67,
-   "over34": 7,
+   "count": 109,
+   "worst": 83,
+   "over34": 1,
    "over100": 0,
-   "ms": 11875
+   "ms": 1883
   },
   "perf": {
    "long": [
     {
-     "at": 8662,
-     "ms": 52
+     "at": 9519,
+     "ms": 60
     }
    ],
    "shift": [
     {
-     "at": 8678,
+     "at": 9537,
      "value": 0.0001,
      "input": true,
      "who": [
@@ -122,20 +217,20 @@
    "event": [
     {
      "type": "pointerup",
-     "at": 8624,
-     "ms": 104,
+     "at": 9478,
+     "ms": 112,
      "target": "svg"
     },
     {
      "type": "mouseup",
-     "at": 8624,
-     "ms": 104,
+     "at": 9478,
+     "ms": 112,
      "target": "svg"
     },
     {
      "type": "click",
-     "at": 8624,
-     "ms": 104,
+     "at": 9478,
+     "ms": 112,
      "target": "svg"
     }
    ]
@@ -143,87 +238,105 @@
  },
  "typing in the inspector": {
   "f": {
-   "count": 60,
-   "worst": 17,
+   "count": 123,
+   "worst": 33,
    "over34": 0,
    "over100": 0,
-   "ms": 1000
+   "ms": 2068
   },
   "perf": {
    "long": [],
    "shift": [],
-   "event": []
+   "event": [
+    {
+     "type": "keydown",
+     "at": 9737,
+     "ms": 40,
+     "target": "INPUT"
+    },
+    {
+     "type": "keypress",
+     "at": 9737,
+     "ms": 40,
+     "target": "INPUT"
+    }
+   ]
   }
  },
  "open node view": {
-  "count": 53,
+  "count": 74,
   "worst": 67,
-  "over34": 12,
+  "over34": 21,
   "over100": 0,
-  "ms": 1372
+  "ms": 2119
  },
  "close node view": {
-  "count": 18,
-  "worst": 67,
-  "over34": 3,
+  "count": 24,
+  "worst": 83,
+  "over34": 2,
   "over100": 0,
-  "ms": 450
+  "ms": 517
  },
  "open picker": {
   "count": 69,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 1135
+  "ms": 1147
  },
  "close picker": {
   "count": 77,
-  "worst": 17,
+  "worst": 33,
   "over34": 0,
   "over100": 0,
-  "ms": 1280
+  "ms": 1320
  },
  "select all": {
   "count": 135,
-  "worst": 117,
+  "worst": 133,
   "over34": 4,
   "over100": 4,
-  "ms": 2775
+  "ms": 2838
  },
  "drag all": {
-  "count": 82,
-  "worst": 117,
+  "count": 95,
+  "worst": 133,
   "over34": 2,
   "over100": 1,
-  "ms": 1500
+  "ms": 1733
  },
  "undo": {
-  "count": 39,
+  "count": 19,
   "worst": 100,
-  "over34": 2,
-  "over100": 0,
-  "ms": 802
+  "over34": 1,
+  "over100": 1,
+  "ms": 400
  },
  "tidy": {
-  "count": 137,
-  "worst": 83,
-  "over34": 3,
-  "over100": 0,
-  "ms": 2471
+  "count": 91,
+  "worst": 100,
+  "over34": 2,
+  "over100": 2,
+  "ms": 1706
  },
  "execute": {
   "f": {
-   "count": 238,
-   "worst": 33,
-   "over34": 0,
+   "count": 229,
+   "worst": 50,
+   "over34": 1,
    "over100": 0,
-   "ms": 4050
+   "ms": 4117
   },
   "perf": {
-   "long": [],
+   "long": [
+    {
+     "at": 17115,
+     "ms": 50
+    }
+   ],
    "shift": [
     {
-     "at": 15763,
+     "at": 17046,
      "value": 0.0004,
      "input": true,
      "who": [
@@ -233,7 +346,7 @@
      ]
     },
     {
-     "at": 15788,
+     "at": 17095,
      "value": 0.0142,
      "input": true,
      "who": [
@@ -243,7 +356,7 @@
      ]
     },
     {
-     "at": 15877,
+     "at": 17203,
      "value": 0.0086,
      "input": true,
      "who": [
@@ -253,7 +366,97 @@
      ]
     }
    ],
-   "event": []
+   "event": [
+    {
+     "type": "pointerout",
+     "at": 17037,
+     "ms": 40,
+     "target": "svg"
+    },
+    {
+     "type": "pointerleave",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerleave",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerleave",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerleave",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerover",
+     "at": 17037,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "pointerenter",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerenter",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "pointerenter",
+     "at": 17037,
+     "ms": 40
+    },
+    {
+     "type": "mouseout",
+     "at": 17037,
+     "ms": 40,
+     "target": "svg"
+    },
+    {
+     "type": "mouseover",
+     "at": 17037,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "pointerdown",
+     "at": 17037,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "mousedown",
+     "at": 17037,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "pointerup",
+     "at": 17038,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "mouseup",
+     "at": 17038,
+     "ms": 40,
+     "target": "BUTTON"
+    },
+    {
+     "type": "click",
+     "at": 17038,
+     "ms": 40,
+     "target": "BUTTON"
+    }
+   ]
   }
  },
  "errors": []

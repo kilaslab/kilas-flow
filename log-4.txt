@@ -5,4 +5,4 @@ Running 4 tests using 1 worker, shard 4 of 4
 [2/4] sweep/speed.spec.ts:6:2 › speed 100
 [3/4] sweep/speed.spec.ts:6:2 › speed 300
 [4/4] sweep/speed.spec.ts:41:2 › touch › touch
-  4 passed (1.2m)
+  4 passed (1.3m)
