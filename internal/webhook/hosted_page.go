@@ -50,6 +50,7 @@ var indonesianPageWords = map[string]string{
 	"Choose one.":            "Pilih salah satu.",
 	"Choose a file.":         "Pilih berkas.",
 	"required":               "wajib",
+	"Please check":           "Periksa dulu",
 	"Choose the file again.": "Pilih berkasnya lagi.",
 	"Nothing has been sent yet. Please check:":            "Belum ada yang terkirim. Periksa dulu:",
 	"This form was created with KilasFlow.":               "Formulir ini dibuat dengan KilasFlow.",
@@ -121,11 +122,16 @@ func wantsPage(r *http.Request) bool {
 // openPage starts a hosted page: everything up to and including its heading.
 // head is extra markup for the document's head, written by this package.
 func openPage(builder *strings.Builder, language, title, head string) {
+	openPageAs(builder, language, title, title, head)
+}
+
+// openPageAs is openPage for a page whose tab says something else than its heading.
+func openPageAs(builder *strings.Builder, language, tab, title, head string) {
 	builder.WriteString("<!doctype html>\n<html lang=\"" + language + "\">\n<head>\n<meta charset=\"utf-8\">\n")
 	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	builder.WriteString("<meta name=\"robots\" content=\"noindex\">\n")
 	builder.WriteString(head)
-	builder.WriteString("<title>" + html.EscapeString(title) + "</title>\n")
+	builder.WriteString("<title>" + html.EscapeString(tab) + "</title>\n")
 	builder.WriteString("<style>\n" + pageStyles + "</style>\n</head>\n<body>\n<main>\n")
 	builder.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n")
 }

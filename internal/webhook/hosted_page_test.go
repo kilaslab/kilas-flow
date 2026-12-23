@@ -95,6 +95,8 @@ func TestAnIncompleteFormComesBackWithItsAnswers(t *testing.T) {
 	if queued := h.queuedCount(); queued != 0 {
 		t.Errorf("%d runs were queued by a refused submission", queued)
 	}
+	// Said first by a screen reader, before the heading, which stays as it is.
+	assertShows(t, refused.Body.String(), "<title>Please check: Order</title>", "<h1>Order</h1>")
 
 	complete := serve(h.handler, asBrowser(http.MethodPost, address, "en", url.Values{"Name": {"Ayu"}, "Days": {"Mon", "Tue"}}))
 	if complete.Code != http.StatusOK || h.queuedCount() != 1 {
@@ -120,10 +122,7 @@ func TestAnIncompleteMultipartFormComesBackWithItsAnswers(t *testing.T) {
 	if refused.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", refused.Code)
 	}
-	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0" autofocus`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
-	if count := strings.Count(refused.Body.String(), " autofocus"); count != 1 {
-		t.Errorf("%d fields ask for the focus, want the first one to look at", count)
-	}
+	assertShows(t, refused.Body.String(), `aria-invalid="true" aria-describedby="problem-0"`, "Fill in this field.", `value="Tue" checked`, "Choose the file again.")
 }
 
 // What the star says to the eye is said in words where no attribute can: a

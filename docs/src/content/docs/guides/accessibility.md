@@ -15,11 +15,11 @@ Everything a workflow needs can be done from the keyboard.
 | Keys | What they do |
 | --- | --- |
 | Tab, Shift+Tab | Go through the toolbar, the nodes, the connections and the panel |
-| Enter on a node | Select it; Enter again opens it |
+| Space on a node, then Enter | Select it, then open it |
 | Arrow keys on a selected node | Move it. With Shift, further |
 | Tab on a selected node, or N | Add a step after it |
 | Shift+F10 on a node | Its actions, with **Connect to…**, which draws a connection without dragging |
-| Enter on a connection, then Delete | Remove it |
+| Space on a connection, then Delete | Remove it |
 | Escape | Let go of the node or connection; close the open panel or menu |
 | D, P, F2 | Turn the node off or on, pin its data, rename it |
 | Ctrl+Enter | Execute the workflow (⌘ instead of Ctrl on a Mac) |
@@ -47,8 +47,8 @@ turns a node off. Open **Keyboard shortcuts** in the toolbar and switch off
 - The end of a run, a copied node, a saved change and a chat reply are announced
   as they happen.
 - A field with a mistake is marked as such, and its message is read with it. A
-  [hosted form](/concepts/webhooks/) that comes back incomplete opens on the
-  first field to look at.
+  [hosted form](/concepts/webhooks/) that comes back incomplete says so in its
+  title and links to each field to look at.
 - Pages say their language, also after you switch between English and Indonesian.
 
 ## What is checked

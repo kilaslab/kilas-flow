@@ -20,7 +20,7 @@ Nothing checked accessibility. In the editor, Tab opened the node picker from ev
 - [x] Connect to… in a node's menu draws a connection without a drag
 - [x] A node describes its type, whether it is off or pinned, how its last run ended and which keys work on it, in the reader's language
 - [x] Shortcuts of one key can be turned off
-- [x] A form that comes back incomplete opens on the first field to look at
+- [x] A form that comes back incomplete says so in its title, and a required group of boxes says that it is required
 - [x] A browser test runs axe-core's WCAG 2.2 A and AA rules over the main surfaces in both themes, fails on a serious finding, and is shown to fail on a planted one
 - [x] The docs say what is checked and what is not
 

@@ -295,7 +295,14 @@ func RenderForm(form Form, action string) []byte {
 // a form in twice.
 func renderForm(language string, form Form, action string, submitted map[string]any, missing []string) []byte {
 	var builder strings.Builder
-	openPage(&builder, language, form.Title, "")
+	// The tab's title is the first thing a screen reader says of a page, and
+	// the only thing about this one that can say at once that it is the form
+	// again: the page's sandbox lets no field take the focus by itself.
+	tab := form.Title
+	if len(missing) > 0 {
+		tab = pageWord(language, "Please check") + ": " + form.Title
+	}
+	openPageAs(&builder, language, tab, form.Title, "")
 	if strings.TrimSpace(form.Description) != "" {
 		builder.WriteString("<p class=\"description\">" + html.EscapeString(form.Description) + "</p>\n")
 	}
@@ -315,7 +322,6 @@ func renderForm(language string, form Form, action string, submitted map[string]
 		state := fieldState{language: language, index: index, value: submitted[field.Label]}
 		if slices.Contains(missing, field.Label) {
 			state.problem = missingFieldProblem(field)
-			state.first = field.Label == missing[0]
 		}
 		builder.WriteString(renderField(field, state))
 	}
@@ -387,9 +393,6 @@ type fieldState struct {
 	// value is what was submitted for the field: text, or a list.
 	value   any
 	problem string
-	// first marks the first field to look at: the page that comes back opens
-	// on it, so a screen reader says what is wrong instead of starting over.
-	first bool
 }
 
 // has reports whether option is among the submitted choices.
@@ -432,9 +435,6 @@ func renderField(field FormField, state fieldState) string {
 	}
 	if state.problem != "" {
 		attributes += " aria-invalid=\"true\" aria-describedby=\"" + problemID + "\""
-	}
-	if state.first {
-		attributes += " autofocus"
 	}
 	mark := ""
 	if field.Required {
@@ -545,9 +545,6 @@ func renderChoices(field FormField, state fieldState, kind, mark, problem string
 		extra := attribute
 		if state.has(option) {
 			extra += " checked"
-		}
-		if state.first && index == 0 {
-			extra += " autofocus"
 		}
 		group.WriteString("<label class=\"choice\"><input type=\"" + kind + "\" id=\"" + name + "-" + strconv.Itoa(index) + "\" name=\"" + name +
 			"\" value=\"" + value + "\"" + extra + "> <span>" + value + "</span></label>\n")

@@ -147,8 +147,7 @@ for (const theme of ['dark', 'light'] as const) {
 		await check('hosted form', scanHosted);
 		await page.getByRole('button', { name: 'Submit' }).click();
 		await expect(page.getByRole('alert')).toContainText('Days');
-		// The page that comes back opens on the field to look at.
-		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+		await expect(page).toHaveTitle('Please check: Order');
 		await check('hosted form with a mistake', scanHosted);
 		const asked = await createWorkflow(base, APPROVAL);
 		const waiting = await runWorkflow(base, asked.id);
@@ -210,7 +209,7 @@ test('a workflow is read, connected and left with the keyboard alone', async ({ 
 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
 	await expect(tile(page, 'start')).not.toBeFocused();
 	await shape.focus();
-	await page.keyboard.press('Enter');
+	await page.keyboard.press('Space');
 	await expect(shape).toHaveClass(/selected/);
 	await page.keyboard.press('Tab');
 	await expect(page.getByTestId('node-picker')).toBeVisible();
