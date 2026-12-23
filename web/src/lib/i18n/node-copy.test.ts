@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Definition, Port } from '#lib/api/generated/models/index.js';
-import { catalogEntries } from '#lib/workflow-editor/catalog.js';
+import { catalogEntries, searchCatalog } from '#lib/workflow-editor/catalog.js';
 import { nodeSubtitle } from '#lib/workflow-editor/node-visual.js';
 
 import { setLocale } from './locale.svelte.js';
@@ -48,7 +48,7 @@ describe('localizeDefinitions', () => {
 
 	it('translates the words and never a stored value', () => {
 		const [schedule] = localizeDefinitions([SCHEDULE], 'id');
-		expect(schedule).toMatchObject({ type: 'kilasflow.schedule', displayName: 'Jadwal', category: 'Trigger' });
+		expect(schedule).toMatchObject({ type: 'kilasflow.schedule', displayName: 'Schedule', category: 'Trigger' });
 		expect(schedule.parameters?.[0]).toMatchObject({ key: 'day', label: 'Pada hari', default: 'Sunday', options: [{ label: 'Minggu', value: 'Sunday' }] });
 		expect(schedule.sharedSettings?.[0].label).toBe('Coba lagi kalau gagal');
 		expect(SCHEDULE.parameters?.[0].label).toBe('Trigger on Weekdays');
@@ -61,9 +61,12 @@ describe('localizeDefinitions', () => {
 		expect(pack.parameters?.map((parameter) => parameter.label)).toEqual(['Bagian', 'Aksi', 'Aksi', 'Path']);
 	});
 
-	it('is still found by its English name', () => {
-		const [entry] = catalogEntries(localizeDefinitions([SCHEDULE], 'id'));
-		expect(entry.codex?.aliases).toContain('Schedule');
+	it('keeps the name of the node, and is found by the Indonesian word for it', () => {
+		const entries = catalogEntries(localizeDefinitions([SCHEDULE, PACK], 'id'));
+		for (const word of ['schedule', 'jadwal']) {
+			expect(searchCatalog(entries, word).map((entry) => entry.displayName)).toEqual(['Schedule']);
+		}
+		expect(SCHEDULE.codex).toBeUndefined();
 	});
 });
 

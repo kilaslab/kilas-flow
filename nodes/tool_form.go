@@ -590,6 +590,12 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 			bound[position] = &copied
 			continue
 		}
+		if agent, isAgent := tool.(*agentTool); isAgent {
+			copied := *agent
+			copied.item, copied.itemIndex = item, index
+			bound[position] = &copied
+			continue
+		}
 		bound[position] = tool
 	}
 	return bound

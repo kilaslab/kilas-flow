@@ -134,6 +134,7 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
 	'kilasflow.humanReview@1',
+	'kilasflow.agentTool@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
 	'kilasflow.codeTool@1',
@@ -1350,6 +1351,11 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const humanReviewAttempt = await startRun(server.baseURL, humanReviewId);
 	expect(humanReviewAttempt.status).toBe(422);
 	expect(errorText(humanReviewAttempt.body)).toContain('requires a connection on port "Tools"');
+
+	const agentToolId = await createWorkflow(server.baseURL, 'Coverage AI Agent Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.agentTool', 1, {})], []);
+	const agentToolAttempt = await startRun(server.baseURL, agentToolId);
+	expect(agentToolAttempt.status).toBe(422);
+	expect(errorText(agentToolAttempt.body)).toContain('toolDescription is required');
 
 	const wikipediaToolId = await createWorkflow(server.baseURL, 'Coverage Wikipedia Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.wikipediaTool', 1, {})], []);
 	const wikipediaToolAttempt = await startRun(server.baseURL, wikipediaToolId);

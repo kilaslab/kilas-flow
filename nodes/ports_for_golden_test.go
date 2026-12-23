@@ -293,6 +293,7 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
 		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
 		{nodes.AgentNodeType, portsGoldenModelRootParameters},
+		{nodes.AgentToolNodeType, portsGoldenModelRootParameters},
 		{nodes.ChainNodeType, portsGoldenModelRootParameters},
 	}
 	for _, entry := range covered {
