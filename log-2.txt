@@ -1,0 +1,7 @@
+
+Running 3 tests using 3 workers, shard 2 of 3
+
+[1/3] sweep/first-hour.spec.ts:92:1 › J26 wide node and run focus
+[2/3] sweep/first-hour.spec.ts:70:1 › J21 J25 J26 phone
+[3/3] sweep/first-hour.spec.ts:54:1 › J11 J12 keyboard only
+  3 passed (22.5s)

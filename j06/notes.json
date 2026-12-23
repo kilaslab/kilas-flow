@@ -1,0 +1,23 @@
+{
+ "execute": "input[form-sample-0|]",
+ "run": {
+  "focus": "button[canvas-execute|Execute workflow]",
+  "run": {
+   "$schema": "http://127.0.0.1:31106/api/schemas/ExecutionListResource.json",
+   "items": [
+    {
+     "id": "exec_01a2a1e6-c188-7115-a4d3-e0f4987f10e8",
+     "workflowId": "wf_01a2a1e6-ba63-73e4-a469-b9a0127e3946",
+     "workflowVersionId": "wfv_01a2a1e6-ba63-7983-a085-6f4e83010079",
+     "status": "succeeded",
+     "trigger": "manual",
+     "triggerNodeId": "form",
+     "startedAt": "2026-12-23T07:56:24.328071748Z",
+     "finishedAt": "2026-12-23T07:56:24.335791304Z",
+     "durationMs": 7
+    }
+   ]
+  }
+ },
+ "errors": []
+}

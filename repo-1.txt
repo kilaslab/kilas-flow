@@ -1,0 +1,26 @@
+
+Running 22 tests using 2 workers, shard 1 of 3
+
+[1/22] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[2/22] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[3/22] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[4/22] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[5/22] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[6/22] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
+[7/22] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[8/22] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
+[9/22] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[10/22] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[11/22] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[12/22] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[13/22] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[14/22] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[15/22] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[16/22] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[17/22] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[18/22] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[19/22] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[20/22] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[21/22] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[22/22] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+  22 passed (27.4s)

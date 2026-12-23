@@ -1,0 +1,10 @@
+{
+ "open import": "input[import-file|]",
+ "empty": "ok",
+ "bad json": "ok",
+ "import": "button[Salin URL webhook untuk Webhook|Salin URL]",
+ "to editor": "BODY",
+ "export": "button[bits-c54|Tutup]",
+ "escape export": "button[Ekspor sebagai n8n JSON|]",
+ "errors": []
+}

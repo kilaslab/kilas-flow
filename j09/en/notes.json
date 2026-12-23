@@ -1,0 +1,13 @@
+{
+ "activate": [
+  "This workflow can't be activated yet. Fix these first:\n\nCall CRM: URL is required\nSave lead: This server does not have this node. Replace it, or install its pack.",
+  "This workflow can't be activated yet. Fix these first:"
+ ],
+ "run step": {
+  "focus": "button[Execute step Call CRM|]"
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

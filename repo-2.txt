@@ -1,0 +1,650 @@
+[2/22] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[3/22] [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[4/22] [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[5/22] [chromium] › tests/editor-first-hour.spec.ts:181:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[6/22] [chromium] › tests/editor-first-hour.spec.ts:205:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[7/22] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[8/22] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[9/22] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[10/22] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[11/22] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[12/22] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[13/22] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[14/22] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[15/22] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
+[16/22] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[17/22] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[18/22] (retries) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus (retry #1)
+[19/22] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
+[20/22] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[21/22] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) (retry #1)
+[22/22] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) (retry #2)
+  1) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) ────
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/attachments/kilasflow-server-log-8881b2514ab5fd7b76005de5f54b76f0118a0620.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/attachments/kilasflow-server-log-39f947240d251bc85f0d1cdabf8218fc0a4fbd5f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/attachments/kilasflow-server-log-d6cba48b3236fa3439adc61fca2b564150b015e8.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[23/22] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[24/22] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) (retry #1)
+[25/22] (retries) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus (retry #2)
+[26/22] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) (retry #2)
+  2) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) ───
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/attachments/kilasflow-server-log-1d3733279b046b925144c40bea1c6ccd66bb0ce7.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/attachments/kilasflow-server-log-dac6ed568a6330795df16f9977f0d10fae59f8f2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    2. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    3. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c2> Theme: Dark → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/attachments/kilasflow-server-log-f5a30e3b3ba12317485fbd6170c9c8aac02dd156.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[27/22] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
+[28/22] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
+  3) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/attachments/kilasflow-server-log-af6f3fbbc8692938a93d72044925e40478d13d9c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/attachments/kilasflow-server-log-6b67c66932886e04ed68d28b20c3b0870af09d95.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/attachments/kilasflow-server-log-e868f69094e377508783196ddfdf5f2ee46d916c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus 
+    [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) ─────
+    [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) ────
+  19 passed (58.9s)

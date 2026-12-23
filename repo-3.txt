@@ -1,0 +1,25 @@
+
+Running 21 tests using 2 workers, shard 3 of 3
+
+[1/21] [chromium] › tests/import-template-envelope.spec.ts:43:1 › a name typed in the dialog wins over the template title
+[2/21] [chromium] › tests/import-template-envelope.spec.ts:26:1 › a template download pasted into Import n8n imports its workflow under the template title
+[3/21] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[4/21] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[5/21] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[6/21] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[7/21] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[8/21] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[9/21] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[10/21] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[11/21] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[12/21] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[13/21] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[14/21] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[15/21] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[16/21] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[17/21] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[18/21] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[19/21] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[20/21] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[21/21] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+  21 passed (27.9s)
