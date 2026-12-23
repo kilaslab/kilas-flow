@@ -38,12 +38,17 @@ jobs:
           git worktree add /tmp/base "$base"
           (cd /tmp/base/web && pnpm install --frozen-lockfile)
           make -C /tmp/base build-all
+          cp /tmp/base/bin/kilasflow /tmp/kilasflow-before
+          git fetch --depth 1 origin "$(cat e2e/sweep/MERGED)"
+          git -C /tmp/base checkout -f --detach "$(cat e2e/sweep/MERGED)"
+          (cd /tmp/base/web && pnpm install --frozen-lockfile)
+          make -C /tmp/base build-all
         env:
           KILASFLOW_DESIGN_HARNESS: '1'
       - run: |
           if [ "$(cat e2e/sweep/MODE)" = profile ]; then sed -i 's/^export default defineConfig({/export default defineConfig({ build: { minify: false },/' web/vite.config.ts; fi
           make build-all
-          [ -d /tmp/base ] && cp /tmp/base/bin/kilasflow bin/kilasflow-before || true
+          [ -d /tmp/base ] && cp /tmp/kilasflow-before bin/kilasflow-before && cp /tmp/base/bin/kilasflow bin/kilasflow-merged || true
         env:
           KILASFLOW_DESIGN_HARNESS: '1'
       - uses: actions/upload-artifact@v4
@@ -54,7 +59,7 @@ jobs:
   sweep:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +88,7 @@ jobs:
           mkdir -p sweep/output
           export SWEEP_MODE="$(cat sweep/MODE)"
           cp ../bin/kilasflow ../bin/kilasflow-after
-          for label in before after; do
+          for label in before merged after; do
             [ -f ../bin/kilasflow-$label ] || continue
             cp -f ../bin/kilasflow-$label ../bin/kilasflow
             SWEEP_LABEL=$label pnpm exec playwright test -c playwright.sweep.config.ts --workers=1 2>&1 | tee sweep/output/log-$label.txt || true

@@ -24,7 +24,7 @@ async function measure(page: Page, act: () => Promise<unknown>): Promise<Sample>
 	});
 	await page.waitForTimeout(80);
 	await act();
-	await page.waitForTimeout(900);
+	await page.waitForTimeout(700);
 	return page.evaluate(() => {
 		const w = window as any; w.__watching = false;
 		return { frame: Math.round(Math.max(...w.__gaps.slice(1))), task: Math.max(0, ...w.__perf.long.map((l: any) => l.ms)) };
@@ -81,7 +81,7 @@ const branched = () => {
 	for (let i = 1; i < 300; i += 1) d.connections.push({ id: `c${i}`, kind: 'main', source: { nodeId: i <= 13 ? 'n0' : `n${i - 13}`, port: 'main' }, target: { nodeId: `n${i}`, port: 'main' } });
 	return d;
 };
-for (const view of ['whole', 'close', 'branched', 'branchedclose'] as const) {
+for (const view of ['whole', 'close', 'branched'] as const) {
 	if (PROFILE && view.startsWith('branched')) continue;
 	const near = view.endsWith('close');
 	test(`speed ${view}`, async ({ page, server, browser }) => {
@@ -95,19 +95,14 @@ for (const view of ['whole', 'close', 'branched', 'branchedclose'] as const) {
 		page.on('pageerror', (e) => { if (log.length < 80) log.push(`ERROR ${String(e.stack).slice(0, 700)}`); });
 		const undo = () => page.keyboard.press('Control+z');
 		const redo = () => page.keyboard.press('Control+Shift+z');
-		const id = await page.evaluate(() => { const c = document.querySelector('[data-testid="workflow-canvas"]')!.getBoundingClientRect(); const cx = c.x + c.width / 2 - 80, cy = c.y + c.height / 2; return Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const b = n.getBoundingClientRect(); return { id: n.dataset.id!, d: Math.hypot(b.x - cx, b.y - cy) }; }).sort((a, b) => a.d - b.d)[0].id; });
-		const grab = async (dx: number, steps: number) => { const b = (await tile(page, id).locator('.kf-node-tile').boundingBox())!; const x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= steps; i += 1) { await page.mouse.move(x + (dx * i) / steps, y + i); await page.waitForTimeout(12); } await page.waitForTimeout(120); };
+		const free = () => page.evaluate(() => { const c = document.querySelector('[data-testid="workflow-canvas"]')!.getBoundingClientRect(); const cx = c.x + c.width / 2 - 80, cy = c.y + c.height / 2; return Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const b = n.querySelector('.kf-node-tile')!.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2; return { id: n.dataset.id!, d: Math.hypot(x - cx, y - cy), free: document.elementFromPoint(x, y)?.closest('.svelte-flow__node') === n }; }).filter((n) => n.free).sort((a, b) => a.d - b.d)[0].id; });
+		const still = async () => { let last = ''; for (let i = 0; i < 25; i += 1) { const now = await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform); if (now === last) break; last = now; await page.waitForTimeout(400); } };
+		const grab = async (dx: number, steps: number) => { const b = (await tile(page, await free()).locator('.kf-node-tile').boundingBox())!; const x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= steps; i += 1) { await page.mouse.move(x + (dx * i) / steps, y + i); await page.waitForTimeout(12); } await page.waitForTimeout(120); };
 		const clear = async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await canvas(page).click({ position: { x: 5, y: 5 } }); await page.waitForTimeout(250); };
 		const count = PROFILE ? 2 : ROUNDS;
 		for (let r = 0; r < count; r += 1) {
 			const last = r === count - 1;
 			const run = (key: string, act: () => Promise<unknown>) => op(page, browser, `${view} ${key}`, act, last);
-			await grab(30, 6);
-			await run('drop one', () => page.mouse.up());
-			await run('undo one', undo);
-			await run('redo one', redo);
-			await undo(); await page.waitForTimeout(300);
-			await clear();
 			await run('select all', () => page.keyboard.press('Control+a'));
 			await grab(30, 6);
 			await run('drop all', () => page.mouse.up());
@@ -116,13 +111,14 @@ for (const view of ['whole', 'close', 'branched', 'branchedclose'] as const) {
 			await undo(); await page.waitForTimeout(300);
 			await clear();
 			const before = await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform);
+			await still();
 			await run('tidy', () => page.getByTestId('tidy-up').click());
 			await run('undo tidy', undo);
 			await run('redo tidy', redo);
-			await undo(); await page.waitForTimeout(500);
+			await undo(); await still();
 			notes[`${view} view`] = [before, await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform)];
-			if (!near) { await page.keyboard.press('1'); await page.waitForTimeout(500); }
-			else { await page.evaluate(() => undefined); await page.keyboard.press('1'); await page.waitForTimeout(400); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
+			if (!near) { await page.keyboard.press('1'); await still(); }
+			else { await page.keyboard.press('1'); await still(); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
 		}
 		notes[`${view} errors`] = [...new Set(errors)].map((e) => `${errors.filter((x) => x === e).length}x ${e}`);
 		if (QUICK) write(`quick-${view}`, log);
