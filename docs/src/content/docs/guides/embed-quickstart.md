@@ -133,7 +133,7 @@ and colour, and the editor is inside it. It shows one node, **Signup webhook**.
 1. Hover the **Signup webhook** node and click the **+** beside it.
 2. Search for **No Operation** and pick it.
 3. Click **Save**.
-4. Click **Execute**, keep the sample request it offers, and click
+4. Click **Execute workflow**, keep the sample request it offers, and click
    **Run with this request**.
 
 Now look at the **Activity** list under the editor. It belongs to the host page,
