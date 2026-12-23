@@ -64,8 +64,6 @@ type command struct {
 	Threads int  `json:"threads,omitempty"`
 	Beside  int  `json:"beside,omitempty"`
 	Apart   bool `json:"apart,omitempty"`
-	// Held is how many threads customers' programs have now.
-	Held int `json:"held,omitempty"`
 	// User and Group are who starts it.
 	User  int `json:"user"`
 	Group int `json:"group"`
@@ -444,7 +442,7 @@ func launch() int {
 	if run.Program {
 		// The owner's own command goes on where the kernel does not say how many
 		// there are: that limit is there for its mistakes.
-		if err := limitProcesses(run.Threads, run.Beside, run.Isolate && run.User != 0, run.Domain != nil, run.Apart, run.Held); err != nil && (run.Domain != nil || errors.Is(err, errNoPlaces)) {
+		if err := limitProcesses(run.Threads, run.Beside, run.Isolate && run.User != 0, run.Domain != nil, run.Apart); err != nil && (run.Domain != nil || errors.Is(err, errNoPlaces)) {
 			return fail(err)
 		}
 	}

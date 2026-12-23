@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -35,17 +36,35 @@ func probe(target string) {
 		return
 	}
 	if text, found := strings.CutPrefix(target, manyThreads); found {
-		many, hold, _ := strings.Cut(text, " ")
-		number, _ := strconv.Atoi(many)
-		wait, _ := time.ParseDuration(hold)
-		for range number {
-			go func() {
-				runtime.LockOSThread()
-				_ = unix.Nanosleep(&unix.Timespec{Sec: 30}, nil)
-			}()
+		// So many, held so long, let go for a moment and taken again so often.
+		var number, times int
+		var hold time.Duration
+		many, rest, _ := strings.Cut(text, " ")
+		long, often, _ := strings.Cut(rest, " ")
+		number, _ = strconv.Atoi(many)
+		hold, _ = time.ParseDuration(long)
+		times, _ = strconv.Atoi(often)
+		for range times {
+			var threads sync.WaitGroup
+			for range number {
+				threads.Go(func() {
+					runtime.LockOSThread() // Never unlocked, so the thread ends with it.
+					pause := unix.NsecToTimespec(int64(hold))
+					_ = unix.Nanosleep(&pause, nil)
+				})
+			}
+			threads.Wait()
+			time.Sleep(60 * time.Millisecond)
 		}
-		time.Sleep(700*time.Millisecond + wait)
-		fmt.Println("held them all")
+		return
+	}
+	if target == manyProcesses {
+		// As many as it can get, for four seconds.
+		for until := time.Now().Add(4 * time.Second); time.Now().Before(until); {
+			if _, err := syscall.ForkExec("/bin/sleep", []string{"sleep", "9"}, nil); err != nil {
+				time.Sleep(time.Millisecond)
+			}
+		}
 		return
 	}
 	file, process, _ := strings.Cut(target, " ")
@@ -118,7 +137,7 @@ func probe(target string) {
 
 var affinity uint64 = 1
 
-const pageTables, manyThreads = "page tables", "threads "
+const pageTables, manyThreads, manyProcesses = "page tables", "threads ", "processes"
 
 // fillPageTables holds memory in none of the process's own pages: it reads one
 // byte in each 2 MiB of a mapping of 128 GiB, which costs a table of 4 KiB each.
@@ -181,9 +200,9 @@ func TestACustomersThreadsAreLimited(t *testing.T) {
 	confines(t)
 	s := newServer(t, nil)
 	probeIn(t, s, "acme")
-	for threads, fits := range map[int]bool{80: true, 600: false} {
+	for threads, fits := range map[int]bool{45: true, 700: false} {
 		result, err := s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "./probe",
-			Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + strconv.Itoa(threads)}}})
+			Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + strconv.Itoa(threads) + " 700ms 1"}}})
 		if held := err == nil && result.ExitCode == 0; held != fits {
 			t.Errorf("%d threads: held %v, want %v: %v %.300s", threads, held, fits, err, result.Stderr)
 		}
@@ -309,7 +328,7 @@ func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
 		probeIn(t, s, tenant)
 		holding.Go(func() {
 			result, err := s.Run(t.Context(), hostcommand.Command{Tenant: tenant, Program: "./probe",
-				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "80 5s"}}})
+				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "45 5s 1"}}})
 			if err != nil || result.ExitCode != 0 {
 				t.Errorf("a customer's own threads: %v, %.300s", err, result.Stderr)
 			}
@@ -317,41 +336,40 @@ func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
 	}
 	time.Sleep(2 * time.Second)
 	for range 20 {
-		s.must(t, "home", "/bin/true | /bin/true")
+		if result := s.must(t, "home", "/bin/true | /bin/true"); result.ExitCode != 0 {
+			t.Errorf("%+v", result)
+		}
 	}
 	holding.Wait()
 }
 
-// Customers that come and go as they like do not get the owner's commands to fill the
-// container, nor keep one that runs already from starting what it needs.
+// Customers that let go of their threads and take them again neither keep an owner's
+// command that runs already from starting what it needs, nor get one that takes all it
+// can to fill the container.
 func TestCustomersThatComeAndGoWhileTheOwnerRuns(t *testing.T) {
 	confines(t)
-	s := newServer(t, nil)
-	probeIn(t, s, "home")
-	until := time.Now().Add(6 * time.Second)
-	var running sync.WaitGroup
-	for index := range 4 {
-		tenant := fmt.Sprintf("customer%d", index)
-		probeIn(t, s, tenant)
-		running.Go(func() {
-			for time.Now().Before(until) {
-				// It holds them for longer than the limits take to follow.
-				_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: tenant, Program: "./probe",
-					Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "80 1s"}}})
+	for name, greedy := range map[string]bool{"needs a few": false, "takes all it can": true} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t, func(options *hostcommand.Options) { options.MaxProcesses = 4000 })
+			probeIn(t, s, "home")
+			var running sync.WaitGroup
+			for index := range 4 {
+				tenant := fmt.Sprintf("customer%d", index)
+				probeIn(t, s, tenant)
+				running.Go(func() {
+					_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: tenant, Program: "./probe",
+						Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "45 500ms 9"}}})
+				})
 			}
+			if greedy {
+				_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: "home", Program: "./probe",
+					Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyProcesses}}})
+			} else if result := s.must(t, "home", `i=0; while [ $i -lt 80 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`); result.ExitCode != 0 {
+				t.Errorf("%+v", result)
+			}
+			running.Wait()
 		})
 	}
-	running.Go(func() {
-		s.must(t, "home", `i=0; while [ $i -lt 100 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`)
-	})
-	running.Go(func() {
-		for time.Now().Before(until) {
-			// More than there is, so it ends itself.
-			_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: "home", Program: "./probe",
-				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "5000 1s"}}})
-		}
-	})
-	running.Wait()
 }
 
 // The walls leave a customer what the node is mostly for. The image for commands

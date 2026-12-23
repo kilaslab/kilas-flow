@@ -12,43 +12,6 @@ import (
 	"time"
 )
 
-// customers is what the confined programs of this server that the kernel counts
-// each alone have now, as last seen, and what they may still take.
-var customers struct {
-	sync.Mutex
-	held, left int
-}
-
-// admit lets a customer's program of so many threads start, and answers what to call
-// with its number now and then, and with none at its end. The kernel holds it to its
-// own number only, so it starts where there is room for all that may still come.
-func admit(each, beside int) (func(threads int, ended bool), error) {
-	customers.Lock()
-	defer customers.Unlock()
-	if !roomFor(customers.left+each, beside) {
-		return nil, errNoPlaces
-	}
-	customers.left += each
-	held := 0
-	return func(threads int, ended bool) {
-		customers.Lock()
-		defer customers.Unlock()
-		now := min(threads, each)
-		customers.held += now - held
-		customers.left -= now - held
-		held = now
-		if ended {
-			customers.left -= each
-		}
-	}, nil
-}
-
-func customersHold() int {
-	customers.Lock()
-	defer customers.Unlock()
-	return customers.held
-}
-
 // placesWait is how long a program waits for others to end where they took all
 // places. One that starts too many is ended much faster than that.
 const placesWait = 2 * time.Second
@@ -99,18 +62,9 @@ func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 	if program.MaxProcesses > 0 {
 		run.Threads, run.Beside = each, program.Beside
 		run.Apart = ProgramConfinement() == nil && isolates()
-		run.Held = customersHold()
 	}
 	if err := ctx.Err(); err != nil {
 		return ProgramEnd{}, err
-	}
-	count := func(int, bool) {}
-	if run.Isolate && run.Threads > 0 {
-		var err error
-		if count, err = admit(each, program.Beside); err != nil {
-			return ProgramEnd{}, err
-		}
-		defer count(0, true)
 	}
 	child, err := start(run)
 	if err != nil {
@@ -142,11 +96,9 @@ func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 		result.Stderr, result.StderrCut = readEnd(child.Stderr, program.MaxOutput)
 	}()
 	watched := make(chan struct{})
-	var watcher sync.WaitGroup
-	watcher.Go(func() {
+	go func() {
 		ticker := time.NewTicker(watchEvery)
 		defer ticker.Stop()
-		follow := follower{held: run.Held}
 		for {
 			select {
 			case <-watched:
@@ -154,10 +106,6 @@ func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 			case <-ticker.C:
 			}
 			memory, processes, threads, known := treeUse(child.cmd.Process.Pid)
-			count(threads, false)
-			if program.Folders == nil && run.Apart {
-				follow.customers(child.cmd.Process.Pid, customersHold())
-			}
 			switch {
 			case !known:
 				return
@@ -169,11 +117,10 @@ func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 				exceed(LimitThreads)
 			}
 		}
-	})
+	}()
 	streams.Wait()
 	ended, err := child.Wait()
 	close(watched)
-	watcher.Wait()
 	if which, stopped := limit.Load().(ProgramLimit); stopped {
 		result.Limit = which
 	}

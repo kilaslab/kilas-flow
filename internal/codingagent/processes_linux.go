@@ -44,9 +44,9 @@ func (around places) reserve(beside int) uint64 {
 	return min(max(around.most/8, 64+40*uint64(max(beside, 1))), 512, around.most/2)
 }
 
-// half is half of what programs may take.
-func (around places) half(beside int) uint64 {
-	return (around.most - around.reserve(beside)) / 2
+// third is a third of what programs may take.
+func (around places) third(beside int) uint64 {
+	return (around.most - around.reserve(beside)) / 3
 }
 
 func (around *places) limit(most, now uint64) {
@@ -61,20 +61,20 @@ func (around *places) limit(most, now uint64) {
 }
 
 // share is how many threads each of the customers' programs may have, of which
-// beside run at once, and most how many one may have while there is plenty. Half
-// of what a container has for programs is theirs and half the owner's, whatever the
-// others do. It is an error where that is too few to run one.
+// beside run at once, and most how many one may have while there is plenty. A
+// third of what a container has for programs is theirs and a third the owner's,
+// whatever the others do. It is an error where that is too few to run one.
 func share(processes, beside int, around places) (each, most int, err error) {
 	threads := uint64(max(threadsEach*processes, fewestThreads))
 	if !around.bounded {
 		return int(threads), int(threads), nil
 	}
-	theirs := around.half(beside)
+	theirs := around.third(beside)
 	part := min(threads, theirs/uint64(max(beside, 1)))
 	if part < noRoom {
 		return 0, 0, fmt.Errorf("the container or service KilasFlow runs in may have %d processes and threads, too few for %d commands of other workspaces at once; raise that limit (pids_limit, TasksMax), or lower commands.max_concurrent", around.most, beside)
 	}
-	return int(part), int(min(threads, theirs)), nil
+	return int(part), int(min(threads, 2*theirs)), nil
 }
 
 // programShare is share on this machine.
@@ -100,18 +100,12 @@ func placesShort() bool {
 	return around.bounded && around.free < around.most/2
 }
 
-// roomFor says whether wanted more leave the server its reserve.
-func roomFor(wanted, beside int) bool {
-	around := placesAround(os.DirFS("/"))
-	return !around.bounded || around.free >= around.reserve(beside)+uint64(max(wanted, 0))
-}
-
 var errNeighbours = errors.New("too many processes of KilasFlow's user run outside the container KilasFlow is in; run it as a user that nothing else on the machine has")
 
 // limitProcesses holds the calling process, which is about to become a program, to
 // threads of its own, where the kernel counts it alone. Where it counts all of the
 // user's, the limit is what ceiling says.
-func limitProcesses(threads, beside int, alone, customer, apart bool, held int) error {
+func limitProcesses(threads, beside int, alone, customer, apart bool) error {
 	if threads <= 0 {
 		return nil
 	}
@@ -120,7 +114,6 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 		return err
 	}
 	limit := uint64(threads)
-	hard := limit
 	if !alone {
 		counted, around, err := countedAndFree()
 		if err != nil {
@@ -129,12 +122,12 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 		if own.Cur != unix.RLIM_INFINITY {
 			around.limit(own.Cur, counted)
 		}
-		if limit, hard, err = around.ceiling(counted, threads, beside, customer, apart, held); err != nil {
+		if limit, err = around.ceiling(counted, threads, beside, customer, apart); err != nil {
 			return err
 		}
 	}
-	hard = min(hard, own.Max)
-	if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: min(limit, hard), Max: hard}); err != nil {
+	limit = min(limit, own.Max)
+	if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: limit, Max: limit}); err != nil {
 		return fmt.Errorf("its number of processes could not be limited (%w)", err)
 	}
 	return nil
@@ -142,73 +135,40 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 
 // ceiling is the limit on all processes of the user while counted run, the same for
 // whoever comes: what all programs together may take beside what there is now, short
-// of the server's reserve. A customer's is lower by half of the rest, so that the
-// owner's still start something when customers took all of theirs. So is the owner's
-// where customers are apart, each counted alone, less what customers have already
-// (held). That changes while the owner's runs, so its hard limit is without it, and a
-// follower moves the other one.
+// of the server's reserve and a third of the rest. The third is the owner's where a
+// customer's program asks, so that the owner's still start something when customers
+// took all they could. It is the customers' where the owner's asks and they are apart,
+// each counted alone: they may take it at any time, and no limit holds them back then.
+// It is kept whole, whatever customers have of it now, for they can let go of theirs
+// and take them again faster than any limit could follow.
 //
 // The kernel counts a user's processes outside the container too. A customer's limit
 // never goes above what the container has, so it is no higher when those end.
-func (around places) ceiling(counted uint64, threads, beside int, customer, apart bool, held int) (limit, hard uint64, err error) {
+func (around places) ceiling(counted uint64, threads, beside int, customer, apart bool) (uint64, error) {
 	together := uint64(threads) * uint64(max(beside, 1))
 	if !customer {
 		together *= 2
 	}
-	limit = counted + together + otherThreads
+	limit := counted + together + otherThreads
 	if !around.bounded {
-		return limit, limit, nil
+		return limit, nil
 	}
-	kept, half := around.reserve(beside), around.half(beside)
-	if customer {
-		kept += half
-	} else if apart && half >= noRoom*uint64(max(beside, 1)) { // Else no customer's program starts.
-		kept += half - min(half, uint64(max(held, 0)))
+	kept, third := around.reserve(beside), around.third(beside)
+	// An owner's need keep none where there are too few for a customer's to start.
+	if customer || apart && third >= noRoom*uint64(max(beside, 1)) {
+		kept += third
 	}
 	if around.free < kept+noRoom {
-		return 0, 0, errNoPlaces
+		return 0, errNoPlaces
 	}
-	hard = min(limit, counted+around.free-around.reserve(beside))
 	limit = min(limit, counted+around.free-kept)
 	if customer {
 		limit = min(limit, around.most-kept)
 		if limit < counted+noRoom {
-			return 0, 0, errNeighbours
-		}
-		hard = limit
-	}
-	return limit, hard, nil
-}
-
-// follower moves the limit of an owner's program with the number of threads that
-// customers' programs have, which the kernel counts in it: as they start more the
-// program loses none of its own, and as they end it does not take their places.
-type follower struct {
-	held        int
-	first, hard uint64
-}
-
-func (follow *follower) customers(supervisor, held int) {
-	var own, now unix.Rlimit
-	if unix.Getrlimit(unix.RLIMIT_NPROC, &own) != nil {
-		return
-	}
-	for _, pid := range descendants(supervisor) {
-		if unix.Prlimit(pid, unix.RLIMIT_NPROC, nil, &now) != nil {
-			continue
-		}
-		if follow.hard == 0 && now.Max < own.Max {
-			follow.first, follow.hard = now.Cur, now.Max
-		}
-		// One without it is not the program yet, or set a limit of its own.
-		if follow.hard == 0 || now.Max != follow.hard {
-			continue
-		}
-		moved := min(uint64(max(int64(follow.first)+int64(held-follow.held), noRoom)), follow.hard)
-		if moved != now.Cur {
-			_ = unix.Prlimit(pid, unix.RLIMIT_NPROC, &unix.Rlimit{Cur: moved, Max: follow.hard}, nil)
+			return 0, errNeighbours
 		}
 	}
+	return limit, nil
 }
 
 // countedAndFree is the count of the user's processes and the places around them at

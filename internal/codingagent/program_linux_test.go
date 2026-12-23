@@ -107,7 +107,7 @@ func TestTheLimitAroundTheServerIsFound(t *testing.T) {
 	}
 }
 
-// Whatever runs, the customers' programs together leave the owner half and the
+// Whatever runs, the customers' programs together leave the owner a third and the
 // server its reserve.
 func TestTheCustomersPartsLeaveRoom(t *testing.T) {
 	for _, c := range []struct {
@@ -118,11 +118,11 @@ func TestTheCustomersPartsLeaveRoom(t *testing.T) {
 		{256, 4, 0, 1024, 1024},
 		{8, 4, 0, 256, 256},
 		{256, 4, 1 << 20, 1024, 1024},
-		{256, 4, 4915, 550, 1024},
-		{256, 4, 4096, 448, 1024},
-		{256, 4, 1024, 100, 400},
+		{256, 4, 4915, 366, 1024},
+		{256, 4, 4096, 298, 1024},
+		{256, 4, 1024, 66, 532},
 		{256, 4, 200, 0, 0},
-		{256, 1, 200, 50, 50},
+		{256, 1, 200, 33, 66},
 	} {
 		around := places{}
 		if c.around > 0 {
@@ -132,36 +132,35 @@ func TestTheCustomersPartsLeaveRoom(t *testing.T) {
 		if each != c.each || most != c.most || (err == nil) != (c.each > 0) {
 			t.Errorf("%+v: %d, %d, %v", c, each, most, err)
 		}
-		if c.around > 0 && uint64(each*c.beside)*2+around.reserve(c.beside) > c.around {
+		if c.around > 0 && uint64(each*c.beside)*3+around.reserve(c.beside) > c.around {
 			t.Errorf("%+v: %d of them leave no room", c, each)
 		}
 	}
 }
 
 func TestTheCeilingKeepsWhatOthersNeed(t *testing.T) {
-	// 1024 places: 224 for the server and 400 for each kind.
+	// 1024 places: 224 for the server and 266 in a third of the rest.
 	for name, c := range map[string]struct {
 		most, now, counted uint64
 		customer, apart    bool
-		held               int
-		want, hard         uint64
+		want               uint64
 		refused            error
 	}{
-		"a customer's leaves the owner's half":     {1024, 24, 20, true, false, 0, 396, 396, nil},
-		"an owner's may take both":                 {1024, 24, 20, false, false, 0, 796, 796, nil},
-		"an owner's leaves customers apart theirs": {1024, 24, 20, false, true, 0, 396, 796, nil},
-		"what customers hold is not kept again":    {1024, 424, 420, false, true, 400, 796, 796, nil},
-		"customers took theirs":                    {1024, 424, 420, true, false, 0, 0, 0, errNoPlaces},
-		"a neighbour of the same user":             {1024, 24, 320, true, false, 0, 400, 400, nil},
-		"too many neighbours":                      {1024, 24, 600, true, false, 0, 0, 0, errNeighbours},
-		"neighbours are not the owner's trouble":   {1024, 24, 600, false, false, 0, 1376, 1376, nil},
-		"too small for customers":                  {200, 30, 25, false, true, 0, 95, 95, nil},
+		"a customer's leaves the owner's third":    {1024, 24, 20, true, false, 530, nil},
+		"an owner's may take all":                  {1024, 24, 20, false, false, 796, nil},
+		"an owner's leaves customers apart theirs": {1024, 24, 20, false, true, 530, nil},
+		"also when they have them":                 {1024, 290, 286, false, true, 530, nil},
+		"customers took theirs":                    {1024, 530, 526, true, false, 0, errNoPlaces},
+		"a neighbour of the same user":             {1024, 24, 320, true, false, 534, nil},
+		"too many neighbours":                      {1024, 24, 600, true, false, 0, errNeighbours},
+		"neighbours are not the owner's trouble":   {1024, 24, 600, false, false, 1376, nil},
+		"too small for customers":                  {200, 30, 25, false, true, 95, nil},
 	} {
 		around := places{}
 		around.limit(c.most, c.now)
-		got, hard, err := around.ceiling(c.counted, 100, 4, c.customer, c.apart, c.held)
-		if got != c.want || hard != c.hard || !errors.Is(err, c.refused) {
-			t.Errorf("%s: %d, %d, %v; want %d, %d, %v", name, got, hard, err, c.want, c.hard, c.refused)
+		got, err := around.ceiling(c.counted, 100, 4, c.customer, c.apart)
+		if got != c.want || !errors.Is(err, c.refused) {
+			t.Errorf("%s: %d, %v; want %d, %v", name, got, err, c.want, c.refused)
 		}
 	}
 }

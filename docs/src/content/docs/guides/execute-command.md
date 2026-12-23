@@ -168,7 +168,7 @@ reads what that user can read, such as a `config.yaml` or the database file.
 | `commands.timeout` | 30 minutes | Ends a command and everything it started. |
 | `commands.max_output_bytes` | 1 MiB | More on the standard output ends it. Of the standard error the end is kept. |
 | `commands.max_memory_mb` | 2048 | For the command and all it started together. |
-| `commands.max_processes` | 256 | The same. A customer's command may have four threads for each, or fewer where the container or service has a limit of its own: half of that limit is shared by `commands.max_concurrent` of them. |
+| `commands.max_processes` | 256 | The same. A customer's command may have four threads for each, or fewer where the container or service has a limit of its own: about a third of that limit is shared by `commands.max_concurrent` of them. |
 | `commands.max_concurrent` | 4 | Commands at once. The next one waits, on its workflow's time. |
 
 A run has a [time limit](/operate/limits/) of its own, two minutes unless the
@@ -228,9 +228,9 @@ What is left open, and yours to weigh:
   with "too many processes run beside KilasFlow", or is refused a process. Run it
   again. The server keeps places for itself. Linux counts these for each user, also
   outside the container, so run KilasFlow as a user that nothing else on the machine
-  has, another KilasFlow container included. Give the container a `pids_limit`, as `compose.commands.yaml` does.
-  With 4096 each customer's command may have about 450 threads, with 1024 about 100;
-  less than 1024 is too small for customers.
+  has, another KilasFlow container included. Give the container a `pids_limit`, as
+  `compose.commands.yaml` does. Every customer's command can count on about 300
+  threads with 4096, and on about 65 with 1024; less is too small for customers.
   FFmpeg starts a few for every core it sees, so on a machine with many cores raise
   the limit, or give FFmpeg `-threads 4`.
 - **The kernel.** A command runs on the same kernel as the server. For customers
