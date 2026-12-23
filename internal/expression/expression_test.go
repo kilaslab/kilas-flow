@@ -721,9 +721,8 @@ func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
 }
 
 // Deciding whether `(` opens an arrow function used to read to its matching
-// `)`, so every parenthesis in a nested group re-read the rest of the group:
-// 100,000 nested parentheses took most of a minute to parse. The look-ahead now
-// stops at the first token a parameter list cannot hold.
+// `)`, so every parenthesis in a nested group re-read the rest of the group.
+// The look-ahead stops at the first token a parameter list cannot hold.
 func TestNestedParenthesesParseInLinearTime(t *testing.T) {
 	t.Parallel()
 
@@ -741,16 +740,18 @@ func TestNestedParenthesesParseInLinearTime(t *testing.T) {
 		}
 	}
 
-	const depth = 100_000
-	template := "{{ " + strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) + " }}"
+	// Groups as deep as an expression may nest, one beside the other for as long
+	// as it may be. Each `(` used to read on to the end of its group.
+	const depth = 900
+	group := strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth)
+	template := "{{ [" + strings.Repeat(group+",", 70) + group + "].length }}"
 	start := time.Now()
 	got, err := expression.Evaluate(template, testContext())
-	if err != nil || got != float64(1) {
-		t.Fatalf("Evaluate(%d nested parentheses) = %#v, %v; want 1", depth, got, err)
+	if err != nil || got != float64(71) {
+		t.Fatalf("Evaluate(71 groups of %d parentheses) = %#v, %v; want 71", depth, got, err)
 	}
-	// Linear is well under a second; the quadratic look-ahead took ~45s.
-	if elapsed := time.Since(start); elapsed > 15*time.Second {
-		t.Fatalf("%d nested parentheses took %s to evaluate", depth, elapsed)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("71 groups of %d parentheses took %s to evaluate", depth, elapsed)
 	}
 }
 
