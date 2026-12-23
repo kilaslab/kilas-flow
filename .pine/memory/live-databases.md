@@ -38,3 +38,9 @@ scheme, because the driver and the credential type are the same.
 `internal/database` passes it to GORM, and `nodes/database_test.go` takes it
 apart into the credential fields a database node actually accepts — a node never
 sees a DSN, which is what stops a workflow naming a connection string of its own.
+
+RabbitMQ has a gate of the same kind: `KILASFLOW_TEST_RABBITMQ_URL`, such as
+`amqp://guest:guest@127.0.0.1:5672/` for `docker run -d --name kf-rabbit -p
+5672:5672 rabbitmq:4-alpine`. Tests make queues of their own and delete them.
+`KILASFLOW_TEST_RABBITMQ_RESTART="docker restart kf-rabbit"` also runs the test
+that restarts the server under a consumer, which CI does not.
