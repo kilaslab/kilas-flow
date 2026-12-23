@@ -222,12 +222,19 @@ describe('what the picker opens with', () => {
 		step('kilasflow.set', 'Set', 'Core'),
 		step('kilasflow.if', 'IF', 'Core'),
 		step('kilasflow.httpRequest', 'HTTP Request', 'Core'),
+		step('kilasflow.switch', 'Switch', 'Flow'),
 		step('kilasflow.wait', 'Wait', 'Flow')
 	];
 	const names = (entries: Definition[]) => entries.map((entry) => entry.displayName);
 
 	it('is the steps most workflows are made of, and the parts of a step come last', () => {
-		expect(names(catalogEntries(all))).toEqual(['HTTP Request', 'IF', 'Set', 'Calculator', 'Wait', 'AI Agent', 'Google Sheets', 'Google Sheets Tool', 'HTTP Request Tool']);
+		expect(names(catalogEntries(all))).toEqual(['HTTP Request', 'IF', 'Set', 'Calculator', 'Switch', 'Wait', 'AI Agent', 'Google Sheets', 'Google Sheets Tool', 'HTTP Request Tool']);
+	});
+
+	it('is the same in another language', () => {
+		const words: Record<string, string> = { Core: 'Inti', Flow: 'Alur', AI: 'AI', Files: 'Berkas' };
+		const translated = all.map((definition) => ({ ...definition, category: words[definition.category] }));
+		expect(names(catalogEntries(translated))).toEqual(names(catalogEntries(all)));
 	});
 
 	it('finds the step before the tool named after it', () => {

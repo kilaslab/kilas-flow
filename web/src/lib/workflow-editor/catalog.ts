@@ -110,10 +110,12 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
 			entries.push(...modeVariants(definition, filter.providesKind));
 		}
 	}
+	const ranks = categoryRanks(definitions);
+	const rank = (entry: CatalogEntry) => ranks.get(entry.category) ?? LEADING_CATEGORY_OF.length;
 	return entries.sort(
 		(left, right) =>
 			Number(isPart(left)) - Number(isPart(right)) ||
-			categoryRank(left) - categoryRank(right) ||
+			rank(left) - rank(right) ||
 			left.category.localeCompare(right.category) ||
 			leads(right) - leads(left) ||
 			entryLabel(left).localeCompare(entryLabel(right))
@@ -215,15 +217,20 @@ function leads(definition: Definition): number {
 }
 
 /**
- * The categories a list opens with; the rest follow by name. By name alone it
- * opened on AI, and HTTP Request, IF and Set stood below some sixty rows of
- * chat models and tools.
+ * One step of each category a list opens with; the rest follow by name. By
+ * name alone it opened on AI, and HTTP Request, IF and Set stood below some
+ * sixty rows of chat models and tools. Told by a step and not by the
+ * category's name, which is in the reader's language.
  */
-const LEADING_CATEGORIES = ['Core', 'Flow', 'Transform', 'AI'];
+const LEADING_CATEGORY_OF = [HTTP_REQUEST_TYPE, 'kilasflow.switch', 'kilasflow.aggregate', 'kilasflow.agent'];
 
-function categoryRank(definition: Definition): number {
-	const place = LEADING_CATEGORIES.indexOf(definition.category);
-	return place < 0 ? LEADING_CATEGORIES.length : place;
+function categoryRanks(entries: Definition[]): Map<string, number> {
+	const ranks = new Map<string, number>();
+	LEADING_CATEGORY_OF.forEach((type, place) => {
+		const category = entries.find((definition) => definition.type === type)?.category;
+		if (category !== undefined && !ranks.has(category)) ranks.set(category, place);
+	});
+	return ranks;
 }
 
 /**
