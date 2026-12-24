@@ -414,7 +414,7 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 		// A streamed invocation's stdout is its payload, so a failure is
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
-		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
+		fmt.Fprintf(stderr(env), "kilasflow: %s\n", plainText(message))
 		reasons := problemReasons(failure.Problem)
 		for index, reason := range reasons {
 			if index == maxReasonLines {

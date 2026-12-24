@@ -111,3 +111,14 @@ func TestAFailureListsTheServersReasons(t *testing.T) {
 		})
 	}
 }
+
+// The headline is the server's text too, so it cannot act on the terminal, and
+// it stays one line.
+func TestAHeadlineCannotActOnTheTerminal(t *testing.T) {
+	problem := `{"status":422,"detail":"no \u001b[31mred\u001b[0m\nkilasflow: done – é"}`
+	srv := stubAPI(t, newRecordingAPI(map[string]http.HandlerFunc{"/": jsonBody(http.StatusUnprocessableEntity, problem)}).routesFor(t))
+	_, _, _, stderr := runCLI(t, Env{Args: []string{"schedule", "list", "--url", srv.URL}, TTY: true, Getenv: homeEnv(t.TempDir(), nil)})
+	if want := `kilasflow: no \x1b[31mred\x1b[0m\nkilasflow: done – é; `; !strings.HasPrefix(stderr, want) || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("printed %q, want one line that starts with %q", stderr, want)
+	}
+}
