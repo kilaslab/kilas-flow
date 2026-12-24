@@ -1,12 +1,14 @@
 package engine_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -557,6 +559,105 @@ func TestAClaimThatUsedUpItsLeaseIsRenewedAtOnce(t *testing.T) {
 		t.Fatalf("RunOnce() error = %v", err)
 	}
 }
+
+// slowBusyStore answers a claim late and then refuses the first renewals.
+type slowBusyStore struct {
+	slowClaimStore
+	refuse atomic.Int32
+}
+
+func (store *slowBusyStore) ExtendLease(ctx context.Context, tenant repository.TenantScope, id, owner string, until time.Time) (bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		return false, errors.New("the database is busy")
+	}
+	return store.GORMExecutionStore.ExtendLease(ctx, tenant, id, owner, until)
+}
+
+// A run is not given up because the database was too busy to say whose it is.
+func TestALateClaimIsAskedAboutUntilThereIsAnAnswer(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-busy-claim"}
+	var started atomic.Int32
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(
+		func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			started.Add(1)
+			return workflow.NodeOutput{{}}, nil
+		})); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_busy_claim")
+	const lease = 2 * time.Second
+	store := &slowBusyStore{slowClaimStore: slowClaimStore{sandbox.store, lease * 3 / 4}}
+	store.refuse.Store(4)
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "busy-claim", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	if _, err := service.RunOnce(sandbox.ctx); err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	record, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusSucceeded || started.Load() != 1 {
+		t.Errorf("the run is %q after %d starts, want it done after one", record.Status, started.Load())
+	}
+}
+
+// refusingStore has no database behind it for its first claims.
+type refusingStore struct {
+	*repository.GORMExecutionStore
+	refuse atomic.Int32
+}
+
+func (store *refusingStore) ClaimNext(ctx context.Context, owner string, until time.Time) (execution.Record, workflow.Document, bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		return execution.Record{}, workflow.Document{}, false, errors.New("connection refused")
+	}
+	return store.GORMExecutionStore.ClaimNext(ctx, owner, until)
+}
+
+func TestADatabaseThatIsAwayIsLoggedOnce(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	store := &refusingStore{GORMExecutionStore: sandbox.store}
+	store.refuse.Store(20)
+	var mu sync.Mutex
+	var written bytes.Buffer
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors), WorkerID: "away", DefaultTimeout: time.Minute, PollInterval: 5 * time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(writerFunc(func(line []byte) (int, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return written.Write(line)
+		}), nil)),
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(sandbox.ctx)
+	defer cancel()
+	if err := service.Start(ctx, 2); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); store.refuse.Load() > -3; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the workers stopped looking for work")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := strings.Count(written.String(), "connection refused"); got != 1 {
+		t.Errorf("20 refused claims were logged %d times, want once:\n%s", got, written.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (write writerFunc) Write(line []byte) (int, error) { return write(line) }
 
 // A claim that is answered after its lease has ended may be another worker's by
 // then, and its first step must not run before that is known.

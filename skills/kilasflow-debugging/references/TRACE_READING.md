@@ -37,6 +37,7 @@ The execution's `error.code` names the class of failure:
 | `execution.timeout` | a node run reported hitting the execution deadline |
 | `execution.cancelled` | the context was cancelled |
 | `execution.crashed` | an expired worker lease was handed on twice, so the run was settled instead of given to a third worker |
+| `execution.unreadable` | the stored workflow of the run could not be read, so no step ran |
 | `wait.expired` | a call-resumed wait nobody resumed passed its deadline |
 
 An execution whose worker died is taken over within about a minute. It re-runs

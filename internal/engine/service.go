@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -277,7 +278,10 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
-	log          *slog.Logger
+	// claimsFail is set from the first look for work that failed to the next
+	// that did not.
+	claimsFail atomic.Bool
+	log        *slog.Logger
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
@@ -475,11 +479,24 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	}
 	// A database that took most of the lease to answer the claim may have given
 	// the run to another worker since. The first step waits until that is known.
-	if lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3 {
-		leaseUntil = time.Now().Add(lease)
-		held, err := service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, leaseUntil.UTC())
-		if err != nil || !held {
+	for lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3; {
+		until := time.Now().Add(lease)
+		held, err := service.renewClaim(ctx, record, until)
+		switch {
+		case err == nil && !held:
+			return true, nil
+		case err == nil:
+			leaseUntil = until
+		case ctx.Err() != nil:
 			return true, err
+		default:
+			// Nothing has run yet, and giving the run up would cost it one of its
+			// attempts. The database says in the end whose it is.
+			service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(lease / 12):
+			}
 		}
 	}
 	defer func() {
@@ -603,6 +620,14 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	service.activeMu.Unlock()
 	cancel()
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
+}
+
+// renewClaim renews the lease of a run that has not started. A drain does not
+// interrupt it.
+func (service *Service) renewClaim(ctx context.Context, record execution.Record, until time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, until.UTC())
 }
 
 // guarded runs an execution on a goroutine of its own, so that nothing its
@@ -1658,7 +1683,15 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		// too, where a settlement that failed is the line an operator needs.
 		// A claim the stop itself interrupted is not a failure and stays quiet.
 		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
-			service.log.Error("worker iteration failed", "worker", workerID, "error", err)
+			// A database that is away fails every look for work, many times a
+			// second. The first one says it.
+			level := slog.LevelError
+			if !worked && service.claimsFail.Swap(true) {
+				level = slog.LevelDebug
+			}
+			service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
+		} else if err == nil {
+			service.claimsFail.Store(false)
 		}
 		if worked {
 			continue

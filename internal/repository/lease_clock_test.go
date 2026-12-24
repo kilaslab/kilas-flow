@@ -187,3 +187,48 @@ func TestNoLeaseHasRunOutRightAfterTheDatabaseWasAway(t *testing.T) {
 		t.Fatalf("ClaimNext() a quarter of a lease later = %v, %v, want the run taken over", found, err)
 	}
 }
+
+// A database that always needs long for the first question still has its queued
+// runs run. What it is not trusted with is a takeover.
+func TestASlowDatabaseStillGivesQueuedRuns(t *testing.T) {
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "slow.db")}, quiet)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	ctx, tenant := context.Background(), TenantScope{ID: "slow"}
+	saved, err := NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "slow_wf", Name: "Slow",
+		Nodes:       []workflow.Node{{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+		Connections: []workflow.Connection{}, Settings: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	ago := time.Now().UTC().Add(-time.Minute)
+	for id, status := range map[string]string{"dead": "running", "queued": "queued"} {
+		if err := db.DB.Exec(`INSERT INTO executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger,
+			trigger_node_id, parent_execution_id, input, output, error, started_at, lease_owner, lease_expires_at)
+			VALUES (?, 'slow', 'slow_wf', ?, ?, 'manual', 'manual', '', X'7b7d', X'7b7d', X'7b7d', ?, 'other', ?)`,
+			id, saved.LatestVersion.ID, status, ago, ago).Error; err != nil {
+			t.Fatalf("seed the run: %v", err)
+		}
+	}
+	var asked atomic.Int32
+	if err := db.DB.Callback().Row().Before("*").Register("test:slow", func(tx *gorm.DB) {
+		if asked.Add(1) == 1 {
+			<-tx.Statement.Context.Done()
+			_ = tx.AddError(tx.Statement.Context.Err())
+		}
+	}); err != nil {
+		t.Fatalf("register the delay: %v", err)
+	}
+	record, _, found, err := NewExecutionStore(db.DB).ClaimNext(ctx, "worker", time.Now().Add(time.Minute))
+	if err != nil || !found || record.ID != "queued" {
+		t.Errorf("ClaimNext() = %q, %v, %v, want the queued run", record.ID, found, err)
+	}
+}

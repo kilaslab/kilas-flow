@@ -413,7 +413,7 @@ type executionModel struct {
 	// more. Declared here as well as in 000010 so a query can read it; the
 	// migration is what creates it.
 	ReclaimCount int64 `gorm:"not null;default:0"`
-	// ReclaimedAt is when that last happened (000064), nil if it never did.
+	// ReclaimedAt is when that last happened (000069), nil if it never did.
 	ReclaimedAt *time.Time
 	// DiscardAfter is when a finished run its workflow's save settings say not
 	// to keep may be deleted (000043, FEAT-5xp08w). Nil for every run that is
