@@ -271,6 +271,13 @@ func sqlVersionOneOptions(node Node, operation string, parameters map[string]any
 		options[key] = value
 	}
 	additional, _ := node.Parameters["additionalFields"].(map[string]any)
+	for key, value := range additional {
+		// The rest are options here under the same names. One this server does
+		// not have is dropped with the options, and named there.
+		if key != "mode" && key != "queryParams" {
+			options[key] = value
+		}
+	}
 	switch mode := stringParameter(additional, "mode"); mode {
 	case "", "multiple":
 		// One batch, which is the default here as it was there.
