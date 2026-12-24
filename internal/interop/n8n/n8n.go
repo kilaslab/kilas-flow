@@ -2264,6 +2264,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		// with its stranded nodes already switched off.
 		nodes, unsupported = switchOffStranded(nodes, connections, source.Connections, catalog, unsupported)
 	}
+	for index, below := range belowCorner(nodes, connections, catalog) {
+		nodes[index].Position.Y += below
+	}
 
 	document := workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion,
@@ -3698,6 +3701,10 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		result.Document.Connections[sourceName][channel] = slots
 	}
 
+	// The nodes went out in the order of the document, one for one.
+	for index, below := range belowCorner(document.Nodes, document.Connections, catalog) {
+		result.Document.Nodes[index].Position[1] -= below
+	}
 	result.Lossy = withDefaultExportSeverity(result.Lossy)
 	return result, nil
 }
