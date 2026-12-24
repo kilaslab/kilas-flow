@@ -152,9 +152,36 @@ func readBudget(bytes int64) *semaphore.Weighted {
 // waits a while for them. A few are not asked for. The caller must hold none of
 // it already, and call done when it has let go of what it read.
 func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(), err error) {
-	if service.reading == nil || bytes <= smallRead {
+	if service.reading == nil || bytes <= smallRead || ctx.Value(readsAskedFor{}) != nil {
 		return func() {}, nil
 	}
+	give, err := service.takeForReading(ctx, bytes)
+	if err != nil {
+		return nil, err
+	}
+	return sync.OnceFunc(func() { give(bytes) }), nil
+}
+
+// readsAskedFor marks the context of reads whose memory was asked for before.
+type readsAskedFor struct{}
+
+// HoldAnswer asks for the memory of an answer that is put together from a run's
+// texts and kept until done is called, and for reading those one by one, until
+// read is called. Reads with the context that it returns ask for no more.
+func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (reads context.Context, read, done func(), err error) {
+	reads = context.WithValue(ctx, readsAskedFor{}, true)
+	if service.reading == nil {
+		return reads, func() {}, func() {}, nil
+	}
+	reading := largest * dataCopies
+	give, err := service.takeForReading(ctx, answer+reading)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return reads, sync.OnceFunc(func() { give(reading) }), sync.OnceFunc(func() { give(answer) }), nil
+}
+
+func (service *Service) takeForReading(ctx context.Context, bytes int64) (give func(bytes int64), err error) {
 	if bytes > service.readingMost {
 		return nil, ErrRunTooLarge
 	}
@@ -166,5 +193,5 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 		}
 		return nil, ErrRunReadBusy
 	}
-	return sync.OnceFunc(func() { service.reading.Release(bytes) }), nil
+	return service.reading.Release, nil
 }

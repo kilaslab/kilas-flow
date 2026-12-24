@@ -267,12 +267,6 @@ func TestALargeRunThatCannotBeReadIsNoAnswer(t *testing.T) {
 				t.Errorf("%s: the answer says %q", name, problem.Detail)
 			}
 		}
-		// A server that may write no file answers from memory.
-		t.Setenv("TMPDIR", t.TempDir()+"/gone")
-		if _, err := os.CreateTemp("", ""); err == nil {
-			t.Skip("this system has another place for temporary files")
-		}
-		sameAnswer(t, site.executionsAPI(t, wholeReader{site.runtime}).Get("/executions/"+id), site.executionsAPI(t, site.runtime).Get("/executions/"+id))
 	})
 }
 
@@ -304,6 +298,61 @@ func TestLargeAnswersAreCounted(t *testing.T) {
 		}
 		if code := api.Get("/executions/" + id).Code; code != http.StatusOK {
 			t.Errorf("one more after them = %d", code)
+		}
+	})
+}
+
+// A server without a disk for temporary files has the answer in memory: one that
+// may write nowhere, and one whose folder for them is memory itself. The answer
+// is asked for together with what reading it takes, so it never waits for
+// itself, and nobody else has that memory meanwhile.
+func TestALargeAnswerInMemoryIsAskedForAtOnce(t *testing.T) {
+	const size = 12 << 20 // four times that fits the test server once
+	folders := map[string]struct {
+		path string
+		held bool
+	}{"a disk": {t.TempDir(), false}, "nowhere to write": {t.TempDir() + "/gone", true}}
+	if memory, err := os.MkdirTemp("/dev/shm", "kilasflow-test-"); err == nil {
+		t.Cleanup(func() { _ = os.RemoveAll(memory) })
+		folders["a folder in memory"] = struct {
+			path string
+			held bool
+		}{memory, true}
+	}
+	eachFileSite(t, func(t *testing.T, site fileSite) {
+		id := site.storeRun(t, execution.StatusSucceeded, 100, size, manySteps(5, [5]int{100, 1 << 20, 0, 0, 0}))
+		want := site.executionsAPI(t, wholeReader{site.runtime}).Get("/executions/" + id)
+		for name, folder := range folders {
+			t.Setenv("TMPDIR", folder.path)
+			if os.TempDir() != folder.path {
+				t.Skip("this system has another place for temporary files")
+			}
+			other := func(bytes int64) error {
+				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+				defer cancel()
+				done, err := site.runtime.ReadMemory(ctx, bytes)
+				if err == nil {
+					done()
+				}
+				return err
+			}
+			asked := false
+			reader := readInstead{Service: site.runtime, text: repository.RunOutput, do: func() error {
+				if err := other(20 << 20); !asked && (err != nil) != folder.held {
+					t.Errorf("%s: beside the answer, others get %v", name, err)
+				}
+				asked = true
+				return nil
+			}}
+			began := time.Now()
+			got := site.executionsAPI(t, reader).Get("/executions/" + id)
+			if took := time.Since(began); took > 20*time.Second || !asked {
+				t.Errorf("%s: the answer took %s", name, took)
+			}
+			sameAnswer(t, want, got)
+			if err := other(testReadMemory); err != nil {
+				t.Errorf("%s: after the answer, others get %v", name, err)
+			}
 		}
 	})
 }
