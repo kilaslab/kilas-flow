@@ -2223,45 +2223,44 @@
 		projectDocument();
 		const duration = revealDuration(displayed.nodes?.length ?? 0);
 		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
-		if (duration === 0) drawInSlices(to);
+		drawInSlices(duration > 0 ? null : to);
 		void flow.setViewport(to, { duration });
 	}
 
-	/** Holds back most of the tiles that a view brings, and lets them follow frame by frame, or all with the next press. */
-	function drawInSlices(to: Viewport) {
+	/**
+	 * Holds back most of the tiles that a view brings, and lets them follow frame
+	 * by frame, or all with the next press. Without a view, all are let in now.
+	 */
+	function drawInSlices(to: Viewport | null) {
 		stopSlices?.();
 		const drawn = new Set(Array.from(canvasRegion?.querySelectorAll<HTMLElement>('.svelte-flow__node') ?? [], (tile) => tile.dataset.id ?? ''));
-		let left = tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight });
-		if (left.length === 0) return;
+		let left = to ? tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight }) : [];
 		const show = () => {
 			const next = leaveOut({ nodes, edges }, new Set(left));
 			nodes = next.nodes;
 			edges = next.edges;
 		};
-		const all = () => {
-			stopSlices?.();
-			left = [];
-			show();
-		};
-		let frame = 0;
+		// Also with nothing to hold back: one that was cut short may have left some out.
+		show();
+		if (left.length === 0) return;
+		const all = () => drawInSlices(null);
 		const follow = () => {
 			left = left.slice(TILES_PER_FRAME);
 			if (left.length === 0) return all();
 			show();
 			frame = requestAnimationFrame(follow);
 		};
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
+		addEventListener('keydown', all, true);
+		addEventListener('pointerdown', all, true);
 		stopSlices = () => {
 			stopSlices = null;
 			cancelAnimationFrame(frame);
 			removeEventListener('keydown', all, true);
 			removeEventListener('pointerdown', all, true);
 		};
-		addEventListener('keydown', all, true);
-		addEventListener('pointerdown', all, true);
-		show();
-		frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
 	}
-	/** Ends the drawing in slices. What is still left out stays so: only for a caller that draws all, or leaves. */
+	/** Ends the drawing in slices, and leaves out what still is. */
 	let stopSlices: (() => void) | null = null;
 	$effect(() => () => stopSlices?.());
 	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */

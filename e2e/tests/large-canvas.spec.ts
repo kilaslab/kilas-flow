@@ -192,4 +192,26 @@ test('undo of a Tidy up brings the steps back a few at a time, and all of them',
 		press('a');
 	});
 	await expect(tiles(page).and(page.locator('.selected'))).toHaveCount(STEPS);
+
+	// Undone while a redo is still drawing, by something that presses no key and
+	// no pointer, such as a screen reader: no step stays out.
+	const pressed = (id: string) => page.evaluate((testID) => document.querySelector<HTMLElement>(`[data-testid="${testID}"]`)!.click(), id);
+	await page.evaluate(async () => {
+		const press = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+		for (let round = 0; round < 3; round += 1) {
+			press('redo-toolbar');
+			await new Promise((done) => requestAnimationFrame(done));
+			press('undo-toolbar');
+			await new Promise((done) => requestAnimationFrame(done));
+		}
+	});
+	await expect(tiles(page)).toHaveCount(STEPS);
+	await expect(wires).toHaveCount(STEPS - 1);
+	// Two Tidy ups, the second before the first has drawn, are one to undo.
+	await page.keyboard.press('1');
+	await pressed('tidy-up');
+	await pressed('tidy-up');
+	await expect.poll(() => tiles(page).count()).toBeLessThan(STEPS / 2);
+	await pressed('undo-toolbar');
+	await expect(tiles(page)).toHaveCount(STEPS);
 });

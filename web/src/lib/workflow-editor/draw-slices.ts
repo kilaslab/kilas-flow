@@ -31,12 +31,17 @@ export function tilesToFollow(nodes: readonly Tile[], drawn: ReadonlySet<string>
 		.map((node) => node.id);
 }
 
-/** The canvas with exactly these tiles left out, and the wires that end at one. What does not change keeps its object. */
+/** The canvas with exactly these tiles left out, and the wires that end at one. What does not change keeps its object, a list too. */
 export function leaveOut<N extends Tile, E extends Wire>(canvas: Canvas<N, E>, left: ReadonlySet<string>): Canvas<N, E> {
 	return {
-		nodes: canvas.nodes.map((node) => withHidden(node, left.has(node.id))),
-		edges: canvas.edges.map((edge) => withHidden(edge, left.has(edge.source) || left.has(edge.target)))
+		nodes: changed(canvas.nodes, (node) => withHidden(node, left.has(node.id))),
+		edges: changed(canvas.edges, (edge) => withHidden(edge, left.has(edge.source) || left.has(edge.target)))
 	};
+}
+
+function changed<T>(items: T[], change: (item: T) => T): T[] {
+	const next = items.map(change);
+	return next.every((item, index) => item === items[index]) ? items : next;
 }
 
 function withHidden<T extends { hidden?: boolean }>(item: T, hidden: boolean): T {

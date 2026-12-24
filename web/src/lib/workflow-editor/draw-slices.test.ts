@@ -31,5 +31,7 @@ describe('drawing a new view in slices', () => {
 		const all = leaveOut(less, new Set());
 		expect(all).toEqual(canvas);
 		expect(all.nodes[1]).toBe(canvas.nodes[1]);
+		// Nothing to change is no change, so nothing is drawn anew.
+		expect(leaveOut(canvas, new Set()).nodes).toBe(canvas.nodes);
 	});
 });
