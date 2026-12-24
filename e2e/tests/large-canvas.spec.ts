@@ -151,3 +151,45 @@ test('300 moved steps are undone and redone without drawing the ones out of view
 	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	expect(await view()).toBe(last);
 });
+
+test('undo of a Tidy up brings the steps back a few at a time, and all of them', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, chain());
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const wires = page.locator('.svelte-flow__edge');
+	await expect(tiles(page)).toHaveCount(STEPS);
+	await page.getByTestId('tidy-up').click();
+	// Laid out in one line, most of it is out of view.
+	await expect.poll(() => tiles(page).count()).toBeLessThan(STEPS / 2);
+
+	// The most tiles that came in one frame. 200 of them stopped the page for a fifth of a second.
+	await page.evaluate(() => {
+		const seen = { most: 0, frame: 0 };
+		(window as unknown as { seen: typeof seen }).seen = seen;
+		const next = () => {
+			seen.frame = 0;
+			requestAnimationFrame(next);
+		};
+		requestAnimationFrame(next);
+		new MutationObserver((changes) => {
+			for (const change of changes) for (const node of change.addedNodes) if (node instanceof HTMLElement && node.matches('.svelte-flow__node')) seen.frame += 1;
+			seen.most = Math.max(seen.most, seen.frame);
+		}).observe(document.querySelector('.svelte-flow__nodes')!, { childList: true, subtree: true });
+	});
+	const most = () => page.evaluate(() => (window as unknown as { seen: { most: number } }).seen.most);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(tiles(page)).toHaveCount(STEPS);
+	await expect(wires).toHaveCount(STEPS - 1);
+	expect(await most()).toBeGreaterThan(0);
+	expect(await most()).toBeLessThanOrEqual(STEPS / 4);
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+
+	// A key pressed meanwhile finds them all: Select all takes every step.
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	await expect.poll(() => tiles(page).count()).toBeLessThan(STEPS / 2);
+	await page.evaluate(() => {
+		const press = (key: string) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, metaKey: navigator.platform.startsWith('Mac'), bubbles: true, cancelable: true }));
+		press('z');
+		press('a');
+	});
+	await expect(tiles(page).and(page.locator('.selected'))).toHaveCount(STEPS);
+});

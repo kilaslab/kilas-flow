@@ -165,6 +165,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
 	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
@@ -2222,8 +2223,47 @@
 		projectDocument();
 		const duration = revealDuration(displayed.nodes?.length ?? 0);
 		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
+		if (duration === 0) drawInSlices(to);
 		void flow.setViewport(to, { duration });
 	}
+
+	/** Holds back most of the tiles that a view brings, and lets them follow frame by frame, or all with the next press. */
+	function drawInSlices(to: Viewport) {
+		stopSlices?.();
+		const drawn = new Set(Array.from(canvasRegion?.querySelectorAll<HTMLElement>('.svelte-flow__node') ?? [], (tile) => tile.dataset.id ?? ''));
+		let left = tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight });
+		if (left.length === 0) return;
+		const show = () => {
+			const next = leaveOut({ nodes, edges }, new Set(left));
+			nodes = next.nodes;
+			edges = next.edges;
+		};
+		const all = () => {
+			stopSlices?.();
+			left = [];
+			show();
+		};
+		let frame = 0;
+		const follow = () => {
+			left = left.slice(TILES_PER_FRAME);
+			if (left.length === 0) return all();
+			show();
+			frame = requestAnimationFrame(follow);
+		};
+		stopSlices = () => {
+			stopSlices = null;
+			cancelAnimationFrame(frame);
+			removeEventListener('keydown', all, true);
+			removeEventListener('pointerdown', all, true);
+		};
+		addEventListener('keydown', all, true);
+		addEventListener('pointerdown', all, true);
+		show();
+		frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
+	}
+	/** Ends the drawing in slices. What is still left out stays so: only for a caller that draws all, or leaves. */
+	let stopSlices: (() => void) | null = null;
+	$effect(() => () => stopSlices?.());
 	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
 	let cancelTidy: (() => void) | null = null;
 	$effect(() => () => cancelTidy?.());
