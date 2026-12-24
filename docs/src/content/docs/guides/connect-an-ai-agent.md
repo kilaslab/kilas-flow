@@ -3,7 +3,7 @@ title: Connect your AI agent
 description: Let an AI agent such as Claude, ChatGPT, Claude Code, Hermes or OpenClaw build KilasFlow workflows for the jobs it would otherwise repeat, with limits on what it may do.
 ---
 
-An agent that posts at nine every morning spends a model call on it every morning. With
+An agent that posts at nine every morning usually spends a model call on it every morning. With
 KilasFlow it builds the workflow once. The server then runs it on schedule, tries again
 when a step fails, and keeps a history you can open.
 
@@ -55,14 +55,10 @@ grok mcp add --transport http kilasflow https://flows.example.com/mcp \
   --header 'Authorization: Bearer ${KILASFLOW_KEY}'
 ```
 
-**Hermes**, in `~/.hermes/config.yaml`, with the key in `~/.hermes/.env`
+**Hermes**, which asks for the key itself
 
-```yaml
-mcp_servers:
-  kilasflow:
-    url: https://flows.example.com/mcp
-    headers:
-      Authorization: "Bearer ${KILASFLOW_KEY}"
+```sh
+hermes mcp add kilasflow --url https://flows.example.com/mcp --auth header
 ```
 
 Another agent takes the same two things as a remote MCP server with the *streamable HTTP*
@@ -77,6 +73,12 @@ claude plugin install kilas-flow --marketplace kilaslab/kilas-flow
 openclaw plugins install kilas-flow --marketplace kilaslab/kilas-flow
 codex plugin marketplace add kilaslab/kilas-flow && codex plugin add kilas-flow@kilaslab
 grok plugin install kilaslab/kilas-flow#integrations/agent-plugin --trust
+```
+
+In Hermes, install the skill:
+
+```sh
+hermes skills install kilaslab/kilas-flow/integrations/agent-plugin/skills/kilasflow-scheduled-workflows
 ```
 
 In Claude Code the plugin also connects: skip the command above, type
