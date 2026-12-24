@@ -38,6 +38,7 @@ func toolVerbs() []Verb {
 type toolCallFlags struct {
 	input          string
 	context        string
+	customData     string
 	idempotencyKey string
 }
 
@@ -45,6 +46,7 @@ func registerToolCallFlags(fs *flag.FlagSet) any {
 	flags := &toolCallFlags{}
 	fs.StringVar(&flags.input, "input", "", "the tool's input as a JSON object, @<file>, or - for stdin; checked against the tool's schema before anything runs")
 	fs.StringVar(&flags.context, "context", "", "what you know about the call beside its input, as a JSON object, @<file>, or - for stdin; the workflow reads it as $json.context")
+	fs.StringVar(&flags.customData, "custom-data", "", "labels for the run it starts as a JSON object of strings, @<file>, or - for stdin; the run history shows them and execution list filters by them")
 	registerIdempotencyFlag(fs, &flags.idempotencyKey)
 
 	return flags
@@ -60,11 +62,13 @@ func runToolCall(ctx *Context, args []string) error {
 		return err
 	}
 	call := map[string]json.RawMessage{}
-	for key, value := range map[string]string{"input": flags.input, "context": flags.context} {
-		if strings.TrimSpace(value) == "" {
+	for _, part := range []struct{ key, flag, value string }{
+		{"input", "input", flags.input}, {"context", "context", flags.context}, {"customData", "custom-data", flags.customData},
+	} {
+		if strings.TrimSpace(part.value) == "" {
 			continue
 		}
-		if call[key], err = ctx.jsonObjectFlag(key, value); err != nil {
+		if call[part.key], err = ctx.jsonObjectFlag(part.flag, part.value); err != nil {
 			return err
 		}
 	}

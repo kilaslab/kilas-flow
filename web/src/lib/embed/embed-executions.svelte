@@ -8,6 +8,7 @@
 
 	import { listExecutions } from '#lib/api/generated/executions/executions.js';
 	import type { ExecutionSummary } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -227,8 +228,12 @@
 									<Table.Cell class="px-3 py-0"><StatusBadge status={item.status} /></Table.Cell>
 									<Table.Cell class="w-full px-3 py-0">
 										<!-- The row's one tab stop: the start time is what tells
-										     two runs apart at a glance, so it is the control. -->
-										<button type="button" class="rounded text-left text-sm whitespace-nowrap font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+										     two runs apart at a glance, so it is the control. The
+										     labels beside it say who or what the run was about. -->
+										<span class="flex items-center gap-2">
+											<button type="button" class="rounded text-left text-sm whitespace-nowrap font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+											<ExecutionCustomData data={item.customData} limit={2} />
+										</span>
 									</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>

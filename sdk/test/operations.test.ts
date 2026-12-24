@@ -410,7 +410,7 @@ describe('host events', () => {
 		const sdk = client(fetchImpl);
 
 		const result = await sdk.publishEvent(
-			{ eventId: 'evt-1', type: 'message.received', payload: { contactId: 'c-1' } },
+			{ eventId: 'evt-1', type: 'message.received', payload: { contactId: 'c-1' }, customData: { customer: 'Sari' } },
 			{ idempotencyKey: 'publish-1' }
 		);
 
@@ -419,7 +419,8 @@ describe('host events', () => {
 		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
 			eventId: 'evt-1',
 			type: 'message.received',
-			payload: { contactId: 'c-1' }
+			payload: { contactId: 'c-1' },
+			customData: { customer: 'Sari' }
 		});
 		expect(new Headers(calls[0]!.init.headers).get('Idempotency-Key')).toBe('publish-1');
 		expect(result.matched).toEqual([{ workflowId: 'wf-1', executionId: 'exec-1' }]);
@@ -460,13 +461,13 @@ describe('tools', () => {
 
 		const answer = await sdk.callTool(
 			'check status',
-			{ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' } },
+			{ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' }, customData: { customer: 'Sari' } },
 			{ idempotencyKey: 'call-1' }
 		);
 
 		expect(calls[0]!.init.method).toBe('POST');
 		expect(pathOf(calls[0]!)).toBe('/api/v1/tools/check%20status/call');
-		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' } });
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' }, customData: { customer: 'Sari' } });
 		expect(new Headers(calls[0]!.init.headers).get('Idempotency-Key')).toBe('call-1');
 		expect(answer.result).toEqual({ ready: true });
 

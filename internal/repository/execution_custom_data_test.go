@@ -200,3 +200,46 @@ func TestCustomDataGoesWithItsExecution(t *testing.T) {
 		}
 	})
 }
+
+// A retry is about whoever the run it repeats was about, so it starts with what
+// the host said about that run. What the workflow saved on the way is its own
+// to save again: carried over, it would call a run cancelled that went through.
+func TestARetryStartsWithWhatTheHostSaid(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		fixture := newRetentionFixture(t, db, "drv_custom_retry")
+		active, err := repository.NewWorkflowStore(db.DB).Activate(context.Background(), fixture.tenant, fixture.workflowID, driverCatalog())
+		if err != nil {
+			t.Fatalf("Activate() error = %v", err)
+		}
+		said := repository.WithStartCustomData(context.Background(), map[string]string{"customer": "Sa\x00ri", "channel": "web"})
+		queued, err := fixture.executions.QueueTriggered(said, fixture.tenant, active.ID, active.ActiveVersion.ID, execution.TriggerHostEvent, "manual", nil)
+		if err != nil {
+			t.Fatalf("QueueTriggered() error = %v", err)
+		}
+		if queued.CustomData["customer"] != "Sari" || len(queued.CustomData) != 2 {
+			t.Fatalf("queued with %v, want what the host said", queued.CustomData)
+		}
+		finished := fixture.finish(t, "drv-worker")
+		if _, err := fixture.executions.MergeCustomData(context.Background(), fixture.tenant, finished.ID,
+			map[string]string{"outcome": "cancelled", "channel": "webchat"}); err != nil {
+			t.Fatalf("MergeCustomData() error = %v", err)
+		}
+
+		retried := finished
+		for range 2 {
+			if retried, err = fixture.executions.QueueRetry(context.Background(), fixture.tenant, retried, repository.RetryOptions{}, driverCatalog()); err != nil {
+				t.Fatalf("QueueRetry() error = %v", err)
+			}
+			stored, err := fixture.executions.Get(context.Background(), fixture.tenant, retried.ID)
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			for name, got := range map[string]map[string]string{"answered": retried.CustomData, "stored": stored.CustomData} {
+				if len(got) != 2 || got["customer"] != "Sari" || got["channel"] != "webchat" {
+					t.Errorf("%s retry carries %v, want the customer and channel and not the outcome", name, got)
+				}
+			}
+			retried = fixture.finish(t, "drv-worker")
+		}
+	})
+}

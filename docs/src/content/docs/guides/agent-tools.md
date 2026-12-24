@@ -122,6 +122,10 @@ input. Otherwise one customer can ask for another's data.
 KilasFlow does not check `context` and stores it with the run, so send only what the
 workflow needs.
 
+To see in the run history who each call was about, send `customData` beside them, such as
+`{ customer: contact.name }`. These are [labels on the
+run](/concepts/execution-model/#custom-execution-data), which the workflow does not see.
+
 ### Retries and slow workflows
 
 Send the model's own id for the tool call as the `Idempotency-Key`. The same key never

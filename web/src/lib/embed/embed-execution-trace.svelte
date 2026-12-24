@@ -9,6 +9,7 @@
 	import { createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
@@ -164,6 +165,7 @@
 							{version.data?.document.name ?? ''}{#if execution.data.draft}{version.data?.document.name ? ' · ' : ''}{m.executions_draft_run()}{/if}
 						</p>
 					{/if}
+					<div class="mt-1"><ExecutionCustomData data={execution.data.customData} /></div>
 					<!-- What a host's support asks for, and nobody else reads. -->
 					<details class="mt-1 text-xs text-muted-foreground">
 						<summary class="cursor-pointer underline-offset-4 hover:underline">{m.executions_technical_detail()}</summary>

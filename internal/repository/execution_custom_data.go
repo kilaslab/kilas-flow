@@ -14,8 +14,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
 
-// executionCustomDataModel is one key of what a workflow saved about its own
-// run with an Execution Data node (migration 000054).
+// executionCustomDataModel is one key of a run's custom data (migration
+// 000054): what the workflow saved about its own run with an Execution Data
+// node, or what the host said about it when it started it.
 //
 // Like execution_plans it is not in Models(): the drift test compares Models()
 // with the migration baseline, and this table is created by a later migration.
@@ -26,6 +27,10 @@ type executionCustomDataModel struct {
 	DataKey     string `gorm:"primaryKey;size:50"`
 	TenantID    string `gorm:"not null;size:64"`
 	DataValue   string `gorm:"not null;size:255"`
+	// FromStart marks a key the run was started with (migration 000066). A
+	// retry starts with it too; what the workflow itself saved, the retry saves
+	// anew or does not.
+	FromStart bool `gorm:"not null;default:false"`
 }
 
 func (executionCustomDataModel) TableName(namer schema.Namer) string {
@@ -50,6 +55,64 @@ const MaxCustomDataMatches = execution.MaxCustomDataEntries
 // guard, so a caller that skipped the handler gets an error rather than a
 // silently empty page.
 var errInvalidCustomDataMatch = errors.New("custom data filter is invalid")
+
+type startCustomDataKey struct{}
+
+// WithStartCustomData tags a context with the custom data of the runs queued
+// under it: what a host that publishes an event or calls a tool knows about the
+// run and the workflow does not say, such as the customer it is about.
+//
+// A context value for the reason the actor is one (WithActor): it belongs to
+// the request, and an event queues one run per workflow that listens. The
+// values are held to the rules MergeCustomData states.
+func WithStartCustomData(ctx context.Context, values map[string]string) context.Context {
+	if len(values) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, startCustomDataKey{}, values)
+}
+
+// createStartCustomData writes what the context says about the run executionID,
+// in the transaction that queues it, and returns it as stored.
+func createStartCustomData(ctx context.Context, tx *gorm.DB, tenantID, executionID string) (map[string]string, error) {
+	values, _ := ctx.Value(startCustomDataKey{}).(map[string]string)
+	if len(values) == 0 {
+		return nil, nil
+	}
+	prepared, err := preparedCustomData(values)
+	if err != nil {
+		return nil, err
+	}
+	return prepared, createStartRows(tx, tenantID, executionID, prepared)
+}
+
+// copyStartCustomData gives a retry what the run it retries was started with.
+func copyStartCustomData(tx *gorm.DB, tenantID, fromExecutionID, executionID string) (map[string]string, error) {
+	var rows []executionCustomDataModel
+	if err := tx.Where("tenant_id = ? AND execution_id = ? AND from_start = ?", tenantID, fromExecutionID, true).
+		Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("read the custom data of the retried execution: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	values := make(map[string]string, len(rows))
+	for _, row := range rows {
+		values[row.DataKey] = row.DataValue
+	}
+	return values, createStartRows(tx, tenantID, executionID, values)
+}
+
+func createStartRows(tx *gorm.DB, tenantID, executionID string, values map[string]string) error {
+	rows := customDataRows(tenantID, executionID, values)
+	for index := range rows {
+		rows[index].FromStart = true
+	}
+	if err := tx.Create(&rows).Error; err != nil {
+		return fmt.Errorf("write execution custom data: %w", err)
+	}
+	return nil
+}
 
 // MergeCustomData saves values as the custom data of one execution of the
 // tenant, beside what the execution already carries: a key it already has
@@ -163,7 +226,8 @@ func preparedCustomData(values map[string]string) (map[string]string, error) {
 		if problem := execution.CustomDataKeyProblem(key); problem != "" {
 			return nil, errors.New(problem)
 		}
-		asAny[key] = execution.TruncateCustomDataValue(value)
+		// PostgreSQL's text holds every character but this one.
+		asAny[key] = execution.TruncateCustomDataValue(strings.ReplaceAll(value, "\x00", ""))
 	}
 	prepared := make(map[string]string, len(values))
 	for key, value := range execution.RedactMap(asAny) {
