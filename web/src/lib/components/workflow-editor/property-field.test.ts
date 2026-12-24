@@ -302,7 +302,7 @@ describe('a resource mapper that lets the model fill a column', () => {
 	it('names what is wrong with the expression in a column', () => {
 		const markup = html(mapperProperty(false), { ...stored, value: { note: { mode: 'expression', value: '{{ 1 + }}' } } });
 		expect(markup).toMatch(/aria-invalid="true"/);
-		expect(markup).toMatch(/id="property-[^"]*-column-note-problem"/);
+		expect(markup).toMatch(/id="property-[^"]*-column-4-problem"/);
 	});
 
 	// A workflow that declares no columns (it takes anything, it is inactive, it

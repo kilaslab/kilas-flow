@@ -285,18 +285,39 @@ export function typeIntoColumn(
 	return { value: control !== 'string' && text.trim() === '' ? undefined : fixedColumn(text, control) };
 }
 
-/** Flips a table's column between Fixed and Expression, keeping what it says. */
+/**
+ * Flips a table's column between Fixed and Expression, keeping what it says. One
+ * that says nothing, or whose expression is no value of its type, goes back to
+ * being left out: flipping twice must not fill a column nobody filled in.
+ */
 export function flipColumnExpression(value: unknown, control: ReturnType<typeof columnControl>): unknown {
 	if (!isExpression(value)) return { mode: 'expression', value: columnText(value) };
-	if (control === 'boolean') return value.value.trim() === 'true';
-	return control !== 'string' && value.value.trim() === '' ? undefined : fixedColumn(value.value, control);
+	const text = value.value.trim();
+	if (text === '') return undefined;
+	if (control === 'boolean') return text === 'true' ? true : text === 'false' ? false : undefined;
+	return fixedColumn(value.value, control);
 }
 
-/** Typed text as a fixed value: a number once it is one, and kept as typed until then. */
+/**
+ * Typed text as a fixed value: a number once it is one, and kept as typed until
+ * then. A whole number too long to be kept exactly stays text, so that it is
+ * refused instead of saved as its neighbour.
+ */
 function fixedColumn(text: string, control: ReturnType<typeof columnControl>): unknown {
-	if (control !== 'number') return text;
+	if (control !== 'number' || text.trim() === '') return text;
 	const parsed = Number(text);
-	return Number.isNaN(parsed) ? text : parsed;
+	const exact = Number.isFinite(parsed) && (!Number.isInteger(parsed) || Number.isSafeInteger(parsed));
+	return exact ? parsed : text;
+}
+
+/**
+ * What a column's box shows while it is typed in: the text as typed, as long as
+ * it still says what is stored. `-0.` and `100.` are numbers on the way to
+ * others, and showing the stored one back dropped the sign and the point.
+ */
+export function columnDraft(typed: string | undefined, stored: unknown): string {
+	const says = typed !== undefined && typeof stored === 'number' && typed.trim() !== '' && Number(typed) === stored;
+	return says ? typed : columnText(stored);
 }
 
 /** A column's or a field's name without what the data table's automatic mapping ignores. */

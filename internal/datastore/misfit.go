@@ -22,6 +22,8 @@ const (
 	MisfitCondition
 	// MisfitRequired is a required column a new row would be without.
 	MisfitRequired
+	// MisfitSort is a sort by a column whose type has no order.
+	MisfitSort
 	// MisfitCounter is an increment of a column that is not a counter.
 	MisfitCounter
 )
@@ -38,10 +40,10 @@ type Misfit struct {
 
 // WriteMisfits checks the values of a row write against the columns by the
 // rules the write itself is held to, one misfit for each value that is
-// refused, by column name. given are the columns a new row gets from elsewhere;
-// nil means that the write never adds a row. later reports a value that is only known when the
+// refused, by column name. inserting says that the write adds a row, which a
+// required column has to be part of. later reports a value that is only known when the
 // step runs, of which nothing but its column can be checked.
-func WriteMisfits(cols []ColumnDef, values map[string]any, given []string, later func(any) bool) []Misfit {
+func WriteMisfits(cols []ColumnDef, values map[string]any, inserting bool, later func(any) bool) []Misfit {
 	names := make([]string, 0, len(values))
 	for name := range values {
 		names = append(names, name)
@@ -66,12 +68,12 @@ func WriteMisfits(cols []ColumnDef, values map[string]any, given []string, later
 			}
 		}
 	}
-	if given == nil {
+	if !inserting {
 		return misfits
 	}
 	for _, col := range cols {
 		same := func(name string) bool { return strings.EqualFold(name, col.Name) }
-		if col.Required && col.Default == nil && !slices.ContainsFunc(names, same) && !slices.ContainsFunc(given, same) {
+		if col.Required && col.Default == nil && !slices.ContainsFunc(names, same) {
 			misfits = append(misfits, Misfit{Kind: MisfitRequired, Column: col.Name, Type: col.Type})
 		}
 	}
@@ -107,12 +109,15 @@ func FilterMisfits(cols []ColumnDef, filter *Filter, later func(any) bool) []Mis
 	return misfits
 }
 
-// SortMisfits finds the sort keys that name no column.
+// SortMisfits finds the sort keys that name no column, or one that cannot be
+// sorted by.
 func SortMisfits(cols []ColumnDef, keys []SortKey) []Misfit {
 	var misfits []Misfit
 	for _, key := range keys {
-		if _, _, err := resolveSortKeys(cols, []SortKey{key}); err != nil {
+		if col, err := resolveFilterColumn(key.Column, cols); err != nil {
 			misfits = append(misfits, Misfit{Kind: MisfitNoColumn, Column: key.Column})
+		} else if _, _, err := resolveSortKeys(cols, []SortKey{key}); err != nil {
+			misfits = append(misfits, Misfit{Kind: MisfitSort, Column: col.Name, Type: col.Type})
 		}
 	}
 	return misfits

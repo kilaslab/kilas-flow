@@ -7,6 +7,7 @@ import {
 	columnControl,
 	columnText,
 	defaultMatchingColumns,
+	columnDraft,
 	editColumn,
 	flipColumnExpression,
 	typeIntoColumn,
@@ -388,11 +389,43 @@ describe('typeIntoColumn and flipColumnExpression', () => {
 		expect(typeIntoColumn('', '3x', 'number').value).toBe('3x');
 	});
 
+	it('leaves a column nobody filled in alone when it is flipped twice', () => {
+		for (const control of ['string', 'number', 'boolean', 'dateTime', 'json'] as const) {
+			expect(flipColumnExpression(flipColumnExpression(undefined, control), control), control).toBeUndefined();
+		}
+	});
+
+	it('keeps a number too long to be exact as text, so that it is refused and not rounded', () => {
+		expect(typeIntoColumn('', '12345678901234567890', 'number').value).toBe('12345678901234567890');
+		expect(typeIntoColumn('', 'Infinity', 'number').value).toBe('Infinity');
+	});
+
+	// Each key is stored at once, and showing the stored number back turned
+	// -0.5 into 0.5 and 100.7 into 1007.
+	it.each([
+		['-0.5', -0.5],
+		['100.7', 100.7],
+		['1.07', 1.07],
+		['0.050', 0.05]
+	])('lets %s be typed key by key', (wanted, expected) => {
+		let stored: unknown;
+		let box = '';
+		for (const key of wanted) {
+			box += key;
+			stored = typeIntoColumn(stored, box, 'number').value;
+			box = columnDraft(box, stored);
+		}
+		expect(box).toBe(wanted);
+		expect(stored).toBe(expected);
+		expect(columnDraft(wanted, 7), 'a value that changed elsewhere is shown').toBe('7');
+	});
+
 	it('flips a column and keeps what it says', () => {
 		expect(flipColumnExpression(37, 'number')).toEqual({ mode: 'expression', value: '37' });
 		expect(flipColumnExpression({ mode: 'expression', value: '37' }, 'number')).toBe(37);
 		expect(flipColumnExpression(undefined, 'boolean')).toEqual({ mode: 'expression', value: '' });
-		expect(flipColumnExpression({ mode: 'expression', value: '{{ $json.ok }}' }, 'boolean')).toBe(false);
+		expect(flipColumnExpression({ mode: 'expression', value: 'true' }, 'boolean')).toBe(true);
+		expect(flipColumnExpression({ mode: 'expression', value: '{{ $json.ok }}' }, 'boolean')).toBeUndefined();
 		expect(flipColumnExpression({ mode: 'expression', value: '' }, 'dateTime')).toBeUndefined();
 		expect(flipColumnExpression({ mode: 'expression', value: '{{ $json.a }}' }, 'string')).toBe('{{ $json.a }}');
 	});

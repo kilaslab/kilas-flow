@@ -61,7 +61,7 @@ func TestSwitchingOnNamesTheDataTableStepThatCannotWork(t *testing.T) {
 		}
 		return strings.Join(said, "\n")
 	}
-	const want = `save: the column "day" takes a date, and "besok" is not one: change the value, or this step fails each time it runs`
+	const want = `save: the column "day" takes a date, and the text "besok" is not that: change it, or this step fails each time it runs`
 
 	if got := says(server.callJSON(t, http.MethodPost, path+"/activate", key, nil, http.StatusOK)); got != want {
 		t.Errorf("activate says %q, want %q", got, want)

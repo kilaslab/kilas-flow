@@ -10,12 +10,19 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
+
+// datastoreRowWrites are the operations that change rows.
+var datastoreRowWrites = map[string]bool{
+	DatastoreOperationInsert: true, DatastoreOperationUpdate: true, DatastoreOperationUpsert: true,
+	DatastoreOperationIncrement: true, DatastoreOperationDelete: true,
+}
 
 // datastoreAdviceLimit bounds the notices about one step: a step whose table
 // was replaced by another one is wrong in every column at once.
@@ -69,11 +76,23 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 	if datastore.IsUnknown(err) && !(strings.EqualFold(locator.Mode, "name") && createsDatastores(document)) {
 		return []string{"the data table this step uses no longer exists: choose another one, or this step fails each time it runs"}
 	}
-	if err != nil {
+	// A tool that reads takes its conditions and its order from the agent, and
+	// what is left of them in the step is not used.
+	if err != nil || step.Type == DatastoreToolNodeType && !datastoreRowWrites[operation] {
 		return nil
 	}
 
-	later := func(value any) bool { return datastoreValueComesLater(value) || datastoreBraced(value) }
+	// Of an agent's tool, text that asks the agent for a value is filled in as
+	// an expression is.
+	fromAgent := func(value any) bool {
+		if step.Type != DatastoreToolNodeType {
+			return false
+		}
+		calls, err := ai.ExtractFromAI(map[string]any{"value": value})
+		return err != nil || len(calls) > 0
+	}
+	braced := func(value any) bool { return datastoreBraced(value) && !fromAgent(value) }
+	later := func(value any) bool { return datastoreValueComesLater(value) || braced(value) || fromAgent(value) }
 	var misfits []datastore.Misfit
 	var messages []string
 	switch operation {
@@ -82,23 +101,14 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 		if !ok || mapping.Mode != property.MappingManual {
 			break
 		}
-		// An upsert adds a row with what its conditions say, and a new row may be
-		// the exception; an update adds none.
-		var given []string
-		switch operation {
-		case DatastoreOperationInsert:
-			given = []string{}
-		case DatastoreOperationUpsert:
-			given = []string{}
-			if filter, err := datastoreItemFilter(step.Parameters); err == nil && filter != nil {
-				for _, condition := range filter.Conditions {
-					given = append(given, condition.Column)
-				}
-			}
+		values := make(map[string]any, len(mapping.Values))
+		for column, value := range mapping.Values {
+			values[column] = datastoreConstant(value)
 		}
-		misfits = datastore.WriteMisfits(definition.Columns, mapping.Values, given, later)
-		for _, column := range slices.Sorted(maps.Keys(mapping.Values)) {
-			if value := mapping.Values[column]; datastoreBraced(value) {
+		// An upsert may never add a row, so a column it leaves out is not wrong.
+		misfits = datastore.WriteMisfits(definition.Columns, values, operation == DatastoreOperationInsert, later)
+		for _, column := range slices.Sorted(maps.Keys(values)) {
+			if value := values[column]; braced(value) {
 				messages = append(messages, fmt.Sprintf("the column %q is filled with %s as plain text, so that text is saved and not the value: switch the column to Expression", column, datastoreShown(value)))
 			}
 		}
@@ -111,8 +121,9 @@ func (executor *DatastoreExecutor) advice(ctx context.Context, tenantID string, 
 	}
 	if operation != DatastoreOperationInsert {
 		if filter, err := datastoreItemFilter(step.Parameters); err == nil && filter != nil {
-			misfits = append(misfits, datastore.FilterMisfits(definition.Columns, filter, later)...)
-			messages = append(messages, datastoreBracedConditions(*filter)...)
+			constant := datastoreConstantFilter(*filter)
+			misfits = append(misfits, datastore.FilterMisfits(definition.Columns, &constant, later)...)
+			messages = append(messages, datastoreBracedConditions(constant, braced)...)
 		}
 	}
 	for _, misfit := range misfits {
@@ -137,11 +148,16 @@ func datastoreMisfitMessage(misfit datastore.Misfit) string {
 		return fmt.Sprintf("the condition on the column %q does not fit it, because it takes %s: change the condition, or this step fails each time it runs", misfit.Column, takes)
 	case datastore.MisfitCounter:
 		return fmt.Sprintf("the column %q cannot be counted up, because it takes %s: choose a number column, or this step fails each time it runs", misfit.Column, takes)
+	case datastore.MisfitSort:
+		return fmt.Sprintf("the rows cannot be sorted by the column %q, because it takes %s: choose another column, or this step fails each time it runs", misfit.Column, takes)
 	default:
 		if misfit.Value == "" {
 			return fmt.Sprintf("the column %q takes %s and is empty: fill it in, or this step fails each time it runs", misfit.Column, takes)
 		}
-		return fmt.Sprintf("the column %q takes %s, and %s is not one: change the value, or this step fails each time it runs", misfit.Column, takes, datastoreShown(misfit.Value))
+		if _, isText := misfit.Value.(string); isText {
+			return fmt.Sprintf("the column %q takes %s, and the text %s is not that: change it, or this step fails each time it runs", misfit.Column, takes, datastoreShown(misfit.Value))
+		}
+		return fmt.Sprintf("the column %q takes %s, and the value %s is not that: change it, or this step fails each time it runs", misfit.Column, takes, datastoreShown(misfit.Value))
 	}
 }
 
@@ -160,15 +176,18 @@ var datastoreColumnTakes = map[datastore.ColumnType]string{
 	datastore.ColumnFile:      "a file",
 }
 
-func datastoreBracedConditions(filter datastore.Filter) []string {
+func datastoreBracedConditions(filter datastore.Filter, braced func(any) bool) []string {
 	var messages []string
 	for _, condition := range filter.Conditions {
-		if datastoreBraced(condition.Value) {
+		if condition.Condition == datastore.CondIsEmpty || condition.Condition == datastore.CondIsNotEmpty {
+			continue // The value beside these is not read.
+		}
+		if braced(condition.Value) {
 			messages = append(messages, fmt.Sprintf("the condition on the column %q compares with %s as plain text, not with the value: switch the condition to Expression", condition.Column, datastoreShown(condition.Value)))
 		}
 	}
 	for _, group := range filter.Groups {
-		messages = append(messages, datastoreBracedConditions(group)...)
+		messages = append(messages, datastoreBracedConditions(group, braced)...)
 	}
 	return messages
 }
@@ -179,10 +198,40 @@ func datastoreValueComesLater(value any) bool {
 	return len(expression.ParameterExpressions(map[string]any{"value": value})) > 0
 }
 
+// datastoreConstant is the text of an expression that holds none: an empty one,
+// or words typed after switching the column to Expression. It gives the same
+// each time, so it can be judged now.
+func datastoreConstant(value any) any {
+	if marker, ok := value.(map[string]any); ok && expression.IsExpression(value) {
+		if template, _ := marker["value"].(string); !strings.Contains(template, "{{") {
+			return template
+		}
+	}
+	return value
+}
+
+func datastoreConstantFilter(filter datastore.Filter) datastore.Filter {
+	filter.Conditions = slices.Clone(filter.Conditions)
+	for index := range filter.Conditions {
+		filter.Conditions[index].Value = datastoreConstant(filter.Conditions[index].Value)
+	}
+	filter.Groups = slices.Clone(filter.Groups)
+	for index := range filter.Groups {
+		filter.Groups[index] = datastoreConstantFilter(filter.Groups[index])
+	}
+	return filter
+}
+
 // bracedExpression is an expression typed where fixed text was asked for. It
-// has to read something ($json, $now), so that a template kept as text, such as
-// "Hi {{name}}", is left alone.
-var bracedExpression = regexp.MustCompile(`\{\{[^{}]*\$[^{}]*\}\}`)
+// has to read something an expression knows ($json, $now), so that a template
+// kept as text, such as "Hi {{name}}" or "Hi {{ $name }}", is left alone.
+var bracedExpression = func() *regexp.Regexp {
+	roots := expression.Roots()
+	for index, root := range roots {
+		roots[index] = regexp.QuoteMeta(root)
+	}
+	return regexp.MustCompile(`\{\{[^{}]*(?:` + strings.Join(roots, "|") + `)[^{}]*\}\}`)
+}()
 
 func datastoreBraced(value any) bool {
 	text, ok := value.(string)

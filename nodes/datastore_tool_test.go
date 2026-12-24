@@ -347,7 +347,7 @@ func datastoreToolIR(t *testing.T, name string, parameters map[string]any) workf
 	}
 }
 
-func datastoreToolDescriptor(t *testing.T, store *stubDatastoreStore, ir workflow.IRNode, tenant string) map[string]any {
+func datastoreToolDescriptor(t *testing.T, store nodes.DatastoreStore, ir workflow.IRNode, tenant string) map[string]any {
 	t.Helper()
 	executor := nodes.NewDatastoreToolExecutor(store)
 	output, err := executor.Execute(context.Background(), ir, workflow.NodeInput{}, engine.Request{
@@ -1049,7 +1049,7 @@ func datastoreToolParams(operation string, extra map[string]any) map[string]any 
 // runDatastoreToolAgent runs one agent turn that calls the tool once with
 // the given arguments and then answers. It returns what the run published and
 // the argument schema the provider was offered for the tool.
-func runDatastoreToolAgent(t *testing.T, store *stubDatastoreStore, descriptor map[string]any, arguments string) ([]engine.NodeEvent, map[string]any) {
+func runDatastoreToolAgent(t *testing.T, store nodes.DatastoreStore, descriptor map[string]any, arguments string) ([]engine.NodeEvent, map[string]any) {
 	t.Helper()
 	published, schema, err := tryDatastoreToolAgent(t, store, descriptor, arguments)
 	if err != nil {
@@ -1060,7 +1060,7 @@ func runDatastoreToolAgent(t *testing.T, store *stubDatastoreStore, descriptor m
 
 // tryDatastoreToolAgent is runDatastoreToolAgent returning the agent's own
 // failure, for proving a tool is refused where the agent builds it.
-func tryDatastoreToolAgent(t *testing.T, store *stubDatastoreStore, descriptor map[string]any, arguments string) ([]engine.NodeEvent, map[string]any, error) {
+func tryDatastoreToolAgent(t *testing.T, store nodes.DatastoreStore, descriptor map[string]any, arguments string) ([]engine.NodeEvent, map[string]any, error) {
 	t.Helper()
 	name, _ := descriptor["name"].(string)
 	var (

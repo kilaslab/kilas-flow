@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -52,7 +53,8 @@ func adviceColumns() []string {
 }
 
 func adviceValues() []any {
-	return []any{nil, "", "asal", "12", "1", float64(1), 1.5, true, "2026-12-24", "2026-12-24T10:00:00Z", "new", `{"a":1}`, map[string]any{"a": 1.0}, []any{"a"}}
+	return []any{nil, "", "asal", "12", "1", float64(1), 1.5, true, "2026-12-24", "2026-12-24T10:00:00Z", "new", `{"a":1}`, map[string]any{"a": 1.0}, []any{"a"},
+		map[string]any{"mode": "expression", "value": ""}, map[string]any{"mode": "expression", "value": "besok"}}
 }
 
 // The advice is worth reading only if it is right both ways: it names every
@@ -123,6 +125,11 @@ func TestDatastoreAdvice(t *testing.T) {
 	disabled.Disabled = true
 	tool := dataTableStep(insert(map[string]any{"c_date": "asal", "c_string": marker("{{ $fromAI('name') }}")}))
 	tool.Type = nodes.DatastoreToolNodeType
+	reading := dataTableStep(datastoreRowParams(table, "get", map[string]any{
+		"orderBy": map[string]any{"values": []any{map[string]any{"keyName": "gone"}}},
+		"filters": datastoreConditions(map[string]any{"keyName": "gone", "condition": "eq", "keyValue": "x"}),
+	}))
+	reading.Type = nodes.DatastoreToolNodeType
 
 	for name, test := range map[string]struct {
 		steps []workflow.Node
@@ -130,7 +137,7 @@ func TestDatastoreAdvice(t *testing.T) {
 	}{
 		"a value of another type": {
 			[]workflow.Node{dataTableStep(insert(map[string]any{"c_date": "asal"}))},
-			[]string{`the column "c_date" takes a date and time, and "asal" is not one: change the value, or this step fails each time it runs`},
+			[]string{`the column "c_date" takes a date and time, and the text "asal" is not that: change it, or this step fails each time it runs`},
 		},
 		"an empty value": {
 			[]workflow.Node{dataTableStep(insert(map[string]any{"c_options": ""}))},
@@ -157,7 +164,23 @@ func TestDatastoreAdvice(t *testing.T) {
 		"a step that is switched off": {[]workflow.Node{disabled}, nil},
 		"an agent's tool": {
 			[]workflow.Node{tool},
-			[]string{`the column "c_date" takes a date and time, and "asal" is not one: change the value, or this step fails each time it runs`},
+			[]string{`the column "c_date" takes a date and time, and the text "asal" is not that: change it, or this step fails each time it runs`},
+		},
+		"an agent's tool that reads, where the agent brings its own conditions": {[]workflow.Node{reading}, nil},
+		"a value of another JSON type": {
+			[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": 12.0, "c_boolean": "true"}))},
+			[]string{
+				`the column "c_boolean" takes true or false, and the text "true" is not that: change it, or this step fails each time it runs`,
+				`the column "c_string" takes text, and the value "12" is not that: change it, or this step fails each time it runs`,
+			},
+		},
+		"another product's template kept as text": {[]workflow.Node{dataTableStep(insert(map[string]any{"c_string": "Hi {{ $name }}"}))}, nil},
+		"a condition that reads no value": {
+			[]workflow.Node{dataTableStep(datastoreRowParams(table, "get", map[string]any{"filters": datastoreConditions(map[string]any{"keyName": "c_string", "condition": "isEmpty", "keyValue": "{{ $json.x }}"})}))}, nil,
+		},
+		"a sort by a column with no order": {
+			[]workflow.Node{dataTableStep(datastoreRowParams(table, "get", map[string]any{"orderBy": map[string]any{"values": []any{map[string]any{"keyName": "c_json"}}}}))},
+			[]string{`the rows cannot be sorted by the column "c_json", because it takes a JSON value: choose another column, or this step fails each time it runs`},
 		},
 		"a table that is gone": {
 			[]workflow.Node{dataTableStep(datastoreRowParams("ds_gone", "get", nil)), dataTableStep(named("nobody made this"))},
@@ -228,12 +251,12 @@ func TestTheAdviceAboutARequiredColumn(t *testing.T) {
 		values    map[string]any
 		want      bool
 	}{
-		"an insert without it":               {"insert", nil, map[string]any{"note": "x"}, true},
-		"an insert with it":                  {"insert", nil, map[string]any{"PHONE": "62812"}, false},
-		"an insert that empties it":          {"insert", nil, map[string]any{"phone": nil}, true},
-		"an update without it":               {"update", byNote, map[string]any{"note": "y"}, false},
-		"an upsert without it":               {"upsert", byNote, map[string]any{"note": "x"}, true},
-		"an upsert that finds the row by it": {"upsert", byPhone, map[string]any{"note": "x"}, false},
+		"an insert without it":                             {"insert", nil, map[string]any{"note": "x"}, true},
+		"an insert with it":                                {"insert", nil, map[string]any{"PHONE": "62812"}, false},
+		"an insert that empties it":                        {"insert", nil, map[string]any{"phone": nil}, true},
+		"an update without it":                             {"update", byNote, map[string]any{"note": "y"}, false},
+		"an upsert without it, which may only ever update": {"upsert", byNote, map[string]any{"note": "x"}, false},
+		"an upsert that finds the row by it":               {"upsert", byPhone, map[string]any{"note": "x"}, false},
 	} {
 		parameters := datastoreRowParams(table.ID, test.operation, test.more)
 		parameters["columns"] = datastoreManualColumns(test.values)
@@ -242,11 +265,41 @@ func TestTheAdviceAboutARequiredColumn(t *testing.T) {
 			t.Errorf("%s: advice = %v, want some: %v", name, notices, test.want)
 		}
 		_, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, parameters, nil), workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, datastoreRequest())
-		if (err != nil) != test.want {
+		if test.operation != "upsert" && (err != nil) != test.want {
 			t.Errorf("%s: the step says %v, want a refusal: %v", name, err, test.want)
 		}
 		if _, err := store.Clear(context.Background(), "tenant-a", table.ID); err != nil {
 			t.Fatalf("Clear() error = %v", err)
+		}
+	}
+}
+
+// An agent's tool fills in $fromAI in plain text as well as in an expression,
+// so neither is a mistake; the tool itself is the judge.
+func TestTheAdviceAboutAnAgentsToolIsWhatTheToolThenDoes(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	table := everyTypeTable(t, store)
+	for name, test := range map[string]struct {
+		columns   map[string]any
+		arguments string
+		want      bool
+	}{
+		"text for the agent to fill":       {map[string]any{"c_string": "{{ $fromAI('name') }}"}, `{"name":"Dewi"}`, false},
+		"a bare call in a number column":   {map[string]any{"c_number": "$fromAI('qty', '', 'number')"}, `{"qty":2}`, false},
+		"an expression for the agent":      {map[string]any{"c_string": datastoreToolFromAI(`$fromAI('name')`)}, `{"name":"Dewi"}`, false},
+		"a fixed value that does not fit":  {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_date": "asal"}, `{"name":"Dewi"}`, true},
+		"an empty value that does not fit": {map[string]any{"c_string": "{{ $fromAI('name') }}", "c_integer": ""}, `{"name":"Dewi"}`, true},
+	} {
+		parameters := datastoreRowParams(table, "insert", map[string]any{"toolDescription": "Adds a row.", "columns": datastoreManualColumns(test.columns)})
+		step := dataTableStep(parameters)
+		step.Type = nodes.DatastoreToolNodeType
+		if notices := adviceOn(store, step); (len(notices) > 0) != test.want {
+			t.Errorf("%s: advice = %v, want some: %v", name, notices, test.want)
+		}
+		events, _ := runDatastoreToolAgent(t, store, datastoreToolDescriptor(t, store, datastoreToolIR(t, "add_row", parameters), "tenant-a"), test.arguments)
+		if failure, failed := datastoreToolEvent(events, ai.EventToolFailed); failed != test.want {
+			t.Errorf("%s: the tool failed: %v (%s), want %v", name, failed, failure, test.want)
 		}
 	}
 }

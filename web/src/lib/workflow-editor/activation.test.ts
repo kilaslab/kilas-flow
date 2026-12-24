@@ -41,12 +41,12 @@ describe('activationNotices', () => {
 		const notice = {
 			nodeId: 'trigger',
 			nodeType: 'kilasflow.datastore',
-			message: 'the column "tanggal" takes a date, and "besok" is not one: change the value, or this step fails each time it runs'
+			message: 'the column "tanggal" takes a date, and the text "besok" is not that: change it, or this step fails each time it runs'
 		};
 		setLocale('id');
-		expect(activationNotices([notice], nodes)[0].message).toBe('Kolom "tanggal" harus berisi tanggal, dan "besok" tidak cocok. Ganti isinya, kalau tidak langkah ini gagal setiap kali jalan');
+		expect(activationNotices([notice], nodes)[0].message).toBe('Kolom "tanggal" harus berisi tanggal, dan teks "besok" tidak cocok. Ganti isinya, kalau tidak langkah ini gagal setiap kali jalan');
 		setLocale('en');
-		expect(activationNotices([notice], nodes)[0].message).toBe('The column "tanggal" takes a date, and "besok" does not fit. Change the value, or this step fails each time it runs');
+		expect(activationNotices([notice], nodes)[0].message).toBe('The column "tanggal" takes a date, and the text "besok" does not fit. Change it, or this step fails each time it runs');
 	});
 
 	it('falls back to the node ID when the notice is about a node the document does not hold', () => {

@@ -62,6 +62,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 	import {
 		MAPPING_MANUAL,
 		columnControl,
+		columnDraft,
 		columnText,
 		editColumn,
 		flipColumnExpression,
@@ -357,9 +358,19 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		onChange(writeMapping({ ...mapping, value: next === undefined ? rest : { ...mapping.value, [id]: next } }, schemaColumns));
 	}
 
+	/** What was typed last into a column's box, for columnDraft. */
+	let typedColumn = $state<{ owner: string; id: string; text: string }>();
+	const shownColumn = (id: string) =>
+		columnDraft(typedColumn?.owner === ownerID && typedColumn.id === id ? typedColumn.text : undefined, mapping.value[id]);
+
 	function columnTyping(column: MapperColumn, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		const control = event.currentTarget;
 		const text = control.value;
+		typedColumn = { owner: ownerID, id: column.id, text };
+		if (modelDefinable) {
+			setColumn(column.id, editColumn(mapping.value[column.id], text, columnControl(column.type)));
+			return;
+		}
 		const next = typeIntoColumn(mapping.value[column.id], text, columnControl(column.type), control.selectionStart ?? text.length);
 		setColumn(column.id, next.value);
 		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
@@ -386,6 +397,17 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	const undeclaredKeys = $derived(
 		modelDefinable && (schemaColumns.length > 0 || columnsKnown)
 			? Object.keys(mapping.value).filter((key) => !schemaColumns.some((column) => column.id === key))
+			: []
+	);
+	/**
+	 * The same for a table: values for a column that was renamed or deleted, or
+	 * that the table fills itself. A Data table step fails on them at every run,
+	 * and the form showed no trace of them. Only once the live columns are here: the
+	 * stored copy is what the table looked like before.
+	 */
+	const goneKeys = $derived(
+		property.kind === 'resourceMapper' && !modelDefinable && mapping.mappingMode === MAPPING_MANUAL && schemaState.fields.length > 0
+			? Object.keys(mapping.value).filter((key) => !schemaState.fields.some((column) => column.id.toLowerCase() === key.toLowerCase() && !column.readOnly))
 			: []
 	);
 
@@ -1128,15 +1150,15 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	{#if columnControl(column.type) === 'boolean' && !isTemplate}
 		<OptionSelect aria-label={column.displayName} value={String(stored ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
 	{:else if column.options && column.options.length > 0 && !isTemplate}
-		<OptionSelect aria-label={column.displayName} value={displayValue(stored)} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next)} />
+		<OptionSelect aria-label={column.displayName} value={displayValue(stored)} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === '' && !modelDefinable ? undefined : next)} />
 	{:else if modelDefinable}
 		<!-- A number column is a text box too, here and below: a number input
 		     refuses the braces an expression needs. -->
-		<input aria-label={column.displayName} type="text" inputmode={columnControl(column.type) === 'number' ? 'decimal' : undefined} value={columnText(stored)} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => setColumn(column.id, editColumn(stored, event.currentTarget.value, columnControl(column.type)))} />
+		<input aria-label={column.displayName} type="text" inputmode={columnControl(column.type) === 'number' ? 'decimal' : undefined} value={shownColumn(column.id)} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => columnTyping(column, event)} />
 	{:else}
 		{@const problem = isTemplate ? rowExpressionProblem(columnText(stored)) : null}
-		{@const problemID = `property-${fieldID}-column-${column.id}-problem`}
-		<ExpressionText label={column.displayName} describedBy={problem ? problemID : undefined} invalid={problem !== null} value={columnText(stored)} expression={isTemplate} maxRows={8} class={isTemplate ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => columnTyping(column, event)} onpick={(next) => setColumn(column.id, { mode: 'expression', value: next })} />
+		{@const problemID = `property-${fieldID}-column-${schemaColumns.indexOf(column)}-problem`}
+		<ExpressionText label={column.displayName} describedBy={problem ? problemID : undefined} invalid={problem !== null} value={shownColumn(column.id)} expression={isTemplate} maxRows={8} class={isTemplate ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => columnTyping(column, event)} onpick={(next) => setColumn(column.id, { mode: 'expression', value: next })} />
 		{#if problem}<p id={problemID} class="leading-4 text-destructive">{problem}</p>{/if}
 	{/if}
 {/snippet}
@@ -1663,14 +1685,14 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{/if}
 				{/each}
 			{/if}
-			{#if undeclaredKeys.length > 0}
+			{#if undeclaredKeys.length + goneKeys.length > 0}
 				<!-- After the columns, and also when there are none: a workflow
 				     that declares nothing is where the static inputs a plain-JSON
 				     tool kept would otherwise be sent unseen. -->
 				<div class="grid gap-1 text-2xs">
-					<p class="text-muted-foreground">{m.properties_mapper_undeclared()}</p>
+					<p class={goneKeys.length > 0 ? 'text-destructive' : 'text-muted-foreground'}>{goneKeys.length > 0 ? m.properties_mapper_gone() : m.properties_mapper_undeclared()}</p>
 					<div class="flex flex-wrap gap-1">
-						{#each undeclaredKeys as key (key)}
+						{#each [...undeclaredKeys, ...goneKeys] as key (key)}
 							<span class="inline-flex items-center gap-1 rounded border border-border px-1 py-0 font-mono text-muted-foreground">
 								{key}
 								<button type="button" aria-label={m.properties_remove_property({ label: key })} class="grid size-6 place-items-center rounded transition-colors hover:bg-muted" onclick={() => removeUndeclared(key)}><X class="size-3.5" aria-hidden="true" /></button>

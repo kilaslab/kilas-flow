@@ -70,7 +70,8 @@ may do, and the model fills in the rest.
 
 **Columns** fills the row for Insert, Update and Upsert. Set to manual, you give each
 column a value or an expression: type `{{` in a column, or use its **Fixed/Expression**
-switch. A column you leave empty is not written. Set to automatic, each incoming field goes into the
+switch. A column you never fill in is not written, and neither is one you clear, except
+text: an empty text is saved as empty. Set to automatic, each incoming field goes into the
 column of the same name:
 
 - Case, spaces, underscores and hyphens don't matter, so "Full name" fills `full_name`
