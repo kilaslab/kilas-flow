@@ -879,6 +879,10 @@ func TestAMediaBearingDeliveryAttachesAReferenceRatherThanBytes(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		apiKey = r.Header.Get("X-Api-Key")
 		w.Header().Set("Content-Type", "image/jpeg")
+		if strings.HasSuffix(r.URL.Path, ".oga") {
+			_, _ = io.WriteString(w, "sound")
+			return
+		}
 		_, _ = w.Write(payload)
 	}))
 	defer server.Close()
