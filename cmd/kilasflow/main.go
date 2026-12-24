@@ -799,6 +799,7 @@ func run(args []string) error {
 	eventBroker := events.NewBroker(events.BrokerOptions{})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
+	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -926,7 +927,7 @@ func run(args []string) error {
 		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
-		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
+		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator).WithAdvisor(nodes.DatastoreAdvice(datastoreEngine)),
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
@@ -995,6 +996,9 @@ func run(args []string) error {
 			return fmt.Errorf("register the capacity gauge: %w", err)
 		}
 		if err := registerTenantLoadGauges(metricsRegistry, executions); err != nil {
+			return err
+		}
+		if err := watchEventStreams(metricsRegistry, eventStreams); err != nil {
 			return err
 		}
 	}
@@ -1293,22 +1297,24 @@ func run(args []string) error {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
 	server := api.NewServer(api.Deps{
-		Config:           cfg,
-		Logger:           log,
-		DB:               handlers.Pinger(db),
-		NodeRegistry:     nodeRegistry,
-		Workflows:        workflows,
-		Executions:       executions,
-		Binaries:         binaries,
-		Datastores:       datastoreEngine,
-		Schedules:        schedules,
-		Variables:        variables,
-		EndpointKeys:     endpointKeys,
-		EndpointRequests: endpointRequests,
-		Overview:         repository.NewOverviewStore(db.DB),
-		Usage:            repository.NewUsageStore(db.DB),
-		NotificationLog:  outbox,
-		Webhook:          webhookHandler,
+		Config:            cfg,
+		Logger:            log,
+		DB:                handlers.Pinger(db),
+		NodeRegistry:      nodeRegistry,
+		Workflows:         workflows,
+		Executions:        executions,
+		Binaries:          binaries,
+		Datastores:        datastoreEngine,
+		Schedules:         schedules,
+		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		CredentialRepairs: repository.NewPollCursorStore(db.DB),
+		Variables:         variables,
+		EndpointKeys:      endpointKeys,
+		EndpointRequests:  endpointRequests,
+		Overview:          repository.NewOverviewStore(db.DB),
+		Usage:             repository.NewUsageStore(db.DB),
+		NotificationLog:   outbox,
+		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
@@ -1317,6 +1323,7 @@ func run(args []string) error {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
 		TriggerCoordinator:  triggerCoordinator,
+		ActivationAdvisor:   nodes.DatastoreAdvice(datastoreEngine),
 		Events:              eventBroker,
 		EmbedIssuer:         embedIssuer,
 		Tenants:             handlers.NewSignInTenants(signIn),
@@ -2004,6 +2011,12 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			return nil, nil, fmt.Errorf("code.javascript_engine node, code.javascript_node_path %q: %w", cfg.JavaScriptNodePath, err)
 		}
 	}
+	container := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, container)
+	if cfg.JavaScriptHeapCeilingMB == 0 && heapCeiling < jsrun.DefaultHeapCeiling {
+		log.Info("each JavaScript Code node is held to half the container's memory",
+			"limitMiB", heapCeiling>>20, "containerMiB", container>>20, "key", "code.javascript_heap_ceiling_mb")
+	}
 	pool := jsworker.New(jsworker.Options{
 		Node: node,
 		Limits: jsrun.Limits{
@@ -2014,7 +2027,7 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			MaxHostCalls:    cfg.JavaScriptMaxHostCalls,
 		},
 		MaxConcurrent: cfg.JavaScriptMaxConcurrent,
-		HeapCeiling:   javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB),
+		HeapCeiling:   heapCeiling,
 		Logger:        log.With("component", "javascript-workers"),
 		UID:           cfg.JavaScriptWorkerUID,
 		GID:           cfg.JavaScriptWorkerGID,
@@ -2033,17 +2046,6 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 		log.Info("JavaScript Code nodes run on Node.js", "version", node.Version, "path", node.Path)
 	}
 	return nodes.WithJSRunner(pool), pool.Close, nil
-}
-
-// javaScriptHeapCeiling is the live heap at which one worker's script is
-// stopped: the configured size, else the runtime's default. Each worker is
-// its own process, so the ceiling is per worker, and a worker that exceeds
-// it in one step is stopped by its address-space limit or the kernel instead.
-func javaScriptHeapCeiling(configuredMB int) uint64 {
-	if configuredMB > 0 {
-		return uint64(configuredMB) << 20
-	}
-	return jsrun.DefaultHeapCeiling
 }
 
 // javaScriptAvailability reports the JavaScript Code node unavailable only
@@ -2596,6 +2598,34 @@ func registerTenantLoadGauges(registry *metrics.Registry, load tenantLoad) error
 		}); err != nil {
 			return fmt.Errorf("register the %s gauge: %w", gauge.name, err)
 		}
+	}
+	return nil
+}
+
+// watchEventStreams has the registry report the event streams this process
+// holds, those it turns away and lets go, and the events sent to them.
+func watchEventStreams(registry *metrics.Registry, streams *eventstream.Hub) error {
+	streams.WatchedBy(registry)
+	if err := registry.RegisterGauge("kilasflow_event_streams_open",
+		"Event streams this process holds open right now.",
+		func(context.Context) (float64, error) { return float64(streams.Open()), nil }); err != nil {
+		return fmt.Errorf("register the open event streams gauge: %w", err)
+	}
+	if err := registry.RegisterGauge("kilasflow_event_stream_capacity",
+		"The webhook.max_streams this process was started with.",
+		func(context.Context) (float64, error) { return float64(streams.Capacity()), nil }); err != nil {
+		return fmt.Errorf("register the event stream capacity gauge: %w", err)
+	}
+	if err := registry.RegisterTenantGauge("kilasflow_tenant_event_streams_open",
+		"Event streams this process holds open right now, per tenant.",
+		func(context.Context) (map[string]float64, error) {
+			open := map[string]float64{}
+			for tenant, count := range streams.OpenByTenant() {
+				open[tenant] = float64(count)
+			}
+			return open, nil
+		}); err != nil {
+		return fmt.Errorf("register the tenants' event streams gauge: %w", err)
 	}
 	return nil
 }

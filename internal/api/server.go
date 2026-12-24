@@ -19,6 +19,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
@@ -84,6 +85,12 @@ type Deps struct {
 	Events *events.Broker
 	// Schedules is the cron surface. A nil store disables the endpoints.
 	Schedules repository.ScheduleRepository
+	// TriggerStatus knows how polling and consuming triggers are doing. A nil
+	// store lists none.
+	TriggerStatus repository.TriggerStatusReader
+	// CredentialRepairs tries failing triggers again when a person changes a
+	// credential. Nil leaves them to their next try.
+	CredentialRepairs repository.CredentialRepairs
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
@@ -150,6 +157,9 @@ type Deps struct {
 	// activating and routing normally without telling any service where to
 	// deliver, which is what every trigger did before it existed.
 	TriggerCoordinator handlers.TriggerCoordinator
+	// ActivationAdvisor names the steps of a workflow being switched on that
+	// cannot work as they are set. Nil gives no such notices.
+	ActivationAdvisor activation.Advisor
 	// OptionLoader resolves a property's selectable values at edit time. Nil
 	// leaves the endpoint answering "unavailable" rather than half-working.
 	OptionLoader *loadoptions.Resolver

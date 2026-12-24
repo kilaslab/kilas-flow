@@ -552,6 +552,17 @@ type Webhook struct {
 	// there. Zero means the default; a negative value turns the limit off.
 	// Env: KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE. Default: 30.
 	ChatCallerPerMinute int `koanf:"chat_caller_per_minute"`
+	// MaxStreams is how many event streams one server process holds open, for
+	// every workspace together. An event stream is a browser that waits for
+	// live updates: a Respond to Webhook node opened it, and Send Event nodes
+	// write to it. Each one is a connection and an open file, so raise the
+	// process's limit of open files with this. One more is answered 503.
+	// Env: KILASFLOW_WEBHOOK_MAX_STREAMS. Default: 5000.
+	MaxStreams int `koanf:"max_streams"`
+	// MaxStreamsPerTenant is how many of them one workspace may have in one
+	// server process. One more is answered 429.
+	// Env: KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT. Default: 2000.
+	MaxStreamsPerTenant int `koanf:"max_streams_per_tenant"`
 }
 
 // Metrics configures the opt-in Prometheus endpoint.
@@ -1290,7 +1301,8 @@ type Code struct {
 	// a worker, never the server; on Linux a worker that outgrows this in one
 	// step is stopped by an address-space limit of four times it plus 3 GiB,
 	// or by the kernel, which is asked to choose workers first. Budget up to
-	// javascript_max_concurrent workers of this size. Zero means 1024.
+	// javascript_max_concurrent workers of this size. Zero means 1024, or half
+	// the container's memory limit where that is less.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_HEAP_CEILING_MB. Default: 0.
 	JavaScriptHeapCeilingMB int `koanf:"javascript_heap_ceiling_mb"`
 
@@ -1627,6 +1639,9 @@ func Default() Config {
 			ResponseTimeout:     30 * time.Second,
 			RequireAuth:         false,
 			ChatCallerPerMinute: 30,
+			// Kept equal to eventstream.DefaultStreams and DefaultTenantStreams.
+			MaxStreams:          5000,
+			MaxStreamsPerTenant: 2000,
 		},
 		Metrics: Metrics{
 			Enabled:     false,
@@ -2235,6 +2250,12 @@ func (c Config) Validate() error {
 		return fmt.Errorf("webhook.chat_caller_per_minute %d must be at most %d (negative turns it off)",
 			c.Webhook.ChatCallerPerMinute, rateLimitPerMinuteCeiling)
 	}
+	if c.Webhook.MaxStreams < 1 || c.Webhook.MaxStreams > maxStreamsCeiling {
+		return fmt.Errorf("webhook.max_streams %d must be between 1 and %d", c.Webhook.MaxStreams, maxStreamsCeiling)
+	}
+	if c.Webhook.MaxStreamsPerTenant < 1 || c.Webhook.MaxStreamsPerTenant > maxStreamsCeiling {
+		return fmt.Errorf("webhook.max_streams_per_tenant %d must be between 1 and %d", c.Webhook.MaxStreamsPerTenant, maxStreamsCeiling)
+	}
 
 	if err := validateTablePrefix(c.Database.TablePrefix); err != nil {
 		return err
@@ -2351,7 +2372,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("code.javascript_max_concurrent %d must not be negative; zero means one per CPU", c.Code.JavaScriptMaxConcurrent)
 	}
 	if c.Code.JavaScriptHeapCeilingMB < 0 {
-		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means 1024", c.Code.JavaScriptHeapCeilingMB)
+		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means the default", c.Code.JavaScriptHeapCeilingMB)
 	}
 	if err := validateJavaScriptWorkerUser(c.Code); err != nil {
 		return err
@@ -2463,6 +2484,9 @@ func (c Config) Validate() error {
 	}
 	return nil
 }
+
+// maxStreamsCeiling is more event streams than one process can have open files.
+const maxStreamsCeiling = 1_000_000
 
 // rateLimitPerMinuteCeiling is the highest allowance a rate accepts. A number
 // above it is not a rate limit anyone meant to configure, and reading it as

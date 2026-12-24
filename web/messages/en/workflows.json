@@ -303,5 +303,6 @@
   "workflows_bulk_deleted_one_toast": "Deleted 1 workflow",
   "workflows_bulk_deleted_toast": "Deleted {count} workflows",
   "workflows_run_stopped": "Run stopped.",
-  "workflows_editor_code_failed": "The connection dropped while the editor was loading."
+  "workflows_editor_code_failed": "The connection dropped while the editor was loading.",
+  "workflows_trigger_failing": "Trigger failing"
 }

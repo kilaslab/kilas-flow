@@ -21,6 +21,6 @@ export interface RunWorkflowDraftInputBody {
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
-  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  /** Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. */
   triggerNodeId?: string;
 }

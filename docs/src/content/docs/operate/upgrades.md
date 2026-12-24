@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 66 but this build of kilasflow knows
+`database is at schema version 67 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -197,6 +197,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `ai.max_memory_messages_per_tenant` changes the limit.
 - [ ] **A tenant can queue 10,000 runs.** Beyond that, webhook deliveries and MCP Server Trigger
   calls get `429`. Change `execution.max_queued_per_tenant`, or set `0` for no limit.
+- [ ] **A script gets less memory in a container under 2 GiB**: half the container's limit, not
+  1 GiB. If a Code node now stops with a memory error, raise `code.javascript_heap_ceiling_mb`,
+  or give the container more.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
 - [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
@@ -373,6 +376,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

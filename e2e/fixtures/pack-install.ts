@@ -226,6 +226,59 @@ export async function scaffoldTriggerPack(packsDir: string, name: string, type: 
 	return dir;
 }
 
+// A pack with one resource and one operation, whose rows each pick a record of
+// the service: the shared stub answers /products with two.
+export const ROWS_PACK_TYPE = 'pack.e2erows';
+
+export async function scaffoldRowsPack(packsDir: string, serviceOrigin: string): Promise<void> {
+	const dir = join(packsDir, 'rows');
+	await mkdir(dir, { recursive: true });
+	const manifest = {
+		type: ROWS_PACK_TYPE,
+		version: 1,
+		displayName: 'E2E Order',
+		description: 'Orders several products from the stub service.',
+		category: 'Apps',
+		icon: 'builtin:send',
+		requestDefaults: { baseURL: serviceOrigin },
+		resources: [
+			{
+				name: 'order',
+				operations: [{ name: 'create', method: 'POST', url: '/orders', sends: [{ from: 'items', type: 'body', property: 'items', value: '{{ $value.rows }}' }] }]
+			}
+		],
+		parameters: [
+			{
+				key: 'items',
+				label: 'Items',
+				kind: 'fixedCollection',
+				required: true,
+				typeOptions: { multipleValues: true, multipleValueButtonText: 'Add item' },
+				groups: [
+					{
+						key: 'rows',
+						label: 'Item',
+						fields: [
+							{
+								key: 'product',
+								label: 'Product',
+								kind: 'options',
+								required: true,
+								loadOptions: { source: 'http', endpoint: `${serviceOrigin}/products`, itemsPath: 'data', valueField: 'sku', labelTemplate: '{{ name }}' }
+							},
+							{ key: 'quantity', label: 'Quantity', kind: 'number', default: 1 }
+						]
+					}
+				]
+			}
+		],
+		generator: { tool: 'nodepackgen', source: 'e2e-fixture' }
+	};
+	const text = `${JSON.stringify(manifest, null, 2)}\n`;
+	await writeFile(join(dir, 'pack.json'), text);
+	await writeChecksum(dir, text);
+}
+
 // The converter path (FEAT-ed6wdy, box 7): a real declarative transcription
 // becomes an installable pack directory through nodepack.ConvertDocument,
 // never by hand-writing pack.json. The driver is build-time tooling run with

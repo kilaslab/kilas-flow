@@ -164,11 +164,25 @@ export function strandedOptions(
 }
 
 /**
- * Whether an options collection has nothing to show: no option applies, none
- * is set, and nothing unreadable is stored. A heading over "no options apply"
- * is a setting that is not one, so the panel leaves the property out.
+ * Whether a setting has nothing to set, so the panel leaves it out.
+ *
+ * An options collection has nothing when no option applies, none is set, and
+ * nothing unreadable is stored: a heading over "no options apply" is a setting
+ * that is not one.
+ *
+ * A picker has nothing when it has one choice and that one is chosen, as the
+ * Resource of a node with one resource. Any other stored value is shown, an
+ * expression too. Only the declared choices count: a list that follows another
+ * setting can be longer at the next one, and has to be there to move with it.
+ * A pack's operations are all declared, and its loader only narrows them.
  */
 export function nothingToSet(property: PropertyDefinition, value: unknown, siblings: Record<string, unknown>): boolean {
+	if (property.kind === 'options') {
+		const [only, ...rest] = property.options ?? [];
+		const loader = property.loadOptions;
+		const complete = !loader || (loader.source === 'internal' && loader.name?.startsWith('nodepack.') === true);
+		return only !== undefined && rest.length === 0 && complete && (value ?? property.default) === only.value;
+	}
 	if (property.kind !== 'collection') return false;
 	return availableOptions(property, siblings).length === 0 && unreadable(value) === null && Object.keys(collectionValue(value)).length === 0;
 }

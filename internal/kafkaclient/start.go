@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // Where a partition without an offset begins.
@@ -37,6 +41,28 @@ import (
 //     the offsets with it. All in the new one came while the trigger was there,
 //     so it begins at its oldest message.
 //
+//  6. A partition without a leader cannot be asked where it ends. That is an
+//     ordinary state for a topic kept on one broker each when one of them is
+//     down, and no reason to leave the other partitions alone. Where such a
+//     partition would begin at its newest message, it begins at the first one
+//     that was sent after the trigger was there, by the time in the message.
+//     That moment is written into the note before the trigger counts as
+//     connected, and stays there until the partition has an offset. One moment
+//     is enough: every partition without an offset, or a place in the note, was
+//     without a leader all the time since. It is left alone until it has a
+//     leader. Then the subscription starts over and settles it like any other.
+//
+//     Going by time has limits, and they are those of the clocks. A message sent
+//     after the trigger came whose time is before that is passed over, as with a
+//     producer whose clock is behind, or one that writes the time of an event. A
+//     message sent before that whose time is later is read again. Where messages
+//     are more than an hour ahead of the clock, their times say nothing at all,
+//     and the partition begins at its newest message: better that than a run for
+//     everything it holds.
+//
+//     With no partition that has a leader there is nothing to consume, and the
+//     start fails.
+//
 // Members that start together each apply this. While nobody is in the group
 // anybody may commit for it, and the last one wins: none of them has stood yet,
 // and what is committed is at most a moment newer. Once one has joined, Kafka
@@ -59,6 +85,18 @@ type start struct {
 	// offsets is where partitions without an offset begin, when that could not
 	// be committed beforehand.
 	offsets map[int32]int64
+	// waiting are the partitions without an offset that had no leader. They are
+	// not read before another start settled where they begin.
+	waiting map[int32]bool
+	// offline are all partitions that had no leader, and brokers the addresses
+	// of the cluster's brokers.
+	offline []int32
+	brokers map[string]bool
+	// untimed are partitions whose messages have times nobody can go by.
+	untimed []int32
+	// carry says that noted holds a moment that is written nowhere yet: a member
+	// has to commit an offset to write it.
+	carry bool
 	// noted is what to write beside offsets.
 	noted note
 }
@@ -123,31 +161,85 @@ func prepare(ctx context.Context, settings Settings, subscription Subscription) 
 	return begin, connected.explain(err)
 }
 
+const (
+	// electionPause is how long a partition without a leader is given to get
+	// one, twice: when a broker goes, another that keeps the partition takes
+	// over within moments, and it can say where the partition ends.
+	electionPause = time.Second
+	elections     = 2
+	// clockAhead is how far a message's time may be ahead of the clock here
+	// before it is taken for no time at all.
+	clockAhead = time.Hour
+)
+
 func settle(ctx context.Context, library *kgo.Client, subscription Subscription) (start, error) {
-	topicID, partitions, err := describeTopic(ctx, library, subscription.Topic)
+	// Before the topic is looked at, so nothing sent since is passed over.
+	now := time.Now()
+	topic, err := describeTopic(ctx, library, subscription.Topic)
+	for wait := 0; err == nil && len(topic.offline) > 0 && wait < elections; wait++ {
+		select {
+		case <-ctx.Done():
+			return start{}, ctx.Err()
+		case <-time.After(electionPause):
+		}
+		topic, err = describeTopic(ctx, library, subscription.Topic)
+	}
 	if err != nil {
 		subscription.Memory.missed(err)
 		return start{}, err
 	}
-	begin := start{topicID: topicID, partitions: int32(len(partitions)), noted: note{partitions: int32(len(partitions))}}
-	newest, err := endOffsets(ctx, library, subscription.Topic, partitions, newestOffset)
+	begin := start{
+		topicID: topic.id, partitions: int32(len(topic.partitions)), brokers: topic.brokers, waiting: map[int32]bool{},
+		noted: note{partitions: int32(len(topic.partitions))},
+	}
+	offline := map[int32]bool{}
+	for _, partition := range topic.offline {
+		offline[partition] = true
+	}
+	// ask asks the partitions that have a leader, and notes which turn out to
+	// have none.
+	ask := func(partitions []int32, timestamp int64) (map[int32]int64, error) {
+		timestamps := map[int32]int64{}
+		for _, partition := range partitions {
+			if !offline[partition] {
+				timestamps[partition] = timestamp
+			}
+		}
+		if len(timestamps) == 0 {
+			return nil, nil
+		}
+		places, lost, err := offsetsAt(ctx, library, subscription.Topic, timestamps)
+		for _, partition := range lost {
+			offline[partition] = true
+		}
+		return places, err
+	}
+	newest, err := ask(topic.partitions, newestOffset)
 	if err != nil {
 		return start{}, err
 	}
-	committed, noted, err := groupOffsets(ctx, library, subscription, partitions)
+	if len(newest) == 0 {
+		return start{}, &leaderlessError{topic: subscription.Topic}
+	}
+	committed, noted, err := groupOffsets(ctx, library, subscription, topic.partitions)
 	if err != nil {
 		return start{}, err
 	}
+	written := noted.moment
 	switch {
-	case subscription.FromBeginning, subscription.Memory.createdAgain(subscription, topicID):
-		noted = note{}
+	case subscription.FromBeginning, subscription.Memory.createdAgain(subscription, topic.id):
+		noted.partitions, noted.places, noted.moment = 0, nil, 0
 	case noted.partitions < 0:
 		// No trigger of this server was here before.
 		noted.partitions = begin.partitions
 	}
+	moment := noted.moment
+	if moment == 0 {
+		moment = now.UnixMilli()
+	}
 	places := map[int32]int64{}
-	var added []int32
-	for _, partition := range partitions {
+	var added, waiting []int32
+	for _, partition := range topic.partitions {
 		if _, known := committed[partition]; known {
 			continue
 		}
@@ -155,24 +247,74 @@ func settle(ctx context.Context, library *kgo.Client, subscription Subscription)
 			added = append(added, partition)
 			continue
 		}
-		place, known := noted.places[partition]
-		if !known {
+		if place, known := noted.places[partition]; known {
+			places[partition] = place
+		} else if noted.moment > 0 || offline[partition] {
+			waiting = append(waiting, partition)
+		} else {
+			places[partition] = newest[partition]
+		}
+	}
+	// Those that have a leader again.
+	resumed, err := ask(waiting, moment)
+	if err != nil {
+		return start{}, err
+	}
+	ahead, err := ask(slices.Collect(maps.Keys(resumed)), now.Add(clockAhead).UnixMilli())
+	if err != nil {
+		return start{}, err
+	}
+	for _, partition := range waiting {
+		place, asked := resumed[partition]
+		later, answered := ahead[partition]
+		if !asked || !answered {
+			begin.waiting[partition] = true
+			begin.noted.moment = moment
+			continue
+		}
+		if later >= 0 {
+			begin.untimed = append(begin.untimed, partition)
+		}
+		if place < 0 || later >= 0 || place > newest[partition] {
+			// Nothing was sent since, or nobody can tell what was.
 			place = newest[partition]
 		}
 		places[partition] = place
 	}
 	unsettled := maps.Clone(places)
-	if len(added) > 0 {
-		oldest, err := endOffsets(ctx, library, subscription.Topic, added, oldestOffset)
-		if err != nil {
-			return start{}, err
-		}
-		maps.Copy(places, oldest)
+	oldest, err := ask(added, oldestOffset)
+	if err != nil {
+		return start{}, err
 	}
-	if len(places) == 0 {
+	maps.Copy(places, oldest)
+	for _, partition := range added {
+		if _, settled := oldest[partition]; !settled {
+			begin.waiting[partition] = true
+			// It is still to be known as added when this starts again.
+			begin.noted.partitions = noted.partitions
+		}
+	}
+	begin.offline = slices.Sorted(maps.Keys(offline))
+	commits := maps.Clone(places)
+	switch {
+	case begin.noted.moment == 0:
+		// Nothing waits any more. A moment that stays in a note would count for
+		// the next partition that loses its offset.
+		for _, partition := range noted.momentAt {
+			commits[partition] = committed[partition]
+		}
+	case begin.noted.moment != written && len(commits) == 0 && len(committed) > 0:
+		// The note needs an offset to stand beside. One the group has says the
+		// same when it is committed again.
+		first := slices.Min(slices.Collect(maps.Keys(committed)))
+		commits[first] = committed[first]
+	}
+	// Until something is committed.
+	begin.carry = begin.noted.moment != written && begin.noted.moment > 0
+	if len(commits) == 0 {
 		return begin, nil
 	}
-	err = commitStart(ctx, library, subscription, places, begin.noted)
+	err = commitStart(ctx, library, subscription, commits, begin.noted.text(begin.partitions))
 	if errors.Is(err, kerr.UnknownMemberID) || errors.Is(err, kerr.IllegalGeneration) || errors.Is(err, kerr.RebalanceInProgress) || errors.Is(err, kerr.StaleMemberEpoch) {
 		// Somebody else is in the group already, so only members may commit. The
 		// place is committed after joining, for the partitions this member gets.
@@ -183,7 +325,18 @@ func settle(ctx context.Context, library *kgo.Client, subscription Subscription)
 		}
 		return begin, nil
 	}
+	begin.carry = false
 	return begin, err
+}
+
+// leaderlessError says that nothing of a topic can be read at the moment.
+type leaderlessError struct{ topic string }
+
+// TriggerProblem implements the interface of package triggerproblem.
+func (err *leaderlessError) TriggerProblem() triggerproblem.Code { return triggerproblem.Unreachable }
+
+func (err *leaderlessError) Error() string {
+	return fmt.Sprintf("kafka topic %q has no partition with a leader: the brokers that keep it are down", err.topic)
 }
 
 // note is what this server writes beside every offset.
@@ -194,22 +347,36 @@ type note struct {
 	// places is where partitions begin that had no offset then, because they
 	// were another member's.
 	places map[int32]int64
+	// moment is from when on, in Unix milliseconds, partitions are read that
+	// have neither an offset nor a place here. 0 when no such partition waits.
+	moment int64
+	// momentAt are the partitions beside whose offsets it was found.
+	momentAt []int32
 }
 
 const (
+	momentMark = "ms"
 	notePrefix = "kilasflow:"
 	// longestNote is a little below what a broker takes, unless it is told
 	// otherwise. Places that do not fit are left out: those partitions begin at
 	// their newest message.
 	longestNote = 4000
+	// allNotes bounds the notes of a topic together. They come back in one
+	// answer, and that one is refused above answerToOthers.
+	allNotes = answerToOthers / 2
 )
 
-// text is the note as Kafka stores it, such as "kilasflow:3 1@500".
-func (n note) text() *string {
+// text is the note as Kafka stores it, such as "kilasflow:3 1766541600000ms 1@500",
+// for a topic of so many partitions.
+func (n note) text(partitions int32) *string {
+	longest := min(longestNote, allNotes/int(max(partitions, 1)))
 	text := notePrefix + strconv.Itoa(int(n.partitions))
+	if n.moment > 0 {
+		text += " " + strconv.FormatInt(n.moment, 10) + momentMark
+	}
 	for _, partition := range slices.Sorted(maps.Keys(n.places)) {
 		place := fmt.Sprintf(" %d@%d", partition, n.places[partition])
-		if len(text)+len(place) > longestNote {
+		if len(text)+len(place) > longest {
 			break
 		}
 		text += place
@@ -230,6 +397,14 @@ func readNote(text *string) note {
 	}
 	read := note{partitions: int32(partitions), places: map[int32]int64{}}
 	for _, word := range words[1:] {
+		if text, found := strings.CutSuffix(word, momentMark); found {
+			moment, err := strconv.ParseInt(text, 10, 64)
+			if err != nil || moment <= 0 {
+				return none
+			}
+			read.moment = moment
+			continue
+		}
 		left, right, _ := strings.Cut(word, "@")
 		partition, err := strconv.ParseInt(left, 10, 32)
 		place, wrong := strconv.ParseInt(right, 10, 64)
@@ -252,6 +427,18 @@ type TopicError struct {
 func (err *TopicError) Error() string { return fmt.Sprintf("kafka topic %q %s", err.Topic, err.Reason) }
 func (err *TopicError) Unwrap() error { return err.err }
 
+// TriggerProblem implements the interface of package triggerproblem.
+func (err *TopicError) TriggerProblem() triggerproblem.Code {
+	switch {
+	case errors.Is(err.err, kerr.TopicAuthorizationFailed):
+		return triggerproblem.NoAccess
+	case errors.Is(err.err, kerr.UnknownTopicID):
+		// The topic is there again, and so is the trigger in a moment.
+		return triggerproblem.Other
+	}
+	return triggerproblem.NotFound
+}
+
 func topicError(topic string, err error) error {
 	switch {
 	case errors.Is(err, kerr.UnknownTopicOrPartition):
@@ -266,7 +453,17 @@ func topicError(topic string, err error) error {
 	return err
 }
 
-func describeTopic(ctx context.Context, library *kgo.Client, topic string) ([16]byte, []int32, error) {
+// topicState is a topic as the cluster describes it.
+type topicState struct {
+	id         [16]byte
+	partitions []int32
+	// offline are the partitions without a leader.
+	offline []int32
+	// brokers are the addresses of the brokers that are up.
+	brokers map[string]bool
+}
+
+func describeTopic(ctx context.Context, library *kgo.Client, topic string) (topicState, error) {
 	request := kmsg.NewPtrMetadataRequest()
 	wanted := kmsg.NewMetadataRequestTopic()
 	wanted.Topic = &topic
@@ -274,22 +471,31 @@ func describeTopic(ctx context.Context, library *kgo.Client, topic string) ([16]
 	request.AllowAutoTopicCreation = false
 	response, err := request.RequestWith(ctx, library)
 	if err != nil {
-		return [16]byte{}, nil, err
+		return topicState{}, err
 	}
 	for _, found := range response.Topics {
 		if found.Topic == nil || *found.Topic != topic {
 			continue
 		}
 		if err := kerr.ErrorForCode(found.ErrorCode); err != nil {
-			return [16]byte{}, nil, topicError(topic, err)
+			return topicState{}, topicError(topic, err)
 		}
-		partitions := make([]int32, 0, len(found.Partitions))
+		state := topicState{id: found.TopicID, partitions: make([]int32, 0, len(found.Partitions)), brokers: map[string]bool{}}
+		up := map[int32]bool{}
+		for _, broker := range response.Brokers {
+			up[broker.NodeID] = true
+			state.brokers[net.JoinHostPort(broker.Host, strconv.Itoa(int(broker.Port)))] = true
+		}
 		for _, partition := range found.Partitions {
-			partitions = append(partitions, partition.Partition)
+			state.partitions = append(state.partitions, partition.Partition)
+			if !up[partition.Leader] {
+				state.offline = append(state.offline, partition.Partition)
+			}
 		}
-		return found.TopicID, partitions, nil
+		slices.Sort(state.offline)
+		return state, nil
 	}
-	return [16]byte{}, nil, topicError(topic, kerr.UnknownTopicOrPartition)
+	return topicState{}, topicError(topic, kerr.UnknownTopicOrPartition)
 }
 
 // groupError names the group in an answer about it.
@@ -307,7 +513,7 @@ func groupError(group string, err error) error {
 }
 
 // groupOffsets returns the group's offsets, and what the notes beside them say
-// together: the most partitions, and the first place of each.
+// together: the most partitions, the first place of each and the first moment.
 func groupOffsets(ctx context.Context, library *kgo.Client, subscription Subscription, partitions []int32) (map[int32]int64, note, error) {
 	request := kmsg.NewPtrOffsetFetchRequest()
 	request.Group = subscription.Group
@@ -338,6 +544,12 @@ func groupOffsets(ctx context.Context, library *kgo.Client, subscription Subscri
 						noted.places[number] = place
 					}
 				}
+				if one.moment > 0 {
+					noted.momentAt = append(noted.momentAt, partition.Partition)
+					if noted.moment == 0 || one.moment < noted.moment {
+						noted.moment = one.moment
+					}
+				}
 			}
 		}
 	}
@@ -350,51 +562,87 @@ const (
 	oldestOffset = -2
 )
 
-// endOffsets asks where partitions begin or end. A transaction that is still open
-// counts as not written yet: its messages come when it is committed.
-func endOffsets(ctx context.Context, library *kgo.Client, name string, partitions []int32, end int64) (map[int32]int64, error) {
+// offsetsAt asks partitions for the first message at or after a time in Unix
+// milliseconds, which is -1 where there is none, or for one of their ends. A
+// transaction that is still open counts as not written yet: its messages come
+// when it is committed. lost are the partitions that have no leader to ask.
+func offsetsAt(ctx context.Context, library *kgo.Client, name string, timestamps map[int32]int64) (places map[int32]int64, lost []int32, err error) {
 	request := kmsg.NewPtrListOffsetsRequest()
 	request.ReplicaID = -1
 	request.IsolationLevel = 1
 	topic := kmsg.NewListOffsetsRequestTopic()
 	topic.Topic = name
-	for _, number := range partitions {
+	for number, timestamp := range timestamps {
 		partition := kmsg.NewListOffsetsRequestTopicPartition()
-		partition.Partition, partition.Timestamp = number, end
+		partition.Partition, partition.Timestamp = number, timestamp
 		topic.Partitions = append(topic.Partitions, partition)
 	}
 	request.Topics = append(request.Topics, topic)
-	response, err := request.RequestWith(ctx, library)
-	if err != nil {
-		return nil, err
+	// What the cluster itself calls temporary is about the leader. Everything
+	// else is about the topic or the way to the cluster, and ends the start.
+	leaderless := func(err error) bool {
+		var topic *TopicError
+		return kerr.IsRetriable(err) && !errors.As(topicError(name, err), &topic)
 	}
-	places := make(map[int32]int64, len(partitions))
-	for _, topic := range response.Topics {
-		for _, partition := range topic.Partitions {
-			if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
-				return nil, topicError(name, err)
+	places = make(map[int32]int64, len(timestamps))
+	for _, shard := range library.RequestSharded(ctx, request) {
+		if shard.Err != nil {
+			asked, known := shard.Req.(*kmsg.ListOffsetsRequest)
+			if !known || !leaderless(shard.Err) {
+				return nil, nil, topicError(name, shard.Err)
 			}
-			places[partition.Partition] = partition.Offset
+			for _, topic := range asked.Topics {
+				for _, partition := range topic.Partitions {
+					lost = append(lost, partition.Partition)
+				}
+			}
+			continue
+		}
+		for _, topic := range shard.Resp.(*kmsg.ListOffsetsResponse).Topics {
+			for _, partition := range topic.Partitions {
+				if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
+					if !leaderless(err) {
+						return nil, nil, topicError(name, err)
+					}
+					lost = append(lost, partition.Partition)
+					continue
+				}
+				places[partition.Partition] = partition.Offset
+			}
 		}
 	}
-	for _, number := range partitions {
-		if offset, found := places[number]; !found || offset < 0 {
-			return nil, fmt.Errorf("the cluster did not say where partition %d of topic %q begins or ends", number, name)
+	for number, timestamp := range timestamps {
+		offset, found := places[number]
+		if !found && !slices.Contains(lost, number) || found && offset < 0 && timestamp < 0 {
+			return nil, nil, fmt.Errorf("the cluster did not say where partition %d of topic %q begins or ends", number, name)
 		}
 	}
-	return places, nil
+	return places, lost, nil
 }
 
+// commitAtOnce is how many offsets one commit has at most. Kafka writes a commit
+// as one batch, which may have 1 MiB, and there is a note beside each offset.
+const commitAtOnce = 1 << 20 / longestNote / 2
+
 // commitStart stores offsets for a group nobody is in.
-func commitStart(ctx context.Context, library *kgo.Client, subscription Subscription, offsets map[int32]int64, noted note) error {
+func commitStart(ctx context.Context, library *kgo.Client, subscription Subscription, offsets map[int32]int64, text *string) error {
+	for some := range slices.Chunk(slices.Sorted(maps.Keys(offsets)), commitAtOnce) {
+		if err := commitSome(ctx, library, subscription, some, offsets, text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func commitSome(ctx context.Context, library *kgo.Client, subscription Subscription, partitions []int32, offsets map[int32]int64, text *string) error {
 	request := kmsg.NewPtrOffsetCommitRequest()
 	request.Group = subscription.Group
 	request.Generation = -1
 	topic := kmsg.NewOffsetCommitRequestTopic()
 	topic.Topic = subscription.Topic
-	for number, offset := range offsets {
+	for _, number := range partitions {
 		partition := kmsg.NewOffsetCommitRequestTopicPartition()
-		partition.Partition, partition.Offset, partition.Metadata = number, offset, noted.text()
+		partition.Partition, partition.Offset, partition.Metadata = number, offsets[number], text
 		topic.Partitions = append(topic.Partitions, partition)
 	}
 	request.Topics = append(request.Topics, topic)

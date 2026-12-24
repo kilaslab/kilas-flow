@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -40,7 +41,7 @@ func (store *oneTrigger) Complete(_ context.Context, _ repository.DuePoll, curso
 	return nil
 }
 
-func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next time.Time, _ string) error {
+func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next time.Time, _ string, _ triggerproblem.Code) error {
 	store.row.NextPollAt = &next
 	return nil
 }

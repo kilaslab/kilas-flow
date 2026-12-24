@@ -79,6 +79,7 @@ var verbOperationMethods = map[string]string{
 	"restore-workflow-version":     http.MethodPost,
 	"publish-workflow-version":     http.MethodPost,
 	"list-workflow-webhooks":       http.MethodGet,
+	"list-workflow-triggers":       http.MethodGet,
 	"get-datastore-row":            http.MethodGet,
 	"count-datastore-rows":         http.MethodGet,
 	"insert-datastore-row":         http.MethodPost,

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/url"
@@ -32,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -275,4 +277,19 @@ func (log *Log) String() string {
 	log.mu.Lock()
 	defer log.mu.Unlock()
 	return log.text.String()
+}
+
+// Shows waits until the one consuming trigger of a workflow is stored as
+// connected or not, and with the problem, None for none.
+func (fixture *Fixture) Shows(workflowID string, connected bool, problem triggerproblem.Code) {
+	fixture.t.Helper()
+	store := repository.NewPollCursorStore(fixture.DB.DB)
+	fixture.WaitFor(fmt.Sprintf("connected %v with the problem %q to be shown", connected, problem), func() bool {
+		statuses, err := store.TriggerStatuses(context.Background(), fixture.Tenant, workflowID)
+		if err != nil || len(statuses) != 1 {
+			fixture.t.Fatalf("TriggerStatuses() = %+v, %v", statuses, err)
+		}
+		now := statuses[0]
+		return now.Live && now.Consumes && (now.ConnectedAt != nil) == connected && now.Problem == problem
+	})
 }

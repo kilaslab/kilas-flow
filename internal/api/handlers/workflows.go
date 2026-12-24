@@ -42,8 +42,11 @@ type Workflows struct {
 	// it a workflow still activates and routes, it simply never tells a remote
 	// service where to deliver.
 	triggers TriggerCoordinator
-	tenants  TenantResolver
-	waker    ExecutionWaker
+	// advisor names the steps of a switched-on revision that cannot work.
+	// Optional: without it an activation carries only its triggers' notices.
+	advisor activation.Advisor
+	tenants TenantResolver
+	waker   ExecutionWaker
 	// sessions drops a workflow's retained agent conversations on delete.
 	// Optional: without it deletion still removes the workflow, and the
 	// conversations age out under retention instead.
@@ -63,6 +66,11 @@ type Workflows struct {
 	// Optional: nil leaves the run API unlimited, which is what every
 	// deployment without the per-tenant limiter wired has always had.
 	rateLimiter RateLimiter
+	// triggerStatus knows how polling and consuming triggers are doing, and
+	// consumersPerTenant is how many of the latter a workspace may have.
+	// Optional: without it no trigger is listed.
+	triggerStatus      repository.TriggerStatusReader
+	consumersPerTenant int
 }
 
 // SessionForgetter drops a workflow's retained agent conversations. It is a
@@ -112,6 +120,9 @@ type WorkflowSummary struct {
 	// Tags is always an array, empty when the workflow has none, so a client
 	// never has to tell an absent field from a null one.
 	Tags []string `json:"tags" nullable:"false" doc:"The latest revision's tags, in the order they were written; empty when it has none"`
+	// FailingTriggers is worth a mark in a list: such a workflow is active and
+	// starts no runs.
+	FailingTriggers int `json:"failingTriggers,omitempty" doc:"How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why."`
 	// Metadata is the host's map. The one embed session the list is served
 	// to, a workspace session, is not shown it, as no embed session is.
 	Metadata map[string]string `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session."`
@@ -307,14 +318,14 @@ type runWorkflowInput struct {
 		// standard shape — fires only the one named here, with that trigger's
 		// item shape. Empty runs every trigger, which is what a single-trigger
 		// workflow has always done.
-		TriggerNodeID string `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
+		TriggerNodeID string `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from."`
 		// WorkflowVersionID pins the revision to run instead of the newest one,
 		// so an agent can reproduce a run against the exact graph it was
 		// reading. A version that is not this workflow's reads as 404.
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
 		// DestinationNodeID makes the run partial: the editor's "Execute
 		// step". Only the named node and the nodes it needs run.
-		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph."`
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		// Test marks the run as a trial (FEAT-mh4e8g).
@@ -329,7 +340,7 @@ type runWorkflowDraftInput struct {
 	Body struct {
 		Document          WorkflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
 		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
-		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
+		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
 		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		Test              bool                  `json:"test,omitempty" doc:"Mark the run as a test run, as in the run of a saved revision."`
@@ -561,6 +572,7 @@ func (handler *Workflows) Register(api huma.API) {
 		Description: "Returns every webhook trigger's public address. The opaque route is minted on first read and reused forever, so the URL is known before activation and unchanged by it.",
 		Tags:        []string{"Workflows"},
 	}, handler.ListWebhooks)
+	handler.registerTriggers(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-version", Method: http.MethodGet, Path: "/workflows/{id}/versions/{versionId}",
 		Summary: "Get one workflow revision", Description: "Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.", Tags: []string{"Workflows"},
@@ -571,7 +583,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.ListVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "publish-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/publish",
-		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.PublishVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "restore-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/restore",
@@ -591,7 +603,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Delete)
 	huma.Register(api, huma.Operation{
 		OperationID: "activate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/activate",
-		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Activate)
 	huma.Register(api, huma.Operation{
 		OperationID: "deactivate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/deactivate",
@@ -729,11 +741,12 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
+	failing := handler.failingTriggers(ctx, handler.tenant(ctx), page.Workflows)
 	items := make([]WorkflowSummary, 0, len(page.Workflows))
 	for _, item := range page.Workflows {
 		items = append(items, WorkflowSummary{
 			ID: item.ID, Name: item.Name, Active: item.Active, LatestRevision: item.LatestRevision, UpdatedAt: item.UpdatedAt,
-			Tags: tagsOrEmpty(item.Tags), Metadata: visibleMetadata(ctx, item.Metadata),
+			Tags: tagsOrEmpty(item.Tags), Metadata: visibleMetadata(ctx, item.Metadata), FailingTriggers: failing[item.ID],
 		})
 	}
 	return &workflowListOutput{Body: items, NextCursor: page.NextCursor}, nil
@@ -844,7 +857,7 @@ func (handler *Workflows) ListVersions(ctx context.Context, input *listWorkflowV
 
 // PublishVersion pins one named revision as the version production traffic
 // runs.
-func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVersionInput) (*workflowOutput, error) {
+func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVersionInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -857,14 +870,14 @@ func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVers
 	tenant := handler.tenant(ctx)
 	// Through the lifecycle, so that a trigger only this revision has is
 	// registered with its service, as an activation registers it.
-	stored, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
+	stored, notices, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
 	if problem := triggerProblem(err); problem != nil {
 		return nil, problem
 	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
+	return &activationOutput{Body: activationResource(ctx, stored, notices)}, nil
 }
 
 // triggerProblem answers an activation or a publish whose trigger could not
@@ -1089,7 +1102,7 @@ func (handler *Workflows) lifecycle() *activation.Manager {
 	if handler.triggers != nil {
 		triggers = handler.triggers
 	}
-	return activation.New(handler.workflows, handler.catalog, triggers)
+	return activation.New(handler.workflows, handler.catalog, triggers).WithAdvisor(handler.advisor)
 }
 
 // Run validates the latest draft and records a queued manual request. The
@@ -1528,6 +1541,13 @@ func (handler *Workflows) WithSessionMemory(sessions SessionForgetter) *Workflow
 // WithTriggers attaches the lifecycle coordinator.
 func (handler *Workflows) WithTriggers(coordinator TriggerCoordinator) *Workflows {
 	handler.triggers = coordinator
+	return handler
+}
+
+// WithActivationAdvisor adds what an advisor says about a revision to the
+// notices of its activation.
+func (handler *Workflows) WithActivationAdvisor(advisor activation.Advisor) *Workflows {
+	handler.advisor = advisor
 	return handler
 }
 

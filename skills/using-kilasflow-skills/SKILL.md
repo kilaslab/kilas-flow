@@ -164,6 +164,7 @@ kilasflow workflow update               update-workflow                        s
 kilasflow workflow restore              restore-workflow-version               append a new revision carrying an older revision's document (--reason)
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
+kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers
@@ -185,6 +186,7 @@ kilasflow tool list                     list-tools                             l
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
 kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
+kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue
 kilasflow node options                  load-node-property-options             load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
 kilasflow node schema                   load-node-property-schema              load the columns a resource mapper maps onto, with types and required flags (--property, --version, --mode, --credential, --param, --parameters)

@@ -7,7 +7,7 @@
 
 	import { getWorkflowVersion, listWorkflowVersions } from '#lib/api/generated/workflows/workflows.js';
 	import { deactivateWorkflow, listWorkflowPublishEvents, publishWorkflowVersion, restoreWorkflowVersion } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
-	import type { Document, WorkflowPublishEventResource, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+	import type { ActivationResource, Document, WorkflowPublishEventResource, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
 	import { message } from '#lib/api/http.js';
 	import { appendPage, canLoadMore, emptyPage, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
@@ -76,7 +76,7 @@
 		/** Unpublishing is deactivation, so it has its own flag rather than riding on publish. */
 		canUnpublish?: boolean;
 		onRestored: (workflow: WorkflowResource) => void;
-		onPublished: (workflow: WorkflowResource, version: WorkflowVersionSummaryResource) => void;
+		onPublished: (workflow: ActivationResource, version: WorkflowVersionSummaryResource) => void;
 		onUnpublished: (workflow: WorkflowResource) => void;
 		/**
 		 * Hands a compile failure back to the editor, so a refused publish is

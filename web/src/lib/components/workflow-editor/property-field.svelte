@@ -62,8 +62,10 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 	import {
 		MAPPING_MANUAL,
 		columnControl,
+		columnDraft,
 		columnText,
 		editColumn,
+		flipColumnExpression,
 		flipColumnSource,
 		isModelDefined,
 		isWholeExpression,
@@ -72,6 +74,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		matchableColumns,
 		readMapping,
 		topLevelNames,
+		typeIntoColumn,
 		wholeExpressionTemplate,
 		writableColumns,
 		writeMapping
@@ -82,6 +85,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		formValue,
 		groupEntries,
 		groupFields,
+		kindsOfEntry,
 		newGroupEntry,
 		repeatedGroup,
 		rowsShow,
@@ -89,6 +93,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		visibleGroupFields,
 		writeGroupEntries,
 		writeGroupField,
+		writeKindOfEntry,
 		type FollowedRow
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
@@ -267,6 +272,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	});
 	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
 	const fieldsGroup = $derived(editableGroup(property, formed));
+	/** The kinds of entry of a repeatable fixedCollection that has several, each a repeatable one of its own. */
+	const kinds = $derived(kindsOfEntry(property, value));
 
 	/** A row as its fields show it; what is stored is left as it is until it is edited. */
 	function readRow(entry: Record<string, unknown>): Record<string, unknown> {
@@ -349,8 +356,28 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		});
 	});
 
+	/** Sets one column, or takes it out of the mapping when it has no value. */
 	function setColumn(id: string, next: unknown) {
-		onChange(writeMapping({ ...mapping, value: { ...mapping.value, [id]: next } }, schemaColumns));
+		const { [id]: _previous, ...rest } = mapping.value;
+		onChange(writeMapping({ ...mapping, value: next === undefined ? rest : { ...mapping.value, [id]: next } }, schemaColumns));
+	}
+
+	/** What was typed last into a column's box, for columnDraft. */
+	let typedColumn = $state<{ owner: string; id: string; text: string }>();
+	const shownColumn = (id: string) =>
+		columnDraft(typedColumn?.owner === ownerID && typedColumn.id === id ? typedColumn.text : undefined, mapping.value[id]);
+
+	function columnTyping(column: MapperColumn, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+		const control = event.currentTarget;
+		const text = control.value;
+		typedColumn = { owner: ownerID, id: column.id, text };
+		if (modelDefinable) {
+			setColumn(column.id, editColumn(mapping.value[column.id], text, columnControl(column.type)));
+			return;
+		}
+		const next = typeIntoColumn(mapping.value[column.id], text, columnControl(column.type), control.selectionStart ?? text.length);
+		setColumn(column.id, next.value);
+		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
 	}
 
 	/**
@@ -374,6 +401,17 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	const undeclaredKeys = $derived(
 		modelDefinable && (schemaColumns.length > 0 || columnsKnown)
 			? Object.keys(mapping.value).filter((key) => !schemaColumns.some((column) => column.id === key))
+			: []
+	);
+	/**
+	 * The same for a table: values for a column that was renamed or deleted, or
+	 * that the table fills itself. A Data table step fails on them at every run,
+	 * and the form showed no trace of them. Only once the live columns are here: the
+	 * stored copy is what the table looked like before.
+	 */
+	const goneKeys = $derived(
+		property.kind === 'resourceMapper' && !modelDefinable && mapping.mappingMode === MAPPING_MANUAL && schemaState.fields.length > 0
+			? Object.keys(mapping.value).filter((key) => !schemaState.fields.some((column) => column.id.toLowerCase() === key.toLowerCase() && !column.readOnly))
 			: []
 	);
 
@@ -1111,14 +1149,21 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 {/snippet}
 
 {#snippet columnInput(column: MapperColumn)}
-	{#if columnControl(column.type) === 'boolean'}
-		<OptionSelect aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
-	{:else if column.options && column.options.length > 0}
-		<OptionSelect aria-label={column.displayName} value={displayValue(mapping.value[column.id])} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next)} />
+	{@const stored = mapping.value[column.id]}
+	{@const isTemplate = !modelDefinable && isExpression(stored)}
+	{#if columnControl(column.type) === 'boolean' && !isTemplate}
+		<OptionSelect aria-label={column.displayName} value={String(stored ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
+	{:else if column.options && column.options.length > 0 && !isTemplate}
+		<OptionSelect aria-label={column.displayName} value={displayValue(stored)} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === '' && !modelDefinable ? undefined : next)} />
+	{:else if modelDefinable}
+		<!-- A number column is a text box too, here and below: a number input
+		     refuses the braces an expression needs. -->
+		<input aria-label={column.displayName} type="text" inputmode={columnControl(column.type) === 'number' ? 'decimal' : undefined} value={shownColumn(column.id)} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => columnTyping(column, event)} />
 	{:else}
-		<!-- A number column of a mapper the model can fill is a text box: a
-		     number input refuses the braces a fixed expression needs. -->
-		<input aria-label={column.displayName} type={columnControl(column.type) === 'number' && !modelDefinable && !isExpression(mapping.value[column.id]) ? 'number' : 'text'} inputmode={columnControl(column.type) === 'number' && modelDefinable ? 'decimal' : undefined} value={columnText(mapping.value[column.id])} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => setColumn(column.id, editColumn(mapping.value[column.id], event.currentTarget.value, columnControl(column.type), modelDefinable))} />
+		{@const problem = isTemplate ? rowExpressionProblem(columnText(stored)) : null}
+		{@const problemID = `property-${fieldID}-column-${schemaColumns.indexOf(column)}-problem`}
+		<ExpressionText label={column.displayName} describedBy={problem ? problemID : undefined} invalid={problem !== null} value={shownColumn(column.id)} expression={isTemplate} maxRows={8} class={isTemplate ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => columnTyping(column, event)} onpick={(next) => setColumn(column.id, { mode: 'expression', value: next })} />
+		{#if problem}<p id={problemID} class="leading-4 text-destructive">{problem}</p>{/if}
 	{/if}
 {/snippet}
 
@@ -1337,6 +1382,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 						<PropertyField
 							property={field}
 							value={read[field.key] ?? field.default}
+							{siblings}
 							shownWith={filled}
 							{contextKey}
 							{ownerKey}
@@ -1363,6 +1409,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				<PropertyField
 					property={field}
 					value={stored[field.key] ?? field.default}
+					{siblings}
+					shownWith={{ ...shown, ...withDefaults(fieldsGroup.fields ?? [], stored) }}
 					{contextKey}
 					{ownerKey}
 					{upstreamNodeNames}
@@ -1450,10 +1498,29 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
 			{/if}
 		</div>
+	{:else if property.kind === 'fixedCollection' && kinds}
+		<!-- Each kind has its own rows and its own button to add one. -->
+		<div class="grid grid-cols-[minmax(0,1fr)] gap-3">
+			{#each kinds as kind (kind.property.groups?.[0]?.key)}
+				<PropertyField
+					property={kind.property}
+					value={kind.value}
+					{siblings}
+					{shownWith}
+					{contextKey}
+					{ownerKey}
+					{upstreamNodeNames}
+					{upstreamFieldPaths}
+					{workflowNodeNames}
+					{preview}
+					onChange={(next: unknown) => onChange(writeKindOfEntry(property, value, kind, next))}
+					{loadOptions}
+				/>
+			{/each}
+		</div>
 	{:else if property.kind === 'fixedCollection'}
-		<!-- The multi-group fixed collection, which has no row builder yet for
-		     several groups, and a single group whose fields are one expression
-		     or no object: shown as what is configured without pretending to
+		<!-- A collection that holds what rows would leave out, and a single
+		     group whose fields are one expression or no object: shown as what is configured without pretending to
 		     edit a shape there is no control for. -->
 		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>
@@ -1627,8 +1694,12 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 							{/if}
 						</div>
 					{:else}
-						<label class="grid gap-1 text-2xs">
-							<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
+						<!-- A div for the reason above: the switch is inside. -->
+						<div class="grid gap-1 text-2xs">
+							<div class="flex items-baseline justify-between gap-2">
+								<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
+								{@render modeToggle(isExpression(mapping.value[column.id]), m.properties_expression_mode_aria({ label: column.displayName }), m.properties_mode_fixed(), m.properties_mode_expr(), () => setColumn(column.id, flipColumnExpression(mapping.value[column.id], columnControl(column.type))))}
+							</div>
 							{@render columnInput(column)}
 							{#if !knownColumnType(column.type)}
 								<!-- Named rather than dropped: a column missing from
@@ -1636,18 +1707,18 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 								     column", which is a worse lie. -->
 								<span class="text-destructive">{m.properties_unknown_column_type({ type: column.type ?? '' })}</span>
 							{/if}
-						</label>
+						</div>
 					{/if}
 				{/each}
 			{/if}
-			{#if undeclaredKeys.length > 0}
+			{#if undeclaredKeys.length + goneKeys.length > 0}
 				<!-- After the columns, and also when there are none: a workflow
 				     that declares nothing is where the static inputs a plain-JSON
 				     tool kept would otherwise be sent unseen. -->
 				<div class="grid gap-1 text-2xs">
-					<p class="text-muted-foreground">{m.properties_mapper_undeclared()}</p>
+					<p class={goneKeys.length > 0 ? 'text-destructive' : 'text-muted-foreground'}>{goneKeys.length > 0 ? m.properties_mapper_gone() : m.properties_mapper_undeclared()}</p>
 					<div class="flex flex-wrap gap-1">
-						{#each undeclaredKeys as key (key)}
+						{#each [...undeclaredKeys, ...goneKeys] as key (key)}
 							<span class="inline-flex items-center gap-1 rounded border border-border px-1 py-0 font-mono text-muted-foreground">
 								{key}
 								<button type="button" aria-label={m.properties_remove_property({ label: key })} class="grid size-6 place-items-center rounded transition-colors hover:bg-muted" onclick={() => removeUndeclared(key)}><X class="size-3.5" aria-hidden="true" /></button>

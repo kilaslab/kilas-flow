@@ -294,6 +294,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows" \
 [
   {
     "active": false,
+    "failingTriggers": 0,
     "id": "string",
     "latestRevision": 0,
     "metadata": {},
@@ -306,10 +307,11 @@ curl "$KILASFLOW_HOST/api/v1/workflows" \
 ]
 ```
 
-Can be missing: `metadata`.
+Can be missing: `failingTriggers`, `metadata`.
 
 | Field | Description |
 | --- | --- |
+| `failingTriggers` | How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. |
 | `metadata` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `tags` | The latest revision's tags, in the order they were written; empty when it has none. |
 
@@ -361,6 +363,54 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks" \
   }
 ]
 ```
+
+**Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## List how a workflow's triggers are doing
+
+`GET /api/v1/workflows/{id}/triggers` (`list-workflow-triggers`)
+
+Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like.
+
+A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+
+**Answers** `200`:
+
+```json
+[
+  {
+    "kind": "poll",
+    "lastCheckAt": "2026-01-02T15:04:05Z",
+    "nextCheckAt": "2026-01-02T15:04:05Z",
+    "nodeId": "string",
+    "nodeType": "string",
+    "problem": "unreachable",
+    "since": "2026-01-02T15:04:05Z",
+    "state": "starting"
+  }
+]
+```
+
+Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
+
+| Field | Description |
+| --- | --- |
+| `kind` | poll asks the service at intervals; connection holds a subscription open. One of `poll` or `connection`. |
+| `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
+| `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. |
+| `nodeId` | The trigger node. |
+| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `partition_offline`, `over_limit` or `other`. |
+| `since` | When the problem began or, without one, when the connection was opened. |
+| `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. One of `starting`, `ok`, `waiting` or `failing`. |
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 
@@ -547,10 +597,10 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 | Body field (the body is optional) | Type | Description |
 | --- | --- | --- |
 | `destinationMode` | string | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. One of `inclusive` or `exclusive`. |
-| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. |
+| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. |
 | `input` | any | Optional manual-run input JSON. |
 | `test` | boolean | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
-| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger. |
+| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 | `workflowVersionId` | string | Revision to run. Omit to run the workflow's latest revision. |
 
 **Answers** `202`:
@@ -657,7 +707,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run-draft" \
 | `document.tags` | array of string | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=. |
 | `input` | any | Optional manual-run input JSON. |
 | `test` | boolean | Mark the run as a test run, as in the run of a saved revision. |
-| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger. |
+| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 
 **Answers** `202` with the same body as [Queue a manual workflow run](#queue-a-manual-workflow-run).
 
@@ -693,7 +743,7 @@ A [workspace session](/guides/embed-sessions/#workspace-sessions) needs `workflo
 
 Compiles the latest revision before pinning it as active.
 
-Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
@@ -958,7 +1008,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}" \
 
 Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.
 
-A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}/publish" \
@@ -975,7 +1025,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}/publish
 | --- | --- | --- |
 | `reason` | string | Why this revision was published or restored, recorded in the audit trail. |
 
-**Answers** `200` with the same body as [Create a workflow draft](#create-a-workflow-draft).
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).
 
 **Embed sessions** need `workflow:publish`, and reach only their own workflow. The version is checked against the session’s [confinement](/guides/embed-sessions/#confinement) first.
 

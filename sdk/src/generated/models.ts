@@ -2765,7 +2765,7 @@ export interface RunWorkflowDraftInputBody {
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
-  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  /** Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. */
   triggerNodeId?: string;
 }
 
@@ -2785,13 +2785,13 @@ export interface RunWorkflowInputBody {
   readonly $schema?: string;
   /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
   destinationMode?: RunWorkflowInputBodyDestinationMode;
-  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
   destinationNodeId?: string;
   /** Optional manual-run input JSON */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
-  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  /** Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. */
   triggerNodeId?: string;
   /** Revision to run. Omit to run the workflow's latest revision. */
   workflowVersionId?: string;
@@ -3379,6 +3379,8 @@ export type WorkflowSummaryMetadata = {[key: string]: string};
 
 export interface WorkflowSummary {
   active: boolean;
+  /** How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. */
+  failingTriggers?: number;
   id: string;
   latestRevision: number;
   /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
@@ -3387,6 +3389,74 @@ export interface WorkflowSummary {
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];
   updatedAt: string;
+}
+
+/**
+ * poll asks the service at intervals; connection holds a subscription open
+ */
+export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[keyof typeof WorkflowTriggerResourceKind];
+
+
+export const WorkflowTriggerResourceKind = {
+  poll: 'poll',
+  connection: 'connection',
+} as const;
+
+/**
+ * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
+ */
+export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
+
+
+export const WorkflowTriggerResourceProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
+ * starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again.
+ */
+export type WorkflowTriggerResourceState = typeof WorkflowTriggerResourceState[keyof typeof WorkflowTriggerResourceState];
+
+
+export const WorkflowTriggerResourceState = {
+  starting: 'starting',
+  ok: 'ok',
+  waiting: 'waiting',
+  failing: 'failing',
+} as const;
+
+export interface WorkflowTriggerResource {
+  /** poll asks the service at intervals; connection holds a subscription open */
+  kind: WorkflowTriggerResourceKind;
+  /** When the last poll that succeeded ended. Absent for a connection. */
+  lastCheckAt?: string;
+  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. */
+  nextCheckAt?: string;
+  /** The trigger node */
+  nodeId: string;
+  nodeType: string;
+  /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
+  problem?: WorkflowTriggerResourceProblem;
+  /** When the problem began or, without one, when the connection was opened */
+  since?: string;
+  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. */
+  state: WorkflowTriggerResourceState;
 }
 
 /**
@@ -10171,7 +10241,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {
@@ -10667,6 +10737,57 @@ export const runWorkflowDraft = async (id: string,
 
 
 
+export type listWorkflowTriggersResponse200 = {
+  data: WorkflowTriggerResource[]
+  status: 200
+}
+
+export type listWorkflowTriggersResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWorkflowTriggersResponseSuccess = (listWorkflowTriggersResponse200) & {
+  headers: Headers;
+};
+export type listWorkflowTriggersResponseError = (listWorkflowTriggersResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWorkflowTriggersResponse = (listWorkflowTriggersResponseSuccess | listWorkflowTriggersResponseError)
+
+export const getListWorkflowTriggersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/triggers`
+}
+
+/**
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * @summary List how a workflow's triggers are doing
+ */
+export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {
+
+  const res = await fetch(getListWorkflowTriggersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listWorkflowTriggersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listWorkflowTriggersResponse
+}
+
+
+
 export type listWorkflowVersionsResponse200 = {
   data: WorkflowVersionListResource
   status: 200
@@ -10781,7 +10902,7 @@ export const getWorkflowVersion = async (id: string,
 
 
 export type publishWorkflowVersionResponse200 = {
-  data: WorkflowResource
+  data: ActivationResource
   status: 200
 }
 
@@ -10809,7 +10930,7 @@ export const getPublishWorkflowVersionUrl = (id: string,
 }
 
 /**
- * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Publish one workflow revision
  */
 export const publishWorkflowVersion = async (id: string,

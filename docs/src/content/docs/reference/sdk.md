@@ -116,7 +116,7 @@ Lists one workflow's revisions, newest first.
 #### `publishWorkflowVersion`
 
 ```ts
-publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<WorkflowResource>
+publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<ActivationResource>
 ```
 
 Publishes a revision so production traffic runs it.
@@ -153,6 +153,14 @@ listWorkflowWebhooks(workflowId: string): Promise<WebhookRouteResource[]>
 
 Lists every webhook trigger's public address: the URL a sender is configured with, minted on the first read (or the first import) and reused forever, so it is known before activation and unchanged by it.
 
+#### `listWorkflowTriggers`
+
+```ts
+listWorkflowTriggers(workflowId: string): Promise<WorkflowTriggerResource[]>
+```
+
+Lists how the triggers that poll a service or hold a connection open are doing.
+
 #### `getWorkflowContract`
 
 ```ts
@@ -164,7 +172,7 @@ Describes the workflow as something to call: the JSON Schema of the input its su
 #### `activateWorkflow`
 
 ```ts
-activateWorkflow(workflowId: string): Promise<WorkflowResource>
+activateWorkflow(workflowId: string): Promise<ActivationResource>
 ```
 
 #### `deactivateWorkflow`

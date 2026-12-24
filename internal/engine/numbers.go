@@ -1,6 +1,14 @@
 package engine
 
-import "github.com/kilaslab/kilas-flow/internal/workflow"
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
 
 // maxExactInteger is the largest integer a JSON number, which is a float64
 // everywhere an item is read, still tells from its neighbours: 2^53.
@@ -75,4 +83,107 @@ func jsonNumber(value any) (float64, bool) {
 		return 0, false
 	}
 	return float64(number), true
+}
+
+// decodeItems is json.Unmarshal for what a run stored of its items: an integer
+// past 2^53 comes back as the integer it was. Everything else is what
+// json.Unmarshal makes of it.
+func decodeItems(raw []byte, into any) error {
+	if !hasLongNumber(raw) {
+		return json.Unmarshal(raw, into)
+	}
+	// A decoder reads one value and does not mind what follows it.
+	if !json.Valid(raw) {
+		return json.Unmarshal(raw, into)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(into); err != nil {
+		return err
+	}
+	return settleDecoded(reflect.ValueOf(into))
+}
+
+// hasLongNumber reports whether there are 16 digits in a row, as many as the
+// smallest integer has that a float64 does not hold.
+func hasLongNumber(raw []byte) bool {
+	digits := 0
+	for _, char := range raw {
+		if char < '0' || char > '9' {
+			digits = 0
+		} else if digits++; digits == 16 {
+			return true
+		}
+	}
+	return false
+}
+
+// settleDecoded gives every json.Number held as any its number.
+func settleDecoded(value reflect.Value) error {
+	switch value.Kind() {
+	case reflect.Pointer:
+		if !value.IsNil() {
+			return settleDecoded(value.Elem())
+		}
+	case reflect.Struct:
+		for index := range value.NumField() {
+			if value.Type().Field(index).IsExported() {
+				if err := settleDecoded(value.Field(index)); err != nil {
+					return err
+				}
+			}
+		}
+	case reflect.Slice:
+		if value.Type().Elem().Kind() == reflect.Uint8 {
+			return nil
+		}
+		for index := range value.Len() {
+			if err := settleDecoded(value.Index(index)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		for entries := value.MapRange(); entries.Next(); {
+			// An entry of a map can't be changed in place.
+			entry := reflect.New(value.Type().Elem()).Elem()
+			entry.Set(entries.Value())
+			if err := settleDecoded(entry); err != nil {
+				return err
+			}
+			value.SetMapIndex(entries.Key(), entry)
+		}
+	case reflect.Interface:
+		if value.IsNil() {
+			return nil
+		}
+		if number, is := value.Interface().(json.Number); is {
+			settled, err := decodedNumber(number.String())
+			if err != nil {
+				return err
+			}
+			value.Set(reflect.ValueOf(settled))
+			return nil
+		}
+		return settleDecoded(value.Elem())
+	}
+	return nil
+}
+
+// decodedNumber is a float64, unless a float64 would be written with other
+// digits: then it was an integer that jsonNumbers had left alone.
+func decodedNumber(text string) (any, error) {
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(text, ".eE") || strconv.FormatFloat(number, 'f', -1, 64) == text {
+		return number, nil
+	}
+	if whole, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return whole, nil
+	}
+	if whole, err := strconv.ParseUint(text, 10, 64); err == nil {
+		return whole, nil
+	}
+	return number, nil
 }

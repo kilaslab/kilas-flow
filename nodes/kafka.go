@@ -37,6 +37,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -204,6 +205,13 @@ func (handler *KafkaConsumer) Consume(ctx context.Context, claim consumer.Claim,
 	err = kafkaclient.Consume(ctx, settings, kafkaclient.Subscription{
 		Topic: trigger.topic, Group: trigger.group, FromBeginning: trigger.fromBeginning,
 		Memory: handler.remember(claim.TriggerID), Connected: claim.Connected,
+		Offline: func(partitions []int32) {
+			if len(partitions) > 0 {
+				claim.Impaired(triggerproblem.PartitionOffline)
+				return
+			}
+			claim.Impaired(triggerproblem.None)
+		},
 	}, func(ctx context.Context, record *kgo.Record) error { return deliver(ctx, trigger.message(record)) })
 	if ctx.Err() != nil {
 		handler.forget(claim.TriggerID)
@@ -257,10 +265,10 @@ func kafkaCredential(ctx context.Context, claim consumer.Claim) (engine.Credenti
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, consumer.Lasting(errors.New("a Kafka credential holding the brokers is required"))
+		return engine.Credential{}, consumer.Lasting(triggerproblem.As(triggerproblem.CredentialMissing, errors.New("a Kafka credential holding the brokers is required")))
 	}
 	if credential.Type != KafkaCredentialType {
-		return engine.Credential{}, consumer.Lasting(fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type))
+		return engine.Credential{}, consumer.Lasting(triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type)))
 	}
 	return credential, nil
 }

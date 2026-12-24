@@ -9,6 +9,7 @@
 
 import { Transport, type TransportOptions } from './http.js';
 import type {
+	ActivationResource,
 	APIKeyResource,
 	ClearedDatastoreOutputBody,
 	ConvertedFragmentResource,
@@ -111,6 +112,7 @@ import type {
 	WorkflowPublishEventResource,
 	WorkflowResource,
 	WorkflowSummary,
+	WorkflowTriggerResource,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 } from './generated/models.js';
@@ -824,14 +826,15 @@ export class KilasFlowClient {
 
 	/**
 	 * Publishes a revision so production traffic runs it. The reason is
-	 * optional and lands in the publish audit trail when given.
+	 * optional and lands in the publish audit trail when given. The answer's
+	 * `notices` say what the workflow still needs, as an activation's do.
 	 */
 	publishWorkflowVersion(
 		workflowId: string,
 		versionId: string,
 		reason?: string,
 		signal?: AbortSignal
-	): Promise<WorkflowResource> {
+	): Promise<ActivationResource> {
 		return this.#transport.request(
 			'POST',
 			`/workflows/${encodeURIComponent(workflowId)}/versions/${encodeURIComponent(versionId)}/publish`,
@@ -886,6 +889,15 @@ export class KilasFlowClient {
 	}
 
 	/**
+	 * Lists how the triggers that poll a service or hold a connection open are
+	 * doing. One whose `state` is `failing` starts no runs, and `problem` says
+	 * why. Empty while the workflow is inactive.
+	 */
+	listWorkflowTriggers(workflowId: string, signal?: AbortSignal): Promise<WorkflowTriggerResource[]> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/triggers`, { signal });
+	}
+
+	/**
 	 * Describes the workflow as something to call: the JSON Schema of the input
 	 * its sub-workflow trigger declares and of the output in
 	 * `settings.outputSchema`, for the revision a call would run (the active one,
@@ -896,7 +908,7 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/contract`, { signal });
 	}
 
-	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource> {
+	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<ActivationResource> {
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/activate`, { signal });
 	}
 

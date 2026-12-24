@@ -101,8 +101,8 @@ The next step gets a file only if your code returns it. An entry with base64 tex
 and `$getWorkflowStaticData('node')` one for this node. Change it, and it is saved when
 the run ends or starts to wait.
 
-- A run from the editor or through the API saves nothing, so a change made before a Wait is
-  gone after it. Runs from a trigger save. In n8n, a run through the API saves too.
+- A run from the editor or through the API keeps its changes to itself, also after a Wait,
+  and saves nothing. Runs from a trigger save. In n8n, a run through the API saves too.
 - A cancelled run saves nothing, and neither does code that throws.
 - Each object holds at most 256 KiB as JSON. It is deleted with the workflow, and an
   import from n8n does not bring it.
@@ -203,7 +203,7 @@ the [configuration reference](/operate/configuration-reference/#code).
 | Returned items, as JSON | 16 MiB | `code.javascript_max_output_bytes` |
 | Console output kept | 64 KiB | `code.javascript_max_console_bytes` |
 | Helper calls, per run, or per item in *Run once for each item* | 100 | `code.javascript_max_host_calls` |
-| Memory in use, per worker | 1 GiB | `code.javascript_heap_ceiling_mb` |
+| Memory in use, per worker | 1 GiB, or half the container's memory limit where that is less | `code.javascript_heap_ceiling_mb` |
 | Scripts at once. The next one waits. | one per CPU | `code.javascript_max_concurrent` |
 | The user and group of the workers, on Linux | unset | `code.javascript_worker_uid`, `code.javascript_worker_gid` |
 

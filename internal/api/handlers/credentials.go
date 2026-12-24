@@ -94,6 +94,8 @@ type CredentialUsageResource struct {
 type Credentials struct {
 	store   repository.CredentialRepository
 	tenants TenantResolver
+	// repairs learns of a changed credential; nil tells nobody.
+	repairs repository.CredentialRepairs
 	// policy is the instance egress policy a credential test runs under. A
 	// probe that bypassed it would be a credential-shaped hole into the
 	// internal network.
@@ -163,6 +165,23 @@ func NewCredentials(store repository.CredentialRepository, tenants TenantResolve
 		tenants = defaultTenantResolver{}
 	}
 	return &Credentials{store: store, tenants: tenants}
+}
+
+// WithRepairs gives the handler who to tell that a person changed a credential.
+func (handler *Credentials) WithRepairs(repairs repository.CredentialRepairs) *Credentials {
+	handler.repairs = repairs
+	return handler
+}
+
+// repaired says a person changed a credential. The change is stored already, so a
+// failure is logged: what it costs is a trigger that waits for its next try.
+func (handler *Credentials) repaired(ctx context.Context, tenant repository.TenantScope) {
+	if handler.repairs == nil {
+		return
+	}
+	if err := handler.repairs.RetryRepaired(ctx, tenant); err != nil {
+		slog.ErrorContext(ctx, "retrying the triggers of a changed credential failed", slog.String("error", err.Error()))
+	}
 }
 
 type credentialBody struct {
@@ -568,6 +587,7 @@ func (handler *Credentials) Update(ctx context.Context, input *updateCredentialI
 		return nil, handler.problem(ctx, err)
 	}
 	handler.audit(ctx, tenant, record, repository.CredentialEventUpdated, "", reportedActor(ctx, input.SkillsUsed))
+	handler.repaired(ctx, tenant)
 	return &credentialOutput{Body: credentialResource(record)}, nil
 }
 
@@ -649,6 +669,9 @@ func testVerdict(output *testCredentialOutput) string {
 func (handler *Credentials) problem(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("credential not found")
+	}
+	if errors.Is(err, repository.ErrCredentialContention) {
+		return huma.Error409Conflict(repository.ErrCredentialContention.Error())
 	}
 	// A failure underneath the store — the database, the cipher, a secret
 	// manager — is a server fault. It is logged with its cause and answered

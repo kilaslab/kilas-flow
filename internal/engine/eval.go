@@ -476,7 +476,7 @@ func expressionOutput(payload json.RawMessage) (workflow.NodeOutput, bool) {
 		return nil, false
 	}
 	var output workflow.NodeOutput
-	if err := json.Unmarshal(execution.Redact(payload), &output); err != nil {
+	if err := decodeItems(execution.Redact(payload), &output); err != nil {
 		return nil, false
 	}
 	return output, true
@@ -490,7 +490,7 @@ func expressionInput(payload json.RawMessage) workflow.NodeInput {
 		return nil
 	}
 	var input workflow.NodeInput
-	if err := json.Unmarshal(execution.Redact(payload), &input); err != nil {
+	if err := decodeItems(execution.Redact(payload), &input); err != nil {
 		return nil
 	}
 	return input

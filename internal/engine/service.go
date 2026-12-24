@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -1869,6 +1870,11 @@ func (err *missingCredentialError) Error() string {
 
 func (err *missingCredentialError) Unwrap() error { return err.cause }
 
+// TriggerProblem is what a trigger that polls or consumes shows of this error.
+func (err *missingCredentialError) TriggerProblem() triggerproblem.Code {
+	return triggerproblem.CredentialMissing
+}
+
 func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
 	if resolver == nil || resolver.store == nil {
 		return Credential{}, fmt.Errorf("credential storage is not configured")
@@ -1878,7 +1884,13 @@ func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, creden
 		return Credential{}, &missingCredentialError{id: credentialID, cause: err}
 	}
 	if err != nil {
-		return Credential{}, fmt.Errorf("resolve credential: %w", err)
+		// A token that could not be fetched because the network failed says so
+		// itself. Any other failure is the credential's own.
+		problem := triggerproblem.Of(err)
+		if problem == triggerproblem.Other {
+			problem = triggerproblem.CredentialUnusable
+		}
+		return Credential{}, triggerproblem.As(problem, fmt.Errorf("resolve credential: %w", err))
 	}
 	return Credential{
 		ID: record.ID, Name: record.Name, Type: record.Type,
@@ -2096,7 +2108,7 @@ func inputItem(payload json.RawMessage) (workflow.Item, error) {
 		return workflow.Item{JSON: map[string]any{}}, nil
 	}
 	var input map[string]any
-	if err := json.Unmarshal(payload, &input); err != nil {
+	if err := decodeItems(payload, &input); err != nil {
 		return workflow.Item{}, fmt.Errorf("manual input must be a JSON object: %w", err)
 	}
 	if input == nil {
@@ -2680,23 +2692,31 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 		return NewStaticData(nil)
 	}
 	tenant := repository.TenantScope{ID: record.TenantID}
-	return NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
+	data := NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
 		return service.staticData.LoadStaticData(ctx, tenant, record.WorkflowID)
 	})
+	data.own = !savesStaticData(record)
+	return data
+}
+
+// savesStaticData reports whether a run leaves what it changed in the
+// workflow's static data. Not a manual run, which is how a workflow is tested
+// from the editor, nor a test run of any trigger: the retry of a real run as a
+// trial must not move the cursor the next real run reads.
+func savesStaticData(record execution.Record) bool {
+	return record.Trigger != execution.TriggerManual && !record.Test
 }
 
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
-// changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor,
-// nor for a test run of any trigger: the retry of a real run as a trial must
-// not move the cursor the next real run reads.
+// changed it, whether it succeeded or failed; never for a cancelled run, and
+// never for one that savesStaticData leaves out.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
+	if service.staticData == nil || data == nil || !savesStaticData(record) {
 		return
 	}
 	switch record.Status {

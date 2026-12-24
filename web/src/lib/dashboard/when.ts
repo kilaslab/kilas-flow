@@ -9,17 +9,25 @@ import * as m from '#lib/paraglide/messages.js';
 export function when(value: string | undefined | null, now: Date = new Date(), locale: string = dateLocale()): string {
 	const date = instant(value);
 	if (!date) return m.executions_timestamp_unknown();
-	// "8:46 AM", but "08:46" and "08.46" where a day has 24 hours.
-	const hour = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12 ? 'numeric' : '2-digit';
-	const time = date.toLocaleTimeString(locale, { hour, minute: '2-digit' });
-	if (sameDay(date, now)) return m.common_today_at({ time });
+	if (sameDay(date, now)) return m.common_today_at({ time: date.toLocaleTimeString(locale, clock(locale)) });
 	return date.toLocaleString(locale, {
 		month: 'short',
 		day: 'numeric',
 		...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-		hour,
-		minute: '2-digit'
+		...clock(locale)
 	});
+}
+
+/** A time in a sentence that names it as one: "at 8:46 AM", "at Dec 21, 8:46 AM". */
+export function clockTime(value: string, now: Date = new Date(), locale: string = dateLocale()): string {
+	const date = new Date(value);
+	return sameDay(date, now) ? date.toLocaleTimeString(locale, clock(locale)) : when(value, now, locale);
+}
+
+/** "8:46 AM", but "08:46" and "08.46" where a day has 24 hours. */
+function clock(locale: string): Intl.DateTimeFormatOptions {
+	const { hour12 } = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions();
+	return { hour: hour12 ? 'numeric' : '2-digit', minute: '2-digit' };
 }
 
 /** `when` inside a sentence: "created today, 8:46 AM". */
