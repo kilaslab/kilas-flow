@@ -468,7 +468,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err := service.renewOverdueLeases(claimCtx); err != nil {
 		return false, err
 	}
-	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
+	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
+	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -560,7 +561,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// fall outside the lease. Losing the fence cancels the run: the execution
 	// has been reclaimed, so it is somebody else's work now, and every node
 	// this one still executed would be a side effect performed twice.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, cancel)
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, cancel)
 	defer heartbeat.Stop()
 	// Cross-process cancellation floor. Cancel persists cancelling in the
 	// row; a holder in another process finds it here and interrupts the run
@@ -787,12 +788,16 @@ type leaseHeartbeat struct {
 // a long run, a slow trace write, a database that paused — keeps its claim and
 // no second worker starts the same graph (BUG-1tj5wy).
 //
+// until is when the lease runs out that the claim wrote. A database that was
+// slow to answer the claim has used up some of it, and all of it may have to be
+// renewed at once.
+//
 // lostFence runs when the renewal finds the execution is no longer this
 // worker's: it has been reclaimed or settled, so stopping the run is what keeps
 // its side effects from happening twice. The last renewal is deliberately not
 // required to succeed — a lease is allowed to expire while the worker finishes
 // a write it has already started, and the writes themselves are fenced.
-func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant repository.TenantScope, record execution.Record, lostFence func()) *leaseHeartbeat {
+func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant repository.TenantScope, record execution.Record, until time.Time, lostFence func()) *leaseHeartbeat {
 	lease := service.leaseDurationOrDefault()
 	interval := lease / 3
 	if interval < 10*time.Millisecond {
@@ -800,7 +805,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	}
 	beat := &leaseHeartbeat{
 		service: service, tenant: tenant, executionID: record.ID, owner: record.LeaseOwner,
-		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease), lost: lostFence,
+		stop: make(chan struct{}), done: make(chan struct{}), until: until, lost: lostFence,
 	}
 	service.heartbeatsMu.Lock()
 	if service.heartbeats == nil {
@@ -815,7 +820,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	go func() {
 		defer close(beat.done)
 		defer stopHeartbeat()
-		next := time.NewTimer(interval)
+		next := time.NewTimer(min(interval, time.Until(until)-(lease-interval)))
 		defer next.Stop()
 		for {
 			select {
@@ -2329,10 +2334,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
+	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	record, document, err := service.executions.StartChild(ctx, tenant, repository.ChildExecution{
 		WorkflowID: target, ParentExecutionID: parent.ID,
 		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-		LeaseOwner: service.workerID, LeaseUntil: time.Now().UTC().Add(service.leaseDurationOrDefault()),
+		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
 		Test: parent.Test,
 	})
 	if err != nil {
@@ -2347,7 +2353,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// call — the caller's context belongs to the parent — and the child's
 	// writes are fenced by the lease, so a stolen child cannot write over its
 	// successor's trace either way.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, nil)
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, nil)
 	defer heartbeat.Stop()
 	service.publish(events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,

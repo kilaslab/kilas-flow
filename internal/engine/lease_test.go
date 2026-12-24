@@ -509,6 +509,55 @@ func TestARefusedRenewalIsTriedAgainBeforeTheLeaseEnds(t *testing.T) {
 	}
 }
 
+// slowClaimStore hands a claim over late, as a database does that is slow to
+// commit it.
+type slowClaimStore struct {
+	*repository.GORMExecutionStore
+	delay time.Duration
+}
+
+func (store slowClaimStore) ClaimNext(ctx context.Context, owner string, until time.Time) (execution.Record, workflow.Document, bool, error) {
+	record, document, found, err := store.GORMExecutionStore.ClaimNext(ctx, owner, until)
+	if found {
+		time.Sleep(store.delay)
+	}
+	return record, document, found, err
+}
+
+// The lease runs from the claim, not from when the worker heard of it.
+func TestAClaimThatUsedUpItsLeaseIsRenewedAtOnce(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-slow-claim"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_slow_claim")
+	const lease = 6 * time.Second
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: slowClaimStore{sandbox.store, lease * 3 / 4}, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "slow-claim", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	time.Sleep(lease / 12)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining < lease/2 {
+		t.Errorf("%v of the lease are left, want it renewed when the run began", remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+}
+
 // failingTraceStore refuses the trace write, which is the failure mode a run
 // index collision used to produce.
 //

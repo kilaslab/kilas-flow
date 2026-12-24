@@ -844,11 +844,18 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	// queued run sets off beyond the one that takes it. Those end here, after
 	// one statement. A run queued a moment later sends its own wake.
 	waiting, err := claimWorkWaiting(store.db.WithContext(ctx), expired)
-	if (err != nil && ctx.Err() == nil) || time.Since(now) > slowClaim {
-		store.leases.disturbed(time.Since(monotonicStart), leaseUntil.Sub(now))
-	}
-	if err != nil || !waiting {
+	if err != nil {
+		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
+	}
+	store.leases.answered(leaseUntil.Sub(now))
+	if !waiting {
+		return execution.Record{}, workflow.Document{}, false, nil
+	}
+	if store.leases.quiet() {
+		// This very answer may be the first after an outage. A queued run can
+		// be had all the same.
+		expired = time.Time{}
 	}
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1113,8 +1120,10 @@ func (store *GORMExecutionStore) ExtendLease(ctx context.Context, tenant TenantS
 			tenant.ID, executionID, leaseOwner, []string{string(execution.StatusRunning), string(execution.StatusCancelling)}).
 		Update("lease_expires_at", leaseUntil.UTC())
 	if result.Error != nil {
+		store.leases.failed(ctx, time.Until(leaseUntil))
 		return false, fmt.Errorf("extend execution lease: %w", result.Error)
 	}
+	store.leases.answered(0)
 	return result.RowsAffected > 0, nil
 }
 

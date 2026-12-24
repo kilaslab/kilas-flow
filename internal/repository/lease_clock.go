@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -35,24 +37,64 @@ type leaseClock struct {
 	// reading up to which they are.
 	ahead time.Duration
 	until time.Duration
+	// heard is the monotonic reading when the database last answered a claim or
+	// a renewal of this process, zero before the first, and lease how long the
+	// leases are.
+	heard time.Duration
+	lease time.Duration
 	// quietUntil is the monotonic reading up to which no lease counts as run
-	// out, because the database was away (disturbed).
+	// out, because the database was away.
 	quietUntil time.Duration
 }
 
-// slowClaim is how long the first question of a claim may take before it counts
-// as a database that was away: a connection that hangs until the network is back
-// gives no error.
-const slowClaim = 5 * time.Second
-
-// disturbed notes that the database did not answer. No worker could renew while
-// it was away, so when it is back the leases of the living have run out with
-// those of the dead, and a claim must not be quicker than the renewals: they are
-// tried every twelfth of a lease and give up on a try after five seconds.
-func (clock *leaseClock) disturbed(elapsed, lease time.Duration) {
+// answered and failed tell the clock how a claim or a renewal went.
+//
+// No worker can renew while the database is away, so when it is back the leases
+// of the living have run out with those of the dead, and a claim must not be
+// quicker than the renewals. A renewal is tried every twelfth of a lease and
+// gives up on a try after five seconds, so for a quarter of a lease nothing is
+// taken over.
+//
+// The silence counts as much as a failure. A process that hears from the
+// database does so every third of a lease at least, for the runs it holds, and
+// many times a second when it holds none. After half a lease without an answer it
+// cannot know what the others went through: its connection hung, or all of its
+// workers were busy, and it never saw an error.
+func (clock *leaseClock) answered(lease time.Duration) {
+	elapsed := time.Since(monotonicStart)
 	clock.mu.Lock()
 	defer clock.mu.Unlock()
-	clock.quietUntil = max(clock.quietUntil, elapsed+lease/4)
+	clock.lengthIs(lease)
+	if clock.heard > 0 && clock.lease > 0 && elapsed-clock.heard > clock.lease/2 {
+		clock.quietUntil = max(clock.quietUntil, elapsed+clock.lease/4)
+	}
+	clock.heard = max(clock.heard, elapsed)
+}
+
+func (clock *leaseClock) failed(ctx context.Context, lease time.Duration) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	elapsed := time.Since(monotonicStart)
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	clock.lengthIs(lease)
+	clock.quietUntil = max(clock.quietUntil, elapsed+clock.lease/4)
+}
+
+// lengthIs keeps how long a lease is. Zero is a caller that does not know. The
+// caller holds the lock.
+func (clock *leaseClock) lengthIs(lease time.Duration) {
+	if lease > 0 {
+		clock.lease = lease
+	}
+}
+
+// quiet reports whether nothing may be taken over for now.
+func (clock *leaseClock) quiet() bool {
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	return time.Since(monotonicStart) < clock.quietUntil
 }
 
 // monotonicStart is what the monotonic readings are counted from.
