@@ -22,8 +22,12 @@ import (
 // Version 3 is a checkpoint carrying Reenter. A binary that predates it would
 // complete the node with the answer itself, so an agent asked "may I refund
 // this?" would hand the approval on as its output; the bump makes it refuse.
+//
+// Version 4 is a large checkpoint, whatever it carries, written with each piece
+// of its data once (marshalShared).
 const (
-	checkpointVersion               = 3
+	checkpointVersion               = checkpointVersionShared
+	checkpointVersionReenter        = 3
 	checkpointVersionPartial        = 2
 	checkpointVersionWithoutPartial = 1
 )
@@ -173,9 +177,13 @@ func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 		checkpoint.Version = checkpointVersionPartial
 	}
 	if len(checkpoint.Reenter) > 0 {
-		checkpoint.Version = checkpointVersion
+		checkpoint.Version = checkpointVersionReenter
 	}
-	raw, err := json.Marshal(checkpoint)
+	write := func(checkpoint Checkpoint) ([]byte, error) { return json.Marshal(checkpoint) }
+	if checkpoint.large() {
+		write = marshalShared
+	}
+	raw, err := write(checkpoint)
 	if err != nil {
 		return nil, fmt.Errorf("encode wait checkpoint: %w", err)
 	}
@@ -184,11 +192,18 @@ func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 
 func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	var checkpoint Checkpoint
-	if err := decodeItems(raw, &checkpoint); err != nil {
+	shared, rest, err := readShared(raw)
+	if err == nil {
+		err = decodeItems(rest, &checkpoint)
+	}
+	if err != nil {
 		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
 	if err := checkCheckpoint(checkpoint.Version, checkpoint.SuspendNode, checkpoint.Partial != nil, len(checkpoint.Reenter) > 0); err != nil {
 		return Checkpoint{}, err
+	}
+	if err := checkpoint.withShared(shared); err != nil {
+		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
 	if checkpoint.Completed == nil {
 		checkpoint.Completed = map[string]workflow.NodeOutput{}
@@ -227,8 +242,8 @@ func checkCheckpoint(version int, suspendNode string, partial, reenter bool) err
 	if version == checkpointVersionWithoutPartial && partial {
 		return fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", version, checkpointVersionPartial)
 	}
-	if version < checkpointVersion && reenter {
-		return fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", version, checkpointVersion)
+	if version < checkpointVersionReenter && reenter {
+		return fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", version, checkpointVersionReenter)
 	}
 	if suspendNode == "" {
 		return fmt.Errorf("wait checkpoint names no suspending node")
@@ -258,8 +273,19 @@ func (is *present) UnmarshalJSON(text []byte) error {
 
 func readCheckpointHead(raw []byte) (checkpointHead, error) {
 	var head checkpointHead
-	if err := decodeItems(raw, &head); err != nil {
+	shared, rest, err := readShared(raw)
+	if err == nil {
+		err = decodeItems(rest, &head)
+	}
+	if err != nil {
 		return checkpointHead{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
-	return head, checkCheckpoint(head.Version, head.SuspendNode, bool(head.Partial), bool(head.Reenter))
+	if err := checkCheckpoint(head.Version, head.SuspendNode, bool(head.Partial), bool(head.Reenter)); err != nil {
+		return head, err
+	}
+	input := Checkpoint{Version: head.Version, Input: head.Input}
+	if err := input.withShared(shared); err != nil {
+		return checkpointHead{}, fmt.Errorf("decode wait checkpoint: %w", err)
+	}
+	return head, nil
 }

@@ -1508,26 +1508,26 @@ func (state *runState) recordSkips(graph preparedGraph, request *Request) {
 	}
 }
 
-// snapshotCheckpoint copies the live run state at a suspension. The copies are
-// cheap insurance: the in-memory run ends here, but aliasing its maps into
-// durable storage would corrupt the checkpoint the moment any future change
-// touches them before the marshal.
+// snapshotCheckpoint is the live run state at a suspension. Its maps and lists
+// are its own, since writing a large checkpoint puts references into them, and
+// the data of the items is the run's: it is written out before anything else
+// runs, and is only read until then.
 func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt int, state *runState, request *Request) Checkpoint {
 	checkpoint := Checkpoint{
 		SuspendNode: nodeID, SuspendAttempt: attempt, SuspendRun: len(state.runs[nodeID]), Mode: mode,
 		TriggerNodeID: request.TriggerNodeID,
-		Input:         cloneInput(input),
+		Input:         shareInput(input),
 		Completed:     make(map[string]workflow.NodeOutput, len(state.completed)),
 		Runs:          make(map[string][]workflow.NodeOutput, len(state.runs)),
 		Executions:    make(map[string]int, len(state.executions)),
 		NodeOutputs:   make(map[string]map[string]any, len(request.NodeOutputs)),
 		NodeItems:     make(map[string]expression.NodeItem, len(request.NodeItems)),
-		NodeState:     cloneNodeState(request.NodeState),
+		NodeState:     shareNodeState(request.NodeState),
 		Output:        make(map[string]workflow.NodeOutput, len(state.result.Output)),
 		Pending:       make([]PendingNode, 0, len(state.pending)),
 	}
 	for id, output := range state.completed {
-		checkpoint.Completed[id] = cloneOutput(output)
+		checkpoint.Completed[id] = shareOutput(output)
 	}
 	for id, count := range state.executions {
 		checkpoint.Executions[id] = count
@@ -1554,29 +1554,25 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
-			restored = append(restored, cloneOutput(output))
+			restored = append(restored, shareOutput(output))
 		}
 		checkpoint.Runs[id] = restored
 	}
 	for name, fields := range request.NodeOutputs {
-		restored := make(map[string]any, len(fields))
-		for key, value := range fields {
-			restored[key] = value
-		}
-		checkpoint.NodeOutputs[name] = restored
+		checkpoint.NodeOutputs[name] = fields
 	}
 	for name, item := range request.NodeItems {
-		checkpoint.NodeItems[name] = item
+		checkpoint.NodeItems[name] = withOwnItems(item)
 	}
 	for id, output := range state.result.Output {
-		checkpoint.Output[id] = cloneOutput(output)
+		checkpoint.Output[id] = shareOutput(output)
 	}
 	// The stack is the work the run still owes. Without it a resumed run would
 	// lose every branch that was waiting behind the one that suspended, and the
 	// branch that continues would look like the whole graph.
 	for _, invocation := range state.pending {
 		checkpoint.Pending = append(checkpoint.Pending, PendingNode{
-			NodeID: invocation.nodeID, Input: cloneInput(invocation.input), Back: invocation.back,
+			NodeID: invocation.nodeID, Input: shareInput(invocation.input), Back: invocation.back,
 		})
 	}
 	return checkpoint
@@ -2289,8 +2285,8 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var partial *PartialOutput
 			if len(items) > 1 {
 				partial = &PartialOutput{
-					Output: cloneOutput(assembled), Failed: failed,
-					Input: cloneInput(input), Position: position,
+					Output: shareOutput(assembled), Failed: failed,
+					Input: shareInput(input), Position: position,
 					Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 				}
 				if firstCause != nil {
@@ -2942,15 +2938,23 @@ func cloneRequest(request Request) Request {
 	return cloned
 }
 
-// cloneNodeState copies every node's state at a checkpoint boundary. The inner
-// maps are copied here, unlike cloneRequest, because the checkpoint outlives
-// the invocation that wrote it.
-func cloneNodeState(source map[string]map[string]any) map[string]map[string]any {
-	cloned := make(map[string]map[string]any, len(source))
+// shareNodeState is every node's state for a checkpoint: maps and lists of its
+// own, over the same data.
+func shareNodeState(source map[string]map[string]any) map[string]map[string]any {
+	shared := make(map[string]map[string]any, len(source))
 	for id, fields := range source {
-		cloned[id] = cloneStateFields(fields)
+		own := make(map[string]any, len(fields))
+		for key, value := range fields {
+			if items, ok := value.([]workflow.Item); ok {
+				// What a loop holds between batches, in memory.
+				own[key] = shareItems(items)
+				continue
+			}
+			own[key] = cloneValue(value)
+		}
+		shared[id] = own
 	}
-	return cloned
+	return shared
 }
 
 func cloneStateFields(fields map[string]any) map[string]any {
@@ -2975,6 +2979,14 @@ func cloneInput(input workflow.NodeInput) workflow.NodeInput {
 		cloned[port] = cloneItems(items)
 	}
 	return cloned
+}
+
+func shareInput(input workflow.NodeInput) workflow.NodeInput {
+	shared := make(workflow.NodeInput, len(input))
+	for port, items := range input {
+		shared[port] = shareItems(items)
+	}
+	return shared
 }
 
 func cloneOutput(output workflow.NodeOutput) workflow.NodeOutput {
