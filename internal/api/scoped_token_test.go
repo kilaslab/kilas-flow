@@ -165,6 +165,13 @@ func TestAKeySwitchesOnlyTheWorkflowsItMade(t *testing.T) {
 	owners := server.createWorkflowAs(t, keys["tenant-a"], "The owner's")
 	made := server.createWorkflowAs(t, agent, "The agent's")
 	bound := mintScopedKey(t, server, keys["tenant-a"], "bound", map[string]any{"scopes": scopes, "workflowId": owners})
+	// One a person made in the editor names no key at all.
+	saved := auditCallWithCookie(t, server, http.MethodPost, "/api/v1/workflows", signInAs(t, server, "tenant-a", "owner@tenant-a.example"),
+		workflowDraft(documentReferencing("Made in the editor")), nil)
+	var inEditor struct{ ID string }
+	if err := json.Unmarshal(saved.Body.Bytes(), &inEditor); err != nil || inEditor.ID == "" {
+		t.Fatalf("saving in the editor = %d %s", saved.Code, saved.Body)
+	}
 	path := func(id, action string) string { return "/api/v1/workflows/" + id + "/" + action }
 
 	server.callJSON(t, http.MethodPost, path(made, "activate"), agent, nil, http.StatusOK)
@@ -183,6 +190,7 @@ func TestAKeySwitchesOnlyTheWorkflowsItMade(t *testing.T) {
 		status       int
 	}{
 		{"the agent, the owner's", agent, owners, http.StatusForbidden},
+		{"the agent, one made in the editor", agent, inEditor.ID, http.StatusForbidden},
 		{"another agent, the first one's", second, made, http.StatusForbidden},
 		{"another workspace", stranger, made, 0},
 		{"the agent, one that isn't there", agent, "wf_missing", 0},
