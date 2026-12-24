@@ -104,31 +104,33 @@ func TestLargeExpressionsTakeTurns(t *testing.T) {
 	}
 }
 
-// The results of a node's items add up, each of them small enough. Who made
-// little is not stopped for what others made.
+// The results of a run add up, each of them small enough. Who made little is not
+// stopped for what others made.
 func TestResultsStopWhenTheServerIsFull(t *testing.T) {
 	share, real := server(), heapInUse
 	defer func() { heapInUse = real }()
 	run := func(template string, most int) (items int, err error) {
-		ctx := Context{Lists: &Lists{}}
+		results := &Results{}
 		for ; items < most && err == nil; items++ {
-			_, err = Evaluate(template, ctx)
+			// Each item with a context of its own, as in a loop or a node that
+			// continues on error.
+			_, err = Evaluate(template, Context{Results: results, Lists: &Lists{}})
 		}
 		return items, err
 	}
-	const megabytes = 16
-	eighth := int(share.heap / 8 / (megabytes * 1_000_000))
+	eighth := int(share.heap / 8 / 16_000_000)
 	for _, template := range []string{"{{ 'x'.repeat(16000000) }}", "a {{ 'x'.repeat(16000000) }}"} {
-		heapInUse = func() int64 { return share.heap / 2 }
-		if items, err := run(template, 2*eighth); err != nil {
-			t.Errorf("%s: with room it stopped after %d items: %v", template, items, err)
-		}
-		heapInUse = func() int64 { return share.heap }
-		if items, err := run(template, 2*eighth); err == nil || !strings.Contains(err.Error(), "nearly out of memory") || items < eighth {
-			t.Errorf("%s: without room it stopped after %d of %d items: %v", template, items, 2*eighth, err)
-		}
-		if items, err := run(template, eighth/2); err != nil {
-			t.Errorf("%s: a node that made little stopped after %d items: %v", template, items, err)
+		for _, test := range []struct{ percent, items, least int }{
+			{50, 2 * eighth, 0}, {85, 2 * eighth, eighth}, {90, eighth / 2, 0}, {100, eighth / 2, eighth / 9}, {100, eighth / 10, 0},
+		} {
+			heapInUse = func() int64 { return share.heap / 100 * int64(test.percent) }
+			items, err := run(template, test.items)
+			if test.least == 0 && err != nil {
+				t.Errorf("%s, %d%% full: stopped after %d of %d items: %v", template, test.percent, items, test.items, err)
+			}
+			if test.least > 0 && (err == nil || !strings.Contains(err.Error(), "nearly out of memory") || items < test.least) {
+				t.Errorf("%s, %d%% full: stopped after %d of %d items: %v", template, test.percent, items, test.items, err)
+			}
 		}
 	}
 	// What was garbage since the last collection does not count.
@@ -139,11 +141,29 @@ func TestResultsStopWhenTheServerIsFull(t *testing.T) {
 		}
 		return share.heap / 4
 	}
-	if share.full() {
+	if share.fuller(share.heap / 2) {
 		t.Error("the server is full of garbage")
 	}
 	if got := real(); got <= 0 || got > 1<<40 {
 		t.Errorf("the heap in use is %d bytes", got)
+	}
+}
+
+// At the largest size that can be set, what would take terabytes is counted as
+// that.
+func TestTheLargestSizeStillCounts(t *testing.T) {
+	saved := server
+	defer func() { server = saved }()
+	share := shareOf(64<<30, 4096<<20)
+	server = func() *serverShare { return share }
+	for _, body := range []string{
+		"'x'.repeat(200000).replaceAll('x', 'y'.repeat(200000)).length",
+		"'x'.repeat(200000).split('').join('y'.repeat(16000000)).length",
+		"[['x'.repeat(16000000)]].map(l => l[0].replaceAll('x', l[0]))[0].length",
+	} {
+		if _, err := Evaluate("{{ "+body+" }}", Context{}); err == nil || !strings.Contains(err.Error(), "4096 MiB") {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
 }
 

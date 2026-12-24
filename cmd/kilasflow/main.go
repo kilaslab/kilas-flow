@@ -215,7 +215,10 @@ func run(args []string) error {
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
-	expression.SetMemory(cfg.Execution.ExpressionMemoryMB)
+	if expression.SetMemory(cfg.Execution.ExpressionMemoryMB) {
+		log.Warn("a few large expressions at once can fill this server's memory: execution.expression_memory_mb is more than an eighth of it",
+			"key", "execution.expression_memory_mb", "expressionMiB", cfg.Execution.ExpressionMemoryMB)
+	}
 
 	// Binary storage is on by default, so this only fires when an operator
 	// turned it off. It fires because the symptom otherwise appears much later
