@@ -239,9 +239,12 @@ func (pool *Pool) give(connection *Connection) {
 		delete(pool.refused, connection.key)
 		refused = false
 	}
-	if pool.closed || refused || pool.perCredential <= 0 || !pool.now().Before(connection.opened.Add(poolConnectionLife)) {
+	// Everything the run did is over, so a connection still in use is one that a
+	// panic in the driver left that way: the next run would wait for it for ever.
+	stuck := connection.db.Stats().InUse > 0
+	if stuck || pool.closed || refused || pool.perCredential <= 0 || !pool.now().Before(connection.opened.Add(poolConnectionLife)) {
 		pool.mu.Unlock()
-		_ = connection.db.Close()
+		_ = connection.end()
 		pool.leave(connection.key)
 		return
 	}
@@ -263,10 +266,7 @@ func (pool *Pool) give(connection *Connection) {
 		ctx, cancel := context.WithTimeout(context.Background(), poolResetTimeout)
 		defer cancel()
 		if err := panics.Catch(nil, "cleaning a database connection", func() error { return connection.session.reset(ctx) }); err != nil {
-			_ = connection.db.Close()
-			// database/sql does not close a connection it takes to be in use,
-			// which is how a panic in the driver leaves it, its transaction open.
-			_ = connection.session.socket().Close()
+			_ = connection.end()
 			if errors.Is(err, errResetRefused) {
 				// The server answered and will not do it, now or next time.
 				pool.mu.Lock()
@@ -278,6 +278,17 @@ func (pool *Pool) give(connection *Connection) {
 		connection.used = false
 		pool.keep(connection)
 	}()
+}
+
+// end closes a connection a run may have left in any state. database/sql does
+// not close one it takes to be in use, which is how a panic in the driver leaves
+// it, its transaction open, so its socket is closed after the rest.
+func (connection *Connection) end() error {
+	err := connection.db.Close()
+	if connection.session != nil {
+		_ = connection.session.socket().Close()
+	}
+	return err
 }
 
 func (pool *Pool) keep(connection *Connection) {
