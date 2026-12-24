@@ -18,7 +18,7 @@
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { followRun } from '#lib/workflow-editor/follow-run.js';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
-	import type { CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
+	import type { ActivationResource, CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
@@ -521,7 +521,7 @@
 					canUnpublish: true,
 					onRestored: applyRestore,
 					onPublished: applyPublish,
-					onUnpublished: applyPublish
+					onUnpublished: applyUnpublish
 				}
 			: null
 	);
@@ -544,17 +544,26 @@
 	}
 
 	/**
-	 * Takes the workflow a publish or unpublish returned.
+	 * Takes the workflow a publish returned, and what it still needs. The
+	 * notices are about the revision that now runs, which may not be the one
+	 * on the canvas.
 	 *
 	 * Publishing an older revision must not disturb the canvas. It cannot change
 	 * `latestVersion`, so `canvasFrom` stays where it was and the editor keeps
 	 * its state — including any unsaved edits.
 	 */
-	function applyPublish(workflow: WorkflowResource) {
+	function applyPublish(workflow: ActivationResource) {
+		applyUnpublish(workflow);
+		notices = activationNotices(workflow.notices, workflow.activeVersion?.document.nodes);
+	}
+
+	/** Takes the workflow an unpublish returned: nothing runs, so nothing is outstanding. */
+	function applyUnpublish(workflow: WorkflowResource) {
 		noteCanvasRevision(workflow);
 		currentWorkflow = workflow;
 		cacheWorkflow(queryClient, workflow);
 		activationError = null;
+		notices = [];
 	}
 
 	/** Stops the run being followed. One that ended meanwhile (409) needs no stopping. */

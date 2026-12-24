@@ -90,10 +90,12 @@ func TestWithoutTheLeaseTwoReplicasSpendTheSameOutlookRefreshToken(t *testing.T)
 	tenant := repository.TenantScope{ID: "default"}
 	created := seedOutlook(t, inner, tenant)
 
-	_, second := raceTwoReplicas(t, provider, replicaA, replicaB, tenant, created.ID)
-	if provider.requests.Load() != 2 || second.err == nil {
-		t.Fatalf("token requests = %d, replica B error = %v; want the retired token sent twice and refused",
-			provider.requests.Load(), second.err)
+	// The replica that was refused may still go on with the token the other one
+	// stored, if that was quick enough. The provider has seen the retired token
+	// all the same, and one with reuse detection revokes the grant for it.
+	raceTwoReplicas(t, provider, replicaA, replicaB, tenant, created.ID)
+	if got := provider.requests.Load(); got != 2 {
+		t.Fatalf("token requests = %d, want the retired token sent twice", got)
 	}
 }
 

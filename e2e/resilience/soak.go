@@ -21,6 +21,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // soakOptions is one long run.
@@ -71,12 +73,20 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		return nil, err
 	}
 	defer stub.Close()
-	dsn := ""
+	dsn, shop := "", ""
 	if options.Driver == "postgres" {
 		if dsn, err = options.Admin.create(ctx, name); err != nil {
 			return nil, err
 		}
 		defer options.Admin.drop(name)
+		// The database of a customer's own system, for the transactions.
+		if shop, err = options.Admin.create(ctx, name+"-shop"); err != nil {
+			return nil, err
+		}
+		defer options.Admin.drop(name + "-shop")
+		if err := fillShop(ctx, shop); err != nil {
+			return nil, err
+		}
 	}
 	deployment, err := NewDeployment(name, options.WorkDir, options.Driver, dsn)
 	if err != nil {
@@ -85,6 +95,13 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 	defer deployment.Kill()
 	deployment.Split, deployment.Workers = options.Split, 2
 	reach(deployment, stub)
+	if shop != "" {
+		config, err := pgx.ParseConfig(shop)
+		if err != nil {
+			return nil, err
+		}
+		deployment.Settings["outbound"]["allowed_private_endpoints"] = []string{stub.Endpoint, fmt.Sprintf("%s:%d", config.Host, config.Port)}
+	}
 	deployment.Settings["execution"] = object{"max_concurrent": 10, "retention": "20m", "wait_sweep_interval": "5s"}
 	deployment.Settings["history"] = object{"retention": "1h", "max_versions": 20}
 	deployment.Settings["idempotency"] = object{"retention": "1h"}
@@ -115,6 +132,11 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		if err != nil {
 			return nil, err
 		}
+		if shop != "" {
+			if err := saveSale(ctx, tenant.Tenant, stub, shop); err != nil {
+				return nil, err
+			}
+		}
 		if customers {
 			if err := saveCommand(ctx, tenant.Tenant, stub); err != nil {
 				return nil, err
@@ -134,6 +156,9 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 	kinds := append(soakKinds(load), commandKind(load, "command", func(int64) *Tenant { return home }))
 	if customers {
 		kinds = append(kinds, commandKind(load, "confined", func(sequence int64) *Tenant { return tenants[sequence%soakTenants].Tenant }))
+	}
+	if shop != "" {
+		kinds = append(kinds, kind{"sale", 1, load.sell})
 	}
 	for _, traffic := range kinds {
 		arrivals.Go(func() { load.run(loadCtx, traffic, options.Rate, tenants) })
@@ -171,6 +196,13 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		}
 	}
 	arrivals.Wait()
+	if shop != "" {
+		sold, err := soldIn(ctx, shop)
+		if missing := load.sold.Load() - int64(len(sold)); err == nil && missing > 0 {
+			err = fmt.Errorf("%d sales were answered as saved and are not there", missing)
+		}
+		report.check(fmt.Sprintf("every transaction in the customer's database is whole (%d)", len(sold)), err)
+	}
 	return report, judgeSoak(ctx, report, deployment, options, load, sampler)
 }
 
@@ -268,6 +300,9 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		{"lookup", chain("Lookup endpoint", endpointNode("/lookup", "POST", ""),
 			findRows("rows", tenant.Datastore, "total", expr("$json.body.total"), 20),
 			set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
+		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
+			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
+		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
 		{"chat", agentChat(stub)},
 	}
 	for _, entry := range documents {
@@ -369,6 +404,31 @@ type soakLoad struct {
 	examples map[string]string // the first failure of each kind
 	accepted sync.Map          // "name/key" of runs that must call the stub once
 	found    atomic.Int64      // lookups that found rows
+	sold     atomic.Int64      // sales that were answered as saved
+}
+
+func saveSale(ctx context.Context, tenant *Tenant, stub *Stub, shop string) error {
+	config, err := pgx.ParseConfig(shop)
+	if err != nil {
+		return err
+	}
+	body, err := sale(ctx, tenant, stub, config, "$('hook').first().json.body.key")
+	if err != nil {
+		return err
+	}
+	return saveWorkflow(ctx, tenant, "sale", body, true)
+}
+
+func (load *soakLoad) sell(ctx context.Context, tenant *soakTenant, sequence int64) error {
+	key := fmt.Sprintf("%s-%d", tenant.ID, sequence)
+	reply, err := deliver(ctx, tenant.Tenant, "sale", object{"key": key})
+	if answered := reply.JSON(); err == nil && (text(answered, "key") != key || answered["saved"] != true) {
+		return fmt.Errorf("the sale of %s was answered %s", key, reply.text())
+	}
+	if err == nil {
+		load.sold.Add(1)
+	}
+	return err
 }
 
 func soakKinds(load *soakLoad) []kind {
@@ -418,6 +478,22 @@ func soakKinds(load *soakLoad) []kind {
 		{"failing", 0.2, hook("failing")},
 		{"big", 0.1, hook("big")},
 		{"file", 0.1, hook("file")},
+		{"once", 1, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			key := fmt.Sprintf("%s-%d", tenant.ID, sequence)
+			_, differs, err := askTwice(ctx, tenant.Tenant, key)
+			if err == nil {
+				load.accepted.Store("once/"+key, true)
+			}
+			return errors.Join(differs, err)
+		}},
+		{"upload", 0.3, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			content := strings.Repeat(fmt.Sprintf("%s-%d ", tenant.ID, sequence), 5000)
+			reply, err := deliverFile(ctx, tenant.Tenant, content)
+			if err == nil && strings.TrimSpace(text(reply.JSON(), "key")) != strings.TrimSpace(content) {
+				err = fmt.Errorf("a file of %d bytes was answered with %d", len(content), len(text(reply.JSON(), "key")))
+			}
+			return err
+		}},
 		{"chat", 0.3, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
 			// Five messages to a conversation, then the next one.
 			reply, err := deliver(ctx, tenant.Tenant, "chat", object{"action": "sendMessage", "sessionId": fmt.Sprintf("s-%d", sequence/(5*soakTenants)), "chatInput": "halo"})
@@ -790,7 +866,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	drained := eventually(ctx, 3*time.Minute, func() error {
 		lost, repeated, delivered = lost[:0], repeated[:0], 0
 		calls := map[string]map[string]int{}
-		for _, name := range []string{"light", "pause", "slow", "command"} {
+		for _, name := range []string{"light", "pause", "slow", "command", "once"} {
 			calls[name] = load.stub.Calls(name)
 		}
 		load.accepted.Range(func(key, _ any) bool {
