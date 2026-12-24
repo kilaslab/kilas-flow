@@ -750,16 +750,12 @@ func TestAnAddressThatIsNoBrokerIsToldSoon(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = silent.Close() })
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = closed.Close()
 	for name, test := range map[string]struct {
 		address, want string
 		told          triggerproblem.Code
 	}{
-		"nobody listens": {closed.Addr().String(), "cannot be reached", triggerproblem.Unreachable},
+		// A port that was free a moment ago can belong to another test by now.
+		"nobody listens": {"127.0.0.1:1", "cannot be reached", triggerproblem.Unreachable},
 		// It waits for the end of a line that never comes.
 		"a website": {strings.TrimPrefix(website.URL, "http://"), "does not answer as a Kafka broker does", triggerproblem.Timeout},
 		"no answer": {silent.Addr().String(), "does not answer as a Kafka broker does", triggerproblem.Timeout},
