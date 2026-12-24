@@ -479,7 +479,7 @@ type lineageError struct{ reason string }
 // is what makes adding a root in Go require no client change.
 func Roots() []string {
 	roots := []string{
-		"$json", "$binary", "$input", "$node", "$env", "$execution", "$workflow",
+		"$json", "$input", "$binary", "$node", "$env", "$execution", "$workflow",
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
 	}
 	roots = append(roots, fromAISpellings...)
