@@ -10,6 +10,7 @@
 	import { listExecutions } from '#lib/api/generated/executions/executions.js';
 	import { createGetWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { ExecutionSummary, WorkflowResource } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import ExecutionDetail from '#lib/components/dashboard/execution-detail.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -294,6 +295,7 @@
 												{run.durationMs !== undefined ? m.workflow_runs_status_in({ status: statusLabel(run.status), duration: formatDuration(run.durationMs) }) : statusLabel(run.status)}{#if run.retryOf}{' · '}{m.workflow_runs_retry_badge()}{/if}
 											</span>
 										</span>
+										{#if run.customData}<span class="mt-1 block"><ExecutionCustomData data={run.customData} limit={2} /></span>{/if}
 									</a>
 								</li>
 							{/each}
