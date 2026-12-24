@@ -1125,3 +1125,12 @@ commands:
   # one tenant gets half at most. The next one waits.
   # Env: KILASFLOW_COMMANDS_MAX_CONCURRENT
   max_concurrent: 4
+
+mcp:
+  # Enabled says whether the server answers agents at /mcp.
+  #
+  # An agent reaches nothing there without an API key that has scopes, and
+  # then only what the same key may do through the API. A server that asks
+  # nobody to sign in does not answer agents, whatever this says.
+  # Env: KILASFLOW_MCP_ENABLED
+  enabled: true

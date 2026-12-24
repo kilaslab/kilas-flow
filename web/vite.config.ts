@@ -34,7 +34,7 @@ const backend = process.env.KILASFLOW_BACKEND_URL ?? 'http://127.0.0.1:8080';
 // KILASFLOW_WEB_PORT when 5173 is taken by another project.
 const port = Number(process.env.KILASFLOW_WEB_PORT ?? 5173);
 
-const proxied = ['/api', '/webhook', '/docs', '/resume', '/form-waiting', '/oauth', '/chat-widget'];
+const proxied = ['/api', '/webhook', '/docs', '/resume', '/form-waiting', '/oauth', '/chat-widget', '/mcp'];
 
 // The /design/states harness (the VR-03 state matrix) ships only in dev and in
 // builds made with KILASFLOW_DESIGN_HARNESS=1 (the e2e global setup). The flag

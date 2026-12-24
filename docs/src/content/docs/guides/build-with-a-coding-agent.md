@@ -9,6 +9,10 @@ find the result in the editor, with each save in its history.
 To start Claude Code or OpenCode as a step *inside* a workflow, use the [Coding Agent
 node](/guides/coding-agent/).
 
+The server also answers agents itself, with nothing to install: see [Connect your AI
+agent](/guides/connect-an-ai-agent/). This page is for an agent that also works with
+files and a terminal.
+
 ## Set it up
 
 ### 1. Put the binary where the agent works

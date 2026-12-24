@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatwidget"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
@@ -152,6 +153,14 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	router.Handle(FormWaitingPrefix+"/*", formWaiting)
 
 	router.Handle(handlers.OAuthCallbackPath, credentials.OAuthCallback())
+
+	// AI agents. Answered explicitly when it is off too, so an agent's client
+	// reads why rather than the SPA's HTML.
+	agents := notImplemented("This server does not answer agents: mcp.enabled is off.")
+	if deps.Config.MCP.Enabled && deps.Agents != nil {
+		agents = deps.Agents(router)
+	}
+	router.Handle(mcp.HTTPPath, agents)
 
 	// The chat widget's modules, answered explicitly so a missing one is a 404
 	// rather than the SPA's HTML, which a browser would refuse as a module

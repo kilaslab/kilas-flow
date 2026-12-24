@@ -130,6 +130,11 @@ type Deps struct {
 	// between two pages. Nil thanks them as soon as it pauses.
 	FormFollow *webhook.FormFollow
 	Tenants    handlers.TenantResolver
+	// Agents builds the endpoint AI agents connect to (internal/agentmcp), given
+	// the router its calls go through. It is built outside because the tools
+	// are the command line's, and the command line is tested against this
+	// package.
+	Agents func(router http.Handler) http.Handler
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key

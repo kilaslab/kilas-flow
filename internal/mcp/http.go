@@ -25,6 +25,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -45,17 +46,58 @@ func (s *Server) HTTPHandler(token string) (http.Handler, error) {
 		return nil, errors.New("the HTTP transport needs a bearer token")
 	}
 
-	return &httpTransport{server: s, want: sha256.Sum256([]byte(token))}, nil
+	// Comparing digests keeps the comparison constant-time in the token's
+	// length too, which comparing the raw strings with
+	// subtle.ConstantTimeCompare would not: it returns early on a length
+	// mismatch.
+	want := sha256.Sum256([]byte(token))
+
+	return &httpTransport{serial: true, loopbackPagesOnly: true, admit: func(r *http.Request) (*Server, func(), *Refusal) {
+		presented, found := BearerToken(r)
+		got := sha256.Sum256([]byte(presented))
+		if !found || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			return nil, nil, &Refusal{
+				Status: http.StatusUnauthorized, Challenge: `Bearer realm="kilasflow-mcp"`, Message: "a bearer token is required",
+			}
+		}
+
+		return s, nil, nil
+	}}, nil
 }
 
-// httpTransport is the http.Handler HTTPHandler returns.
+// Refusal is why a request is not answered.
+type Refusal struct {
+	Status int
+	// Challenge is the WWW-Authenticate header of a 401. It is where a client
+	// learns how to get a token, so it may name more than the scheme.
+	Challenge string
+	// RetryAfter is in seconds, and zero leaves the header out.
+	RetryAfter int
+	Message    string
+}
+
+// Admit decides who a request is from and answers with a server that acts as
+// them, or with a refusal. It runs before the body is read. done, when it is
+// not nil, is called once the request has been answered.
+type Admit func(r *http.Request) (server *Server, done func(), refusal *Refusal)
+
+// NewHTTPHandler serves the transport at HTTPPath for many callers at once,
+// each with the server admit gives them.
+//
+// Unlike HTTPHandler it does not look at Origin. That check protects a listener
+// a browser can reach without a credential of its own; here every request needs
+// a bearer token, which a browser never adds by itself, no cookie is read, and
+// no CORS header lets another page read an answer. A page that holds a token is
+// a client like any other.
+func NewHTTPHandler(admit Admit) http.Handler { return &httpTransport{admit: admit} }
+
+// httpTransport is the http.Handler both constructors return.
 type httpTransport struct {
-	server *Server
-	// want is the token's digest. Comparing digests keeps the comparison
-	// constant-time in the token's length too, which comparing the raw
-	// strings with subtle.ConstantTimeCompare would not: it returns early on
-	// a length mismatch.
-	want [sha256.Size]byte
+	admit Admit
+	// loopbackPagesOnly refuses a browser page of another origin.
+	loopbackPagesOnly bool
+	// serial answers one message at a time.
+	serial bool
 	// calls serialises dispatch. The stdio loop answers one message at a
 	// time and the handler behind it was written for that; HTTP may deliver
 	// several at once, and one tool call at a time is the stdio contract
@@ -76,17 +118,26 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !t.authorized(r) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="kilasflow-mcp"`)
-		httpFailure(w, http.StatusUnauthorized, nil, CodeInvalidRequest, "a bearer token is required")
+	server, done, refusal := t.admit(r)
+	if refusal != nil {
+		if refusal.Challenge != "" {
+			w.Header().Set("WWW-Authenticate", refusal.Challenge)
+		}
+		if refusal.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
+		}
+		httpFailure(w, refusal.Status, nil, CodeInvalidRequest, refusal.Message)
 
 		return
+	}
+	if done != nil {
+		defer done()
 	}
 
 	// A browser page on another site can make a request to a loopback port;
 	// the specification asks a server to check Origin against that (DNS
 	// rebinding). A client that is not a browser sends no Origin at all.
-	if origin := r.Header.Get("Origin"); origin != "" && !loopbackOrigin(origin) {
+	if origin := r.Header.Get("Origin"); t.loopbackPagesOnly && origin != "" && !loopbackOrigin(origin) {
 		httpFailure(w, http.StatusForbidden, nil, CodeInvalidRequest, "requests from a web page on another origin are refused")
 
 		return
@@ -128,9 +179,7 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t.calls.Lock()
-	answer, ok := t.server.handle(message)
-	t.calls.Unlock()
+	answer, ok := t.answer(server, message)
 
 	if !ok {
 		// A notification, or a response to a request this server never
@@ -143,16 +192,21 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// authorized reports whether r carries the bearer token.
-func (t *httpTransport) authorized(r *http.Request) bool {
-	scheme, credential, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") {
-		return false
+func (t *httpTransport) answer(server *Server, message []byte) (response, bool) {
+	if t.serial {
+		t.calls.Lock()
+		defer t.calls.Unlock()
 	}
 
-	got := sha256.Sum256([]byte(strings.TrimSpace(credential)))
+	return server.handle(message)
+}
 
-	return subtle.ConstantTimeCompare(got[:], t.want[:]) == 1
+// BearerToken is the token of a request's Authorization header, if it has one.
+func BearerToken(r *http.Request) (string, bool) {
+	scheme, credential, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	credential = strings.TrimSpace(credential)
+
+	return credential, found && credential != "" && strings.EqualFold(scheme, "Bearer")
 }
 
 // readBody reads one message, refusing more than the stdio transport accepts

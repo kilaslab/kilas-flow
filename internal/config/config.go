@@ -71,6 +71,17 @@ type Config struct {
 	AI            AI            `koanf:"ai"`
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
+	MCP           MCP           `koanf:"mcp"`
+}
+
+// MCP configures the address AI agents connect to, /mcp on this server.
+type MCP struct {
+	// Enabled says whether the server answers agents at /mcp.
+	//
+	// An agent reaches nothing there without an API key that has scopes, and
+	// then only what the same key may do through the API. A server that asks
+	// nobody to sign in does not answer agents, whatever this says.
+	Enabled bool `koanf:"enabled"`
 }
 
 // Server holds HTTP listener settings.
@@ -1762,6 +1773,7 @@ func Default() Config {
 			MaxProcesses:   16,
 			MaxOutputBytes: 4 << 20,
 		},
+		MCP: MCP{Enabled: true},
 		Commands: Commands{
 			Mode:           CommandsAuto,
 			Root:           "./data/commands",
@@ -2004,6 +2016,9 @@ const (
 	// container that configures both sets them in the server's environment too.
 	cliURLVar   = "KILASFLOW_URL"
 	cliTokenVar = "KILASFLOW_TOKEN"
+	// cliMCPTokenVar is the token of the CLI's own MCP server, which is not the
+	// server's /mcp.
+	cliMCPTokenVar = "KILASFLOW_MCP_TOKEN"
 	// externalSecretTokenPrefix is where a secret binding's manager token
 	// lives; internal/credentials reads it as BindingTokenEnvPrefix, and a
 	// test keeps the two equal.
@@ -2029,7 +2044,7 @@ var composeVariables = map[string]bool{
 
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
-// workflow variable, a secret binding's manager token, or one of the CLI's two.
+// workflow variable, a secret binding's manager token, or one of the CLI's three.
 // The Compose files' own variables count too: Compose has read them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
@@ -2038,7 +2053,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar || composeVariables[variable]
+		variable == cliURLVar || variable == cliTokenVar || variable == cliMCPTokenVar || composeVariables[variable]
 }
 
 // variablesNamedByConfig returns the environment variables the configuration

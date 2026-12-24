@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/agentmcp"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -1316,11 +1317,17 @@ func run(args []string) error {
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
-		TriggerCoordinator:  triggerCoordinator,
-		Events:              eventBroker,
-		EmbedIssuer:         embedIssuer,
-		Tenants:             handlers.NewSignInTenants(signIn),
-		SignIn:              signIn,
+		TriggerCoordinator: triggerCoordinator,
+		Events:             eventBroker,
+		EmbedIssuer:        embedIssuer,
+		Tenants:            handlers.NewSignInTenants(signIn),
+		SignIn:             signIn,
+		Agents: func(router http.Handler) http.Handler {
+			return agentmcp.New(agentmcp.Options{
+				API: router, SignIn: signIn, Keys: authStore, Version: version,
+				PublicURL: cfg.Server.PublicURL, Logger: log,
+			})
+		},
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,

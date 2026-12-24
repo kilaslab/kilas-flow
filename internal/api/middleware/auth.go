@@ -142,6 +142,12 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// The server's own endpoint for agents authenticates its caller and
+			// calls the API in this process as them.
+			if admitted, found := auth.AdmittedFrom(r.Context()); found {
+				next.ServeHTTP(w, r.WithContext(auth.WithPrincipal(r.Context(), admitted)))
+				return
+			}
 			// An embed token is a credential in its own right, and a narrower
 			// one. EmbedAuth downstream verifies it and confines the request to
 			// its single workflow, so demanding an API key as well here would
@@ -221,22 +227,28 @@ func (opts AuthOptions) resolve(r *http.Request, operation string, accounts *ses
 		if opts.Keys == nil {
 			return auth.Principal{}, auth.ErrUnauthenticated
 		}
-		key, err := opts.Keys.AuthenticateAPIKey(r.Context(), token)
-		if err != nil {
-			return auth.Principal{}, err
-		}
-		if key.Expired(time.Now()) {
-			// An expired key is refused the way a revoked one is: the store
-			// answered for it, and this is the one place that knows the clock.
-			return auth.Principal{}, auth.ErrUnauthenticated
-		}
-		return auth.Principal{
-			TenantID: key.TenantID, KeyID: key.ID, Kind: auth.KindAPIKey, Label: key.Label,
-			Scopes: key.Scopes, WorkflowID: key.WorkflowID, ExpiresAt: key.ExpiresAt,
-		}, nil
+		return KeyPrincipal(r.Context(), opts.Keys, token)
 	}
 
 	return opts.sessionPrincipal(r, accounts)
+}
+
+// KeyPrincipal is the caller an API key stands for. Its error is a refusal,
+// except repository.ErrUnavailable: then the key could not be looked up at all.
+func KeyPrincipal(ctx context.Context, keys KeyAuthenticator, token string) (auth.Principal, error) {
+	key, err := keys.AuthenticateAPIKey(ctx, token)
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	if key.Expired(time.Now()) {
+		// An expired key is refused the way a revoked one is: the store
+		// answered for it, and this is the one place that knows the clock.
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	return auth.Principal{
+		TenantID: key.TenantID, KeyID: key.ID, Kind: auth.KindAPIKey, Label: key.Label,
+		Scopes: key.Scopes, WorkflowID: key.WorkflowID, ExpiresAt: key.ExpiresAt,
+	}, nil
 }
 
 // sessionPrincipal revalidates the browser session a request carries, if it

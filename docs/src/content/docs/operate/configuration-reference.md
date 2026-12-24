@@ -1740,3 +1740,17 @@ with the memory.
 How many commands of the server's own workspace run at
 once in this process, and how many of all other tenants together, of which
 one tenant gets half at most. The next one waits.
+
+## mcp
+
+This section configures the address AI agents connect to, /mcp on this server.
+
+### mcp.enabled
+
+`KILASFLOW_MCP_ENABLED` (bool). Default: `true`.
+
+Says whether the server answers agents at /mcp.
+
+An agent reaches nothing there without an API key that has scopes, and
+then only what the same key may do through the API. A server that asks
+nobody to sign in does not answer agents, whatever this says.

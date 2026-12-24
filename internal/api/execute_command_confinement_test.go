@@ -25,7 +25,7 @@ func executeCommandNode() workflow.Node {
 
 const executeCommandRefusal = "runs programs on the server's machine"
 
-func commandsAPI(t *testing.T, rules node.AvailabilityRules) (*authenticatedAPI, map[string]string) {
+func commandsAPI(t *testing.T, rules node.AvailabilityRules, more ...func(*api.Deps)) (*authenticatedAPI, map[string]string) {
 	t.Helper()
 	settings := tenantsettings.NewRegistry()
 	return newAuthenticatedAPIWith(t, func(deps *api.Deps) {
@@ -41,6 +41,9 @@ func commandsAPI(t *testing.T, rules node.AvailabilityRules) (*authenticatedAPI,
 		cache := tenantsettings.NewCache(settings, deps.AuthStore)
 		deps.NodeRegistry.SetTenantAvailabilitySource(node.SettingsAvailability{Cache: cache})
 		deps.TenantSettings = cache
+		for _, adjust := range more {
+			adjust(deps)
+		}
 	}, "owner", "acme", "Owner", repository.OperatorTenantID)
 }
 
