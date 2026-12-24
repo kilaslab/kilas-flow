@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,54 @@ func TestHTTPRequestTellsAnUntypedFilesType(t *testing.T) {
 				t.Errorf("MediaType = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// An agent or a chain sends its model every file that is a picture, and one
+// the provider cannot read fails the whole request. So a picture without a type
+// is called what its bytes are, and one of a kind providers refuse is passed
+// over, as every picture without a type was.
+func TestADownloadedPictureReachesTheModelAsWhatItIs(t *testing.T) {
+	t.Parallel()
+
+	const jpeg, png, heic = "\xff\xd8\xff\xe0\x00\x10JFIF", "\x89PNG\r\n\x1a\n", "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+	files := map[string]string{"/a.jpg": jpeg, "/b.jpg": png, "/c.heic": heic, "/d.jpg": heic, "/e.tiff": "II*\x00\x08\x00"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = io.WriteString(w, files[r.URL.Path])
+	}))
+	defer server.Close()
+	store := binaryStore(t)
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{}}
+	for path := range files {
+		output, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(map[string]any{
+			"method": "GET", "url": server.URL + path,
+		}), workflow.NodeInput{}, engine.Request{Binaries: store})
+		if err != nil {
+			t.Fatalf("%s: Execute() error = %v", path, err)
+		}
+		item.Binary[path] = output[0][0].Binary["data"]
+	}
+
+	body := runVisionChain(t, map[string]any{"promptType": "define", "text": "Describe them"}, item, store)
+	_, sent := imageParts(t, promptContents(t, body)[0])
+	want := []string{
+		"data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte(jpeg)),
+		"data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(png)),
+	}
+	if !slices.Equal(sent, want) {
+		t.Errorf("the model got %q, want the JPEG and the PNG", sent)
+	}
+
+	// A type somebody declared is theirs to choose: some providers do read it.
+	declared, err := store.Put("c.heic", "image/heic", strings.NewReader(heic))
+	if err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	item.Binary = map[string]workflow.BinaryRef{"photo": {ID: declared.ID, FileName: "c.heic", MediaType: "image/heic"}}
+	body = runVisionChain(t, map[string]any{"promptType": "define", "text": "Describe it"}, item, store)
+	if _, sent := imageParts(t, promptContents(t, body)[0]); len(sent) != 1 || !strings.HasPrefix(sent[0], "data:image/heic;") {
+		t.Errorf("the model got %q, want the declared picture", sent)
 	}
 }
 
@@ -183,6 +232,47 @@ func TestATelegramVoiceNoteCanBeTranscribed(t *testing.T) {
 				t.Errorf("text = %v from %q named %q, want the note named %s", output[0][0].JSON["text"], sent, sentName, wantName)
 			}
 		})
+	}
+}
+
+// The provider reads a recording's format from its name, so one without an
+// extension is named by its type, whichever of a type's spellings it has.
+func TestTranscribeNamesARecordingByItsType(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ name, mediaType, want string }{
+		{"", "audio/wav", "audio.wav"},
+		{"", "audio/wave", "audio.wav"},
+		{"", "audio/x-wav", "audio.wav"},
+		{"", "audio/aiff", "audio.aiff"},
+		{"", "audio/flac", "audio.flac"},
+		{"", "audio/ogg; codecs=opus", "audio.ogg"},
+		{"file_3", "audio/mpeg", "file_3.mp3"},
+		{"file_3", "audio/unheard-of", "file_3"},
+		{"note.OGA", "audio/ogg", "note.ogg"},
+		{"note.m4a", "audio/mpeg", "note.m4a"},
+	} {
+		var sentName string
+		provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, header, err := r.FormFile("file"); err == nil {
+				sentName = header.Filename
+			}
+			_, _ = io.WriteString(w, `{"text":"ok"}`)
+		}))
+		store := binaryStore(t)
+		stored, err := store.Put(test.name, test.mediaType, strings.NewReader("sound"))
+		if err != nil {
+			t.Fatalf("Put() error = %v", err)
+		}
+		_, err = runAppNode(t, nodes.OpenAIAppNodeType, nodes.OpenAICredentialType, map[string]any{
+			"modelId": modelLocator("whisper-1"), "baseUrl": provider.URL, "resource": "audio", "operation": "transcribe",
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{
+			"data": {ID: stored.ID, FileName: test.name, MediaType: test.mediaType},
+		}}}}, engine.Request{Credentials: openAICredentialWithURL(provider.URL), Binaries: store})
+		provider.Close()
+		if err != nil || sentName != test.want {
+			t.Errorf("%q of type %s was sent as %q, %v, want %q", test.name, test.mediaType, sentName, err, test.want)
+		}
 	}
 }
 

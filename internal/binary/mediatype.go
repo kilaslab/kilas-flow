@@ -20,6 +20,11 @@ import (
 // What a browser would run or render as a document is left out on purpose:
 // HTML, SVG, XML and scripts. A type from here is a guess from a name somebody
 // else chose, and a guess must not make a stored file a page.
+//
+// Of pictures only the four kinds that AI providers and browsers take are here.
+// An agent sends its model every file that is an image/ one, and a single
+// picture the provider does not know, a phone's HEIC or a scanner's TIFF, fails
+// the whole request. Left a plain file, it is passed over.
 var typesByExtension = map[string]string{
 	".aac": "audio/aac", ".aif": "audio/aiff", ".aiff": "audio/aiff", ".amr": "audio/amr",
 	".flac": "audio/flac", ".m4a": "audio/mp4", ".m4b": "audio/mp4", ".mid": "audio/midi",
@@ -31,10 +36,8 @@ var typesByExtension = map[string]string{
 	".mov": "video/quicktime", ".mp4": "video/mp4", ".mpeg": "video/mpeg", ".mpg": "video/mpeg",
 	".ogv": "video/ogg", ".webm": "video/webm", ".wmv": "video/x-ms-wmv",
 
-	".avif": "image/avif", ".bmp": "image/bmp", ".gif": "image/gif", ".heic": "image/heic",
-	".heif": "image/heif", ".ico": "image/x-icon", ".jpe": "image/jpeg", ".jpeg": "image/jpeg",
-	".jpg": "image/jpeg", ".png": "image/png", ".tif": "image/tiff", ".tiff": "image/tiff",
-	".webp": "image/webp",
+	".gif": "image/gif", ".jpe": "image/jpeg", ".jpeg": "image/jpeg", ".jpg": "image/jpeg",
+	".png": "image/png", ".webp": "image/webp",
 
 	".csv": "text/csv", ".ics": "text/calendar", ".log": "text/plain", ".md": "text/markdown",
 	".markdown": "text/markdown", ".tsv": "text/tab-separated-values", ".txt": "text/plain", ".vcf": "text/vcard",
@@ -68,15 +71,23 @@ func TypeByName(name string) string {
 // does for every voice note and photo. Then the name decides, and after it the
 // first bytes. When neither knows, the declared type stays as it was.
 //
+// Two kinds of file are told by their bytes whatever the name is: a picture,
+// because a provider refuses a PNG that is called a JPEG, and a PDF.
+//
 // The answer is never a type a browser would run that was not declared.
 func MediaType(declared, name string, contents []byte) string {
 	if !untyped(declared) {
 		return declared
 	}
-	if named := TypeByName(name); named != "" {
+	recognized := typeByContents(contents)
+	if recognized == "application/pdf" || strings.HasPrefix(recognized, "image/") {
+		return recognized
+	}
+	// A picture in one of these types would have been recognized.
+	if named := TypeByName(name); named != "" && !strings.HasPrefix(named, "image/") {
 		return named
 	}
-	if recognized := typeByContents(contents); recognized != "" {
+	if recognized != "" {
 		return recognized
 	}
 	return declared
@@ -139,7 +150,20 @@ func typeByContents(contents []byte) string {
 		return "audio/amr"
 	}
 	sniffed := http.DetectContentType(head)
-	if strings.HasPrefix(sniffed, "text/") || untyped(sniffed) {
+	switch sniffed {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return sniffed
+	// The sniffer's names for what typesByExtension names otherwise.
+	case "audio/wave":
+		return "audio/wav"
+	case "video/avi":
+		return "video/x-msvideo"
+	case "application/x-gzip":
+		return "application/gzip"
+	case "application/x-rar-compressed":
+		return "application/vnd.rar"
+	}
+	if strings.HasPrefix(sniffed, "text/") || strings.HasPrefix(sniffed, "image/") || untyped(sniffed) {
 		return ""
 	}
 	return sniffed

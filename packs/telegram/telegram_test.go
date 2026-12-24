@@ -320,7 +320,7 @@ func TestGetFileTellsAVoiceNoteByItsName(t *testing.T) {
 
 	for name, test := range map[string]struct{ path, disposition, contents, want string }{
 		"a voice note":           {"voice/file_12.oga", "", "\x00\x01", "audio/ogg"},
-		"a photo":                {"photos/file_9.jpg", "", "\x00\x01", "image/jpeg"},
+		"a photo":                {"photos/file_9.jpg", "", "\xff\xd8\xff\xe0", "image/jpeg"},
 		"a name in the header":   {"documents/9", `attachment; filename="invoice.pdf"`, "\x00\x01", "application/pdf"},
 		"no name, but its bytes": {"documents/9", "", "%PDF-1.7", "application/pdf"},
 		"a page stays a file":    {"documents/file_4.html", "", "<html></html>", "application/octet-stream"},

@@ -1109,7 +1109,7 @@ func appAudioFilename(reference workflow.BinaryRef, media string) string {
 	extensions := map[string]string{
 		"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "mp4", "audio/m4a": "m4a",
 		"audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "webm", "audio/ogg": "ogg",
-		"audio/flac": "flac",
+		"audio/wave": "wav", "audio/flac": "flac", "audio/aiff": "aiff",
 	}
 	name = cmp.Or(name, "audio")
 	if extension, known := extensions[strings.ToLower(mediaType(media))]; known {

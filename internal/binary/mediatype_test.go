@@ -13,6 +13,10 @@ import (
 const (
 	oggPage = "OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x00\x00\x00\x00\x05\x06\x07\x08\x01\x13"
 	pngHead = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+
+	jpegHead = "\xff\xd8\xff\xe0\x00\x10JFIF"
+	webpHead = "RIFF\x24\x00\x00\x00WEBPVP8 "
+	heicHead = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
 )
 
 func TestMediaTypeOfADownload(t *testing.T) {
@@ -39,6 +43,29 @@ func TestMediaTypeOfADownload(t *testing.T) {
 		"Ogg of a kind left open":           {"application/ogg", "data", oggPage + "OpusHead\x01\x01", "audio/ogg"},
 		"nothing says it":                   {"application/octet-stream", "data", "\x00\x01\x02\x03", "application/octet-stream"},
 		"nothing at all":                    {"", "", "", ""},
+		// A picture is what its bytes are, and one of four kinds. A provider
+		// refuses a PNG called a JPEG, and a kind it does not know.
+		"a photo by its name and bytes":     {"application/octet-stream", "photos/file_9.jpg", jpegHead, "image/jpeg"},
+		"a PNG with a photo's name":         {"application/octet-stream", "photo.jpg", pngHead, "image/png"},
+		"a WebP with a photo's name":        {"", "photo.jpg", webpHead, "image/webp"},
+		"a GIF with a film's name":          {"", "fun.mp4", "GIF89a\x01\x00", "image/gif"},
+		"a phone's photo":                   {"application/octet-stream", "IMG_1.HEIC", heicHead, "application/octet-stream"},
+		"a phone's photo with a JPEG name":  {"application/octet-stream", "IMG_1.jpg", heicHead, "application/octet-stream"},
+		"a scan":                            {"", "scan.tiff", "II*\x00\x08\x00", ""},
+		"a bitmap":                          {"", "old.bmp", "BM\x46\x00\x00\x00", ""},
+		"an icon":                           {"", "favicon.ico", "\x00\x00\x01\x00", ""},
+		"an empty photo":                    {"", "photo.jpg", "", ""},
+		"a table that begins like a bitmap": {"", "cars", "BMW,Audi", ""},
+		"a declared phone photo":            {"image/heic", "IMG_1.jpg", heicHead, "image/heic"},
+		"a declared JPEG that is a PNG":     {"image/jpeg", "photo.jpg", pngHead, "image/jpeg"},
+		"a PDF with a text's name":          {"application/octet-stream", "invoice.txt", "%PDF-1.7", "application/pdf"},
+		// One name for a kind, by its name or its bytes.
+		"WAV by its bytes":  {"", "sound", "RIFF\x24\x00\x00\x00WAVEfmt ", "audio/wav"},
+		"WAV by its name":   {"", "sound.wav", "RIFF\x24\x00\x00\x00WAVEfmt ", "audio/wav"},
+		"AIFF by its bytes": {"", "sound", "FORM\x00\x00\x00\x24AIFF", "audio/aiff"},
+		"AVI by its bytes":  {"", "film", "RIFF\x24\x00\x00\x00AVI LIST", "video/x-msvideo"},
+		"gzip by its bytes": {"", "log", "\x1f\x8b\x08\x00", "application/gzip"},
+		"RAR by its bytes":  {"", "old", "Rar!\x1a\x07\x00", "application/vnd.rar"},
 		// A guess never makes a page.
 		"a page by its name":     {"application/octet-stream", "page.html", "<html><script>x()</script>", "application/octet-stream"},
 		"a page by its bytes":    {"", "data", "<!DOCTYPE html><script>x()</script>", ""},
