@@ -51,7 +51,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithOptionLoading(deps.Tenants, deps.OptionLoader, deps.CredentialResolverFor).
 		WithAvailability(deps.NodeAvailability).Register(v1)
 	handlers.NewWorkflows(deps.Workflows, deps.Executions, deps.NodeRegistry, deps.Tenants, deps.ExecutionController).
-		WithTriggers(deps.TriggerCoordinator).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
+		WithTriggers(deps.TriggerCoordinator).WithActivationAdvisor(deps.ActivationAdvisor).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
 		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
 		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
@@ -141,10 +141,11 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	// single-use token as the resume URL. Served beside /resume rather than
 	// under /webhook: a page belongs to one waiting execution, not to a
 	// binding, and the bindings index is unique per route.
+	uploads, _ := deps.Webhook.(*webhook.Handler)
 	formWaiting := webhook.NewFormWaiting(deps.FormWaits, webhook.Limits{
 		MaxBodyBytes:    deps.Config.Webhook.MaxBodyBytes,
 		ResponseTimeout: deps.Config.Webhook.ResponseTimeout,
-	}).WithLogger(deps.Logger).WithFormFollow(deps.FormFollow).WithEmbedCheck(func(ctx context.Context) bool {
+	}).WithLogger(deps.Logger).WithFormFollow(deps.FormFollow).WithUploads(uploads).WithEmbedCheck(func(ctx context.Context) bool {
 		_, embedded := middleware.EmbedSessionFrom(ctx)
 		return embedded
 	})

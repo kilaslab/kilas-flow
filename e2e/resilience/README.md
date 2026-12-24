@@ -56,7 +56,7 @@ as the documentation tells them to: the same request with the same
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
 died and another one took over, which is the documented promise. API endpoints
-are called without a retry. A successful answer has to be the caller's own, and
+are called without a retry, but for the one with a key. A successful answer has to be the caller's own, and
 what it says was written has to be there. What an endpoint began in another
 system it has to finish, and so what is left to do after it has answered. One
 that only reads may lose a request with its server, and so may one that was told
@@ -76,6 +76,17 @@ past the limits. Their runs fail and the server goes on.
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
 
+A request with an `Idempotency-Key` to an endpoint gets one run and one answer,
+the same however often it is sent. On PostgreSQL an order takes a piece out of a
+customer's own database, writes the order and its line, all in one Database
+Transaction: the three agree whatever is killed, an order that was answered as
+saved is there, and one that was refused is not, unless the connection was lost
+during the commit or the run was started again. `salesInterrupted` in the
+report tells how many were cut off in the middle.
+
+A file sent to an endpoint is read from storage by the run, also by the process
+that begins the run again after a kill. It has to be that request's file.
+
 **Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
 writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
@@ -86,7 +97,7 @@ is what is left when the machine it ran on disappears.
 
 It also runs Execute Command. Each command has to run once, and none of the programs
 they start in the background may be left at the end. `KILASFLOW_RESILIENCE_CUSTOMER_COMMANDS=1` adds commands of customers, which
-the kernel confines: for Linux 6.12 or newer, and not as root.
+the kernel confines: for Linux 6.12 or newer, and not as root. Transactions in a customer's database are part of the soaks on PostgreSQL.
 
 ## When a new release is out
 

@@ -185,6 +185,7 @@ kilasflow tool list                     list-tools                             l
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
 kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
+kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue
 kilasflow node options                  load-node-property-options             load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
 kilasflow node schema                   load-node-property-schema              load the columns a resource mapper maps onto, with types and required flags (--property, --version, --mode, --credential, --param, --parameters)
