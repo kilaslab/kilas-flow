@@ -231,6 +231,11 @@ type responseCapture struct {
 	// the capture moves them to the item's place in the run, or every item's
 	// calls would read as the first item's.
 	item int
+	// retried is how many failed tries at the items before this one have rows.
+	// Every try of a per-item run is an attempt of that one run, so its rows
+	// count on from there: counted afresh for each item, two rows of one run
+	// had one number, and the store told them apart by calling them two runs.
+	retried int
 	// secrets are the credentials each attempt of the node resolved, so a
 	// logged call can be scrubbed of their values. Key-based redaction cannot
 	// see a key pasted into a prompt.
@@ -1747,6 +1752,7 @@ func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request 
 			assembled: withErrorPort(node, cloneOutput(partial.Output)),
 			capture:   restoredCapture(partial.Response, partial.Console, partial.AILog),
 		}
+		progress.capture.retried = partial.Retried
 		if partial.Error != "" {
 			progress.firstCause = errors.New(partial.Error)
 		}
@@ -1794,6 +1800,7 @@ func restoredCapture(response, console, aiLog json.RawMessage) *responseCapture 
 func resumedProgress(state *runState, graph preparedGraph, node workflow.IRNode, checkpoint Checkpoint, partial *PartialOutput, resumed workflow.NodeOutput) perItemProgress {
 	// What the items before the suspension printed stays on the run's row.
 	progress := perItemProgress{next: partial.Position + 1, failed: partial.Failed, capture: restoredCapture(partial.Response, partial.Console, partial.AILog)}
+	progress.capture.retried = partial.Retried + max(checkpoint.SuspendAttempt, 1) - 1
 	if partial.Error != "" {
 		progress.firstCause = errors.New(partial.Error)
 	}
@@ -1834,6 +1841,9 @@ func failedResume(checkpoint Checkpoint, cause error) (Result, error) {
 	attempt := checkpoint.SuspendAttempt
 	if attempt < 1 {
 		attempt = 1
+	}
+	if checkpoint.Partial != nil {
+		attempt += checkpoint.Partial.Retried
 	}
 	run := NodeRun{
 		NodeID: checkpoint.SuspendNode, Input: cloneInput(checkpoint.Input), Error: cause,
@@ -1996,7 +2006,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		if policy.onError == errorStop {
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, RunIndex: len(state.runs[node.ID]), ErrorCode: code,
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
@@ -2058,6 +2068,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 	// one try: retried, a payment a person allowed once could be made twice.
 	resumed := state.resumed
 	state.resumed = nil
+	// The rows recorded here are of the run that complete will number so.
+	run, retried := len(state.runs[node.ID]), 0
+	if capture != nil {
+		retried = capture.retried
+	}
 	first := 1
 	if resumed != nil {
 		first, policy.attempts = resumed.attempt, resumed.attempt
@@ -2073,7 +2088,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// remaining time.
 		nodeCtx, cancel, timeout, err := nodeContext(ctx, node)
 		if err != nil {
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
 			return nil, nil, "", attempt, nil, err
 		}
 		execution := cloneRequest(*request)
@@ -2145,12 +2160,12 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
 				// The execution was cancelled while waiting; stop here rather
 				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: attempt + 1, ErrorCode: "execution.cancelled"}, request)
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: "execution.cancelled"}, request)
 				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
 			}
 		}
@@ -2241,7 +2256,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var partial *PartialOutput
 			if len(items) > 1 {
 				partial = &PartialOutput{
-					Output: cloneOutput(assembled), Failed: failed,
+					Output: cloneOutput(assembled), Failed: failed, Retried: capture.retried,
 					Input: cloneInput(input), Position: position,
 					Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 				}
@@ -2251,6 +2266,8 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			}
 			return suspendWithCheckpoint(suspended, node.ID, itemInput, attempt, state, request, partial, capture)
 		}
+		// Every try but the last left a row of its own.
+		capture.retried += max(attempt, 1) - 1
 		if cause != nil {
 			failed++
 			if firstCause == nil {
@@ -2271,7 +2288,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	// whose every item went to its error output still ran, and its first
 	// output is empty.
 	state.withEmptyItem(node, sources, input, assembled)
-	run := NodeRun{NodeID: node.ID, Input: input, Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
+	run := NodeRun{NodeID: node.ID, Input: input, Error: firstCause, Attempt: capture.retried + 1, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 		StartedAt: progress.started}
 	if firstCause != nil {
 		run.ErrorCode = "node.partial"

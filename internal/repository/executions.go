@@ -1458,9 +1458,9 @@ func (store *GORMExecutionStore) CreateNodeRun(ctx context.Context, tenant Tenan
 // worker (BUG-1tj5wy).
 //
 // The batch is also where the trace's keys are made unique. The runner stamps
-// RunIndex on a row that ran, and leaves it 0 on the rows it records for
-// another reason — skipped, failed, retried, tolerated by continueOnFail. A
-// node inside a loop therefore produces several rows with the same
+// RunIndex on a row that ran, failed tries included, and leaves it 0 on the
+// rows it records for a node it skipped. A node inside a loop therefore
+// produces several rows with the same
 // (execution, node, attempt, run_index), which uidx_node_runs_attempt refuses,
 // and the run never reaches a terminal state: the write fails, the execution
 // stays running, and the next lease holder re-runs the graph and hits the same
