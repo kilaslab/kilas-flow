@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,10 @@ var ErrTenantRequired = errors.New("repository: tenant id is required")
 // a previous listing. Callers translate it into a 400, never a 500.
 var ErrInvalidCursor = errors.New("repository cursor is invalid")
 
+// ErrRevisionChanged reports a workflow that was saved again after the caller
+// read the revision it asked to activate.
+var ErrRevisionChanged = errors.New("the workflow has a newer revision")
+
 // WorkflowRepository is the persistence seam used by lifecycle services and
 // later API handlers. The execution engine never imports GORM.
 type WorkflowRepository interface {
@@ -70,6 +75,9 @@ type WorkflowRepository interface {
 	GetVersionByID(context.Context, TenantScope, string, string) (workflow.Version, error)
 	ListVersions(context.Context, TenantScope, string, VersionFilter) (VersionPage, error)
 	Activate(context.Context, TenantScope, string, workflow.Catalog) (workflow.StoredWorkflow, error)
+	// ActivateRevision is Activate for a caller that has read the latest
+	// revision and approved that one: a newer one is ErrRevisionChanged.
+	ActivateRevision(context.Context, TenantScope, string, string, workflow.Catalog) (workflow.StoredWorkflow, error)
 	// PublishVersion pins any snapshot, not only the newest. Activate is the
 	// special case of it that means "publish the latest revision".
 	PublishVersion(context.Context, TenantScope, string, string, workflow.Catalog, string) (workflow.StoredWorkflow, error)
@@ -513,6 +521,26 @@ func (store *GORMWorkflowStore) Get(ctx context.Context, tenant TenantScope, wor
 	return store.storedWorkflow(ctx, tenant, model)
 }
 
+// MakerKeyID is the API key that saved a workflow's first revision. It is empty
+// for one a person made in the editor, and for a workflow that is not there.
+func (store *GORMWorkflowStore) MakerKeyID(ctx context.Context, tenant TenantScope, workflowID string) (string, error) {
+	if err := tenant.validate(); err != nil {
+		return "", err
+	}
+	var makers []sql.NullString
+	if err := store.db.WithContext(ctx).Model(&workflowVersionModel{}).
+		Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, workflowID, 1).
+		Limit(1).Pluck("actor_key_id", &makers).Error; err != nil {
+		return "", fmt.Errorf("read who made a workflow: %w", err)
+	}
+	if len(makers) == 0 {
+		return "", nil
+	}
+
+	// A revision saved in the editor names no key.
+	return makers[0].String, nil
+}
+
 // GetVersion returns one immutable revision owned by the requested workflow.
 func (store *GORMWorkflowStore) GetVersion(ctx context.Context, tenant TenantScope, workflowID string, revision int) (workflow.Version, error) {
 	if err := tenant.validate(); err != nil {
@@ -557,7 +585,18 @@ func (store *GORMWorkflowStore) GetVersionByID(ctx context.Context, tenant Tenan
 // It is PublishVersion with the version left for the store to choose, so the
 // two cannot drift into disagreeing about what publishing means.
 func (store *GORMWorkflowStore) Activate(ctx context.Context, tenant TenantScope, workflowID string, catalog workflow.Catalog) (workflow.StoredWorkflow, error) {
-	return store.publish(ctx, tenant, workflowID, "", catalog, "")
+	return store.publish(ctx, tenant, workflowID, publishChoice{}, catalog, "")
+}
+
+// ActivateRevision is Activate for a caller that was checked against one
+// revision. It pins that one or nothing: versionID is compared with the latest
+// under the row lock, so a save landing after the check is refused with
+// ErrRevisionChanged rather than put live unchecked.
+func (store *GORMWorkflowStore) ActivateRevision(ctx context.Context, tenant TenantScope, workflowID, versionID string, catalog workflow.Catalog) (workflow.StoredWorkflow, error) {
+	if versionID == "" {
+		return workflow.StoredWorkflow{}, fmt.Errorf("workflow version ID is required")
+	}
+	return store.publish(ctx, tenant, workflowID, publishChoice{expectedLatest: versionID}, catalog, "")
 }
 
 // PublishVersion pins one named snapshot, which is how a bad save is rolled
@@ -566,16 +605,24 @@ func (store *GORMWorkflowStore) PublishVersion(ctx context.Context, tenant Tenan
 	if versionID == "" {
 		return workflow.StoredWorkflow{}, fmt.Errorf("workflow version ID is required")
 	}
-	return store.publish(ctx, tenant, workflowID, versionID, catalog, reason)
+	return store.publish(ctx, tenant, workflowID, publishChoice{versionID: versionID}, catalog, reason)
+}
+
+// publishChoice says which revision a publish pins.
+type publishChoice struct {
+	// versionID names it. Empty is the latest one.
+	versionID string
+	// expectedLatest, when set, is the revision the latest one has to be.
+	expectedLatest string
 }
 
 // publish compiles one snapshot and pins it, resyncing everything that routes
 // to it in the same commit.
 //
-// An empty versionID means the latest revision, resolved under the row lock
+// An empty choice means the latest revision, resolved under the row lock
 // rather than by the caller, so a save landing between the lookup and the pin
 // cannot publish a revision nobody chose.
-func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope, workflowID, versionID string, catalog workflow.Catalog, reason string) (workflow.StoredWorkflow, error) {
+func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope, workflowID string, choice publishChoice, catalog workflow.Catalog, reason string) (workflow.StoredWorkflow, error) {
 	if err := tenant.validate(); err != nil {
 		return workflow.StoredWorkflow{}, err
 	}
@@ -599,9 +646,12 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 				return err
 			}
 		}
-		version, err := lockedVersion(tx, tenant, model, versionID)
+		version, err := lockedVersion(tx, tenant, model, choice.versionID)
 		if err != nil {
 			return err
+		}
+		if choice.expectedLatest != "" && version.ID != choice.expectedLatest {
+			return ErrRevisionChanged
 		}
 		storedVersion, err := versionFromModel(version)
 		if err != nil {

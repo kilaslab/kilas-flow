@@ -17,6 +17,8 @@ export interface AIToolFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -37,10 +38,8 @@ func packVerbs() []Verb {
 
 // packIssue is one problem as the envelope carries it.
 //
-// Severity is always "error": the validator runs the real loader and registers
-// against throwaway registries, so every issue it returns is one that would stop
-// an install. The field is carried anyway so that a future warning-level finding
-// does not have to change the shape a caller parses.
+// Severity is "error" for what stops an install, and "warning" for what this
+// pack alone cannot settle, such as a credential type another pack may declare.
 type packIssue struct {
 	Severity string `json:"severity"`
 	File     string `json:"file"`
@@ -86,7 +85,7 @@ func runPackValidate(ctx *Context, args []string) error {
 		issues = nodepack.ValidateFileFrom(local.ReadFile, path)
 	}
 
-	report := packValidation{Path: path, OK: len(issues) == 0, Issues: packIssues(issues)}
+	report := packValidation{Path: path, OK: !nodepack.Invalid(issues), Issues: packIssues(issues)}
 	ctx.Data = report
 	ctx.Primary = strconv.FormatBool(report.OK)
 
@@ -103,10 +102,12 @@ func runPackValidate(ctx *Context, args []string) error {
 		return &ExitError{Code: ExitFailure, ErrCode: "error", Message: "could not encode the validation report: " + err.Error()}
 	}
 
+	problems := slices.DeleteFunc(slices.Clone(issues), func(issue nodepack.Issue) bool { return issue.Warning })
+
 	return &ExitError{
 		Code:    ExitFailure,
 		ErrCode: "invalid_pack",
-		Message: plainText(fmt.Sprintf("%s is not a valid pack: %d problem(s), the first is %s", path, len(report.Issues), issues[0].Error())),
+		Message: plainText(fmt.Sprintf("%s is not a valid pack: %d problem(s), the first is %s", path, len(problems), problems[0].Error())),
 		Issues:  encoded,
 	}
 }
@@ -117,8 +118,12 @@ func runPackValidate(ctx *Context, args []string) error {
 func packIssues(issues []nodepack.Issue) []packIssue {
 	projected := make([]packIssue, 0, len(issues))
 	for _, issue := range issues {
+		severity := "error"
+		if issue.Warning {
+			severity = "warning"
+		}
 		projected = append(projected, packIssue{
-			Severity: "error",
+			Severity: severity,
 			File:     plainText(issue.File),
 			Path:     plainText(issue.Path),
 			Message:  plainText(issue.Message),

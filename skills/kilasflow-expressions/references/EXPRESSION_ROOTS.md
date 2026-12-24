@@ -22,6 +22,7 @@ A body must begin with one of these.
 | Root | Yields |
 | --- | --- |
 | `$json` | the current item's fields |
+| `$binary` | the current item's files, each under its field: `$binary.data.fileName`, `.fileExtension`, `.mimeType`, `.fileSize`; never the contents. `.binary` on any item reads the same, unless its data has a field named `binary` |
 | `$input` | n8n's input API over the port map underneath it |
 | `$node` | every completed node by display name — `$node["Name"].json.field` |
 | `$items` | a function: `$items('Name', output?, run?)` is that node's items on one output (0 by default), `$items()` this node's input items; a run earlier than the node's latest is an error |
@@ -102,7 +103,7 @@ example `{{ $today.plus({days: 14}).toISODate() }}` and
 `{{ $now.setZone('Asia/Jakarta').toFormat('d. MMM. y') }}`.
 
 `format` and `toFormat` read **Luxon** tokens (`yyyy`, `MM`, `MMM`, `dd`, `HH`,
-`mm`, `SSS`, `ZZ`, `q`, …), never a Go reference-time layout, and text inside
+`mm`, `SSS`, `ZZ`, `X`, `q`, …), as the Date & Time node does, never a Go reference-time layout, and text inside
 `'…'` or `[…]` is literal. ISO text without an offset, in `DateTime.fromISO` and
 `.toDateTime()`, is read in the workflow's zone, and `.toDateTime('s')` reads Unix
 seconds. What `DateTime.fromISO`, `fromMillis` and `fromSeconds` make is in that
@@ -147,8 +148,10 @@ mistake only the author can fix.
 
 A save does not read expressions. `kilasflow workflow validate` does, without
 running them: it reports a body that does not parse, a function that is not
-served and a node name the workflow does not have. A refused root surfaces only as
-a failed node run, `node.failed` with a `{code, message}` payload.
+served, a node name the workflow does not have, and a name that never has a value
+(`{{ $foo.x }}`, `{{ foo }}`, `$jmespath()`). Behind `||`, `&&`, `??`, a side of
+`?:` or inside an arrow function that name is in `warnings`, and `valid` stays
+true: the node fails only for an item that gets there.
 
 ## Further reading
 

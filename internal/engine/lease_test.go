@@ -1,12 +1,16 @@
 package engine_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -421,6 +425,283 @@ func TestAProcessThatLostItsRunWhileSuspendedStopsIt(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the run went on although another worker holds it")
+	}
+}
+
+// How long a run may take says nothing about how long its worker may be gone.
+func TestTheLeaseDoesNotFollowTheRunTimeout(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-lease-length"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_lease_length")
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "long", DefaultTimeout: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining > time.Minute || remaining < 20*time.Second {
+		t.Errorf("the lease has %v left, want about a minute", remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+}
+
+// busyStore refuses the first renewals, as a database does that is too busy to
+// answer in time.
+type busyStore struct {
+	*repository.GORMExecutionStore
+	refuse atomic.Int32
+}
+
+func (store *busyStore) ExtendLease(ctx context.Context, tenant repository.TenantScope, id, owner string, until time.Time) (bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		return false, errors.New("the database is busy")
+	}
+	return store.GORMExecutionStore.ExtendLease(ctx, tenant, id, owner, until)
+}
+
+// Three renewals that fail would take the whole lease if each waited for its
+// turn.
+func TestARefusedRenewalIsTriedAgainBeforeTheLeaseEnds(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-busy"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_busy")
+	const lease = 3 * time.Second
+	store := &busyStore{GORMExecutionStore: sandbox.store}
+	store.refuse.Store(3)
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "busy", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	time.Sleep(lease + lease/6)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining <= 0 {
+		t.Errorf("the lease ran out %v ago while its worker was running", -remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+}
+
+// slowClaimStore hands a claim over late, as a database does that is slow to
+// commit it.
+type slowClaimStore struct {
+	*repository.GORMExecutionStore
+	delay time.Duration
+}
+
+func (store slowClaimStore) ClaimNext(ctx context.Context, owner string, until time.Time) (execution.Record, workflow.Document, bool, error) {
+	record, document, found, err := store.GORMExecutionStore.ClaimNext(ctx, owner, until)
+	if found {
+		time.Sleep(store.delay)
+	}
+	return record, document, found, err
+}
+
+// The lease runs from the claim, not from when the worker heard of it.
+func TestAClaimThatUsedUpItsLeaseIsRenewedAtOnce(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-slow-claim"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_slow_claim")
+	const lease = 6 * time.Second
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: slowClaimStore{sandbox.store, lease * 3 / 4}, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "slow-claim", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	time.Sleep(lease / 12)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining < lease/2 {
+		t.Errorf("%v of the lease are left, want it renewed when the run began", remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+}
+
+// slowBusyStore answers a claim late and then refuses the first renewals.
+type slowBusyStore struct {
+	slowClaimStore
+	refuse atomic.Int32
+}
+
+func (store *slowBusyStore) ExtendLease(ctx context.Context, tenant repository.TenantScope, id, owner string, until time.Time) (bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		return false, errors.New("the database is busy")
+	}
+	return store.GORMExecutionStore.ExtendLease(ctx, tenant, id, owner, until)
+}
+
+// A run is not given up because the database was too busy to say whose it is.
+func TestALateClaimIsAskedAboutUntilThereIsAnAnswer(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-busy-claim"}
+	var started atomic.Int32
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(
+		func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			started.Add(1)
+			return workflow.NodeOutput{{}}, nil
+		})); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_busy_claim")
+	const lease = 2 * time.Second
+	store := &slowBusyStore{slowClaimStore: slowClaimStore{sandbox.store, lease * 3 / 4}}
+	store.refuse.Store(4)
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "busy-claim", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	if _, err := service.RunOnce(sandbox.ctx); err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	record, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if record.Status != execution.StatusSucceeded || started.Load() != 1 {
+		t.Errorf("the run is %q after %d starts, want it done after one", record.Status, started.Load())
+	}
+}
+
+// refusingStore has no database behind it for its first claims, and then one
+// that does not let it in.
+type refusingStore struct {
+	*repository.GORMExecutionStore
+	refuse atomic.Int32
+}
+
+func (store *refusingStore) ClaimNext(ctx context.Context, owner string, until time.Time) (execution.Record, workflow.Document, bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		if store.refuse.Load() < 10 {
+			return execution.Record{}, workflow.Document{}, false, errors.New("permission denied")
+		}
+		return execution.Record{}, workflow.Document{}, false, errors.New("connection refused")
+	}
+	return store.GORMExecutionStore.ClaimNext(ctx, owner, until)
+}
+
+func TestADatabaseThatIsAwayIsLoggedOnce(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	store := &refusingStore{GORMExecutionStore: sandbox.store}
+	store.refuse.Store(20)
+	var mu sync.Mutex
+	var written bytes.Buffer
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors), WorkerID: "away", DefaultTimeout: time.Minute, PollInterval: 5 * time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(writerFunc(func(line []byte) (int, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return written.Write(line)
+		}), nil)),
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(sandbox.ctx)
+	defer cancel()
+	if err := service.Start(ctx, 2); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); store.refuse.Load() > -3; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the workers stopped looking for work")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, message := range []string{"connection refused", "permission denied"} {
+		if got := strings.Count(written.String(), message); got != 1 {
+			t.Errorf("%q was logged %d times, want once:\n%s", message, got, written.String())
+		}
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (write writerFunc) Write(line []byte) (int, error) { return write(line) }
+
+// A claim that is answered after its lease has ended may be another worker's by
+// then, and its first step must not run before that is known.
+func TestAClaimThatOutlivedItsLeaseStartsNothing(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-late-claim"}
+	var started atomic.Int32
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(
+		func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			started.Add(1)
+			return workflow.NodeOutput{{}}, nil
+		})); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_late_claim")
+	const lease = time.Second
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: slowClaimStore{sandbox.store, 2 * lease}, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "late-claim", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	time.Sleep(lease + lease/2)
+	taken, _, found, err := repository.NewExecutionStore(sandbox.db.DB).ClaimNext(sandbox.ctx, "next", time.Now().Add(time.Minute))
+	if err != nil || !found || taken.ID != queued.ID {
+		t.Fatalf("ClaimNext() = %q, %v, %v, want the run whose lease ended", taken.ID, found, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	if got := started.Load(); got != 0 {
+		t.Errorf("the late worker started %d steps of a run that another one has", got)
 	}
 }
 

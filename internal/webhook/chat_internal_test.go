@@ -659,6 +659,7 @@ func TestAChatFileIsCheckedByItsTypeAndItsContents(t *testing.T) {
 		"a type with parameters":         {allowed: "text/csv", fileName: "a.csv", declared: "text/csv; charset=utf-8", contents: "a,b\n1,2", wantType: "text/csv"},
 		"no declared type, read by name": {allowed: "image/*", fileName: "a.png", contents: pngBytes, wantType: "image/png"},
 		"octet-stream is read by name":   {allowed: "application/pdf", fileName: "a.pdf", declared: "application/octet-stream", contents: "%PDF-1.7", wantType: "application/pdf"},
+		"a type no machine lists":        {allowed: "application/x-ndjson", fileName: "log.ndjson", contents: "{}", wantType: "application/x-ndjson"},
 		"a document in a zip container":  {allowed: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName: "a.docx", declared: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", contents: "PK\x03\x04rest", wantType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
 		"an SVG with an XML prolog":      {allowed: "image/*", fileName: "a.svg", declared: "image/svg+xml", contents: `<?xml version="1.0"?><svg/>`, wantType: "image/svg+xml"},
 		"declared outside the list":      {allowed: "image/*", fileName: "a.pdf", declared: "application/pdf", contents: "%PDF-1.7", refused: true},

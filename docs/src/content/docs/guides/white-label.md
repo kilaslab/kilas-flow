@@ -47,7 +47,8 @@ session without `workflow:run` cannot run anything, and its editor has no run bu
 :::
 
 With `hideRun` set, `editor.run()` from your page starts nothing and answers
-`executionId: null`. `editor.save()` works with `hideSave`.
+`{ ok: false, code: 'unavailable' }`. Start the run from your server with
+[`runWorkflow`](/reference/sdk/#runworkflow). `editor.save()` works with `hideSave`.
 
 ## One brand for the whole server
 

@@ -241,6 +241,9 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 				"status":           string(execution.StatusWaiting),
 				"lease_owner":      "",
 				"lease_expires_at": nil,
+				// What came before is stored now and is not done again, so the
+				// crashes it went through say nothing about what follows.
+				"reclaim_count": 0,
 			}).Error; err != nil {
 			return fmt.Errorf("park execution as waiting: %w", err)
 		}
@@ -570,13 +573,17 @@ func (store *GORMExecutionStore) LoadResumeState(ctx context.Context, tenant Ten
 		return Wait{}, fmt.Errorf("execution ID is required")
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).
-		Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL AND outcome = ?",
-			tenant.ID, executionID, WaitOutcomeResumed).
-		Order("id DESC").First(&model).Error; err != nil {
+	if err := resumedWait(store.db.WithContext(ctx), tenant.ID, executionID).First(&model).Error; err != nil {
 		return Wait{}, mapNotFound(err, "suspended wait")
 	}
 	return waitFromModel(model), nil
+}
+
+// resumedWait selects the waits that continued an execution, the latest first.
+func resumedWait(db *gorm.DB, tenantID, executionID string) *gorm.DB {
+	return db.Model(&executionWaitModel{}).
+		Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NOT NULL AND outcome = ?", tenantID, executionID, WaitOutcomeResumed).
+		Order("id DESC")
 }
 
 // defaultExpiredWaitPage bounds one sweep so a fleet of forgotten approvals

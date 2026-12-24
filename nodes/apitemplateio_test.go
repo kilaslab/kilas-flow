@@ -50,6 +50,11 @@ func newFakeAPITemplate(t *testing.T, answer func(call apiTemplateCall, index in
 		index := len(fake.calls)
 		fake.calls = append(fake.calls, call)
 		fake.mu.Unlock()
+		if strings.HasPrefix(request.URL.Path, "/files/untyped") {
+			writer.Header().Set("Content-Type", "binary/octet-stream")
+			_, _ = writer.Write([]byte("\x89PNG\r\n\x1a\n"))
+			return
+		}
 		if strings.HasPrefix(request.URL.Path, "/files/") {
 			writer.Header().Set("Content-Type", "image/png")
 			_, _ = writer.Write([]byte("\x89PNG fake image"))

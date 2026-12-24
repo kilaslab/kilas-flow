@@ -276,7 +276,7 @@ func TestAChatReplyIsRefusedForARunTheEditorsChatCannotAnswer(t *testing.T) {
 func TestAnExecutionWaitingOnTheChatAnswersWithItsQuestion(t *testing.T) {
 	controller := editorChatRun(t)
 	handler := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil)
-	output, err := handler.Get(member(context.Background()), &executionPathInput{ID: "exec-1"})
+	output, err := handler.Get(member(context.Background()), &getExecutionInput{Data: true, ID: "exec-1"})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
@@ -288,7 +288,7 @@ func TestAnExecutionWaitingOnTheChatAnswersWithItsQuestion(t *testing.T) {
 	}
 
 	controller.wait.Mode = engine.WaitModeForm
-	output, err = handler.Get(member(context.Background()), &executionPathInput{ID: "exec-1"})
+	output, err = handler.Get(member(context.Background()), &getExecutionInput{Data: true, ID: "exec-1"})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}

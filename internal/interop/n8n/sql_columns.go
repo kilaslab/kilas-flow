@@ -271,6 +271,13 @@ func sqlVersionOneOptions(node Node, operation string, parameters map[string]any
 		options[key] = value
 	}
 	additional, _ := node.Parameters["additionalFields"].(map[string]any)
+	for key, value := range additional {
+		// The rest are options here under the same names. One this server does
+		// not have is dropped with the options, and named there.
+		if key != "mode" && key != "queryParams" {
+			options[key] = value
+		}
+	}
 	switch mode := stringParameter(additional, "mode"); mode {
 	case "", "multiple":
 		// One batch, which is the default here as it was there.
@@ -372,4 +379,135 @@ func postgresMinimumVersion(node workflow.Node) float64 {
 		return 2.2
 	}
 	return 0
+}
+
+// writtenSQLExportMapping is the export of this server's version 1 database
+// node, which runs SQL somebody wrote and has none of n8n's operations. It goes
+// out at the version n8n's own node is written at, since n8n's version 1 cannot
+// bind a list of values. A version 1 node with one of n8n's operations was
+// imported before they were read, and goes back as it came.
+func writtenSQLExportMapping(node workflow.Node, entry mapping) (mapping, bool) {
+	if (node.Type != nodes.PostgresNodeType && node.Type != nodes.MySQLNodeType) || node.TypeVersion != workflow.V(1) {
+		return mapping{}, false
+	}
+	switch stringParameter(node.Parameters, "operation") {
+	case "", "query", "execute", "transaction":
+		return mapping{
+			n8nType: entry.n8nType, kilasType: entry.kilasType, kilasVersion: workflow.V(1),
+			exportTypeVersion: entry.exportTypeVersion, toN8N: writtenSQLToN8N,
+		}, true
+	}
+	return mapping{}, false
+}
+
+// writtenSQLToN8N writes a version 1 database node as n8n's Execute Query,
+// which is where that node has SQL somebody wrote.
+func writtenSQLToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters := map[string]any{"operation": nodes.PostgresOperationExecuteQuery, "options": map[string]any{}}
+	bound := node.Parameters["parameters"]
+	switch stringParameter(node.Parameters, "operation") {
+	case "transaction":
+		return writtenTransactionToN8N(node, parameters)
+	case "execute":
+		parameters["query"] = toN8NValue(node.Parameters["executeStatement"])
+	default:
+		parameters["query"] = toN8NValue(node.Parameters["statement"])
+	}
+	replacement, lossy := queryReplacementToN8N(bound)
+	for index := range lossy {
+		lossy[index].Field = "parameters"
+	}
+	if replacement == "" {
+		return parameters, lossy
+	}
+	parameters["options"] = map[string]any{nodes.SQLOptionQueryReplacement: replacement}
+	if node.Type == nodes.MySQLNodeType {
+		numbered, sure := numberedPlaceholders(textOf(parameters["query"]))
+		parameters["query"] = numbered
+		if !sure {
+			lossy = append(lossy, Lossy{
+				Severity: SeverityBlocking, Field: "statement",
+				Reason: "n8n names a bound value $1, $2 and so on, and this query has a ? for each; change them in n8n before running it",
+			})
+		}
+	}
+	return parameters, lossy
+}
+
+// numberedPlaceholders names each ? of a query $1, $2 and so on, unless the
+// query has a quote or a comment, where a ? may be text. A ? inside {{ }} is
+// JavaScript's, not the query's.
+func numberedPlaceholders(query string) (string, bool) {
+	written, isTemplate := strings.CutPrefix(query, "=")
+	placeholders, unsure := 0, false
+	numbered, err := expression.RewriteLiterals(written, func(text string) string {
+		unsure = unsure || strings.ContainsAny(text, "'\"`#") || strings.Contains(text, "--") || strings.Contains(text, "/*")
+		var out strings.Builder
+		for index, part := range strings.Split(text, "?") {
+			if index > 0 {
+				placeholders++
+				fmt.Fprintf(&out, "$%d", placeholders)
+			}
+			out.WriteString(part)
+		}
+		return out.String()
+	})
+	if err != nil || unsure {
+		return query, placeholders == 0 && err == nil
+	}
+	if isTemplate {
+		numbered = "=" + numbered
+	}
+	return numbered, true
+}
+
+// writtenTransactionToN8N writes a list of statements as one query. Values
+// belong to each statement here and to the whole query there, so a transaction
+// that binds any goes out without them.
+func writtenTransactionToN8N(node workflow.Node, parameters map[string]any) (map[string]any, []Lossy) {
+	var statements []struct {
+		SQL        string `json:"sql"`
+		Parameters []any  `json:"parameters"`
+	}
+	source := node.Parameters["statements"]
+	text, isText := source.(string)
+	if !isText {
+		encoded, _ := json.Marshal(source)
+		text = string(encoded)
+	}
+	if expression.IsExpression(source) || json.Unmarshal([]byte(text), &statements) != nil || len(statements) == 0 {
+		return parameters, []Lossy{{
+			Severity: SeverityBlocking, Field: "statements",
+			Reason: "the statements of this transaction are not a fixed JSON list, so none was written; enter the SQL in n8n before running it",
+		}}
+	}
+	lines, binds := make([]string, 0, len(statements)), false
+	for _, statement := range statements {
+		written := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(statement.SQL), ";"))
+		if written == "" {
+			continue
+		}
+		if last := written[strings.LastIndexByte(written, '\n')+1:]; strings.Contains(last, "--") || strings.Contains(last, "#") {
+			// A comment to the end of the line would take the ; with it.
+			written += "\n"
+		}
+		lines = append(lines, written+";")
+		binds = binds || len(statement.Parameters) > 0
+	}
+	if len(lines) == 0 {
+		return parameters, []Lossy{{
+			Severity: SeverityBlocking, Field: "statements",
+			Reason: "none of this transaction's statements has any SQL, so none was written; enter the SQL in n8n before running it",
+		}}
+	}
+	parameters["query"] = strings.Join(lines, "\n")
+	parameters["options"] = map[string]any{nodes.SQLOptionQueryBatching: nodes.BatchingTransaction}
+	if !binds {
+		return parameters, nil
+	}
+	return parameters, []Lossy{{
+		Severity: SeverityBlocking, Field: "statements",
+		Reason: "the statements of this transaction bind values, each its own, and n8n binds one list to the whole query; number the " +
+			"placeholders through and enter the values under Query Parameters in n8n before running it",
+	}}
 }

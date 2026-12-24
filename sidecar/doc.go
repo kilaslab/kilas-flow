@@ -38,11 +38,14 @@
 // run the other way: the child asks the host to perform an outbound HTTP
 // request, the host answers with http.response or http.error, and the calls
 // are served one at a time inside the run's read loop. Every other child
-// frame is denied with host-call-denied. That is the deny-by-default form of
-// the ticket's rule: outbound HTTP from a community node must be proxied back
-// through the host's egress policy, and this layer refuses rather than
-// silently widening until that proxy is wired. A nil HostHandler denies every
-// call, which is the deployment's default.
+// frame ends the run with host-call-denied, and the process with it.
+//
+// This package makes no request itself. Each run brings its own HostHandler
+// (Request.Host), and a run without one has every host call denied, so
+// forgetting it closes the way out rather than opening it. The server always
+// brings one: the sidecar node's executor (sidecarEgress, in package nodes)
+// sends the request through the deployment's outbound policy, like the native
+// HTTP node.
 //
 // # Process posture
 //

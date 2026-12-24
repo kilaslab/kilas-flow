@@ -153,7 +153,8 @@ func workflowVerbs() []Verb {
 			Args:      []Arg{optionalArg("workflow id")},
 			Flags:     registerLifecycleFlags,
 			Guarded:   true,
-			Refusal:   "publishes a public endpoint",
+			Refusal:   "puts the workflow live: its triggers start it, and an endpoint it has answers anyone who knows the address",
+			Scope:     "workflow:activate",
 			Run:       runWorkflowActivate,
 			Human:     humanWorkflowLifecycle,
 		},
@@ -166,6 +167,7 @@ func workflowVerbs() []Verb {
 			Flags:     registerLifecycleFlags,
 			Guarded:   true,
 			Refusal:   "takes a public endpoint offline",
+			Scope:     "workflow:activate",
 			Run:       runWorkflowDeactivate,
 			Human:     humanWorkflowLifecycle,
 		},
@@ -718,6 +720,9 @@ func annotatePathError(path string, err error) error {
 	}
 	annotated := *failure
 	annotated.Message = path + ": " + failure.Message
+	if failure.phrase.format != "" {
+		annotated.phrase = phrase{"%s: " + failure.phrase.format, append([]any{path}, failure.phrase.args...)}
+	}
 
 	return &annotated
 }

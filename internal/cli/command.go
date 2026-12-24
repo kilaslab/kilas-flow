@@ -30,6 +30,9 @@ type Verb struct {
 	// because the server would not turn it away either. Every other guarded
 	// verb needs a tenant-wide key (requireAuthority).
 	ConsentOnly bool
+	// Scope is what a scoped agent token needs to be let past the same check
+	// for a guarded verb the server opens to it. Empty means no scope does.
+	Scope string
 	// Local marks a guarded verb that changes this machine and calls no server,
 	// so there is no key whose authority could be asked about. It is declared,
 	// not read off an empty Operation: the escape hatch builds a guarded verb

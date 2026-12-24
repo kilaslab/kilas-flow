@@ -6,7 +6,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
 
 // isoDatePattern is a calendar date (2026-12-23, 20261223, 2026-12, 2026), a
@@ -17,14 +20,21 @@ var isoDatePattern = regexp.MustCompile(`^(?:(\d{4})(?:-?(\d\d)(?:-?(\d\d))?)?|(
 // isoTimePattern is a time of day with an optional offset.
 var isoTimePattern = regexp.MustCompile(`^(\d\d)(?::?(\d\d)(?::?(\d\d)(?:[.,](\d{1,30}))?)?)?(Z|z|[+-]\d\d(?::?\d\d)?)?$`)
 
+// maxISOLength is more than the longest date the patterns above match.
+const maxISOLength = 100
+
 // isoDate reads an ISO 8601 date or date and time.
 //
 // A text that says nothing about its offset is a time on the wall of the
 // workflow's zone, which is what zone is: 09:30 in a workflow in Jakarta is
 // 02:30 UTC. Text with an offset keeps it, and ownOffset reports that.
 func isoDate(text string, zone *time.Location) (at time.Time, ownOffset bool, err error) {
-	unreadable := fmt.Errorf("%q is not a date", text)
-	day, clock, timed := strings.Cut(strings.TrimSpace(text), "T")
+	unreadable := fmt.Errorf("%q is not a date", brief(text))
+	text = strings.TrimSpace(text)
+	if len(text) > maxISOLength {
+		return time.Time{}, false, unreadable
+	}
+	day, clock, timed := strings.Cut(text, "T")
 	year, month, dayOfMonth, ok := isoDay(day)
 	if !ok {
 		return time.Time{}, false, unreadable
@@ -132,39 +142,12 @@ func fixedZone(seconds int) *time.Location {
 	if seconds == 0 {
 		return time.UTC
 	}
-	return time.FixedZone("UTC"+offsetText(seconds, offsetNarrow), seconds)
+	return time.FixedZone("UTC"+datetime.NarrowOffset(seconds), seconds)
 }
 
 func wholeNumber(digits string) int {
 	number, _ := strconv.Atoi(digits)
 	return number
-}
-
-type offsetStyle int
-
-const (
-	offsetNarrow offsetStyle = iota // +7, +5:30
-	offsetShort                     // +07:00
-	offsetTechie                    // +0700
-)
-
-// offsetText writes an offset the three ways Luxon does.
-func offsetText(seconds int, style offsetStyle) string {
-	sign := "+"
-	if seconds < 0 {
-		sign, seconds = "-", -seconds
-	}
-	hours, minutes := seconds/3600, seconds%3600/60
-	switch {
-	case style == offsetShort:
-		return fmt.Sprintf("%s%02d:%02d", sign, hours, minutes)
-	case style == offsetTechie:
-		return fmt.Sprintf("%s%02d%02d", sign, hours, minutes)
-	case minutes > 0:
-		return fmt.Sprintf("%s%d:%d", sign, hours, minutes)
-	default:
-		return fmt.Sprintf("%s%d", sign, hours)
-	}
 }
 
 // dateOptions is the options object a DateTime constructor may end with.
@@ -198,7 +181,14 @@ func zoneNamed(e *evaluator, value any) (*time.Location, error) {
 	if minutes, ok := value.(float64); ok && math.Abs(minutes) < 24*60 {
 		return fixedZone(int(minutes) * 60), nil
 	}
-	name := jsString(value)
+	name, err := e.text(value)
+	if err != nil {
+		return nil, err
+	}
+	unknown := fmt.Errorf("%q is not a known IANA zone", brief(name))
+	if len(name) > 100 {
+		return nil, unknown
+	}
 	switch strings.ToLower(name) {
 	case "utc", "gmt":
 		return time.UTC, nil
@@ -210,11 +200,41 @@ func zoneNamed(e *evaluator, value any) (*time.Location, error) {
 			return zone, nil
 		}
 	}
-	zone, err := time.LoadLocation(name)
-	if err != nil || name == "" {
-		return nil, fmt.Errorf("%q is not a known IANA zone", name)
+	if zone := zones.get(name); zone != nil && name != "" {
+		return zone, nil
 	}
-	return zone, nil
+	return nil, unknown
+}
+
+// zones remembers the time zones the expressions read. `$now` asks for the
+// workflow's each time, and to load one is to read a file.
+var zones = zoneCache{found: map[string]*time.Location{}}
+
+type zoneCache struct {
+	mu    sync.RWMutex
+	found map[string]*time.Location
+}
+
+// get is the zone of a name, or nil when there is none.
+func (cache *zoneCache) get(name string) *time.Location {
+	cache.mu.RLock()
+	zone, known := cache.found[name]
+	cache.mu.RUnlock()
+	if known {
+		return zone
+	}
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		zone = nil
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	// There are some six hundred zones. More names than that are no zones.
+	if len(cache.found) >= 1000 {
+		clear(cache.found)
+	}
+	cache.found[name] = zone
+	return zone
 }
 
 // date is a moment on the clock these options ask for. ownOffset says that the
@@ -238,9 +258,13 @@ func dateOnClock(at time.Time, zone *time.Location) dateValue {
 
 // fromFormat reads a date written in a pattern of Luxon's tokens.
 func fromFormat(e *evaluator, text, pattern string, options dateOptions) (dateValue, error) {
+	// The pattern is compiled for every date.
+	if err := e.charge(20 + 3*min(len(pattern), maxReadPattern)); err != nil {
+		return dateValue{}, err
+	}
 	at, ownOffset, err := readDate(text, pattern, e.ctx.clock().In(options.zone))
 	if err != nil {
-		return dateValue{}, fmt.Errorf("DateTime.fromFormat(%q, %q): %w", text, pattern, err)
+		return dateValue{}, fmt.Errorf("DateTime.fromFormat(%q, %q): %w", brief(text), brief(pattern), err)
 	}
 	return options.date(at, ownOffset), nil
 }
@@ -255,7 +279,7 @@ func dateInFormat(e *evaluator, receiver any, format string) (dateValue, error) 
 	if unit == 0 {
 		text, ok := receiver.(string)
 		if !ok {
-			return dateValue{}, fmt.Errorf("toDateTime(%q) on a number needs 'ms', 's', 'us' or 'excel'", format)
+			return dateValue{}, fmt.Errorf("toDateTime(%q) on a number needs 'ms', 's', 'us' or 'excel'", brief(format))
 		}
 		return fromFormat(e, text, format, dateOptions{zone: e.ctx.location()})
 	}

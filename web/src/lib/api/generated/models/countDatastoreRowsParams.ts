@@ -13,7 +13,7 @@ export type CountDatastoreRowsParams = {
   columnName?: string[];
   /** Filter operator, repeated */
   condition?: string[];
-  /** Filter value as JSON, repeated; unquoted text stays a string */
+  /** Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two */
   value?: string[];
   /** A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them */
   filter?: string;

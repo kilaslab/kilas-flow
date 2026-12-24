@@ -44,7 +44,7 @@ func TestAnExpressionArrivesWhereTheNodeEvaluatesIt(t *testing.T) {
 			map[string]any{"duration": expressionMarker("{{ $json.n }}"), "unit": expressionMarker("{{ $json.unit }}"), "outputField": expressionMarker("{{ $json.out }}"), "timezone": expressionMarker("{{ $json.zone }}")}},
 		"date amount as text":   {"n8n-nodes-base.dateTime", 2, `{"operation":"subtractFromDate","magnitude":"2026-01-01","duration":"={{ 5 }}"}`, map[string]any{"duration": 5.0}},
 		"date version 1 amount": {"n8n-nodes-base.dateTime", 1, `{"action":"calculate","value":"={{ $json.at }}","duration":"={{ $json.n }}"}`, map[string]any{"duration": expressionMarker("{{ $json.n }}")}},
-		"date format":           {"n8n-nodes-base.dateTime", 2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"={{ $json.f }}"}`, map[string]any{"format": expressionMarker("{{ $json.f }}")}},
+		"date format":           {"n8n-nodes-base.dateTime", 2, `{"operation":"formatDate","date":"={{ $now }}","format":"custom","customFormat":"={{ $json.f }}"}`, map[string]any{"format": expressionMarker("{{ $json.f }}")}},
 		"wait limit": {"n8n-nodes-base.wait", 1.1, `{"resume":"webhook","limitWaitTime":true,"resumeAmount":"={{ $json.n }}","resumeUnit":"days"}`,
 			map[string]any{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": expressionMarker("{{ $json.n }}"), "limitUnit": "days"}},
 		"wait limit at n8n's defaults": {"n8n-nodes-base.wait", 1.1, `{"resume":"webhook","limitWaitTime":true}`,

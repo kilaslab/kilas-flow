@@ -65,7 +65,10 @@ type Event struct {
 	NodeID      string           `json:"nodeId,omitempty"`
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
-	At          time.Time        `json:"at"`
+	// RunIndex is which run of the node a node run's event is about, which the
+	// tries of one run share.
+	RunIndex int       `json:"runIndex,omitempty"`
+	At       time.Time `json:"at"`
 	// Data carries type-specific detail. It is redacted on publish, so a
 	// subscriber can never see credential material even if a node returned it.
 	Data json.RawMessage `json:"data,omitempty"`

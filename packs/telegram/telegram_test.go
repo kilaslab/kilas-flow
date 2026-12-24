@@ -313,6 +313,52 @@ func TestGetFileDownloadsIntoTheBinaryStore(t *testing.T) {
 	}
 }
 
+// Telegram's file server calls every file application/octet-stream. What it is
+// stands in its name, and Transcribe refuses a voice note that is not audio.
+func TestGetFileTellsAVoiceNoteByItsName(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ path, disposition, contents, want string }{
+		"a voice note":           {"voice/file_12.oga", "", "\x00\x01", "audio/ogg"},
+		"a photo":                {"photos/file_9.jpg", "", "\xff\xd8\xff\xe0", "image/jpeg"},
+		"a name in the header":   {"documents/9", `attachment; filename="invoice.pdf"`, "\x00\x01", "application/pdf"},
+		"no name, but its bytes": {"documents/9", "", "%PDF-1.7", "application/pdf"},
+		"a page stays a file":    {"documents/file_4.html", "", "<html></html>", "application/octet-stream"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/getFile") {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"ok":true,"result":{"file_id":"f1","file_path":"`+test.path+`"}}`)
+					return
+				}
+				w.Header().Set("Content-Type", "application/octet-stream")
+				if test.disposition != "" {
+					w.Header().Set("Content-Disposition", test.disposition)
+				}
+				_, _ = io.WriteString(w, test.contents)
+			}))
+			defer server.Close()
+
+			set := install(t, localPolicy())
+			executor, _ := set.executors.Lookup(routing.ExecutorID)
+			store, _ := binary.NewFileStore(t.TempDir(), 1<<20)
+			output, err := executor.Execute(context.Background(), telegramNode(t, set, map[string]any{
+				"resource": "file", "operation": "get", "fileId": "f1",
+			}), workflow.NodeInput{}, engine.Request{
+				Credentials: botCredential{baseURL: server.URL}, Binaries: binary.For(store, "tenant-a", "exec-1"),
+			})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got := output[0][0].Binary["data"].MediaType; got != test.want {
+				t.Errorf("MediaType = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 // The Bot API's `description` is the only part of an error a user can act on,
 // so it is the part that reaches them.
 func TestAFailureReportsTelegramsOwnDescription(t *testing.T) {

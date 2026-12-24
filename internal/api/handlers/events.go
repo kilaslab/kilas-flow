@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -13,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
 
 // HostEventPublisher is the fan-out behind the events API: internal/hostevents'
@@ -288,6 +290,16 @@ func publishEventResult(result hostevents.Result) PublishEventResult {
 // problem maps the fan-out's failures onto what a caller sees. The store's
 // own refusals are already the API's vocabulary; everything else is the
 // server's, not the caller's.
+//
+// A listening workflow the database did not answer for is worth another try,
+// and says when, as a webhook does. The workflows before it may have their run
+// already, so the answer does not say that nothing ran.
 func (handler *Events) problem(ctx context.Context, err error) error {
+	if errors.Is(err, repository.ErrUnavailable) {
+		return huma.ErrorWithHeaders(
+			unavailableProblem(ctx, "A workflow that listens for this event could not be read. Send the event again with the same eventId or Idempotency-Key.", err),
+			http.Header{"Retry-After": {strconv.Itoa(int(shutdown.RetryAfter / time.Second))}},
+		)
+	}
 	return serverProblem(ctx, "publishing the event failed", err)
 }

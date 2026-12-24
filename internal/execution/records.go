@@ -165,6 +165,20 @@ func (record *Record) SetRedactedOutput(output Redacted) {
 // been replaced since; RedactOnce tells.
 func (record *Record) RedactedOutput() Redacted { return record.redactedOutput }
 
+// Outline returns the run without what it and its steps took in and gave out.
+func (record Record) Outline() Record {
+	record.Input, record.Output, record.redactedOutput = nil, nil, Redacted{}
+	runs := make([]NodeRun, len(record.NodeRuns))
+	for index, run := range record.NodeRuns {
+		run.Input, run.Output, run.Response, run.Console, run.AILog = nil, nil, nil, nil, nil
+		run.redactedInput, run.redactedOutput = Redacted{}, Redacted{}
+		runs[index] = run
+	}
+	record.NodeRuns = runs
+
+	return record
+}
+
 // NodeRun is one attempt to execute a node inside an execution. The sequence
 // keeps logs deterministic even when later scheduling becomes concurrent.
 type NodeRun struct {
