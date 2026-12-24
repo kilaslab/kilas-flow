@@ -9872,11 +9872,11 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
 		held, _ := renamed.(map[string]any)
 		rows, _ := held["attributes"].([]any)
-		for _, entry := range rows {
+		for index, entry := range rows {
 			// Every attribute is required here, and one n8n is not told about
-			// is optional there.
+			// is optional there. The row is still the workflow's own.
 			if row, isRow := entry.(map[string]any); isRow {
-				row["required"] = true
+				rows[index] = withSetting(row, "required", true, true)
 			}
 		}
 		parameters["attributes"] = renamed
