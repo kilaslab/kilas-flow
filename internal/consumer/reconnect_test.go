@@ -31,11 +31,18 @@ func TestOneEditOfACredentialReconnectsOnce(t *testing.T) {
 	t.Parallel()
 	first := time.Now()
 	var meanwhile func()
-	store := changedStore{at: map[string]time.Time{"cred": first}, asked: &meanwhile}
+	store := changedStore{at: map[string]time.Time{"cred": first, "other": first}, asked: &meanwhile}
 	service := &Service{log: slog.New(slog.DiscardHandler), options: Options{Store: store}, held: map[string]*consumer{}}
 	held := newConsumer(service, repository.ConsumerRow{ID: "row"})
 	defer held.stop()
 	service.held["row"] = held
+	// Another trigger, whose credential stays as it is, so that there is
+	// always something to ask about.
+	other := newConsumer(service, repository.ConsumerRow{ID: "other"})
+	defer other.stop()
+	other.credentials = map[string]time.Time{"other": first}
+	other.attempt = func() { t.Error("the other trigger was reconnected") }
+	service.held["other"] = other
 	held.credentials = map[string]time.Time{"cred": first}
 	ended := 0
 	held.attempt = func() { ended++ }
