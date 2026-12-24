@@ -134,7 +134,7 @@ Commands that write to the server also take
 next page. `--limit` sets the size of a page.
 
 `--file` takes a path, or `-` for standard input. `--body`, `--values`, `--payload`,
-`--parameters`, `--context`, `--settings`, `--metadata` and the `--input` of `tool call`
+`--parameters`, `--context`, `--settings`, `--metadata`, `--custom-data` and the `--input` of `tool call`
 take JSON, `@<file>` or `-`.
 
 ## Configuration and token handling
@@ -751,6 +751,7 @@ tenant-wide key.
 ```bash
 kilasflow event publish order.paid --payload '{"orderId":"A-1"}'
 kilasflow event publish order.paid --payload @payload.json --idempotency-key order-A-1
+kilasflow event publish order.paid --custom-data '{"customer":"Sari"}'   # labels the runs it starts
 kilasflow event subscriptions   # the types active workflows listen for
 ```
 

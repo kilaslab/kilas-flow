@@ -425,3 +425,38 @@ func TestScopeMustNameATenantAndAnExecution(t *testing.T) {
 		}
 	}
 }
+
+func TestAPayloadMovesToAnotherExecution(t *testing.T) {
+	store, err := binary.NewFileStore(t.TempDir(), 1<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := binary.Scope{TenantID: "acme", ExecutionID: "exec_1"}, binary.Scope{TenantID: "acme", ExecutionID: "exec_2"}
+	stored, err := store.Put(from, "a.txt", "text/plain", strings.NewReader("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Move(from, stored.ID, binary.Scope{TenantID: "globex", ExecutionID: "exec_2"}); err == nil {
+		t.Fatal("a payload moved to another tenant")
+	}
+	if err := store.Move(from, "../exec_1/"+stored.ID, to); !errors.Is(err, binary.ErrNotFound) {
+		t.Errorf("a path as an ID = %v", err)
+	}
+	if err := store.Move(from, stored.ID, to); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Get(from, stored.ID); !errors.Is(err, binary.ErrNotFound) {
+		t.Errorf("the first execution still has it: %v", err)
+	}
+	body, _, err := store.Get(to, stored.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = body.Close() }()
+	if text, _ := io.ReadAll(body); string(text) != "hello" {
+		t.Errorf("contents = %q", text)
+	}
+	if err := store.Move(from, stored.ID, to); !errors.Is(err, binary.ErrNotFound) {
+		t.Errorf("a second move = %v", err)
+	}
+}

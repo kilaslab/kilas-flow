@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -68,6 +68,8 @@ type FormWaiting struct {
 	// formFollow keeps somebody whose run pauses between two pages. Nil
 	// thanks them instead.
 	formFollow *FormFollow
+	// files reads the files of a page (see WithUploads). Nil takes none.
+	files *Handler
 	// asks counts how often the browsers that wait for a run ask about it.
 	asks tenantLimitStores
 }
@@ -248,11 +250,10 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 	// Posts back to its own address: the page needs nothing but its token.
-	writePage(w, http.StatusOK, renderForm(pageLanguage(r), page.Form, "", nil, nil))
+	writePage(w, http.StatusOK, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", nil, nil))
 }
 
 func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token string) {
-	ctx := r.Context()
 	wait, page, found := handler.lookup(w, r, token)
 	if !found {
 		return
@@ -271,21 +272,28 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		writeFormGone(w, r, http.StatusGone)
 		return
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
-	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
-		writeMessage(w, r, http.StatusRequestEntityTooLarge, "Submission rejected", "The submission is larger than this form accepts.", page.Form.Attribution)
+	// As at the trigger: a stop does not end the reading of what was sent, and
+	// once it is all here neither does somebody who leaves.
+	released := r
+	r, release := unstopped(r)
+	defer release()
+	body, upload, err := handler.readAnswers(w, r, released, wait, page.Form, func(field FormField) string { return field.Label })
+	if err != nil {
+		status, title, message := unreadForm(err)
+		retryAfter(w, status)
+		writeMessage(w, r, status, title, message, page.Form.Attribution)
 		return
 	}
-	fields := SubmissionFields(decodeBody(raw, r.Header.Get("Content-Type")), handler.clock())
+	defer handler.discardAnswers(wait, upload)
+	fields := SubmissionFields(body, handler.clock())
 	pinHiddenFields(page.Form, fields)
 	if missing := MissingRequiredFields(page.Form, fields); len(missing) > 0 {
-		writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", fields, missing))
+		writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", fields, missing))
 		return
 	}
 	// The checked fields go to the run as items, on the server's own path:
 	// the resume URL would read a body as a webhook call, not as items.
-	output := workflow.NodeOutput{{workflow.Item{JSON: fields}}}
-	_, run, err := handler.waits.ResumeItems(ctx, "", token, output, false)
+	run, err := handler.resumeAnswered(r, token, wait, fields, upload)
 	if err != nil {
 		switch {
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
@@ -302,7 +310,32 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		}
 		return
 	}
-	handler.follow(w, r, formVisit{run: run, since: handler.clock(), page: wait}, token, handler.limits.ResponseTimeout, page.Form.Attribution)
+	handler.follow(w, released, formVisit{run: run, since: handler.clock(), page: wait}, token, handler.limits.ResponseTimeout, page.Form.Attribution)
+}
+
+// resumeAnswered resumes a run with what somebody answered on its page, as one
+// item with the files that came with it.
+func (handler *FormWaiting) resumeAnswered(r *http.Request, token string, wait repository.Wait, answer map[string]any, upload *chatfiles.Upload) (run execution.Record, err error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
+	err = upload.HandOver(wait.ExecutionID, waitRefused, func(files map[string]workflow.BinaryRef) (err error) {
+		_, run, err = handler.waits.ResumeItems(ctx, "", token, workflow.NodeOutput{{workflow.Item{JSON: answer, Binary: files}}}, false)
+		return err
+	})
+	return run, err
+}
+
+// waitRefused reports an answer that a wait did not take.
+func waitRefused(err error) bool {
+	for _, refusal := range []error{
+		repository.ErrWaitConsumed, engine.ErrWaitConsumed, repository.ErrWaitExpired, engine.ErrWaitExpired,
+		repository.ErrWaitNotFound, engine.ErrWaitNotFound, engine.ErrWaitBadOutput, engine.ErrWaitEmbedDenied,
+	} {
+		if errors.Is(err, refusal) {
+			return true
+		}
+	}
+	return false
 }
 
 // pinHiddenFields puts each hidden field's own value into a submission,

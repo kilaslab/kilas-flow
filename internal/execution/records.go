@@ -50,9 +50,11 @@ const (
 	TriggerManual   Trigger = "manual"
 	TriggerWebhook  Trigger = "webhook"
 	TriggerSchedule Trigger = "schedule"
-	// TriggerPoll is a run a leased trigger started: one that polls, such as
-	// Gmail's, or one that consumes a message broker's queue.
+	// TriggerPoll is a run a trigger that polls started, such as Gmail's.
 	TriggerPoll Trigger = "poll"
+	// TriggerQueue is a run started by a message a trigger consumed from a
+	// message broker, such as RabbitMQ's or Kafka's.
+	TriggerQueue Trigger = "queue"
 	// TriggerHostEvent is a run the host started by publishing an event
 	// through POST /api/v1/events.
 	//
@@ -141,7 +143,7 @@ type Record struct {
 	ActorKeyID string `json:"actorKeyId,omitempty"`
 	ActorID    string `json:"actorId,omitempty"`
 	// CustomData is what the workflow said about its own run with an
-	// Execution Data node: at most MaxCustomDataEntries keys. It is stored
+	// Execution Data node, and the host when it started it: at most MaxCustomDataEntries keys. It is stored
 	// beside the execution rather than in its row, read with it, and deleted
 	// with it. Nil when the run saved none.
 	CustomData map[string]string `json:"customData,omitempty"`
