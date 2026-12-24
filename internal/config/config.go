@@ -1301,7 +1301,8 @@ type Code struct {
 	// a worker, never the server; on Linux a worker that outgrows this in one
 	// step is stopped by an address-space limit of four times it plus 3 GiB,
 	// or by the kernel, which is asked to choose workers first. Budget up to
-	// javascript_max_concurrent workers of this size. Zero means 1024.
+	// javascript_max_concurrent workers of this size. Zero means 1024, or half
+	// the container's memory limit where that is less.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_HEAP_CEILING_MB. Default: 0.
 	JavaScriptHeapCeilingMB int `koanf:"javascript_heap_ceiling_mb"`
 
@@ -2371,7 +2372,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("code.javascript_max_concurrent %d must not be negative; zero means one per CPU", c.Code.JavaScriptMaxConcurrent)
 	}
 	if c.Code.JavaScriptHeapCeilingMB < 0 {
-		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means 1024", c.Code.JavaScriptHeapCeilingMB)
+		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means the default", c.Code.JavaScriptHeapCeilingMB)
 	}
 	if err := validateJavaScriptWorkerUser(c.Code); err != nil {
 		return err

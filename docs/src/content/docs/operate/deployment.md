@@ -142,8 +142,12 @@ are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 (one per CPU by default). Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
-(1 GiB) while it runs. When memory runs out on Linux, the kernel stops a script before
-it stops the server.
+while it runs: 1 GiB, or half the container's limit where that is less. In a small
+container, set `code.javascript_max_concurrent` to `1` or `2`.
+
+When memory runs out on Linux, the kernel stops a script before it stops the server.
+Kubernetes from 1.28 ends the whole container instead (on cgroup v2, unless the kubelet
+has `singleProcessOOMKill`), so leave more room there.
 
 ## Logs and stored runs
 
