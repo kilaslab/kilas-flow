@@ -861,6 +861,14 @@ type Execution struct {
 	// for a place or for another process that runs the scheduler.
 	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
 	MaxConsumers int `koanf:"max_consumers"`
+	// ExpressionMemoryMB is how much the texts, lists and objects may take that
+	// one `{{ }}` makes and still holds. An expression past it fails its node.
+	// Its result may take twice as much, because most of that can be the item's
+	// own data. The process takes a few times as much for a moment, so few large
+	// expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+	// memory where that is less.
+	// Env: KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB. Default: 0.
+	ExpressionMemoryMB int `koanf:"expression_memory_mb"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
 	// MaxConcurrent runs of its workers. A request past it waits up to a
@@ -2085,19 +2093,25 @@ const (
 	// workflowEnvPrefix opens the allowlist behind the $env expression root;
 	// workflowEnvironment in cmd/kilasflow reads it.
 	workflowEnvPrefix = "KILASFLOW_WORKFLOW_ENV_"
-	// cliURLVar and cliTokenVar are what the kilasflow CLI reads instead of a
-	// flag (internal/cli). It is the same binary as the server, so a shell or a
-	// container that configures both sets them in the server's environment too.
-	cliURLVar   = "KILASFLOW_URL"
-	cliTokenVar = "KILASFLOW_TOKEN"
-	// cliMCPTokenVar is the token of the CLI's own MCP server, which is not the
-	// server's /mcp.
-	cliMCPTokenVar = "KILASFLOW_MCP_TOKEN"
 	// externalSecretTokenPrefix is where a secret binding's manager token
 	// lives; internal/credentials reads it as BindingTokenEnvPrefix, and a
 	// test keeps the two equal.
 	externalSecretTokenPrefix = "KILASFLOW_EXTERNAL_SECRET_TOKEN_"
 )
+
+// cliVariables are what the kilasflow CLI reads instead of a flag
+// (internal/cli), `mcp serve --http` included. It is the same binary as the
+// server, so a shell or a container that configures both sets them in the
+// server's environment too. A test keeps them equal to what the CLI reads.
+var cliVariables = map[string]bool{
+	"KILASFLOW_URL":       true,
+	"KILASFLOW_TOKEN":     true,
+	"KILASFLOW_MCP_TOKEN": true,
+}
+
+// makeDevVariable is the port `make dev` runs the editor's own server on. The
+// Makefile exports it, so the server beside it has it as well.
+const makeDevVariable = "KILASFLOW_WEB_PORT"
 
 // composeVariables are what this repository's Compose files read from .env for
 // themselves: the image, the port on the host, the PostgreSQL container's
@@ -2118,8 +2132,9 @@ var composeVariables = map[string]bool{
 
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
-// workflow variable, a secret binding's manager token, or one of the CLI's three.
-// The Compose files' own variables count too: Compose has read them.
+// workflow variable, a secret binding's manager token, or one of the CLI's. The
+// variables of the Compose files and of `make dev` count too: those have read
+// them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
 // does — the setting was pointed elsewhere — is ignored now, and says so.
@@ -2127,7 +2142,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar || variable == cliMCPTokenVar || composeVariables[variable]
+		cliVariables[variable] || composeVariables[variable] || variable == makeDevVariable
 }
 
 // variablesNamedByConfig returns the environment variables the configuration
@@ -2385,6 +2400,9 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
+	}
+	if c.Execution.ExpressionMemoryMB < 0 || c.Execution.ExpressionMemoryMB > 4096 {
+		return fmt.Errorf("execution.expression_memory_mb %d must be between 0 and 4096; zero follows the server's memory", c.Execution.ExpressionMemoryMB)
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)

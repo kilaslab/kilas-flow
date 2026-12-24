@@ -51,7 +51,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, but not the files of that node's items. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
 | `$workflow`, `$execution`, `$runIndex`, `$nodeVersion` | This workflow and run. `$execution` has `id`, `mode`, `resumeUrl`, `approvalUrl`, `resumeFormUrl`, and `test`, which is true in a [test run](/guides/test-runs/). |
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
@@ -101,8 +101,8 @@ The next step gets a file only if your code returns it. An entry with base64 tex
 and `$getWorkflowStaticData('node')` one for this node. Change it, and it is saved when
 the run ends or starts to wait.
 
-- A run from the editor or through the API saves nothing, so a change made before a Wait is
-  gone after it. Runs from a trigger save. In n8n, a run through the API saves too.
+- A run from the editor or through the API keeps its changes to itself, also after a Wait,
+  and saves nothing. Runs from a trigger save. In n8n, a run through the API saves too.
 - A cancelled run saves nothing, and neither does code that throws.
 - Each object holds at most 256 KiB as JSON. It is deleted with the workflow, and an
   import from n8n does not bring it.

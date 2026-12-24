@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -235,6 +236,9 @@ type tenantQueueCounter interface {
 // Service claims queued execution records and persists their deterministic
 // runtime results. It is deliberately transport-independent.
 type Service struct {
+	// timezones is the zone of each workflow version a trigger asked about.
+	timezones *freshcache.Cache[string]
+
 	executions             ExecutionStore
 	binaries               binary.Store
 	catalog                workflow.Catalog
@@ -355,6 +359,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		sweepInterval:          sweepInterval,
 		maxTimeout:             deps.MaxTimeout,
 		defaultTimezone:        strings.TrimSpace(deps.DefaultTimezone),
+		timezones:              freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
 		relayPrefix:            deps.RelayPrefix,
 		relaySend:              deps.RelaySend,
 		publicBaseURL:          strings.TrimSuffix(deps.PublicBaseURL, "/"),
@@ -1053,7 +1058,7 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 			run: stored,
 			event: events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber,
+				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber, RunIndex: run.RunIndex,
 				Data: stored.Output, Redacted: redactedOutput,
 			},
 		})
@@ -2147,7 +2152,7 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 			}
 			service.publish(events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence,
+				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence, RunIndex: run.RunIndex,
 			})
 		}
 		// Queued work is cancelled without ever being claimed, so no worker
@@ -2164,13 +2169,25 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 	return record, nil
 }
 
+// CheckRunInput refuses a run input that no run could start from, so the
+// request that carries it is told rather than the run it would have queued.
+func CheckRunInput(payload json.RawMessage) error {
+	_, err := inputItem(payload)
+	return err
+}
+
+// inputItem reads a run's input as the item its trigger emits. An item is a
+// JSON object, so nothing else can be one; no input at all is an empty item.
 func inputItem(payload json.RawMessage) (workflow.Item, error) {
 	if len(payload) == 0 || string(payload) == "null" {
 		return workflow.Item{JSON: map[string]any{}}, nil
 	}
 	var input map[string]any
-	if err := json.Unmarshal(payload, &input); err != nil {
-		return workflow.Item{}, fmt.Errorf("manual input must be a JSON object: %w", err)
+	if err := decodeItems(payload, &input); err != nil {
+		if kind := jsonKind(payload); json.Valid(payload) && kind != "object" {
+			return workflow.Item{}, fmt.Errorf(`the run input must be a JSON object, such as {"name": "Ada"}, but it is a JSON %s`, kind)
+		}
+		return workflow.Item{}, fmt.Errorf("the run input could not be read as a JSON object: %w", err)
 	}
 	if input == nil {
 		input = map[string]any{}
@@ -2754,23 +2771,31 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 		return NewStaticData(nil)
 	}
 	tenant := repository.TenantScope{ID: record.TenantID}
-	return NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
+	data := NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
 		return service.staticData.LoadStaticData(ctx, tenant, record.WorkflowID)
 	})
+	data.own = !savesStaticData(record)
+	return data
+}
+
+// savesStaticData reports whether a run leaves what it changed in the
+// workflow's static data. Not a manual run, which is how a workflow is tested
+// from the editor, nor a test run of any trigger: the retry of a real run as a
+// trial must not move the cursor the next real run reads.
+func savesStaticData(record execution.Record) bool {
+	return record.Trigger != execution.TriggerManual && !record.Test
 }
 
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
-// changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor,
-// nor for a test run of any trigger: the retry of a real run as a trial must
-// not move the cursor the next real run reads.
+// changed it, whether it succeeded or failed; never for a cancelled run, and
+// never for one that savesStaticData leaves out.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
+	if service.staticData == nil || data == nil || !savesStaticData(record) {
 		return
 	}
 	switch record.Status {

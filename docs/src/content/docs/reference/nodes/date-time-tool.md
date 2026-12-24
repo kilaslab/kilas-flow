@@ -29,6 +29,6 @@ Guide: [AI agents](/guides/ai-agents/).
 | Round to<br />`roundTo` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
 | Direction<br />`roundMode` | options, default `roundDown`<br />One of `roundDown` or `roundUp`. |
 | Part<br />`part` | options, default `year`<br />One of `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute` or `second`. |
-| Format<br />`format` | string, default `yyyy-MM-dd'T'HH:mm:ssZZ`<br />Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| Format<br />`format` | string, default `yyyy-MM-dd'T'HH:mm:ssZZ`<br />Luxon's format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time, ZZ for an offset such as +07:00, X for Unix seconds. Text inside single quotes is kept as written. |
 | Timezone<br />`timezone` | string, default `UTC`<br />IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | Output field<br />`outputField` | string, default `date`<br />Which field on the outgoing item the result is written to. |

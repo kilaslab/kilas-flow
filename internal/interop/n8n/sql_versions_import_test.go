@@ -106,6 +106,23 @@ func TestEveryVersionOfADatabaseWriteSendsTheItemsValues(t *testing.T) {
 	}
 }
 
+// Version 1 of the PostgreSQL node keeps its settings under additionalFields,
+// where nothing read the ones that are options here.
+func TestAVersionOneDatabaseNodeKeepsItsAdditionalFields(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, legacyNodeFixture("n8n-nodes-base.postgres", 1, `{"operation":"executeQuery","query":"SELECT 1",
+	  "additionalFields":{"mode":"transaction","largeNumbersOutput":"numbers","newerThanThis":true}}`))
+	noBlockingIssues(t, result)
+	options, _ := nodeByName(result.Document, "Legacy").Parameters["options"].(map[string]any)
+	want := map[string]any{nodes.SQLOptionQueryBatching: nodes.BatchingTransaction, nodes.SQLOptionLargeNumbersOutput: "numbers"}
+	if !reflect.DeepEqual(options, want) {
+		t.Errorf("options = %#v, want %#v", options, want)
+	}
+	if issue, found := issueOn(result, "options"); !found || issue.Severity != n8n.SeverityDropped || !strings.Contains(issue.Reason, "newerThanThis") {
+		t.Errorf("issues = %+v, want one that says newerThanThis was dropped", result.Unsupported)
+	}
+}
+
 // What cannot be carried is named, on the parameter its author set, and stops
 // the import from looking finished.
 func TestADatabaseWriteThatCannotBeMappedIsBlocked(t *testing.T) {

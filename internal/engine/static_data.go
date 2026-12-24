@@ -30,13 +30,39 @@ type StaticData struct {
 	loaded  bool
 	entries map[string]json.RawMessage
 	changed bool
+	// own says that nothing of it is saved: it goes with the run.
+	own bool
 }
 
 // NewStaticData builds an execution's handle over load, which reads the
 // stored document (nil when there is none yet). A nil load starts empty: the
 // data then lives only as long as the execution.
 func NewStaticData(load func(context.Context) (json.RawMessage, error)) *StaticData {
-	return &StaticData{load: load}
+	return &StaticData{load: load, own: load == nil}
+}
+
+// carried is what a run that waits takes along, nil when it changed nothing or
+// when what it changed is saved.
+func (data *StaticData) carried() json.RawMessage {
+	if data == nil || !data.own {
+		return nil
+	}
+	document, _ := data.Changed()
+	return document
+}
+
+// carry puts back what the run had before it waited.
+func (data *StaticData) carry(document json.RawMessage) error {
+	if data == nil || !data.own || len(document) == 0 {
+		return nil
+	}
+	data.mu.Lock()
+	defer data.mu.Unlock()
+	if err := json.Unmarshal(document, &data.entries); err != nil {
+		return fmt.Errorf("the static data the run kept does not decode: %w", err)
+	}
+	data.loaded, data.changed = true, true
+	return nil
 }
 
 // ensure loads the document, once.

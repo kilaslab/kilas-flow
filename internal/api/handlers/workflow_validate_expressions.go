@@ -12,13 +12,19 @@ import (
 
 // expressionDiagnostics reports the expressions in a document that cannot do
 // what their author meant, whatever item reaches them: a template that does
-// not parse, which fails on every item, and one that names a node the
-// workflow does not have. `$('Name')` and `$items('Name')` fail on such a
+// not parse, which fails on every item, one that reads a name that means
+// nothing (`{{ $foo.x }}`, `{{ foo }}`) or calls a function that never
+// answers, and one that names a node the workflow does not have. `$('Name')` and `$items('Name')` fail on such a
 // name; the legacy `$node["Name"]` reads nothing from it, which is no better.
 // Each names the node and the parameter, by the label the editor shows
 // (`Fields to Set → x`).
 //
-// They are blocking, like a Go Code node that does not compile, and like that
+// A meaningless name that only some items get to, such as the right side of
+// `{{ $json.a || foo }}`, is a warning instead: the workflow may have run for
+// a year without reaching it, so calling the document invalid would be wrong,
+// and saying nothing hides why the first item without an `a` will fail.
+//
+// The rest are blocking, like a Go Code node that does not compile, and like that
 // check they belong to the dry run alone, not to the compiler. The compiler
 // runs on every production run, so a rule added there would turn a workflow
 // whose rarely-taken branch reads a deleted node into one that refuses every
@@ -32,12 +38,13 @@ import (
 //
 // A disabled node is skipped, because it never evaluates its parameters. Only
 // expression markers are read, so a Code node's source is not.
-func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog) []n8n.ImportIssue {
+func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog) ([]n8n.ImportIssue, []ValidationWarning) {
 	names := make(map[string]bool, len(document.Nodes))
 	for _, candidate := range document.Nodes {
 		names[candidate.Name] = true
 	}
 	var diagnostics []n8n.ImportIssue
+	var warnings []ValidationWarning
 	for index, candidate := range document.Nodes {
 		if candidate.Disabled {
 			continue
@@ -75,6 +82,17 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 				diagnostics = append(diagnostics, issue(site.Err.Error()))
 				continue
 			}
+			for _, name := range site.Unresolved {
+				found := issue(name.Reason)
+				if name.Always {
+					diagnostics = append(diagnostics, found)
+					continue
+				}
+				warnings = append(warnings, ValidationWarning{
+					NodeID: found.NodeID, Field: found.Field,
+					Reason: found.Reason + " (the node fails for an item that gets to this part of the expression)",
+				})
+			}
 			for _, name := range site.NodeNames {
 				if !names[name] {
 					diagnostics = append(diagnostics, issue(fmt.Sprintf("no node named %q in this workflow", name)))
@@ -82,7 +100,7 @@ func expressionDiagnostics(document workflow.Document, catalog workflow.Catalog)
 			}
 		}
 	}
-	return diagnostics
+	return diagnostics, warnings
 }
 
 // parameterPointer is the JSON pointer to a place in node index's parameters.

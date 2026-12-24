@@ -303,6 +303,13 @@ func summarizationExportVersion(node workflow.Node) float64 {
 	return 2
 }
 
+// namedTextLoss is about a chain that names the text to summarize.
+var namedTextLoss = Lossy{
+	Severity: SeverityLossy, Field: "textToSummarize",
+	Reason: "n8n's chain summarizes every text value in the item and has no field to name one text, so it " +
+		"was not carried. Keep only that text on the item (an Edit Fields node) before the chain",
+}
+
 // chainSummarizationToN8N writes the chain back in n8n's version 2 shape.
 func chainSummarizationToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if node.TypeVersion.Compare(summarizationTargetVersion) < 0 {
@@ -322,11 +329,7 @@ func chainSummarizationToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			}
 		}
 		if value, present := node.Parameters["textToSummarize"]; present && value != nil && value != "" && mode == "nodeInputJson" {
-			lossy = append(lossy, Lossy{
-				Severity: SeverityLossy, Field: "textToSummarize",
-				Reason: "n8n's chain summarizes every text value in the item and has no field to name one text, so it " +
-					"was not carried. Keep only that text on the item (an Edit Fields node) before the chain",
-			})
+			lossy = append(lossy, namedTextLoss)
 		}
 	}
 
@@ -402,8 +405,8 @@ func chainSummarizationV1ToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"exports as the whole-input mode; the two read the same items differently",
 		})
 	}
-	if value, present := node.Parameters["textToSummarize"]; present {
-		parameters["textToSummarize"] = toN8NValue(value)
+	if value := node.Parameters["textToSummarize"]; value != nil && value != "" {
+		lossy = append(lossy, namedTextLoss)
 	}
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)

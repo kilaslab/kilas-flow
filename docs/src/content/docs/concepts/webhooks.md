@@ -109,10 +109,8 @@ and a filter can answer before any of them.
 | A [trigger filter](#trigger-filters) that refuses the request | `200 {"filtered": true, "reason": "…"}`, and no run |
 
 **Immediately** suits work that takes longer than the sender will wait. Under
-*Options*, *Response code* sets the status (100 to 599) and *Response headers* adds
-headers. *Response data* sends your own text as `text/html`, and *No response body*
-sends only the status. To send a header more than once, [name it on several
-rows](#one-header-several-times).
+*Options*, *Response code* sets the status (100 to 599). *Response data* sends your own text as `text/html`, and *No response body*
+sends only the status.
 
 **When the last node finishes** shapes its answer by *Response data*: the first item
 as an object, all entries as an array, or the status with an empty body. If no node
@@ -135,6 +133,10 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers
   are separate processes, both must share that storage. The caller gets `503` without
   storage and `500` for a file that cannot be read, and the server log says why.
+
+*Response headers* under *Options* go with the workflow's answer in every mode. A Respond
+to Webhook node that sets the same header wins. A refused request or a failed run is answered
+without them. To send a header more than once, [name it on several rows](#one-header-several-times).
 
 In both waiting modes a failed run answers `500 {"message":"Error in workflow"}`. The
 run has the error itself.
@@ -180,6 +182,9 @@ leaves nothing under Executions.
   ]
 }
 ```
+
+`$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
+the workflow itself.
 
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.

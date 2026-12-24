@@ -237,7 +237,7 @@ func saveConfig(path string, file fileConfig) error {
 // invocation was right and the environment would not take it, which is exit 1
 // rather than a usage error.
 func configWriteError(format string, args ...any) *ExitError {
-	return &ExitError{Code: ExitFailure, ErrCode: "config_error", Message: fmt.Sprintf(format, args...)}
+	return &ExitError{Code: ExitFailure, ErrCode: "config_error", Message: fmt.Sprintf(format, args...), phrase: phrase{format, args}}
 }
 
 // settings resolves the chain once per invocation and remembers the answer, so

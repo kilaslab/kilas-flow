@@ -523,7 +523,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 // never resume.
 func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage) (workflow.NodeOutput, error) {
 	var output workflow.NodeOutput
-	if err := json.Unmarshal(raw, &output); err != nil {
+	if err := decodeItems(raw, &output); err != nil {
 		return nil, fmt.Errorf("decode resume output: %w", err)
 	}
 	want := 1
@@ -757,6 +757,8 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	if err != nil {
 		return true, fmt.Errorf("park execution as waiting: %w", err)
 	}
+	// The store reads the row alone, which does not say that a run is a trial.
+	suspendedRecord.Test = record.Test
 	// What the half before the wait changed is kept now, as n8n keeps it,
 	// so the half that resumes loads it.
 	service.saveStaticData(ctx, suspendedRecord, result.StaticData)
@@ -848,7 +850,7 @@ func (service *Service) publishTraceEvent(record execution.Record, run NodeRun, 
 	output, _ := json.Marshal(run.Output)
 	service.publish(events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-		NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequence,
+		NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequence, RunIndex: run.RunIndex,
 		Data: output,
 	})
 }

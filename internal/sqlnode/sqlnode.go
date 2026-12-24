@@ -379,7 +379,7 @@ func (connection *Connection) Close() error {
 		returned.pool.give(&returned)
 		return nil
 	}
-	err := connection.db.Close()
+	err := connection.end()
 	if pool := connection.pool; pool != nil {
 		connection.pool = nil
 		pool.leave(connection.key)

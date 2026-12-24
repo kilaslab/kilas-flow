@@ -115,12 +115,9 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 		value any
 		err   error
 	}
-	// The evaluator takes no context — it is called from the runner with the
-	// run's own deadline already in hand, and it is bounded by the data it
-	// walks — so the deadline releases the *request* rather than the walk: the
-	// caller is answered at the budget instead of being held open by a
-	// pathological expression. The goroutine finishes on its own and is
-	// discarded.
+	// The evaluator looks at the deadline only now and then, so the caller is
+	// answered at the deadline and the goroutine ends a little later.
+	roots.Done = deadline.Done()
 	answered := make(chan outcome, 1)
 	go func() {
 		var result outcome
@@ -268,8 +265,8 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	if err != nil {
 		return expression.Context{}, err
 	}
-	roots.JSON = current.JSON
-	roots.Input = expressionPorts(input)
+	roots.JSON, roots.Binary = current.JSON, current.FileMetadata()
+	roots.Input, roots.InputFiles = expressionPorts(input), inputFiles(input)
 	roots.ItemIndex, roots.RunIndex = itemIndex, picked.run
 	// The runtime pairs `.item` per item in Request.ExpressionContext, from
 	// the origin the item carries; the stored input carries the same one.
@@ -476,7 +473,7 @@ func expressionOutput(payload json.RawMessage) (workflow.NodeOutput, bool) {
 		return nil, false
 	}
 	var output workflow.NodeOutput
-	if err := json.Unmarshal(execution.Redact(payload), &output); err != nil {
+	if err := decodeItems(execution.Redact(payload), &output); err != nil {
 		return nil, false
 	}
 	return output, true
@@ -490,7 +487,7 @@ func expressionInput(payload json.RawMessage) workflow.NodeInput {
 		return nil
 	}
 	var input workflow.NodeInput
-	if err := json.Unmarshal(execution.Redact(payload), &input); err != nil {
+	if err := decodeItems(execution.Redact(payload), &input); err != nil {
 		return nil
 	}
 	return input

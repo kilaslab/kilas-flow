@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -285,7 +286,7 @@ func convertItemToFile(operation string, parameters map[string]any, item workflo
 		}
 		media := optionText(options, "mimeType", "")
 		if media == "" {
-			media = http.DetectContentType(contents)
+			media = binary.MediaType(http.DetectContentType(contents), fileNameOption(options, "file"), contents)
 		}
 		return compressionFile{name: fileNameOption(options, "file"), mediaType: media, contents: contents}, nil
 	default:

@@ -56,13 +56,13 @@ func (ctx *Context) jsonFlag(name, value string) (json.RawMessage, error) {
 	trimmed := strings.TrimSpace(value)
 	switch {
 	case trimmed == "":
-		return nil, usageError("no %s: pass --%s as JSON, @<file>, or - for stdin", name, name)
+		return nil, usageError("no %s: pass %s as JSON, @<file>, or - for stdin", name, ownWords("--"+name))
 	case trimmed == "-":
 		return readDocument(ctx.Env.localFS(), "-", ctx.Env.Stdin)
 	case strings.HasPrefix(trimmed, "@"):
 		return readDocument(ctx.Env.localFS(), strings.TrimPrefix(trimmed, "@"), ctx.Env.Stdin)
 	case !json.Valid([]byte(trimmed)):
-		return nil, usageError("--%s is not valid JSON: %s", name, trimmed)
+		return nil, usageError("%s is not valid JSON: %s", ownWords("--"+name), trimmed)
 	default:
 		return json.RawMessage(trimmed), nil
 	}
@@ -76,7 +76,7 @@ func (ctx *Context) jsonObjectFlag(name, value string) (json.RawMessage, error) 
 	}
 	var members map[string]json.RawMessage
 	if json.Unmarshal(raw, &members) != nil || members == nil {
-		return nil, usageError(`--%s takes a JSON object, such as '{"name":"value"}'`, name)
+		return nil, usageError(`%s takes a JSON object, such as '{"name":"value"}'`, ownWords("--"+name))
 	}
 
 	return raw, nil

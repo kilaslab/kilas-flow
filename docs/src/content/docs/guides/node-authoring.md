@@ -101,8 +101,9 @@ $ nodepackgen validate ./packs/acme
 nodepackgen: packs are valid
 ```
 
-This lists every problem at once, with the same rules as the server. Run it after each
-edit. On the server's own machine, `kilasflow pack validate` [checks a pack
+This lists every problem at once, with the same rules as the server. A `warning` does not
+fail it: a credential type that this pack does not declare may come from another pack. Run
+it after each edit. On the server's own machine, `kilasflow pack validate` [checks a pack
 too](/reference/cli/#kilasflow-pack-validate).
 
 ## Step 3: Add an operation

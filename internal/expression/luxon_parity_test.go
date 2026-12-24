@@ -317,3 +317,23 @@ func mustZone(t *testing.T, name string) *time.Location {
 	}
 	return zone
 }
+
+// A month is not a number of days: from the 31st it ends on a shorter month's
+// last day, and a duration's largest unit goes first however it is written.
+func TestDatesMoveAsLuxonMovesThem(t *testing.T) {
+	t.Parallel()
+
+	durations := []string{
+		"{ months: 1 }", "{ months: 13 }", "{ quarters: 1 }", "{ years: 1 }", "{ years: 1, months: 1 }", "{ weeks: 1 }", "{ days: 40 }",
+		"{ days: 1, months: 1 }", "{ hours: 5, days: 1, months: 1 }", "{ minutes: 90 }", "{ hours: 24 }", "{ months: 0 }",
+	}
+	var sources []string
+	for _, start := range []string{"2026-01-31T09:30", "2026-03-31T23:59", "2028-02-29T00:00", "2026-12-31T12:00", "2026-03-28T02:30", "2026-10-24T02:30", "2026-08-15T08:00"} {
+		for _, duration := range durations {
+			for _, move := range []string{"plus", "minus"} {
+				sources = append(sources, "DateTime.fromISO("+quoted(start)+")."+move+"("+duration+").toISO()")
+			}
+		}
+	}
+	sameAsLuxon(t, sources)
+}

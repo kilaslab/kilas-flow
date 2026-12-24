@@ -121,7 +121,7 @@ func apiEndpointTrigger() node.Definition {
 					},
 					{
 						Key: "responseHeaders", Label: "Response headers", Kind: node.PropertyKeyValue,
-						Description: "Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own.",
+						Description: "Headers for the answers of the workflow. A Respond to Webhook node that sets the same header wins.",
 						TypeOptions: &node.TypeOptions{RepeatedNames: true},
 					},
 					{
