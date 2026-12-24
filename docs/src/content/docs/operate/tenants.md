@@ -107,6 +107,9 @@ curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $ACME_KEY" \
   workspace answer `403`.
 - Without `workflowId`, `workflow:read` also covers schedules, variables, published endpoints
   and tools, usage, the overview and the notification log.
+- When a person adds something the key may not use, such as an Execute Command node or a
+  credential without **Allowed hosts**, a person has to switch that version on. The version
+  that was running keeps running.
 - **`expiresAt`** (RFC 3339) ends the key at that time.
 - A scoped key reads a waiting run without its `resumeUrl` and `approvalUrl`.
 

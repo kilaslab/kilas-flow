@@ -89,9 +89,20 @@ func confinedCaller(ctx context.Context) (embed.Session, bool, string, bool) {
 // own key — is unaffected: its caller is the tenant, and the tenant may
 // reference anything it owns.
 func confinedDocumentProblem(ctx context.Context, store repository.CredentialRepository, tenant repository.TenantScope, document workflow.Document) error {
+	issues, err := confinedDocumentIssues(ctx, store, tenant, document)
+	if err != nil || len(issues) == 0 {
+		return err
+	}
+	_, _, caller, _ := confinedCaller(ctx)
+	return huma.Error403Forbidden(caller + " cannot use that workflow document: " + strings.Join(issues, "; "))
+}
+
+// confinedDocumentIssues says, one sentence each, what in a document is outside
+// the authority of the confined caller making the request.
+func confinedDocumentIssues(ctx context.Context, store repository.CredentialRepository, tenant repository.TenantScope, document workflow.Document) ([]string, error) {
 	session, embedded, caller, confined := confinedCaller(ctx)
 	if !confined {
-		return nil
+		return nil, nil
 	}
 	var issues []string
 	// A session is not told anything about a credential outside its grant —
@@ -132,16 +143,12 @@ func confinedDocumentProblem(ctx context.Context, store repository.CredentialRep
 	if errors.Is(err, errNoCredentialStore) {
 		// Without the store the scope cannot be read, and an unchecked
 		// credential is exactly the hole this closes.
-		return huma.Error503ServiceUnavailable("credential storage unavailable: " + caller + " cannot attach a credential here")
+		return nil, huma.Error503ServiceUnavailable("credential storage unavailable: " + caller + " cannot attach a credential here")
 	}
 	if err != nil {
-		return serverProblem(ctx, "credential scope check failed", err)
+		return nil, serverProblem(ctx, "credential scope check failed", err)
 	}
-	issues = append(issues, unscoped...)
-	if len(issues) == 0 {
-		return nil
-	}
-	return huma.Error403Forbidden(caller + " cannot use that workflow document: " + strings.Join(issues, "; "))
+	return append(issues, unscoped...), nil
 }
 
 // keyWorkspaceConfinement is what a scoped key may do with the KilasFlow node.
@@ -175,7 +182,7 @@ func (handler *Workflows) confinedDocumentProblem(ctx context.Context, document 
 // minted on purpose — workflow:publish for a named revision, workflow:activate
 // for the latest — and either way the revision is checked against the
 // session's own confinement first (confinedVersionProblem, and
-// confinedStoredProblem in Activate). So the active revision is either one the
+// checkedActivationRevision in Activate). So the active revision is either one the
 // owner authored or one held to a confinement minted from such a revision: a
 // session can narrow what the next session is minted with, never widen it
 // beyond what a mint granted. And the point of minting the confinement here
@@ -237,15 +244,48 @@ func (handler *Workflows) confinedVersionProblem(ctx context.Context, workflowID
 // otherwise execute with the tenant's authority. Checking here rather than in
 // the engine is deliberate: an embed session and a scoped key are HTTP-layer
 // identities, and this is the route by which one starts a run.
-func (handler *Workflows) confinedStoredProblem(ctx context.Context, workflowID string) error {
+//
+// It names the revision it checked, for the run to execute that one: a person
+// may save another before the run is queued. It names none for an unconfined
+// caller.
+func (handler *Workflows) confinedStoredProblem(ctx context.Context, workflowID string) (string, error) {
 	if _, _, _, confined := confinedCaller(ctx); !confined {
-		return nil
+		return "", nil
 	}
 	stored, err := handler.workflows.Get(ctx, handler.tenant(ctx), workflowID)
 	if err != nil {
-		return handler.problem(ctx, err)
+		return "", handler.problem(ctx, err)
 	}
-	return handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
+	return stored.LatestVersion.ID, handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
+}
+
+// checkedActivationRevision checks the revision an activation would pin, the
+// latest one, and names it so that the activation can pin that one and no
+// newer: a person may save between the check and the pin. It names none for an
+// unconfined caller, who activates whatever is latest.
+//
+// An agent cannot repair a refusal here by itself: its own saves pass the same
+// check, so what is refused came from somebody else. The answer says who acts.
+func (handler *Workflows) checkedActivationRevision(ctx context.Context, workflowID string) (string, error) {
+	_, embedded, _, confined := confinedCaller(ctx)
+	if !confined {
+		return "", nil
+	}
+	stored, err := handler.workflows.Get(ctx, handler.tenant(ctx), workflowID)
+	if err != nil {
+		return "", handler.problem(ctx, err)
+	}
+	if embedded {
+		return stored.LatestVersion.ID, handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
+	}
+	issues, err := confinedDocumentIssues(ctx, handler.credentials, handler.tenant(ctx), stored.LatestVersion.Document)
+	if err != nil {
+		return "", err
+	}
+	if len(issues) > 0 {
+		return "", huma.Error403Forbidden("A person has to switch this workflow on. Its latest version uses what an agent token may not: " + strings.Join(issues, "; "))
+	}
+	return stored.LatestVersion.ID, nil
 }
 
 // workflowMaker says which API key made a workflow. A store that cannot say

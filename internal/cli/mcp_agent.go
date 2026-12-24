@@ -28,6 +28,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/kilaslab/kilas-flow/internal/mcp"
 )
 
@@ -446,6 +448,26 @@ const (
 	// any of it is cut. A document or a list is far below it.
 	agentReadMax = 4 << 20
 )
+
+// agentCutting is how much answer text is taken apart at one time. In pieces an
+// answer takes some fifty times its length, so the calls of a busy server take
+// turns: the small ones side by side, a long one by itself.
+var agentCutting = semaphore.NewWeighted(agentReadMax)
+
+func (h *mcpHandler) cutAnswer(path, answer string) string {
+	ctx := h.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	weight := min(int64(len(answer)), agentReadMax)
+	if err := agentCutting.Acquire(ctx, weight); err != nil {
+		// The caller is gone.
+		return ""
+	}
+	defer agentCutting.Release(weight)
+
+	return agentAnswer(path, answer)
+}
 
 // agentAnswer cuts one envelope down to what the next step needs. What it does
 // not recognise it leaves alone, and a workflow document is never cut: an agent

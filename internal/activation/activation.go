@@ -78,6 +78,26 @@ func (manager *Manager) Activate(ctx context.Context, tenant repository.TenantSc
 	if err != nil {
 		return workflow.StoredWorkflow{}, nil, err
 	}
+	return manager.register(ctx, tenant, stored)
+}
+
+// ActivateRevision is Activate for a caller that was checked against one
+// revision: it pins that one, or answers repository.ErrRevisionChanged when it
+// is no longer the latest.
+func (manager *Manager) ActivateRevision(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (workflow.StoredWorkflow, []webhook.Notice, error) {
+	if manager == nil || manager.workflows == nil || manager.catalog == nil {
+		return workflow.StoredWorkflow{}, nil, ErrUnavailable
+	}
+	stored, err := manager.workflows.ActivateRevision(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID))
+	if err != nil {
+		return workflow.StoredWorkflow{}, nil, err
+	}
+	return manager.register(ctx, tenant, stored)
+}
+
+// register runs the trigger hooks of a workflow that was just activated, and
+// switches it off again when one fails.
+func (manager *Manager) register(ctx context.Context, tenant repository.TenantScope, stored workflow.StoredWorkflow) (workflow.StoredWorkflow, []webhook.Notice, error) {
 	if manager.triggers == nil {
 		return stored, nil, nil
 	}
