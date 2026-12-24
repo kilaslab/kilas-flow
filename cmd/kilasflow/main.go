@@ -921,6 +921,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:      log,
+		ReadMemory:  readMemory(containerMemory(os.DirFS("/sys/fs/cgroup"))),
 		Executions:  executions,
 		Binaries:    binaries,
 		Events:      eventBroker,

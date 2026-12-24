@@ -262,8 +262,11 @@ type checkpointHead struct {
 	Partial     present            `json:"partial"`
 	Reenter     present            `json:"reenter"`
 	Input       workflow.NodeInput `json:"input"`
-	ChatMessage string             `json:"chatMessage"`
-	Page        json.RawMessage    `json:"page"`
+	// InputLeftOut is set in what shortCheckpoint makes of one with a large
+	// input.
+	InputLeftOut bool            `json:"inputLeftOut"`
+	ChatMessage  string          `json:"chatMessage"`
+	Page         json.RawMessage `json:"page"`
 }
 
 // present is whether a field is there and not null, whatever it holds.

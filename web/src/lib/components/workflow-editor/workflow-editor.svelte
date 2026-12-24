@@ -3768,6 +3768,7 @@
 				name={selectedNode.name}
 				nodeKey={selectedNode.id}
 				run={selectedLastRun}
+				executionId={lastRun?.id ?? null}
 				trigger={isTriggerNode(selectedNode, definitions)}
 				canRunStep={canRunStep}
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}

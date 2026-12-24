@@ -107,8 +107,9 @@ function holdsRedaction(value: unknown): boolean {
  * `none` when the run recorded no output for it (it never ran, was skipped or
  * failed): pinning that would pin an empty output behind the user's back.
  */
-export function pinnableOutput(run: Pick<ExecutionNodeRunResource, 'status' | 'output'> | null | undefined): { items: Item[]; blocked?: undefined } | { items?: undefined; blocked: PinBlock } {
+export function pinnableOutput(run: Pick<ExecutionNodeRunResource, 'status' | 'output' | 'omitted'> | null | undefined): { items: Item[]; blocked?: undefined } | { items?: undefined; blocked: PinBlock } {
 	if (!run || (run.status !== 'succeeded' && run.status !== 'reused' && run.status !== 'pinned')) return { blocked: 'none' };
+	if (run.omitted?.output) return { blocked: 'too-large' };
 	const first = Array.isArray(run.output) ? (run.output as unknown[])[0] : undefined;
 	if (!Array.isArray(first)) return { blocked: 'none' };
 	const items: Item[] = [];

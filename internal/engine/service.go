@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -104,6 +106,9 @@ type CredentialStore interface {
 
 // ServiceDeps configures one local durable execution worker.
 type ServiceDeps struct {
+	// ReadMemory is how many bytes reading runs with much data back may take
+	// together. Zero sets no limit.
+	ReadMemory int64
 	// Binaries stores item payloads. Nil leaves a node that needs one failing
 	// with a clear message rather than silently dropping an attachment.
 	Binaries    binary.Store
@@ -258,6 +263,9 @@ type Service struct {
 	variables              VariableSource
 	workerID               string
 	defaultTimeout         time.Duration
+	reading                *semaphore.Weighted
+	readingMost            int64
+	heads                  checkpointHeads
 	leaseDuration          time.Duration
 	pollInterval           time.Duration
 	sweepInterval          time.Duration
@@ -355,6 +363,8 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		events:                 deps.Events,
 		environment:            environment,
 		variables:              deps.Variables,
+		reading:                readBudget(deps.ReadMemory),
+		readingMost:            deps.ReadMemory,
 		workerID:               deps.WorkerID,
 		defaultTimeout:         deps.DefaultTimeout,
 		leaseDuration:          deps.LeaseDuration,

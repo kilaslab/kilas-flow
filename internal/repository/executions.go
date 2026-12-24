@@ -1388,7 +1388,8 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 
 // Cancel persists a cancellation request. Queued work becomes terminal before
 // any worker can claim it; running work enters cancelling so its local worker
-// can observe the request and write the final cancelled state.
+// can observe the request and write the final cancelled state. The record comes
+// without its output and the data of its node runs.
 func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1396,8 +1397,9 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	if executionID == "" {
 		return execution.Record{}, fmt.Errorf("execution ID is required")
 	}
+	withoutOutput := []string{"output"}
 	var model executionModel
-	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit(withoutOutput...).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
 		return execution.Record{}, mapNotFound(err, "execution")
 	}
 	now := time.Now().UTC()
@@ -1411,7 +1413,7 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 		if err := store.cancelWaiting(ctx, tenant, executionID, now); err != nil {
 			return execution.Record{}, err
 		}
-		return store.Get(ctx, tenant, executionID)
+		return store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
 	case execution.StatusQueued:
 		updates["status"] = string(execution.StatusCancelled)
 		updates["finished_at"] = &now
@@ -1442,7 +1444,7 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("cancel execution: %w", err)
 	}
-	return store.Get(ctx, tenant, executionID)
+	return store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
 }
 
 // waitCancelledError is the node-run error a wait cancelled in place carries,

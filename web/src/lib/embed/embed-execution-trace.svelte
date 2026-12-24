@@ -17,6 +17,7 @@
 	import { isTerminalStatus } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel } from '#lib/workflow-editor/execution.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { traceRefetchInterval } from './executions';
@@ -56,7 +57,7 @@
 	let back = $state<HTMLElement | null>(null);
 	onMount(() => back?.focus());
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', undefined, () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => SHOWN_RUN, () => ({
 		query: {
 			enabled: executionId !== null,
 			// The embed cannot follow a run over its event stream (an

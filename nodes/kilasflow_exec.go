@@ -254,7 +254,11 @@ func (call *kilasFlowCall) getExecution() ([]workflow.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	record, err := call.workspace.GetExecution(call.ctx, id)
+	read := call.workspace.GetExecutionHead
+	if call.includeData() {
+		read = call.workspace.GetExecution
+	}
+	record, err := read(call.ctx, id)
 	if err != nil {
 		return nil, call.executionProblem(id, err)
 	}
@@ -266,7 +270,7 @@ func (call *kilasFlowCall) deleteExecution() ([]workflow.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	record, err := call.workspace.GetExecution(call.ctx, id)
+	record, err := call.workspace.GetExecutionHead(call.ctx, id)
 	if err != nil {
 		return nil, call.executionProblem(id, err)
 	}

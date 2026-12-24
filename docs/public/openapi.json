@@ -3874,6 +3874,10 @@
           "nodeId": {
             "type": "string"
           },
+          "omitted": {
+            "$ref": "#/components/schemas/OmittedNodeRunData",
+            "description": "What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was."
+          },
           "output": {},
           "response": {},
           "runIndex": {
@@ -4055,6 +4059,10 @@
               "array",
               "null"
             ]
+          },
+          "omitted": {
+            "$ref": "#/components/schemas/OmittedExecutionData",
+            "description": "What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was."
           },
           "output": {},
           "parentExecutionId": {
@@ -5628,6 +5636,46 @@
         "required": [
           "authorizeUrl"
         ],
+        "type": "object"
+      },
+      "OmittedExecutionData": {
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OmittedNodeRunData": {
+        "additionalProperties": false,
+        "properties": {
+          "aiLog": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "console": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "input": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "output": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "response": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "Option": {
@@ -12005,6 +12053,18 @@
               "default": true,
               "description": "false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything.",
+            "explode": false,
+            "in": "query",
+            "name": "maxDataBytes",
+            "schema": {
+              "description": "At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],

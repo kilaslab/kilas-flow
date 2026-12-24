@@ -426,6 +426,24 @@ type ExecutionNodeRunResource struct {
 	AILog      *AICallLog `json:"aiLog,omitempty" doc:"The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	// Omitted is set where maxDataBytes left a part of the run out.
+	Omitted *OmittedNodeRunData `json:"omitted,omitempty" doc:"What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was."`
+}
+
+// OmittedNodeRunData says how large the parts of a node run are that an answer
+// leaves out.
+type OmittedNodeRunData struct {
+	Input    int64 `json:"input,omitempty"`
+	Output   int64 `json:"output,omitempty"`
+	Response int64 `json:"response,omitempty"`
+	Console  int64 `json:"console,omitempty"`
+	AILog    int64 `json:"aiLog,omitempty"`
+}
+
+// OmittedExecutionData is the same for the execution itself.
+type OmittedExecutionData struct {
+	Input  int64 `json:"input,omitempty"`
+	Output int64 `json:"output,omitempty"`
 }
 
 // AICallLog is the call log of one node run.
@@ -540,6 +558,8 @@ type ExecutionResource struct {
 	WaitingQuestion    string                     `json:"waitingQuestion,omitempty" doc:"What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens"`
 	NodeRuns           []ExecutionNodeRunResource `json:"nodeRuns"`
 	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
+	// Omitted is set where maxDataBytes left the input or the output out.
+	Omitted *OmittedExecutionData `json:"omitted,omitempty" doc:"What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was."`
 }
 
 type executionOutput struct {
@@ -1551,16 +1571,20 @@ func executionResource(record execution.Record) ExecutionResource {
 		NodeRuns:   make([]ExecutionNodeRunResource, 0, len(record.NodeRuns)),
 	}
 	for _, nodeRun := range record.NodeRuns {
-		resource.NodeRuns = append(resource.NodeRuns, ExecutionNodeRunResource{
-			NodeID: nodeRun.NodeID, Attempt: nodeRun.Attempt, RunIndex: nodeRun.RunIndex, Sequence: nodeRun.Sequence,
-			Status: nodeRun.Status, Input: execution.Redact(nodeRun.Input),
-			Output: execution.Redact(nodeRun.Output), Error: execution.Redact(nodeRun.Error),
-			Response: execution.RedactResponse(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
-			AILog:     aiCallLog(nodeRun.AILog),
-			StartedAt: nodeRun.StartedAt, FinishedAt: nodeRun.FinishedAt,
-		})
+		resource.NodeRuns = append(resource.NodeRuns, nodeRunResource(nodeRun))
 	}
 	return resource
+}
+
+func nodeRunResource(nodeRun execution.NodeRun) ExecutionNodeRunResource {
+	return ExecutionNodeRunResource{
+		NodeID: nodeRun.NodeID, Attempt: nodeRun.Attempt, RunIndex: nodeRun.RunIndex, Sequence: nodeRun.Sequence,
+		Status: nodeRun.Status, Input: execution.Redact(nodeRun.Input),
+		Output: execution.Redact(nodeRun.Output), Error: execution.Redact(nodeRun.Error),
+		Response: execution.RedactResponse(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
+		AILog:     aiCallLog(nodeRun.AILog),
+		StartedAt: nodeRun.StartedAt, FinishedAt: nodeRun.FinishedAt,
+	}
 }
 
 // TriggerCoordinator registers and unregisters a workflow's triggers with the

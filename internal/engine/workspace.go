@@ -62,6 +62,9 @@ type Workspace interface {
 	DeactivateWorkflow(ctx context.Context, workflowID string) (workflow.StoredWorkflow, error)
 	ListExecutions(ctx context.Context, filter repository.ExecutionFilter) (repository.ExecutionPage, error)
 	GetExecution(ctx context.Context, executionID string) (execution.Record, error)
+	// GetExecutionHead is GetExecution without the data of the run and of its
+	// nodes, which can be large.
+	GetExecutionHead(ctx context.Context, executionID string) (execution.Record, error)
 	DeleteExecution(ctx context.Context, executionID string) error
 }
 
@@ -138,7 +141,17 @@ func (workspace *tenantWorkspace) ListExecutions(ctx context.Context, filter rep
 }
 
 func (workspace *tenantWorkspace) GetExecution(ctx context.Context, executionID string) (execution.Record, error) {
-	return workspace.service.Get(ctx, workspace.tenant, executionID)
+	record, done, err := workspace.service.GetDecoded(ctx, workspace.tenant, executionID)
+	if err != nil {
+		return execution.Record{}, err
+	}
+	done()
+	return record, nil
+}
+
+// GetExecutionHead reads an execution without its data.
+func (workspace *tenantWorkspace) GetExecutionHead(ctx context.Context, executionID string) (execution.Record, error) {
+	return workspace.service.GetHead(ctx, workspace.tenant, executionID)
 }
 
 // DeleteExecution removes one finished execution the way DELETE
@@ -151,7 +164,7 @@ func (workspace *tenantWorkspace) DeleteExecution(ctx context.Context, execution
 	if !ok {
 		return ErrWorkspaceUnavailable
 	}
-	record, err := workspace.service.Get(ctx, workspace.tenant, executionID)
+	record, err := workspace.service.GetHead(ctx, workspace.tenant, executionID)
 	if err != nil {
 		return err
 	}

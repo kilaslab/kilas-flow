@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { AICallLog } from './aICallLog';
+import type { OmittedNodeRunData } from './omittedNodeRunData';
 
 export interface ExecutionNodeRunResource {
   /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
@@ -18,6 +19,8 @@ export interface ExecutionNodeRunResource {
   finishedAt?: string;
   input?: unknown;
   nodeId: string;
+  /** What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. */
+  omitted?: OmittedNodeRunData;
   output?: unknown;
   response?: unknown;
   /** The Nth time this node ran in the execution, counting from zero. Distinct from attempt, which counts retries of one run. */

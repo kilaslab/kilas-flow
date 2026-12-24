@@ -665,6 +665,27 @@ func TestAnAnswerTooLargeToKeepIsReadFromTheRun(t *testing.T) {
 	})
 }
 
+// A repeat reads the run back, and takes its turn among the readers of large
+// runs: one that this server has no memory for is refused, and not run again.
+func TestARepeatDoesNotReadMoreThanTheServerHasMemoryFor(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.activate(t, endpointDocument("Huge", keyedEndpoint("/huge", nil), s.step.node("make"),
+			respondNode(fmt.Sprintf(`{{ "x".repeat(%d) }}`, testReadMemory/decodedCopies+1), 200)))
+		if first := s.post("/v1/huge", "once", `{}`); first.Code != http.StatusOK || first.Body.Len() <= testReadMemory/decodedCopies {
+			t.Fatalf("the first answer = %d with %d bytes: %.200s", first.Code, first.Body.Len(), first.Body)
+		}
+		settled()
+		again := s.post("/v1/huge", "once", `{}`)
+		if again.Code != http.StatusServiceUnavailable || again.Header().Get("Retry-After") == "" {
+			t.Errorf("the repeat = %d with %d bytes: %.200s", again.Code, again.Body.Len(), again.Body)
+		}
+		if calls := s.step.calls.Load(); calls != 1 {
+			t.Errorf("one request ran %d times", calls)
+		}
+	})
+}
+
 // A file is an answer like any other: its bytes are kept, and not only the
 // name of a file that is deleted with its run.
 func TestAFileAnswerIsKeptAsItsBytes(t *testing.T) {

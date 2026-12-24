@@ -461,7 +461,8 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer := newKeptAnswer(w)
 	answer.replayed = true
 	if kept.Status == 0 {
-		write, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
+		write, done, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
+		defer done()
 		switch {
 		case errors.Is(err, repository.ErrNotFound):
 			if !fresh(false) {
@@ -501,40 +502,55 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 
 // answerFromRun returns what writes a run's answer to its caller, for a repeat of
 // the request that started it. That is nil while the run has not answered, and
-// the error ErrNotFound when it is not kept.
-func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (func(http.ResponseWriter), error) {
+// the error ErrNotFound when it is not kept. done is called when the answer is
+// written, or will not be.
+func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (write func(http.ResponseWriter), done func(), err error) {
+	done = func() {}
 	mode := responseMode(binding)
 	if mode == modeImmediate {
-		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil
+		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, done, nil
 	}
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	status, err := handler.executionStatus(ctx, tenant, executionID)
 	if err != nil {
-		return nil, err
+		return nil, done, err
 	}
 	if terminal(status) {
-		finished, err := handler.runner.Get(ctx, tenant, executionID)
+		finished, read, err := handler.finishedRun(ctx, tenant, executionID)
 		if err != nil {
-			return nil, err
+			return nil, done, err
 		}
 		if mode == modeStreaming {
-			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, nil
+			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, read, nil
 		}
-		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, nil
+		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, read, nil
 	}
 	// A Respond node answers while the run goes on, which may be for days.
 	if runs, ok := handler.runner.(RunReader); ok && mode != modeStreaming {
 		answered, err := runs.ChatMessagesAfter(ctx, tenant, executionID, 0)
 		if err != nil {
-			return nil, err
+			return nil, done, err
 		}
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
 				writeResponse(w, handler.bound(released, response, binding, executionID))
-			}, nil
+			}, done, nil
 		}
 	}
-	return nil, nil
+	return nil, done, nil
+}
+
+// finishedRun reads a stored run with its data, which can be much: it takes its
+// turn among the other readers of such runs. done is called when the record is
+// not needed any more.
+func (handler *Handler) finishedRun(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, done func(), err error) {
+	if reader, ok := handler.runner.(interface {
+		GetDecoded(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, func(), error)
+	}); ok {
+		return reader.GetDecoded(ctx, tenant, executionID)
+	}
+	record, err = handler.runner.Get(ctx, tenant, executionID)
+	return record, func() {}, err
 }
 
 // keepAnswer stores an answer for the retries of its request. One that could

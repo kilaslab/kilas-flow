@@ -128,11 +128,13 @@ type Wait struct {
 	ResumeToken  string
 	Checkpoint   json.RawMessage
 	ResumeOutput json.RawMessage
-	RunCount     int
-	ExpiresAt    time.Time
-	ConsumedAt   *time.Time
-	Outcome      string
-	CreatedAt    time.Time
+	// CheckpointBytes is how long the checkpoint is, where it was left out.
+	CheckpointBytes int64
+	RunCount        int
+	ExpiresAt       time.Time
+	ConsumedAt      *time.Time
+	Outcome         string
+	CreatedAt       time.Time
 }
 
 func waitFromModel(model executionWaitModel) Wait {
@@ -286,13 +288,13 @@ func (store *GORMExecutionStore) FindWaitByToken(ctx context.Context, tokenHash 
 		return Wait{}, ErrWaitNotFound
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit("checkpoint").Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return Wait{}, ErrWaitNotFound
 		}
 		return Wait{}, fmt.Errorf("lookup suspended wait: %w", err)
 	}
-	return waitFromModel(model), nil
+	return store.withSmallCheckpoint(ctx, waitFromModel(model))
 }
 
 // FindActiveWait returns the unconsumed wait holding an execution, if any.
@@ -306,12 +308,39 @@ func (store *GORMExecutionStore) FindActiveWait(ctx context.Context, tenant Tena
 		return Wait{}, fmt.Errorf("execution ID is required")
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).
+	if err := store.db.WithContext(ctx).Omit("checkpoint").
 		Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 		Order("id DESC").First(&model).Error; err != nil {
 		return Wait{}, mapNotFound(err, "suspended wait")
 	}
-	return waitFromModel(model), nil
+	return store.withSmallCheckpoint(ctx, waitFromModel(model))
+}
+
+// smallCheckpoint is up to where a checkpoint comes with its wait.
+const smallCheckpoint = 1 << 20
+
+// withSmallCheckpoint reads the checkpoint of a wait, unless it is large. Those
+// who look at a wait do so every second, and the data of a large run is not
+// read that often: CheckpointBytes says that it was left out (see
+// WaitCheckpoint).
+func (store *GORMExecutionStore) withSmallCheckpoint(ctx context.Context, wait Wait) (Wait, error) {
+	var read struct {
+		Size       int64
+		Checkpoint []byte
+	}
+	found := store.db.WithContext(ctx).Model(&executionWaitModel{}).
+		Select("LENGTH(checkpoint) AS size, CASE WHEN LENGTH(checkpoint) <= ? THEN checkpoint END AS checkpoint", smallCheckpoint).
+		Where("id = ?", wait.ID).Limit(1).Scan(&read)
+	if found.Error != nil {
+		return Wait{}, fmt.Errorf("read wait checkpoint: %w", found.Error)
+	}
+	if found.RowsAffected == 0 {
+		return Wait{}, ErrWaitNotFound
+	}
+	if wait.Checkpoint = ownBytes(read.Checkpoint); len(wait.Checkpoint) == 0 {
+		wait.CheckpointBytes = read.Size
+	}
+	return wait, nil
 }
 
 // FindLastWaitOfMode returns the latest wait of one mode an execution made,

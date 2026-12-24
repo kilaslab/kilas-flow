@@ -373,7 +373,13 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	if !time.Now().Before(wait.ExpiresAt) {
 		return execution.Record{}, 0, chatNotWaiting
 	}
-	pause, ok := engine.ChatPauseOf(wait)
+	pause, ok, err := engine.ReadChatPause(ctx, resumer, wait)
+	if err != nil {
+		handler.logger.Warn("the items a chat session waits with could not be read",
+			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
+		handler.refuseUnavailable(w, binding)
+		return execution.Record{}, 0, chatRefused
+	}
 	if !ok {
 		return execution.Record{}, 0, chatNotWaiting
 	}

@@ -56,6 +56,10 @@ func containerMemory(cgroup fs.FS) int64 {
 	return 0
 }
 
+// readMemory is how much of a container's memory reading runs with much data back
+// may take, for the editor and the API, or 0 where nothing limits it.
+func readMemory(containerMemory int64) int64 { return containerMemory / 2 }
+
 // smallestHeapCeiling keeps the default usable in a very small container.
 const smallestHeapCeiling = 64 << 20
 

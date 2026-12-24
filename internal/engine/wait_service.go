@@ -454,6 +454,9 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if head.InputLeftOut {
+		return nil, errors.New("the wait's items were not read")
+	}
 	items := head.Input["main"]
 	if items == nil {
 		items = []workflow.Item{}
@@ -889,7 +892,7 @@ func (service *Service) WaitInfo(ctx context.Context, callerTenant, token string
 	if callerTenant != "" && wait.TenantID != callerTenant {
 		return repository.Wait{}, repository.ErrWaitNotFound
 	}
-	return wait, nil
+	return service.withHead(ctx, wait)
 }
 
 // ResumeApproval records a human decision and re-queues its execution.
@@ -996,7 +999,11 @@ func (service *Service) resumeWithOutput(ctx context.Context, callerTenant, toke
 // token a person submitted is spent, and the next page has a token of its own
 // that nobody has been told yet.
 func (service *Service) ActiveWait(ctx context.Context, tenant repository.TenantScope, executionID string) (repository.Wait, error) {
-	return service.executions.FindActiveWait(ctx, tenant, executionID)
+	wait, err := service.executions.FindActiveWait(ctx, tenant, executionID)
+	if err != nil {
+		return repository.Wait{}, err
+	}
+	return service.withHead(ctx, wait)
 }
 
 // ResumePassthrough resumes a wait with the items its node was given, as an
@@ -1011,6 +1018,11 @@ func (service *Service) ResumePassthrough(ctx context.Context, callerTenant, tok
 	if err != nil {
 		return repository.Wait{}, execution.Record{}, err
 	}
+	wait, done, err := service.WholeWait(ctx, wait)
+	if err != nil {
+		return repository.Wait{}, execution.Record{}, err
+	}
+	defer done()
 	output, err := timerResumeOutput(wait.Checkpoint)
 	if err != nil {
 		return repository.Wait{}, execution.Record{}, err
@@ -1039,6 +1051,9 @@ func FormPageOf(wait repository.Wait) (json.RawMessage, bool) {
 type ChatPause struct {
 	Message string
 	Items   []workflow.Item
+	// ItemsLeftOut is set when there are more items than are read for those
+	// who only show the question. ReadChatPause reads them.
+	ItemsLeftOut bool
 }
 
 // ChatPauseOf reads a chat wait's pause from its checkpoint. It reports false
@@ -1052,7 +1067,7 @@ func ChatPauseOf(wait repository.Wait) (ChatPause, bool) {
 	if err != nil {
 		return ChatPause{}, false
 	}
-	return ChatPause{Message: head.ChatMessage, Items: head.Input["main"]}, true
+	return ChatPause{Message: head.ChatMessage, Items: head.Input["main"], ItemsLeftOut: head.InputLeftOut}, true
 }
 
 // ChatQuestionOf reads only the question from a chat wait's checkpoint: the
@@ -1185,7 +1200,7 @@ func pageQuestion(raw json.RawMessage) string {
 // the execution. The read surface uses it to enrich a waiting execution; the
 // checkpoint travels only on the resume path, never here.
 func (service *Service) WaitingLinks(ctx context.Context, tenant repository.TenantScope, executionID string) (ResumeLinks, bool) {
-	wait, err := service.executions.FindActiveWait(ctx, tenant, executionID)
+	wait, err := service.ActiveWait(ctx, tenant, executionID)
 	if err != nil {
 		return ResumeLinks{}, false
 	}

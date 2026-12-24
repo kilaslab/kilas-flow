@@ -115,6 +115,10 @@ A run keeps the output of its nodes until it ends, and storing it takes several 
 moment: 100 items of 1 MB took about 800 MB here. A few such runs at once can fill a small server, whatever
 its nodes do. Split the data into smaller runs, or lower `execution.max_concurrent`.
 
+Opening such a run is safe. Reading runs back may take half of the container's memory together, and
+large ones take turns. The editor loads up to 20 MB of a run and shows the size of the rest, with a
+button that downloads the whole run. A piece of data the server has no memory for is refused with `507`.
+
 ## Measure your own
 
 You need the repository and a PostgreSQL server:
