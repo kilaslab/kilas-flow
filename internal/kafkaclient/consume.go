@@ -30,6 +30,10 @@ type Subscription struct {
 	// Connected is called once, when the group has this member and has its
 	// place in the topic written down.
 	Connected func()
+	// Offline is called with the partitions that have no leader, each time they
+	// are others than before, and with none once all have one. The rest are
+	// consumed meanwhile. Nil is not called.
+	Offline func(partitions []int32)
 }
 
 const (
@@ -240,8 +244,15 @@ func (m *member) applyStart(_ context.Context, offsets map[string]map[int32]kgo.
 		if offset.EpochOffset().Offset >= 0 {
 			continue
 		}
+		if moment, waits := m.start.since[partition]; waits {
+			offsets[m.subscription.Topic][partition] = kgo.NewOffset().AfterMilli(moment)
+			continue
+		}
 		place, found := m.start.offsets[partition]
 		if !found {
+			if m.start.fresh[partition] {
+				continue
+			}
 			if partition < m.start.partitions {
 				// It had one when this subscription began. Where it begins now is
 				// a question for prepare.
@@ -573,6 +584,23 @@ func (m *member) watch(ctx context.Context) {
 	defer ticker.Stop()
 	missing := 0
 	var failing time.Time
+	offline := []int32{}
+	tell := func(now []int32) {
+		if slices.Equal(now, offline) {
+			return
+		}
+		offline = now
+		if len(now) > 0 {
+			m.logger.Warn("kafka partitions have no leader; the trigger consumes the others until the brokers that keep them are back",
+				"topic", m.subscription.Topic, "partitions", some(now), "offline", len(now))
+		} else {
+			m.logger.Info("every kafka partition has a leader again", "topic", m.subscription.Topic)
+		}
+		if m.subscription.Offline != nil {
+			m.subscription.Offline(now)
+		}
+	}
+	tell(m.start.offline)
 	for {
 		select {
 		case <-ctx.Done():
@@ -589,17 +617,18 @@ func (m *member) watch(ctx context.Context) {
 		}
 		began := time.Now()
 		asking, cancel := context.WithTimeout(ctx, m.timing.check)
-		topicID, _, err := describeTopic(asking, m.client.Client, m.subscription.Topic)
+		found, err := describeTopic(asking, m.client.Client, m.subscription.Topic)
 		cancel()
 		var topic *TopicError
 		switch {
 		case ctx.Err() != nil:
 			return
-		case err == nil && topicID != m.start.topicID:
+		case err == nil && found.id != m.start.topicID:
 			m.end(topicError(m.subscription.Topic, kerr.UnknownTopicID))
 			return
 		case err == nil:
 			missing, failing = 0, time.Time{}
+			tell(found.offline)
 		case errors.As(err, &topic):
 			failing = time.Time{}
 			// Twice, since a broker that just started may not know it yet.
@@ -615,6 +644,9 @@ func (m *member) watch(ctx context.Context) {
 		}
 	}
 }
+
+// some is the first partitions of a list, for a log line.
+func some(partitions []int32) []int32 { return partitions[:min(len(partitions), 20)] }
 
 // leave commits what is stored, leaves the group so that its other members get
 // the partitions at once, and closes every connection. It takes a few seconds at

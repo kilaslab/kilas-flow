@@ -43,12 +43,12 @@ func (on *cluster) grow(topic string, partitions int) {
 	on.T.Helper()
 	on.AddPartitions(topic, int32(partitions))
 	kafkatest.Eventually(on.T, "the new partitions", func() bool {
-		_, known, err := describeTopic(context.Background(), on.Admin, topic)
-		if err != nil || len(known) != partitions {
+		known, err := describeTopic(context.Background(), on.Admin, topic)
+		if err != nil || len(known.partitions) != partitions {
 			return false
 		}
-		_, err = endOffsets(context.Background(), on.Admin, topic, known, newestOffset)
-		return err == nil
+		_, lost, err := offsetsAt(context.Background(), on.Admin, topic, all(known.partitions, newestOffset))
+		return err == nil && len(lost) == 0
 	})
 }
 
@@ -340,14 +340,15 @@ func (on *cluster) forgetGroup(group string) {
 func TestANoteIsReadBackAndAnotherProgramsIsNot(t *testing.T) {
 	t.Parallel()
 	for _, want := range []note{
-		{partitions: 0, places: map[int32]int64{}}, {partitions: 12, places: map[int32]int64{}},
-		{partitions: 3, places: map[int32]int64{0: 500, 2: 0}},
+		{partitions: 0, places: map[int32]int64{}, since: map[int32]int64{}}, {partitions: 12, places: map[int32]int64{}, since: map[int32]int64{}},
+		{partitions: 3, places: map[int32]int64{0: 500, 2: 0}, since: map[int32]int64{}},
+		{partitions: 3, places: map[int32]int64{0: 500}, since: map[int32]int64{1: 1766541600000}},
 	} {
 		if got := readNote(want.text()); !reflect.DeepEqual(got, want) {
 			t.Errorf("readNote(%q) = %v, want %v", *want.text(), got, want)
 		}
 	}
-	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4"} {
+	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4", "kilasflow:3 1@ms", "kilasflow:3 1@4s"} {
 		if got := readNote(&text); got.partitions != -1 {
 			t.Errorf("readNote(%q) = %v, want none", text, got)
 		}
