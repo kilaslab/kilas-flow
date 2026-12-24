@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -124,7 +125,7 @@ func browserOf(r *http.Request) string {
 	if address = strings.TrimSpace(address); address == "" {
 		address = peerAddress(r)
 	}
-	return callerNetwork(address) + "\n" + r.UserAgent()
+	return ratelimit.CallerNetwork(address) + "\n" + r.UserAgent()
 }
 
 type formSendContextKey struct{}

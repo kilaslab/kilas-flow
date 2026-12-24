@@ -25,6 +25,7 @@ import (
 	"github.com/knadh/koanf/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -91,6 +92,9 @@ type MCP struct {
 	//
 	// Any app may ask, so the page to do it on is open to whoever can reach this
 	// server. It needs server.public_url with https, or http on localhost.
+	//
+	// Turning it off takes the access of the connected apps away until it is on
+	// again. Settings goes on listing them, so that you can disconnect them.
 	OAuth bool `koanf:"oauth"`
 }
 
@@ -114,10 +118,21 @@ func (c Config) validateMCPOAuth() error {
 		return fmt.Errorf("server.public_url: %w", err)
 	case parsed.Scheme != "https" && !isLoopbackHost(parsed.Hostname()):
 		return fmt.Errorf("mcp.oauth needs server.public_url to start with https (http only on localhost), and it is %q", address)
-	case strings.Trim(parsed.Path, "/") != "", parsed.RawQuery != "", parsed.Fragment != "":
-		return fmt.Errorf("mcp.oauth needs server.public_url without a path, and it is %q", address)
+	// A bare ? or # is no part of what url.Parse returns, and would end up in
+	// the middle of every address made from this one.
+	case strings.Trim(parsed.Path, "/") != "", strings.ContainsAny(address, "?#"):
+		return fmt.Errorf("mcp.oauth needs server.public_url without a path, ? or #, and it is %q", address)
+	case !embed.IsPlainHost(parsed.Host) || isUnspecifiedHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url with the host name apps reach this server at, such as https://flows.example.com, and it is %q", address)
 	}
 	return nil
+}
+
+// isUnspecifiedHost says whether a host is an address a server listens on and
+// nobody can go to.
+func isUnspecifiedHost(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
 }
 
 func isLoopbackHost(host string) bool {

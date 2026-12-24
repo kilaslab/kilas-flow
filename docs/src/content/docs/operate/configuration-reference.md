@@ -1766,3 +1766,6 @@ goes and chooses what the app may do. Settings lists the connected apps.
 
 Any app may ask, so the page to do it on is open to whoever can reach this
 server. It needs server.public_url with https, or http on localhost.
+
+Turning it off takes the access of the connected apps away until it is on
+again. Settings goes on listing them, so that you can disconnect them.
