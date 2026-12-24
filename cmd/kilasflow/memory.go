@@ -7,6 +7,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/jsrun"
 )
 
 // memoryShare is how much of a container's memory the server itself may
@@ -26,6 +28,18 @@ func limitMemory(cgroup fs.FS) int64 {
 	if os.Getenv("GOMEMLIMIT") != "" {
 		return 0
 	}
+	memory := containerMemory(cgroup)
+	if memory == 0 {
+		return 0
+	}
+	limit := int64(float64(memory) * memoryShare)
+	debug.SetMemoryLimit(limit)
+	return limit
+}
+
+// containerMemory is how much memory the container may use, in bytes, or 0
+// where nothing limits it.
+func containerMemory(cgroup fs.FS) int64 {
 	// Version 2 and version 1 of the interface, as a container sees them.
 	for _, name := range []string{"memory.max", "memory/memory.limit_in_bytes"} {
 		text, err := fs.ReadFile(cgroup, name)
@@ -37,9 +51,29 @@ func limitMemory(cgroup fs.FS) int64 {
 		if err != nil || bytes <= 0 || bytes > math.MaxInt64/2 {
 			continue
 		}
-		limit := int64(float64(bytes) * memoryShare)
-		debug.SetMemoryLimit(limit)
-		return limit
+		return bytes
 	}
 	return 0
+}
+
+// smallestHeapCeiling keeps the default usable in a very small container.
+const smallestHeapCeiling = 64 << 20
+
+// javaScriptHeapCeiling is the live heap at which one worker's script is
+// stopped: the configured size, else the runtime's default, else half the
+// container's memory where that is less. Each worker is its own process, so
+// the ceiling is per worker, and a worker that exceeds it in one step is
+// stopped by its address-space limit or the kernel instead.
+//
+// A ceiling past the container's memory is never reached: the kernel steps in
+// first. It picks the worker where it picks a process, but an orchestrator may
+// have it end the whole container, server included.
+func javaScriptHeapCeiling(configuredMB int, containerMemory int64) uint64 {
+	if configuredMB > 0 {
+		return uint64(configuredMB) << 20
+	}
+	if containerMemory <= 0 {
+		return jsrun.DefaultHeapCeiling
+	}
+	return min(max(uint64(containerMemory)/2, smallestHeapCeiling), jsrun.DefaultHeapCeiling)
 }
