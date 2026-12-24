@@ -12,6 +12,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -30,6 +31,7 @@ type consumer struct {
 	ending context.Context
 	stop   context.CancelFunc
 	done   chan struct{}
+	health *health
 
 	mu sync.Mutex
 	// lapse stops the consumer shortly before its lease runs out.
@@ -55,6 +57,9 @@ func newConsumer(service *Service, row repository.ConsumerRow) *consumer {
 		log: service.log.With("tenant", row.TenantID, "workflow", row.WorkflowID, "node", row.NodeID, "type", row.NodeType),
 	}
 	held.ending, held.stop = context.WithCancel(context.Background())
+	held.health = newHealth(func(ctx context.Context, state repository.ConsumerState) error {
+		return service.options.Store.ReportConsumer(ctx, service.owner, row.ID, state)
+	}, held.log)
 	return held
 }
 
@@ -125,6 +130,7 @@ func (held *consumer) run() {
 		held.lapse.Stop()
 		held.mu.Unlock()
 		held.stop()
+		held.health.close()
 		close(held.done)
 		// Whoever takes its place need not wait for the next tick.
 		held.service.poke()
@@ -142,6 +148,7 @@ func (held *consumer) run() {
 			return held.subscribe(attempt, &version, func() {
 				now := time.Now()
 				stands.Store(&now)
+				held.health.connected()
 				if failing.failed() && !dropped {
 					held.log.Info("a trigger consumes again")
 				}
@@ -154,6 +161,7 @@ func (held *consumer) run() {
 		if attempt.Err() != nil {
 			// A credential changed.
 			forget()
+			held.health.restarts()
 			failures, lasting = 0, 0
 			continue
 		}
@@ -178,14 +186,18 @@ func (held *consumer) run() {
 			// The service has not looked since. It stops this consumer, and
 			// starts one for the version that is active now.
 			held.service.poke()
-		} else if failing.due(err, time.Now()) {
-			held.log.Warn("a trigger cannot consume; it tries again", "failures", failures+1, "next_try", retry.Round(time.Second), "error", clipped(err))
+		} else {
+			held.health.failed(triggerproblem.Of(err))
+			if failing.due(err, time.Now()) {
+				held.log.Warn("a trigger cannot consume; it tries again", "failures", failures+1, "next_try", retry.Round(time.Second), "error", clipped(err))
+			}
 		}
 		wait := time.NewTimer(retry)
 		failures++
 		select {
 		case <-attempt.Done():
 			// Stopped, or a credential changed: no reason left to wait.
+			held.health.restarts()
 			failures, lasting = 0, 0
 		case <-wait.C:
 		}
@@ -211,7 +223,7 @@ func (held *consumer) subscribe(ctx context.Context, loaded **workflow.Version, 
 		version, err := service.options.Versions.GetVersionByID(question, tenant, held.row.WorkflowID, held.row.VersionID)
 		cancel()
 		if err != nil {
-			return fmt.Errorf("read the active version: %w", err)
+			return ownTrouble(fmt.Errorf("read the active version: %w", err))
 		}
 		*loaded = &version
 	}
@@ -225,19 +237,19 @@ func (held *consumer) subscribe(ctx context.Context, loaded **workflow.Version, 
 		return fmt.Errorf("nothing here consumes for a node of type %s", node.Type)
 	}
 	if err := held.noteCredentials(ctx, node); err != nil {
-		return err
+		return ownTrouble(err)
 	}
 	// Asked before connecting, and without an end to the patience: a queue
 	// that stays full would otherwise have the broker hand out the same
 	// messages every minute, and a broker may drop one it handed out too often.
-	if err := service.queue.wait(ctx, held.row.TenantID, 0); err != nil {
+	if err := service.queue.wait(ctx, held.row.TenantID, 0, func() { held.health.waits(triggerproblem.QueueFull) }); err != nil {
 		return err
 	}
 	held.admitted.Store(true)
 	return handler.Consume(ctx, Claim{
 		TriggerID: held.row.ID, TenantID: held.row.TenantID, WorkflowID: held.row.WorkflowID, VersionID: held.row.VersionID,
 		Node: node, Document: document, Request: service.options.Request(held.row.TenantID),
-		Logger: held.log, Connected: connected, MaxMessageBytes: service.options.MaxMessageBytes, Budget: service.options.Budget,
+		Logger: held.log, Connected: connected, Impaired: held.health.impair, MaxMessageBytes: service.options.MaxMessageBytes, Budget: service.options.Budget,
 	}, held.deliver)
 }
 

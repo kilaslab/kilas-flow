@@ -66,6 +66,11 @@ type Workflows struct {
 	// Optional: nil leaves the run API unlimited, which is what every
 	// deployment without the per-tenant limiter wired has always had.
 	rateLimiter RateLimiter
+	// triggerStatus knows how polling and consuming triggers are doing, and
+	// consumersPerTenant is how many of the latter a workspace may have.
+	// Optional: without it no trigger is listed.
+	triggerStatus      repository.TriggerStatusReader
+	consumersPerTenant int
 }
 
 // SessionForgetter drops a workflow's retained agent conversations. It is a
@@ -115,6 +120,9 @@ type WorkflowSummary struct {
 	// Tags is always an array, empty when the workflow has none, so a client
 	// never has to tell an absent field from a null one.
 	Tags []string `json:"tags" nullable:"false" doc:"The latest revision's tags, in the order they were written; empty when it has none"`
+	// FailingTriggers is worth a mark in a list: such a workflow is active and
+	// starts no runs.
+	FailingTriggers int `json:"failingTriggers,omitempty" doc:"How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why."`
 	// Metadata is the host's map. The one embed session the list is served
 	// to, a workspace session, is not shown it, as no embed session is.
 	Metadata map[string]string `json:"metadata,omitempty" doc:"The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session."`
@@ -564,6 +572,7 @@ func (handler *Workflows) Register(api huma.API) {
 		Description: "Returns every webhook trigger's public address. The opaque route is minted on first read and reused forever, so the URL is known before activation and unchanged by it.",
 		Tags:        []string{"Workflows"},
 	}, handler.ListWebhooks)
+	handler.registerTriggers(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workflow-version", Method: http.MethodGet, Path: "/workflows/{id}/versions/{versionId}",
 		Summary: "Get one workflow revision", Description: "Returns an immutable revision by ID, so an execution inspector can replay the exact graph that ran.", Tags: []string{"Workflows"},
@@ -732,11 +741,12 @@ func (handler *Workflows) List(ctx context.Context, input *listWorkflowsInput) (
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
+	failing := handler.failingTriggers(ctx, handler.tenant(ctx), page.Workflows)
 	items := make([]WorkflowSummary, 0, len(page.Workflows))
 	for _, item := range page.Workflows {
 		items = append(items, WorkflowSummary{
 			ID: item.ID, Name: item.Name, Active: item.Active, LatestRevision: item.LatestRevision, UpdatedAt: item.UpdatedAt,
-			Tags: tagsOrEmpty(item.Tags), Metadata: visibleMetadata(ctx, item.Metadata),
+			Tags: tagsOrEmpty(item.Tags), Metadata: visibleMetadata(ctx, item.Metadata), FailingTriggers: failing[item.ID],
 		})
 	}
 	return &workflowListOutput{Body: items, NextCursor: page.NextCursor}, nil

@@ -41,6 +41,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -478,14 +479,15 @@ func resolveMailCredential(ctx context.Context, ir workflow.IRNode, request engi
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, fmt.Errorf("node %q: a %s credential holding the server and login is required", ir.Name, credentialType)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialMissing,
+			fmt.Errorf("node %q: a %s credential holding the server and login is required", ir.Name, credentialType))
 	}
 	if resolved.Type != credentialType {
-		return engine.Credential{}, fmt.Errorf("node %q: credential %q is a %s credential, which this node cannot authenticate with",
-			ir.Name, resolved.Name, resolved.Type)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialUnusable,
+			fmt.Errorf("node %q: credential %q is a %s credential, which this node cannot authenticate with", ir.Name, resolved.Name, resolved.Type))
 	}
 	if strings.TrimSpace(resolved.Fields["host"]) == "" {
-		return engine.Credential{}, fmt.Errorf("node %q: credential %q names no host", ir.Name, resolved.Name)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("node %q: credential %q names no host", ir.Name, resolved.Name))
 	}
 	return resolved, nil
 }

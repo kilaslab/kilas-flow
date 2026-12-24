@@ -376,6 +376,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
 | `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 
 On PostgreSQL nobody can write to a table while its index is built.

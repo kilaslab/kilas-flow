@@ -10,10 +10,11 @@
 	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
 	import { nothingToSet } from '#lib/workflow-editor/collection.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
-	import type { CredentialResource, CredentialTypeResource, Definition, Node, OptionsLoader, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
+	import type { CredentialResource, CredentialTypeResource, Definition, Node, OptionsLoader, PropertyDefinition, WebhookRouteResource, WorkflowTriggerResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { SIGN_IN_WITH_SERVICE, credentialGate, credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential, signInParameters, signInWay } from '#lib/workflow-editor/credentials.js';
+	import { triggerStatusText, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { API_ENDPOINT_NODE_TYPE, CHAT_TRIGGER_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
@@ -44,6 +45,7 @@
 		workflowID,
 		savedNode = null,
 		active = false,
+		trigger = null,
 		upstreamNodeNames = [],
 		upstreamFieldPaths = [],
 		workflowNodeNames = [],
@@ -70,6 +72,8 @@
 		savedNode?: Node | null;
 		/** Whether the workflow is active, which is when a webhook address starts answering. */
 		active?: boolean;
+		/** How this trigger of the active workflow is doing, for one that polls or holds a connection open. */
+		trigger?: WorkflowTriggerResource | null;
 		/** Names of the nodes that run before this one, for `$('Name')` completions. */
 		upstreamNodeNames?: string[];
 		/** `$json` field paths from the last run, for completions. */
@@ -309,6 +313,7 @@
 	// documentation itself, so it gets no note of its own either.
 	const showNodeState = $derived(activeTab === 'settings' && !isAnnotation(definition) && Boolean(onDisabledChange || onNoteChange));
 	const note = $derived(nodeNote(node));
+	const tone = $derived(trigger ? triggerTone(trigger) : null);
 	const properties = $derived(activeTab === 'parameters' ? definition.parameters ?? [] : definition.sharedSettings ?? []);
 	const values = $derived((activeTab === 'parameters' ? node.parameters : node.settings) ?? {});
 	/**
@@ -521,6 +526,16 @@
 			<!-- The picker leaves such a node out, so whoever reads this has one from
 			     an import or from before the server changed. -->
 			<p class="rounded-md border border-warning/40 bg-warning/10 px-2 py-1 text-2xs leading-4 wrap-anywhere" role="note" data-node-unavailable>{m.properties_node_unavailable({ reason: definition.unavailable })}</p>
+		{/if}
+		{#if trigger && tone}
+			<p
+				role="note"
+				data-trigger-status={tone}
+				class="rounded-md border px-2 py-1 text-2xs leading-4 wrap-anywhere {tone === 'failing' ? 'border-destructive/30 bg-destructive/5' : tone === 'warning' ? 'border-warning/40 bg-warning/10' : 'border-border text-muted-foreground'}"
+			>
+				{#if tone === 'failing' || tone === 'warning'}<span class="font-medium">{tone === 'failing' ? m.trigger_state_failing() : m.trigger_state_warning()}.</span>{:else}<span aria-hidden="true" class="mr-1 inline-block size-1.5 rounded-full align-middle {tone === 'ok' ? 'bg-success' : 'bg-muted-foreground'}"></span>{/if}
+				{triggerStatusText(trigger)}
+			</p>
 		{/if}
 		{#if activeTab === 'parameters' && webhookView}
 			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />

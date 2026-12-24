@@ -44,6 +44,7 @@ const OPERATION_COVERAGE = {
 	'restore-workflow-version': 'restoreWorkflowVersion',
 	'list-workflow-publish-events': 'listWorkflowPublishEvents',
 	'list-workflow-webhooks': 'listWorkflowWebhooks',
+	'list-workflow-triggers': 'listWorkflowTriggers',
 	'get-workflow-contract': 'getWorkflowContract',
 	'list-variables': 'listVariables',
 	'create-variable': 'createVariable',

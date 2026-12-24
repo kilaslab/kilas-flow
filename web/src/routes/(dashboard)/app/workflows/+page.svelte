@@ -4,6 +4,7 @@
 	import { page as route } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
+	import PlugZap from '@lucide/svelte/icons/plug-zap';
 
 	import { message } from '#lib/api/http.js';
 	import { activateWorkflow, deactivateWorkflow } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
@@ -627,6 +628,11 @@
 								<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full {workflow.active ? 'bg-success' : 'bg-muted-foreground/40'}"></span>
 								<span class="min-w-0 flex-1 truncate text-sm font-medium" title={workflow.name}>{workflow.name}</span>
 								<WorkflowTagChips tags={workflow.tags ?? []} />
+								{#if workflow.active && workflow.failingTriggers}
+									<span class="inline-flex shrink-0 items-center gap-1 text-2xs text-destructive" title={m.trigger_active_failing()} data-testid="workflow-trigger-failing">
+										<PlugZap aria-hidden="true" class="size-3.5" /><span class="max-sm:sr-only">{m.workflows_trigger_failing()}</span>
+									</span>
+								{/if}
 								<span class="hidden shrink-0 text-2xs text-muted-foreground sm:inline">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<span class="sr-only sm:hidden">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<!-- A fixed width, right-aligned, so the times line up down the

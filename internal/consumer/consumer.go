@@ -13,6 +13,7 @@ import (
 	"log/slog"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -62,11 +63,16 @@ type Claim struct {
 	Budget *Budget
 	// Connected is called when the subscription stands; it ends the backoff.
 	Connected func()
+	// Impaired says what is wrong while the subscription stands, and None once
+	// nothing is any more: a topic of which a part cannot be read. It is shown
+	// beside the trigger and changes nothing else, and may come before Connected.
+	Impaired func(problem triggerproblem.Code)
 }
 
 // Handler holds one subscription open. Consume blocks until ctx ends (then it returns nil
 // after leaving the broker in order) or the subscription fails. An error that is
-// marked with Lasting is tried again less often.
+// marked with Lasting is tried again less often. What the editor says about it is
+// triggerproblem.Of of the error.
 type Handler interface {
 	Consume(ctx context.Context, claim Claim, deliver Deliver) error
 }

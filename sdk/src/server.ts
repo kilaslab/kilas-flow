@@ -112,6 +112,7 @@ import type {
 	WorkflowPublishEventResource,
 	WorkflowResource,
 	WorkflowSummary,
+	WorkflowTriggerResource,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 } from './generated/models.js';
@@ -885,6 +886,15 @@ export class KilasFlowClient {
 	 */
 	listWorkflowWebhooks(workflowId: string, signal?: AbortSignal): Promise<WebhookRouteResource[]> {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks`, { signal });
+	}
+
+	/**
+	 * Lists how the triggers that poll a service or hold a connection open are
+	 * doing. One whose `state` is `failing` starts no runs, and `problem` says
+	 * why. Empty while the workflow is inactive.
+	 */
+	listWorkflowTriggers(workflowId: string, signal?: AbortSignal): Promise<WorkflowTriggerResource[]> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/triggers`, { signal });
 	}
 
 	/**

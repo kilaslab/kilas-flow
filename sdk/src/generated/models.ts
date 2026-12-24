@@ -3475,6 +3475,8 @@ export type WorkflowSummaryMetadata = {[key: string]: string};
 
 export interface WorkflowSummary {
   active: boolean;
+  /** How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. */
+  failingTriggers?: number;
   id: string;
   latestRevision: number;
   /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
@@ -3483,6 +3485,74 @@ export interface WorkflowSummary {
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];
   updatedAt: string;
+}
+
+/**
+ * poll asks the service at intervals; connection holds a subscription open
+ */
+export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[keyof typeof WorkflowTriggerResourceKind];
+
+
+export const WorkflowTriggerResourceKind = {
+  poll: 'poll',
+  connection: 'connection',
+} as const;
+
+/**
+ * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
+ */
+export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
+
+
+export const WorkflowTriggerResourceProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
+ * starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again.
+ */
+export type WorkflowTriggerResourceState = typeof WorkflowTriggerResourceState[keyof typeof WorkflowTriggerResourceState];
+
+
+export const WorkflowTriggerResourceState = {
+  starting: 'starting',
+  ok: 'ok',
+  waiting: 'waiting',
+  failing: 'failing',
+} as const;
+
+export interface WorkflowTriggerResource {
+  /** poll asks the service at intervals; connection holds a subscription open */
+  kind: WorkflowTriggerResourceKind;
+  /** When the last poll that succeeded ended. Absent for a connection. */
+  lastCheckAt?: string;
+  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. */
+  nextCheckAt?: string;
+  /** The trigger node */
+  nodeId: string;
+  nodeType: string;
+  /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
+  problem?: WorkflowTriggerResourceProblem;
+  /** When the problem began or, without one, when the connection was opened */
+  since?: string;
+  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. */
+  state: WorkflowTriggerResourceState;
 }
 
 /**
@@ -10991,6 +11061,57 @@ export const runWorkflowDraft = async (id: string,
 
   const data: runWorkflowDraftResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as runWorkflowDraftResponse
+}
+
+
+
+export type listWorkflowTriggersResponse200 = {
+  data: WorkflowTriggerResource[]
+  status: 200
+}
+
+export type listWorkflowTriggersResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWorkflowTriggersResponseSuccess = (listWorkflowTriggersResponse200) & {
+  headers: Headers;
+};
+export type listWorkflowTriggersResponseError = (listWorkflowTriggersResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWorkflowTriggersResponse = (listWorkflowTriggersResponseSuccess | listWorkflowTriggersResponseError)
+
+export const getListWorkflowTriggersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/triggers`
+}
+
+/**
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * @summary List how a workflow's triggers are doing
+ */
+export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {
+
+  const res = await fetch(getListWorkflowTriggersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listWorkflowTriggersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listWorkflowTriggersResponse
 }
 
 

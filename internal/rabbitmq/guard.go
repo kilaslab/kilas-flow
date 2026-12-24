@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 const (
@@ -302,7 +305,7 @@ func (guard *guard) Read(into []byte) (int, error) {
 }
 
 func (guard *guard) refuse(format string, arguments ...any) error {
-	return guard.refuseWith(fmt.Errorf(format, arguments...))
+	return guard.refuseWith(triggerproblem.As(triggerproblem.UnexpectedAnswer, fmt.Errorf(format, arguments...)))
 }
 
 func (guard *guard) refuseWith(err error) error {
@@ -325,6 +328,10 @@ func (guard *guard) frame() error {
 	start := guard.start[:7]
 	if _, err := io.ReadFull(guard.reader, start); err != nil {
 		return err
+	}
+	// A server that expects TLS answers a client without it with an alert.
+	if start[0] == 0x15 && start[1] == 0x03 {
+		return guard.refuseWith(triggerproblem.As(triggerproblem.TLS, errors.New("the broker expects TLS on this port; turn on SSL in the credential")))
 	}
 	kind, channel, size := start[0], binary.BigEndian.Uint16(start[1:]), int(binary.BigEndian.Uint32(start[3:]))
 	if size > maximumFrame-frameOverhead {

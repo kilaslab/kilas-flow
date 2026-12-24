@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq/rabbittest"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -177,6 +178,7 @@ func TestRabbitMQTriggerFollowsWhatIsPublished(t *testing.T) {
 		setup.WaitFor("the refused login in the log", func() bool {
 			return strings.Contains(setup.Log.String(), "the broker refused the user or the password")
 		})
+		setup.Shows("wf_rabbit", false, triggerproblem.LoginRefused)
 		if _, err := setup.Credentials.Update(context.Background(), setup.Tenant, wrong.ID, credentials.Record{
 			Name: "RabbitMQ", Type: wrong.Type, Fields: map[string]string{"password": setup.broker.Pass},
 		}); err != nil {
@@ -186,14 +188,17 @@ func TestRabbitMQTriggerFollowsWhatIsPublished(t *testing.T) {
 			return func() bool { _, consumers := setup.broker.Depth(queue); return consumers == want }
 		}
 		setup.WaitFor("the corrected credential to be used", consumes(first, 1))
+		setup.Shows("wf_rabbit", true, triggerproblem.None)
 
 		// Another version, with a queue that is to be created.
 		missing := rabbitTrigger(second, wrong.ID, nil)
 		setup.Publish(setup.Tenant, "wf_rabbit", missing)
 		setup.WaitFor("the missing queue in the log", func() bool { return strings.Contains(setup.Log.String(), "does not exist in the virtual host") })
+		setup.Shows("wf_rabbit", false, triggerproblem.NotFound)
 		missing.Parameters["createQueue"] = true
 		setup.Publish(setup.Tenant, "wf_rabbit", missing)
 		setup.WaitFor("the new queue to be consumed and the old one left", func() bool { return consumes(second, 1)() && consumes(first, 0)() })
+		setup.Shows("wf_rabbit", true, triggerproblem.None)
 
 		// The same node, now one that polls, and back.
 		row := func() (next *time.Time, id string) {
@@ -237,6 +242,7 @@ func TestRabbitMQTriggerFollowsWhatIsPublished(t *testing.T) {
 		}
 		setup.WaitFor("the consumer to leave", consumes(second, 0))
 		setup.WaitFor("the missing virtual host in the log", func() bool { return strings.Contains(setup.Log.String(), `into the virtual host \"missing\"`) })
+		setup.Shows("wf_rabbit", false, triggerproblem.NotFound)
 		if err := setup.Credentials.Delete(context.Background(), setup.Tenant, wrong.ID); err != nil {
 			t.Fatal(err)
 		}

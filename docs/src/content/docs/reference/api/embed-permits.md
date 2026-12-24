@@ -20,6 +20,7 @@ An allowed operation can still be refused. A run of another workflow and another
 | [`POST /api/v1/workflows/validate`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}/webhooks`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
+| [`GET /api/v1/workflows/{id}/triggers`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}/contract`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`PUT /api/v1/workflows/{id}`](/reference/api/workflows/) | no | yes | no | no | no | no | no |
 | [`POST /api/v1/workflows/{id}/run`](/reference/api/workflows/) | no | no | yes | no | no | no | no |

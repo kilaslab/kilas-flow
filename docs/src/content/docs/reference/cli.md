@@ -370,6 +370,9 @@ kilasflow workflow publish-events "$WORKFLOW_ID"
 # The public address of each webhook trigger
 kilasflow workflow webhooks "$WORKFLOW_ID"
 
+# Whether its polling and message queue triggers work, and why not
+kilasflow workflow triggers "$WORKFLOW_ID"
+
 kilasflow workflow deactivate "$WORKFLOW_ID" --yes
 kilasflow workflow activate --all --yes
 kilasflow workflow deactivate --all --yes

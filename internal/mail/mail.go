@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // Default SMTP and IMAP ports, applied when the credential names none. They
@@ -193,7 +194,7 @@ func mailTarget(host, port, fallbackPort string, allowedHost func(string) bool) 
 		return "", "", fmt.Errorf("mail port %q is not a port number between 1 and 65535", port)
 	}
 	if allowedHost != nil && !allowedHost(host) {
-		return "", "", fmt.Errorf("this credential is not allowed to reach the mail host %q", host)
+		return "", "", triggerproblem.As(triggerproblem.AddressNotAllowed, fmt.Errorf("this credential is not allowed to reach the mail host %q", host))
 	}
 	return host, port, nil
 }
