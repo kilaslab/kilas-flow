@@ -93,7 +93,7 @@ KilasFlow does not store events. A page that is offline when you send one never 
 | Data of one event | 64 KB | The step fails. Send an id and let the page load the rest. |
 | Events of one step to one channel | 1 MB together | The step fails and sends none. |
 | Name of a channel or an event | 200 characters | The step fails. An event can't be called `open` or `error`. |
-| Open connections in each server process | 2,000 for a workspace, 5,000 in all | `429` or `503`, with `Retry-After` |
+| Open connections in each server process | 2,000 for a workspace, 5,000 in all. [Raise them](#raise-the-number-of-connections). | `429` or `503`, with `Retry-After` |
 
 - **A user who logs out** can hear the channel until the connection ends, so for up to an hour.
 - **Each connection is a request and a run.** After a restart all pages reconnect within seconds. Those
@@ -105,3 +105,12 @@ KilasFlow does not store events. A page that is offline when you send one never 
 - **All workflows of a workspace share its channels.** So an API key bound to one workflow can't save or
   run a workflow with these nodes, and an embed session [needs more
   access](/guides/embed-sessions/#confinement).
+
+### Raise the number of connections
+
+[`webhook.max_streams`](/operate/configuration-reference/#webhookmax_streams) is the limit of one server
+process, and [`webhook.max_streams_per_tenant`](/operate/configuration-reference/#webhookmax_streams_per_tenant)
+that of one workspace in it. Each connection is also an open file, here and in the proxy, so raise the limit of
+open files with it (`ulimits.nofile` in Compose). With several processes behind a load balancer, each has its own share.
+
+`kilasflow_event_streams_open` and the [series beside it](/operate/metrics/) show how close you are.
