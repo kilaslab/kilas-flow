@@ -1216,7 +1216,9 @@ type traceWriter struct {
 	// the run began with. It is set while nothing works the queue off.
 	stored *execution.Record
 	// encoder belongs to that goroutine; two never run at once.
-	encoder   execution.ItemEncoder
+	encoder execution.ItemEncoder
+	// spared ends the offer to let go of what it keeps (see spareEncoded).
+	spared    func()
 	idle      chan struct{}
 	written   map[int]bool
 	published map[int]bool
@@ -1390,6 +1392,27 @@ func (writer *traceWriter) drain() {
 	if idle != nil {
 		<-idle
 	}
+	if writer.spared != nil {
+		writer.spared()
+	}
+}
+
+// spareEncoded lets go of what the encoder keeps of a large run for the next
+// row, which is up to encoderHeldBytes, once memory is short. Nobody counts it,
+// because it can go at any time.
+func (writer *traceWriter) spareEncoded(account *runmemory.Account) {
+	if runmemory.Short() {
+		writer.encoder.Forget()
+	} else if writer.spared == nil && account.Large() {
+		writer.spared = runmemory.Spare(func() {
+			writer.mu.Lock()
+			defer writer.mu.Unlock()
+			// While rows are stored, the next look at Short comes soon.
+			if writer.idle == nil {
+				writer.encoder.Forget()
+			}
+		})
+	}
 }
 
 // announcement is an event of a batch, with the sequence of the row that has
@@ -1414,6 +1437,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 		rowsOf++
 	}
 	steps = steps[:rowsOf]
+	defer writer.spareEncoded(batch.account)
 	defer batch.save()()
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]

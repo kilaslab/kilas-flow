@@ -143,10 +143,12 @@ This keeps a server alive in every case we load-tested, but it is an estimate an
 guarantee. It leaves out:
 
 - **Many small runs at once.** Only `execution.max_concurrent` bounds them.
-- **Scripts beside large runs.** Their memory is limited per script. When a small container
-  is nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux
-  may stop a small one too. A Code step that has made no request and stored no file yet then
-  runs again once. Otherwise its run fails with a message that says so.
+- **What a script makes itself.** The items that a large run hands to a script count, with the room
+  they take there: about five times a long text, and more for many small fields. So a Code step may
+  wait as well. What the script makes of them counts once it is returned. When a small container is
+  nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux may stop
+  a small one too. A Code step that has made no request and stored no file yet then runs again once.
+  Otherwise its run fails with a message that says so.
 
 Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
 shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data

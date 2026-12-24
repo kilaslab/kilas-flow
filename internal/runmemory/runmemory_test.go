@@ -227,6 +227,8 @@ type player struct {
 	// careless runs save what they did not foresee, and hold what they did not
 	// ask for.
 	careless bool
+	// places are for the scripts of all runs, fewer than there are runs.
+	places chan struct{}
 	// most is the size of its largest output.
 	most    int64
 	refused *atomic.Int64
@@ -261,6 +263,11 @@ func (player player) step(ctx context.Context) error {
 		return refused
 	}
 	player.work()
+	if player.IntN(3) == 0 {
+		if err := player.script(ctx); err != nil {
+			return err
+		}
+	}
 	data := player.Int64N(player.most)
 	if player.IntN(3) > 0 {
 		data /= 20
@@ -276,6 +283,34 @@ func (player player) step(ctx context.Context) error {
 	}
 	player.rows <- saving
 	return nil
+}
+
+// script is a step's script. It is handed the input, sometimes asks for more of
+// it, and answers with something that is read.
+func (player player) script(ctx context.Context) error {
+	back, err := Borrow(ctx, player.Int64N(6*player.most))
+	if err != nil {
+		return err
+	}
+	defer back()
+	player.places <- struct{}{}
+	defer func() { <-player.places }()
+	ctx = InPlace(ctx, func() func() {
+		<-player.places
+		return func() { player.places <- struct{}{} }
+	})
+	player.work()
+	if player.IntN(3) == 0 {
+		if _, err := Borrow(ctx, player.Int64N(3*player.most)); err != nil {
+			return err
+		}
+		player.work()
+	}
+	if player.careless {
+		defer Holds(ctx, player.Int64N(player.most/2))()
+	}
+	back()
+	return Gather(ctx, player.Int64N(player.most/2))
 }
 
 func (player player) play(ctx context.Context) {
@@ -342,7 +377,7 @@ func TestEveryWaitEnds(t *testing.T) {
 					if testing.Verbose() {
 						t.Logf("seed %d", seed)
 					}
-					over := make(chan struct{})
+					over, places := make(chan struct{}), make(chan struct{}, 1+random.IntN(3))
 					var readers sync.WaitGroup
 					for range random.IntN(6) {
 						reads := rand.New(rand.NewPCG(random.Uint64(), 5))
@@ -358,7 +393,7 @@ func TestEveryWaitEnds(t *testing.T) {
 							defer cancel()
 						}
 						one := player{T: t, Rand: rand.New(rand.NewPCG(random.Uint64(), 3)), run: run, rows: make(chan int64, 100),
-							careless: test.careless, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
+							careless: test.careless, places: places, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
 						start := time.Duration(random.IntN(2000)) * time.Millisecond
 						runs.Go(func() {
 							time.Sleep(start)
@@ -683,4 +718,88 @@ func TestAnErrorWorkflowHasAnAccountOfItsOwn(t *testing.T) {
 		failed.Close()
 		pool.idle(t)
 	})
+}
+
+// A loan is an estimate. A run that is alone gets less of it counted where there
+// is no room, and beside others it waits like any other.
+func TestALoanWaitsForOthersAndNeverForItself(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		run := pool.Account()
+		ctx, step := Begin(t.Context(), run)
+		if err := run.Take(ctx, Ask{Data: 30 * mb, Save: 20 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		back, err := Borrow(ctx, 400*mb)
+		if err != nil || run.Data() != 80*mb {
+			t.Fatalf("alone it got %d MB in all with error %v, want 80 beside what its save takes", run.Data()/mb, err)
+		}
+		again, err := Borrow(ctx, 400*mb)
+		if err != nil || run.Data() != 80*mb {
+			t.Fatalf("a second one: %d MB, %v, want no more to be counted", run.Data()/mb, err)
+		}
+		again()
+
+		other := pool.Account()
+		otherCtx, otherStep := Begin(t.Context(), other)
+		waited := make(chan time.Duration)
+		began := time.Now()
+		var left, returned atomic.Bool
+		go func() {
+			_, err := Borrow(InPlace(otherCtx, func() func() {
+				left.Store(true)
+				return func() { returned.Store(true) }
+			}), 40*mb)
+			if err != nil {
+				t.Error(err)
+			}
+			waited <- time.Since(began)
+		}()
+		time.Sleep(time.Second)
+		if !left.Load() || returned.Load() {
+			t.Errorf("while it waits: the place was left %t and taken again %t, want it left", left.Load(), returned.Load())
+		}
+		back()
+		back()
+		if took := <-waited; took != time.Second || !returned.Load() {
+			t.Errorf("the other waited %s and has its place %t, want until the loan was given back", took, returned.Load())
+		}
+		if run.Data() != 30*mb || other.Data() != 40*mb {
+			t.Errorf("they hold %d and %d MB, want 30 and 40", run.Data()/mb, other.Data()/mb)
+		}
+		done := Holds(ctx, 60*mb)
+		if run.Data() != 90*mb {
+			t.Errorf("with what it has anyway it holds %d MB, want 90", run.Data()/mb)
+		}
+		done()
+		step.End()
+		otherStep.End()
+		run.Close()
+		other.Close()
+		pool.idle(t)
+	})
+}
+
+// What was measured with a script that reads its input: about 0.8 KB for each
+// field of small rows, and three to six times a long text, one of them here.
+func TestInScriptIsAboutWhatAScriptTakes(t *testing.T) {
+	for name, test := range map[string]struct {
+		json        string
+		least, most int64
+	}{
+		"small row":   {`{"id":1,"name":"n1","city":"Bandung","ok":true,"price":2,"tag":"abc","note":null,"x":1}`, 3300, 6000},
+		"nested row":  {`{"id":1,"a":{"b":"x","c":[1,2,3]},"d":{"e":{"f":"y"}},"g":[{"h":1},{"h":2}]}`, 8000, 12000},
+		"a long text": {`{"text":"` + strings.Repeat("x", mb) + `"}`, 4 * mb, 7 * mb},
+	} {
+		var value map[string]any
+		if err := json.Unmarshal([]byte(test.json), &value); err != nil {
+			t.Fatal(err)
+		}
+		if got := InScript(value); got < test.least || got > test.most {
+			t.Errorf("%s: %d bytes, want between %d and %d", name, got, test.least, test.most)
+		}
+	}
+	endless := map[string]any{}
+	endless["again"], endless["and again"] = endless, endless
+	InScript(endless)
 }

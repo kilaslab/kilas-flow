@@ -1,0 +1,175 @@
+package jsworker
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+const mb = 1 << 20
+
+// manyRows are a few MB as text and thirty once they are read.
+const manyRows = `return Array.from({ length: 80000 }, () => ({ json: { a: 1 } }))`
+
+// texts are items of 1 MB each.
+func texts(count int) []workflow.Item {
+	items := make([]workflow.Item, count)
+	for index := range items {
+		items[index].JSON = map[string]any{"text": strings.Repeat("x", mb)}
+	}
+	return items
+}
+
+// largeRun is the context of a step of a run that holds bytes.
+func largeRun(t *testing.T, memory *runmemory.Pool, bytes int64) (context.Context, *runmemory.Account) {
+	t.Helper()
+	account := memory.Account()
+	if err := account.Take(t.Context(), runmemory.Ask{Data: bytes}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, step := runmemory.Begin(t.Context(), account)
+	t.Cleanup(func() {
+		step.End()
+		account.Close()
+	})
+	return ctx, account
+}
+
+func taken(memory *runmemory.Pool) int64 { return memory.Taken() / mb }
+
+func until(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for began := time.Now(); !done(); time.Sleep(time.Millisecond) {
+		if time.Since(began) > 20*time.Second {
+			t.Fatalf("%s did not come", what)
+		}
+	}
+}
+
+// What a script is handed counts before it gets its place, and is given back
+// when it is over. While it waits, small scripts have all places.
+func TestAScriptWaitsForTheMemoryOfItsInput(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	memory := runmemory.New(100*mb, true)
+	_, other := largeRun(t, memory, 70*mb)
+	ctx, _ := largeRun(t, memory, 4*mb)
+
+	handed := make(chan error, 1)
+	go func() {
+		result, err := pool.Run(ctx, jsrun.Task{Source: "return [{ json: { count: items.length } }]", Items: texts(4)})
+		if err == nil && result.Items[0].JSON["count"] != float64(4) {
+			err = errors.New("it did not get its items")
+		}
+		handed <- err
+	}()
+	until(t, "the wait", other.Wanted)
+	small := func() error {
+		_, err := pool.Run(t.Context(), jsrun.Task{Source: "return items", Items: []workflow.Item{{JSON: map[string]any{"a": 1}}}})
+		return err
+	}
+	if err := small(); err != nil {
+		t.Errorf("a small script beside it: %v", err)
+	}
+	select {
+	case err := <-handed:
+		t.Fatalf("it did not wait for the memory: %v", err)
+	default:
+	}
+	other.Close()
+	if err := <-handed; err != nil {
+		t.Fatal(err)
+	}
+	if left := taken(memory); left != 4 {
+		t.Errorf("%d MB are taken after the script, want the 4 of the run", left)
+	}
+}
+
+// One that is over and waits for the memory to read its result has no place
+// either: the run that holds that memory may need the place to go on.
+func TestAScriptLeavesItsPlaceWhileItsResultWaits(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	memory := runmemory.New(100*mb, true)
+	holding, other := largeRun(t, memory, 65*mb)
+	ctx, _ := largeRun(t, memory, 2*mb)
+
+	made := make(chan error, 1)
+	go func() {
+		_, err := pool.Run(ctx, jsrun.Task{Source: manyRows})
+		made <- err
+	}()
+	until(t, "the wait for the result", other.Wanted)
+	if _, err := pool.Run(holding, jsrun.Task{Source: "return items"}); err != nil {
+		t.Fatalf("the run that holds the memory: %v", err)
+	}
+	other.Close()
+	if err := <-made; err != nil {
+		t.Fatal(err)
+	}
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	if pool.workers != len(pool.idle) || pool.workers > 1 || len(pool.slots) != 0 {
+		t.Errorf("%d workers, %d of them idle, %d places taken, want at most the one there is a place for", pool.workers, len(pool.idle), len(pool.slots))
+	}
+}
+
+// The items of another node come to a script when it asks for them, and count
+// as well. It cannot wait for long, because its own time runs on.
+func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	memory := runmemory.New(100*mb, true)
+	_, other := largeRun(t, memory, 70*mb)
+	ctx, _ := largeRun(t, memory, 4*mb)
+	task := jsrun.Task{
+		Source: `return [{ json: { count: $("big").all().length + $("big").all().length } }]`,
+		Limits: jsrun.Limits{Timeout: 2 * time.Second},
+		Roots: jsrun.Roots{Node: func(string) (jsrun.NodeView, bool) {
+			var view jsrun.NodeView
+			for _, item := range texts(4) {
+				view.Items = append(view.Items, item.JSON)
+			}
+			return view, true
+		}},
+	}
+	if _, err := pool.Run(ctx, task); !errors.Is(err, runmemory.ErrBusy) {
+		t.Fatalf("with no room for them: %v, want the error that says so", err)
+	}
+	other.Close()
+	result, err := pool.Run(ctx, task)
+	if err != nil || result.Items[0].JSON["count"] != float64(8) {
+		t.Fatalf("with room: %v, %v", result.Items, err)
+	}
+	if left := taken(memory); left < 4+16 || left > 4+30 {
+		t.Errorf("%d MB are taken, want what the node's items take, counted once and until the step ends", left)
+	}
+}
+
+// A run that is cancelled while it waits gives nothing back twice.
+func TestACancelledWaitLeavesNoPlaceBehind(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	memory := runmemory.New(100*mb, true)
+	_, other := largeRun(t, memory, 65*mb)
+	ctx, _ := largeRun(t, memory, 2*mb)
+	ctx, cancel := context.WithCancel(ctx)
+	made := make(chan error, 1)
+	go func() {
+		_, err := pool.Run(ctx, jsrun.Task{Source: manyRows})
+		made <- err
+	}()
+	until(t, "the wait for the result", other.Wanted)
+	cancel()
+	if err := <-made; !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the cancellation", err)
+	}
+	if len(pool.slots) != 0 {
+		t.Errorf("%d places are still taken", len(pool.slots))
+	}
+	if _, err := pool.Run(t.Context(), jsrun.Task{Source: "return items"}); err != nil {
+		t.Errorf("the next script: %v", err)
+	}
+}

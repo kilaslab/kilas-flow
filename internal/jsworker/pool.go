@@ -217,6 +217,13 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 	if err := ctx.Err(); err != nil {
 		return jsrun.Result{}, err
 	}
+	// Asked for before the script has its place, so that it takes none of the few
+	// places while it waits.
+	handBack, err := borrowInput(ctx, task)
+	if err != nil {
+		return jsrun.Result{}, err
+	}
+	defer handBack()
 	job, host, err := pool.preparer.Prepare(task)
 	if err != nil {
 		return jsrun.Result{}, err
@@ -231,13 +238,12 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 		prepared.Words["memory"] = jsrun.MemoryLimitError(pool.heapCeiling).Error()
 		program = &prepared
 	}
-	select {
-	case pool.slots <- struct{}{}:
-	case <-ctx.Done():
-		return jsrun.Result{}, ctx.Err()
+	ctx, place, err := pool.enter(ctx)
+	if err != nil {
+		return jsrun.Result{}, err
 	}
-	defer func() { <-pool.slots }()
-	result, err := pool.attempt(ctx, task.Tenant, job, program, host)
+	defer place.done()
+	result, err := pool.attempt(ctx, task.Tenant, job, program, host, handBack)
 	if errors.Is(err, errBystander) {
 		pool.logger.Warn("running a script again whose worker the system killed when memory ran out")
 		select {
@@ -245,7 +251,7 @@ func (pool *Pool) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error
 			return jsrun.Result{}, context.Cause(ctx)
 		case <-time.After(bystanderPause):
 		}
-		if result, err = pool.attempt(ctx, task.Tenant, job, program, host); errors.Is(err, errBystander) {
+		if result, err = pool.attempt(ctx, task.Tenant, job, program, host, handBack); errors.Is(err, errBystander) {
 			err = jsrun.KilledError()
 		}
 	}
@@ -265,8 +271,9 @@ const (
 	bystanderPause = 200 * time.Millisecond
 )
 
-// attempt runs a job in one worker, for a caller that holds a slot.
-func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, program *jsrun.NodeProgram, host jsrun.Host) (jsrun.Result, error) {
+// attempt runs a job in one worker, for a caller that holds a slot. handBack is
+// called once the script is over.
+func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, program *jsrun.NodeProgram, host jsrun.Host, handBack func()) (jsrun.Result, error) {
 	w, err := pool.take(ctx, tenant)
 	if err != nil && ctx.Err() != nil {
 		return jsrun.Result{}, context.Cause(ctx)
@@ -284,7 +291,7 @@ func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, pro
 		w.healthy = w.healthy && ended
 		pool.put(w)
 	}()
-	result, err := pool.run(ctx, w, job, program, host)
+	result, err := pool.run(ctx, w, job, program, host, handBack)
 	ended = true
 	return result, err
 }
@@ -318,9 +325,8 @@ func (pool *Pool) retireAll() {
 // the tenant is reused, or one that has run nothing yet, which becomes the
 // tenant's. With none, a fresh worker starts, and at the cap it takes the
 // place of the worker that has been idle longest, another tenant's, which
-// is stopped. There is always one: every worker the cap counts is either
-// idle or held by a job with a slot, and this job holds a slot and no
-// worker.
+// is stopped. With none idle, the others are held by jobs that gave up their
+// slot to wait for memory, and there is one worker more until they are done.
 func (pool *Pool) take(ctx context.Context, tenant string) (*worker, error) {
 	pool.mu.Lock()
 	for index := len(pool.idle) - 1; index >= 0; index-- {
@@ -370,7 +376,8 @@ func (pool *Pool) take(ctx context.Context, tenant string) (*worker, error) {
 func (pool *Pool) put(w *worker) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
-	if !w.healthy || w.runs >= pool.maxRuns || !w.alive() || pool.closed || runmemory.Short() {
+	// More are there than places while some wait for memory (see place).
+	if !w.healthy || w.runs >= pool.maxRuns || !w.alive() || pool.closed || runmemory.Short() || pool.workers > cap(pool.slots) {
 		pool.workers--
 		w.stop()
 		return
@@ -600,7 +607,7 @@ const maxNodeQuestions = 4096
 // asks once per kind, and there are two.
 const maxStaticQuestions = 2
 
-func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *jsrun.NodeProgram, host jsrun.Host) (jsrun.Result, error) {
+func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *jsrun.NodeProgram, host jsrun.Host, handBack func()) (jsrun.Result, error) {
 	var state atomic.Int32
 	claim := func(outcome int32) bool { return state.CompareAndSwap(attemptRunning, outcome) }
 	kill := func(outcome int32) {
@@ -709,6 +716,12 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			if len(blob) > 0 {
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
+			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
+				if err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline); err != nil {
+					w.healthy = false
+					return jsrun.Result{}, err
+				}
+			}
 			reply, view, err := pool.answer(host, m, views)
 			if err == nil {
 				err = pipe.write(reply, view)
@@ -733,6 +746,16 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				// the result is whole, the worker is not to be trusted again.
 				w.healthy = false
 			}
+			if runmemory.Short() {
+				// It would be stopped after Finish, which may wait for memory.
+				w.healthy = false
+				w.stop()
+			}
+			// The worker let go of what the script had before it answered. The
+			// texts are still here, and what the answer is read into is asked
+			// for by Finish.
+			defer runmemory.Holds(ctx, large(int64(len(job.Input))+textOf(executed.Outputs)))()
+			handBack()
 			runErr := m.Error.Decode()
 			result, err := job.Finish(ctx, executed, runErr)
 			// A heap that hit its ceiling, an engine that faulted or a result
