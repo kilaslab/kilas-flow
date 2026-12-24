@@ -162,6 +162,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		agents = deps.Agents(router)
 	}
 	router.Handle(mcp.HTTPPath, agents)
+	router.Handle(mcp.HTTPPath+"/", agents)
 
 	// The chat widget's modules, answered explicitly so a missing one is a 404
 	// rather than the SPA's HTML, which a browser would refuse as a module

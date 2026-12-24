@@ -125,7 +125,7 @@ type httpTransport struct {
 func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
-	if r.URL.Path != HTTPPath {
+	if strings.TrimSuffix(r.URL.Path, "/") != HTTPPath {
 		httpFailure(w, http.StatusNotFound, nil, CodeInvalidRequest, "the MCP endpoint is "+HTTPPath)
 
 		return
