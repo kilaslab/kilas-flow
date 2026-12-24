@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"log/slog"
@@ -198,6 +199,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	nonceHash := credentials.OAuthNonceHash(nonce)
 	state, err := credentials.SignOAuthState(handler.oauthSigningKey, credentials.OAuthState{
 		TenantID: tenant.ID, CredentialID: record.ID, Origin: origin, NonceHash: nonceHash,
+		Target: credentials.OAuthTarget(handler.oauthSigningKey, record, fields),
 	})
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable(err.Error())
@@ -485,13 +487,20 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		tenant := repository.TenantScope{ID: state.TenantID}
 		// Read as stored, as StartOAuth reads it: the tokens are about to be
 		// replaced, so a failing refresh of the old ones must not stop it.
-		record, fields, err := handler.store.Resolve(repository.WithoutTokenRenewal(r.Context()), tenant, state.CredentialID)
+		record, fields, held, err := handler.store.ResolveHeld(r.Context(), tenant, state.CredentialID)
 		if err != nil {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
 			return
 		}
+		// Before the code goes anywhere: somebody may have pointed the
+		// credential at another server or at more hosts while the person was
+		// signing in, and they signed in for what it was.
+		if state.Target != credentials.OAuthTarget(handler.oauthSigningKey, record, fields) {
+			writeOAuthResult(w, false, errChangedDuringSignIn.Error(), state.Origin)
+			return
+		}
 		if credentials.IsOAuth2(record.Type) {
-			handler.finishOAuth2(w, r, tenant, record, fields, state, redirect, code, nonce)
+			handler.finishOAuth2(w, r, tenant, record, fields, held, state, redirect, code, nonce)
 			return
 		}
 		clientID, clientSecret, err := handler.oauthClient(record.Type, fields)
@@ -563,13 +572,11 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			token["refresh_token"] = ""
 			orphaned = true
 		}
-		// Only what the provider returned is written: Update merges it over
+		// Only what the provider returned is written: the store merges it over
 		// the stored payload, so a client secret held as an ext:// reference
 		// stays a reference instead of being sealed as the value it resolved to.
-		if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
-			Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-		}); err != nil {
-			writeOAuthResult(w, false, "could not store the token", state.Origin)
+		if err := handler.storeSignIn(r.Context(), tenant, state.CredentialID, held, token); err != nil {
+			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
 		if orphaned {
@@ -593,7 +600,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 // grant changed to client credentials since Connect was pressed has nobody to
 // sign in, and its token endpoint may have moved. No account label is fetched,
 // because a generic provider has no identity call this server knows.
-func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request, tenant repository.TenantScope, record credentials.Record, fields map[string]string, state credentials.OAuthState, redirect, code, nonce string) {
+func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request, tenant repository.TenantScope, record credentials.Record, fields map[string]string, held repository.HeldCredential, state credentials.OAuthState, redirect, code, nonce string) {
 	if !credentials.UsesConnect(record.Type, fields) {
 		writeOAuthResult(w, false, "this OAuth2 credential no longer signs in with Connect", state.Origin)
 		return
@@ -619,16 +626,30 @@ func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request,
 	if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" {
 		token["refresh_token"] = ""
 	}
-	if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
-		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-	}); err != nil {
-		writeOAuthResult(w, false, "could not store the token", state.Origin)
+	if err := handler.storeSignIn(r.Context(), tenant, state.CredentialID, held, token); err != nil {
+		writeOAuthResult(w, false, err.Error(), state.Origin)
 		return
 	}
 	handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
 		handler.connectStartedBy(r.Context(), tenant, state))
 	handler.repaired(r.Context(), tenant)
 	writeOAuthResult(w, true, "", state.Origin)
+}
+
+var errChangedDuringSignIn = errors.New("the credential was changed while you were signing in: press Connect again")
+
+// storeSignIn stores what a finished sign-in was given. Its error is for the
+// person who signed in, and says nothing about the server.
+func (handler *Credentials) storeSignIn(ctx context.Context, tenant repository.TenantScope, credentialID string, held repository.HeldCredential, token map[string]string) error {
+	_, err := handler.store.UpdateConnectedTokens(ctx, tenant, credentialID, held, token)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, repository.ErrCredentialReplaced):
+		return errChangedDuringSignIn
+	}
+	slog.ErrorContext(ctx, "storing a finished sign-in failed", slog.String("credential", credentialID), slog.String("error", err.Error()))
+	return errors.New("could not store the token")
 }
 
 // connectStartedBy is the actor who started the Connect a callback finishes:
