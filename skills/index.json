@@ -584,6 +584,7 @@
         "kilasflow workflow deactivate",
         "kilasflow workflow get",
         "kilasflow workflow publish-events",
+        "kilasflow workflow triggers",
         "kilasflow workflow webhooks"
       ],
       "operations": [
@@ -599,6 +600,7 @@
         "list-executions",
         "list-schedules",
         "list-workflow-publish-events",
+        "list-workflow-triggers",
         "list-workflow-webhooks",
         "preview-schedule",
         "publish-event",

@@ -164,6 +164,7 @@ kilasflow workflow update               update-workflow                        s
 kilasflow workflow restore              restore-workflow-version               append a new revision carrying an older revision's document (--reason)
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
+kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers

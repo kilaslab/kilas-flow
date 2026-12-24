@@ -29,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -309,14 +310,14 @@ func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client,
 		return nil, fmt.Errorf("read the feed: %w", err)
 	}
 	if truncated {
-		return nil, fmt.Errorf("the feed exceeds the configured size limit")
+		return nil, triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("the feed exceeds the configured size limit"))
 	}
 	if response.StatusCode >= 400 {
-		return nil, fmt.Errorf("the feed answered %d", response.StatusCode)
+		return nil, triggerproblem.As(triggerproblem.OfStatus(response.StatusCode), fmt.Errorf("the feed answered %d", response.StatusCode))
 	}
 	feed, err := parseFeed(body)
 	if err != nil {
-		return nil, err
+		return nil, triggerproblem.As(triggerproblem.UnexpectedAnswer, err)
 	}
 	return feed, nil
 }

@@ -29,7 +29,8 @@ import type {
   RunWorkflowDraftInputBody,
   RunWorkflowInputBody,
   WorkflowPublishEventResource,
-  WorkflowResource
+  WorkflowResource,
+  WorkflowTriggerResource
 } from '../models';
 
 import { apiFetch } from '../../http';
@@ -585,7 +586,104 @@ export const createRunWorkflowDraft = <TError = ErrorType<ErrorModel>,
       > => {
       return createMutation(() => ({ ...getRunWorkflowDraftMutationOptions(options?.()) }), queryClient);
     }
-    export type publishWorkflowVersionResponse200 = {
+    export type listWorkflowTriggersResponse200 = {
+  data: WorkflowTriggerResource[]
+  status: 200
+}
+
+export type listWorkflowTriggersResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWorkflowTriggersResponseSuccess = (listWorkflowTriggersResponse200) & {
+  headers: Headers;
+};
+export type listWorkflowTriggersResponseError = (listWorkflowTriggersResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWorkflowTriggersResponse = (listWorkflowTriggersResponseSuccess | listWorkflowTriggersResponseError)
+
+export const getListWorkflowTriggersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/triggers`
+}
+
+/**
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * @summary List how a workflow's triggers are doing
+ */
+export const listWorkflowTriggers = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<listWorkflowTriggersResponse> => {
+
+  return apiFetch<listWorkflowTriggersResponse>(getListWorkflowTriggersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWorkflowTriggersQueryKey = (id: string,) => {
+    const queryKey = [
+    `/api/v1/workflows/${id}/triggers`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listWorkflowTriggers>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getListWorkflowTriggersQueryOptions = <TData = Awaited<ReturnType<typeof listWorkflowTriggers>>, TError = ErrorType<ErrorModel>>(id: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowTriggers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWorkflowTriggersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkflowTriggers>>> = ({ signal }) => listWorkflowTriggers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowTriggers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowTriggers>>, TError> }
+}
+
+export type ListWorkflowTriggersQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkflowTriggers>>>
+export type ListWorkflowTriggersQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * @summary List how a workflow's triggers are doing
+ */
+export function createListWorkflowTriggers<TData = Awaited<ReturnType<typeof listWorkflowTriggers>>, TError = ErrorType<ErrorModel>>(
+ id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listWorkflowTriggers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowTriggers>>, TError> } {
+
+
+
+  const query = createQuery(() => getListWorkflowTriggersQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listWorkflowTriggers>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type publishWorkflowVersionResponse200 = {
   data: WorkflowResource
   status: 200
 }

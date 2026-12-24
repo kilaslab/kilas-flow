@@ -8189,6 +8189,11 @@
           "active": {
             "type": "boolean"
           },
+          "failingTriggers": {
+            "description": "How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why.",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -8225,6 +8230,81 @@
           "latestRevision",
           "updatedAt",
           "tags"
+        ],
+        "type": "object"
+      },
+      "WorkflowTriggerResource": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "poll asks the service at intervals; connection holds a subscription open",
+            "enum": [
+              "poll",
+              "connection"
+            ],
+            "type": "string"
+          },
+          "lastCheckAt": {
+            "description": "When the last poll that succeeded ended. Absent for a connection.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "nextCheckAt": {
+            "description": "When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "The trigger node",
+            "type": "string"
+          },
+          "nodeType": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.",
+            "enum": [
+              "unreachable",
+              "timeout",
+              "tls",
+              "address_not_allowed",
+              "login_refused",
+              "no_access",
+              "not_found",
+              "credential_missing",
+              "credential_unusable",
+              "too_large",
+              "rate_limited",
+              "service_error",
+              "unexpected_answer",
+              "queue_full",
+              "partition_offline",
+              "over_limit",
+              "other"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "When the problem began or, without one, when the connection was opened",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection, which lasts seconds unless problem says over_limit. failing: it does not work, for the reason problem gives, and is tried again.",
+            "enum": [
+              "starting",
+              "ok",
+              "waiting",
+              "failing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "nodeType",
+          "kind",
+          "state"
         ],
         "type": "object"
       },
@@ -15669,6 +15749,54 @@
           }
         },
         "summary": "Queue a manual run of an unsaved draft",
+        "tags": [
+          "Workflow lifecycle"
+        ]
+      }
+    },
+    "/api/v1/workflows/{id}/triggers": {
+      "get": {
+        "description": "Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.",
+        "operationId": "list-workflow-triggers",
+        "parameters": [
+          {
+            "description": "Workflow identifier",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Workflow identifier",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkflowTriggerResource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List how a workflow's triggers are doing",
         "tags": [
           "Workflow lifecycle"
         ]

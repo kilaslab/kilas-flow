@@ -14,6 +14,7 @@ kilasflow_commands:
   - kilasflow schedule update
   - kilasflow schedule delete
   - kilasflow workflow webhooks
+  - kilasflow workflow triggers
   - kilasflow endpoint list
   - kilasflow endpoint requests
   - kilasflow workflow activate
@@ -37,6 +38,7 @@ kilasflow_operations:
   - list-executions
   - get-execution
   - list-workflow-webhooks
+  - list-workflow-triggers
   - list-endpoints
   - list-endpoint-requests
   - activate-workflow
@@ -85,6 +87,7 @@ kilasflow_not_shipped: []
 - Say when a cron fires before you store one: `kilasflow schedule preview --cron "TZ=Asia/Jakarta 0 9 * * 1-5"` (`preview-schedule`) answers with the zone, the expression in plain words and the next run times, and saves nothing. An expression without a `TZ=` prefix is read in UTC.
 - A schedule beside the workflow's own trigger is a guarded write: `kilasflow schedule create <workflowId> --cron "…" --yes` (`create-schedule`, `--node <nodeId>` to start from one trigger, `--active false` to store it paused), `kilasflow schedule update <scheduleId> --cron "…"` or `--active false --yes` (`update-schedule`; what you leave out stays as it is) and `kilasflow schedule delete <scheduleId> --yes` (`delete-schedule`). They need the user's explicit instruction. The rows a Schedule Trigger node owns are created and removed by activation, so change those in the document.
 - Read an address before anything is active: `kilasflow workflow webhooks <workflowId>` (`list-workflow-webhooks`) mints the route on first read and answers the same one ever after, so it can be handed to a sender first.
+- Read why a trigger that polls (Gmail, IMAP, RSS) or holds a connection open (RabbitMQ, Kafka) starts nothing: `kilasflow workflow triggers <workflowId>` (`list-workflow-triggers`) answers a `state` per trigger, and for `failing` a `problem` code such as `login_refused`, `unreachable` or `not_found`. The full error is in the server's log only. The list is empty while the workflow is inactive.
 - Make a manual run you may repeat safe with `--idempotency-key <key>` on `kilasflow run`: the same key with the same request answers with the first run. A webhook delivery is deduplicated separately, by the sender's delivery id.
 - Start every workflow that listens for something that happened in your own system with one call: `kilasflow event publish <type> --payload '<json>'` (`publish-event`) runs the active revision of each workflow whose event trigger lists the type, and answers which ran. Add `--idempotency-key <key>` or `--event-id <id>` so a retry starts nothing twice. `kilasflow event subscriptions` (`list-event-subscriptions`) lists the types some active workflow listens for.
 - The publish trail is a read: `kilasflow workflow publish-events <workflowId>` (`list-workflow-publish-events`) records `published`, `unpublished` and `restored` with the actor and the reason. Activation writes one; deactivation writes the version that stopped serving.

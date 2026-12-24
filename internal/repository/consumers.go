@@ -9,6 +9,8 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // A trigger that consumes is a row of poll_cursors without a next poll. The
@@ -50,9 +52,23 @@ type ConsumerStore interface {
 	// WaitingConsumers counts, per workspace that has more than perTenant
 	// consuming triggers, how many are over it.
 	WaitingConsumers(ctx context.Context, perTenant int) (map[string]int, error)
+	// ReportConsumer records how the subscription of a trigger is doing, for the
+	// editor to show. It is for a change of that state, not for every retry. It
+	// returns ErrLeaseLost, and records nothing, when owner has not the lease.
+	ReportConsumer(ctx context.Context, owner, triggerID string, state ConsumerState) error
 	// CredentialsChangedAt tells when each of the credentials last changed.
 	// One that is missing was deleted.
 	CredentialsChangedAt(ctx context.Context, ids []string) (map[string]time.Time, error)
+}
+
+// ConsumerState is how a consuming trigger is doing. The zero value is one that
+// has just begun and has neither a subscription nor a problem.
+type ConsumerState struct {
+	// Connected says its subscription stands.
+	Connected bool
+	// Problem is what is wrong. A trigger can be connected and have one: the
+	// rest of a topic is read while one part of it is offline.
+	Problem triggerproblem.Code
 }
 
 var _ ConsumerStore = (*GORMPollCursorStore)(nil)
@@ -213,6 +229,11 @@ func (store *GORMPollCursorStore) ClaimConsumers(ctx context.Context, owner stri
 		if err := leaseConsumers(tx, ids, owner, now, lease); err != nil {
 			return err
 		}
+		// What the row says is about the subscription of whoever had it before.
+		if err := tx.Model(&pollCursorModel{}).Where("id IN ? AND (problem <> '' OR connected_at IS NOT NULL)", ids).
+			UpdateColumns(stateColumns(ConsumerState{}, now)).Error; err != nil {
+			return fmt.Errorf("clear the state of claimed consumers: %w", err)
+		}
 		if err := tx.Table("(?) AS placed", consumerRows(tx)).Where("id IN ?", ids).
 			Order("place ASC, id ASC").Scan(&claimed).Error; err != nil {
 			return fmt.Errorf("read claimed consumers: %w", err)
@@ -291,10 +312,34 @@ func (store *GORMPollCursorStore) ReleaseConsumers(ctx context.Context, owner st
 	if len(ids) == 0 {
 		return nil
 	}
+	now := time.Now().UTC()
+	updates := stateColumns(ConsumerState{}, now)
+	updates["lease_owner"], updates["lease_until"], updates["updated_at"] = "", nil, now
 	if err := store.db.WithContext(ctx).Model(&pollCursorModel{}).
 		Where("next_poll_at IS NULL AND lease_owner = ? AND id IN ?", owner, ids).
-		Updates(map[string]any{"lease_owner": "", "lease_until": nil, "updated_at": time.Now().UTC()}).Error; err != nil {
+		Updates(updates).Error; err != nil {
 		return fmt.Errorf("release consumers: %w", err)
+	}
+	return nil
+}
+
+// ReportConsumer implements ConsumerStore. It touches none of the columns the
+// lease is made of, so it neither waits for a message being stored nor holds
+// one up (see ConsumerLease.hold).
+func (store *GORMPollCursorStore) ReportConsumer(ctx context.Context, owner, triggerID string, state ConsumerState) error {
+	db := store.db.WithContext(ctx)
+	now, err := leaseTime(db)
+	if err != nil {
+		return err
+	}
+	result := db.Model(&pollCursorModel{}).
+		Where("id = ? AND next_poll_at IS NULL AND lease_owner = ?", triggerID, owner).
+		UpdateColumns(stateColumns(state, now))
+	if result.Error != nil {
+		return fmt.Errorf("report a consumer's state: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return ErrLeaseLost
 	}
 	return nil
 }

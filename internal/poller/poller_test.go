@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -34,8 +35,8 @@ func (store *memoryCursors) Complete(_ context.Context, due repository.DuePoll, 
 	return nil
 }
 
-func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, _ time.Time, _ string) error {
-	store.complete = append(store.complete, due.Cursor.ID+" postponed")
+func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, _ time.Time, _ string, problem triggerproblem.Code) error {
+	store.complete = append(store.complete, due.Cursor.ID+" postponed: "+string(problem))
 	return nil
 }
 
@@ -139,7 +140,7 @@ func TestTickKeepsTheOldCursorWhenQueueFails(t *testing.T) {
 	if count != 0 {
 		t.Fatalf("queued %d, want 0", count)
 	}
-	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1 postponed" {
+	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1 postponed: other" {
 		t.Fatalf("complete = %v, want the old cursor retained", cursors.complete)
 	}
 }
@@ -170,7 +171,7 @@ func TestAPanicInAPollFailsThatPollAlone(t *testing.T) {
 	if count, err := service.Tick(context.Background()); err != nil || count != 1 || queued != 1 {
 		t.Errorf("Tick() = (%d, %v), queued = %d, want the good trigger's item", count, err, queued)
 	}
-	if !slices.Equal(cursors.complete, []string{"bad postponed", "good:next"}) {
+	if !slices.Equal(cursors.complete, []string{"bad postponed: other", "good:next"}) {
 		t.Errorf("complete = %v", cursors.complete)
 	}
 }

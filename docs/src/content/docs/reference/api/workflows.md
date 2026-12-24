@@ -294,6 +294,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows" \
 [
   {
     "active": false,
+    "failingTriggers": 0,
     "id": "string",
     "latestRevision": 0,
     "metadata": {},
@@ -306,10 +307,11 @@ curl "$KILASFLOW_HOST/api/v1/workflows" \
 ]
 ```
 
-Can be missing: `metadata`.
+Can be missing: `failingTriggers`, `metadata`.
 
 | Field | Description |
 | --- | --- |
+| `failingTriggers` | How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. |
 | `metadata` | The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. |
 | `tags` | The latest revision's tags, in the order they were written; empty when it has none. |
 
@@ -361,6 +363,54 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/webhooks" \
   }
 ]
 ```
+
+**Embed sessions** need `workflow:read`, and reach only their own workflow.
+
+## List how a workflow's triggers are doing
+
+`GET /api/v1/workflows/{id}/triggers` (`list-workflow-triggers`)
+
+Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like.
+
+A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/workflows/{id}/triggers" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Workflow identifier. |
+
+**Answers** `200`:
+
+```json
+[
+  {
+    "kind": "poll",
+    "lastCheckAt": "2026-01-02T15:04:05Z",
+    "nextCheckAt": "2026-01-02T15:04:05Z",
+    "nodeId": "string",
+    "nodeType": "string",
+    "problem": "unreachable",
+    "since": "2026-01-02T15:04:05Z",
+    "state": "starting"
+  }
+]
+```
+
+Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
+
+| Field | Description |
+| --- | --- |
+| `kind` | poll asks the service at intervals; connection holds a subscription open. One of `poll` or `connection`. |
+| `lastCheckAt` | When the last poll that succeeded ended. Absent for a connection. |
+| `nextCheckAt` | When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. |
+| `nodeId` | The trigger node. |
+| `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `partition_offline`, `over_limit` or `other`. |
+| `since` | When the problem began or, without one, when the connection was opened. |
+| `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection, which lasts seconds unless problem says over_limit. failing: it does not work, for the reason problem gives, and is tried again. One of `starting`, `ok`, `waiting` or `failing`. |
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 

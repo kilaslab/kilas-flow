@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -61,7 +62,7 @@ type DuePoll struct {
 type PollCursorStore interface {
 	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error)
 	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
-	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error
+	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error
 }
 
 type pollCursorModel struct {
@@ -76,8 +77,13 @@ type pollCursorModel struct {
 	LeaseUntil *time.Time
 	LeaseOwner string `gorm:"not null;size:128;default:''"`
 	LastPollAt *time.Time
-	CreatedAt  time.Time `gorm:"not null"`
-	UpdatedAt  time.Time `gorm:"not null"`
+	// Problem, ProblemSince and ConnectedAt are how the trigger is doing; see
+	// TriggerStatus.
+	Problem      string `gorm:"not null;size:32;default:''"`
+	ProblemSince *time.Time
+	ConnectedAt  *time.Time
+	CreatedAt    time.Time `gorm:"not null"`
+	UpdatedAt    time.Time `gorm:"not null"`
 }
 
 func (pollCursorModel) TableName(namer schema.Namer) string {
@@ -166,14 +172,17 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 // which holds the poll's row until it commits; one that has not got to the row
 // yet finds it as written here.
 func (store *GORMPollCursorStore) Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error {
-	return store.finish(ctx, due, next, workerID, map[string]any{"cursor": cursor, "last_poll_at": time.Now().UTC()})
+	return store.finish(ctx, due, next, workerID, map[string]any{
+		"cursor": cursor, "last_poll_at": time.Now().UTC(), "problem": "", "problem_since": nil,
+	})
 }
 
 // Postpone is Complete for a poll that failed. It leaves the cursor and
 // last_poll_at alone: a trigger whose cursor holds no moment goes on from the
-// last poll, and would skip what arrived before a failed one.
-func (store *GORMPollCursorStore) Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error {
-	return store.finish(ctx, due, next, workerID, map[string]any{})
+// last poll, and would skip what arrived before a failed one. problem is what the
+// editor shows of the failure until a poll succeeds.
+func (store *GORMPollCursorStore) Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error {
+	return store.finish(ctx, due, next, workerID, problemColumns(problem, time.Now().UTC()))
 }
 
 func (store *GORMPollCursorStore) finish(ctx context.Context, due DuePoll, next time.Time, workerID string, updates map[string]any) error {
@@ -258,12 +267,17 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 			updates["cursor"], updates["last_poll_at"] = "", nil
 			updates["lease_owner"], updates["lease_until"] = "", nil
 			updates["next_poll_at"] = firstPoll(trigger, now)
+			updates["problem"], updates["problem_since"], updates["connected_at"] = "", nil, nil
 		}
 		// The published version may poll at other times, and the stored time
 		// comes from the old ones: a trigger moved from every month to every
 		// minute would not look again until next month. A trigger without a
 		// cursor still owes its baseline, which stays due as planned.
-		if !trigger.Consumes && trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
+		// One that fails polls at once instead: publishing is how its settings are
+		// put right, and its next try may be hours away by now.
+		if !trigger.Consumes && row.Problem != "" && row.NextPollAt != nil {
+			updates["next_poll_at"] = now
+		} else if !trigger.Consumes && trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
 			updates["next_poll_at"] = trigger.Reschedule(*row.NextPollAt, now)
 		}
 		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {

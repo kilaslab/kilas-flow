@@ -1302,6 +1302,7 @@ func run(args []string) error {
 		Binaries:         binaries,
 		Datastores:       datastoreEngine,
 		Schedules:        schedules,
+		TriggerStatus:    repository.NewPollCursorStore(db.DB),
 		Variables:        variables,
 		EndpointKeys:     endpointKeys,
 		EndpointRequests: endpointRequests,

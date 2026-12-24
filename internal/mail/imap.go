@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // IMAPSettings is one mailbox login, mirroring n8n's IMAP credential: Secure
@@ -75,11 +77,11 @@ func DialIMAP(ctx context.Context, settings IMAPSettings) (*IMAPClient, error) {
 	greeting, err := client.readRecord()
 	if err != nil {
 		_ = connection.Close()
-		return nil, fmt.Errorf("the IMAP server did not greet: %w", err)
+		return nil, refused(triggerproblem.UnexpectedAnswer, fmt.Errorf("the IMAP server did not greet: %w", err))
 	}
 	if !strings.HasPrefix(greeting.text(), "* OK") {
 		_ = connection.Close()
-		return nil, fmt.Errorf("the IMAP server refused the connection: %s", strings.TrimSpace(greeting.text()))
+		return nil, triggerproblem.As(triggerproblem.ServiceError, fmt.Errorf("the IMAP server refused the connection: %s", strings.TrimSpace(greeting.text())))
 	}
 	if !settings.Secure && strings.Contains(strings.ToUpper(greeting.text()), "STARTTLS") {
 		if err := client.startTLS(host, settings.InsecureCerts); err != nil {
@@ -89,7 +91,7 @@ func DialIMAP(ctx context.Context, settings IMAPSettings) (*IMAPClient, error) {
 	}
 	if err := client.command("LOGIN %s %s", quoteIMAP(settings.User), quoteIMAP(settings.Password)); err != nil {
 		_ = connection.Close()
-		return nil, fmt.Errorf("the IMAP server refused the login: %w", err)
+		return nil, refused(triggerproblem.LoginRefused, fmt.Errorf("the IMAP server refused the login: %w", err))
 	}
 	return client, nil
 }
@@ -106,9 +108,21 @@ func (client *IMAPClient) Close() {
 	client.connection = nil
 }
 
+// refused names the problem of a command the server said no to. One it never
+// answered, because the connection failed under it, is that failure.
+func refused(problem triggerproblem.Code, err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return triggerproblem.As(triggerproblem.Unreachable, err)
+	}
+	if triggerproblem.Of(err) != triggerproblem.Other {
+		return err
+	}
+	return triggerproblem.As(problem, err)
+}
+
 func (client *IMAPClient) startTLS(host string, insecureCerts bool) error {
 	if err := client.command("STARTTLS"); err != nil {
-		return fmt.Errorf("the IMAP server refused the STARTTLS upgrade: %w", err)
+		return refused(triggerproblem.TLS, fmt.Errorf("the IMAP server refused the STARTTLS upgrade: %w", err))
 	}
 	client.connection = tls.Client(client.connection, tlsConfig(host, insecureCerts))
 	client.reader = bufio.NewReaderSize(client.connection, 16<<10)
@@ -137,7 +151,7 @@ var (
 func (client *IMAPClient) Select(mailbox string) (MailboxInfo, error) {
 	records, err := client.exchange("SELECT %s", quoteIMAP(mailbox))
 	if err != nil {
-		return MailboxInfo{}, fmt.Errorf("the IMAP server refused to open the mailbox %q: %w", mailbox, err)
+		return MailboxInfo{}, refused(triggerproblem.NotFound, fmt.Errorf("the IMAP server refused to open the mailbox %q: %w", mailbox, err))
 	}
 	info := MailboxInfo{}
 	for _, record := range records {

@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -50,7 +51,7 @@ func (request Request) AuthenticateAs(ctx context.Context, ir workflow.IRNode, c
 		return err
 	}
 	if !found {
-		return fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentialType)
+		return triggerproblem.As(triggerproblem.CredentialMissing, fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentialType))
 	}
 	return applyResolved(ir, resolved, httpRequest)
 }
@@ -111,7 +112,7 @@ func applyResolved(ir workflow.IRNode, resolved Credential, httpRequest *http.Re
 // signature two callers already use.
 func (credential Credential) ScopeRequest(httpRequest *http.Request) error {
 	if !credential.AllowsHost(httpRequest.URL.Host) {
-		return fmt.Errorf("credential %q is not allowed for host %q", credential.Name, httpRequest.URL.Hostname())
+		return triggerproblem.As(triggerproblem.AddressNotAllowed, fmt.Errorf("credential %q is not allowed for host %q", credential.Name, httpRequest.URL.Hostname()))
 	}
 	*httpRequest = *httpRequest.WithContext(safehttp.WithCredentialScope(httpRequest.Context(), credential.RedirectScope()))
 	return nil

@@ -84,6 +84,9 @@ type Deps struct {
 	Events *events.Broker
 	// Schedules is the cron surface. A nil store disables the endpoints.
 	Schedules repository.ScheduleRepository
+	// TriggerStatus knows how polling and consuming triggers are doing. A nil
+	// store lists none.
+	TriggerStatus repository.TriggerStatusReader
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
