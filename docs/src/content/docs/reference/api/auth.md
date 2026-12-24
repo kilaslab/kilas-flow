@@ -254,6 +254,126 @@ Can be missing: `expiresAt`, `lastUsedAt`, `revokedAt`, `scopes`, `workflowId`.
 | `scopes` | Absent on a tenant-wide key; present on an agent token. |
 | `workflowId` | Set when a scoped key is bound to one workflow. |
 
+## Describe an app that asks to sign in
+
+`GET /api/v1/oauth/request` (`get-app-request`)
+
+What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/oauth/request?request={request}" \
+  -b "__Host-kilasflow_session=$SESSION"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `request` | query | string, required | The request, from the address of the page. |
+
+**Answers** `200`:
+
+```json
+{
+  "email": "user@example.com",
+  "expiresAt": "2026-01-02T15:04:05Z",
+  "host": "string",
+  "name": "string",
+  "onThisComputer": false,
+  "scopes": [
+    "string"
+  ],
+  "workspace": "string"
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `email` | The account that would let it in. |
+| `expiresAt` | When the request runs out. |
+| `host` | Where the answer goes. This is what tells one app from another that uses its name. |
+| `name` | What the app calls itself. Nobody has checked it. |
+| `onThisComputer` | Whether that is a program on the computer the browser runs on. |
+| `scopes` | What the app asked for. |
+| `workspace` | The workspace it would get into. |
+
+## Answer an app that asks to sign in
+
+`POST /api/v1/oauth/request` (`answer-app-request`)
+
+Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/oauth/request" \
+  -b "__Host-kilasflow_session=$SESSION" \
+  -H "content-type: application/json" \
+  -d '{"allow":false,"request":"string"}'
+```
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allow` | boolean, required | Whether to let the app in. |
+| `request` | string, required | The request, from the address of the page. |
+| `scopes` | array of string | What the app may do. Reading is always part of it. One of `workflow:read`, `workflow:write`, `workflow:run` or `workflow:activate`. |
+
+**Answers** `200`:
+
+```json
+{
+  "redirectTo": "string"
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `redirectTo` | The app's own address, with the answer in it. Good for one minute and one use. |
+
+## List connected apps
+
+`GET /api/v1/oauth/grants` (`list-connected-apps`)
+
+Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+
+```sh
+curl "$KILASFLOW_HOST/api/v1/oauth/grants" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+**Answers** `200`:
+
+```json
+{
+  "items": [
+    {
+      "createdAt": "2026-01-02T15:04:05Z",
+      "email": "user@example.com",
+      "host": "string",
+      "id": "string",
+      "lastUsedAt": "2026-01-02T15:04:05Z",
+      "name": "string",
+      "scopes": [
+        "string"
+      ]
+    }
+  ]
+}
+```
+
+## Disconnect an app
+
+`DELETE /api/v1/oauth/grants/{id}` (`disconnect-app`)
+
+Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+
+```sh
+curl -X DELETE "$KILASFLOW_HOST/api/v1/oauth/grants/{id}" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type |
+| --- | --- | --- |
+| `id` | path | string, required |
+
+**Answers** `204` with no body.
+
 ## Mint an execution stream ticket
 
 `POST /api/v1/stream-tickets` (`create-stream-ticket`)

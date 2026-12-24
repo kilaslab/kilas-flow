@@ -118,7 +118,7 @@ folder session's folder. [Embed sessions](/guides/embed-sessions/) has the rest.
 ## Operations
 
 <!-- generated:api-operations -->
-The document a server serves holds 120 operations, all under `/api/v1`.
+The document a server serves holds 124 operations, all under `/api/v1`.
 <!-- /generated:api-operations -->
 
 These are the operations around workflows. The [reference](/reference/api/) has all of them, with [data
@@ -191,6 +191,10 @@ Reading a credential never returns its secrets.
 | GET | `/api-keys` | `list-api-keys` |
 | POST | `/api-keys` | `create-api-key` |
 | DELETE | `/api-keys/{id}` | `revoke-api-key` |
+| GET | `/oauth/request` | `get-app-request` |
+| POST | `/oauth/request` | `answer-app-request` |
+| GET | `/oauth/grants` | `list-connected-apps` |
+| DELETE | `/oauth/grants/{id}` | `disconnect-app` |
 | POST | `/stream-tickets` | `create-stream-ticket` |
 
 ### Schedules

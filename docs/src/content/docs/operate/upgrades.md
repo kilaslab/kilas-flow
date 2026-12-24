@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 63 but this build of kilasflow knows
+`database is at schema version 68 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -375,6 +375,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000060_run_history_indexes` | Drops three unused indexes of `executions` and `execution_node_runs`, and makes the one on `lease_expires_at` smaller. |
 | `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
+| `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

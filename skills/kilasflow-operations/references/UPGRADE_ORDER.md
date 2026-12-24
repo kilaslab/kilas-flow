@@ -186,7 +186,7 @@ triggers and by the fact that a filesystem has no transaction to join:
 | `sessions` | — | the process's in-memory agent sessions, best effort; only with `ai.memory_store: memory` |
 | `datastores` | `datastore_import_jobs`, `datastore_columns`, `datastores` | catalogue rows and their physical tables together |
 | `vectors` | the four `vector_documents_*` tables, `vector_store_documents`, `vector_collections` | each is guarded: SQLite, or PostgreSQL without the `vector` extension, has no `vector_documents_*` table; `vector_store_documents` holds a SQLite install's vector documents |
-| `identity` | `api_keys`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
+| `identity` | `api_keys`, `oauth_tokens`, `oauth_grants`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
 
 One transaction **per step**, not one for the whole deletion, because
 `DROP TABLE` takes exclusive locks and a single transaction would hold them
