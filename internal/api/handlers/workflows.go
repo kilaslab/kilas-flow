@@ -389,7 +389,7 @@ type runWorkflowOutput struct {
 // attempt. Payloads were already redacted at the repository boundary.
 type ExecutionNodeRunResource struct {
 	NodeID   string           `json:"nodeId"`
-	Attempt  int              `json:"attempt"`
+	Attempt  int              `json:"attempt" doc:"Which try of this run the row is, counting from one: a try that failed and was made again has a row of its own. A node that continues on failure is tried for each item, and the count goes on over all items of the run, so it can be higher than the node's maxTries."`
 	RunIndex int              `json:"runIndex" doc:"The Nth time this node ran in the execution, counting from zero. Distinct from attempt, which counts retries of one run."`
 	Sequence int              `json:"sequence"`
 	Status   execution.Status `json:"status"`

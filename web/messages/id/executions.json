@@ -69,7 +69,16 @@
 	"executions_node_data": "Data node",
 	"executions_select_node_hint": "Pilih node di kanvas untuk memeriksa data yang diterima dan dihasilkannya.",
 	"executions_node": "Node",
-	"executions_attempt": "Percobaan {count}",
+	"executions_failed_attempts": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Setelah {count} percobaan gagal",
+				"countPlural=other": "Setelah {count} percobaan gagal"
+			}
+		}
+	],
 	"executions_node_unreached": "Node ini tidak pernah tercapai, jadi run tidak mencatat data untuknya.",
 	"executions_input": "Input",
 	"executions_output": "Output",

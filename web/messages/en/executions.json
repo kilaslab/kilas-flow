@@ -69,7 +69,16 @@
   "executions_node_data": "Node data",
   "executions_select_node_hint": "Select a node on the canvas to inspect the data it received and produced.",
   "executions_node": "Node",
-  "executions_attempt": "Attempt {count}",
+	"executions_failed_attempts": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "After 1 failed attempt",
+				"countPlural=other": "After {count} failed attempts"
+			}
+		}
+	],
   "executions_node_unreached": "This node was never reached, so the execution recorded no data for it.",
   "executions_input": "Input",
   "executions_output": "Output",
