@@ -47,12 +47,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -125,6 +127,7 @@ func mcpVerbs() []Verb {
 			Example: "kilasflow mcp serve",
 			Summary: "serve the Model Context Protocol on stdin and stdout, or over HTTP with --http, one tool per verb",
 			Flags:   registerMCPServeFlags,
+			Choices: map[string]Choice{"tools": choice(mcpToolsAll, mcpToolsAgent)},
 			Run:     runMCPServe,
 		},
 	}
@@ -145,6 +148,9 @@ func runMCPServe(ctx *Context, args []string) error {
 	if flags == nil {
 		flags = &mcpServeFlags{}
 	}
+	if flags.tools != "" && flags.tools != mcpToolsAll && flags.tools != mcpToolsAgent {
+		return usageError("--tools takes %s or %s", mcpToolsAll, mcpToolsAgent)
+	}
 	if flags.http == "" {
 		if err := flags.checkStdioFlags(ctx.Flags.wasProvided); err != nil {
 			return err
@@ -152,6 +158,10 @@ func runMCPServe(ctx *Context, args []string) error {
 	}
 
 	handler, err := newMCPHandler(ctx)
+	if err == nil && flags.tools == mcpToolsAgent {
+		handler.agent = true
+		handler.catalogue, err = handler.catalogue.forAgents()
+	}
 	if err != nil {
 		return &ExitError{Code: ExitFailure, ErrCode: "mcp_catalogue", Message: mcpServeVerb + ": " + err.Error()}
 	}
@@ -205,6 +215,15 @@ type mcpHandler struct {
 	// files is where a tool call opens the paths its arguments name: nil, the
 	// operating system, over stdio; deniedFiles or rootedFiles over HTTP.
 	files localFiles
+	// agent marks a server that publishes the agent set (mcp_agent.go), whose
+	// answers are cut to what the next step needs.
+	agent bool
+	// ctx, http and editor are how the server itself answers a caller at /mcp:
+	// what ends a call, what carries it to the API in this process, and where a
+	// person opens this server. All are zero for the command line's own server.
+	ctx    context.Context
+	http   *http.Client
+	editor string
 }
 
 // newMCPHandler generates the tool list and the dispatch index for one run of
@@ -230,12 +249,12 @@ func newMCPHandler(ctx *Context) (*mcpHandler, error) {
 
 // info is what the server reports about itself in the initialize answer.
 func (h *mcpHandler) info() mcp.Info {
-	return mcp.Info{
-		Name:         "kilasflow",
-		Title:        "KilasFlow",
-		Version:      h.version,
-		Instructions: mcpInstructions + mcpHTTPInstructions[h.paths],
+	instructions := mcpInstructions + mcpHTTPInstructions[h.paths]
+	if h.agent {
+		instructions = mcpAgentInstructions
 	}
+
+	return mcp.Info{Name: "kilasflow", Title: "KilasFlow", Version: h.version, Instructions: instructions}
 }
 
 // Tools is the tool list tools/list publishes.
@@ -327,6 +346,9 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		Version: h.version,
 		files:   h.files,
 		overMCP: true,
+		ctx:     h.ctx,
+		http:    h.http,
+		editor:  h.editor,
 	}
 
 	code, _ := run(registry(), env)
@@ -346,6 +368,9 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 	text := out.String()
 	if text == "" {
 		text = errOut.String()
+	}
+	if h.agent {
+		text = agentAnswer(tool.verb.Path, text)
 	}
 
 	return mcp.Text(text, code != ExitOK), nil
@@ -418,6 +443,9 @@ type mcpTool struct {
 	// document is set on a verb that sends a document from --file: the tool
 	// also takes the document inline, as this property.
 	document bool
+	// only are the properties a narrowed tool takes, nil when it takes every
+	// one its verb has.
+	only map[string]any
 	// confirmable is a tool that publishes confirm: a guarded verb, the
 	// escape hatch, or a verb that changes this machine's files.
 	confirmable bool
@@ -930,6 +958,7 @@ func mcpSummary(summary string, flags []mcpFlag) string {
 // on, which a tool caller never sees. Every declared argument has an entry; a
 // test refuses one that does not.
 var mcpArgDescriptions = map[string]string{
+	"query":                       "What the node should do, in a few words, such as send telegram message or read rss.",
 	"operation id":                "An operation id of the running server's API, such as get-workflow; call this tool with list: true to print every id the server serves.",
 	"workflow id":                 "The workflow's identifier, as workflow_list returns it.",
 	"revision id":                 "The revision's identifier, as workflow_versions returns it.",
@@ -1050,6 +1079,15 @@ func sentence(text string) string {
 // is refused here rather than sent as an empty string, because the verb would
 // read the empty string as a real identifier.
 func (t *mcpTool) argv(arguments map[string]any, forward []string) (mcpCall, error) {
+	if t.only != nil {
+		for property := range arguments {
+			// confirm means nothing to a tool that needs none, here as below.
+			if _, offered := t.only[property]; !offered && property != mcpConfirmProperty {
+				return mcpCall{}, mcp.BadParamsf("%s has no argument %q", t.name, property)
+			}
+		}
+	}
+
 	known := make(map[string]bool, len(t.args)+len(t.flags)+2)
 	argv := strings.Fields(t.verb.Path)
 	var call mcpCall

@@ -154,9 +154,11 @@ It needs a method with a body, and can't be used with `output` or `pagination`.
 `loadOptions`, `placeholder`, `hint`, `pattern` and `patternHint`.
 
 **A group** has `key`, `label` and `fields`. A field has `key`, `label`, `description`,
-`kind`, `required`, `default`, `options`, `typeOptions` and `visibleWhen`. Its `kind` is
-`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`.
-`visibleWhen` is a list of `{"key", "equals"}` about other fields of the same row.
+`kind`, `required`, `default`, `options`, `loadOptions`, `typeOptions` and `visibleWhen`.
+Its `kind` is `string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or
+`json`. `visibleWhen` is a list of `{"key", "equals"}` about other fields of the same row.
+The `dependsOn` of a field's `loadOptions` names parameters of the node, not fields of the
+row. A field with a list can share its key with another field only if both lists are the same.
 
 ### Kinds and `typeOptions`
 

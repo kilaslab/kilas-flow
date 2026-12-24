@@ -292,9 +292,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "bodyFields", Label: "Body fields", Kind: node.PropertyKeyValue,
-				Description: "One field per row. Each value is resolved for the item being sent and the " +
-					"body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the " +
-					"template. Leave every row empty to use the Body field above instead.",
+				Description: "One field per row. Each item sends its own values: use an expression to take one from the item. Leave every row empty to use the Body field above instead.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "sendBody", Equals: true}, {Key: "bodyType", Equals: "json"}, {Key: "bodyType", Equals: "form"},
 				},
@@ -326,9 +324,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "fullResponse", Label: "Include response headers and status", Kind: node.PropertyBoolean, Default: false,
-				Description: "Off, the parsed response body is the item — an object as it is, a top-level array as one " +
-					"item per element, anything else under `data`, so `$json.<field>` reads the response. On, the item " +
-					"is {body, headers, statusCode, statusMessage} with lower-case header names.",
+				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.",
 			},
 			{
 				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false,

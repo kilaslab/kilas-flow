@@ -453,6 +453,7 @@
         "kilasflow node list",
         "kilasflow node options",
         "kilasflow node schema",
+        "kilasflow node search",
         "kilasflow run",
         "kilasflow workflow get"
       ],

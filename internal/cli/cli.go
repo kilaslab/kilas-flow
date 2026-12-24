@@ -42,6 +42,12 @@ type Env struct {
 	// overMCP marks a tool call, whose output is JSON text rather than a
 	// terminal's or a pipe's bytes.
 	overMCP bool
+	// ctx, http and editor are set for a call the server answers itself at
+	// /mcp (mcp_agent.go): what ends it, what carries its requests, and the
+	// address a person opens this server at. Nil and empty otherwise.
+	ctx    context.Context
+	http   *http.Client
+	editor string
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -70,6 +76,9 @@ type Context struct {
 	// stdout. The bytes are the output, so Run writes no envelope over them and
 	// reports a failure on stderr instead.
 	Streamed bool
+	// subject is the verb's first positional argument, which is what a call that
+	// failed before it had a Primary was about.
+	subject string
 	// resolved is the configuration chain for this invocation, read once by
 	// settings() so the client and the credential verbs agree on it.
 	resolved *Settings
@@ -176,6 +185,12 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 		VerbFlags: verbFlags,
 		Ctx:       context.Background(),
 	}
+	if env.ctx != nil {
+		ctx.Ctx = env.ctx
+	}
+	if len(positional) > 0 {
+		ctx.subject = positional[0]
+	}
 
 	warnUnknownSkills(ctx)
 
@@ -249,6 +264,9 @@ func buildClient(ctx *Context) (*Client, error) {
 	}
 
 	client := newClient(ctx.Flags, "", settings.Token)
+	if ctx.Env.http != nil {
+		client.HTTP = ctx.Env.http
+	}
 	if ctx.Flags.Verbose {
 		client.Verbose = stderr(ctx.Env)
 	}
@@ -370,7 +388,7 @@ func renderResult(env Env, ctx *Context, err error) int {
 // renderResultWithDuration prints the envelope, the human text or the quiet
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
-	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings}
+	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings, Open: editorLink(ctx)}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {

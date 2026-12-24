@@ -78,7 +78,10 @@ resource. Kinds are a closed set — `string`, `number`,
 
 A `fixedCollection` declares its rows in `groups` (`key`, `label`, `fields`); a
 field has a scalar kind and may use `visibleWhen` over its own row. Its value is
-`{"<group>": [{…}]}` with `typeOptions.multipleValues`.
+`{"<group>": [{…}]}` with `typeOptions.multipleValues`. An `options` or
+`multiOptions` field may have `loadOptions`, with two rules of its own:
+`dependsOn` names parameters of the node, never fields of the row, and a key
+shared with another field needs the same loader there.
 
 ## Trigger packs
 

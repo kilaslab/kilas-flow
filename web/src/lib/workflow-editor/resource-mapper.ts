@@ -1,5 +1,5 @@
 import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
-import { isExpression, type ExpressionValue } from './parameter';
+import { expressionFromTyping, isExpression, type ExpressionValue } from './parameter';
 
 /**
  * Reading and writing a resource mapper — the control that types the columns
@@ -250,34 +250,74 @@ export function columnText(value: unknown): string {
 }
 
 /**
- * The stored value after the author types into a column's text box.
+ * The stored value after the author types into the text box of a column the
+ * model can fill.
  *
  * An expression stays one, with the typed text as its template: writing the
  * text over the marker turned an expression into plain text with the first
- * keystroke. That holds for every mapper.
- *
- * The rest is for a mapper that opted into the model switch only (`modelDefinable`),
- * so every other mapper (a table's columns) stores what it always did. Typing
- * `{{` makes a fixed column an expression, as an assignment row does. A number
- * column keeps what is typed until it parses, and clearing it is empty rather
- * than zero. Elsewhere typed braces stay literal text and a number column stores
- * Number(text).
+ * keystroke. Typing `{{` makes a fixed column an expression, as an assignment
+ * row does. A number column keeps what is typed until it parses, and clearing
+ * it is empty rather than zero.
  */
-export function editColumn(
+export function editColumn(previous: unknown, text: string, control: ReturnType<typeof columnControl>): unknown {
+	if (isExpression(previous) || text.includes('{{')) return { mode: 'expression', value: text };
+	return control === 'number' && text.trim() === '' ? '' : fixedColumn(text, control);
+}
+
+/**
+ * The same for a table's column, by the rule of every other text field
+ * (`expressionFromTyping`). `caret` is where the caret goes when the text was
+ * rewritten.
+ *
+ * A column of anything but text that is cleared has no value (undefined) and
+ * leaves the mapping: a cleared number used to be saved as 0, and an empty text
+ * is no date.
+ */
+export function typeIntoColumn(
 	previous: unknown,
 	text: string,
 	control: ReturnType<typeof columnControl>,
-	modelDefinable = false
-): unknown {
-	if (isExpression(previous)) return { mode: 'expression', value: text };
-	if (!modelDefinable) return control === 'number' ? Number(text) : text;
-	if (text.includes('{{')) return { mode: 'expression', value: text };
-	if (control === 'number') {
-		if (text.trim() === '') return '';
-		const parsed = Number(text);
-		return Number.isNaN(parsed) ? text : parsed;
-	}
-	return text;
+	caret: number = text.length
+): { value: unknown; caret?: number } {
+	if (isExpression(previous)) return { value: { mode: 'expression', value: text } };
+	const turned = expressionFromTyping(columnText(previous), text, caret);
+	if (turned) return turned.value.value === text ? { value: turned.value } : { value: turned.value, caret: turned.caret };
+	return { value: control !== 'string' && text.trim() === '' ? undefined : fixedColumn(text, control) };
+}
+
+/**
+ * Flips a table's column between Fixed and Expression, keeping what it says. One
+ * that says nothing, or whose expression is no value of its type, goes back to
+ * being left out: flipping twice must not fill a column nobody filled in.
+ */
+export function flipColumnExpression(value: unknown, control: ReturnType<typeof columnControl>): unknown {
+	if (!isExpression(value)) return { mode: 'expression', value: columnText(value) };
+	const text = value.value.trim();
+	if (text === '') return undefined;
+	if (control === 'boolean') return text === 'true' ? true : text === 'false' ? false : undefined;
+	return fixedColumn(value.value, control);
+}
+
+/**
+ * Typed text as a fixed value: a number once it is one, and kept as typed until
+ * then. A whole number too long to be kept exactly stays text, so that it is
+ * refused instead of saved as its neighbour.
+ */
+function fixedColumn(text: string, control: ReturnType<typeof columnControl>): unknown {
+	if (control !== 'number' || text.trim() === '') return text;
+	const parsed = Number(text);
+	const exact = Number.isFinite(parsed) && (!Number.isInteger(parsed) || Number.isSafeInteger(parsed));
+	return exact ? parsed : text;
+}
+
+/**
+ * What a column's box shows while it is typed in: the text as typed, as long as
+ * it still says what is stored. `-0.` and `100.` are numbers on the way to
+ * others, and showing the stored one back dropped the sign and the point.
+ */
+export function columnDraft(typed: string | undefined, stored: unknown): string {
+	const says = typed !== undefined && typeof stored === 'number' && typed.trim() !== '' && Number(typed) === stored;
+	return says ? typed : columnText(stored);
 }
 
 /** A column's or a field's name without what the data table's automatic mapping ignores. */

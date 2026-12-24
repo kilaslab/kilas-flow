@@ -387,11 +387,13 @@
 					onPublished: (workflow, version) => {
 						currentWorkflow = workflow;
 						cacheWorkflow(queryClient, workflow);
+						notices = activationNotices(workflow.notices, workflow.activeVersion?.document.nodes);
 						notifyHost('workflow-published', { versionId: version.id, revision: version.revision });
 					},
 					onUnpublished: (workflow) => {
 						currentWorkflow = workflow;
 						cacheWorkflow(queryClient, workflow);
+						notices = [];
 					}
 				}
 			: null
@@ -486,6 +488,7 @@
 			if (response.status !== 200) throw new Error(m.versions_unexpected_publish_response());
 			currentWorkflow = response.data;
 			cacheWorkflow(queryClient, response.data);
+			notices = activationNotices(response.data.notices, response.data.activeVersion?.document.nodes);
 		} catch (error) {
 			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
 			activationIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);

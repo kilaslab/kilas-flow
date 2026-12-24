@@ -98,6 +98,53 @@ func TestValidateWorkflowDocumentAnswersWithoutSaving(t *testing.T) {
 	}
 }
 
+// What the compiler lets through and a run stops at is a warning: the document
+// can be saved and switched on, and whoever wrote it learns now rather than at
+// the first run.
+func TestValidateWarnsOfWhatARunWouldStopAt(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "acme")
+	warningsOf := func(node workflow.Node) string {
+		node.ID, node.Name, node.TypeVersion = "step", "Step", workflow.V(1)
+		answer := server.callJSON(t, http.MethodPost, "/api/v1/workflows/validate", keys["acme"],
+			workflowDraft(withNode(validManualWorkflow("Warned"), node)), http.StatusOK)
+		if answer["valid"] != true {
+			t.Errorf("validate = %#v, want a valid document", answer)
+		}
+		return string(mustJSON(t, answer["warnings"]))
+	}
+	request := func(parameters map[string]any, credentials map[string]string) workflow.Node {
+		parameters["method"], parameters["url"] = "GET", "https://api.example.test"
+		return workflow.Node{Type: "kilasflow.httpRequest", Parameters: parameters, Credentials: credentials}
+	}
+
+	if got := warningsOf(request(map[string]any{"genericAuthType": "httpHeaderAuth"}, nil)); !strings.Contains(got, "httpHeaderAuth credential and has none") {
+		t.Errorf("a request without its credential warns %s", got)
+	}
+	for name, node := range map[string]workflow.Node{
+		"with its credential": request(map[string]any{"genericAuthType": "httpHeaderAuth"}, map[string]string{"httpHeaderAuth": "cred_1"}),
+		"without a sign-in":   request(map[string]any{"authentication": "none", "genericAuthType": "httpHeaderAuth"}, nil),
+		"with no type chosen": request(map[string]any{}, nil),
+	} {
+		if got := warningsOf(node); got != "null" {
+			t.Errorf("a request %s warns %s, want nothing", name, got)
+		}
+	}
+
+	filter := func(operation string) workflow.Node {
+		return workflow.Node{Type: "kilasflow.filter", Parameters: map[string]any{"conditions": map[string]any{
+			"combinator": "and", "conditions": []any{map[string]any{
+				"leftValue": "a", "rightValue": "b", "operator": map[string]any{"type": "string", "operation": operation},
+			}},
+		}}}
+	}
+	if got := warningsOf(filter("zzz")); !strings.Contains(got, `operation \"zzz\"`) {
+		t.Errorf("an unknown comparison warns %s", got)
+	}
+	if got := warningsOf(filter("startsWith")); got != "null" {
+		t.Errorf("a known comparison warns %s, want nothing", got)
+	}
+}
+
 // The catalogue is narrowed to the caller's tenant, which is the half of the
 // answer a local check cannot give: a node this workspace may not use has to be
 // reported here rather than at activation.
