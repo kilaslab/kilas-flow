@@ -202,7 +202,14 @@ func (fixture *Fixture) Runs(tenant repository.TenantScope) []execution.Record {
 		if err != nil {
 			fixture.t.Fatalf("List() error = %v", err)
 		}
-		runs = append(runs, page.Records...)
+		for _, summary := range page.Records {
+			// A page has no inputs.
+			run, err := fixture.Executions.Get(context.Background(), tenant, summary.ID)
+			if err != nil {
+				fixture.t.Fatalf("Get() error = %v", err)
+			}
+			runs = append(runs, run)
+		}
 		if page.NextCursor == "" {
 			break
 		}

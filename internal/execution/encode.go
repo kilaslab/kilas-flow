@@ -153,7 +153,17 @@ func (encoder *ItemEncoder) buffered(write func([]byte) ([]byte, error)) (Redact
 	if cap(text) <= largestBuffer {
 		*buffer = text
 	}
-	return encoder.finish(bytes.Clone(text)), nil
+	return encoder.finish(cut(text)), nil
+}
+
+// cut is a text without the room it was written into. One too large for the pool
+// is handed out as it is, unless much of its room is left: a run's data may be a
+// good part of what the server has, and a copy as much again.
+func cut(text []byte) []byte {
+	if cap(text) > largestBuffer && cap(text)-len(text) <= len(text)/4 {
+		return text
+	}
+	return bytes.Clone(text)
 }
 
 func writeKeyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, text []byte, values Values, write func([]byte, Value) ([]byte, error)) ([]byte, error) {

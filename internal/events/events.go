@@ -82,6 +82,9 @@ type BrokerOptions struct {
 	SubscriberQueue int
 	// BufferPerExecution bounds the replay history kept per execution.
 	BufferPerExecution int
+	// BufferBytes bounds the event data that history holds. The latest event
+	// is always kept.
+	BufferBytes int
 	// FinishedRetention is how long a finished execution's history stays
 	// available for replay.
 	FinishedRetention time.Duration
@@ -103,6 +106,7 @@ const (
 	// are a caller waiting for one answer.
 	subscriberBuffer          = 64
 	defaultBufferPerExecution = 256
+	defaultBufferBytes        = 16 << 20
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
 	defaultIdleRetention      = time.Hour
@@ -192,6 +196,9 @@ func NewBroker(options BrokerOptions) *Broker {
 	if options.BufferPerExecution <= 0 {
 		options.BufferPerExecution = defaultBufferPerExecution
 	}
+	if options.BufferBytes <= 0 {
+		options.BufferBytes = defaultBufferBytes
+	}
 	if options.FinishedRetention <= 0 {
 		options.FinishedRetention = defaultFinishedRetention
 	}
@@ -233,12 +240,16 @@ func (broker *Broker) Publish(event Event) {
 	current.lastID++
 	event.ID = current.lastID
 	current.history = append(current.history, event)
-	grown := len(event.Data)
-	if overflow := len(current.history) - broker.options.BufferPerExecution; overflow > 0 {
-		for _, dropped := range current.history[:overflow] {
-			grown -= len(dropped.Data)
-		}
-		current.history = append(current.history[:0], current.history[overflow:]...)
+	grown, overflow := len(event.Data), 0
+	for overflow < len(current.history)-1 &&
+		(len(current.history)-overflow > broker.options.BufferPerExecution || current.bytes+grown > broker.options.BufferBytes) {
+		grown -= len(current.history[overflow].Data)
+		overflow++
+	}
+	if overflow > 0 {
+		kept := copy(current.history, current.history[overflow:])
+		clear(current.history[kept:])
+		current.history = current.history[:kept]
 	}
 	current.touched = now
 	current.bytes += grown
