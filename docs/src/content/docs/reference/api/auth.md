@@ -330,7 +330,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/oauth/request" \
 
 `GET /api/v1/oauth/grants` (`list-connected-apps`)
 
-Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.
 
 ```sh
 curl "$KILASFLOW_HOST/api/v1/oauth/grants" \

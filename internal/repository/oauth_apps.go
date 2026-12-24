@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 
 	"github.com/kilaslab/kilas-flow/internal/auth"
@@ -36,6 +37,7 @@ type oauthRequestModel struct {
 	Challenge   string    `gorm:"not null;size:64"`
 	Resource    string    `gorm:"not null;size:1024"`
 	Scopes      string    `gorm:"not null;size:255"`
+	AskedBy     string    `gorm:"not null;size:128"`
 	CreatedAt   time.Time `gorm:"not null"`
 	ExpiresAt   time.Time `gorm:"not null;index:idx_oauth_requests_expires_at"`
 }
@@ -104,8 +106,15 @@ const (
 	// newest: refusing the newest would let a flood keep everybody else out.
 	maxUnapprovedOAuthClients = 1000
 	maxOAuthRequests          = 1000
-	// maxOAuthClients bounds the apps somebody did let in too.
-	maxOAuthClients = 10_000
+	// maxApprovedOAuthClients bounds the apps somebody did let in and that have
+	// no access any more. Those that have it stay beyond it: there are no more
+	// of them than MaxOAuthGrantsPerTenant allows.
+	maxApprovedOAuthClients = 10_000
+	// MaxOAuthGrantsPerTenant is how many apps one workspace can have connected.
+	MaxOAuthGrantsPerTenant = 200
+	// keptOAuthGenerations is how many used refresh tokens of a grant are kept,
+	// to know one of them when it turns up again.
+	keptOAuthGenerations = 5
 	// unapprovedOAuthClientLife is how long an app nobody let in is kept, and
 	// idleOAuthClientLife one that somebody did, long ago.
 	unapprovedOAuthClientLife = 24 * time.Hour
@@ -113,16 +122,18 @@ const (
 	// endedOAuthGrantLife is how long an ended grant is kept, so a code or a
 	// token of it that turns up again is still told from one nobody made.
 	endedOAuthGrantLife = 24 * time.Hour
-	// maxListedOAuthGrants bounds the list in Settings.
-	maxListedOAuthGrants = 500
 )
 
 // ErrOAuthReused reports a code or a refresh token that was used before. What
 // it had given is withdrawn by then.
 var ErrOAuthReused = errors.New("the credential was used before")
 
-// ErrOAuthFull reports that no more apps can register.
-var ErrOAuthFull = errors.New("too many apps are registered")
+// ErrOAuthGrantsFull reports a workspace with as many connected apps as it can
+// have.
+var ErrOAuthGrantsFull = errors.New("the workspace has as many connected apps as it can")
+
+// livingOAuthGrant matches a grant that has not ended. It takes the time.
+const livingOAuthGrant = "revoked_at IS NULL AND expires_at > ?"
 
 // OAuthClient is a registered app.
 type OAuthClient struct {
@@ -142,7 +153,9 @@ type OAuthRequest struct {
 	Challenge   string
 	Resource    string
 	Scopes      []embed.Scope
-	ExpiresAt   time.Time
+	// AskedBy is the account or the network it came from.
+	AskedBy   string
+	ExpiresAt time.Time
 }
 
 // OAuthGrant is what a person allowed an app.
@@ -204,7 +217,8 @@ func (store *GORMOAuthStore) WithClock(now func() time.Time) *GORMOAuthStore {
 	return store
 }
 
-// CreateClient stores an app that registered itself.
+// CreateClient stores an app that registered itself. It never refuses one: past
+// the limits an older app gives way, but none that has access.
 func (store *GORMOAuthStore) CreateClient(ctx context.Context, client OAuthClient) (OAuthClient, error) {
 	redirects, err := json.Marshal(client.RedirectURIs)
 	if err != nil {
@@ -216,20 +230,20 @@ func (store *GORMOAuthStore) CreateClient(ctx context.Context, client OAuthClien
 	}
 	client.ID, client.CreatedAt = id, store.now()
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var total int64
-		if err := tx.Model(&oauthClientModel{}).Count(&total).Error; err != nil {
+		var unapproved, approved int64
+		if err := tx.Model(&oauthClientModel{}).Where("approved_at IS NULL").Count(&unapproved).Error; err != nil {
 			return err
 		}
-		if total >= maxUnapprovedOAuthClients {
-			if err := makeRoom(tx, &oauthClientModel{}, "id", "approved_at IS NULL", maxUnapprovedOAuthClients); err != nil {
-				return err
-			}
-			if err := tx.Model(&oauthClientModel{}).Count(&total).Error; err != nil {
-				return err
-			}
-			if total >= maxOAuthClients {
-				return ErrOAuthFull
-			}
+		if err := dropOldest(tx, &oauthClientModel{}, "id", "created_at", unapproved-maxUnapprovedOAuthClients+1,
+			"approved_at IS NULL"); err != nil {
+			return err
+		}
+		if err := tx.Model(&oauthClientModel{}).Where("approved_at IS NOT NULL").Count(&approved).Error; err != nil {
+			return err
+		}
+		if err := dropOldest(tx, &oauthClientModel{}, "id", "approved_at", approved-maxApprovedOAuthClients,
+			"approved_at IS NOT NULL AND id NOT IN (?)", connectedClients(tx, client.CreatedAt)); err != nil {
+			return err
 		}
 		return tx.Create(&oauthClientModel{
 			ID: client.ID, Name: client.Name, RedirectURIs: string(redirects), CreatedAt: client.CreatedAt,
@@ -241,20 +255,22 @@ func (store *GORMOAuthStore) CreateClient(ctx context.Context, client OAuthClien
 	return client, nil
 }
 
-// makeRoom deletes the oldest rows that match, so that fewer than limit are
-// left.
-func makeRoom(tx *gorm.DB, model any, key, match string, limit int) error {
-	var held int64
-	if err := tx.Model(model).Where(match).Count(&held).Error; err != nil {
-		return err
-	}
-	if held < int64(limit) {
+// connectedClients selects the ids of the apps that have a grant that lives.
+func connectedClients(tx *gorm.DB, now time.Time) *gorm.DB {
+	return tx.Model(&oauthGrantModel{}).Select("client_id").Where(livingOAuthGrant, now)
+}
+
+// dropOldest deletes up to amount of the rows that match, the oldest first.
+func dropOldest(tx *gorm.DB, model any, key, age string, amount int64, match string, args ...any) error {
+	if amount <= 0 {
 		return nil
 	}
 	var oldest []string
-	if err := tx.Model(model).Where(match).Order("created_at ASC").
-		Limit(int(held)-limit+1).Pluck(key, &oldest).Error; err != nil {
+	if err := tx.Model(model).Where(match, args...).Order(age+" ASC").Limit(int(amount)).Pluck(key, &oldest).Error; err != nil {
 		return err
+	}
+	if len(oldest) == 0 {
+		return nil
 	}
 	return tx.Where(key+" IN ?", oldest).Delete(model).Error
 }
@@ -275,13 +291,13 @@ func (store *GORMOAuthStore) GetClient(ctx context.Context, id string) (OAuthCli
 // SaveRequest stores what an app asked for until somebody answers it.
 func (store *GORMOAuthStore) SaveRequest(ctx context.Context, request OAuthRequest) error {
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := makeRoom(tx, &oauthRequestModel{}, "id_hash", "1 = 1", maxOAuthRequests); err != nil {
+		if err := roomForRequest(tx, store.now()); err != nil {
 			return err
 		}
 		return tx.Create(&oauthRequestModel{
 			IDHash: request.IDHash, ClientID: request.ClientID, ClientName: request.ClientName,
 			RedirectURI: request.RedirectURI, State: request.State, Challenge: request.Challenge,
-			Resource: request.Resource, Scopes: *formatScopes(request.Scopes),
+			Resource: request.Resource, Scopes: *formatScopes(request.Scopes), AskedBy: request.AskedBy,
 			CreatedAt: store.now(), ExpiresAt: request.ExpiresAt,
 		}).Error
 	})
@@ -289,6 +305,56 @@ func (store *GORMOAuthStore) SaveRequest(ctx context.Context, request OAuthReque
 		return fmt.Errorf("keep an app's request: %w", err)
 	}
 	return nil
+}
+
+// roomForRequest deletes a request when as many wait as can.
+//
+// Whoever asks the most gives way, not whoever has waited longest: a flood would
+// push out everybody else's before its own. It comes from one place or is of one
+// app, whichever stands out more. Within that the other counts, because behind
+// a proxy everybody is one place, and Claude is one app for all who use it.
+func roomForRequest(tx *gorm.DB, now time.Time) error {
+	waiting := func() (held int64, err error) {
+		err = tx.Model(&oauthRequestModel{}).Count(&held).Error
+		return held, err
+	}
+	held, err := waiting()
+	if err != nil || held < maxOAuthRequests {
+		return err
+	}
+	if err := tx.Where("expires_at <= ?", now).Delete(&oauthRequestModel{}).Error; err != nil {
+		return err
+	}
+	if held, err = waiting(); err != nil || held < maxOAuthRequests {
+		return err
+	}
+	type share struct {
+		Name string
+		Held int64
+	}
+	most := func(column, match string, args ...any) (found share, err error) {
+		err = tx.Model(&oauthRequestModel{}).Select(column+" AS name, COUNT(*) AS held").Where(match, args...).
+			Group(column).Order("COUNT(*) DESC, MIN(created_at) ASC").Limit(1).Scan(&found).Error
+		return found, err
+	}
+	place, err := most("asked_by", "1 = 1")
+	if err != nil {
+		return err
+	}
+	app, err := most("client_id", "1 = 1")
+	if err != nil {
+		return err
+	}
+	if place.Held >= app.Held {
+		app, err = most("client_id", "asked_by = ?", place.Name)
+	} else {
+		place, err = most("asked_by", "client_id = ?", app.Name)
+	}
+	if err != nil {
+		return err
+	}
+	return dropOldest(tx, &oauthRequestModel{}, "id_hash", "created_at", held-maxOAuthRequests+1,
+		"asked_by = ? AND client_id = ?", place.Name, app.Name)
 }
 
 // GetRequest reads a request that still waits. One that ran out, was answered
@@ -308,6 +374,10 @@ func (store *GORMOAuthStore) GetRequest(ctx context.Context, idHash string) (OAu
 
 // AnswerRequest takes a request away and, when grant is not nil, stores what
 // was allowed. Of two answers to one request the second is ErrNotFound.
+//
+// A yes of an account that is not any more what it was when the person signed
+// in is auth.ErrUnauthenticated, and one too many for the workspace is
+// ErrOAuthGrantsFull. The request goes on waiting then.
 func (store *GORMOAuthStore) AnswerRequest(ctx context.Context, idHash string, grant *OAuthGrant) error {
 	now := store.now()
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -320,6 +390,9 @@ func (store *GORMOAuthStore) AnswerRequest(ctx context.Context, idHash string, g
 		}
 		if grant == nil {
 			return nil
+		}
+		if err := mayGrant(tx, *grant, now); err != nil {
+			return err
 		}
 		id, err := workflow.NewID("grant")
 		if err != nil {
@@ -341,6 +414,37 @@ func (store *GORMOAuthStore) AnswerRequest(ctx context.Context, idHash string, g
 		return fmt.Errorf("answer an app's request: %w", err)
 	}
 	return nil
+}
+
+// mayGrant says whether an account can let one more app in to its workspace.
+func mayGrant(tx *gorm.DB, grant OAuthGrant, now time.Time) error {
+	// The account is held as it is until the grant is stored. Disabling it ends
+	// the grants there are, and would miss this one.
+	var user userModel
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+		Where("tenant_id = ? AND id = ?", grant.TenantID, grant.UserID).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return auth.ErrUnauthenticated
+		}
+		return err
+	}
+	if !sameAccount(user, grant.UserVersion) {
+		return auth.ErrUnauthenticated
+	}
+	var held int64
+	if err := tx.Model(&oauthGrantModel{}).Where("tenant_id = ? AND "+livingOAuthGrant, grant.TenantID, now).Count(&held).Error; err != nil {
+		return err
+	}
+	if held >= MaxOAuthGrantsPerTenant {
+		return ErrOAuthGrantsFull
+	}
+	return nil
+}
+
+// endUserGrants ends what an account allowed, for good.
+func endUserGrants(tx *gorm.DB, tenant TenantScope, userID string, now time.Time) error {
+	return tx.Model(&oauthGrantModel{}).
+		Where("tenant_id = ? AND user_id = ? AND revoked_at IS NULL", tenant.ID, userID).Update("revoked_at", now).Error
 }
 
 // GrantByCode reads the grant an authorization code belongs to, whatever has
@@ -390,7 +494,8 @@ func (store *GORMOAuthStore) UseCode(ctx context.Context, grant OAuthGrant, pair
 // still gets tokens for grace after that: an app whose answer was lost asks
 // again. They are of the same generation as the lost ones, so when the app and
 // somebody else hold one each, the second of them to come back is the reuse
-// this looks for. Anything older ends the grant, and is ErrOAuthReused.
+// this looks for. Anything older ends the grant, and is ErrOAuthReused, as long
+// as it is one of the last few. One from before those is no longer known.
 func (store *GORMOAuthStore) Refresh(ctx context.Context, grant OAuthGrant, token OAuthToken, pair OAuthPair, grace time.Duration) error {
 	now, reused := store.now(), false
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -413,7 +518,13 @@ func (store *GORMOAuthStore) Refresh(ctx context.Context, grant OAuthGrant, toke
 				return endGrant(tx, grant.ID, now)
 			}
 		}
-		return savePair(tx, grant, pair, next, now)
+		if err := savePair(tx, grant, pair, next, now); err != nil {
+			return err
+		}
+		// An app that refreshes every hour for years would leave a pair of rows
+		// each time.
+		return tx.Where("grant_id = ? AND ((kind = ? AND expires_at <= ?) OR (kind = ? AND generation < ?))",
+			grant.ID, OAuthAccess, now, OAuthRefresh, next-keptOAuthGenerations).Delete(&oauthTokenModel{}).Error
 	})
 	if err != nil {
 		return fmt.Errorf("refresh an app's tokens: %w", err)
@@ -504,8 +615,8 @@ func (store *GORMOAuthStore) ListGrants(ctx context.Context, tenant TenantScope)
 	}
 	var models []oauthGrantModel
 	if err := store.db.WithContext(ctx).
-		Where("tenant_id = ? AND code_used_at IS NOT NULL AND revoked_at IS NULL AND expires_at > ?", tenant.ID, store.now()).
-		Order("created_at DESC, id DESC").Limit(maxListedOAuthGrants).Find(&models).Error; err != nil {
+		Where("tenant_id = ? AND code_used_at IS NOT NULL AND "+livingOAuthGrant, tenant.ID, store.now()).
+		Order("created_at DESC, id DESC").Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("list connected apps: %w", err)
 	}
 	var users []userModel
@@ -547,7 +658,9 @@ func (store *GORMOAuthStore) EndGrant(ctx context.Context, tenant TenantScope, i
 }
 
 // Prune deletes what has run out: requests nobody answered, tokens, grants a
-// while after their end, and apps nobody let in or uses any more.
+// while after their end, and apps nobody let in or that have had no access for
+// long. An app that has it is kept however long ago it was let in: without its
+// registration it could not ask again.
 func (store *GORMOAuthStore) Prune(ctx context.Context) (int64, error) {
 	now := store.now()
 	ended := now.Add(-endedOAuthGrantLife)
@@ -560,8 +673,8 @@ func (store *GORMOAuthStore) Prune(ctx context.Context) (int64, error) {
 		{&oauthRequestModel{}, "expires_at <= ?", []any{now}},
 		{&oauthTokenModel{}, "expires_at <= ?", []any{now}},
 		{&oauthGrantModel{}, "expires_at <= ? OR revoked_at <= ?", []any{ended, ended}},
-		{&oauthClientModel{}, "(approved_at IS NULL AND created_at <= ?) OR approved_at <= ?",
-			[]any{now.Add(-unapprovedOAuthClientLife), now.Add(-idleOAuthClientLife)}},
+		{&oauthClientModel{}, "(approved_at IS NULL AND created_at <= ?) OR (approved_at <= ? AND id NOT IN (?))",
+			[]any{now.Add(-unapprovedOAuthClientLife), now.Add(-idleOAuthClientLife), connectedClients(store.db.WithContext(ctx), now)}},
 	} {
 		deleted := store.db.WithContext(ctx).Where(step.match, step.at...).Delete(step.model)
 		if deleted.Error != nil {

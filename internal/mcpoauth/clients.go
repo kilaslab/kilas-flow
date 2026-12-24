@@ -6,13 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -23,12 +26,23 @@ const (
 	documentAge     = 5 * time.Minute
 	documentTimeout = 5 * time.Second
 	maxDocument     = 32 << 10
+	// maxMarks is how many accents a letter of a name may carry. Alphabets that
+	// need them need no more, and a pile of them covers the lines around it.
+	maxMarks = 2
+	// documentsAtOnce is how many are read at a time, and documentsAHost how
+	// many of those from one host: a slow one must not hold up the others.
 	documentsAtOnce = 8
+	documentsAHost  = 2
 )
 
-// errUnknownClient is an app this server can't place: not registered, or known
-// by a document that could not be read or says something else.
-var errUnknownClient = errors.New("the app is not known here")
+var (
+	// errUnknownClient is an app this server can't place: not registered, or
+	// known by a document that isn't there or says something else.
+	errUnknownClient = errors.New("the app is not known here")
+	// errUnreadable is an app whose document can't be read right now, and may be
+	// in a moment.
+	errUnreadable = errors.New("the app's document can't be read right now")
+)
 
 // description is what an app says about itself, on registering (RFC 7591) or in
 // a document of its own. Everything else it says is ignored.
@@ -42,7 +56,7 @@ type description struct {
 // asks for, it is a public client: it gets no secret, and PKCE ties its code to
 // it instead.
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
-	if !allow(w, r, s.registers) {
+	if !allow(w, s.registers, network(r)) {
 		tooMany(w)
 		return
 	}
@@ -60,12 +74,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_redirect_uri", fmt.Sprintf("name 1 to %d redirect_uris", maxRedirects))
 		return
 	}
-	for _, address := range said.RedirectURIs {
-		if err := checkRedirect(address); err != nil {
-			refuse(w, http.StatusBadRequest, "invalid_redirect_uri", err.Error())
-			return
-		}
+	usable, leftOut := usableRedirects(said.RedirectURIs)
+	if len(usable) == 0 {
+		refuse(w, http.StatusBadRequest, "invalid_redirect_uri", leftOut[0].Reason)
+		return
 	}
+	said.RedirectURIs = usable
 	client, err := s.options.Store.CreateClient(r.Context(), repository.OAuthClient{
 		Name: nameOf(said), RedirectURIs: said.RedirectURIs,
 	})
@@ -73,7 +87,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.unavailable(r.Context(), err).write(w)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	answer := map[string]any{
 		"client_id":                  client.ID,
 		"client_id_issued_at":        client.CreatedAt.Unix(),
 		"client_name":                client.Name,
@@ -81,11 +95,35 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
-	})
+	}
+	if len(leftOut) > 0 {
+		// redirect_uris says it too, as RFC 7591 has it. This says why.
+		answer["redirect_uris_left_out"] = leftOut
+	}
+	writeJSON(w, http.StatusCreated, answer)
 }
 
-// client is the app a client_id names. Its error is errUnknownClient, or says
-// that the app could not be looked up.
+// leftOut is a redirect address an app named that can't be used here.
+type leftOut struct {
+	Address string `json:"redirect_uri"`
+	Reason  string `json:"reason"`
+}
+
+// usableRedirects are those of an app's addresses it can be answered at. One of
+// several that can't be used here doesn't spoil the others.
+func usableRedirects(addresses []string) (usable []string, others []leftOut) {
+	for _, address := range addresses {
+		if err := checkRedirect(address); err != nil {
+			others = append(others, leftOut{address, err.Error()})
+		} else {
+			usable = append(usable, address)
+		}
+	}
+	return usable, others
+}
+
+// client is the app a client_id names. Its error is errUnknownClient or
+// errUnreadable, or says that the app could not be looked up.
 func (s *Server) client(ctx context.Context, id string) (repository.OAuthClient, error) {
 	if id == "" || len(id) > maxAddress {
 		return repository.OAuthClient{}, errUnknownClient
@@ -110,8 +148,37 @@ func (s *Server) client(ctx context.Context, id string) (repository.OAuthClient,
 // deployment lets its workflows reach, and follows no redirect.
 func documentClient(policy safehttp.Policy) *http.Client {
 	policy.AllowPrivateNetworks, policy.AllowedPrivateEndpoints = false, nil
-	policy.MaxRedirects, policy.MaxResponseBytes, policy.Timeout = 0, maxDocument, documentTimeout
-	return safehttp.NewClient(policy)
+	policy.MaxResponseBytes, policy.Timeout = maxDocument+1, documentTimeout
+	client := safehttp.NewClient(policy)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client
+}
+
+// reading counts the documents that are being read, in all and by host.
+type reading struct {
+	mutex sync.Mutex
+	all   int
+	hosts map[string]int
+}
+
+func (r *reading) begin(host string) bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.all >= documentsAtOnce || r.hosts[host] >= documentsAHost {
+		return false
+	}
+	r.all++
+	r.hosts[host]++
+	return true
+}
+
+func (r *reading) end(host string) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.all--
+	if r.hosts[host]--; r.hosts[host] <= 0 {
+		delete(r.hosts, host)
+	}
 }
 
 // readDocument reads the document an app is known by (Client ID Metadata
@@ -121,15 +188,17 @@ func (s *Server) readDocument(ctx context.Context, address string) (repository.O
 	unknown := func(reason any) (repository.OAuthClient, error) {
 		return repository.OAuthClient{}, fmt.Errorf("%w: %v", errUnknownClient, reason)
 	}
+	unreadable := func(reason any) (repository.OAuthClient, error) {
+		return repository.OAuthClient{}, fmt.Errorf("%w: %v", errUnreadable, reason)
+	}
 	if err := checkDocumentAddress(address); err != nil {
 		return unknown(err)
 	}
-	select {
-	case s.reading <- struct{}{}:
-		defer func() { <-s.reading }()
-	default:
-		return unknown("too many documents are being read")
+	host := embed.CanonicalOrigin(address)
+	if !s.reading.begin(host) {
+		return unreadable("too many documents are being read")
 	}
+	defer s.reading.end(host)
 	ctx, cancel := context.WithTimeout(ctx, documentTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
@@ -138,16 +207,26 @@ func (s *Server) readDocument(ctx context.Context, address string) (repository.O
 	}
 	request.Header.Set("Accept", "application/json")
 	response, err := s.documents.Do(request)
-	if err != nil {
+	var noName *net.DNSError
+	switch {
+	case errors.Is(err, safehttp.ErrBlocked), errors.As(err, &noName) && noName.IsNotFound:
 		return unknown(err)
+	case err != nil:
+		return unreadable(err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
+	switch code := response.StatusCode; {
+	case code >= http.StatusInternalServerError, code == http.StatusTooManyRequests, code == http.StatusRequestTimeout:
+		return unreadable(response.Status)
+	case code != http.StatusOK:
 		return unknown(response.Status)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxDocument+1))
-	if err != nil || len(body) > maxDocument {
-		return unknown("its document could not be read, or is too large")
+	switch {
+	case err != nil:
+		return unreadable(err)
+	case len(body) > maxDocument:
+		return unknown("its document is too large")
 	}
 	var said description
 	if err := json.Unmarshal(body, &said); err != nil {
@@ -156,19 +235,12 @@ func (s *Server) readDocument(ctx context.Context, address string) (repository.O
 	if said.ClientID != address {
 		return unknown("its document names another client_id")
 	}
-	client := repository.OAuthClient{ID: address}
-	for _, redirect := range said.RedirectURIs {
-		// One of several that can't be used here doesn't spoil the others.
-		if checkRedirect(redirect) == nil && len(client.RedirectURIs) < maxRedirects {
-			client.RedirectURIs = append(client.RedirectURIs, redirect)
-		}
-	}
-	if len(client.RedirectURIs) == 0 {
+	usable, _ := usableRedirects(said.RedirectURIs)
+	if len(usable) == 0 {
 		return unknown("its document names no redirect address that can be used here")
 	}
-	said.RedirectURIs = client.RedirectURIs
-	client.Name = nameOf(said)
-	return client, nil
+	said.RedirectURIs = usable[:min(len(usable), maxRedirects)]
+	return repository.OAuthClient{ID: address, Name: nameOf(said), RedirectURIs: said.RedirectURIs}, nil
 }
 
 func checkDocumentAddress(address string) error {
@@ -221,8 +293,9 @@ func plainAddress(address string) (*url.URL, error) {
 		return nil, errors.New("an address has a host and no user name")
 	}
 	// url.Parse decodes a host written with %, into letters and dots that only
-	// look like the ones a person knows.
-	if strings.Contains(parsed.Host, "%") || strings.IndexFunc(parsed.Host, func(char rune) bool { return char > '~' }) >= 0 {
+	// look like the ones a person knows, and takes punctuation in one that could
+	// pass for its end.
+	if !embed.IsPlainHost(parsed.Host) {
 		return nil, errors.New("an address has a host in plain letters, or in its xn-- form")
 	}
 	return parsed, nil
@@ -261,18 +334,39 @@ func samePortless(known, address string) bool {
 		left.EscapedPath() == right.EscapedPath() && left.RawQuery == right.RawQuery && left.ForceQuery == right.ForceQuery
 }
 
-// nameOf is what an app calls itself, without what could hide or turn around
-// the words beside it, or where it lives when it has no name.
+// nameOf is what an app calls itself, or where it lives when nothing readable is
+// left of that.
+//
+// The name stands in a sentence of this server's own, so nothing gets in that
+// could end the sentence, hide a part of it or reach over it: letters and digits
+// of any alphabet, spaces, and the few signs that names have.
 func nameOf(said description) string {
-	name := strings.Join(strings.Fields(strings.Map(func(char rune) rune {
-		if unicode.IsSpace(char) {
-			return ' '
+	var kept strings.Builder
+	readable, marks := false, maxMarks
+	for _, char := range said.Name {
+		switch {
+		case unicode.In(char, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+			// Letters and marks to Unicode, and nothing to the eye.
+		case unicode.IsLetter(char), unicode.IsDigit(char):
+			readable, marks = true, 0
+			kept.WriteRune(char)
+		case unicode.In(char, unicode.Mn, unicode.Mc):
+			if marks < maxMarks {
+				marks++
+				kept.WriteRune(char)
+			}
+		case strings.ContainsRune(".-_&+()'", char):
+			marks = maxMarks
+			kept.WriteRune(char)
+		case unicode.IsSpace(char), unicode.IsPrint(char):
+			marks = maxMarks
+			kept.WriteByte(' ')
 		}
-		if !unicode.IsPrint(char) {
-			return -1
-		}
-		return char
-	}, said.Name)), " ")
+	}
+	name := strings.Join(strings.Fields(kept.String()), " ")
+	if !readable {
+		name = ""
+	}
 	if letters := []rune(name); len(letters) > maxName {
 		name = strings.TrimSpace(string(letters[:maxName]))
 	}
@@ -282,13 +376,14 @@ func nameOf(said description) string {
 	return name
 }
 
-// HostOf is the part of a redirect address a person can judge.
+// HostOf is the part of a redirect address a person can judge. In small letters,
+// where an I can't pass for an l.
 func HostOf(address string) string {
 	parsed, err := url.Parse(address)
 	if err != nil {
 		return ""
 	}
-	return parsed.Host
+	return strings.ToLower(parsed.Host)
 }
 
 // OnThisComputer says whether an address is one of the browser's own computer,

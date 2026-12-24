@@ -125,6 +125,67 @@ func TestAConnectedAppOnEveryDatabase(t *testing.T) {
 			t.Errorf("an ended grant is listed: %+v", listed)
 		}
 
+		// An app that refreshes for months leaves a few rows and not thousands,
+		// and one of its last few tokens is still known when it turns up again.
+		grant = connectedApp(t, store, tenant.ID, user.ID, version, "d", clock)
+		for turn := 1; turn <= 20; turn++ {
+			clock = clock.Add(30 * time.Minute)
+			token, _, err := store.FindToken(ctx, fmt.Sprintf("d-%d-refresh", turn))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Refresh(ctx, grant, token, pairOf(fmt.Sprintf("d-%d", turn+1), clock), 30*time.Second); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var left int64
+		db.Table("oauth_tokens").Where("grant_id = ?", grant.ID).Count(&left)
+		// The newest pair, five used refresh tokens, and the access token of half
+		// an hour ago.
+		if left != 8 {
+			t.Errorf("%d tokens are left after 20 refreshes, want 8", left)
+		}
+		used, _, err := store.FindToken(ctx, "d-16-refresh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Refresh(ctx, grant, used, pairOf("d-x", clock), 30*time.Second); !errors.Is(err, repository.ErrOAuthReused) {
+			t.Errorf("a refresh token used five times ago = %v", err)
+		}
+
+		// Disabling an account, or changing its password, ends what it allowed for
+		// good, and neither lets an app in with what a session of before says.
+		for name, change := range map[string]func() error{
+			"disabled": func() error {
+				if _, err := accounts.SetUserDisabled(ctx, tenant, user.ID, true); err != nil {
+					return err
+				}
+				if err := allowOne(store, tenant.ID, user.ID, version, "late", clock); !errors.Is(err, auth.ErrUnauthenticated) {
+					t.Errorf("a disabled account let an app in: %v", err)
+				}
+				_, err := accounts.SetUserDisabled(ctx, tenant, user.ID, false)
+				return err
+			},
+			"password": func() error {
+				if _, err := accounts.SetUserPassword(ctx, tenant, user.ID, "another"); err != nil {
+					return err
+				}
+				if err := allowOne(store, tenant.ID, user.ID, version, "later", clock); !errors.Is(err, auth.ErrUnauthenticated) {
+					t.Errorf("a session of the old password let an app in: %v", err)
+				}
+				_, err := accounts.SetUserPassword(ctx, tenant, user.ID, "hash")
+				return err
+			},
+		} {
+			connectedApp(t, store, tenant.ID, user.ID, version, name, clock)
+			if err := change(); err != nil {
+				t.Fatal(err)
+			}
+			if _, ended, err := store.FindToken(ctx, name+"-1-access"); err != nil || !errors.Is(store.Stands(ctx, ended), auth.ErrUnauthenticated) {
+				t.Errorf("%s: the grant stands when the account is as it was again (%v)", name, err)
+			}
+		}
+
 		// A code that two bring at once is a code that got out.
 		grant = connectedApp(t, store, tenant.ID, user.ID, version, "b", clock)
 		if err := store.UseCode(ctx, grant, pairOf("b-2", clock)); !errors.Is(err, repository.ErrOAuthReused) {
@@ -169,40 +230,206 @@ func TestAConnectedAppOnEveryDatabase(t *testing.T) {
 	})
 }
 
+// allowOne lets an app in, and returns what came of it.
+func allowOne(store *repository.GORMOAuthStore, tenant, user, version, name string, now time.Time) error {
+	ctx := context.Background()
+	if err := store.SaveRequest(ctx, repository.OAuthRequest{
+		IDHash: name + "-request", ClientID: name, Scopes: []embed.Scope{embed.ScopeRead}, ExpiresAt: now.Add(time.Minute),
+	}); err != nil {
+		return err
+	}
+	return store.AnswerRequest(ctx, name+"-request", &repository.OAuthGrant{
+		TenantID: tenant, UserID: user, UserVersion: version, ClientID: name, Scopes: []embed.Scope{embed.ScopeRead},
+		CodeHash: name + "-code", CodeExpiresAt: now.Add(time.Minute),
+	})
+}
+
 // Registering is open to strangers, so a flood of them must neither fill the
-// database nor keep the next app out.
+// database nor keep the next app out. Nor must a workspace that lets in one app
+// after another: those it disconnected give way.
 func TestAFloodOfAppsMakesRoomForTheNext(t *testing.T) {
 	db := openPrefixedSQLite(t, "kflow_")
 	ctx := context.Background()
-	store := repository.NewOAuthStore(db.DB)
+	clock := time.Now().UTC()
+	store := repository.NewOAuthStore(db.DB).WithClock(func() time.Time { return clock })
+	accounts := repository.NewAuthStore(db.DB)
+	if _, err := accounts.EnsureTenant(ctx, "acme", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	user, err := accounts.CreateUser(ctx, repository.TenantScope{ID: "acme"}, "owner@acme.example", "Owner", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
 	register := func() repository.OAuthClient {
 		t.Helper()
+		clock = clock.Add(time.Millisecond)
 		client, err := store.CreateClient(ctx, repository.OAuthClient{Name: "x", RedirectURIs: []string{"https://x.example/"}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return client
 	}
-	approved := register()
-	if err := db.Exec("UPDATE kflow_oauth_clients SET approved_at = created_at").Error; err != nil {
+	exists := func(client string) bool {
+		t.Helper()
+		_, err := store.GetClient(ctx, client)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	held := func(match string) (count int64) {
+		t.Helper()
+		if err := db.Table("kflow_oauth_clients").Where(match).Count(&count).Error; err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+
+	// The oldest approved one of all, and in use.
+	connected := register()
+	if err := allowOne(store, "acme", user.ID, auth.UserVersion("hash", false), connected.ID, clock); err != nil {
 		t.Fatal(err)
 	}
+	grant, err := store.GrantByCode(ctx, connected.ID+"-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UseCode(ctx, grant, pairOf("c", clock)); err != nil {
+		t.Fatal(err)
+	}
+
 	first := register()
 	for range 1005 {
 		register()
 	}
 	last := register()
-	var held int64
-	db.Table("kflow_oauth_clients").Count(&held)
-	if held != 1001 {
-		t.Errorf("%d apps are kept, want 1000 and the approved one", held)
+	if waiting := held("approved_at IS NULL"); waiting != 1000 {
+		t.Errorf("%d apps nobody let in are kept, want 1000", waiting)
 	}
-	if _, err := store.GetClient(ctx, first.ID); !errors.Is(err, repository.ErrNotFound) {
-		t.Errorf("the oldest = %v", err)
+	if exists(first.ID) || !exists(last.ID) || !exists(connected.ID) {
+		t.Errorf("kept: the first %t, the last %t, the connected one %t", exists(first.ID), exists(last.ID), exists(connected.ID))
 	}
-	for name, client := range map[string]repository.OAuthClient{"approved": approved, "last": last} {
-		if _, err := store.GetClient(ctx, client.ID); err != nil {
-			t.Errorf("the %s one = %v", name, err)
+
+	// 10,005 that were let in once and are no longer connected.
+	if err := db.Exec(`WITH RECURSIVE more(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM more WHERE n < 10005)
+		INSERT INTO kflow_oauth_clients (id, name, redirect_uris, created_at, approved_at)
+		SELECT 'idle-' || n, 'x', '[]', ?, datetime(?, '+' || n || ' seconds') FROM more`, clock, clock.Format("2006-01-02 15:04:05")).Error; err != nil {
+		t.Fatal(err)
+	}
+	next := register()
+	if approved := held("approved_at IS NOT NULL"); approved != 10_000 {
+		t.Errorf("%d apps somebody let in are kept, want 10000", approved)
+	}
+	if !exists(next.ID) || !exists(connected.ID) || exists("idle-1") || !exists("idle-10005") {
+		t.Errorf("kept: the next %t, the connected one %t, the oldest idle one %t, the newest %t",
+			exists(next.ID), exists(connected.ID), exists("idle-1"), exists("idle-10005"))
+	}
+}
+
+func TestAConnectedAppKeepsItsRegistration(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-oauth-c"}
+		clock := time.Now().UTC()
+		store := repository.NewOAuthStore(db.DB).WithClock(func() time.Time { return clock })
+		accounts := repository.NewAuthStore(db.DB)
+		t.Cleanup(func() {
+			_, _ = repository.NewTenantPurger(db.DB).PurgeIdentity(ctx, tenant)
+			db.Exec("DELETE FROM oauth_clients")
+		})
+		if _, err := accounts.EnsureTenant(ctx, tenant.ID, tenant.ID); err != nil {
+			t.Fatal(err)
 		}
+		user, err := accounts.CreateUser(ctx, tenant, "owner@drv-oauth-c.example", "Owner", "hash")
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := store.CreateClient(ctx, repository.OAuthClient{Name: "x", RedirectURIs: []string{"https://x.example/"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := allowOne(store, tenant.ID, user.ID, auth.UserVersion("hash", false), client.ID, clock); err != nil {
+			t.Fatal(err)
+		}
+		grant, err := store.GrantByCode(ctx, client.ID+"-code")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pair := pairOf("e", clock)
+		pair.RefreshExpires = clock.Add(200 * 24 * time.Hour)
+		if err := store.UseCode(ctx, grant, pair); err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range []struct {
+			after time.Duration
+			kept  bool
+		}{{190 * 24 * time.Hour, true}, {20 * 24 * time.Hour, false}} {
+			clock = clock.Add(step.after)
+			if _, err := store.Prune(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.GetClient(ctx, client.ID); (err == nil) != step.kept {
+				t.Errorf("after another %s: %v, want kept %t", step.after, err, step.kept)
+			}
+		}
+	})
+}
+
+// Whoever asks without end pushes out their own requests, and nobody else's.
+func TestAFloodOfRequestsPushesOutItsOwn(t *testing.T) {
+	const claude = "https://claude.example/client.json"
+	for name, flood := range map[string]func(index int) (client, askedBy string){
+		"one address with an app of its own":  func(int) (string, string) { return "app_flood", "address:203.0.113.9" },
+		"one address in the name of Claude":   func(int) (string, string) { return claude, "address:203.0.113.9" },
+		"one address with an app each time":   func(index int) (string, string) { return fmt.Sprintf("app_%d", index), "address:203.0.113.9" },
+		"many addresses with one app":         func(index int) (string, string) { return "app_flood", fmt.Sprintf("address:%d", index) },
+		"the proxy's address, with one app":   func(int) (string, string) { return "app_flood", "address:10.0.0.1" },
+		"somebody signed in, behind the same": func(int) (string, string) { return claude, "account:usr_flood" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachDriver(t, func(t *testing.T, db *database.DB) {
+				ctx := context.Background()
+				db.Exec("DELETE FROM oauth_requests")
+				t.Cleanup(func() { db.Exec("DELETE FROM oauth_requests") })
+				clock := time.Now().UTC()
+				store := repository.NewOAuthStore(db.DB).WithClock(func() time.Time { return clock })
+				save := func(id, client, askedBy string) {
+					t.Helper()
+					clock = clock.Add(time.Millisecond)
+					if err := store.SaveRequest(ctx, repository.OAuthRequest{
+						IDHash: id, ClientID: client, AskedBy: askedBy, Scopes: []embed.Scope{embed.ScopeRead}, ExpiresAt: clock.Add(10 * time.Minute),
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				others := []string{}
+				for index := range 40 {
+					id := fmt.Sprintf("other-%d", index)
+					askedBy := "address:10.0.0.1"
+					if index%2 == 0 {
+						askedBy = fmt.Sprintf("address:198.51.100.%d", index)
+					}
+					save(id, claude, askedBy)
+					others = append(others, id)
+				}
+				for index := range 1100 {
+					client, askedBy := flood(index)
+					save(fmt.Sprintf("flood-%d", index), client, askedBy)
+				}
+				for _, id := range others {
+					if _, err := store.GetRequest(ctx, id); err != nil {
+						t.Errorf("%s = %v", id, err)
+					}
+				}
+				if _, err := store.GetRequest(ctx, "flood-1099"); err != nil {
+					t.Errorf("the newest = %v", err)
+				}
+				var held int64
+				db.Table("oauth_requests").Count(&held)
+				if held != 1000 {
+					t.Errorf("%d requests wait, want 1000", held)
+				}
+			})
+		})
 	}
 }

@@ -139,6 +139,9 @@ type Deps struct {
 	// Apps lets apps sign in to that endpoint (mcp.oauth). Nil is off: every
 	// address of it answers 404.
 	Apps *mcpoauth.Server
+	// AppGrants lists the apps somebody let in, and ends their access, also
+	// while Apps is nil.
+	AppGrants *repository.GORMOAuthStore
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key

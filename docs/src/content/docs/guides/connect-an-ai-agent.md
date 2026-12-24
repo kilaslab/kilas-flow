@@ -119,10 +119,26 @@ KILASFLOW_MCP_OAUTH=true
 4. Choose what the app may do, then **Allow**.
 
 **Settings**, **Connected apps** lists what is connected, and **Disconnect** ends its access at
-once. So does changing the password of the account that allowed it. An app that you connect
-again counts as a new one, and can't switch on what it made before.
+once. So does disabling the account that allowed it, or changing its password. An app that you
+connect again counts as a new one, and can't switch on what it made before.
 
 If a proxy in front forwards only some paths, let `/oauth/` and `/.well-known/` through too.
+
+KilasFlow limits how often a stranger may ask to connect. Behind a proxy it sees all of them
+at one address, so one who asks without end can hold up others who aren't signed in yet. Let
+the proxy count each address too. In nginx, with the `proxy_` lines of your `location /`:
+
+```nginx title="nginx"
+limit_req_zone $binary_remote_addr zone=connect:10m rate=10r/m;
+
+server {
+	location ~ ^/oauth/(authorize|register)$ {
+		limit_req zone=connect burst=10 nodelay;
+		limit_req_status 429;
+		proxy_pass http://127.0.0.1:8080;
+	}
+}
+```
 
 ## What the agent can and can't do
 

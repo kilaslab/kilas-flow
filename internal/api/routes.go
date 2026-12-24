@@ -41,7 +41,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewAuth(deps.AuthStore, deps.AuthIssuer, deps.Executions, deps.Tenants).
 		WithCookies(sessionCookies(deps.Config)).
 		WithSetup(deps.Owners, deps.SignIn, deps.Config.Server, deps.Config.Auth.BootstrapTenant).Register(v1)
-	handlers.NewConnectedApps(deps.Apps, deps.AuthStore, deps.Tenants, deps.Config.Server.PublicURL).Register(v1)
+	handlers.NewConnectedApps(deps.Apps, deps.AppGrants, deps.AuthStore, deps.Tenants, deps.Config.Server.PublicURL).Register(v1)
 	// The operator surface is registered beside the identity endpoints because
 	// it is the same boundary: it mints the tenants and accounts every other
 	// route is then scoped to. It is not a tenant-scoped handler — it takes the
@@ -163,6 +163,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if deps.Config.MCP.Enabled && deps.Agents != nil {
 		agents = deps.Agents(router)
 	}
+	agents = middleware.BodyDeadline(agents)
 	router.Handle(mcp.HTTPPath, agents)
 	router.Handle(mcp.HTTPPath+"/", agents)
 	// How an app signs in to it. The addresses are claimed while that is off as
@@ -171,6 +172,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	if deps.Apps != nil {
 		apps = deps.Apps
 	}
+	apps = middleware.BodyDeadline(apps)
 	router.Handle(mcpoauth.WellKnownPrefix+"/*", apps)
 	router.Handle(mcpoauth.Prefix+"/*", apps)
 

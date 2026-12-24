@@ -13383,7 +13383,7 @@
     },
     "/api/v1/oauth/grants": {
       "get": {
-        "description": "Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.",
+        "description": "Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.",
         "operationId": "list-connected-apps",
         "responses": {
           "200": {

@@ -34,11 +34,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/mcp"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -51,44 +55,58 @@ const (
 	// Prefix, which the server answers itself.
 	ConsentPath = "/connect-app"
 
-	resourcePath      = WellKnownPrefix + "/oauth-protected-resource"
-	issuerPath        = WellKnownPrefix + "/oauth-authorization-server"
-	authorizePath     = Prefix + "/authorize"
-	tokenPath         = Prefix + "/token"
-	registerPath      = Prefix + "/register"
-	revokePath        = Prefix + "/revoke"
-	requestLife       = 10 * time.Minute
-	codeLife          = 60 * time.Second
-	accessLife        = time.Hour
-	refreshLife       = 60 * 24 * time.Hour
-	refreshGrace      = 30 * time.Second
-	maxBody           = 64 << 10
-	bodyReadTimeout   = 5 * time.Second
-	maxQuery          = 16 << 10
-	maxAddress        = 1024
-	maxState          = 2048
-	maxRedirects      = 20
-	maxName           = 100
+	resourcePath    = WellKnownPrefix + "/oauth-protected-resource"
+	issuerPath      = WellKnownPrefix + "/oauth-authorization-server"
+	authorizePath   = Prefix + "/authorize"
+	tokenPath       = Prefix + "/token"
+	registerPath    = Prefix + "/register"
+	revokePath      = Prefix + "/revoke"
+	requestLife     = 10 * time.Minute
+	codeLife        = 60 * time.Second
+	accessLife      = time.Hour
+	refreshLife     = 60 * 24 * time.Hour
+	refreshGrace    = 30 * time.Second
+	maxBody         = 64 << 10
+	bodyReadTimeout = 5 * time.Second
+	maxQuery        = 16 << 10
+	maxAddress      = 1024
+	maxState        = 2048
+	maxRedirects    = 20
+	maxName         = 100
+
+	// What one caller may do in a minute. Hosted clients come from a few
+	// addresses for everybody who uses them, and a proxy in front of this server
+	// makes everybody one address. So an address is only counted where nothing
+	// better is known: a signed-in person counts by their account, and an app
+	// that holds a code or a token that exists by its grant.
 	registersAMinute  = 20
 	authorizesAMinute = 60
-	// Hosted clients come from a few addresses for everybody who uses them, and
-	// a proxy in front of this server makes that one.
-	tokensAMinute = 300
+	failuresAMinute   = 300
+	grantAMinute      = 30
 )
 
 // Offered is what a person can allow an app. Tables of data are not on it: no
 // tool of /mcp works on them.
+//
+// A client is told all of it, also the switching on of workflows, which the page
+// never ticks by itself: some clients break off when they get a scope that they
+// did not ask for, and a person may add this one.
 var Offered = []embed.Scope{embed.ScopeRead, embed.ScopeWrite, embed.ScopeRun, embed.ScopeActivate}
 
-// asked is what a client is told to ask for. Switching workflows on isn't in it:
-// that is for the person to add.
-var asked = []embed.Scope{embed.ScopeRead, embed.ScopeWrite, embed.ScopeRun}
+// Sessions knows the person a browser is signed in as. middleware.SessionGate is
+// the one in production.
+type Sessions interface {
+	Principal(r *http.Request) (auth.Principal, error)
+}
 
 // Options wires the server.
 type Options struct {
 	Store *repository.GORMOAuthStore
 	// SignIn says whether this server asks for a sign-in.
 	SignIn middleware.SignIn
+	// Sessions tells the people apart that apps send here. Nil counts everybody
+	// by their address.
+	Sessions Sessions
 	// PublicURL is server.public_url; config.Validate has made sure that it is
 	// an origin and nothing more.
 	PublicURL string
@@ -109,9 +127,9 @@ type Server struct {
 	resource  string
 	documents *http.Client
 	described *freshcache.Cache[repository.OAuthClient]
-	reading   chan struct{}
+	reading   reading
 
-	registers, authorizes, tokens *middleware.LoginLimiter
+	registers, authorizes, failures, grants *middleware.LoginLimiter
 }
 
 // New builds the server.
@@ -122,15 +140,18 @@ func New(options Options) *Server {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	issuer := strings.TrimRight(strings.TrimSpace(options.PublicURL), "/")
+	// A client compares the issuer letter for letter with where it came from,
+	// and takes that from an address in its canonical form.
+	issuer := embed.CanonicalOrigin(options.PublicURL)
 	server := &Server{
 		options: options, issuer: issuer, resource: issuer + mcp.HTTPPath,
 		documents:  options.Documents,
 		described:  freshcache.New[repository.OAuthClient](documentAge, 256),
-		reading:    make(chan struct{}, documentsAtOnce),
-		registers:  middleware.NewLoginLimiter(registersAMinute),
-		authorizes: middleware.NewLoginLimiter(authorizesAMinute),
-		tokens:     middleware.NewLoginLimiter(tokensAMinute),
+		reading:    reading{hosts: map[string]int{}},
+		registers:  middleware.NewLoginLimiter(registersAMinute).EvictingOldest(),
+		authorizes: middleware.NewLoginLimiter(authorizesAMinute).EvictingOldest(),
+		failures:   middleware.NewLoginLimiter(failuresAMinute).EvictingOldest(),
+		grants:     middleware.NewLoginLimiter(grantAMinute).EvictingOldest(),
 	}
 	if server.documents == nil {
 		server.documents = documentClient(options.HTTPPolicy)
@@ -150,7 +171,7 @@ func (s *Server) Challenge(refused bool) string {
 	if refused {
 		challenge += `, error="invalid_token"`
 	}
-	return challenge + fmt.Sprintf(`, resource_metadata="%s", scope="%s"`, s.issuer+resourcePath+mcp.HTTPPath, scopeText(asked))
+	return challenge + fmt.Sprintf(`, resource_metadata="%s", scope="%s"`, s.issuer+resourcePath+mcp.HTTPPath, scopeText(Offered))
 }
 
 // ServeHTTP answers everything under WellKnownPrefix and Prefix that no other
@@ -235,7 +256,7 @@ func (s *Server) describeResource(w http.ResponseWriter, _ *http.Request) {
 		"resource":                 s.resource,
 		"authorization_servers":    []string{s.issuer},
 		"bearer_methods_supported": []string{"header"},
-		"scopes_supported":         asked,
+		"scopes_supported":         Offered,
 		"resource_name":            "KilasFlow",
 	})
 }
@@ -266,7 +287,7 @@ func (s *Server) isResource(named string) bool {
 	if err != nil || parsed.User != nil || parsed.RawQuery != "" || strings.Contains(named, "#") {
 		return false
 	}
-	return embed.CanonicalOrigin(named) == embed.CanonicalOrigin(s.issuer) && strings.TrimSuffix(parsed.EscapedPath(), "/") == mcp.HTTPPath
+	return embed.CanonicalOrigin(named) == s.issuer && strings.TrimSuffix(parsed.EscapedPath(), "/") == mcp.HTTPPath
 }
 
 // problem is a refusal in the shape RFC 6749 gives it.
@@ -300,11 +321,26 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// allow takes one call out of an address's allowance, or answers that it is
-// used up.
-func allow(w http.ResponseWriter, r *http.Request, limiter *middleware.LoginLimiter) bool {
-	address := middleware.ClientIPFrom(middleware.WithClientIP(r.Context(), r.RemoteAddr))
-	allowed, wait := limiter.Allow(address)
+// network is what a caller nobody knows is counted by.
+func network(r *http.Request) string {
+	return "address:" + ratelimit.CallerNetwork(middleware.ClientIPFrom(middleware.WithClientIP(r.Context(), r.RemoteAddr)))
+}
+
+// visitor is what a browser is counted by: the account it is signed in with, or
+// its network.
+func (s *Server) visitor(r *http.Request) string {
+	if s.options.Sessions != nil {
+		if person, err := s.options.Sessions.Principal(r); err == nil && person.UserID != "" {
+			return "account:" + person.UserID
+		}
+	}
+	return network(r)
+}
+
+// allow takes one call out of a caller's allowance, or answers that it is used
+// up.
+func allow(w http.ResponseWriter, limiter *middleware.LoginLimiter, caller string) bool {
+	allowed, wait := limiter.Allow(caller)
 	if !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
 	}
@@ -338,15 +374,26 @@ func readBody(w http.ResponseWriter, r *http.Request, mediaType string) ([]byte,
 
 // single returns the parameters of a request, none of which may be there twice:
 // which of the two counts would be a guess. resource may, as RFC 8707 has it.
+//
+// Nor may one hold what isn't text. PostgreSQL refuses to be asked for it, and
+// that would read as the database being down.
 func single(values url.Values) (map[string]string, *problem) {
 	parameters := make(map[string]string, len(values))
 	for name, given := range values {
+		if !IsText(name) || !IsText(strings.Join(given, "")) {
+			return nil, &problem{http.StatusBadRequest, "invalid_request", "a parameter has characters in it that are no text"}
+		}
 		if len(given) > 1 && name != "resource" {
 			return nil, &problem{http.StatusBadRequest, "invalid_request", "a parameter was sent twice"}
 		}
 		parameters[name] = given[0]
 	}
 	return parameters, nil
+}
+
+// IsText says whether a value is UTF-8 without control characters.
+func IsText(value string) bool {
+	return utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
 func scopeText(scopes []embed.Scope) string {
