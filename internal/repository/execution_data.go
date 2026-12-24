@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // A run's data may be a good part of what the server has: its input and output,
@@ -153,6 +154,9 @@ func (store *GORMExecutionStore) LoadData(ctx context.Context, tenant TenantScop
 		rows = db.Model(&executionModel{}).Where("tenant_id = ? AND id = ?", tenant.ID, executionID)
 	} else {
 		rows = db.Model(&executionNodeRunModel{}).Where("tenant_id = ? AND execution_id = ? AND id = ?", tenant.ID, executionID, nodeRunID)
+	}
+	if db.Name() == "sqlite" {
+		defer runmemory.Elsewhere(size)()
 	}
 	var data [][]byte
 	if err := rows.Limit(1).Pluck(string(text), &data).Error; err != nil {

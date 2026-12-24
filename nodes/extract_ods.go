@@ -3,6 +3,7 @@ package nodes
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -10,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // ExtractOperationODS reads the first table of an OpenDocument spreadsheet
@@ -33,13 +37,13 @@ const odsMaxCells = 5_000_000
 // cell comes out as its value rather than as text: a number as a number, a
 // boolean as true or false, a date as its spreadsheet serial number and a
 // time as a fraction of a day, which is what n8n's RAW Data option gives.
-func extractODSRows(payload []byte, raw bool) (any, error) {
+func extractODSRows(ctx context.Context, payload []byte, raw bool) (any, error) {
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: %w", err)
 	}
 	if mimetype, found := findZipFile(archive, "mimetype"); found {
-		data, err := readZipFile(mimetype)
+		data, err := readZipFile(ctx, mimetype)
 		if err == nil && strings.TrimSpace(string(data)) != "application/vnd.oasis.opendocument.spreadsheet" {
 			return nil, fmt.Errorf("the file is an OpenDocument file of type %q, not a spreadsheet", strings.TrimSpace(string(data)))
 		}
@@ -48,11 +52,11 @@ func extractODSRows(payload []byte, raw bool) (any, error) {
 	if !found {
 		return nil, fmt.Errorf("the file is not a valid ODS spreadsheet: it has no content.xml")
 	}
-	data, err := readZipFile(content)
+	data, err := readZipFile(ctx, content)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := odsFirstTable(data)
+	rows, err := odsFirstTable(ctx, data)
 	if err != nil {
 		return nil, err
 	}
@@ -62,14 +66,17 @@ func extractODSRows(payload []byte, raw bool) (any, error) {
 	if spreadsheetRecordCells(rows) > odsMaxCells {
 		return nil, errODSTooManyCells()
 	}
+	if err := gatherRecords(ctx, rows); err != nil {
+		return nil, err
+	}
 	return spreadsheetRecords(rows, raw), nil
 }
 
 // odsFirstTable reads the rows of the document's first table:table, with
 // each row's trailing empty cells dropped and empty rows left out.
-func odsFirstTable(data []byte) ([][]sheetCell, error) {
+func odsFirstTable(ctx context.Context, data []byte) ([][]sheetCell, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
-	reader := odsReader{}
+	reader := odsReader{gatherer: runmemory.Gatherer{Context: ctx}}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -102,6 +109,7 @@ func odsFirstTable(data []byte) ([][]sheetCell, error) {
 type odsReader struct {
 	rows       [][]sheetCell
 	seenTable  bool
+	gatherer   runmemory.Gatherer
 	tableDepth int // nesting of table:table, so a table inside a cell does not end the read
 	cells      int // cells expanded so far, against odsMaxCells
 
@@ -300,7 +308,7 @@ func (reader *odsReader) count(cells int) error {
 	if reader.cells > odsMaxCells {
 		return errODSTooManyCells()
 	}
-	return nil
+	return reader.gatherer.Add(int64(cells) * spreadsheetCellBytes)
 }
 
 func errODSTooManyCells() error {
@@ -504,6 +512,22 @@ func spreadsheetRecordCells(rows [][]sheetCell) int {
 		return math.MaxInt
 	}
 	return records * columns
+}
+
+// What a sheet takes while it is read: its cells, those of a CSV file twice, and
+// the row that holds them.
+const (
+	spreadsheetCellBytes = int64(unsafe.Sizeof(sheetCell{}))
+	spreadsheetRowBytes  = 48
+	csvCellBytes         = 16
+)
+
+// gatherRecords asks for what spreadsheetRecords makes of rows.
+func gatherRecords(ctx context.Context, rows [][]sheetCell) error {
+	if len(rows) < 2 {
+		return nil
+	}
+	return runmemory.Gather(ctx, int64(len(rows)-1)*runmemory.ItemOf(len(rows[0])))
 }
 
 // spreadsheetRecords turns rows into records keyed by the first row, the

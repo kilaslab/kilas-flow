@@ -150,7 +150,7 @@ func googleGet(ctx context.Context, google googleReader, scope Scope, rawURL str
 		return nil, 0, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, _, err := google.policy.ReadBody(response.Body)
+	body, _, err := google.policy.ReadResponse(response)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Google's answer could not be read")
 	}

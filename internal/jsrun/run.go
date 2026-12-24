@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -215,12 +216,15 @@ func (job Job) Finish(ctx context.Context, executed Executed, runErr error) (Res
 	if len(executed.Outputs) != want {
 		return result, EngineFaultError(fmt.Sprintf("it returned %d results for %d calls", len(executed.Outputs), want))
 	}
-	var size int64
+	var size, unpacked int64
 	for _, text := range executed.Outputs {
-		size += int64(len(text))
+		size, unpacked = size+int64(len(text)), unpacked+runmemory.Unpacked(text)
 	}
 	if size > job.Limits.MaxOutputBytes {
 		return result, EngineFaultError(fmt.Sprintf("it returned %s of output, past the %s limit", byteSize(size), byteSize(job.Limits.MaxOutputBytes)))
+	}
+	if err := runmemory.Gather(ctx, unpacked); err != nil {
+		return result, err
 	}
 	static, err := job.checkStaticData(executed.StaticData)
 	if err != nil {

@@ -212,7 +212,7 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
-	contents, truncated, err := google.policy.ReadBody(response.Body)
+	contents, truncated, err := google.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read google response: %w", ir.Name, err)

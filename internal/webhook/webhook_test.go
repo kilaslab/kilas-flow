@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -236,7 +237,7 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 	deps := engine.ServiceDeps{
 		Executions: executions, Catalog: registry, Runner: engine.NewRunner(executors),
 		Credentials: credentialStore, WorkerID: "webhook-test", DefaultTimeout: 5 * time.Second,
-		Events: broker, ReadMemory: testReadMemory,
+		Events: broker, Memory: runmemory.New(testReadMemory, false),
 	}
 	if configure != nil {
 		configure(&deps)

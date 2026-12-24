@@ -359,5 +359,6 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// `$fromAI` an error everywhere else.
 		FromAIArguments: request.FromAIArguments,
 		ParameterLabel:  request.ParameterLabel,
+		Keep:            request.keep,
 	}
 }

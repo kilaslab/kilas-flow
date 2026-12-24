@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/semaphore"
-
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -24,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -80,12 +79,15 @@ type ExecutionStore interface {
 	ResumeWait(context.Context, string, string, json.RawMessage, time.Time) (repository.Wait, execution.Record, error)
 	// SettleExpiredWait consumes one expired wait the sweeper reaped.
 	SettleExpiredWait(context.Context, uint, repository.ExpiredResolution, time.Time) (repository.Wait, execution.Record, error)
-	// LoadResumeState returns the checkpoint a re-queued run resumes from.
+	// LoadResumeState returns the wait a re-queued run resumes from, without
+	// its checkpoint.
 	LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error)
 	// ListExpiredWaits returns unconsumed waits past their deadline, without
 	// their checkpoints.
 	ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error)
-	// WaitCheckpoint reads one wait's checkpoint.
+	// WaitCheckpointBytes is how long one wait's checkpoint is, and
+	// WaitCheckpoint reads it.
+	WaitCheckpointBytes(context.Context, uint) (int64, error)
 	WaitCheckpoint(context.Context, uint) (json.RawMessage, error)
 }
 
@@ -106,9 +108,6 @@ type CredentialStore interface {
 
 // ServiceDeps configures one local durable execution worker.
 type ServiceDeps struct {
-	// ReadMemory is how many bytes reading runs with much data back may take
-	// together. Zero sets no limit.
-	ReadMemory int64
 	// Binaries stores item payloads. Nil leaves a node that needs one failing
 	// with a clear message rather than silently dropping an attachment.
 	Binaries    binary.Store
@@ -153,6 +152,8 @@ type ServiceDeps struct {
 	Variables      VariableSource
 	WorkerID       string
 	DefaultTimeout time.Duration
+	// Memory is what the data of large runs may take. Nil sets no limit.
+	Memory *runmemory.Pool
 	// MaxTimeout caps the timeout a workflow asks for in its own settings
 	// (settings.executionTimeout, n8n's own EXECUTIONS_TIMEOUT_MAX). Zero
 	// applies no ceiling of its own: a workflow that names a timeout gets it,
@@ -263,9 +264,8 @@ type Service struct {
 	variables              VariableSource
 	workerID               string
 	defaultTimeout         time.Duration
-	reading                *semaphore.Weighted
-	readingMost            int64
 	heads                  checkpointHeads
+	memory                 *runmemory.Pool
 	leaseDuration          time.Duration
 	pollInterval           time.Duration
 	sweepInterval          time.Duration
@@ -363,10 +363,9 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		events:                 deps.Events,
 		environment:            environment,
 		variables:              deps.Variables,
-		reading:                readBudget(deps.ReadMemory),
-		readingMost:            deps.ReadMemory,
 		workerID:               deps.WorkerID,
 		defaultTimeout:         deps.DefaultTimeout,
+		memory:                 deps.Memory,
 		leaseDuration:          deps.LeaseDuration,
 		pollInterval:           pollInterval,
 		sweepInterval:          sweepInterval,
@@ -566,6 +565,10 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// before its first node and the write below records it cancelled with the
 	// lease released.
 	claimedCtx := context.WithoutCancel(ctx)
+	account := service.memory.Account()
+	defer account.Close()
+	defer account.Input(record.Input)()
+	ctx = runmemory.With(ctx, account)
 	if record.Status == execution.StatusCancelling {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
@@ -658,6 +661,11 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	var unread *unreadCheckpoint
+	if errors.As(runErr, &unread) {
+		// Not the run's failure: it is tried again when the lease runs out.
+		return true, unread.cause
+	}
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
 }
 
@@ -723,33 +731,8 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 			return true, nil
 		}
 	}
-	rows, err := service.unwrittenRows(record, nodeTypes, seqBase, result.NodeRuns, trace)
-	if err != nil {
+	if err := service.flushRows(persistCtx, tenant, record, nodeTypes, seqBase, result.NodeRuns, trace); err != nil {
 		return service.failPersist(persistCtx, tenant, record, &document, err)
-	}
-	// One transaction for the whole trace. Written row by row this was a
-	// round trip per node inside the window where the lease had to survive,
-	// and the write of row 40 of 100 could already have outlived the claim.
-	// Idempotent by row identity too, so a run whose trace was partly written
-	// before a crash cannot collide with itself here (BUG-hfhzq6).
-	runs := make([]execution.NodeRun, 0, len(rows))
-	announce := make(map[int]events.Event, len(rows))
-	for _, row := range rows {
-		runs = append(runs, row.run)
-		announce[row.run.Sequence] = row.event
-	}
-	created, err := service.executions.CreateNodeRuns(persistCtx, tenant, runs)
-	if err != nil {
-		return service.failPersist(persistCtx, tenant, record, &document, fmt.Errorf("persist execution trace: %w", err))
-	}
-	// Only the rows this write added are announced: a row the live writer
-	// already persisted — and already published — comes back as a duplicate and
-	// stays silent, so one node is never published twice. Keyed by sequence,
-	// because a repaired run index is not the index the row arrived with.
-	for _, row := range created {
-		if event, known := announce[row.Sequence]; known && !trace.announced(row.Sequence) {
-			service.publish(event)
-		}
 	}
 	finishedAt := time.Now().UTC()
 	if runErr != nil {
@@ -794,6 +777,8 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		service.applySaving(persistCtx, updated, &document)
 		return true, nil
 	}
+	saved := saveLarge(persistCtx, 0, outputsText(result.Output))
+	defer saved()
 	// The writer has ended, and its encoder has the last nodes' items already.
 	output, err := trace.encoder.Outputs(result.Output)
 	if err != nil {
@@ -808,6 +793,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
 	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
+	saved()
 	if err != nil {
 		return true, err
 	}
@@ -1079,28 +1065,76 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 	return rows, nil
 }
 
-// unwrittenRows renders the rows the live writer has not already stored.
+// flushRows stores the rows the live writer has not already stored, and
+// announces them.
 //
 // The store would recognise the others and skip them, but only after each had
 // been encoded, redacted and sent through a transaction a second time, which
 // for a run over many items was as much work as running it.
-func (service *Service) unwrittenRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) ([]traceRow, error) {
-	var rows []traceRow
+//
+// One transaction for the whole trace. Written row by row this was a round trip
+// per node inside the window where the lease had to survive, and the write of
+// row 40 of 100 could already have outlived the claim. Idempotent by row
+// identity too, so a run whose trace was partly written before a crash cannot
+// collide with itself here (BUG-hfhzq6). Only a trace of much data is stored in
+// parts, as the live writer stores it, because all of it at once is the run's
+// data a few times over.
+func (service *Service) flushRows(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) error {
 	encoder := &execution.ItemEncoder{}
 	if trace != nil {
 		encoder = &trace.encoder // its goroutine has ended: see drain
 	}
-	for index := range runs {
+	for index := 0; index < len(runs); {
+		next, err := service.flushSome(ctx, tenant, record, nodeTypes, seqBase, runs, index, trace, encoder)
+		if err != nil {
+			return err
+		}
+		index = next
+	}
+	return nil
+}
+
+// flushSome is flushRows for about traceBatchBytes, from the row at index on. It
+// answers where the rest starts.
+func (service *Service) flushSome(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, index int, trace *traceWriter, encoder *execution.ItemEncoder) (int, error) {
+	bytes, batch, end := 0, newRowBatch(ctx), index
+	for end < len(runs) && (trace.wrote(seqBase+end+1) || batch.add(runs[end])) {
+		end++
+	}
+	defer batch.save()()
+	var stored []execution.NodeRun
+	announce := make(map[int]events.Event)
+	for ; index < end && bytes < traceBatchBytes; index++ {
 		if trace.wrote(seqBase + index + 1) {
 			continue
 		}
 		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1], encoder)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		rows = append(rows, rendered...)
+		row := rendered[0]
+		bytes += rowBytes(row.run)
+		stored = append(stored, row.run)
+		announce[row.run.Sequence] = row.event
 	}
-	return rows, nil
+	created, err := service.executions.CreateNodeRuns(ctx, tenant, stored)
+	if err != nil {
+		return 0, fmt.Errorf("persist execution trace: %w", err)
+	}
+	// Only the rows this write added are announced: a row the live writer
+	// already persisted — and already published — comes back as a duplicate and
+	// stays silent, so one node is never published twice. Keyed by sequence,
+	// because a repaired run index is not the index the row arrived with.
+	for _, row := range created {
+		if event, known := announce[row.Sequence]; known && !trace.announced(row.Sequence) {
+			service.publish(event)
+		}
+	}
+	return index, nil
+}
+
+func rowBytes(row execution.NodeRun) int {
+	return len(row.Input) + len(row.Output) + len(row.Error) + len(row.Response) + len(row.Console) + len(row.AILog)
 }
 
 // runTimes is when one node run started and finished, as the runner stamped
@@ -1375,6 +1409,12 @@ func (writer *traceWriter) store(steps []traceStep) int {
 	taken, bytes := 0, 0
 	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
+	batch, rowsOf := newRowBatch(writer.ctx), 0
+	for rowsOf < len(steps) && batch.rows < traceBatchRows && (steps[rowsOf].event != nil || batch.add(steps[rowsOf].run)) {
+		rowsOf++
+	}
+	steps = steps[:rowsOf]
+	defer batch.save()()
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]
 		taken++
@@ -1391,7 +1431,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 		rows[0].event.At = step.at
 		row := rows[0].run
 		announce = append(announce, announcement{event: rows[0].event, sequence: row.Sequence})
-		bytes += len(row.Input) + len(row.Output) + len(row.Error) + len(row.Response) + len(row.Console) + len(row.AILog)
+		bytes += rowBytes(row)
 	}
 	stored := writer.persist
 	if writer.persist && len(runs) > 0 {
@@ -2268,6 +2308,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 		service.log.Warn("no error trigger type is configured; the error workflow starts from every root",
 			"execution", record.ID, "errorWorkflow", target)
 	}
+	runmemory.From(ctx).Afresh()
 	invoked, err := service.invokeWorkflow(ctx, ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
 		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
@@ -2435,8 +2476,13 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	}
 
 	tenant := repository.TenantScope{ID: parent.TenantID}
+	handed, err := handOver(ctx, call)
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
 	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
 	if err != nil {
+		handed()
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
@@ -2446,9 +2492,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
 		Test: parent.Test,
 	})
+	handed()
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
+	defer runmemory.From(ctx).Input(record.Input)()
 	// A child runs inline in this goroutine but is still a durable execution
 	// with a lease of its own, and a workflow whose executionTimeout is longer
 	// than the lease would otherwise outlive its own claim mid-call and be
@@ -2472,6 +2520,8 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	result, runErr := service.guarded(record, func() (Result, error) {
 		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
 	})
+	// What the caller is handed counts as the output of the node that called.
+	defer result.memory.release()
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		runErr = refuseSuspendInChild(target, suspended)
@@ -2521,6 +2571,11 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err := service.AdmitWebhook(ctx, parent.TenantID); err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("start the sub-workflow in the background: %w", err)
 	}
+	handed, err := handOver(ctx, call)
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	defer handed()
 	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
@@ -2582,10 +2637,32 @@ func checkCallStack(stack []string, target string) error {
 // settles a child it fails for.
 func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, result Result, runErr error) error {
 	// One transaction, like the top-level trace: a sub-workflow is a whole
-	// execution and its child lease has to survive its trace write too.
+	// execution and its child lease has to survive its trace write too. Much
+	// data is stored in parts here as well (see flushRows).
 	rows := make([]execution.NodeRun, 0, len(result.NodeRuns))
 	encoder := &execution.ItemEncoder{}
+	bytes, end, saved := 0, 0, func() {}
+	defer func() { saved() }()
+	store := func() error {
+		_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+		saved()
+		rows, bytes = rows[:0:0], 0
+		if err != nil {
+			return fmt.Errorf("persist sub-workflow trace: %w", err)
+		}
+		return nil
+	}
 	for sequence, run := range result.NodeRuns {
+		if bytes >= traceBatchBytes || sequence == end {
+			if err := store(); err != nil {
+				return err
+			}
+			batch := newRowBatch(ctx)
+			for end = sequence; end < len(result.NodeRuns) && batch.add(result.NodeRuns[end]); {
+				end++
+			}
+			saved = batch.save()
+		}
 		var stored execution.NodeRun
 		if err := encodeTrace(&stored, encoder, "", run); err != nil {
 			return err
@@ -2612,10 +2689,10 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		stored.Status, stored.Error = status, errorPayload
 		stored.Response, stored.Console, stored.AILog = run.Response, run.Console, run.AILog
 		stored.StartedAt, stored.FinishedAt, stored.LeaseOwner = startedAt, finishedAt, record.LeaseOwner
-		rows = append(rows, stored)
+		rows, bytes = append(rows, stored), bytes+rowBytes(stored)
 	}
-	if _, err := service.executions.CreateNodeRuns(ctx, tenant, rows); err != nil {
-		return fmt.Errorf("persist sub-workflow trace: %w", err)
+	if err := store(); err != nil {
+		return err
 	}
 
 	finishedAt := time.Now().UTC()
@@ -2628,6 +2705,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 			record.Error = structuredError("execution.cancelled", runErr)
 		}
 	} else {
+		defer saveLarge(ctx, 0, outputsText(result.Output))()
 		output, err := encoder.Outputs(result.Output)
 		if err != nil {
 			return fmt.Errorf("marshal sub-workflow output: %w", err)

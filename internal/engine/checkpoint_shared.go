@@ -3,12 +3,17 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"hash/maphash"
+	"maps"
 	"math"
 	"reflect"
+	"slices"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -33,7 +38,9 @@ const (
 	// sharedItemFrom is how much data an item holds before a reference to it is
 	// smaller than the item.
 	sharedItemFrom = 64
-	sharedPrefix   = `{"shared":[`
+	// deepestData is how deep data may be nested, which is how deep JSON is read.
+	deepestData  = 10_000
+	sharedPrefix = `{"shared":[`
 )
 
 // errSharedData is a checkpoint whose list and references do not agree. The run
@@ -59,8 +66,11 @@ func dataSize(value any, most int) int {
 				break
 			}
 		}
-	default:
+	case nil, bool, float64, int, int64:
 		return 8
+	default:
+		// A node's own type, such as an embedding's list of numbers.
+		return int(min(runmemory.TextOf(value), int64(max(most, 0))+1))
 	}
 	return size + 2
 }
@@ -147,6 +157,13 @@ func (checkpoint *Checkpoint) eachData(visit func(map[string]any) (map[string]an
 			}
 			item.Items[index] = data
 		}
+		if item.Paired != nil {
+			data, err := visit(item.Paired)
+			if err != nil {
+				return err
+			}
+			item.Paired = data
+		}
 		checkpoint.NodeItems[name] = item
 	}
 	for _, fields := range checkpoint.NodeState {
@@ -187,10 +204,25 @@ func (checkpoint *Checkpoint) large() bool {
 	}) != nil
 }
 
+// text is about how long the checkpoint is as JSON, written with each piece of
+// data once.
+func (checkpoint *Checkpoint) text() int64 {
+	size, seen := int64(0), map[uintptr]struct{}{}
+	_ = checkpoint.eachData(func(data map[string]any) (map[string]any, error) {
+		address := reflect.ValueOf(data).Pointer()
+		if _, known := seen[address]; !known {
+			seen[address] = struct{}{}
+			size += runmemory.TextOf(data)
+		}
+		size += sharedItemFrom
+		return data, nil
+	})
+	return size
+}
+
 // sharedList writes the list and knows what is in it.
 type sharedList struct {
-	text    bytes.Buffer
-	encoder *json.Encoder
+	text    []byte
 	entries []sharedEntry
 	seed    maphash.Seed
 	byMap   map[uintptr]int
@@ -211,37 +243,89 @@ func (list *sharedList) place(data map[string]any) (int, error) {
 	if known, found := list.byMap[address]; found {
 		return known, nil
 	}
-	before := list.text.Len()
+	before := len(list.text)
 	if len(list.entries) > 0 {
-		list.text.WriteByte(',')
+		list.text = append(list.text, ',')
 	}
-	start := list.text.Len()
-	if err := list.encoder.Encode(data); err != nil {
+	start := len(list.text)
+	var err error
+	if list.text, err = appendData(list.text, data, 0); err != nil {
 		return 0, err
 	}
-	// An encoder ends what it writes with a line break.
-	list.text.Truncate(list.text.Len() - 1)
-	text := list.text.Bytes()[start:]
+	text := list.text[start:]
 	sum := maphash.Bytes(list.seed, text)
 	for _, index := range list.byText[sum] {
 		same := list.entries[index]
-		if bytes.Equal(list.text.Bytes()[same.start:same.end], text) {
-			list.text.Truncate(before)
+		if bytes.Equal(list.text[same.start:same.end], text) {
+			list.text = list.text[:before]
 			return index, nil
 		}
 	}
 	index := len(list.entries)
-	list.entries = append(list.entries, sharedEntry{start: start, end: list.text.Len(), data: data})
+	list.entries = append(list.entries, sharedEntry{start: start, end: len(list.text), data: data})
 	list.byMap[address] = index
 	list.byText[sum] = append(list.byText[sum], index)
 	return index, nil
 }
 
+// appendData writes a piece of data as JSON straight into the list. json.Marshal
+// writes it into a buffer first, which for a large text is another two or three
+// times its size.
+func appendData(text []byte, value any, depth int) ([]byte, error) {
+	if depth > deepestData {
+		return nil, fmt.Errorf("data is nested more than %d levels deep", deepestData)
+	}
+	switch typed := value.(type) {
+	case string:
+		// The error is for a text that is not UTF-8, which is written with
+		// replacement characters, as json.Marshal does.
+		quoted, _ := jsontext.AppendQuote(text, typed)
+		return quoted, nil
+	case map[string]any:
+		if typed == nil {
+			return append(text, "null"...), nil
+		}
+		text = append(text, '{')
+		// In order, so that the same data is the same text.
+		for index, key := range slices.Sorted(maps.Keys(typed)) {
+			if index > 0 {
+				text = append(text, ',')
+			}
+			text, _ = jsontext.AppendQuote(text, key)
+			text = append(text, ':')
+			var err error
+			if text, err = appendData(text, typed[key], depth+1); err != nil {
+				return nil, err
+			}
+		}
+		return append(text, '}'), nil
+	case []any:
+		if typed == nil {
+			return append(text, "null"...), nil
+		}
+		text = append(text, '[')
+		for index, entry := range typed {
+			if index > 0 {
+				text = append(text, ',')
+			}
+			var err error
+			if text, err = appendData(text, entry, depth+1); err != nil {
+				return nil, err
+			}
+		}
+		return append(text, ']'), nil
+	default:
+		encoded, err := json.Marshal(value)
+		return append(text, encoded...), err
+	}
+}
+
 // marshalShared writes a checkpoint with each piece of its data once.
 func marshalShared(checkpoint Checkpoint) ([]byte, error) {
 	list := &sharedList{seed: maphash.MakeSeed(), byMap: map[uintptr]int{}, byText: map[uint64][]int{}}
-	list.encoder = json.NewEncoder(&list.text)
-	list.text.WriteString(sharedPrefix)
+	// All at once: growing doubles it, and for a while holds both.
+	size := checkpoint.text()
+	list.text = append(make([]byte, 0, size+size/50), sharedPrefix...)
 	err := checkpoint.eachData(func(data map[string]any) (map[string]any, error) {
 		if _, named := data[sharedKey]; !named && dataSize(data, sharedItemFrom) <= sharedItemFrom {
 			return data, nil
@@ -265,9 +349,8 @@ func marshalShared(checkpoint Checkpoint) ([]byte, error) {
 		return nil, err
 	}
 	// The rest is an object: its fields go on behind the list.
-	list.text.WriteString(`],`)
-	list.text.Write(rest[1:])
-	return list.text.Bytes(), nil
+	list.text = append(list.text, `],`...)
+	return append(list.text, rest[1:]...), nil
 }
 
 // sharedData is the list of a checkpoint that was read. A piece of data is

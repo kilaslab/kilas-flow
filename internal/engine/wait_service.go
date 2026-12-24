@@ -14,6 +14,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -33,6 +34,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -367,24 +369,41 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	}
 	settled := 0
 	requeued := false
+	// One wait the database cannot read must not keep the others, of other
+	// tenants too, from going on. A database that answers nothing ends it.
+	var failed error
+	failing := func(err error) bool {
+		failed = errors.Join(failed, err)
+		_, down := service.executions.ListExpiredWaits(ctx, now, 1)
+		return down != nil
+	}
 	for _, wait := range waits {
 		resolution, err := service.expiredResolution(ctx, wait)
-		if errors.Is(err, repository.ErrWaitNotFound) {
+		if errors.Is(err, repository.ErrWaitNotFound) || errors.Is(err, runmemory.ErrBusy) {
+			// Gone, or so large that it is left for a later sweep, when the
+			// large runs of now are done.
 			continue
 		}
 		if err != nil {
-			return settled, fmt.Errorf("read expired wait %d: %w", wait.ID, err)
+			if failing(fmt.Errorf("read expired wait %d: %w", wait.ID, err)) {
+				break
+			}
+			continue
 		}
 		_, record, err := service.executions.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{
 			Requeue:      resolution.Requeue,
 			ResumeOutput: resolution.ResumeOutput,
 			FailCode:     resolution.FailCode,
+			FailMessage:  resolution.FailMessage,
 		}, now)
 		if err != nil {
 			if errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound) {
 				continue
 			}
-			return settled, fmt.Errorf("settle expired wait %d: %w", wait.ID, err)
+			if failing(fmt.Errorf("settle expired wait %d: %w", wait.ID, err)) {
+				break
+			}
+			continue
 		}
 		settled++
 		if resolution.Requeue {
@@ -400,12 +419,27 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	if requeued {
 		service.Wake()
 	}
-	return settled, nil
+	return settled, failed
 }
 
 // expiredResolution is what becomes of a wait whose deadline passed. Only here
 // is its checkpoint in memory, one wait's at a time.
 func (service *Service) expiredResolution(ctx context.Context, wait repository.Wait) (ExpiredResolution, error) {
+	size, err := service.executions.WaitCheckpointBytes(ctx, wait.ID)
+	if err != nil {
+		return ExpiredResolution{}, err
+	}
+	account := service.memory.Account()
+	defer account.Close()
+	if account.Would(readCopies * size) {
+		var tooMuch *runmemory.TooMuch
+		if err := account.TryTake(runmemory.Ask{Data: readCopies * size}); errors.As(err, &tooMuch) {
+			// Nor could the run go on.
+			return ExpiredResolution{FailCode: "execution.failed", FailMessage: fmt.Sprintf("node %q cannot go on: %s", wait.NodeID, tooMuch)}, nil
+		} else if err != nil {
+			return ExpiredResolution{}, err
+		}
+	}
 	checkpoint, err := service.executions.WaitCheckpoint(ctx, wait.ID)
 	if err != nil {
 		return ExpiredResolution{}, err
@@ -443,13 +477,21 @@ type ExpiredResolution struct {
 	Requeue      bool
 	ResumeOutput json.RawMessage
 	FailCode     string
+	FailMessage  string
 }
 
 // timerResumeOutput synthesizes the suspending node's output for an expired
 // timer wait: its input items pass through unchanged, like the in-process
 // wait node does. The checkpoint input is keyed by port; the resume carries
 // the main port's items on the node's single output.
+//
+// Beside a large checkpoint they are not written once more, only that they are
+// these: whoever goes on with the run has them there. Servers from before that
+// cannot read such a checkpoint either.
 func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
+	if bytes.HasPrefix(checkpointRaw, []byte(sharedPrefix)) {
+		return json.RawMessage(passedThrough), nil
+	}
 	head, err := readCheckpointHead(checkpointRaw)
 	if err != nil {
 		return nil, err
@@ -462,6 +504,17 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 		items = []workflow.Item{}
 	}
 	return json.Marshal(workflow.NodeOutput{items})
+}
+
+// passedThrough is the stored output of a wait whose node hands on what it was
+// given. An output with items is a list.
+const passedThrough = `{"passthrough":true}`
+
+func isPassedThrough(stored json.RawMessage) bool {
+	var output struct {
+		Passthrough bool `json:"passthrough"`
+	}
+	return len(stored) < 100 && json.Unmarshal(stored, &output) == nil && output.Passthrough
 }
 
 // approvalResumeOutput renders a human decision as the suspending node's
@@ -487,6 +540,36 @@ func (service *Service) loadResumeState(ctx context.Context, tenant repository.T
 	return &wait, nil
 }
 
+// unreadCheckpoint is a checkpoint the database did not hand over, which says
+// nothing about the run.
+type unreadCheckpoint struct{ cause error }
+
+func (err *unreadCheckpoint) Error() string { return err.cause.Error() }
+
+// readCopies is how often a checkpoint's data is in memory while it is read: as
+// it comes from the database, as text, and as the run's.
+const readCopies = 3
+
+// readCheckpoint reads a wait's checkpoint once there is room for it.
+func (service *Service) readCheckpoint(ctx context.Context, wait *repository.Wait) (Checkpoint, error) {
+	account, taken := runmemory.From(ctx), readCopies*(wait.CheckpointBytes+int64(len(wait.ResumeOutput)))
+	if err := account.Take(ctx, runmemory.Ask{Data: taken}); err != nil {
+		return Checkpoint{}, fmt.Errorf("node %q cannot go on: %w", wait.NodeID, err)
+	}
+	raw, err := service.executions.WaitCheckpoint(ctx, wait.ID)
+	if err != nil {
+		account.Give(taken)
+		return Checkpoint{}, &unreadCheckpoint{cause: fmt.Errorf("load resume state: %w", err)}
+	}
+	checkpoint, err := unmarshalCheckpoint(raw)
+	if err != nil {
+		account.Give(taken)
+		return Checkpoint{}, err
+	}
+	checkpoint.taken = taken
+	return checkpoint, nil
+}
+
 // resumeRun continues a re-queued execution from its checkpoint: the
 // suspending node completes with the stored resume output, then the same pass
 // Run would have taken. Nodes completed before suspension never execute
@@ -495,9 +578,11 @@ func (service *Service) loadResumeState(ctx context.Context, tenant repository.T
 // Every refusal here fails the run on the wait it was to continue, as
 // Runner.Resume's own refusals do, so the replay marks where it stopped.
 func (service *Service) resumeRun(ctx context.Context, record execution.Record, document workflow.Document, stack []string, wait *repository.Wait, resume resumeURLs, trace *traceWriter) (Result, error) {
-	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
-	// The text is all of the run's data once more, and nobody reads it again.
-	wait.Checkpoint = nil
+	checkpoint, err := service.readCheckpoint(ctx, wait)
+	var unread *unreadCheckpoint
+	if errors.As(err, &unread) {
+		return Result{}, err
+	}
 	if err != nil {
 		// Nothing in the checkpoint can be trusted, but the wait row still
 		// names its node. The run index it would have completed is unknown;
@@ -508,7 +593,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
-	output, err := adaptStoredResumeOutput(ir, checkpoint.SuspendNode, wait.ResumeOutput)
+	output, err := adaptStoredResumeOutput(ir, checkpoint, wait.ResumeOutput)
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
@@ -543,9 +628,12 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 // completes the node. Padded to the declared count, a Wait set to continue
 // using its error output stored two streams where Resume takes one, and could
 // never resume.
-func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage) (workflow.NodeOutput, error) {
+func adaptStoredResumeOutput(ir workflow.IR, checkpoint Checkpoint, raw json.RawMessage) (workflow.NodeOutput, error) {
+	nodeID := checkpoint.SuspendNode
 	var output workflow.NodeOutput
-	if err := decodeItems(raw, &output); err != nil {
+	if isPassedThrough(raw) {
+		output = workflow.NodeOutput{shareItems(checkpoint.Input[mainPortName])}
+	} else if err := decodeItems(raw, &output); err != nil {
 		return nil, fmt.Errorf("decode resume output: %w", err)
 	}
 	want := 1
@@ -768,6 +856,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	if mode == WaitModeChat {
 		keepDeliveriesUntil = expiresAt.Add(ChatSessionMargin)
 	}
+	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
 	wait, suspendedRecord, err := service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
 		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
@@ -776,6 +865,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		RunCount:   seqBase + len(result.NodeRuns),
 		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
 	})
+	saved()
 	if err != nil {
 		return true, fmt.Errorf("park execution as waiting: %w", err)
 	}
@@ -807,6 +897,8 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 // the runOnce trace loop without rewriting it: the hot path keeps its shape,
 // and the suspend path stays readable beside it.
 func (service *Service) persistTraceRow(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, run NodeRun, sequence int) error {
+	texts := textsOf(run)
+	defer saveLarge(ctx, texts.into, texts.out)()
 	input, err := json.Marshal(run.Input)
 	if err != nil {
 		return fmt.Errorf("marshal node %q input: %w", run.NodeID, err)

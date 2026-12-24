@@ -1054,7 +1054,7 @@ func (call *gitHubCall) send(method string, target *url.URL, body any, accept st
 	if err != nil {
 		return nil, nil, call.fail(fmt.Errorf("GitHub could not be reached: %w", safehttp.RedactError(err)))
 	}
-	contents, truncated, err := call.executor.policy.ReadBody(response.Body)
+	contents, truncated, err := call.executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, call.fail(fmt.Errorf("read GitHub's answer: %w", err))

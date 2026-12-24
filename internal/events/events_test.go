@@ -498,3 +498,26 @@ func TestTheHistoryOfOneExecutionIsBoundedByItsData(t *testing.T) {
 		t.Errorf("after two small ones it replays %v", got)
 	}
 }
+
+// Data that is a good part of what the server has is not kept and sent beside the
+// record. What a webhook's caller is answered from is always there.
+func TestLargeDataIsLeftToTheRecord(t *testing.T) {
+	broker := events.NewBroker(events.BrokerOptions{})
+	live := broker.Subscribe("t", "e", 0)
+	defer live.Close()
+	large := json.RawMessage(`"` + strings.Repeat("x", 1<<20) + `"`)
+	small := json.RawMessage(`"` + strings.Repeat("x", 1000) + `"`)
+	for _, event := range []events.Event{{Type: events.NodeCompleted, Data: large}, {Type: events.NodeCompleted, Data: small}, {Type: events.WebhookResponse, Data: large}} {
+		event.TenantID, event.ExecutionID, event.NodeID = "t", "e", "n"
+		broker.Publish(event)
+	}
+	later := broker.Subscribe("t", "e", 0)
+	defer later.Close()
+	for name, subscription := range map[string]*events.Subscription{"live": live, "replayed": later} {
+		for _, want := range []int{0, len(small), len(large)} {
+			if got := <-subscription.Events(); got.NodeID != "n" || len(got.Data) != want {
+				t.Errorf("%s: event %d has %d bytes of data, want %d", name, got.ID, len(got.Data), want)
+			}
+		}
+	}
+}

@@ -585,7 +585,7 @@ func (connection *qdrantConnection) call(ctx context.Context, method, path strin
 		return nil, connection.redact(safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
-	contents, truncated, err := connection.policy.ReadBody(response.Body)
+	contents, truncated, err := connection.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("read Qdrant's answer: %w", connection.redact(err))
 	}

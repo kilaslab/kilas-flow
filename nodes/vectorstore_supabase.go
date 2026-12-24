@@ -565,7 +565,7 @@ func (rest supabaseREST) post(ctx context.Context, request engine.Request, nodeN
 	if err != nil {
 		return nil, fmt.Errorf("Supabase could not be reached: %s", withoutKey(request.Scrub(safehttp.RedactError(err).Error()), key))
 	}
-	contents, truncated, err := rest.policy.ReadBody(response.Body)
+	contents, truncated, err := rest.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, fmt.Errorf("read the Supabase answer: %s", withoutKey(request.Scrub(err.Error()), key))

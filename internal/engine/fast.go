@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -160,7 +161,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 	}
 	service.fast = &fastRuns{
 		options: options, slots: newFastSlots(options.Concurrency),
-		recorder:    newFastRecorder(store, service.storeAnswers, service.log),
+		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
@@ -221,7 +222,11 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
-	go service.runFast(runCtx, run, record, version, release)
+	account := service.memory.Account()
+	go service.runFast(runmemory.With(runCtx, account), run, record, version, func() {
+		account.Close()
+		release()
+	})
 	return run, nil
 }
 
@@ -270,7 +275,7 @@ func (service *Service) runFast(ctx context.Context, run *FastRun, record execut
 
 // settleFast tells the caller how the run ended and hands its record over.
 func (service *Service) settleFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, result Result, runErr error, left *leftBehind) {
-	outcome := service.outcomeOf(record, version, result, runErr, !run.hasAnswered())
+	outcome := service.outcomeOf(record, version, result, runErr, !run.hasAnswered(), false)
 	record, finished := outcome.record, outcome.finished
 	if finished.Keep {
 		finished.CustomData = left.customData
@@ -293,7 +298,8 @@ func (service *Service) settleFast(ctx context.Context, run *FastRun, record exe
 	// A full backlog holds this run, and with it its place, until the database
 	// has caught up. An error workflow reads the run it reports, so that one
 	// is written first.
-	service.fast.recorder.add(ctx, finished, outcome.reports)
+	service.fast.recorder.add(ctx, finished, outcome.reports || result.memory.large())
+	outcome.saved()
 	service.unwritten.handedOver(run)
 	service.logTerminal(settle, record, version.document.Name)
 	if outcome.reports {
@@ -309,12 +315,17 @@ type runOutcome struct {
 	code string
 	// reports is whether its error workflow is told.
 	reports bool
+	// saved is called once the run is written.
+	saved func()
 }
 
 // outcomeOf is the outcome of a run that this process executed, whose node
 // runs are written with it. rows asks for them even if the run is not kept:
 // they are what a caller without a Respond node is answered from.
-func (service *Service) outcomeOf(record execution.Record, version fastVersion, result Result, runErr error, rows bool) runOutcome {
+//
+// stored says that the run is written step by step, so that only the caller
+// needs them.
+func (service *Service) outcomeOf(record execution.Record, version fastVersion, result Result, runErr error, rows, stored bool) runOutcome {
 	outcome := runOutcome{}
 	finishedAt := service.clock().UTC()
 	record.FinishedAt = &finishedAt
@@ -325,7 +336,15 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 		record.Status, record.Output, outcome.reports = execution.StatusFailed, json.RawMessage("null"), false
 		record.Error = structuredError("execution.persist_failed", cause)
 	}
-	if runErr != nil {
+	saved, refused := result.memory.whole(result, rows || !stored, !stored)
+	outcome.saved = saved
+	if refused != nil {
+		// The steps are kept without their data, and so say how far it got.
+		for index := range result.NodeRuns {
+			result.NodeRuns[index].Input, result.NodeRuns[index].Output = nil, nil
+		}
+		unstorable(refused)
+	} else if runErr != nil {
 		record.Status, outcome.code = failureOf(result, runErr)
 		record.Error = structuredError(outcome.code, runErr)
 		outcome.reports = record.Status == execution.StatusFailed && errorWorkflowID(version.document) != ""
@@ -339,7 +358,7 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 		record.Error = json.RawMessage("null")
 	}
 	finished := repository.FinishedRun{Keep: keepsRun(record, version.saving), Nodes: len(result.NodeRuns)}
-	if finished.Keep || outcome.reports || rows {
+	if rows || (finished.Keep || outcome.reports) && !stored {
 		record.NodeRuns = make([]execution.NodeRun, 0, len(result.NodeRuns))
 		for index := range result.NodeRuns {
 			built, err := encoded(service, record, "encoding a node's items", func() ([]traceRow, error) {

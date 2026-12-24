@@ -1,0 +1,542 @@
+package runmemory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math/rand/v2"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+const mb = 1 << 20
+
+// idle checks that nothing is held, saved or waited for.
+func (pool *Pool) idle(t *testing.T) {
+	t.Helper()
+	if pool.data != 0 || pool.saving != 0 || len(pool.large) != 0 || len(pool.asking) != 0 || len(pool.savers) != 0 {
+		t.Errorf("left behind: data %d, saving %d, large runs %d, waiting %d and %d", pool.data, pool.saving, len(pool.large), len(pool.asking), len(pool.savers))
+	}
+}
+
+// take asks for data with t's context.
+func take(t *testing.T, account *Account, data, save int64) error {
+	t.Helper()
+	return account.Take(t.Context(), Ask{Data: data, Save: save})
+}
+
+func TestARunMayTakeWhatThereIsAndNoMore(t *testing.T) {
+	pool := New(100*mb, false)
+	run := pool.Account()
+	if err := take(t, run, 60*mb, 40*mb); err != nil {
+		t.Fatalf("all there is: error = %v", err)
+	}
+	run.Save(40 * mb)()
+	var tooMuch *TooMuch
+	if err := take(t, run, 10*mb, 0); !errors.As(err, &tooMuch) || tooMuch.Need != 110*mb || tooMuch.Limit != 100*mb {
+		t.Fatalf("more than there is: error = %v, want it refused with 110 of 100 MB", err)
+	}
+	if text := tooMuch.Error(); !strings.Contains(text, "110 MB") || !strings.Contains(text, "100 MB") || !strings.Contains(text, Setting) {
+		t.Errorf("the message = %q", text)
+	}
+	// What it lets go of makes room for what it takes.
+	if err := run.Take(t.Context(), Ask{Data: 60 * mb, Back: 60 * mb}); err != nil || run.Data() != 60*mb {
+		t.Errorf("one for the other: error = %v, holds %d", err, run.Data())
+	}
+	run.Close()
+	pool.idle(t)
+}
+
+func TestSmallRunsNeitherAskNorWait(t *testing.T) {
+	pool := New(100*mb, false)
+	large := pool.Account()
+	if err := take(t, large, 90*mb, 0); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 100 {
+		small := pool.Account()
+		if err := small.Take(cancelled, Ask{Data: mb}); err != nil || small.Large() {
+			t.Fatalf("a small run: error = %v, large = %v", err, small.Large())
+		}
+	}
+	large.Close()
+	pool.idle(t)
+	var none *Account
+	if err := none.Take(cancelled, Ask{Data: 1000 * mb}); err != nil || none.Large() {
+		t.Errorf("without a pool: error = %v, large = %v", err, none.Large())
+	}
+	none.Give(1)
+	none.Hold(1)
+	none.Save(1)()
+	none.Close()
+}
+
+func TestALargeRunWaitsForTheOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, false)
+		first, second, third := pool.Account(), pool.Account(), pool.Account()
+		if err := take(t, first, 40*mb, 40*mb); err != nil {
+			t.Fatal(err)
+		}
+		took := make(chan error, 1)
+		go func() { took <- take(t, second, 50*mb, 0) }()
+		synctest.Wait()
+		select {
+		case err := <-took:
+			t.Fatalf("the second run went on beside the first: %v", err)
+		default:
+		}
+		// A waiting run can be cancelled, and leaves nothing behind.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := third.Take(ctx, Ask{Data: 90 * mb}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a cancelled wait: error = %v", err)
+		}
+		first.Close()
+		if err := <-took; err != nil {
+			t.Fatalf("the second run was not let on: %v", err)
+		}
+		// Nor does it wait for ever for one that never ends.
+		began := time.Now()
+		if err := take(t, third, 90*mb, 0); !errors.Is(err, ErrBusy) || time.Since(began) != longestWait {
+			t.Fatalf("beside one that never ends: error = %v after %s", err, time.Since(began))
+		}
+		second.Close()
+		pool.idle(t)
+	})
+}
+
+// Runs that each wait for what the others hold would wait for good.
+func TestRunsDoNotWaitForEachOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, false)
+		first, second, newcomer := pool.Account(), pool.Account(), pool.Account()
+		if err := errors.Join(take(t, first, 40*mb, 0), take(t, second, 40*mb, 0)); err != nil {
+			t.Fatal(err)
+		}
+		took, came := make(chan error, 1), make(chan error, 1)
+		go func() { took <- take(t, first, 20*mb, 0) }()
+		synctest.Wait()
+		go func() { came <- take(t, newcomer, 60*mb, 0) }()
+		synctest.Wait()
+		began := time.Now()
+		if err := take(t, second, 20*mb, 0); !errors.Is(err, ErrBusy) || time.Since(began) != 0 {
+			t.Fatalf("error = %v after %s, want ErrBusy at once", err, time.Since(began))
+		}
+		// Which fails that run, and lets the others on. One that holds nothing
+		// is not refused: that would help nobody.
+		second.Close()
+		if err := <-took; err != nil {
+			t.Fatalf("the first run was not let on: %v", err)
+		}
+		first.Close()
+		if err := <-came; err != nil {
+			t.Fatalf("the newcomer was refused: %v", err)
+		}
+	})
+}
+
+// One run ends, and what it held is enough for one of two that wait. The other
+// waits on, and neither is refused.
+func TestWhoIsGivenMemoryDoesNotWaitAnyMore(t *testing.T) {
+	for range 300 {
+		synctest.Test(t, func(t *testing.T) {
+			pool := New(100*mb, true)
+			ending, large, larger := pool.Account(), pool.Account(), pool.Account()
+			if err := errors.Join(take(t, ending, 40*mb, 0), take(t, large, 20*mb, 0), take(t, larger, 20*mb, 0)); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 2)
+			for run, more := range map[*Account]int64{larger: 70 * mb, large: 30 * mb} {
+				go func() {
+					err := take(t, run, more, 0)
+					time.Sleep(time.Millisecond)
+					run.Close()
+					done <- err
+				}()
+			}
+			synctest.Wait()
+			ending.Close()
+			if err := errors.Join(<-done, <-done); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// Data is only given while the largest save that is still to come fits, so that
+// a save waits for no more than other saves.
+func TestThereIsAlwaysRoomToSave(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, false)
+		saver, other := pool.Account(), pool.Account()
+		if err := take(t, saver, 20*mb, 60*mb); err != nil {
+			t.Fatal(err)
+		}
+		if err := other.TryTake(Ask{Data: 21 * mb}); !errors.Is(err, ErrBusy) {
+			t.Fatalf("data where a save has to fit: error = %v, want ErrBusy", err)
+		}
+		if err := other.TryTake(Ask{Data: 20 * mb}); err != nil {
+			t.Fatalf("data beside it: error = %v", err)
+		}
+		began := time.Now()
+		first := saver.Save(60 * mb)
+		go func() {
+			time.Sleep(time.Second)
+			first()
+		}()
+		other.Save(10 * mb)()
+		if waited := time.Since(began); waited != time.Second {
+			t.Errorf("the second save waited %s, want until the first was over", waited)
+		}
+		// One that nobody foresaw goes ahead, a little later.
+		began = time.Now()
+		other.Save(70 * mb)()
+		if waited := time.Since(began); waited != saveWait {
+			t.Errorf("a save that does not fit waited %s, want %s", waited, saveWait)
+		}
+		saver.Close()
+		other.Close()
+		pool.idle(t)
+	})
+}
+
+// player does what a run of the engine does with its account, in a random order.
+type player struct {
+	*testing.T
+	*rand.Rand
+	run *Account
+	// rows are saved by a goroutine of their own while the run goes on, as the
+	// trace writer does.
+	rows chan int64
+	// careless runs save what they did not foresee, and hold what they did not
+	// ask for.
+	careless bool
+	// most is the size of its largest output.
+	most    int64
+	refused *atomic.Int64
+}
+
+func (player player) work() { time.Sleep(time.Duration(player.IntN(1000)) * time.Millisecond) }
+
+// step is one node: it gathers, perhaps in several places at once, and puts out.
+func (player player) step(ctx context.Context) error {
+	ctx, step := Begin(ctx, player.run)
+	defer step.End()
+	places := player.IntN(4)
+	gathered := make(chan error, places)
+	for range places {
+		size, pause := player.Int64N(player.most/4), time.Duration(player.IntN(300))*time.Millisecond
+		go func() {
+			var err error
+			for range 3 {
+				if err = Gather(ctx, size/3); err != nil {
+					break
+				}
+				time.Sleep(pause)
+			}
+			gathered <- err
+		}()
+	}
+	var refused error
+	for range places {
+		refused = errors.Join(refused, <-gathered)
+	}
+	if refused != nil {
+		return refused
+	}
+	player.work()
+	data := player.Int64N(player.most)
+	if player.IntN(3) > 0 {
+		data /= 20
+	}
+	saving := player.run.Saving(data/2, data)
+	if player.careless && player.IntN(4) == 0 {
+		player.run.Hold(data)
+		player.rows <- saving
+		return nil
+	}
+	if err := player.run.Take(ctx, Ask{Data: data, Back: step.Handed(), Save: saving}); err != nil {
+		return err
+	}
+	player.rows <- saving
+	return nil
+}
+
+func (player player) play(ctx context.Context) {
+	defer player.run.Close()
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		for size := range player.rows {
+			done := player.run.Save(size)
+			time.Sleep(time.Duration(size/mb+1) * time.Millisecond)
+			done()
+		}
+	}()
+	var err error
+	for range 1 + player.IntN(8) {
+		if err = player.step(ctx); err != nil && player.IntN(3) > 0 {
+			break
+		}
+	}
+	if err != nil {
+		player.refused.Add(1)
+		// The row of the step that failed, with its input if there is room.
+		if saving := player.run.Saving(player.Int64N(player.most), 0); player.run.Take(ctx, Ask{Save: saving}) == nil {
+			player.rows <- saving
+		}
+	} else if text := player.Int64N(player.most); player.IntN(2) == 0 && player.run.Take(ctx, Ask{Data: text, Save: 2 * text}) == nil {
+		// It pauses, once its rows are saved.
+		defer func() {
+			done := player.run.Save(2 * text)
+			player.work()
+			done()
+		}()
+	}
+	close(player.rows)
+	<-written
+}
+
+// Whatever runs do at once, each of them ends, and none has to wait until a
+// limit on waiting ends it.
+func TestEveryWaitEnds(t *testing.T) {
+	const never = 3 * time.Hour
+	for _, test := range []struct {
+		name     string
+		careless bool
+		saveWait time.Duration
+	}{
+		{"as the engine asks", false, never},
+		{"with saves nobody foresaw", true, saveWait},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			defer func(longest, save time.Duration) { longestWait, saveWait = longest, save }(longestWait, saveWait)
+			longestWait, saveWait = never, test.saveWait
+			seeds := 400
+			if testing.Short() {
+				seeds = 50
+			}
+			ran, refused := 0, atomic.Int64{}
+			for seed := range seeds {
+				synctest.Test(t, func(t *testing.T) {
+					random := rand.New(rand.NewPCG(uint64(seed), 2))
+					pool := New(64*mb, seed%2 == 0)
+					began := time.Now()
+					var runs sync.WaitGroup
+					if testing.Verbose() {
+						t.Logf("seed %d", seed)
+					}
+					for range 1 + random.IntN(12) {
+						ran++
+						run := pool.Account()
+						ctx := With(t.Context(), run)
+						if random.IntN(6) == 0 {
+							var cancel func()
+							ctx, cancel = context.WithTimeout(ctx, time.Duration(random.IntN(3000))*time.Millisecond)
+							defer cancel()
+						}
+						one := player{T: t, Rand: rand.New(rand.NewPCG(random.Uint64(), 3)), run: run, rows: make(chan int64, 100),
+							careless: test.careless, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
+						start := time.Duration(random.IntN(2000)) * time.Millisecond
+						runs.Go(func() {
+							time.Sleep(start)
+							one.play(ctx)
+						})
+					}
+					if !test.careless {
+						stop, stopped := make(chan struct{}), make(chan struct{})
+						defer func() {
+							close(stop)
+							<-stopped
+						}()
+						go func() {
+							defer close(stopped)
+							for {
+								select {
+								case <-stop:
+									return
+								default:
+								}
+								if taken := pool.Taken(); taken > pool.limit {
+									t.Errorf("seed %d: %d MB are taken of 64", seed, taken/mb)
+									return
+								}
+								time.Sleep(20 * time.Millisecond)
+							}
+						}()
+					}
+					runs.Wait()
+					if took := time.Since(began); took > time.Hour {
+						t.Errorf("seed %d: the runs took %s: somebody waited for a limit", seed, took)
+					}
+					pool.idle(t)
+				})
+			}
+			t.Logf("%d runs, %d refused", ran, refused.Load())
+			if refused.Load() == 0 || refused.Load() > int64(ran)*2/3 {
+				t.Errorf("%d of %d runs were refused: the runs of this test say nothing", refused.Load(), ran)
+			}
+		})
+	}
+}
+
+func TestATextIsCountedOnce(t *testing.T) {
+	text := strings.Repeat("x", mb)
+	item := func(more string) workflow.NodeOutput {
+		return workflow.NodeOutput{{{JSON: map[string]any{"text": text, "more": more}}}}
+	}
+	var data Data
+	if fresh, _ := data.Add(item("a")); fresh < mb || fresh > mb+1000 {
+		t.Errorf("the first step's data = %d bytes, want the text's", fresh)
+	}
+	if fresh, whole := data.Add(item("b")); fresh > 1000 || whole < mb {
+		t.Errorf("the same text in the next step = %d bytes more and %d in all, want next to none and the text's", fresh, whole)
+	}
+	other := workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("y", mb)}}}}
+	data.Add(other)
+	data.Forget()
+	if fresh, _ := data.Add(other); fresh < mb {
+		t.Errorf("a text that was not kept = %d bytes more, want all of it", fresh)
+	}
+}
+
+func TestWhatAStepGathersIsGivenBack(t *testing.T) {
+	pool := New(100*mb, false)
+	run := pool.Account()
+	ctx, step := Begin(With(t.Context(), run), run)
+	for range 9 {
+		if err := Gather(ctx, 10*mb); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var tooMuch *TooMuch
+	if err := Gather(ctx, 11*mb); !errors.As(err, &tooMuch) {
+		t.Errorf("error = %v, want too much", err)
+	}
+	step.End()
+	if pool.Taken() != 0 {
+		t.Errorf("taken = %d after the step, want nothing", pool.Taken())
+	}
+	if err := Gather(t.Context(), 1000*mb); err != nil {
+		t.Errorf("outside a step: %v", err)
+	}
+}
+
+// Rows of small values take several times their text. The estimate is within
+// half of what the runtime says, and never far below.
+// Unpacked is asked for before a text is read, so what it says must be about
+// what the text then takes.
+func TestUnpackedIsAboutWhatATextTakesOnceRead(t *testing.T) {
+	const count = 20000
+	for name, entry := range map[string]string{
+		"nothing":     `{}`,
+		"few fields":  `{"id":7,"name":"row, {7}","ok":true}`,
+		"many fields": `{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12}`,
+		"numbers":     `1`,
+		"lists":       `[1,2,3,4,5,6,7,8]`,
+		"texts":       `"` + strings.Repeat("y\\\"[", 100) + `"`,
+	} {
+		text := "[" + strings.Repeat(entry+",", count) + entry + "]"
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		var read any
+		if err := json.Unmarshal([]byte(text), &read); err != nil {
+			t.Fatal(err)
+		}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		runtime.KeepAlive(read)
+		estimate, real := Unpacked(text)+int64(len(text)), int64(after.HeapAlloc)-int64(before.HeapAlloc)
+		t.Logf("%s: %d estimated, %d taken", name, estimate/count, real/count)
+		if estimate*10 < real*7 || estimate*10 > real*25 {
+			t.Errorf("%s: %d bytes estimated and %d taken", name, estimate, real)
+		}
+	}
+	if Unpacked(`]}},,"`) != 0 {
+		t.Error("a text that is no JSON counts for something")
+	}
+}
+
+func TestAddIsAboutWhatIsTaken(t *testing.T) {
+	measure := func(make func() []workflow.Item) (estimate, real int64) {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		items := make()
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		var data Data
+		estimate, _ = data.Add(workflow.NodeOutput{items})
+		runtime.KeepAlive(items)
+		return estimate, int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	}
+	rows := func(text string) func() []workflow.Item {
+		return func() []workflow.Item {
+			items := make([]workflow.Item, 20000)
+			for index := range items {
+				_ = json.Unmarshal([]byte(text), &items[index].JSON)
+			}
+			return items
+		}
+	}
+	for name, text := range map[string]string{
+		"few fields":  `{"id":7,"name":"row 7","ok":true}`,
+		"many fields": `{"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"g":7,"h":8,"i":9,"j":10,"k":11,"l":12}`,
+		"a list":      `{"list":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`,
+		"texts":       `{"text":"` + strings.Repeat("y", 500) + `"}`,
+	} {
+		estimate, real := measure(rows(text))
+		t.Logf("%s: %d estimated, %d taken", name, estimate/20000, real/20000)
+		if estimate*10 < real*7 || estimate*10 > real*20 {
+			t.Errorf("%s: %d bytes estimated and %d taken", name, estimate, real)
+		}
+	}
+}
+
+func TestTextOfIsAboutTheLengthOfTheJSON(t *testing.T) {
+	for _, value := range []map[string]any{
+		{"text": strings.Repeat("plain ", 1000)}, {"text": strings.Repeat("\x01", 1000)}, {"text": strings.Repeat(`"\<é`+"\n", 1000)},
+		{"list": []any{strings.Repeat("a", 500), true, nil, map[string]any{"deep": strings.Repeat("b", 500)}}},
+	} {
+		text, _ := json.Marshal(value)
+		if got := TextOf(value); got < int64(len(text)) || got > int64(len(text))+50 {
+			t.Errorf("TextOf = %d for %d bytes", got, len(text))
+		}
+	}
+}
+
+// A value that holds itself, which a script can make, is counted as far as it
+// can be written, and not for ever.
+func TestAnEndlessValueIsNotCountedForEver(t *testing.T) {
+	t.Parallel()
+	endless := map[string]any{"text": "x"}
+	endless["left"], endless["right"] = endless, []any{endless}
+	if size, text := Size(endless), TextOf(endless); size <= 0 || text <= 0 {
+		t.Fatalf("size %d, text %d", size, text)
+	}
+}
+
+// What a node makes in types of its own counts too.
+func TestOtherTypesAreCounted(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 100<<10)
+	for name, value := range map[string]any{
+		"names": []string{long, long}, "bytes": []byte(long + long), "rows": []map[string]any{{"a": long, "b": long}},
+		"struct": struct{ A, B string }{long, long}, "pointer": &struct{ A []any }{[]any{long, long}},
+	} {
+		if size, text := Size(value), TextOf(value); size < 200<<10 || size > 210<<10 || text != size {
+			t.Errorf("%s: size %d, text %d, want about %d", name, size, text, 200<<10)
+		}
+	}
+}

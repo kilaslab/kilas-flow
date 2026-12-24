@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/atcommit"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/pgpayload"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -1480,7 +1482,8 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 			return nil
 		}
 		var wait executionWaitModel
-		err := tx.Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
+		err := tx.Omit("checkpoint").
+			Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 			Order("id DESC").First(&wait).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return recordUsage(tx, tenant.ID, executionID)
@@ -1488,12 +1491,21 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		if err != nil {
 			return fmt.Errorf("lookup suspended wait: %w", err)
 		}
+		rewritten, err := rewriting(tx, wait.ID)
+		if err != nil {
+			return err
+		}
+		defer rewritten()
 		if err := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
 			Updates(map[string]any{
 				"consumed_at": &now, "outcome": WaitOutcomeCancelled,
 				"resume_token": "", "updated_at": now,
 			}).Error; err != nil {
 			return fmt.Errorf("settle cancelled wait: %w", err)
+		}
+		var held executionWaitModel
+		if err := tx.Select("checkpoint").Where("id = ?", wait.ID).Take(&held).Error; err != nil {
+			return fmt.Errorf("read cancelled wait: %w", err)
 		}
 		taken, err := existingNodeRuns(tx, tenant.ID, executionID)
 		if err != nil {
@@ -1507,7 +1519,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		// iterations.
 		sequence := wait.RunCount
 		attempt, runIndex := 1, 0
-		suspended, known := suspendedRun(wait.Checkpoint)
+		suspended, known := suspendedRun(held.Checkpoint)
 		for key, stored := range taken {
 			if stored > sequence {
 				sequence = stored
@@ -1537,7 +1549,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 			Error:     append([]byte(nil), waitCancelledError...),
 			StartedAt: wait.CreatedAt, FinishedAt: &now,
 		}
-		if row.AILog, err = suspendedCallLog(wait.Checkpoint); err != nil {
+		if row.AILog, err = suspendedCallLog(held.Checkpoint); err != nil {
 			return err
 		}
 		if err := tx.Create(&row).Error; err != nil {
@@ -1656,7 +1668,7 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		models = append(models, model)
 	}
 	if len(models) <= nodeRunInsertRows {
-		appended, err := appendNodeRuns(store.db.WithContext(ctx), tenant.ID, executionID, leaseOwner, models)
+		appended, err := storeNodeRuns(store.db.WithContext(ctx), tenant.ID, executionID, leaseOwner, models)
 		if err == nil {
 			if !appended {
 				return nil, mapNotFound(gorm.ErrRecordNotFound, "execution")
@@ -1739,6 +1751,45 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 // long loop's whole trace does not fit in one.
 const nodeRunInsertRows = 500
 
+// largeNodeRun is how much text of a row goes to PostgreSQL in two parts.
+const largeNodeRun = 8 << 20
+
+// storeNodeRuns is appendNodeRuns that saves a large row's output after its
+// input, in one transaction, on PostgreSQL. The driver holds what it sends three
+// times over, so in one statement the two took twice the memory. SQLite writes
+// a row whole whatever changes in it, and would gain nothing.
+func storeNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, models []executionNodeRunModel) (bool, error) {
+	later := map[int][]byte{}
+	if db.Name() == "postgres" {
+		for index := range models {
+			if len(models[index].Input)+len(models[index].Output) > largeNodeRun && len(models[index].Input) > 0 {
+				later[index] = models[index].Output
+			}
+		}
+	}
+	if len(later) == 0 {
+		return appendNodeRuns(db, tenantID, executionID, leaseOwner, models)
+	}
+	first := slices.Clone(models)
+	for index := range later {
+		first[index].Output = []byte("null")
+	}
+	appended := false
+	err := db.Transaction(func(tx *gorm.DB) (err error) {
+		if appended, err = appendNodeRuns(tx, tenantID, executionID, leaseOwner, first); err != nil || !appended {
+			return err
+		}
+		for index, output := range later {
+			if err := tx.Model(&executionNodeRunModel{}).Where("tenant_id = ? AND id = ?", tenantID, models[index].ID).
+				UpdateColumn("output", output).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return appended && err == nil, err
+}
+
 // appendNodeRuns inserts rows whose keys are all free, in one statement that
 // also checks the lease, and reports whether the lease held. A key that is
 // taken fails it whole with gorm.ErrDuplicatedKey, and nothing is stored.
@@ -1818,8 +1869,8 @@ func nodeRunColumns(models []executionNodeRunModel) []nodeRunColumn {
 		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Attempt) })},
 		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Sequence) })},
 		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.Status })},
-		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Input })},
-		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Output })},
+		{"bytea", pgpayload.Array(column(models, func(model *executionNodeRunModel) []byte { return model.Input }))},
+		{"bytea", pgpayload.Array(column(models, func(model *executionNodeRunModel) []byte { return model.Output }))},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Error })},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Response })},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Console })},

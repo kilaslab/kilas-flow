@@ -8,6 +8,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unsafe"
 
 	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
@@ -15,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -40,6 +42,9 @@ var HTMLOptionKeys = []string{
 
 // htmlMaxInput bounds the document parsed in one call.
 const htmlMaxInput = 32 << 20
+
+// htmlNodeBytes is about what a tag and the text after it take once parsed.
+const htmlNodeBytes = 2 * int64(unsafe.Sizeof(html.Node{}))
 
 func htmlNode() node.Definition {
 	whenExtract := []node.VisibilityCondition{{Key: "operation", Equals: HTMLOperationExtract}}
@@ -213,7 +218,7 @@ func executeHTML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		case HTMLOperationTemplate:
 			built.JSON["html"] = textValue(parameters["html"], "")
 		case HTMLOperationExtract:
-			extracted, err := extractHTMLValues(parameters, item, request)
+			extracted, err := extractHTMLValues(ctx, parameters, item, request)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 			}
@@ -263,7 +268,7 @@ func readExtractionRows(value any) ([]extractionRow, error) {
 	return rows, nil
 }
 
-func extractHTMLValues(parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
+func extractHTMLValues(ctx context.Context, parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
 	rows, err := readExtractionRows(parameters["extractionValues"])
 	if err != nil {
 		return nil, err
@@ -275,8 +280,12 @@ func extractHTMLValues(parameters map[string]any, item workflow.Item, request en
 	trim := optionBool(options, "trimValues", true)
 	cleanUp := optionBool(options, "cleanUpText", true)
 
-	source, err := htmlSource(parameters, item, request)
+	source, err := htmlSource(ctx, parameters, item, request)
 	if err != nil {
+		return nil, err
+	}
+	// A parsed document has a node for each tag and each text between two.
+	if err := runmemory.Gather(ctx, int64(strings.Count(source, "<"))*htmlNodeBytes); err != nil {
 		return nil, err
 	}
 	document, err := html.Parse(strings.NewReader(source))
@@ -302,7 +311,7 @@ func extractHTMLValues(parameters map[string]any, item workflow.Item, request en
 }
 
 // htmlSource reads the document from the item's JSON field or its binary file.
-func htmlSource(parameters map[string]any, item workflow.Item, request engine.Request) (string, error) {
+func htmlSource(ctx context.Context, parameters map[string]any, item workflow.Item, request engine.Request) (string, error) {
 	property := cryptoText(parameters["dataPropertyName"], "data")
 	if textValue(parameters["sourceData"], "json") == "binary" {
 		if request.Binaries == nil {
@@ -316,7 +325,7 @@ func htmlSource(parameters map[string]any, item workflow.Item, request engine.Re
 		if err != nil {
 			return "", err
 		}
-		contents, readErr := io.ReadAll(io.LimitReader(body, htmlMaxInput+1))
+		contents, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, htmlMaxInput+1)))
 		_ = body.Close()
 		if readErr != nil {
 			return "", fmt.Errorf("binary field %q could not be read: %w", property, readErr)

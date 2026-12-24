@@ -6,16 +6,15 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sync/semaphore"
-
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // A finished run can hold a good part of what the server has, and reading it
 // back takes that much again, a few times over. Readers that only need to know
-// which run it is and how it ended read its head. The others take turns: together
-// they may take a part of the server's memory (ServiceDeps.ReadMemory).
+// which run it is and how it ended read its head. The others take turns, with
+// each other and with the runs (ServiceDeps.Memory).
 
 // runDataStore is the store's way to read a run without its data, or a piece
 // of it at a time. The GORM store implements it.
@@ -29,7 +28,7 @@ type runDataStore interface {
 
 var (
 	// ErrRunTooLarge is a read of more data than the server has memory for.
-	ErrRunTooLarge = errors.New("this run holds more data than this server has the memory to read. Give the server more memory")
+	ErrRunTooLarge = errors.New("this run holds more data than this server has the memory to read. Give the server more memory, or raise " + runmemory.Setting)
 	// ErrRunReadBusy is a read that found no room beside the others.
 	ErrRunReadBusy = errors.New("other runs with much data are being read, and this one needs the same memory. Try again in a moment")
 )
@@ -141,30 +140,32 @@ func (service *Service) LoadData(ctx context.Context, tenant repository.TenantSc
 	return data, done, nil
 }
 
-func readBudget(bytes int64) *semaphore.Weighted {
-	if bytes <= 0 {
-		return nil
-	}
-	return semaphore.NewWeighted(bytes)
-}
-
-// ReadMemory asks for bytes of the memory that readers of large runs share, and
-// waits a while for them. A few are not asked for. The caller must hold none of
-// it already, and call done when it has let go of what it read.
+// ReadMemory asks for bytes of the memory that large runs share, for data that
+// is read back, and waits a while for them. A few are not asked for. done is
+// called when what was read is let go. What a run reads counts as its own.
 func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(), err error) {
-	if service.reading == nil || bytes <= smallRead {
+	if service.memory == nil || bytes <= smallRead {
 		return func() {}, nil
 	}
-	if bytes > service.readingMost {
-		return nil, ErrRunTooLarge
+	if runmemory.Gathering(ctx) {
+		// The step has it until it ends.
+		return func() {}, runmemory.Gather(ctx, bytes)
 	}
-	waiting, cancel := context.WithTimeout(ctx, readWait)
-	defer cancel()
-	if err := service.reading.Acquire(waiting, bytes); err != nil {
-		if ctx.Err() != nil {
-			return nil, context.Cause(ctx)
+	if account := runmemory.From(ctx); account != nil {
+		if err := account.Need(ctx, runmemory.Ask{Data: bytes}); err != nil {
+			return nil, err
 		}
-		return nil, ErrRunReadBusy
+		return sync.OnceFunc(func() { account.Give(bytes) }), nil
 	}
-	return sync.OnceFunc(func() { service.reading.Release(bytes) }), nil
+	waiting, cancel := context.WithTimeoutCause(ctx, readWait, ErrRunReadBusy)
+	defer cancel()
+	account := service.memory.Account()
+	var tooMuch *runmemory.TooMuch
+	switch err := account.Take(waiting, runmemory.Ask{Data: bytes}); {
+	case errors.As(err, &tooMuch):
+		return nil, ErrRunTooLarge
+	case err != nil:
+		return nil, err
+	}
+	return account.Close, nil
 }
