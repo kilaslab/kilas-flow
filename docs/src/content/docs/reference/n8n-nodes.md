@@ -247,6 +247,10 @@ the report:
 - An input format stays behind. The node reads `01/02/2026` as the first of February.
 - Version 1 reads a date in one zone and writes it in another. Here a step has one
   **Timezone**.
+- A step without a zone gets the workflow's in **Timezone**. If the workflow names none,
+  the field reads the server's with `{{ $now.zoneName }}`.
+- On the way back, n8n's node names a zone for the current date only. The report says so
+  when another step's zone is not the workflow's.
 
 ### Remove Duplicates
 

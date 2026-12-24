@@ -373,6 +373,11 @@ func expressionSites(source Node) []textSite {
 		if strings.Contains(site.text, `$parameter["&`) {
 			continue
 		}
+		// The two zones of a date are one here, so an expression that is both
+		// arrives once.
+		if options, _ := source.Parameters["options"].(map[string]any); site.field == "options.fromTimezone" && site.text == stringParameter(options, "toTimezone") {
+			continue
+		}
 		sites = append(sites, site)
 	}
 	return sites

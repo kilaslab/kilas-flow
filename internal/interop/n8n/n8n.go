@@ -92,6 +92,10 @@ type Node struct {
 	// read as a number. It is filled by UnmarshalJSON and reported on import;
 	// the field itself reads as absent.
 	unreadable []unreadableField
+
+	// workflowZone is the time zone the node's workflow names in its settings,
+	// and empty when it names none. Import fills it for the translators.
+	workflowZone string
 }
 
 // Connections is n8n's shape: source node *name* → connection kind → one slot
@@ -2024,7 +2028,11 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// raised about the whole graph can still name the node's n8n identity.
 	sourceByID := make(map[string]Node, len(source.Nodes))
 
+	settings, settingIssues := importSettings(source.Settings)
+	workflowZone, _ := settings["timezone"].(string)
+
 	for index, node := range source.Nodes {
+		node.workflowZone = workflowZone
 		// Verbatim, never trimmed. n8n keys connections by the name as written,
 		// and a name with a trailing space is legal there — so trimming here and
 		// looking the raw name up below dropped every edge of a node called
@@ -2248,7 +2256,6 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// wired-up agent returns unparsed text.
 	unsupported = dropResolvedParserFlags(unsupported, connections)
 	unsupported = settleUnconnectedParserFlags(unsupported, source.Connections)
-	settings, settingIssues := importSettings(source.Settings)
 	unsupported = append(unsupported, settingIssues...)
 	tags, tagIssues := importTags(source.Tags)
 	unsupported = append(unsupported, tagIssues...)
@@ -3583,6 +3590,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
 		if entry.toN8N != nil {
+			if node.Type == DateTimeNodeType || node.Type == DateTimeToolNodeType {
+				node.Parameters = inWorkflowZone(node.Parameters, document.Settings)
+			}
 			parameters, issues := entry.toN8N(node)
 			// A marker is this server's; one a translator copied inside a
 			// nested value would reach n8n as an object with a mode. The

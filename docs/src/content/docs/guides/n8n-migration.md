@@ -69,8 +69,9 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
   data. [Convert to File](/guides/files/#a-file-from-a-form) turns it into a file. A
   Webhook gives files as n8n does, because the import turns on [**Receive
   files**](/concepts/webhooks/#files-in-a-request).
-- **Date & Time, and a Wait until a date, use UTC** unless **Timezone** is set on the
-  node. The workflow's own time zone does not count there.
+- **A Wait until a date uses UTC** unless **Timezone** is set on the node. The workflow's
+  own time zone does not count there. A Date & Time step you add yourself is the same. An
+  imported one has the workflow's time zone written on it.
 - **A vector store's Get many** gives one item with a list of matches. n8n gives an item
   for each match, and so does Pinecone here.
 

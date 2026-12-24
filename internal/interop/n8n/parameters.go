@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -3751,6 +3752,9 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 			// The first choice of n8n's list, which an export leaves out. A
 			// custom format left empty is Moment's own ISO text.
 			layout := constantOrMarker(node.Parameters["toFormat"])
+			if number, isNumber := layout.(float64); isNumber {
+				layout = textOf(number)
+			}
 			if layout == nil || layout == "" {
 				layout = "MM/DD/YYYY"
 				if node.Parameters["custom"] == true {
@@ -3766,6 +3770,11 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 						Reason: "this node has no token that writes the same as these of the format's: " + strings.Join(differs, "; "),
 					})
 				}
+			} else if !expression.IsExpression(layout) {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "toFormat",
+					Reason: "this node's format is no text, so none was carried; the date is written as ISO 8601 until you fill in Format",
+				})
 			} else {
 				parameters["format"] = layout
 				issues = append(issues, Unsupported{
@@ -3788,7 +3797,7 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["operation"] = action
 		}
 		issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
-		issues = append(issues, dateTimezonesToKilas(options, parameters)...)
+		issues = append(issues, dateTimezonesToKilas(node, options, parameters)...)
 		// v1 writes its result to `data`, not `date`.
 		name := defaultString(stringParameter(node.Parameters, "dataPropertyName"), stringParameter(options, "outputFieldName"))
 		parameters["outputField"] = fromN8NValue(defaultString(name, "data"))
@@ -3883,9 +3892,13 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 	issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
-	if zone := stringParameter(options, "timezone"); zone != "" {
+	// Under this key Format a Date has a switch, Use Workflow Timezone, and it
+	// works in that zone without it too. A name there is from an older export of
+	// this server's.
+	parameters["timezone"] = workflowZoneOf(node)
+	if zone := constantOrMarker(stringParameter(options, "timezone")); zone != "" && (operation != "formatDate" || !expression.IsExpression(zone)) {
 		// Settled, because the node checks a fixed zone's name before a run.
-		parameters["timezone"] = constantOrMarker(zone)
+		parameters["timezone"] = zone
 	}
 	// n8n's default keeps only the new field; this node keeps the whole item
 	// unless told otherwise at run time. Carried rather than defaulted, so
@@ -3911,27 +3924,61 @@ func dateFromFormatIssue(parameters, options map[string]any) []Unsupported {
 			"told which one to expect, and 01/02/2026 as the first of February", shownText(from))}}
 }
 
-// dateTimezonesToKilas carries version 1's two zones, the one a date is read
-// in and the one it is written in, onto this node's one.
-func dateTimezonesToKilas(options, parameters map[string]any) []Unsupported {
-	from, to := stringParameter(options, "fromTimezone"), stringParameter(options, "toTimezone")
-	if from == "" && to == "" {
-		return nil
+// workflowZoneExpression reads the zone the workflow runs in: its own setting,
+// or the server's when it has none.
+const workflowZoneExpression = "{{ $now.zoneName }}"
+
+// workflowZoneOf is the zone n8n's Date & Time works in when the node names
+// none, for this server's node, which works in UTC then. A workflow that names
+// no zone runs in its instance's, which only the run knows.
+func workflowZoneOf(node Node) any {
+	if node.workflowZone != "" {
+		return node.workflowZone
 	}
+	return expressionValue(workflowZoneExpression)
+}
+
+// inWorkflowZone writes a Date & Time node's zone as the workflow's where it is
+// that one, so that an export need not compare the two.
+func inWorkflowZone(parameters, settings map[string]any) map[string]any {
+	zone := defaultString(strings.TrimSpace(stringParameter(parameters, "timezone")), "UTC")
+	if own, _ := settings["timezone"].(string); zone != strings.TrimSpace(own) {
+		return parameters
+	}
+	settled := maps.Clone(parameters)
+	if settled == nil {
+		settled = map[string]any{}
+	}
+	settled["timezone"] = expressionValue(workflowZoneExpression)
+	return settled
+}
+
+// dateTimezonesToKilas carries version 1's two zones, the one a date is read
+// in and the one it is written in, onto this node's one. Each is the workflow's
+// when the node does not name it.
+func dateTimezonesToKilas(node Node, options, parameters map[string]any) []Unsupported {
+	read := func(key string) any {
+		if zone := stringParameter(options, key); zone != "" {
+			// Settled, because the node checks a fixed zone's name before a run.
+			return constantOrMarker(zone)
+		}
+		return workflowZoneOf(node)
+	}
+	from, to := read("fromTimezone"), read("toTimezone")
 	zone, field := to, "options.toTimezone"
-	if to == "" {
+	if stringParameter(options, "toTimezone") == "" {
 		zone, field = from, "options.fromTimezone"
 	}
-	// Settled, because the node checks a fixed zone's name before a run.
-	parameters["timezone"] = constantOrMarker(zone)
-	if from == to {
+	parameters["timezone"] = zone
+	if reflect.DeepEqual(from, to) {
 		return nil
 	}
-	shown := func(zone string) string {
-		if zone == "" {
+	shown := func(zone any) string {
+		if reflect.DeepEqual(zone, workflowZoneOf(node)) {
 			return "the workflow's zone"
 		}
-		return shownText(zone)
+		text, _ := toN8NValue(zone).(string)
+		return shownText(text)
 	}
 	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
 		"n8n read a date without an offset in %s and wrote it in %s; this node does both in one zone, set to %s. Give the date its "+
@@ -4105,8 +4152,28 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			write(value)
 		}
 	}
-	set("part", func(value any) { parameters["part"] = toN8NValue(value) })
 	switch operation {
+	case "extractDate":
+		// This node's default, which is not n8n's, as the two below.
+		parameters["part"] = "year"
+		set("part", func(value any) { parameters["part"] = toN8NValue(value) })
+	case "addToDate", "subtractFromDate":
+		// Without an amount the node moves the date by none.
+		if parameters["duration"] == nil {
+			parameters["duration"] = float64(0)
+		}
+		parameters["timeUnit"] = "days"
+		set("unit", func(value any) { parameters["timeUnit"] = toN8NValue(value) })
+	case "formatDate":
+		// n8n reads Custom Format only when Format is set to custom.
+		parameters["format"], parameters["customFormat"] = "custom", "yyyy-MM-dd'T'HH:mm:ssZZ"
+		set("format", func(value any) {
+			if layout, isText := value.(string); isText && !strings.HasPrefix(layout, "=") {
+				// The T that needs no quotes here is the time in n8n.
+				value = datetime.ForLuxon(layout)
+			}
+			parameters["customFormat"] = toN8NValue(value)
+		})
 	case "getTimeBetweenDates":
 		// n8n reads `units`, a list of singular units.
 		set("unit", func(value any) {
@@ -4148,20 +4215,17 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"rounds up to the start of the next %s; n8n computes that from the same setting, but its editor offers rounding up to a month only "+
 					"and shows %q as an unknown choice", text, text)})
 		}
+	}
+	zone := stringParameter(node.Parameters, "timezone")
+	switch {
+	case zone == "="+workflowZoneExpression:
+	case operation == "getCurrentDate":
+		// The one operation of n8n's that names a zone of its own.
+		parameters["options"] = map[string]any{"timezone": defaultString(zone, "UTC")}
 	default:
-		set("unit", func(value any) { parameters["timeUnit"] = toN8NValue(value) })
-	}
-	// n8n reads Custom Format only when Format is set to custom.
-	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
-		if layout, isText := value.(string); isText && !strings.HasPrefix(layout, "=") {
-			// The T that needs no quotes here is the time in n8n.
-			value = datetime.ForLuxon(layout)
-		}
-		parameters["format"] = "custom"
-		parameters["customFormat"] = toN8NValue(value)
-	}
-	if value, present := node.Parameters["timezone"]; present && value != nil && value != "" {
-		parameters["options"] = map[string]any{"timezone": toN8NValue(value)}
+		issues = append(issues, Lossy{Severity: SeverityLossy, NodeName: node.Name, Field: "timezone", Reason: fmt.Sprintf(
+			"this step works in the time zone %s, and in n8n it works in the workflow's; set that one in the workflow's settings there",
+			shownText(defaultString(zone, "UTC")))})
 	}
 	return parameters, issues
 }

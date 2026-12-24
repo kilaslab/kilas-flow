@@ -174,6 +174,8 @@ func TestDateTimeFormatsKeepN8nsDefault(t *testing.T) {
 		"version 2, the zone's name":   {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"dd ZZZZZ"}`, "dd ZZZZZ", "customFormat"},
 		"version 2, the letters":       {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"'ffff' dd"}`, "'ffff' dd", ""},
 		"version 1, two tokens as one": {1, `{"value":"={{ $json.at }}","toFormat":"HHH"}`, "HHH", "toFormat"},
+		"version 1, a number":          {1, `{"value":"={{ $json.at }}","toFormat":2026}`, "2026", ""},
+		"version 1, a list":            {1, `{"value":"={{ $json.at }}","toFormat":["X"]}`, nil, "toFormat"},
 		"version 1, a token too many":  {1, `{"value":"={{ $json.at }}","toFormat":"Do MMMM"}`, "d MMMM", "toFormat"},
 		"version 1, read as":           {1, `{"value":"={{ $json.at }}","toFormat":"X","options":{"fromFormat":"MM/DD/YYYY"}}`, "X", "options.fromFormat"},
 		"version 2, read as":           {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","options":{"fromFormat":"MM/dd/yyyy"}}`, "X", "options.fromFormat"},
@@ -208,11 +210,18 @@ func TestDateTimeVersionOneKeepsItsZone(t *testing.T) {
 		"to":            {`{"toTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in the workflow's zone and wrote it in "Asia/Jakarta"`},
 		"from":          {`{"fromTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in "Asia/Jakarta" and wrote it in the workflow's zone`},
 		"two":           {`{"fromTimezone":"UTC","toTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in "UTC" and wrote it in "Asia/Jakarta"`},
+		"one computed":  {`{"fromTimezone":"={{ $json.z }}","toTimezone":"={{ $json.z }}"}`, "{{ $json.z }}", ""},
+		"two computed":  {`{"fromTimezone":"={{ $json.y }}","toTimezone":"={{ $json.z }}"}`, "{{ $json.z }}", `in "={{ $json.y }}" and wrote it in "={{ $json.z }}"`},
+		"none":          {`{}`, "{{ $now.zoneName }}", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			result := importFixture(t, legacyNodeFixture("n8n-nodes-base.dateTime", 1, `{"value":"={{ $json.at }}","toFormat":"X","options":`+test.options+`}`))
-			if got := nodeByName(result.Document, "Legacy").Parameters["timezone"]; got != test.zone {
+			got := nodeByName(result.Document, "Legacy").Parameters["timezone"]
+			if marker, computed := got.(map[string]any); computed {
+				got = marker["value"]
+			}
+			if got != test.zone {
 				t.Errorf("timezone = %#v, want %q", got, test.zone)
 			}
 			said := ""
@@ -293,6 +302,98 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 			}
 			if field != test.blocking {
 				t.Errorf("blocked on %q, want %q", field, test.blocking)
+			}
+		})
+	}
+}
+
+// n8n's node works in the workflow's zone unless it names one, and this one in
+// UTC, so the start of today was yesterday's until seven in Jakarta.
+func TestADateTimeImportWorksInTheWorkflowsZone(t *testing.T) {
+	t.Parallel()
+	const computed = "{{ $now.zoneName }}"
+	for name, test := range map[string]struct {
+		settings, parameters string
+		version              float64
+		want                 string
+	}{
+		"today":                     {`{"timezone":"Asia/Jakarta"}`, `{"includeTime":false}`, 2, "Asia/Jakarta"},
+		"now, a zone of its own":    {`{"timezone":"Asia/Jakarta"}`, `{"options":{"timezone":"Europe/Berlin"}}`, 2, "Europe/Berlin"},
+		"a format":                  {`{"timezone":"Asia/Jakarta"}`, `{"operation":"formatDate","date":"x"}`, 2, "Asia/Jakarta"},
+		"a format, the switch on":   {`{"timezone":"Asia/Jakarta"}`, `{"operation":"formatDate","date":"x","options":{"timezone":true}}`, 2, "Asia/Jakarta"},
+		"a part":                    {`{"timezone":"Asia/Jakarta"}`, `{"operation":"extractDate","date":"x"}`, 2, "Asia/Jakarta"},
+		"version 1":                 {`{"timezone":"Asia/Jakarta"}`, `{"value":"x"}`, 1, "Asia/Jakarta"},
+		"version 1, to the same":    {`{"timezone":"Asia/Jakarta"}`, `{"value":"x","options":{"toTimezone":"Asia/Jakarta"}}`, 1, "Asia/Jakarta"},
+		"no zone":                   {`{}`, `{"includeTime":false}`, 2, computed},
+		"the instance's zone":       {`{"timezone":"DEFAULT"}`, `{"operation":"formatDate","date":"x"}`, 2, computed},
+		"the instance's, by switch": {`{}`, `{"operation":"formatDate","date":"x","options":{"timezone":true}}`, 2, computed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := strings.Replace(legacyNodeFixture("n8n-nodes-base.dateTime", test.version, test.parameters), `"nodes"`, `"settings":`+test.settings+`,"nodes"`, 1)
+			result := importFixture(t, fixture)
+			got := nodeByName(result.Document, "Legacy").Parameters["timezone"]
+			if marker, isMarker := got.(map[string]any); isMarker {
+				got = marker["value"]
+			}
+			if got != test.want {
+				t.Errorf("timezone = %#v, want %q", got, test.want)
+			}
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy {
+					t.Errorf("reported %+v, want nothing", issue)
+				}
+			}
+			exported, err := n8n.Export(result.Document, registry(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			options := exportedNode(t, exported.Document, "Legacy").Parameters["options"]
+			if name == "now, a zone of its own" {
+				if !reflect.DeepEqual(options, map[string]any{"timezone": "Europe/Berlin"}) {
+					t.Errorf("exported options = %#v, want the zone", options)
+				}
+			} else if options != nil || len(exported.Lossy) > 0 {
+				t.Errorf("exported options %#v with %+v, want none", options, exported.Lossy)
+			}
+		})
+	}
+}
+
+// n8n's node names a zone for the current date alone, and what a node here
+// leaves unsaid is its own default and not n8n's.
+func TestADateTimeExportSaysItsDefaultsAndItsZone(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		settings   map[string]any
+		want       map[string]any
+		reported   bool
+	}{
+		"now":            {map[string]any{}, nil, map[string]any{"options": map[string]any{"timezone": "UTC"}}, false},
+		"a part":         {map[string]any{"operation": "extractDate"}, nil, map[string]any{"part": "year"}, true},
+		"an amount":      {map[string]any{"operation": "addToDate"}, nil, map[string]any{"duration": 0.0, "timeUnit": "days"}, true},
+		"a format":       {map[string]any{"operation": "formatDate"}, nil, map[string]any{"format": "custom", "customFormat": "yyyy-MM-dd'T'HH:mm:ssZZ"}, true},
+		"another zone":   {map[string]any{"operation": "formatDate", "timezone": "Asia/Jakarta"}, map[string]any{"timezone": "Europe/Berlin"}, map[string]any{"options": nil}, true},
+		"the workflow's": {map[string]any{"operation": "formatDate", "timezone": "Asia/Jakarta"}, map[string]any{"timezone": "Asia/Jakarta"}, map[string]any{"options": nil}, false},
+		"UTC, unsaid":    {map[string]any{"operation": "roundDate"}, map[string]any{"timezone": "UTC"}, map[string]any{"options": nil, "toNearest": "day"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			node := workflow.Node{ID: "a", Name: "Stamp", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Parameters: test.parameters}
+			exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{node}, Settings: test.settings}, registry(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := exportedNode(t, exported.Document, "Stamp").Parameters
+			for key, want := range test.want {
+				if !reflect.DeepEqual(got[key], want) {
+					t.Errorf("%s = %#v, want %#v", key, got[key], want)
+				}
+			}
+			reported := len(exported.Lossy) == 1 && exported.Lossy[0].Field == "timezone"
+			if reported != test.reported || !reported && len(exported.Lossy) > 0 {
+				t.Errorf("reported %+v, want the zone: %v", exported.Lossy, test.reported)
 			}
 		})
 	}

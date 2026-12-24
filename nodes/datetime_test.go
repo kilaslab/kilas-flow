@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -133,6 +134,37 @@ func TestTheDateNodeDoesEachOperationInAnExplicitZone(t *testing.T) {
 				t.Errorf("date = %#v, want %#v", got, testCase.want)
 			}
 		})
+	}
+}
+
+// An import from n8n writes the workflow's zone as this expression when the file
+// names none, because only the run knows it.
+func TestTheDateNodeReadsTheWorkflowsZoneFromAnExpression(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	executor, _ := executors.Lookup(nodes.DateTimeExecutorID)
+	definition, _ := registry.Lookup("kilasflow.dateTime", workflow.V(1))
+	for zone, want := range map[string]string{"Asia/Jakarta": "2026-03-02T00:00:00+07:00", "UTC": "2026-03-01T00:00:00Z", "": "2026-03-01T00:00:00Z"} {
+		output, err := executor.Execute(context.Background(), workflow.IRNode{
+			ID: "n1", Name: "Today", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Definition: definition,
+			Parameters: map[string]any{
+				"operation": "roundDate", "date": "2026-03-01T20:00:00Z", "roundTo": "days", "outputField": "currentDate",
+				"timezone": map[string]any{"mode": "expression", "value": "{{ $now.zoneName }}"},
+			},
+		}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{Workflow: expression.WorkflowContext{Timezone: zone}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := output[0][0].JSON["currentDate"]; got != want {
+			t.Errorf("in %q: %v, want %s", zone, got, want)
+		}
 	}
 }
 
