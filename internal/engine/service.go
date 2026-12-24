@@ -2183,7 +2183,7 @@ func inputItem(payload json.RawMessage) (workflow.Item, error) {
 		return workflow.Item{JSON: map[string]any{}}, nil
 	}
 	var input map[string]any
-	if err := json.Unmarshal(payload, &input); err != nil {
+	if err := decodeItems(payload, &input); err != nil {
 		if kind := jsonKind(payload); json.Valid(payload) && kind != "object" {
 			return workflow.Item{}, fmt.Errorf(`the run input must be a JSON object, such as {"name": "Ada"}, but it is a JSON %s`, kind)
 		}
@@ -2771,23 +2771,31 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 		return NewStaticData(nil)
 	}
 	tenant := repository.TenantScope{ID: record.TenantID}
-	return NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
+	data := NewStaticData(func(ctx context.Context) (json.RawMessage, error) {
 		return service.staticData.LoadStaticData(ctx, tenant, record.WorkflowID)
 	})
+	data.own = !savesStaticData(record)
+	return data
+}
+
+// savesStaticData reports whether a run leaves what it changed in the
+// workflow's static data. Not a manual run, which is how a workflow is tested
+// from the editor, nor a test run of any trigger: the retry of a real run as a
+// trial must not move the cursor the next real run reads.
+func savesStaticData(record execution.Record) bool {
+	return record.Trigger != execution.TriggerManual && !record.Test
 }
 
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
-// changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor,
-// nor for a test run of any trigger: the retry of a real run as a trial must
-// not move the cursor the next real run reads.
+// changed it, whether it succeeded or failed; never for a cancelled run, and
+// never for one that savesStaticData leaves out.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
+	if service.staticData == nil || data == nil || !savesStaticData(record) {
 		return
 	}
 	switch record.Status {

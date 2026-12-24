@@ -122,6 +122,9 @@ type Checkpoint struct {
 	// far, which the row of the finished one shows too. Set beside Reenter
 	// when there is no Partial, which holds the same.
 	Captured *CapturedRun `json:"captured,omitempty"`
+	// StaticData is what the run changed in its workflow's static data and does
+	// not leave there: a manual or test run's own copy.
+	StaticData json.RawMessage `json:"staticData,omitempty"`
 }
 
 // CapturedRun is what a node run collects for its trace row while it runs.
@@ -184,7 +187,7 @@ func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 
 func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	var checkpoint Checkpoint
-	if err := json.Unmarshal(raw, &checkpoint); err != nil {
+	if err := decodeItems(raw, &checkpoint); err != nil {
 		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
 	if checkpoint.Version < checkpointVersionWithoutPartial || checkpoint.Version > checkpointVersion {

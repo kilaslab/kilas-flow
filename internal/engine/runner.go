@@ -1596,6 +1596,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 // from the run silently. Nil for a node that runs its items as one invocation.
 func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(nodeID, suspended.Mode, input, attempt, state, request)
+	checkpoint.StaticData = request.StaticData.carried()
 	checkpoint.Partial = partial
 	if len(suspended.Reenter) > 0 {
 		checkpoint.Reenter = suspended.Reenter
@@ -1661,6 +1662,9 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	}
 	ensureRequestMaps(&request, graph)
 	request.lineage = state.lineageView(graph)
+	if err := request.StaticData.carry(checkpoint.StaticData); err != nil {
+		return failedResume(checkpoint, err)
+	}
 	state.result.StaticData = request.StaticData
 	for id, output := range checkpoint.Completed {
 		state.completed[id] = output

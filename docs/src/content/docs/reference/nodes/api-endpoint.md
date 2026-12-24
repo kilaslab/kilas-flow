@@ -27,7 +27,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Response data<br />`responseData` | options, default `firstEntryJson`<br />One of `firstEntryJson`, `allEntries` or `noData`. |
 | Options<br />`options` | collection |
 | Response code<br />`options.responseCode` | number<br />The status the caller is answered with when the workflow does not choose one. |
-| Response headers<br />`options.responseHeaders` | keyValue<br />Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
+| Response headers<br />`options.responseHeaders` | keyValue<br />Headers for the answers of the workflow. A Respond to Webhook node that sets the same header wins. |
 | Allowed origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | IP allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
 | Body schema<br />`options.bodySchema` | json<br />A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. Declare a file of a form as `{"type":"string","format":"binary"}`. |
