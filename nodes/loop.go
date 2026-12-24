@@ -206,13 +206,22 @@ func stateItems(raw any) []workflow.Item {
 		// runner copies them where it matters, into a checkpoint.
 		return typed
 	case []any:
-		encoded, err := json.Marshal(typed)
-		if err != nil {
-			return nil
-		}
-		var items []workflow.Item
-		if err := json.Unmarshal(encoded, &items); err != nil {
-			return nil
+		items := make([]workflow.Item, len(typed))
+		for index, entry := range typed {
+			item, ok := entry.(map[string]any)
+			if !ok {
+				return nil
+			}
+			// The data as it was read: written out and read again, a large
+			// integer would come back rounded.
+			items[index].JSON, _ = item["json"].(map[string]any)
+			rest, err := json.Marshal(map[string]any{"binary": item["binary"], "pairedItem": item["pairedItem"]})
+			if err != nil {
+				return nil
+			}
+			if err := json.Unmarshal(rest, &items[index]); err != nil {
+				return nil
+			}
 		}
 		return items
 	default:
