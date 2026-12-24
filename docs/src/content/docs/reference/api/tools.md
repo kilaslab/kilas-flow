@@ -63,6 +63,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/tools/{name}/call" \
 | Body field (the body is optional) | Type | Description |
 | --- | --- | --- |
 | `context` | object | What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context. |
+| `customData` | object | Labels for the run this call starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. |
 | `input` | object | What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input. |
 
 **Answers** `200`:

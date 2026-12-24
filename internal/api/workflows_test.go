@@ -826,7 +826,8 @@ func TestExecutionAPIFiltersHistoryByEveryRecordedTrigger(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	triggers := []execution.Trigger{
 		execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule,
-		execution.TriggerPoll, execution.TriggerHostEvent, execution.TriggerSubworkflow,
+		execution.TriggerPoll, execution.TriggerQueue, execution.TriggerHostEvent, execution.TriggerTool,
+		execution.TriggerSubworkflow,
 	}
 	for index, trigger := range triggers {
 		if _, err := executions.Create(context.Background(), tenant, execution.Record{
