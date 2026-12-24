@@ -9,6 +9,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // form2878Fixture is the hand-authored multi-page form shaped like n8n
@@ -288,9 +289,7 @@ func TestAFormPageAfterAManualTriggerImportsWithNoBlockingIssue(t *testing.T) {
 }
 
 // A field row's settings this server does not carry are named, not lost
-// quietly: a file field's accepted types and its several-files switch above
-// all, because a workflow written to receive only a PDF receives any file
-// here. A row with only carried settings names nothing.
+// quietly. A row with only carried settings names nothing.
 func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 	t.Parallel()
 
@@ -315,8 +314,6 @@ func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 		seen[issue.NodeName+"/"+issue.Field] = issue
 	}
 	for _, key := range []string{
-		"Trigger/formFields.values[0].acceptFileTypes",
-		"Trigger/formFields.values[0].multipleFiles",
 		"Page/formFields.values[0].limitSelection",
 	} {
 		issue, found := seen[key]
@@ -324,21 +321,70 @@ func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 			t.Errorf("issue %s = %+v, want it named as dropped (all: %v)", key, issue, seen)
 		}
 	}
-	if issue := seen["Trigger/formFields.values[0].acceptFileTypes"]; !strings.Contains(issue.Reason, ".pdf") {
-		t.Errorf("accepted types reason = %q, want it to name what n8n accepted", issue.Reason)
-	}
 	fieldIssues := 0
 	for key := range seen {
 		if strings.Contains(key, "/formFields.") {
 			fieldIssues++
 		}
 	}
-	if fieldIssues != 3 {
-		t.Errorf("field issues = %d (%v), want only the three uncarried settings", fieldIssues, seen)
+	if fieldIssues != 1 {
+		t.Errorf("field issues = %d (%v), want only the uncarried setting", fieldIssues, seen)
 	}
 	trigger := nodeByName(result.Document, "Trigger")
 	fields := trigger.Parameters["formFields"].(map[string]any)["values"].([]any)
-	if file := fields[0].(map[string]any); file["fieldType"] != "file" || file["requiredField"] != true {
-		t.Errorf("file field = %#v, want it carried with what is carried", file)
+	if file := fields[0].(map[string]any); file["fieldType"] != nodes.FormFieldUpload || file["requiredField"] != true ||
+		file["multipleFiles"] != false || file["acceptFileTypes"] != ".pdf" {
+		t.Errorf("file field = %#v, want it carried whole", file)
+	}
+}
+
+// n8n's file field hands its files over, and takes several unless it says
+// otherwise. Both ways, whether the fields are listed or written as JSON.
+func TestAFormsFileFieldComesAndGoesWhole(t *testing.T) {
+	t.Parallel()
+
+	result, err := n8n.Import([]byte(`{
+	  "name": "File fields",
+	  "nodes": [
+	    {"id":"a","name":"Trigger","type":"n8n-nodes-base.formTrigger","typeVersion":2.2,"position":[0,0],
+	     "parameters":{"formTitle":"T","formFields":{"values":[{"fieldLabel":"Photos","fieldType":"file"}]}}},
+	    {"id":"b","name":"Page","type":"n8n-nodes-base.form","typeVersion":1,"position":[200,0],
+	     "parameters":{"defineForm":"json","jsonOutput":"[{\"fieldLabel\":\"CV\",\"fieldType\":\"file\",\"multipleFiles\":false},{\"fieldLabel\":\"Age\"}]"}},
+	    {"id":"c","name":"Last","type":"n8n-nodes-base.form","typeVersion":1,"position":[400,0],
+	     "parameters":{"defineForm":"json","jsonOutput":"={{ [{\"fieldLabel\": $json.CV, \"fieldType\": \"file\"}] }}"}}
+	  ],
+	  "connections": {"Trigger": {"main": [[{"node":"Page","type":"main","index":0}]]}, "Page": {"main": [[{"node":"Last","type":"main","index":0}]]}}
+	}`), registry(t))
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	field := nodeByName(result.Document, "Trigger").Parameters["formFields"].(map[string]any)["values"].([]any)[0].(map[string]any)
+	if field["fieldType"] != nodes.FormFieldUpload || field["multipleFiles"] != true {
+		t.Errorf("the listed field = %v", field)
+	}
+	page, _ := nodeByName(result.Document, "Page").Parameters["jsonOutput"].(string)
+	if !strings.Contains(page, `"fieldType": "upload"`) || !strings.Contains(page, `"multipleFiles": false`) || !strings.Contains(page, `"Age"`) {
+		t.Errorf("the field written as JSON = %s", page)
+	}
+	named := 0
+	for _, issue := range result.Unsupported {
+		if issue.Field == "jsonOutput" {
+			named++
+			if issue.NodeName != "Last" || issue.Severity != n8n.SeverityLossy {
+				t.Errorf("issue = %+v, want one on the expression alone", issue)
+			}
+		}
+	}
+	if named != 1 {
+		t.Errorf("%d issues on a form's JSON, want the expression's", named)
+	}
+
+	raw, err := json.Marshal(exportFixture(t, result.Document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Contains(text, `upload`) || strings.Count(text, `fieldType`) != 3 || !strings.Contains(text, `"multipleFiles":true`) {
+		t.Errorf("the export = %s", text)
 	}
 }
