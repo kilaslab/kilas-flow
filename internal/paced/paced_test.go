@@ -11,11 +11,12 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
-// slow is a reader that takes so many bytes a second.
+// slow is a reader that takes so many bytes a second. With a buffer, it takes
+// that much at once whenever it is empty, as a proxy does.
 type slow struct {
 	http.ResponseWriter
-	rate, got int64
-	deadline  time.Time
+	rate, buffer, got int64
+	deadline          time.Time
 }
 
 func (*slow) Header() http.Header                       { return http.Header{} }
@@ -29,7 +30,11 @@ func (to *slow) Write(text []byte) (int, error) {
 			time.Sleep(time.Until(to.deadline))
 			return sent, os.ErrDeadlineExceeded
 		}
-		time.Sleep(step * time.Second / time.Duration(to.rate))
+		if to.buffer == 0 {
+			time.Sleep(step * time.Second / time.Duration(to.rate))
+		} else if to.got > 0 && to.got%to.buffer == 0 {
+			time.Sleep(time.Duration(to.buffer) * time.Second / time.Duration(to.rate))
+		}
 		if !to.deadline.IsZero() && time.Now().After(to.deadline) {
 			return sent, os.ErrDeadlineExceeded
 		}
@@ -41,7 +46,7 @@ func (to *slow) Write(text []byte) (int, error) {
 func TestASlowReaderIsSentAllUnlessItsMemoryIsWanted(t *testing.T) {
 	const size = 12 << 20
 	for name, test := range map[string]struct {
-		rate         int64
+		rate, buffer int64
 		held, wanted bool
 		all          bool
 		took         time.Duration
@@ -50,8 +55,9 @@ func TestASlowReaderIsSentAllUnlessItsMemoryIsWanted(t *testing.T) {
 		"slow, from memory":                {rate: 100 << 10, held: true, all: true, took: 2 * time.Minute},
 		"slow, from memory that is wanted": {rate: 100 << 10, held: true, wanted: true, took: 33 * time.Second},
 		"fast, from memory that is wanted": {rate: 1 << 20, held: true, wanted: true, all: true, took: 12 * time.Second},
+		"behind a proxy, from memory":      {rate: 80 << 10, buffer: 2 << 20, held: true, all: true, took: 128 * time.Second},
 		"takes nothing, from a file":       {took: time.Minute},
-		"takes nothing, from memory":       {held: true, took: 10 * time.Second},
+		"takes nothing, from memory":       {held: true, took: 30 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -67,7 +73,7 @@ func TestASlowReaderIsSentAllUnlessItsMemoryIsWanted(t *testing.T) {
 				if !test.held {
 					account = nil
 				}
-				to, began := &slow{rate: test.rate}, time.Now()
+				to, began := &slow{rate: test.rate, buffer: test.buffer}, time.Now()
 				all := Send(to, strings.NewReader(strings.Repeat("x", size)), size, account)
 				took := time.Since(began)
 				if all != test.all || all != (to.got == size) {

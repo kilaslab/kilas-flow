@@ -22,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -690,6 +691,8 @@ func TestARepeatDoesNotReadMoreThanTheServerHasMemoryFor(t *testing.T) {
 // Whoever repeats a request and takes nothing holds what is still to be sent, for
 // a while, and not the run it is from for as long as they like.
 func TestARepeatThatNobodyTakesLetsGoOfTheMemory(t *testing.T) {
+	defer func(within time.Duration) { paced.HeldWithin = within }(paced.HeldWithin)
+	paced.HeldWithin = 2 * time.Second
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		s := newKeyedServer(t, h)
 		s.activate(t, endpointDocument("Large", keyedEndpoint("/large", nil), s.step.node("make"), respondNode(`{{ "x".repeat(5000000) }}`, 200)))
@@ -726,7 +729,7 @@ func TestARepeatThatNobodyTakesLetsGoOfTheMemory(t *testing.T) {
 		if err := others(48 << 20); err != nil || time.Since(began) > 5*time.Second {
 			t.Errorf("while it is sent, others get %v after %s", err, time.Since(began))
 		}
-		if err := others(56 << 20); err != nil || time.Since(began) > 20*time.Second {
+		if err := others(56 << 20); err != nil || time.Since(began) > 10*time.Second {
 			t.Errorf("a caller who takes nothing keeps the memory: %v after %s", err, time.Since(began))
 		}
 		rest, err := io.Copy(io.Discard, connection)
