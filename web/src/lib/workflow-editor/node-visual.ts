@@ -560,7 +560,7 @@ export function portOffset(index: number, count: number): string {
  * does.
  *
  * It grows by as much above as below, so its middle stays where it was. The wire
- * into it stays straight, and in a workflow made before, or imported, the steps
+ * into it stays straight, and in a workflow made before the steps
  * above and below it give up half the room each instead of the lower one all of
  * it.
  */
