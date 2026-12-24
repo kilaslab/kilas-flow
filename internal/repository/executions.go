@@ -409,7 +409,8 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 			if previous, err = runToBuildOn(tx, tenant, parent.ID); err != nil {
 				return err
 			}
-			if execution.NoInput(inputPayload) {
+			// A retry starts as the run it retries did, on whichever revision.
+			if run.retryOfExecution == "" && execution.NoInput(inputPayload) {
 				triggerNodeID, inputPayload = stepStart(ir, previous, run, inputPayload)
 			}
 		}

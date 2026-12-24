@@ -2949,15 +2949,16 @@
 
 	/**
 	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
-	 * It names no trigger and no input: the server starts it as the workflow's
-	 * last run started, feeds that run's outputs where they still hold and
-	 * executes only what changed. The editor does not know that run after a
-	 * reload.
+	 * It starts the way the last run did, so the server can feed that run's
+	 * outputs where they still hold and execute only what changed. After a reload
+	 * the editor knows of no run, names no trigger, and the server starts from the
+	 * one it knows. It names no input either way, and gets that run's.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
+		const triggerNodeId = lastRun?.triggerNodeId || undefined;
 		try {
-			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode });
+			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
 			// The host records runError; a step run must not become an unhandled rejection.
 		}

@@ -628,6 +628,29 @@ func TestAStepRunStartsAsTheLastRunDid(t *testing.T) {
 	}
 	ranAs(t, service, executions, tenant, fresh.ID)
 
+	// An input that is no object fails its run, and only that one.
+	queue(repository.ManualRun{TriggerNodeID: "manual", Input: json.RawMessage(`"hello"`)})
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = %v, %v, want the queued execution claimed", worked, err)
+	}
+	after := queue(repository.ManualRun{DestinationNodeID: "a"})
+	if after.TriggerNodeID != "manual" || !execution.NoInput(after.Input) {
+		t.Errorf("step run after an unusable input starts at %q with %s, want the trigger and no input", after.TriggerNodeID, after.Input)
+	}
+	ranAs(t, service, executions, tenant, after.ID)
+
+	// A retry on the newest revision keeps its own start and input, not those of
+	// a run made since.
+	ranAs(t, service, executions, tenant, queue(repository.ManualRun{TriggerNodeID: "manual", Input: input}).ID)
+	retry, err := executions.QueueRetry(ctx, tenant, after, repository.RetryOptions{CurrentRevision: true}, catalog)
+	if err != nil {
+		t.Fatalf("QueueRetry() error = %v", err)
+	}
+	if retry.TriggerNodeID != after.TriggerNodeID || !execution.NoInput(retry.Input) {
+		t.Errorf("retry starts at %q with %s, want %q and no input", retry.TriggerNodeID, retry.Input, after.TriggerNodeID)
+	}
+	ranAs(t, service, executions, tenant, retry.ID)
+
 	// The trigger of the last run is gone, or no longer leads to the step: the
 	// run starts as any other does.
 	ranAs(t, service, executions, tenant, queue(repository.ManualRun{TriggerNodeID: "manual", Input: input}).ID)

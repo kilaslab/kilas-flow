@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -191,7 +192,8 @@ func runToBuildOn(tx *gorm.DB, tenant TenantScope, workflowID string) (*executio
 // The input comes with the trigger, for the one that has to run again: it was
 // edited since, or its stored output is not what it emitted (a header with a
 // token in it is stored redacted). Without its input it would answer with an
-// empty item, and the step would run on that.
+// empty item, and the step would run on that. An input no trigger can start with
+// failed that run, and would fail every step run after it.
 func stepStart(ir workflow.IR, previous *executionModel, run ManualRun, input json.RawMessage) (string, json.RawMessage) {
 	if previous == nil {
 		return run.TriggerNodeID, input
@@ -202,10 +204,15 @@ func stepStart(ir workflow.IR, previous *executionModel, run ManualRun, input js
 			start = previous.TriggerNodeID
 		}
 	}
-	if start != previous.TriggerNodeID || execution.NoInput(previous.Input) {
+	if start != previous.TriggerNodeID || !startsRun(previous.Input) {
 		return start, input
 	}
 	return start, json.RawMessage(previous.Input)
+}
+
+// startsRun reports an input a trigger emits something of: an object with a field.
+func startsRun(input json.RawMessage) bool {
+	return !execution.NoInput(input) && bytes.HasPrefix(bytes.TrimSpace(input), []byte("{"))
 }
 
 // manualDestinationProblem refuses a partial run that names a node it cannot
