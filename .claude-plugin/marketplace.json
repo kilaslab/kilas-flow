@@ -1,0 +1,11 @@
+{
+  "name": "kilaslab",
+  "owner": { "name": "Kilaslab", "url": "https://github.com/kilaslab" },
+  "plugins": [
+    {
+      "name": "kilas-flow",
+      "source": "./integrations/agent-plugin",
+      "description": "Hand a job that repeats to KilasFlow: build it once as a workflow, and your own server runs it on schedule."
+    }
+  ]
+}
