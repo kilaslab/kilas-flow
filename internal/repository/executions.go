@@ -242,7 +242,7 @@ func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant Tena
 func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantScope, original execution.Record, options RetryOptions, catalog workflow.Catalog) (execution.Record, error) {
 	versionID := original.WorkflowVersionID
 	if options.CurrentRevision {
-		versionID = ""
+		versionID = options.CheckedRevision
 	} else if strings.TrimSpace(versionID) == "" {
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
@@ -296,6 +296,10 @@ type RetryOptions struct {
 	// CurrentRevision runs the workflow's latest revision instead of the one
 	// the original execution ran.
 	CurrentRevision bool
+	// CheckedRevision is the ID of the revision that was the latest when a
+	// confined caller's request was checked. With CurrentRevision the retry
+	// runs that one, and empty takes the latest.
+	CheckedRevision string
 	// ExecutionID is the new execution's ID, for a caller that stored files
 	// under it first. Empty mints one.
 	ExecutionID string
