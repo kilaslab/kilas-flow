@@ -1026,7 +1026,9 @@ type runState struct {
 	// floors is where the stack stood when the batch each loop is on began. What
 	// is below it is not of the batch.
 	floors map[string]int
-	result *Result
+	// asked and finishing are the loops that stalled and finishBatch are at.
+	asked, finishing map[string]bool
+	result           *Result
 	// pending is the execution stack, newest first. The branch the run is
 	// already on sits on top, which is what makes the order depth-first.
 	pending []pendingInvocation
@@ -1151,83 +1153,71 @@ func annotation(node workflow.IRNode) bool {
 // A Loop Over Items that a batch came back to waits for the rest of that batch;
 // see holds.
 func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error) {
-	steps := graph.attached[state.transaction]
-	held := ""
-	var within map[string]bool
-	for index := len(state.pending) - 1; index >= 0; index-- {
-		if held != "" && index < state.floors[held] {
-			break
-		}
+	if invocation, found, err := state.topmost(graph, ""); found || err != nil {
+		return invocation, found, err
+	}
+	nodeID, short := state.startable(graph, nil, nil)
+	if nodeID == "" || short {
+		nodeID = state.beforeIt(graph, "", nodeID)
+	}
+	return state.start(graph, nodeID)
+}
+
+// topmost is the first of the stack that may run, among what is of the batch
+// that the loop given is on, or among all of it when none is.
+func (state *runState) topmost(graph preparedGraph, loop string) (pendingInvocation, bool, error) {
+	steps, scope, floor := graph.attached[state.transaction], graph.scopes[loop], 0
+	if loop != "" {
+		floor = state.floors[loop]
+	}
+	for index := len(state.pending) - 1; index >= floor; index-- {
 		candidate := state.pending[index]
 		// An open transaction runs to its end first: what is left of it, and
 		// the model or the tool one of its steps still needs.
 		if state.transaction != "" && candidate.within != state.transaction && !steps[candidate.nodeID] {
 			continue
 		}
-		if held != "" && (candidate.nodeID == held || !within[candidate.nodeID]) || !state.configReady(graph, candidate.nodeID) {
+		if loop != "" && (candidate.nodeID == loop || !scope[candidate.nodeID]) {
 			continue
 		}
-		if state.holds(graph, candidate) {
-			held, within = candidate.nodeID, graph.scopes[candidate.nodeID]
-			continue
-		}
-		return state.take(graph, index)
-	}
-	nodeID := ""
-	if held == "" {
-		nodeID, _ = state.startable(graph, nil, nil)
-	} else {
-		inBatch := func(nodeID string) bool { return within[nodeID] || graph.equips(nodeID, within) }
-		starved := map[string]bool{}
-		for {
-			var short bool
-			if nodeID, short = state.startable(graph, inBatch, starved); !short {
-				break
-			}
-			index, start := state.fetch(graph, nodeID)
-			if index >= 0 {
-				return state.take(graph, index)
-			}
-			if start != "" {
-				nodeID = start
-			} else if !state.supplied(graph, nodeID, graph.innermost[nodeID]) {
-				starved[nodeID] = true
-				continue
-			}
-			break
-		}
-	}
-	if nodeID == "" {
-		nodeID = state.leftOver(graph, held)
-		if nodeID != "" && held != "" {
-			if index, start := state.fetch(graph, nodeID); index >= 0 {
-				return state.take(graph, index)
-			} else if start != "" {
-				nodeID = start
-			}
-		}
-	}
-	if nodeID != "" {
-		// One the graph starts may be waiting for its turn on the stack.
-		if !graph.fed(nodeID) {
-			for index := range state.pending {
-				if state.pending[index].nodeID == nodeID {
-					return state.take(graph, index)
-				}
-			}
-		}
-		input, err := state.gather(graph, nodeID)
-		if err != nil {
-			return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
-		}
-		return pendingInvocation{nodeID: nodeID, input: input}, true, nil
-	}
-	if held != "" {
-		if invocation, found := state.handBack(held); found {
-			return invocation, true, state.mergeConfigInputs(graph, &invocation)
+		if invocation, found, err := state.offer(graph, index); found || err != nil {
+			return invocation, found, err
 		}
 	}
 	return pendingInvocation{}, false, nil
+}
+
+// offer takes one of the stack if it may run, or what has to run before it.
+func (state *runState) offer(graph preparedGraph, index int) (pendingInvocation, bool, error) {
+	candidate := state.pending[index]
+	if !state.configReady(graph, candidate.nodeID) {
+		return pendingInvocation{}, false, nil
+	}
+	if state.holds(graph, candidate) {
+		return state.finishBatch(graph, candidate.nodeID)
+	}
+	return state.take(graph, index)
+}
+
+// start is a node that is not on the stack, with what has arrived for it. None
+// is found for an empty nodeID.
+func (state *runState) start(graph preparedGraph, nodeID string) (pendingInvocation, bool, error) {
+	if nodeID == "" {
+		return pendingInvocation{}, false, nil
+	}
+	// One the graph starts may be waiting for its turn on the stack.
+	if !graph.fed(nodeID) {
+		for index := range state.pending {
+			if state.pending[index].nodeID == nodeID {
+				return state.take(graph, index)
+			}
+		}
+	}
+	input, err := state.gather(graph, nodeID)
+	if err != nil {
+		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
+	}
+	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
 }
 
 // take removes one invocation from the stack to run it.

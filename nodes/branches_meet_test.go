@@ -408,6 +408,15 @@ func TestTransactionsAndLoopsWithAMerge(t *testing.T) {
 			t.Errorf("a loop in a transaction: %s\nthe balances are %s, want two items added in each of 3 batches", ran(result.NodeRuns), got)
 		}
 
+		result, err = bench.run(context.Background(), ports(wired([]workflow.Node{trigger, bench.transaction(nil), step("a"), step("b"), merge("merge1"), merge("merge2"), step("end")},
+			"start>tx", "tx.loop>a", "tx.loop>b", "a>merge1", "b>merge1", "merge1>merge2", "b>merge2", "merge2>tx", "tx.done>end")))
+		if err != nil {
+			t.Fatalf("two Merges in a row in a transaction: Run() error = %v", err)
+		}
+		if got, want := ran(result.NodeRuns), "start tx a b merge1 merge2 tx end"; got != want {
+			t.Errorf("two Merges in a row in a transaction: %s ran, want %s", got, want)
+		}
+
 		odd := plainNode("if", "kilasflow.if", map[string]any{"conditions": []any{map[string]any{"field": "n", "operator": "equals", "value": 2.0}}})
 		result, err = bench.run(context.Background(), ports(wired([]workflow.Node{trigger, list, loop, bench.transaction(nil), step("a"), odd, step("b"), step("c"), merge("merge"), add, step("end")},
 			"start>list", "list>loop", "loop.loop>tx", "tx.loop>a", "a>tx", "a>if", "if.true>b", "b>c", "a>merge", "c>merge", "merge>add", "tx.done>loop", "loop.done>end")))
@@ -628,6 +637,20 @@ func TestALoopWithAMergeEndsAsItShould(t *testing.T) {
 			"odd.yes>merge.input2", "merge>loop1", "loop1.done>end"}, []any{2.0, 4.0}, 1, map[string]string{"merge": "[2:lines] [4:lines]", "end": "[2:lines>end 4:lines>end]"}},
 		{"a loop entered from two places", []string{"numbers>odd", "odd.yes>x", "x>loop", "odd.no>y", "y>loop", "loop.loop>a", "loop.loop>b", "a>merge.input1", "b>merge.input2", "merge>loop", "loop.done>end"},
 			[]any{1.0, 2.0, 3.0}, 1, map[string]string{"merge": "[1:x>a 1:x>b] [3:x>a 3:x>b] [2:y>a 2:y>b]", "end": "[1:x>a>end 1:x>b>end 3:x>a>end 3:x>b>end] [2:y>a>end 2:y>b>end]"}},
+		{"two ways out of a loop in it, and a branch from outside both", []string{"numbers>loop", "start>fixed1", "loop.loop>loop2", "loop2.loop>merge.input1", "fixed1>merge.input2", "merge>odd",
+			"odd.no>loop2", "odd.yes>loop", "loop2.done>loop", "loop.done>end"}, []any{2.0, 4.0}, 1, map[string]string{"merge": "[2 9] [4 9]"}},
+		{"that waits for the end of a loop beside it", []string{"numbers>loop1", "numbers>loop2", "loop1.loop>a", "loop1.loop>b", "a>merge1.input1", "b>merge1.input2", "merge1>loop1",
+			"loop2.loop>merge2.input1", "loop1.done>merge2.input2", "loop2.loop>y", "y>loop2"}, []any{1.0, 2.0}, 1,
+			map[string]string{"merge2": "[1 1:a 1:b 2:a 2:b] [2 1:a 1:b 2:a 2:b]"}},
+		{"that waits for the end of a loop after it", []string{"numbers>loop2", "numbers>loop1", "loop1.loop>a", "loop1.loop>b", "a>merge1.input1", "b>merge1.input2", "merge1>loop1",
+			"loop2.loop>merge2.input1", "loop1.done>merge2.input2", "loop2.loop>y", "y>loop2"}, []any{1.0, 2.0}, 1,
+			map[string]string{"merge2": "[1 1:a 1:b 2:a 2:b] [2 1:a 1:b 2:a 2:b]"}},
+		{"two Merges that no batch had anything for, before a third", []string{"numbers>loop", "numbers>z", "loop.loop>x", "x>loop", "loop.loop>odd", "odd.no>merge1.input1", "z>merge1.input2",
+			"odd.no>merge2.input1", "z>merge2.input2", "merge1>merge3.input1", "merge2>merge3.input2"}, []any{1.0, 3.0}, 1, map[string]string{"merge3": "[1:z 3:z 1:z 3:z]"}},
+		{"a choice of branches in a batch without the other", []string{"numbers>loop", "loop.loop>a", "a>loop", "a>choose.input1", "a>odd", "odd.yes>choose.input2", "choose>send"},
+			[]any{1.0, 2.0, 3.0}, 1, map[string]string{"send": "[1:a>send] [3:a>send]"}},
+		{"after a loop in it that stopped halfway in another batch", []string{"numbers>loop1", "loop1.loop>x", "x>loop1", "loop1.loop>odd", "odd.no>loop2", "loop2.loop>f", "odd.yes>merge.input1",
+			"loop2.done>merge.input2"}, []any{1.0, 2.0, 3.0}, 1, map[string]string{"merge": "[1] [3]"}},
 		{"a step of the body that also runs before the loop", []string{"numbers>loop", "loop.loop>x", "x>loop", "numbers>x", "loop.done>end"}, []any{1.0, 2.0}, 1,
 			map[string]string{"end": "[1:x>end 2:x>end] [1:x>x>end 2:x>x>end]"}},
 	} {

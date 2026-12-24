@@ -67,10 +67,11 @@ func (graph preparedGraph) rounds() roundsOf {
 		around[loop] = map[string]bool{loop: true}
 	}
 	if len(loops) > 1 {
+		sure := graph.certain(rounds.meets, starts, "")
 		for _, outer := range loops {
-			reached, _ := graph.arrivals(rounds.meets, starts, nil, outer)
+			reached, certain := graph.forward(starts, nil, map[string]bool{outer: true}), graph.certain(rounds.meets, starts, outer)
 			for _, inner := range loops {
-				if !reached[inner] {
+				if !reached[inner] || sure[inner] && !certain[inner] {
 					around[inner][outer] = true
 				}
 			}
@@ -86,7 +87,7 @@ func (graph preparedGraph) rounds() roundsOf {
 		// What the run gets to before the loop has ended even once. A node that
 		// branches meet in and that misses one of them there waits for the end,
 		// and so does all that only it leads to.
-		_, stop := graph.arrivals(rounds.meets, starts, batch, "")
+		stop := graph.waits(rounds.meets, starts, batch)
 		maps.Copy(stop, around[loop])
 		// The steps of a transaction go no further than to it.
 		for transaction, steps := range graph.steps {
@@ -123,24 +124,46 @@ func (graph preparedGraph) rounds() roundsOf {
 	return rounds
 }
 
-// arrivals is every node the run gets to from the ones given, without what stop
-// leads to, over the edges that follow allows. A node that branches meet in is
-// among them only with all of its branches; those that miss one are in waits.
-func (graph preparedGraph) arrivals(meets map[string]bool, from []string, follow func(workflow.IREdge) bool, stop string) (reached, waits map[string]bool) {
-	waits = map[string]bool{}
-	stops := map[string]bool{stop: true}
+// waits is the nodes that branches meet in and that miss one of them, when items
+// go from the ones given over the edges that follow allows.
+func (graph preparedGraph) waits(meets map[string]bool, from []string, follow func(workflow.IREdge) bool) map[string]bool {
+	waits := map[string]bool{}
 	for {
-		reached = graph.forward(from, follow, stops)
-		found := false
+		reached, found := graph.forward(from, follow, waits), false
 		for nodeID := range meets {
 			if reached[nodeID] && slices.ContainsFunc(graph.incoming[nodeID], func(edge workflow.IREdge) bool {
-				return graph.delivers(edge) && (!reached[edge.Source.NodeID] || follow != nil && !follow(edge))
+				return graph.delivers(edge) && (!reached[edge.Source.NodeID] || !follow(edge))
 			}) {
-				waits[nodeID], stops[nodeID], found = true, true, true
+				waits[nodeID], found = true, true
 			}
 		}
 		if !found {
-			return reached, waits
+			return waits
+		}
+	}
+}
+
+// certain is every node the run gets to from the ones given without going
+// through stop, a node that branches meet in only once all of them got there
+// before it.
+func (graph preparedGraph) certain(meets map[string]bool, from []string, stop string) map[string]bool {
+	stops := maps.Clone(meets)
+	if stops == nil {
+		stops = map[string]bool{}
+	}
+	stops[stop] = true
+	for {
+		reached, found := graph.forward(from, nil, stops), false
+		for nodeID := range meets {
+			if nodeID != stop && stops[nodeID] && !slices.ContainsFunc(graph.incoming[nodeID], func(edge workflow.IREdge) bool {
+				return graph.delivers(edge) && !reached[edge.Source.NodeID]
+			}) {
+				delete(stops, nodeID)
+				found = true
+			}
+		}
+		if !found {
+			return reached
 		}
 	}
 }
@@ -374,6 +397,9 @@ func (state *runState) startable(graph preparedGraph, only func(nodeID string) b
 		if !slices.ContainsFunc(graph.incoming[nodeID], func(edge workflow.IREdge) bool {
 			return graph.delivers(edge) && !state.arrived(graph, edge)
 		}) {
+			if !state.supplied(graph, nodeID, loops) {
+				continue
+			}
 			ready = append(ready, nodeID)
 		} else if !graph.collects(nodeID) && state.loopCutShort(graph, nodeID) {
 			continue
@@ -410,7 +436,10 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 	for len(queue) > 0 {
 		current := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		scope := graph.scopes[current]
+		scope, loops := graph.scopes[current]
+		if !loops {
+			scope = graph.steps[current]
+		}
 		for _, edge := range graph.incoming[current] {
 			source := edge.Source.NodeID
 			if seen[source] || !graph.delivers(edge) || scope[chosen] && scope[source] {
@@ -427,14 +456,14 @@ func (graph preparedGraph) upstream(waiting []string, chosen string) string {
 	return chosen
 }
 
-// leftOver is a node beside a loop that none of its batches had anything for,
-// empty for none: a Merge of the whole list with what the batches reported as
-// wrong, when nothing was. It runs once, on what came from outside the loop, or
-// once for every batch of a loop around that one. around is the loop whose batch
-// is being finished, empty for the run itself.
+// leftOver is the nodes beside a loop that none of its batches had anything for,
+// such as a Merge of the whole list with what the batches reported as wrong,
+// when nothing was. Such a node runs once, on what came from outside the loop,
+// or once for every batch of a loop around that one. around is the loop whose
+// batch is being finished, empty for the run itself.
 //
 // Not one that would start a loop: its own, which is over, or another that is.
-func (state *runState) leftOver(graph preparedGraph, around string) string {
+func (state *runState) leftOver(graph preparedGraph, around string) []string {
 	var left []string
 	for nodeID := range graph.meets {
 		inner := graph.innermost[nodeID]
@@ -467,10 +496,7 @@ func (state *runState) leftOver(graph preparedGraph, around string) string {
 			left = append(left, nodeID)
 		}
 	}
-	if len(left) == 0 {
-		return ""
-	}
-	return graph.upstream(left, slices.Min(left))
+	return left
 }
 
 // onBatch reports whether a loop has handed out a batch and nothing since.
@@ -504,17 +530,42 @@ func (state *runState) loopCutShort(graph preparedGraph, nodeID string) bool {
 				continue
 			}
 			entry := graph.nodes[source].Definition.LoopEntry
-			if edge.Source.Port == donePortName && entry && state.onBatch(graph, source) {
+			if edge.Source.Port == donePortName && entry && state.lastRun[source] >= state.before(graph, source, nodeID) && state.stalled(graph, source) {
 				return true
 			}
-			// A loop that hands out batches had what is before it.
-			if !seen[source] && (edge.Source.Port != loopPortName || !entry) {
+			// A loop that has handed out a batch had what is before it.
+			_, ran := state.completed[source]
+			if !seen[source] && !(edge.Source.Port == loopPortName && entry && ran) {
 				seen[source] = true
 				queue = append(queue, source)
 			}
 		}
 	}
 	return false
+}
+
+// stalled reports whether a loop is on a batch that will not come back to it.
+func (state *runState) stalled(graph preparedGraph, loop string) bool {
+	if !state.onBatch(graph, loop) {
+		return false
+	}
+	returns := graph.returns[loop]
+	if slices.ContainsFunc(state.pending, func(invocation pendingInvocation) bool {
+		return !invocation.skipped && (invocation.nodeID == loop || returns[invocation.nodeID])
+	}) {
+		return false
+	}
+	// Two loops that wait for each other both are.
+	if state.asked[loop] {
+		return true
+	}
+	if state.asked == nil {
+		state.asked = map[string]bool{}
+	}
+	state.asked[loop] = true
+	defer delete(state.asked, loop)
+	next, _ := state.startable(graph, func(nodeID string) bool { return returns[nodeID] || graph.equips(nodeID, returns) }, nil)
+	return next == ""
 }
 
 // feeders is every node outside the loops of the one given that leads to it.
@@ -527,18 +578,80 @@ func (graph preparedGraph) feeders(nodeID string) map[string]bool {
 }
 
 // fetch is what can still bring a node in a loop the branch it is short of from
-// outside the loop, where it has yet to have its turn: an entry of the stack, or
-// a node to start.
-func (state *runState) fetch(graph preparedGraph, nodeID string) (index int, start string) {
+// outside the loop, where it has yet to have its turn.
+func (state *runState) fetch(graph preparedGraph, nodeID string) (pendingInvocation, bool, error) {
 	feeders := graph.feeders(nodeID)
 	for index := len(state.pending) - 1; index >= 0; index-- {
 		candidate := state.pending[index]
-		if feeders[candidate.nodeID] && (state.transaction == "" || candidate.within == state.transaction) && state.configReady(graph, candidate.nodeID) {
-			return index, ""
+		if feeders[candidate.nodeID] && (state.transaction == "" || candidate.within == state.transaction) {
+			if invocation, found, err := state.offer(graph, index); found || err != nil {
+				return invocation, found, err
+			}
 		}
 	}
-	start, _ = state.startable(graph, func(nodeID string) bool { return feeders[nodeID] || graph.equips(nodeID, feeders) }, nil)
-	return -1, start
+	start, _ := state.startable(graph, func(nodeID string) bool { return feeders[nodeID] || graph.equips(nodeID, feeders) }, nil)
+	return state.start(graph, start)
+}
+
+// beforeIt is the node to start before one that is short of a branch, or before
+// a loop goes on when none is given: one that no batch had anything for and that
+// leads there, or else the node itself.
+func (state *runState) beforeIt(graph preparedGraph, loop, nodeID string) string {
+	left := state.leftOver(graph, loop)
+	if nodeID == "" {
+		if len(left) == 0 {
+			return ""
+		}
+		nodeID = slices.Min(left)
+	}
+	return graph.upstream(left, nodeID)
+}
+
+// finishBatch is what is still to run of the batch a loop is on, and when
+// nothing is, the loop itself with all that came back to it.
+func (state *runState) finishBatch(graph preparedGraph, loop string) (pendingInvocation, bool, error) {
+	// Two loops may each wait for the other.
+	if state.finishing[loop] {
+		return pendingInvocation{}, false, nil
+	}
+	if state.finishing == nil {
+		state.finishing = map[string]bool{}
+	}
+	state.finishing[loop] = true
+	defer delete(state.finishing, loop)
+
+	if invocation, found, err := state.topmost(graph, loop); found || err != nil {
+		return invocation, found, err
+	}
+	scope, starved := graph.scopes[loop], map[string]bool{}
+	for {
+		nodeID, short := state.startable(graph, func(nodeID string) bool { return scope[nodeID] || graph.equips(nodeID, scope) }, starved)
+		if nodeID != "" && !short {
+			return state.start(graph, nodeID)
+		}
+		if nodeID == "" {
+			short = false
+			if nodeID = state.beforeIt(graph, loop, ""); nodeID == "" {
+				break
+			}
+		}
+		if invocation, found, err := state.fetch(graph, nodeID); found || err != nil {
+			return invocation, found, err
+		}
+		if short && !state.supplied(graph, nodeID, graph.innermost[nodeID]) {
+			starved[nodeID] = true
+			continue
+		}
+		if short {
+			nodeID = state.beforeIt(graph, loop, nodeID)
+		}
+		return state.start(graph, nodeID)
+	}
+	invocation, found := state.handBack(loop)
+	if !found {
+		return pendingInvocation{}, false, nil
+	}
+	return invocation, true, state.mergeConfigInputs(graph, &invocation)
 }
 
 // equips reports whether a node the graph starts, such as a model, is there for
