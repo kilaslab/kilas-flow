@@ -1,6 +1,6 @@
 ---
 title: Queue limits
-description: How much one machine could run before it fell behind, and which settings move that point.
+description: How much one machine could run before it fell behind, how much data a run may hold, and which settings move those points.
 ---
 
 On a virtual machine with four cores, KilasFlow ran about 200 small workflows a second
@@ -108,6 +108,31 @@ One tenant sent 600 a second for 20 seconds beside another at 5 a second, with 1
 
 Deliveries that arrive together can pass the limit by a few. Lower the default if many tenants
 share few workers.
+
+## Runs with much data
+
+A run keeps what its steps put out until it ends. All large runs of a process share
+[`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
+default 60% of the container's memory.
+
+- A run that needs more than all of it fails at the step that went past it. The message says
+  how much memory it takes and names the setting, and the steps before it stay readable.
+  *Continue on error* and error workflows treat it like any other error.
+- A run that would fit without the others waits for them. Small runs never wait: those that
+  hold less than a sixty-fourth of the setting.
+
+This much data, in MB, went through a single run, by the container's memory:
+
+| Workflow | 512 MB | 1 GB | 2 GB |
+| --- | ---: | ---: | ---: |
+| One step puts it out at once | 80 | 160 | 320 |
+| Two more steps hand it on, SQLite | 32 | 64 | 128 |
+| Two more steps hand it on, PostgreSQL | 64 | 128 | 256 |
+| Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+
+Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
+count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
+back when it ends.
 
 ## Measure your own
 

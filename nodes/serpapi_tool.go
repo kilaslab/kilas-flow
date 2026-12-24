@@ -277,7 +277,7 @@ func (tool *serpAPITool) Invoke(ctx context.Context, arguments json.RawMessage) 
 		return "", tool.fail("%s", strings.ReplaceAll(safehttp.RedactError(err).Error(), apiKey, "[redacted]"))
 	}
 	defer response.Body.Close()
-	body, truncated, err := tool.policy.ReadBody(response.Body)
+	body, truncated, err := tool.policy.ReadResponse(response)
 	if err != nil {
 		return "", tool.fail("read the SerpAPI answer: %v", err)
 	}

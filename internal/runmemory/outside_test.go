@@ -1,0 +1,82 @@
+package runmemory
+
+import (
+	"math"
+	"runtime/debug"
+	"testing"
+)
+
+// Go's limit gives way to what others take, past a part that is left for them,
+// never below half, and is as it was when they are gone. Not parallel: the
+// limit is the process's.
+func TestGoGivesWayToWhatIsOutsideOfIt(t *testing.T) {
+	before := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() { debug.SetMemoryLimit(before) })
+	debug.SetMemoryLimit(700 * mb)
+	Container(1000 * mb)
+	t.Cleanup(func() { Container(0) })
+	limit := func() int64 { return debug.SetMemoryLimit(-1) / mb }
+
+	small := Elsewhere(50 * mb)
+	if limit() != 700 {
+		t.Errorf("50 MB outside make it %d MB, want the 700 it was: there is room for them", limit())
+	}
+	text := Elsewhere(150 * mb)
+	if limit() != 600 {
+		t.Errorf("200 MB outside make it %d MB, want 600", limit())
+	}
+	var worker, gone Meter
+	worker.Set(300 * mb)
+	worker.Set(100 * mb)
+	if limit() != 500 {
+		t.Errorf("300 MB outside make it %d MB, want 500", limit())
+	}
+	if gone.Crowded() || worker.Crowded() {
+		t.Error("there is room, and somebody has to go")
+	}
+	gone.Set(5000 * mb)
+	if limit() != 350 {
+		t.Errorf("more than there is makes it %d MB, want half", limit())
+	}
+	if !gone.Crowded() || worker.Crowded() {
+		t.Errorf("the largest has to go: %t, and nobody else: %t", gone.Crowded(), worker.Crowded())
+	}
+	gone.Set(80 * mb)
+	worker.Set(0)
+	full := Elsewhere(5000 * mb)
+	if gone.Crowded() {
+		t.Error("a small script has to go, which would make no room")
+	}
+	full()
+	worker.Set(100 * mb)
+	gone.Close()
+	gone.Set(5000 * mb) // A reading that was under way.
+	if limit() != 500 {
+		t.Errorf("without that one it is %d MB, want 500", limit())
+	}
+	text()
+	worker.Close()
+	if limit() != 700 {
+		t.Errorf("with 50 MB outside it is %d MB, want 700", limit())
+	}
+	small()
+
+	// A save in SQLite counts, and one in PostgreSQL is in another process.
+	for apart, want := range map[bool]int64{false: 600, true: 700} {
+		account := New(1000*mb, apart).Account()
+		account.Hold(0, account.Saving(0, 100*mb))
+		if limit() != want {
+			t.Errorf("saving 100 MB (apart %t) makes it %d MB, want %d", apart, limit(), want)
+		}
+		account.Close()
+		if limit() != 700 {
+			t.Errorf("after the save it is %d MB, want 700", limit())
+		}
+	}
+
+	debug.SetMemoryLimit(math.MaxInt64)
+	Elsewhere(5000 * mb)()
+	if debug.SetMemoryLimit(-1) != math.MaxInt64 {
+		t.Error("a process without a limit got one")
+	}
+}

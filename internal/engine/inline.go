@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -213,7 +214,8 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	run := &inlineRun{service: service, record: record,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
-	cancellable, cancel := context.WithCancel(runCtx)
+	account := service.memory.Account()
+	cancellable, cancel := context.WithCancel(runmemory.With(runCtx, account))
 	run.cancel = cancel
 	if accepted {
 		if err := run.store(ctx); err != nil {
@@ -227,7 +229,10 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !run.stored {
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
-	go run.work(runCtx, cancellable, version, resume, freePlace, release)
+	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, freePlace, func() {
+		account.Close()
+		release()
+	})
 	return run.FastRun, nil
 }
 
@@ -377,6 +382,11 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 			runErr = fmt.Errorf("%w: %w", ErrNotStored, errUnconfirmed)
 		}
 	}
+	if !visible && result.memory.large() {
+		// Written step by step, as a worker's run is: all of it in one write
+		// would take several times the memory.
+		visible = run.show(context.WithoutCancel(ctx))
+	}
 	if visible {
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
@@ -425,7 +435,8 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 // settle hands over the outcome of a run nobody was shown.
 func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Result, runErr error, freePlace func()) {
 	service := run.service
-	outcome := service.outcomeOf(run.record, version, result, runErr, run.stored || !run.hasAnswered())
+	outcome := service.outcomeOf(run.record, version, result, runErr, run.stored || !run.hasAnswered(), false)
+	defer outcome.saved()
 	finished := outcome.finished
 	if !finished.Keep && (run.stored || outcome.reports) {
 		// It has a row already, or needs one for its error workflow to link to.
@@ -521,7 +532,9 @@ func (run *inlineRun) follow(ctx context.Context, version fastVersion, result Re
 func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs) {
 	defer run.letGo()
 	service := run.service
-	run.FastRun.record = service.outcomeOf(run.record, version, result, runErr, !run.hasAnswered()).record
+	outcome := service.outcomeOf(run.record, version, result, runErr, !run.hasAnswered(), true)
+	defer outcome.saved()
+	run.FastRun.record = outcome.record
 	defer close(run.done)
 	var suspended *SuspendError
 	run.parked = errors.As(runErr, &suspended)

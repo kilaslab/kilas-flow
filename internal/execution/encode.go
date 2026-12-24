@@ -12,6 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -59,6 +60,9 @@ type ItemEncoder struct {
 	nesting int
 	// fresh are the objects whose text is still in the buffer.
 	fresh []uintptr
+	// length answers about how long the text being written gets. It is nil once
+	// it was asked.
+	length func() int64
 }
 
 // writtenObject is an object with its text. Holding the object keeps its
@@ -113,6 +117,13 @@ func (encoder *ItemEncoder) Input(input workflow.NodeInput) (Redacted, error) {
 	if input == nil {
 		return Redacted{text: json.RawMessage("null")}, nil
 	}
+	encoder.length = func() int64 {
+		length := int64(0)
+		for _, items := range input {
+			length += runmemory.Text(items)
+		}
+		return length
+	}
 	return keyed(encoder, input, encoder.items)
 }
 
@@ -121,7 +132,36 @@ func (encoder *ItemEncoder) Outputs(outputs map[string]workflow.NodeOutput) (Red
 	if outputs == nil {
 		return Redacted{text: json.RawMessage("null")}, nil
 	}
+	encoder.length = func() int64 {
+		length := int64(0)
+		for _, output := range outputs {
+			length += outputLength(output)
+		}
+		return length
+	}
 	return keyed(encoder, outputs, encoder.output)
+}
+
+func outputLength(output workflow.NodeOutput) int64 {
+	length := int64(0)
+	for _, items := range output {
+		length += runmemory.Text(items)
+	}
+	return length
+}
+
+// room makes room for the whole text at once when it turns out to be a large
+// one. Growing step by step takes more than twice its size on the way.
+func (encoder *ItemEncoder) room(text []byte, more int) []byte {
+	if needed := len(text) + more; needed <= largestBuffer || needed <= cap(text) || encoder.length == nil {
+		return text
+	}
+	length := encoder.length()
+	encoder.length = nil
+	if left := int(length+length/64) - len(text); left > more {
+		return append(make([]byte, 0, len(text)+left), text...)
+	}
+	return text
 }
 
 // keyed encodes an object whose values write encodes.
@@ -142,6 +182,7 @@ func (encoder *ItemEncoder) buffered(write func([]byte) ([]byte, error)) (Redact
 	}()
 	text, err := write((*buffer)[:0])
 	panicked = false
+	encoder.length = nil
 	if err != nil {
 		// What was written before it failed is not kept.
 		for _, address := range encoder.fresh {
@@ -188,6 +229,7 @@ func writeKeyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, text 
 
 // Output encodes a node's output.
 func (encoder *ItemEncoder) Output(output workflow.NodeOutput) (Redacted, error) {
+	encoder.length = func() int64 { return outputLength(output) }
 	return encoder.buffered(func(text []byte) ([]byte, error) { return encoder.output(text, output) })
 }
 
@@ -233,13 +275,13 @@ func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, e
 		if index > 0 {
 			text = append(text, ',')
 		}
-		text = append(text, `{"json":`...)
+		text = append(encoder.room(text, 0), `{"json":`...)
 		address := reflect.ValueOf(item.JSON).Pointer()
 		if known, found := encoder.written[address]; found && address != 0 {
 			if known.text == nil {
 				known.text = text[known.start:known.end]
 			}
-			text = append(text, known.text...)
+			text = append(encoder.room(text, len(known.text)), known.text...)
 		} else {
 			start := len(text)
 			var err error
@@ -322,7 +364,7 @@ func (encoder *ItemEncoder) value(text []byte, value any) ([]byte, error) {
 	case nil:
 		return append(text, "null"...), nil
 	case string:
-		return appendString(text, typed), nil
+		return appendString(encoder.room(text, len(typed)), typed), nil
 	case bool:
 		return strconv.AppendBool(text, typed), nil
 	case float64:

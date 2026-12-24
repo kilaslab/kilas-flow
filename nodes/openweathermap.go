@@ -447,7 +447,7 @@ func (executor *OpenWeatherMapExecutor) read(ctx context.Context, ir workflow.IR
 	if err != nil {
 		return nil, fmt.Errorf("node %q: OpenWeatherMap could not be reached: %s", ir.Name, withoutKey(safehttp.RedactError(err).Error(), key))
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read the OpenWeatherMap answer: %w", ir.Name, err)

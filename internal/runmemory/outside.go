@@ -1,0 +1,165 @@
+package runmemory
+
+import (
+	"math"
+	"runtime/debug"
+	"runtime/metrics"
+	"sync"
+)
+
+// elsewhere makes room for memory that is not this process's Go: SQLite's copies
+// of a large text, and the processes scripts run in. Go fills what it may have
+// with garbage before it collects any, up to the memory limit the server gave
+// it, and the others came on top: together they went past the container's
+// memory, with half of Go's part garbage.
+//
+// So Go's limit is lower by what they take once the two no longer fit. Nothing
+// happens where no container limits the memory (see Container).
+var elsewhere outside
+
+type outside struct {
+	mu        sync.Mutex
+	container int64
+	bytes     int64
+	meters    map[*Meter]int64
+	// limit is Go's memory limit without them, and now what it was told last.
+	// Both are 0 while it is as it was.
+	limit, now int64
+}
+
+const (
+	// outsideStep is how much has to change before Go is told, since that stops
+	// everything for a moment.
+	outsideStep = 8 << 20
+	// filledShare is the part of the container that Go and the others may fill,
+	// and crowdedShare the part from which on a script has to go. What is left
+	// is for what nobody counts, and for how much changes between two readings.
+	filledShare  = 0.8
+	crowdedShare = 0.85
+	// worthwhile is the part of the container a script holds at least before it
+	// has to go: without a small one there would be no more room than with it.
+	worthwhile = 12
+)
+
+// Container says how much memory the container has. It is called once, after Go
+// got its limit.
+func Container(bytes int64) {
+	elsewhere.mu.Lock()
+	defer elsewhere.mu.Unlock()
+	elsewhere.container = bytes
+}
+
+// Meter is what one thing outside of Go takes, as last read.
+type Meter struct {
+	mu     sync.Mutex
+	bytes  int64
+	closed bool
+}
+
+// Set says that it takes bytes now.
+func (meter *Meter) Set(bytes int64) { meter.set(bytes, false) }
+
+// Close says that it is gone. A reading that comes late counts for nothing.
+func (meter *Meter) Close() { meter.set(0, true) }
+
+func (meter *Meter) set(bytes int64, last bool) {
+	meter.mu.Lock()
+	defer meter.mu.Unlock()
+	if meter.closed {
+		return
+	}
+	elsewhere.read(meter, bytes)
+	elsewhere.change(bytes - meter.bytes)
+	meter.bytes, meter.closed = bytes, last
+}
+
+// Crowded reports whether everything together no longer fits into the container,
+// whatever Go gives back, and this is the largest of what is metered.
+func (meter *Meter) Crowded() bool { return elsewhere.crowded(meter) }
+
+// Elsewhere says that something outside of Go takes bytes until done is called.
+func Elsewhere(bytes int64) (done func()) {
+	elsewhere.change(bytes)
+	return func() { elsewhere.change(-bytes) }
+}
+
+func (outside *outside) read(meter *Meter, bytes int64) {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	if bytes == 0 {
+		delete(outside.meters, meter)
+		return
+	}
+	if outside.meters == nil {
+		outside.meters = map[*Meter]int64{}
+	}
+	outside.meters[meter] = bytes
+}
+
+func (outside *outside) crowded(meter *Meter) bool {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	mine := outside.meters[meter]
+	if outside.container <= 0 || mine < outside.container/worthwhile {
+		return false
+	}
+	for _, other := range outside.meters {
+		if other > mine {
+			return false
+		}
+	}
+	return float64(outside.bytes+liveHeap()) > float64(outside.container)*crowdedShare
+}
+
+func (outside *outside) change(by int64) {
+	if by == 0 {
+		return
+	}
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	outside.bytes += by
+	limit := outside.limit
+	if limit == 0 {
+		if outside.container <= 0 || outside.bytes < outsideStep {
+			return
+		}
+		if limit = debug.SetMemoryLimit(-1); limit == math.MaxInt64 {
+			return
+		}
+	}
+	past := outside.bytes + limit - int64(float64(outside.container)*filledShare)
+	if past <= 0 {
+		if outside.limit != 0 {
+			debug.SetMemoryLimit(outside.limit)
+			outside.limit, outside.now = 0, 0
+		}
+		return
+	}
+	if outside.limit == 0 {
+		outside.limit, outside.now = limit, limit
+	}
+	want := max(limit-past, limit/2)
+	change := want - outside.now
+	if max(change, -change) < outsideStep {
+		return
+	}
+	outside.now = want
+	debug.SetMemoryLimit(want)
+	if change < 0 && footprint() > want {
+		debug.FreeOSMemory()
+	}
+}
+
+// liveHeap is what the last collection could not free.
+func liveHeap() int64 {
+	samples := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	metrics.Read(samples)
+	return int64(samples[0].Value.Uint64())
+}
+
+// footprint is the memory Go has from the system now.
+func footprint() int64 {
+	samples := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
+	metrics.Read(samples)
+	return int64(samples[0].Value.Uint64() - samples[1].Value.Uint64())
+}

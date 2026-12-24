@@ -625,7 +625,7 @@ func (executor *MicrosoftOutlookExecutor) call(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, nil, err
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read the Microsoft Graph answer: %w", ir.Name, err)
@@ -834,7 +834,7 @@ func (executor *MicrosoftOutlookExecutor) downloadAttachments(ctx context.Contex
 			return nil, nil, err
 		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			contents, _, _ := executor.policy.ReadBody(response.Body)
+			contents, _, _ := executor.policy.ReadResponse(response)
 			_ = response.Body.Close()
 			return nil, nil, outlookStatusError(ir, request, mailbox, action, response, contents)
 		}

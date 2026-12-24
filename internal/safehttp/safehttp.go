@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // ErrBlocked reports a target the policy refuses to contact.
@@ -555,4 +557,13 @@ func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
 		return contents[:limit], true, nil
 	}
 	return contents, false, nil
+}
+
+// ReadResponse is ReadBody for the answer to a request. What a workflow's step
+// reads this way it keeps, so it counts for the step's run as it comes in.
+func (policy Policy) ReadResponse(response *http.Response) ([]byte, bool, error) {
+	if response.Request == nil || !runmemory.Gathering(response.Request.Context()) {
+		return policy.ReadBody(response.Body)
+	}
+	return policy.ReadBody(runmemory.Reader(response.Request.Context(), response.Body))
 }

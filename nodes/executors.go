@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -405,6 +406,11 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		if resolved["duplicateItem"] == true {
 			if count, ok := numericParameter(resolved, "duplicateCount"); ok && count > 1 {
 				copies = int(count)
+			}
+		}
+		if copies > 1 {
+			if err := runmemory.Gather(ctx, int64(copies)*runmemory.Size(built.JSON)); err != nil {
+				return nil, fmt.Errorf("node %q: %w", node.Name, err)
 			}
 		}
 		for copy := 0; copy < copies; copy++ {

@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/ledongthuc/pdf"
 )
@@ -232,7 +233,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 				delimiter = '\t'
 			}
 		}
-		payload, readErr := io.ReadAll(io.LimitReader(body, extractMaxFileBytes))
+		payload, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, extractMaxFileBytes)))
 		_ = body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("node %q: item %d could not be read: %w", ir.Name, index+1, readErr)

@@ -444,7 +444,7 @@ func (run whatsAppRun) callJSON(call whatsAppCall) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	contents, truncated, err := run.executor.api.policy.ReadBody(response.Body)
+	contents, truncated, err := run.executor.api.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read the WhatsApp answer: %w", run.ir.Name, safehttp.RedactError(err))
@@ -482,7 +482,7 @@ func (run whatsAppRun) open(call whatsAppCall) (*http.Response, error) {
 		if response.StatusCode >= 200 && response.StatusCode < 300 {
 			return response, nil
 		}
-		contents, _, _ := executor.api.policy.ReadBody(response.Body)
+		contents, _, _ := executor.api.policy.ReadResponse(response)
 		_ = response.Body.Close()
 		if response.StatusCode == http.StatusTooManyRequests && attempt < len(executor.retryWaits) {
 			if err := executor.sleep(run.ctx, notionRetryAfter(response.Header.Get("Retry-After"), executor.retryWaits[attempt])); err != nil {

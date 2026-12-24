@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"sync"
 	"syscall"
@@ -83,6 +85,9 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		if err := server.failure(); err != nil {
 			return broken(stderr, "the server stopped answering", err)
 		}
+		// An idle worker would keep what a large job took for minutes.
+		job.Input, request.blob = "", nil
+		letGo()
 		sizes := make([]int, len(executed.Outputs))
 		for index, text := range executed.Outputs {
 			sizes[index] = len(text)
@@ -91,6 +96,18 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		if err := server.write(done, strings.Join(executed.Outputs, "")); err != nil {
 			return broken(stderr, "writing a result", err)
 		}
+	}
+}
+
+// keptMemory is how much a worker may have from the system between two jobs.
+const keptMemory = 48 << 20
+
+// letGo gives back what a large job took.
+func letGo() {
+	samples := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
+	metrics.Read(samples)
+	if samples[0].Value.Uint64()-samples[1].Value.Uint64() > keptMemory {
+		debug.FreeOSMemory()
 	}
 }
 

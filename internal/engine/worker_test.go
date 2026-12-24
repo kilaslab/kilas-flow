@@ -149,6 +149,10 @@ func (*idleExecutionStore) WaitCheckpoint(context.Context, uint) (json.RawMessag
 	return nil, nil
 }
 
+func (*idleExecutionStore) WaitCheckpointBytes(context.Context, uint) (int64, error) {
+	return 0, nil
+}
+
 func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error) {
 	return nil, nil
 }

@@ -611,7 +611,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	defer response.Body.Close()
 
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}

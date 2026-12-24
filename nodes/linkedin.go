@@ -533,7 +533,7 @@ func (call linkedInCall) upload(item workflow.Item, author, property string) (st
 	if err != nil {
 		return "", fmt.Errorf("node %q: the image upload failed: %s", name, call.request.Scrub(safehttp.RedactError(err).Error()))
 	}
-	uploadedBody, _, _ := call.executor.policy.ReadBody(uploaded.Body)
+	uploadedBody, _, _ := call.executor.policy.ReadResponse(uploaded)
 	_ = uploaded.Body.Close()
 	if uploaded.StatusCode < 200 || uploaded.StatusCode >= 300 {
 		return "", call.refusal("uploading the image", uploaded, uploadedBody)
@@ -601,7 +601,7 @@ func (call linkedInCall) send(method, path string, query url.Values, body any) (
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: LinkedIn could not be reached: %s", name, call.request.Scrub(safehttp.RedactError(err).Error()))
 	}
-	contents, truncated, err := call.executor.policy.ReadBody(response.Body)
+	contents, truncated, err := call.executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read LinkedIn's answer: %w", name, err)

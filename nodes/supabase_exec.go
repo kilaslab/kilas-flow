@@ -680,7 +680,7 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 		}
 		return nil, supabaseKeyTaken, call.fail(fmt.Errorf("Supabase could not be reached: %w%s", call.scrub(safehttp.RedactError(err)), hint))
 	}
-	contents, truncated, err := call.executor.policy.ReadBody(response.Body)
+	contents, truncated, err := call.executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	verdict := supabaseVerdict(response.StatusCode, response.Header, contents)
 	if err != nil {

@@ -676,7 +676,7 @@ func (executor *TriggerExecutor) attachMedia(
 	if response.StatusCode >= 400 {
 		return fmt.Errorf("node %q: downloading media answered %d", ir.Name, response.StatusCode)
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return fmt.Errorf("node %q: download media: %w", ir.Name, err)
 	}

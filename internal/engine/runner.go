@@ -539,6 +539,8 @@ type Request struct {
 	// The runner sets it per invocation, from the node's definition; nil keeps
 	// the stored path. See expression.Context.ParameterLabel.
 	ParameterLabel func(path []any, template string) string
+	// keep counts what the node's expressions gather (runMemory.gatherer).
+	keep func(any) error
 	// Workflow identifies the workflow, backing `$workflow`.
 	Workflow expression.WorkflowContext
 	// Trigger is the node this run started from, for a node that answers its
@@ -756,6 +758,8 @@ type NodeRun struct {
 	// starts when it finishes.
 	StartedAt  time.Time
 	FinishedAt time.Time
+	// saving is the memory set aside for saving this row (runMemory).
+	saving int64
 }
 
 // Result contains node data in execution order and outputs of graph leaves.
@@ -765,6 +769,8 @@ type Result struct {
 	// StaticData is the run's handle on the workflow's static data, which
 	// the service saves when the run qualifies.
 	StaticData *StaticData
+	// memory counts what the run holds, this result included.
+	memory *runMemory
 }
 
 // Runner schedules a compiled DAG. Nodes inside one execution run in stable
@@ -978,6 +984,8 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	// run.
 	request.Workflow = workflowContextFor(ir, request.Workflow)
 	state := newRunState(graph, &request)
+	state.memory = runMemoryOf(ctx)
+	state.result.memory = state.memory
 	request.lineage = state.lineageView(graph)
 	suspended, err := runner.runLoop(ctx, graph, &request, state)
 	if err != nil {
@@ -1008,6 +1016,7 @@ type pendingInvocation struct {
 // runState is the live scheduling state of one pass: what has run, what the run
 // still owes, and the trace being built.
 type runState struct {
+	memory    *runMemory
 	completed map[string]workflow.NodeOutput
 	runs      map[string][]workflow.NodeOutput
 	// executions counts each node's runs that actually executed, which is
@@ -1360,6 +1369,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	// Every path a finished invocation takes comes through here, whoever
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
+	state.memory.hold(output)
 	if _, loops := graph.scopes[node.ID]; loops {
 		again := state.onBatch(graph, node.ID)
 		if again && graph.joins[node.ID] {
@@ -1401,6 +1411,7 @@ func (state *runState) record(run NodeRun, request *Request) {
 	if run.StartedAt.IsZero() {
 		run.StartedAt = run.FinishedAt
 	}
+	state.memory.row(&run, request.NodeRunSink != nil)
 	state.result.NodeRuns = append(state.result.NodeRuns, run)
 	if request.NodeRunSink == nil {
 		return
@@ -1585,8 +1596,8 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 // still owes the items after the one that waited and holds what the items
 // before it produced; partial carries both, and without it they would vanish
 // from the run silently. Nil for a node that runs its items as one invocation.
-func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
-	checkpoint := snapshotCheckpoint(nodeID, suspended.Mode, input, attempt, state, request)
+func suspendWithCheckpoint(suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
+	checkpoint := snapshotCheckpoint(node.ID, suspended.Mode, input, attempt, state, request)
 	checkpoint.StaticData = request.StaticData.carried()
 	checkpoint.Partial = partial
 	if len(suspended.Reenter) > 0 {
@@ -1598,11 +1609,15 @@ func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflo
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
 	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
+	if err := state.memory.pause(&checkpoint); err != nil {
+		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
+		return nil, nodeFailure(node, err)
+	}
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
 		return nil, err
 	}
-	suspended.NodeID = nodeID
+	suspended.NodeID = node.ID
 	suspended.Checkpoint = raw
 	return suspended, nil
 }
@@ -1651,6 +1666,9 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		lastRun:    make(map[string]int, len(graph.nodes)),
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
+	state.memory = runMemoryOf(ctx)
+	state.result.memory = state.memory
+	state.memory.resumed(checkpoint)
 	ensureRequestMaps(&request, graph)
 	request.lineage = state.lineageView(graph)
 	if err := request.StaticData.carry(checkpoint.StaticData); err != nil {
@@ -1948,10 +1966,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// which is what n8n does: switching a node off in the middle of a chain
 	// leaves the chain working, with that node's own edit missing.
 	if node.Disabled {
-		state.complete(graph, node, invocation.input, passThrough(node, invocation.input), NodeRun{
+		return nil, state.completeUnrun(ctx, graph, node, passThrough(node, invocation.input), NodeRun{
 			NodeID: node.ID, Input: invocation.input,
 		}, request)
-		return nil, nil
 	}
 	// A pinned node is never invoked either. Its pinned items are its output,
 	// which is what n8n's P key promises: the data the author recorded replays
@@ -1959,18 +1976,16 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	// trace row is marked, because a node that never ran must not read as one
 	// that did.
 	if node.Pinned != nil {
-		state.complete(graph, node, invocation.input, withoutHops(pinnedOutput(node, node.Pinned)), NodeRun{
+		return nil, state.completeUnrun(ctx, graph, node, withoutHops(pinnedOutput(node, node.Pinned)), NodeRun{
 			NodeID: node.ID, Input: invocation.input, Pinned: true,
 		}, request)
-		return nil, nil
 	}
 	// Nor is a node a partial run reuses: the output it produced in the run
 	// this one builds on is fed again, and the row says so.
 	if output, reused := request.reused(node.ID); reused {
-		state.complete(graph, node, invocation.input, withoutHops(cloneOutput(output)), NodeRun{
+		return nil, state.completeUnrun(ctx, graph, node, withoutHops(cloneOutput(output)), NodeRun{
 			NodeID: node.ID, Input: invocation.input, Reused: true,
 		}, request)
-		return nil, nil
 	}
 	if state.transaction == "" && stepOfAny(graph.steps, node.ID) {
 		// What it writes would be saved on its own.
@@ -2003,6 +2018,17 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
 
+// completeUnrun completes a node that has its output without being invoked,
+// unless there is no room for it.
+func (state *runState) completeUnrun(ctx context.Context, graph preparedGraph, node workflow.IRNode, output workflow.NodeOutput, run NodeRun, request *Request) error {
+	if err := state.memory.keep(ctx, run.Input, output); err != nil {
+		state.record(NodeRun{NodeID: node.ID, Input: run.Input, Error: err, ErrorCode: "node.failed"}, request)
+		return nodeFailure(node, err)
+	}
+	state.complete(graph, node, run.Input, output, run, request)
+	return nil
+}
+
 // runInvocation executes one node on its input and completes it. capture holds
 // what a resumed node had collected for its row before it was suspended, and
 // is empty for every other.
@@ -2019,7 +2045,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		return nil, err
 	}
 	if suspended != nil {
-		return suspendWithCheckpoint(suspended, node.ID, input, attempt, state, request, nil, capture)
+		return suspendWithCheckpoint(suspended, node, input, attempt, state, request, nil, capture)
 	}
 	if cause != nil {
 		// A whole-batch node that ran its items one at a time and says which
@@ -2149,9 +2175,18 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
-		output, err = executeNode(nodeCtx, executor, node, cloneInput(input), execution, request.Log)
+		stepCtx, endStep := state.memory.step(nodeCtx)
+		execution.keep = state.memory.gatherer(stepCtx)
+		output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
 		cancel()
+		endStep()
 		jsonNumbers(output)
+		if err == nil {
+			// The run is about to hold what the node put out, until it ends.
+			if err = state.memory.keep(ctx, input, output); err != nil {
+				output = nil
+			}
+		}
 		err = secrets.scrub(err)
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
@@ -2170,7 +2205,8 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 		// Not tried again: nobody knows how far a node got that panicked, and
 		// what it sent would be sent twice. A sub-workflow's panic counts too.
-		if errors.Is(err, panics.ErrStopped) {
+		// Nor would a node whose output there is no room for do better.
+		if errors.Is(err, panics.ErrStopped) || refusedMemory(err) {
 			return output, cause, code, attempt, nil, nil
 		}
 		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
@@ -2293,7 +2329,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					partial.Error = firstCause.Error()
 				}
 			}
-			return suspendWithCheckpoint(suspended, node.ID, itemInput, attempt, state, request, partial, capture)
+			return suspendWithCheckpoint(suspended, node, itemInput, attempt, state, request, partial, capture)
 		}
 		if cause != nil {
 			failed++

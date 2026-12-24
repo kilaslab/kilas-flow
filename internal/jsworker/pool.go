@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // Options configure a Pool for the whole deployment.
@@ -364,6 +366,8 @@ type worker struct {
 	runs      int
 	healthy   bool
 	idleTimer *time.Timer
+	// memory is what it held when it was last read.
+	memory runmemory.Meter
 }
 
 func (pool *Pool) start(ctx context.Context) (*worker, error) {
@@ -524,6 +528,7 @@ func (w *worker) alive() bool {
 // than asked: it has nothing to save.
 func (w *worker) stop() {
 	_ = w.cmd.Process.Kill()
+	w.memory.Close()
 	w.inFile.Close()
 	w.outFile.Close()
 }
@@ -539,6 +544,7 @@ const (
 	attemptCancelled
 	attemptBroken
 	attemptOutOfMemory
+	attemptCrowded
 )
 
 // maxNodeQuestions bounds the distinct nodes one job may ask about. The
@@ -578,7 +584,10 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 		sent := job
 		sent.Source, sent.Roots = "", jsrun.Roots{}
 		order.Job = &sent
-		defer watchMemory(w, residentLimit(pool.heapCeiling), func() { kill(attemptOutOfMemory) })()
+		defer watchMemory(w, residentLimit(pool.heapCeiling), kill)()
+	} else {
+		// goja's own watchdog stops a script past its limit.
+		defer watchMemory(w, math.MaxUint64, kill)()
 	}
 	if err := pipe.write(order, job.Input); err != nil {
 		return pool.failed(ctx, w, job, &state, err)
@@ -703,11 +712,15 @@ func (w *wait) stop() {
 // goja's own watchdog reads its heap.
 const memoryInterval = 10 * time.Millisecond
 
-// watchMemory calls over once if w comes to hold more private memory than
-// limit, until the returned function is called. A worker that ends a job still
+// watchMemory calls kill once if w comes to hold more private memory than limit,
+// or the most of all workers when the container is about to run out of it, until
+// the returned function is called. A worker that ends a job still
 // holding most of its limit is retired, so that what one job left behind is
 // not counted against the next.
-func watchMemory(w *worker, limit uint64, over func()) (stop func()) {
+//
+// What it holds is also told to the server's own collector, which gives way to
+// it (see runmemory.Meter).
+func watchMemory(w *worker, limit uint64, kill func(int32)) (stop func()) {
 	done := make(chan struct{})
 	var once sync.Once
 	pid := w.cmd.Process.Pid
@@ -715,8 +728,14 @@ func watchMemory(w *worker, limit uint64, over func()) (stop func()) {
 		ticker := time.NewTicker(memoryInterval)
 		defer ticker.Stop()
 		for {
-			if residentMemory(pid) > limit {
-				over()
+			held := residentMemory(pid)
+			w.memory.Set(int64(held))
+			if held > limit {
+				kill(attemptOutOfMemory)
+				return
+			}
+			if w.memory.Crowded() {
+				kill(attemptCrowded)
 				return
 			}
 			select {
@@ -730,7 +749,12 @@ func watchMemory(w *worker, limit uint64, over func()) (stop func()) {
 	first := time.AfterFunc(memoryInterval, watch)
 	return func() {
 		once.Do(func() { close(done) })
-		if !first.Stop() && residentMemory(pid) > limit/2 {
+		if first.Stop() {
+			return
+		}
+		held := residentMemory(pid)
+		w.memory.Set(int64(held))
+		if held > limit/2 {
 			w.healthy = false
 		}
 	}
@@ -791,6 +815,10 @@ func (pool *Pool) failed(ctx context.Context, w *worker, job jsrun.Job, state *a
 	case attemptOutOfMemory:
 		pool.logger.Warn("a JavaScript worker was killed past its memory limit", "heapCeiling", pool.heapCeiling)
 		return jsrun.Result{}, jsrun.MemoryLimitError(pool.heapCeiling)
+	}
+	if state.Load() == attemptCrowded {
+		pool.logger.Warn("a JavaScript worker was killed because the container was nearly out of memory")
+		return jsrun.Result{}, jsrun.CrowdedError()
 	}
 	status, stderr := w.state.String(), w.stderr.String()
 	pool.logger.Warn("a JavaScript worker broke off a job", "status", status, "cause", cause, "stderr", stderr)

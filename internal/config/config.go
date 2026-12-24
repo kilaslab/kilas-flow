@@ -780,6 +780,15 @@ type Execution struct {
 	// bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// RunMemoryMB is how much memory, in MiB, the data of large runs may take
+	// together in one process: what their steps put out, which a run keeps until
+	// it ends, and the copies made while a step is saved. A step that needs more
+	// than there is at all fails, and names this setting. One that would fit
+	// without the other large runs waits for them. Runs with less data than a
+	// sixty-fourth of it never wait. Zero is 60 percent of the container's
+	// memory limit, or half of the machine's memory where there is no limit.
+	// Env: KILASFLOW_EXECUTION_RUN_MEMORY_MB. Default: 0.
+	RunMemoryMB int `koanf:"run_memory_mb"`
 	// MaxConsumersPerTenant bounds how many triggers of one tenant's active
 	// workflows may hold a connection to a message broker open, in the whole
 	// deployment. The oldest ones have the places; a newer one waits until one
@@ -2311,6 +2320,10 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
+	}
+
+	if c.Execution.RunMemoryMB < 0 {
+		return fmt.Errorf("execution.run_memory_mb %d must not be negative; zero takes the default from the server's memory", c.Execution.RunMemoryMB)
 	}
 
 	if c.Execution.MaxConsumersPerTenant < 1 || c.Execution.MaxConsumers < 1 {

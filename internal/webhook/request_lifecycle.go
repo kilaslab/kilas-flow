@@ -510,7 +510,7 @@ func call(ctx context.Context, lifecycleContext LifecycleContext, credential eng
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	payload, _, err := lifecycleContext.HTTP.ReadBody(response.Body)
+	payload, _, err := lifecycleContext.HTTP.ReadResponse(response)
 	if err != nil {
 		return nil, err
 	}
