@@ -18,7 +18,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -461,8 +463,9 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer := newKeptAnswer(w)
 	answer.replayed = true
 	if kept.Status == 0 {
-		write, done, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
-		defer done()
+		write, held, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
+		defer held.Close()
+		answer.held = held
 		switch {
 		case errors.Is(err, repository.ErrNotFound):
 			if !fresh(false) {
@@ -485,6 +488,8 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 			return
 		}
 		write(answer)
+		// The run is not needed any more, only what it answered.
+		held.Keep(int64(answer.body.Cap()))
 		handler.keepAnswer(r, binding, request, kept.ExecutionID, answer)
 	} else {
 		if !fresh(true) {
@@ -502,55 +507,54 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 
 // answerFromRun returns what writes a run's answer to its caller, for a repeat of
 // the request that started it. That is nil while the run has not answered, and
-// the error ErrNotFound when it is not kept. done is called when the answer is
-// written, or will not be.
-func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (write func(http.ResponseWriter), done func(), err error) {
-	done = func() {}
+// the error ErrNotFound when it is not kept. held is the memory that the run is
+// in, to be closed when the answer is sent, or will not be.
+func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (write func(http.ResponseWriter), held *runmemory.Account, err error) {
 	mode := responseMode(binding)
 	if mode == modeImmediate {
-		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, done, nil
+		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil, nil
 	}
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	status, err := handler.executionStatus(ctx, tenant, executionID)
 	if err != nil {
-		return nil, done, err
+		return nil, nil, err
 	}
 	if terminal(status) {
-		finished, read, err := handler.finishedRun(ctx, tenant, executionID)
+		finished, held, err := handler.finishedRun(ctx, tenant, executionID)
 		if err != nil {
-			return nil, done, err
+			return nil, nil, err
 		}
 		if mode == modeStreaming {
-			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, read, nil
+			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, held, nil
 		}
-		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, read, nil
+		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, held, nil
 	}
 	// A Respond node answers while the run goes on, which may be for days.
 	if runs, ok := handler.runner.(RunReader); ok && mode != modeStreaming {
 		answered, err := runs.ChatMessagesAfter(ctx, tenant, executionID, 0)
 		if err != nil {
-			return nil, done, err
+			return nil, nil, err
 		}
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
 				writeResponse(w, handler.bound(released, response, binding, executionID))
-			}, done, nil
+			}, nil, nil
 		}
 	}
-	return nil, done, nil
+	return nil, nil, nil
 }
 
 // finishedRun reads a stored run with its data, which can be much: it takes its
-// turn among the other readers of such runs. done is called when the record is
+// turn among the other readers of such runs. held is closed when the record is
 // not needed any more.
-func (handler *Handler) finishedRun(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, done func(), err error) {
+func (handler *Handler) finishedRun(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, held *runmemory.Account, err error) {
 	if reader, ok := handler.runner.(interface {
-		GetDecoded(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, func(), error)
+		GetToAnswer(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, *runmemory.Account, error)
 	}); ok {
-		return reader.GetDecoded(ctx, tenant, executionID)
+		return reader.GetToAnswer(ctx, tenant, executionID)
 	}
 	record, err = handler.runner.Get(ctx, tenant, executionID)
-	return record, func() {}, err
+	return record, nil, err
 }
 
 // keepAnswer stores an answer for the retries of its request. One that could
@@ -620,6 +624,10 @@ type keptAnswer struct {
 	// come.
 	refusal  bool
 	replayed bool
+	// held is the memory that an answer read from a stored run is in. Such an
+	// answer is held back however large it is, so the run can be let go before
+	// a caller who may be slow has it all.
+	held *runmemory.Account
 }
 
 func newKeptAnswer(to http.ResponseWriter) *keptAnswer {
@@ -643,7 +651,7 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 	if answer.status == 0 {
 		answer.status = http.StatusOK
 	}
-	if !answer.passing && answer.body.Len()+len(body) > maxKeptAnswer {
+	if !answer.passing && answer.held == nil && answer.body.Len()+len(body) > maxKeptAnswer {
 		answer.send()
 		answer.passing = true
 	}
@@ -657,11 +665,19 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 // written there is not kept.
 func (answer *keptAnswer) pass() http.ResponseWriter {
 	answer.passing = true
+	answer.letGo()
 	if answer.replayed {
 		answer.to.Header().Set(idempotentReplayedHeader, "true")
 		exposeHeader(answer.to, idempotentReplayedHeader)
 	}
 	return answer.to
+}
+
+// letGo gives back the memory of the run: what is still to be sent of it is in
+// a file, or not in the run at all.
+func (answer *keptAnswer) letGo() {
+	answer.held.Close()
+	answer.held = nil
 }
 
 // whole is the answer as it is to be stored, if there is one: the caller may
@@ -697,8 +713,17 @@ func (answer *keptAnswer) send() {
 		answer.to.Header().Set(idempotentReplayedHeader, "true")
 		exposeHeader(answer.to, idempotentReplayedHeader)
 	}
+	if answer.held == nil {
+		answer.to.WriteHeader(answer.status)
+		_, _ = answer.to.Write(answer.body.Bytes())
+		return
+	}
+	// With its length, a caller that is dropped does not take what it has for
+	// the whole answer.
+	size := int64(answer.body.Len())
+	answer.to.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	answer.to.WriteHeader(answer.status)
-	_, _ = answer.to.Write(answer.body.Bytes())
+	paced.Send(answer.to, bytes.NewReader(answer.body.Bytes()), size, answer.held)
 }
 
 // headersOnly is a response nobody reads.

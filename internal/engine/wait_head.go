@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -70,7 +71,15 @@ func (service *Service) WholeWait(ctx context.Context, wait repository.Wait) (wh
 	if wait.CheckpointBytes == 0 {
 		return wait, func() {}, nil
 	}
-	if done, err = service.ReadMemory(ctx, dataCopies*wait.CheckpointBytes); err != nil {
+	if bytes := dataCopies * wait.CheckpointBytes; runmemory.From(ctx) != nil || service.memory == nil || bytes <= smallRead {
+		done, err = service.ReadMemory(ctx, bytes)
+	} else {
+		// Asked for as a run's: with it a run goes on, or is shown how it can.
+		var account *runmemory.Account
+		account, err = service.takeToRead(ctx, service.memory.Account(), bytes)
+		done = account.Close
+	}
+	if err != nil {
 		return repository.Wait{}, nil, err
 	}
 	if wait.Checkpoint, err = service.executions.WaitCheckpoint(ctx, wait.ID); err != nil {

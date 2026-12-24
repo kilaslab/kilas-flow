@@ -30,7 +30,7 @@ var (
 	// ErrRunTooLarge is a read of more data than the server has memory for.
 	ErrRunTooLarge = errors.New("this run holds more data than this server has the memory to read. Give the server more memory, or raise " + runmemory.Setting)
 	// ErrRunReadBusy is a read that found no room beside the others.
-	ErrRunReadBusy = errors.New("other runs with much data are being read, and this one needs the same memory. Try again in a moment")
+	ErrRunReadBusy = errors.New("other runs with much data hold the memory that reading this one needs. Try again in a moment")
 )
 
 const (
@@ -157,7 +157,7 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 		}
 		return sync.OnceFunc(func() { account.Give(bytes) }), nil
 	}
-	account, err := service.accountToRead(ctx, bytes)
+	account, err := service.takeToRead(ctx, service.memory.Reader(), bytes)
 	if err != nil {
 		return nil, err
 	}
@@ -168,30 +168,49 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 type readsAskedFor struct{}
 
 // HoldAnswer asks for the memory of an answer that is put together from a run's
-// texts and kept until done is called, and for reading those one by one, until
-// read is called. Reads with the context that it returns ask for no more.
-func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (reads context.Context, read, done func(), err error) {
+// texts, and for reading those one by one. Reads with the context that it
+// returns ask for no more. The caller keeps what the answer is once all is read
+// (Account.Keep), and closes the account when it is sent.
+func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (reads context.Context, held *runmemory.Account, err error) {
 	reads = context.WithValue(ctx, readsAskedFor{}, true)
 	if service.memory == nil {
-		return reads, func() {}, func() {}, nil
+		return reads, nil, nil
 	}
-	reading := largest * dataCopies
-	account, err := service.accountToRead(ctx, answer+reading)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return reads, sync.OnceFunc(func() { account.Give(reading) }), account.Close, nil
+	held, err = service.takeToRead(ctx, service.memory.Reader(), answer+largest*dataCopies)
+	return reads, held, err
 }
 
-// accountToRead has bytes for a reader that is not a run.
-func (service *Service) accountToRead(ctx context.Context, bytes int64) (*runmemory.Account, error) {
+// GetToAnswer is GetDecoded for a caller that answers somebody with the run, who
+// may be slow (see HoldAnswer).
+func (service *Service) GetToAnswer(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, held *runmemory.Account, err error) {
+	if store, ok := service.executions.(runDataStore); ok && service.memory != nil {
+		total, err := store.DataTotal(ctx, tenant, executionID)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return execution.Record{}, nil, err
+		}
+		if total*decodedCopies > smallRead {
+			if held, err = service.takeToRead(ctx, service.memory.Reader(), total*decodedCopies); err != nil {
+				return execution.Record{}, nil, err
+			}
+		}
+	}
+	if record, err = service.Get(ctx, tenant, executionID); err != nil {
+		held.Close()
+		return execution.Record{}, nil, err
+	}
+	return record, held, nil
+}
+
+// takeToRead has an account take bytes for data that is read back.
+func (service *Service) takeToRead(ctx context.Context, account *runmemory.Account, bytes int64) (*runmemory.Account, error) {
 	waiting, cancel := context.WithTimeoutCause(ctx, readWait, ErrRunReadBusy)
 	defer cancel()
-	account := service.memory.Account()
 	var tooMuch *runmemory.TooMuch
 	switch err := account.Take(waiting, runmemory.Ask{Data: bytes}); {
 	case errors.As(err, &tooMuch):
 		return nil, ErrRunTooLarge
+	case errors.Is(err, runmemory.ErrBusy):
+		return nil, ErrRunReadBusy
 	case err != nil:
 		return nil, err
 	}

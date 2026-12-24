@@ -24,8 +24,10 @@
 //  3. A run waits for data while a save or another large run goes on. When all
 //     that hold data wait for more, nobody would give any back: the last to
 //     come is refused, fails, and gives back what it holds.
-//  4. Who reads a finished run back asks for all of it at once, waits only for a
-//     while, and lets go of it without asking for more that it needs.
+//  4. Who reads a finished run back asks for all of it at once, and lets go of
+//     it without asking for more that it needs. Runs come first: a reader is
+//     given nothing that a run which waits would miss once the other runs are
+//     done, and stops sending from memory when it is wanted (see Wanted).
 //  5. A wait ends with its context, and after longestWait in any case, for what
 //     the pool cannot see, such as a run that waits for the answer of another.
 //
@@ -75,8 +77,9 @@ type Pool struct {
 
 	mu sync.Mutex
 	// data is what the large runs hold, and saving what the saves under way do.
-	data, saving int64
-	large        map[*Account]struct{}
+	// read is the part of data that readers hold.
+	data, saving, read int64
+	large              map[*Account]struct{}
 	// known is what the shortage knows of the two.
 	known int64
 	// garbage is what was given back since the collection that began after
@@ -108,8 +111,12 @@ type Account struct {
 	// waits is how many of the run's steps wait for data.
 	waits  int
 	closed bool
+	// reader is set for one who reads a finished run back.
+	reader bool
 	// busy is set once a step of the run was turned away (see TurnedAway).
 	busy bool
+	// failed is the account of the run whose error workflow this one is.
+	failed *Account
 }
 
 // Ask is what a run asks for.
@@ -135,6 +142,36 @@ func (pool *Pool) Account() *Account {
 		return nil
 	}
 	return &Account{pool: pool}
+}
+
+// Reader is an account for somebody who reads a finished run back.
+func (pool *Pool) Reader() *Account {
+	account := pool.Account()
+	if account != nil {
+		account.reader = true
+	}
+	return account
+}
+
+// Wanted reports whether somebody waits for memory.
+func (account *Account) Wanted() bool {
+	if account == nil {
+		return false
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return len(account.pool.asking) > 0
+}
+
+// Keep gives back all but so many bytes.
+func (account *Account) Keep(bytes int64) {
+	if account == nil {
+		return
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	account.set(min(account.data, bytes), 0)
+	account.pool.settle()
 }
 
 // TooMuch is a run that needs more memory than there is for runs.
@@ -208,7 +245,7 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 	}
 	waiting := &waiter{account: account, ask: ask, answer: make(chan error, 1)}
 	pool.asking = append(pool.asking, waiting)
-	account.waits++
+	account.wait(1)
 	pool.settle()
 	pool.mu.Unlock()
 	defer func() {
@@ -228,7 +265,10 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 	case err := <-waiting.answer:
 		return err
 	case <-ctx.Done():
-		ended = context.Cause(ctx)
+		if ended = context.Cause(ctx); errors.Is(ended, context.DeadlineExceeded) {
+			// The step's time was up while it waited, and not at its work.
+			ended = ErrBusy
+		}
 	case <-limit.C:
 		ended = ErrBusy
 	}
@@ -240,7 +280,7 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 		return <-waiting.answer
 	}
 	pool.asking = slices.Delete(pool.asking, place, place+1)
-	account.waits--
+	account.wait(-1)
 	pool.settle()
 	return ended
 }
@@ -281,15 +321,40 @@ func (account *Account) TurnedAway() error {
 	return nil
 }
 
-// Afresh forgets that the run was turned away, for its error workflow: that goes
-// on with the run's account.
-func (account *Account) Afresh() {
+// ForErrorWorkflow is an account for the error workflow of a run that failed and
+// still holds its data. It holds nothing yet, so a small one never asks, however
+// much the failed run has. The caller closes it.
+func (account *Account) ForErrorWorkflow() *Account {
 	if account == nil {
-		return
+		return nil
 	}
-	account.pool.mu.Lock()
-	defer account.pool.mu.Unlock()
-	account.busy = false
+	return &Account{pool: account.pool, failed: account}
+}
+
+// wait counts a step that waits, or no longer does. The failed run gives nothing
+// back before its error workflow ends, so it waits as well.
+func (account *Account) wait(steps int) {
+	for ; account != nil; account = account.failed {
+		account.waits += steps
+	}
+}
+
+// holds is what is not given back before the account's wait is over.
+func (account *Account) holds() (data int64) {
+	for ; account != nil; account = account.failed {
+		data += account.data
+	}
+	return data
+}
+
+// gives reports whether something is given back when the run ends.
+func (account *Account) gives() bool {
+	for ; account != nil; account = account.failed {
+		if account.counted() {
+			return true
+		}
+	}
+	return false
 }
 
 // Hold counts what the run has already, whatever there is.
@@ -381,12 +446,18 @@ func (account *Account) set(data, save int64) {
 	pool := account.pool
 	if account.counted() {
 		pool.data -= account.data
+		if account.reader {
+			pool.read -= account.data
+		}
 		delete(pool.large, account)
 	}
 	pool.letGo(account.data - data)
 	account.data, account.save = data, save
 	if data > small || save > smallSave {
 		pool.data += data
+		if account.reader {
+			pool.read += data
+		}
 		pool.large[account] = struct{}{}
 	}
 }
@@ -407,7 +478,7 @@ func (pool *Pool) settle() {
 	for _, waiting := range pool.savers {
 		saves = max(saves, waiting.bytes)
 	}
-	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool {
+	give := func(waiting *waiter) bool {
 		account, ask := waiting.account, waiting.ask
 		data := pool.data + ask.Data - ask.Back
 		if !account.counted() {
@@ -418,17 +489,28 @@ func (pool *Pool) settle() {
 		}
 		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
 		saves = max(saves, ask.Save)
-		account.waits--
+		account.wait(-1)
 		waiting.answer <- nil
 		return true
+	}
+	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
+	// What the runs that still wait will need once the others are done.
+	needed := int64(0)
+	for _, waiting := range pool.asking {
+		if account, ask := waiting.account, waiting.ask; !account.reader {
+			needed = max(needed, account.holds()+ask.Data-ask.Back+max(saves, ask.Save))
+		}
+	}
+	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool {
+		return waiting.account.reader && (needed == 0 || needed+pool.read+waiting.ask.Data <= pool.limit) && give(waiting)
 	})
 	for len(pool.asking) > 0 && pool.saving == 0 && len(pool.savers) == 0 && pool.stuck() {
 		// The last to come is refused, and with it the other steps of its run
 		// that wait. Refusing a run that holds nothing would give nothing back.
 		for index, waiting := range slices.Backward(pool.asking) {
-			if waiting.account.counted() {
+			if waiting.account.gives() {
 				pool.asking = slices.Delete(pool.asking, index, index+1)
-				waiting.account.waits--
+				waiting.account.wait(-1)
 				waiting.answer <- ErrBusy
 				break
 			}

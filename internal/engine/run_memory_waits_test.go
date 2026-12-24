@@ -374,3 +374,34 @@ func TestFailedItemsAreAskedFor(t *testing.T) {
 		}
 	}
 }
+
+// The alert about a run goes out however much the run holds and however full
+// the memory is: that is when it is needed.
+func TestTheAlertAboutARunNeedsNoRoom(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	alert := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Name: "Alert", Settings: map[string]any{},
+		Nodes: []workflow.Node{{ID: "error", Name: "error", Type: nodes.ErrorTriggerNodeType, TypeVersion: workflow.V(1)}}, Connections: []workflow.Connection{}}
+	alertID := setup.save(t, alert)
+	document := chainOf("Fails", "some test.fill 5", "step test.pause")
+	document.Settings["errorWorkflow"] = alertID
+	run := setup.queue(t, setup.save(t, document))
+	other := setup.pool.Account()
+	setup.between = func(context.Context) error {
+		other.Hold(60 * megabyte)
+		return errors.New("the step failed")
+	}
+	began := time.Now()
+	setup.together(t, 1)
+	if record := setup.read(t, run); record.Status != execution.StatusFailed {
+		t.Fatalf("the run is %s", record.Status)
+	}
+	page, err := setup.executions.List(context.Background(), setup.tenant, repository.ExecutionFilter{WorkflowID: alertID})
+	if err != nil || len(page.Records) != 1 {
+		t.Fatalf("the error workflow ran %d times (%v)", len(page.Records), err)
+	}
+	if heard := setup.read(t, page.Records[0].ID); heard.Status != execution.StatusSucceeded || time.Since(began) > 20*time.Second {
+		t.Errorf("the error workflow is %s with %s after %s", heard.Status, heard.Error, time.Since(began))
+	}
+	other.Close()
+	setup.idle(t)
+}

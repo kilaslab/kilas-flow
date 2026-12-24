@@ -358,3 +358,35 @@ func TestALargeAnswerInMemoryIsAskedForAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// linkedReader reads the wait of a run, which may be large itself.
+type linkedReader struct {
+	*engine.Service
+	wait int64
+}
+
+func (reader linkedReader) WaitingLinks(ctx context.Context, _ repository.TenantScope, _ string) (engine.ResumeLinks, bool) {
+	done, err := reader.ReadMemory(ctx, reader.wait)
+	if err != nil {
+		return engine.ResumeLinks{}, false
+	}
+	done()
+	return engine.ResumeLinks{ResumeURL: "https://example.test/resume"}, true
+}
+
+// The answer for a paused run has its links, also where it is in memory: they
+// are read before it takes its room, or it would wait for itself.
+func TestALargePausedRunHasItsLinksWithoutADisk(t *testing.T) {
+	eachFileSite(t, func(t *testing.T, site fileSite) {
+		t.Setenv("TMPDIR", t.TempDir()+"/gone")
+		if _, err := os.CreateTemp("", ""); err == nil {
+			t.Skip("this system has another place for temporary files")
+		}
+		id := site.storeRun(t, execution.StatusWaiting, 100, 12<<20, nil)
+		began := time.Now()
+		answer := site.executionsAPI(t, linkedReader{site.runtime, 40 << 20}).Get("/executions/" + id)
+		if answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), "https://example.test/resume") || time.Since(began) > 15*time.Second {
+			t.Errorf("the answer = %d with %d bytes after %s: %.400s", answer.Code, answer.Body.Len(), time.Since(began), answer.Body)
+		}
+	})
+}

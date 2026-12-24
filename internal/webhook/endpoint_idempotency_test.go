@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -682,6 +683,55 @@ func TestARepeatDoesNotReadMoreThanTheServerHasMemoryFor(t *testing.T) {
 		}
 		if calls := s.step.calls.Load(); calls != 1 {
 			t.Errorf("one request ran %d times", calls)
+		}
+	})
+}
+
+// Whoever repeats a request and takes nothing holds what is still to be sent, for
+// a while, and not the run it is from for as long as they like.
+func TestARepeatThatNobodyTakesLetsGoOfTheMemory(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.activate(t, endpointDocument("Large", keyedEndpoint("/large", nil), s.step.node("make"), respondNode(`{{ "x".repeat(5000000) }}`, 200)))
+		first := s.post("/v1/large", "once", `{}`)
+		if first.Code != http.StatusOK || first.Body.Len() != 5000000 {
+			t.Fatalf("the first answer = %d with %d bytes", first.Code, first.Body.Len())
+		}
+		settled()
+		repeats(t, "in full", first, s.post("/v1/large", "once", `{}`))
+		server := httptest.NewServer(s.router)
+		defer server.Close()
+		connection, err := net.Dial("tcp", server.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer connection.Close()
+		_ = connection.(*net.TCPConn).SetReadBuffer(64 << 10)
+		if err := s.request(http.MethodPost, "/v1/large", "once", `{}`).Write(connection); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(connection, make([]byte, 1000)); err != nil {
+			t.Fatal(err)
+		}
+		others := func(bytes int64) error {
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			done, err := h.runtime.ReadMemory(ctx, bytes)
+			if err == nil {
+				done()
+			}
+			return err
+		}
+		began := time.Now()
+		if err := others(48 << 20); err != nil || time.Since(began) > 5*time.Second {
+			t.Errorf("while it is sent, others get %v after %s", err, time.Since(began))
+		}
+		if err := others(56 << 20); err != nil || time.Since(began) > 20*time.Second {
+			t.Errorf("a caller who takes nothing keeps the memory: %v after %s", err, time.Since(began))
+		}
+		rest, err := io.Copy(io.Discard, connection)
+		if err == nil && rest >= 5000000 {
+			t.Error("the caller got it all after all: this test says nothing")
 		}
 	})
 }
