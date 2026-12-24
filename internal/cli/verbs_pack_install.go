@@ -266,7 +266,7 @@ func packError(err error) error {
 			Next: "install the directory its author shipped, unpacked, with nothing but the pack's own files in it"}
 	case packinstall.KindInvalid:
 		failure := &ExitError{Code: ExitFailure, ErrCode: "invalid_pack", Message: message}
-		if len(refused.Issues) == 0 {
+		if !nodepack.Invalid(refused.Issues) {
 			// The pack is well formed on its own, so its validator has
 			// nothing to add.
 			failure.Next = "`kilasflow pack list` shows what is installed beside it"

@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
@@ -301,7 +302,7 @@ type runWorkflowInput struct {
 	// thing to the framework, and both mean no idempotency.
 	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency."`
 	Body           *struct {
-		Input json.RawMessage `json:"input,omitempty" doc:"Optional manual-run input JSON"`
+		Input json.RawMessage `json:"input,omitempty" doc:"The item the run starts with: a JSON object. Omit it, or send null, for an empty item."`
 		// TriggerNodeID picks which trigger the run starts from. A workflow
 		// that declares several — a webhook beside a nightly schedule is the
 		// standard shape — fires only the one named here, with that trigger's
@@ -328,7 +329,7 @@ type runWorkflowDraftInput struct {
 	ID   string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	Body struct {
 		Document          WorkflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
-		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
+		Input             json.RawMessage       `json:"input,omitempty" doc:"The item the run starts with: a JSON object. Omit it, or send null, for an empty item."`
 		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
 		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
@@ -356,6 +357,12 @@ type listWorkflowsInput struct {
 	// Metadata is repeated rather than comma-separated: a value may contain
 	// a comma, and an exploded parameter never needs one escaped.
 	Metadata []string `query:"metadata,explode" maxItems:"32" doc:"Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+}
+
+// Resolve completes the request once its parameters are read.
+func (input *listWorkflowsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.Metadata, problems = repeatedFilter(ctx, "metadata", input.Metadata, 32)
+	return problems
 }
 
 type workflowListOutput struct {
@@ -1198,6 +1205,11 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		if err := handler.confinedVersionProblem(ctx, run.WorkflowID, run.VersionID); err != nil {
 			return nil, err
 		}
+	}
+	// An input no run can start from is refused here, on its field. It used to
+	// be queued: the caller got its 202, and the reason sat in a failed run.
+	if err := engine.CheckRunInput(run.Input); err != nil {
+		return nil, fieldProblem(http.StatusUnprocessableEntity, "input", err.Error())
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.

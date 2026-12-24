@@ -2792,7 +2792,7 @@ export interface RunWorkflowDraftInputBody {
   destinationNodeId?: string;
   /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
   document: WorkflowDocumentInput;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
@@ -2818,7 +2818,7 @@ export interface RunWorkflowInputBody {
   destinationMode?: RunWorkflowInputBodyDestinationMode;
   /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
   destinationNodeId?: string;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
@@ -3199,14 +3199,14 @@ export interface ValidateWorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-     * What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
+     * What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
      * @nullable
      */
   diagnostics: ImportIssue[] | null;
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid
+     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3559,7 +3559,7 @@ export type ListDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
@@ -3593,7 +3593,7 @@ export type CountDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;

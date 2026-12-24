@@ -17,7 +17,7 @@ export interface RunWorkflowDraftInputBody {
   destinationNodeId?: string;
   /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
   document: WorkflowDocumentInput;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;

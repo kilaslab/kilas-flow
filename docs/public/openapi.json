@@ -6420,7 +6420,7 @@
             "description": "The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."
           },
           "input": {
-            "description": "Optional manual-run input JSON"
+            "description": "The item the run starts with: a JSON object. Omit it, or send null, for an empty item."
           },
           "test": {
             "description": "Mark the run as a test run, as in the run of a saved revision.",
@@ -6461,7 +6461,7 @@
             "type": "string"
           },
           "input": {
-            "description": "Optional manual-run input JSON"
+            "description": "The item the run starts with: a JSON object. Omit it, or send null, for an empty item."
           },
           "test": {
             "description": "Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects.",
@@ -7531,7 +7531,7 @@
             "type": "string"
           },
           "diagnostics": {
-            "description": "What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label",
+            "description": "What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label",
             "items": {
               "$ref": "#/components/schemas/ImportIssue"
             },
@@ -7545,7 +7545,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid",
+            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -10039,12 +10039,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },
@@ -10316,12 +10316,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },

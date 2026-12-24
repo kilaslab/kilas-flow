@@ -122,7 +122,7 @@ func runWorkflowUpdate(ctx *Context, args []string) error {
 	}
 	ctx.warnAbout(source)
 	if source.workflowID != "" && source.workflowID != id {
-		return usageError("the file is what `workflow get` printed for %s, not for %s: to save its document over another "+
+		return usageError("the file is what `kilasflow workflow get` printed for %s, not for %s: to save its document over another "+
 			"workflow, pass the document on its own", source.workflowID, id)
 	}
 

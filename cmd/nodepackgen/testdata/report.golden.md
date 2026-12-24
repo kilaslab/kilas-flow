@@ -5,7 +5,8 @@
 - API: Fixture API 1.2.3
 - Operations generated: 4
 
-Everything listed below is **absent from the pack**.
+The operations left out are **absent from the pack**. The lines under *Degraded or merged*
+are about what is in it.
 
 ## Operations left out (3)
 

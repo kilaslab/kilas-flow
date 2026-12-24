@@ -1,6 +1,7 @@
 package packinstall
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -465,6 +466,28 @@ func TestInstallListsEveryProblemOfABrokenPack(t *testing.T) {
 	if refused := refusal(t, err, KindInvalid, "nonsense"); len(refused.Issues) < 2 {
 		t.Errorf("Issues = %v, want the unknown field and the missing resources", refused.Issues)
 	}
+}
+
+// A pack whose trigger names a delivery shape there is none of loads, and a
+// server that finds it at boot only logs it. An install is where it is refused,
+// with the place, and nothing is left behind.
+func TestInstallRefusesAPackThatLoadsAndCannotWork(t *testing.T) {
+	f := newFixture(t)
+	manifest := []byte(`{
+		"type": "pack.acmeTrigger", "version": 1, "displayName": "Acme Trigger", "category": "Triggers",
+		"trigger": {"events": ["message"], "catchAll": "other", "eventPath": "event", "shape": "bodyasitem",
+			"webhook": {"name": "default", "staticPath": "acme", "method": "POST"}}
+	}`)
+	before := f.tree()
+	_, err := f.install(InstallOptions{Source: f.source("acme", manifest)})
+	refused := refusal(t, err, KindInvalid, `unknown shape "bodyasitem"`)
+	if len(refused.Issues) != 1 || refused.Issues[0].Path != "$.trigger.shape" || refused.Issues[0].File != nodepack.ManifestName {
+		t.Errorf("Issues = %v, want the shape's", refused.Issues)
+	}
+	if after := f.tree(); after != before {
+		t.Errorf("a refused install changed the packs directory:\n%s\nwas\n%s", after, before)
+	}
+	f.mustInstall(InstallOptions{Source: f.source("fixed", bytes.Replace(manifest, []byte("bodyasitem"), []byte("bodyAsItem"), 1))})
 }
 
 // A module may use a credential type a sibling pack declares, as at boot. The

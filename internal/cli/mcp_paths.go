@@ -103,8 +103,8 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 	"node options":          {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
 	"pack validate":         {"pack_directory_or_pack_json": {mcpPathValue, ""}},
 	"run": {
-		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
-		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
+		"input":      {mcpPathAtFile, "pass the input inline as input (a JSON object)"},
+		"input_file": {mcpPathValue, "pass the input inline as input (a JSON object)"},
 	},
 	"skills check":              {"target": {mcpPathResolved, ""}, "scope": {mcpPathResolved, ""}},
 	"skills export":             {"out": {mcpPathValue, "leave out out, or pass \"-\", and the bundle comes back in the result"}},
@@ -128,8 +128,8 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 	"workflow convert":  {"file": {mcpPathValue, "pass the n8n JSON inline as document"}},
 	"workflow run-draft": {
 		"file":       {mcpPathValue, "pass the workflow document inline as document"},
-		"input":      {mcpPathAtFile, "pass the input inline as input (JSON)"},
-		"input_file": {mcpPathValue, "pass the input inline as input (JSON)"},
+		"input":      {mcpPathAtFile, "pass the input inline as input (a JSON object)"},
+		"input_file": {mcpPathValue, "pass the input inline as input (a JSON object)"},
 	},
 	"workflow set-metadata": {"metadata": {mcpPathAtFile, "pass the metadata inline as a JSON object"}},
 	"exec binary":           {"out": {mcpPathValue, "leave out out and the file comes back in the result"}},

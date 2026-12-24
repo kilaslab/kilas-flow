@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -120,13 +121,55 @@ var skillsLocationChoices = map[string]Choice{
 // `agents` is the generic harness directory — `.agents/skills`, where this
 // repository keeps the pine skill and where AGENTS.md points Codex, Factory and
 // Gemini — and it is the default because it is the one that is not a single
-// vendor's. `claude` and `codex` are the two harnesses with a directory of their
-// own. `cursor` is deliberately absent: the parent ticket's CLI surface and this
-// ticket's acceptance criteria both name claude, codex, agents and dir:<path>.
+// vendor's. `claude` has a directory of its own. `codex` is the generic one
+// under the name a Codex user looks for: Codex's documentation names
+// `.agents/skills` alone, for a repository and for the home directory
+// (developers.openai.com/codex/skills). `cursor` is deliberately absent: the
+// parent ticket's CLI surface and this ticket's acceptance criteria both name
+// claude, codex, agents and dir:<path>.
 var skillsTargetRoots = map[string]string{
 	skillsTargetAgents: filepath.Join(".agents", "skills"),
 	skillsTargetClaude: filepath.Join(".claude", "skills"),
-	skillsTargetCodex:  filepath.Join(".codex", "skills"),
+	skillsTargetCodex:  filepath.Join(".agents", "skills"),
+}
+
+// skillsOldCodexTarget is where `--target codex` installed before Codex moved
+// to `.agents/skills`. Codex still reads it, its source calls the one in the
+// home directory deprecated, and a copy in each place shows every skill twice.
+const skillsOldCodexTarget = skillsDirTarget + ".codex/skills"
+
+// oldCodexSkills looks for a bundle that `--target codex` installed in the
+// directory it used before, under the same scope. Nil means there is none, or
+// that the old directory is a link to the one it uses now.
+func oldCodexSkills(ctx *Context, scope string) (*skillsCheck, skillsDestination, error) {
+	destination, err := resolveSkillsDestination(ctx, skillsOldCodexTarget, scope)
+	if err != nil {
+		return nil, destination, err
+	}
+	now, err := resolveSkillsDestination(ctx, skillsTargetCodex, scope)
+	if err != nil {
+		return nil, destination, err
+	}
+	local := ctx.Env.localFS()
+	if old, oldErr := local.Stat(destination.Dir); oldErr == nil {
+		if current, err := local.Stat(now.Dir); err == nil && os.SameFile(old, current) {
+			return nil, destination, nil
+		}
+	}
+	report, err := inspectSkills(local, destination)
+	if err != nil || !holdsBundle(report) {
+		return nil, destination, err
+	}
+
+	return &report, destination, nil
+}
+
+// warnOldCodexSkills says that the bundle is in the old directory as well, and
+// what to delete. Nothing is deleted here: other skills live in the same
+// directory, and a file somebody edited is theirs.
+func warnOldCodexSkills(ctx *Context, dir string) {
+	ctx.warn("%s holds KilasFlow skills too, where older versions installed them for Codex. Codex reads both places and lists each skill twice: "+
+		"delete the kilasflow-* and using-kilasflow-skills directories and index.json there", dir)
 }
 
 // skillsDestination is where an install writes and where a check looks.
@@ -658,6 +701,16 @@ func runSkillsInstall(ctx *Context, args []string) error {
 		}
 	}
 
+	if destination.Target == skillsTargetCodex {
+		old, oldPlace, err := oldCodexSkills(ctx, destination.Scope)
+		if err != nil {
+			return err
+		}
+		if old != nil {
+			warnOldCodexSkills(ctx, oldPlace.Dir)
+		}
+	}
+
 	ctx.Data = report
 	ctx.Primary = destination.Dir
 
@@ -755,6 +808,20 @@ func runSkillsCheck(ctx *Context, args []string) error {
 	report, err := inspectSkills(ctx.Env.localFS(), destination)
 	if err != nil {
 		return err
+	}
+	if destination.Target == skillsTargetCodex {
+		old, oldPlace, err := oldCodexSkills(ctx, destination.Scope)
+		switch {
+		case err != nil:
+			return err
+		case old != nil && holdsBundle(report):
+			warnOldCodexSkills(ctx, oldPlace.Dir)
+		case old != nil:
+			// The one installation there is, and Codex still reads it.
+			report, destination = *old, oldPlace
+			ctx.warn("this is the copy in %s, where older versions installed the skills for Codex. Codex documents .agents/skills now: "+
+				"run `kilasflow skills install --target codex --scope %s`, then delete the old copy", destination.Dir, destination.Scope)
+		}
 	}
 
 	ctx.Data = report

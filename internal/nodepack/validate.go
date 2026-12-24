@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -39,6 +40,16 @@ type Issue struct {
 	File    string
 	Path    string
 	Message string
+	// Warning marks what may be right and cannot be judged from this pack
+	// alone, such as a credential type another pack may declare. A pack with
+	// nothing but warnings is valid.
+	Warning bool
+}
+
+// Invalid reports whether the issues refuse the pack: whether any of them is
+// more than a warning.
+func Invalid(issues []Issue) bool {
+	return slices.ContainsFunc(issues, func(issue Issue) bool { return !issue.Warning })
 }
 
 func (issue Issue) Error() string {
@@ -65,12 +76,22 @@ func Validate(pack *Pack, filename string) []Issue {
 	// A module pack's own rules are reported in full rather than one at a
 	// time: the tool exists so an author fixes every problem in one pass, and
 	// Load — which has to return one error — would report only the first.
+	lookup := withOwnCredentialTypes(pack, defaultCredentialLookup)
 	if pack.Module != nil {
-		for _, issue := range checkModule(pack, withOwnCredentialTypes(pack, defaultCredentialLookup)) {
+		// A type only a sibling pack declares is known to the server and not
+		// here, so it is a warning. Everything else is judged as if it were
+		// one a module can use.
+		assumed := func(id string) (credentials.Type, bool) {
+			if known, found := lookup(id); found {
+				return known, true
+			}
+			return credentials.Type{ID: id, Authenticate: &credentials.Authentication{}}, true
+		}
+		for _, issue := range append(checkModule(pack, assumed), checkReferences(pack, lookup, unknownTypeAlone)...) {
 			issue.File = filename
 			issues = append(issues, issue)
 		}
-		if len(issues) > 0 {
+		if Invalid(issues) {
 			return issues
 		}
 		// What checkModule does not cover — parameter definitions, the
@@ -79,7 +100,7 @@ func Validate(pack *Pack, filename string) []Issue {
 		// same two steps against a throwaway registry, so the tool does not
 		// call valid a pack the boot would refuse. registerThrowaway cannot
 		// stand in: Register refuses every module pack outside a directory.
-		definition, _, err := Load(pack)
+		definition, _, err := load(pack, assumed)
 		if err != nil {
 			return append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
 		}
@@ -87,6 +108,10 @@ func Validate(pack *Pack, filename string) []Issue {
 			issues = append(issues, Issue{File: filename, Path: "$", Message: err.Error()})
 		}
 		return issues
+	}
+	for _, issue := range checkReferences(pack, lookup, unknownTypeAlone) {
+		issue.File = filename
+		issues = append(issues, issue)
 	}
 	definition, description, err := Load(pack)
 	_ = description

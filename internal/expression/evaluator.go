@@ -48,11 +48,16 @@ const maxEvaluationSteps = 10_000_000
 // maxEvaluationSteps.
 var errEvaluationBudget = fmt.Errorf("expression stopped after %d evaluation steps; split the work across items or nodes", maxEvaluationSteps)
 
-// closure is an arrow function with the scope it was written in.
+// closure is an arrow function with the scope it was written in, or one of the
+// language's own functions handed over by name (see namedCallback).
 type closure struct {
-	params []string
-	body   node
-	scope  []map[string]any
+	params  []string
+	body    node
+	scope   []map[string]any
+	builtin *builtinFunc
+	// refusal is why the function named cannot be handed over. It is an error
+	// once a list method calls for it: `$json.rows?.map(…)` without rows does not.
+	refusal error
 }
 
 // evaluate parses and runs one `{{ … }}` body.
@@ -184,8 +189,16 @@ func (e *evaluator) identifier(name string) (any, error) {
 	if _, found := builtins[name]; found {
 		return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 	}
-	return nil, fmt.Errorf("%s is not defined", name)
+	return nil, unknownNameError(fmt.Sprintf("%s is not defined", name))
 }
+
+// unknownNameError is the error for a name that means nothing in an
+// expression, as against one that means something but not here: a function
+// that was not called, a root that belongs to another place. Inspect tells the
+// two apart, because only the first needs to be told what there is to read.
+type unknownNameError string
+
+func (err unknownNameError) Error() string { return string(err) }
 
 func (e *evaluator) member(expression memberNode) (any, error) {
 	receiver, err := e.eval(expression.object)
@@ -354,7 +367,7 @@ func indexOf(key any) (int, bool) {
 }
 
 func (e *evaluator) call(expression callNode) (any, error) {
-	values, err := e.arguments(expression.args)
+	values, err := e.arguments(expression)
 	if err != nil {
 		return nil, err
 	}
@@ -369,13 +382,11 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		}
 		return e.method(target.name, receiver, values)
 	case identNode:
-		if builtin, found := builtins[target.name]; found {
-			return builtin.call(e, values)
+		function, err := globalFunction(target.name)
+		if err != nil {
+			return nil, err
 		}
-		if strings.HasPrefix(target.name, "$") {
-			return callRoot(target.name, e.ctx, values)
-		}
-		return nil, fmt.Errorf("%s is not a function", target.name)
+		return function.call(e, values)
 	}
 	callee, err := e.eval(expression.callee)
 	if err != nil {
@@ -387,9 +398,13 @@ func (e *evaluator) call(expression callNode) (any, error) {
 	return nil, fmt.Errorf("expression calls a value that is not a function")
 }
 
-func (e *evaluator) arguments(args []node) ([]any, error) {
-	values := make([]any, 0, len(args))
-	for _, argument := range args {
+func (e *evaluator) arguments(call callNode) ([]any, error) {
+	values := make([]any, 0, len(call.args))
+	for index, argument := range call.args {
+		if name, function, err := namedCallback(call, index, e.isBound); name != "" {
+			values = append(values, closure{builtin: &function, refusal: err})
+			continue
+		}
 		if spread, ok := argument.(spreadNode); ok {
 			value, err := e.eval(spread.value)
 			if err != nil {
@@ -411,7 +426,30 @@ func (e *evaluator) arguments(args []node) ([]any, error) {
 	return values, nil
 }
 
+// isBound reports whether an arrow function around this point has a parameter
+// of that name.
+func (e *evaluator) isBound(name string) bool {
+	for _, scope := range e.vars {
+		if _, found := scope[name]; found {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
+	if fn.builtin != nil {
+		if err := e.charge(1); err != nil {
+			return nil, err
+		}
+		// JavaScript hands a callback the index and the list as well, and a
+		// function reads as many of them as it has parameters: `.map(String)`
+		// one, `.map(parseInt)` the index too, as its radix.
+		if limit := fn.builtin.bounds.max; limit >= 0 && len(args) > limit {
+			args = args[:limit]
+		}
+		return fn.builtin.call(e, args)
+	}
 	bound := make(map[string]any, len(fn.params))
 	for index, name := range fn.params {
 		if index < len(args) {
@@ -439,15 +477,11 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	// JSON.stringify, Object.keys, Math.round and DateTime.fromISO are members
 	// of a namespace object rather than methods of a value.
 	if namespace, ok := receiver.(namespaceValue); ok {
-		members, found := namespaceFuncs[namespace.name]
-		if !found {
-			return nil, fmt.Errorf("%s.%s is not a function", namespace.name, name)
+		function, err := namespace.function(name)
+		if err != nil {
+			return nil, err
 		}
-		entry, found := members[name]
-		if !found {
-			return nil, fmt.Errorf("%s.%s is not a function", namespace.name, name)
-		}
-		return entry.call(e, args)
+		return function.call(e, args)
 	}
 	entry, found := methods[name]
 	if !found {

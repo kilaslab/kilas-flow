@@ -255,6 +255,12 @@ type listExecutionsInput struct {
 	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
 }
 
+// Resolve completes the request once its parameters are read.
+func (input *listExecutionsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.CustomData, problems = repeatedFilter(ctx, "customData", input.CustomData, 10)
+	return problems
+}
+
 type executionListOutput struct {
 	Body ExecutionListResource
 }

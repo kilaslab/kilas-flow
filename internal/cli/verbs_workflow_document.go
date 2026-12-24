@@ -74,7 +74,7 @@ type runDraftFlags struct {
 func registerRunDraftFlags(fs *flag.FlagSet) any {
 	flags := &runDraftFlags{}
 	fs.StringVar(&flags.file, "file", "", "workflow document to run: a path, or - for stdin")
-	fs.StringVar(&flags.input, "input", "", "manual-run input as JSON, or @<file>")
+	fs.StringVar(&flags.input, "input", "", "manual-run input: a JSON object, or @<file>")
 	fs.StringVar(&flags.inputFile, "input-file", "", "read the input from a file, or - for stdin")
 	fs.StringVar(&flags.trigger, "trigger", "", "trigger node to start from; omit to run every trigger")
 	fs.StringVar(&flags.destination, "destination-node", "", "run only up to this node")

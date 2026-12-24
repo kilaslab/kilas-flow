@@ -2096,13 +2096,25 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 	return record, nil
 }
 
+// CheckRunInput refuses a run input that no run could start from, so the
+// request that carries it is told rather than the run it would have queued.
+func CheckRunInput(payload json.RawMessage) error {
+	_, err := inputItem(payload)
+	return err
+}
+
+// inputItem reads a run's input as the item its trigger emits. An item is a
+// JSON object, so nothing else can be one; no input at all is an empty item.
 func inputItem(payload json.RawMessage) (workflow.Item, error) {
 	if len(payload) == 0 || string(payload) == "null" {
 		return workflow.Item{JSON: map[string]any{}}, nil
 	}
 	var input map[string]any
 	if err := json.Unmarshal(payload, &input); err != nil {
-		return workflow.Item{}, fmt.Errorf("manual input must be a JSON object: %w", err)
+		if kind := jsonKind(payload); json.Valid(payload) && kind != "object" {
+			return workflow.Item{}, fmt.Errorf(`the run input must be a JSON object, such as {"name": "Ada"}, but it is a JSON %s`, kind)
+		}
+		return workflow.Item{}, fmt.Errorf("the run input could not be read as a JSON object: %w", err)
 	}
 	if input == nil {
 		input = map[string]any{}

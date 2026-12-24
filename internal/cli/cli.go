@@ -329,11 +329,14 @@ func requireAuthority(ctx *Context, verb Verb) error {
 		return nil
 	}
 
+	message := verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
+		"a scoped agent token may not do it, and --yes is consent, not authority"
+
 	return &ExitError{
 		Code:    ExitRefused,
 		ErrCode: scopeDeniedCode,
-		Message: verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
-			"a scoped agent token may not do it, and --yes is consent, not authority",
+		Message: message,
+		phrase:  phrase{"%s", []any{ownWords(message)}},
 	}
 }
 
@@ -353,6 +356,11 @@ func newClient(flags *GlobalFlags, base, token string) *Client {
 		SkillsUsed: skills,
 	}
 }
+
+// maxReasonLines is how many of a server's problems a terminal gets. A document
+// that is wrong throughout has hundreds, and they would push the headline and
+// the first of them, which often causes the rest, off the screen.
+const maxReasonLines = 20
 
 // renderResult renders a failure that happened before a verb ran.
 func renderResult(env Env, ctx *Context, err error) int {
@@ -393,6 +401,9 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	failure := asExitError(runErr)
 	// Every reported failure ends with what to do about it; see nextActions.
 	message := messageWithNext(failure, ctx.Verb)
+	if env.overMCP {
+		message = mcpFailureMessage(failure, ctx.Verb)
+	}
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
 			OK:    false,
@@ -403,7 +414,16 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 		// A streamed invocation's stdout is its payload, so a failure is
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
-		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
+		fmt.Fprintf(stderr(env), "kilasflow: %s\n", plainText(message))
+		reasons := problemReasons(failure.Problem)
+		for index, reason := range reasons {
+			if index == maxReasonLines {
+				fmt.Fprintf(stderr(env), "  … and %d more; --json lists all\n", len(reasons)-index)
+
+				break
+			}
+			fmt.Fprintf(stderr(env), "  %s\n", reason)
+		}
 	}
 
 	return failure.Code
