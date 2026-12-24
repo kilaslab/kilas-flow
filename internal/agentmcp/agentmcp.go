@@ -46,6 +46,10 @@ const (
 	callsPerKey    = 8
 	callsPerTenant = 16
 	callsInAll     = 64
+	// Once callsBeforeSharing are open, a workspace that has callsWhenBusy of
+	// them gets no more, so a few busy ones can't shut out the others.
+	callsBeforeSharing = 48
+	callsWhenBusy      = 4
 	// maxBody bounds a message: a workflow as large as the API takes, and what
 	// a tool call puts around it.
 	maxBody = 1<<20 + 64<<10
@@ -207,7 +211,7 @@ func (e *endpoint) enter(caller auth.Principal) *mcp.Refusal {
 		return busy(http.StatusTooManyRequests, "this key has too many calls open: wait for one to finish")
 	case e.tenants[caller.TenantID] >= callsPerTenant:
 		return busy(http.StatusTooManyRequests, "this workspace has too many calls open: wait for one to finish")
-	case e.all >= callsInAll:
+	case e.all >= callsInAll, e.all >= callsBeforeSharing && e.tenants[caller.TenantID] >= callsWhenBusy:
 		return busy(http.StatusServiceUnavailable, "the server has too many calls open: try again")
 	}
 	e.keys[caller.KeyID]++
