@@ -197,6 +197,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `ai.max_memory_messages_per_tenant` changes the limit.
 - [ ] **A tenant can queue 10,000 runs.** Beyond that, webhook deliveries and MCP Server Trigger
   calls get `429`. Change `execution.max_queued_per_tenant`, or set `0` for no limit.
+- [ ] **A script gets less memory in a container under 2 GiB**: half the container's limit, not
+  1 GiB. If a Code node now stops with a memory error, raise `code.javascript_heap_ceiling_mb`,
+  or give the container more.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
