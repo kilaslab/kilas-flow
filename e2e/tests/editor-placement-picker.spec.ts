@@ -115,10 +115,19 @@ test('nodes added with nothing selected land in free spots, not on top of each o
 	// Neither is wired to anything: there was no selection to continue.
 	await expect(page.locator(`${CANVAS} .svelte-flow__edge`)).toHaveCount(2);
 
-	const boxes = [];
-	for (const name of ['Manual Trigger', 'Wait', 'HTTP Request', 'No Operation', 'No Operation1']) {
-		boxes.push({ name, box: (await tile(page, name).boundingBox())! });
-	}
+	// All in one look: the view may still be on its way to the step just added.
+	const boxes = await Promise.all(
+		['Manual Trigger', 'Wait', 'HTTP Request', 'No Operation', 'No Operation1'].map(async (name) => ({ name, id: await tile(page, name).evaluate((element) => (element as HTMLElement).dataset.id!) }))
+	).then((tiles) =>
+		page.evaluate(
+			(wanted) =>
+				wanted.map(({ name, id }) => {
+					const { x, y, width, height } = document.querySelector(`.svelte-flow__node[data-id="${id}"]`)!.getBoundingClientRect();
+					return { name, box: { x, y, width, height } };
+				}),
+			tiles
+		)
+	);
 	for (const [index, left] of boxes.entries()) {
 		for (const right of boxes.slice(index + 1)) {
 			const apart =
