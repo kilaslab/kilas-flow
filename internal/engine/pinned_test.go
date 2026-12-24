@@ -574,3 +574,107 @@ func TestAPartialRunReusesWhatStillHoldsFromTheLastRun(t *testing.T) {
 		}
 	}
 }
+
+// TestAStepRunStartsAsTheLastRunDid is "Execute step" in an editor that was
+// reloaded: it no longer knows which trigger the last run started from, or with
+// what, so it names neither. The step still gets that run's data, also when the
+// trigger has to run again.
+func TestAStepRunStartsAsTheLastRunDid(t *testing.T) {
+	ctx := context.Background()
+	workflows, executions, catalog, service := pinnedRunService(t)
+	tenant := repository.TenantScope{ID: "tenant-a"}
+	stored, err := workflows.SaveDraft(ctx, tenant, setChain("wf_step_start"))
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	queue := func(run repository.ManualRun) execution.Record {
+		t.Helper()
+		run.WorkflowID = stored.ID
+		record, err := executions.QueueManualRun(ctx, tenant, catalog, run)
+		if err != nil {
+			t.Fatalf("QueueManualRun(%+v) error = %v", run, err)
+		}
+		return record
+	}
+	input := json.RawMessage(`{"customer":"Ada"}`)
+	whole := queue(repository.ManualRun{TriggerNodeID: "manual", Input: input})
+	ranAs(t, service, executions, tenant, whole.ID)
+
+	step := queue(repository.ManualRun{DestinationNodeID: "a"})
+	if step.TriggerNodeID != "manual" || string(step.Input) != string(input) || step.ReusedExecutionID != whole.ID {
+		t.Errorf("step run starts at %q with %s and builds on %q, want what the last run had", step.TriggerNodeID, step.Input, step.ReusedExecutionID)
+	}
+	statuses, outputs := ranAs(t, service, executions, tenant, step.ID)
+	want := map[string]execution.Status{"manual": execution.StatusReused, "a": execution.StatusSucceeded}
+	if !maps.Equal(statuses, want) || outputs["a"]["customer"] != "Ada" {
+		t.Errorf("step run = %v with %v, want %v on the last run's data", statuses, outputs["a"], want)
+	}
+
+	// The trigger was renamed since: its output no longer holds, so it runs
+	// again, and has the same input to run with.
+	draft := setChain(stored.ID)
+	draft.Nodes[0].Name = "Renamed start"
+	again := queue(repository.ManualRun{DestinationNodeID: "a", Draft: &draft})
+	statuses, outputs = ranAs(t, service, executions, tenant, again.ID)
+	want = map[string]execution.Status{"manual": execution.StatusSucceeded, "a": execution.StatusSucceeded}
+	if !maps.Equal(statuses, want) || outputs["a"]["customer"] != "Ada" {
+		t.Errorf("step run after an edit to the trigger = %v with %v, want %v on the last run's input", statuses, outputs["a"], want)
+	}
+
+	// An input of the caller's own is a new start, from every trigger.
+	fresh := queue(repository.ManualRun{DestinationNodeID: "a", Input: json.RawMessage(`{"customer":"Eve"}`)})
+	if fresh.TriggerNodeID != "" || string(fresh.Input) != `{"customer":"Eve"}` {
+		t.Errorf("step run with its own input starts at %q with %s, want the caller's request as it was", fresh.TriggerNodeID, fresh.Input)
+	}
+	ranAs(t, service, executions, tenant, fresh.ID)
+
+	// An input that is no object fails its run, and only that one.
+	queue(repository.ManualRun{TriggerNodeID: "manual", Input: json.RawMessage(`"hello"`)})
+	if worked, err := service.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce() = %v, %v, want the queued execution claimed", worked, err)
+	}
+	after := queue(repository.ManualRun{DestinationNodeID: "a"})
+	if after.TriggerNodeID != "manual" || !execution.NoInput(after.Input) {
+		t.Errorf("step run after an unusable input starts at %q with %s, want the trigger and no input", after.TriggerNodeID, after.Input)
+	}
+	ranAs(t, service, executions, tenant, after.ID)
+
+	// A retry on the newest revision keeps its own start and input, not those of
+	// a run made since.
+	ranAs(t, service, executions, tenant, queue(repository.ManualRun{TriggerNodeID: "manual", Input: input}).ID)
+	retry, err := executions.QueueRetry(ctx, tenant, after, repository.RetryOptions{CurrentRevision: true}, catalog)
+	if err != nil {
+		t.Fatalf("QueueRetry() error = %v", err)
+	}
+	if retry.TriggerNodeID != after.TriggerNodeID || !execution.NoInput(retry.Input) {
+		t.Errorf("retry starts at %q with %s, want %q and no input", retry.TriggerNodeID, retry.Input, after.TriggerNodeID)
+	}
+	ranAs(t, service, executions, tenant, retry.ID)
+
+	// The trigger of the last run is gone, or no longer leads to the step: the
+	// run starts as any other does.
+	ranAs(t, service, executions, tenant, queue(repository.ManualRun{TriggerNodeID: "manual", Input: input}).ID)
+	for name, change := range map[string]func(*workflow.Document){
+		"gone": func(document *workflow.Document) {
+			document.Nodes[0].ID = "other"
+			document.Connections[0].Source.NodeID = "other"
+		},
+		"leads elsewhere": func(document *workflow.Document) {
+			other := document.Nodes[0]
+			other.ID, other.Name = "other", "Other start"
+			document.Nodes = append(document.Nodes, other)
+			document.Connections[2].Source.NodeID = "other"
+		},
+	} {
+		draft := setChain(stored.ID)
+		change(&draft)
+		run := queue(repository.ManualRun{DestinationNodeID: "c", Draft: &draft})
+		if run.TriggerNodeID != "" || !execution.NoInput(run.Input) {
+			t.Errorf("%s: step run starts at %q with %s, want every trigger and no input", name, run.TriggerNodeID, run.Input)
+		}
+		statuses, _ := ranAs(t, service, executions, tenant, run.ID)
+		if statuses["other"] != execution.StatusSucceeded || statuses["c"] != execution.StatusSucceeded {
+			t.Errorf("%s: step run = %v, want the other trigger and c to run", name, statuses)
+		}
+	}
+}
