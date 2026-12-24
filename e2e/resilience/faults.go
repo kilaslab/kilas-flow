@@ -192,6 +192,45 @@ func scenarios() []scenario {
 			},
 		},
 		{
+			// No process died, so nobody's run is to be taken from it, by a worker
+			// that has just come up least of all.
+			name: "lose-database", breaks: "PostgreSQL is away for longer than a lease lasts, while two workers are full of long runs, and a third starts when it is back", postgres: true, workers: 2, starves: true,
+			prepare: allowLongCalls,
+			act: func(ctx context.Context, bench *bench) error {
+				if err := bench.startLongRuns(ctx); err != nil {
+					return err
+				}
+				if err := bench.server.crash(ctx); err != nil {
+					return err
+				}
+				pause(ctx, lease+15*time.Second)
+				if err := bench.server.start(ctx); err != nil {
+					return err
+				}
+				bench.Workers++
+				_, err := bench.StartWorker(ctx, bench.binary)
+				return err
+			},
+		},
+		{
+			name: "read-only-database", breaks: "PostgreSQL answers but refuses every write for longer than a lease lasts, while two workers of three are full of long runs", postgres: true, workers: 2, starves: true,
+			prepare: allowLongCalls,
+			act: func(ctx context.Context, bench *bench) error {
+				if err := bench.startLongRuns(ctx); err != nil {
+					return err
+				}
+				bench.Workers++
+				if _, err := bench.StartWorker(ctx, bench.binary); err != nil {
+					return err
+				}
+				if err := bench.server.readOnly(ctx, true); err != nil {
+					return err
+				}
+				pause(ctx, lease+15*time.Second)
+				return bench.server.readOnly(ctx, false)
+			},
+		},
+		{
 			name: "slow-database", breaks: "40 ms are added to every packet to and from PostgreSQL", postgres: true, workers: 2, starves: true,
 			prepare: behindProxy,
 			act: func(ctx context.Context, bench *bench) error {
@@ -341,6 +380,76 @@ func panicForAWhile(ctx context.Context, bench *bench) error {
 	return nil
 }
 
+// places is how many runs a worker takes at a time.
+const places = 10
+
+func allowLongCalls(_ context.Context, bench *bench) error {
+	bench.Settings["outbound"]["timeout"] = "5m"
+	return nil
+}
+
+// longRuns is how many runs startLongRuns starts, and longStep how long the
+// step takes that each of them is in when the database goes.
+const (
+	longRuns = 2 * places
+	longStep = lease + 45*time.Second
+)
+
+// startLongRuns starts runs of a workflow whose first step outlasts the outage,
+// and returns once both workers are full of them.
+func (bench *bench) startLongRuns(ctx context.Context) error {
+	key := "$execution.id + '~' + $('hook').item.json.body.key"
+	first := callStub("first", bench.stub, "long-first", key, int(longStep.Milliseconds()))
+	first["parameters"].(object)["requestTimeoutSeconds"] = 300
+	body := chain("Long", webhookNode("long", "POST", "immediate"), first, callStub("last", bench.stub, "long-last", key, 0))
+	body["settings"] = object{"executionTimeout": 600}
+	if err := saveWorkflow(ctx, bench.tenant, "long", body, true); err != nil {
+		return err
+	}
+	for number := range longRuns {
+		if _, err := deliver(ctx, bench.tenant, "long", object{"key": fmt.Sprintf("long-%d", number)}); err != nil {
+			return err
+		}
+	}
+	return eventually(ctx, 20*time.Second, func() error {
+		if begun := len(bench.stub.Calls("long-first")); begun < longRuns {
+			return fmt.Errorf("%d of %d long runs have begun", begun, longRuns)
+		}
+		db, err := bench.openDatabase()
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		owners, err := column(ctx, db, "SELECT DISTINCT regexp_replace(lease_owner, '-[0-9]+/.*$', '') FROM executions WHERE status = 'running' AND workflow_id = '"+bench.tenant.Workflows["long"]+"'")
+		if err == nil && len(owners) < 2 {
+			err = fmt.Errorf("only %v holds long runs", owners)
+		}
+		return err
+	})
+}
+
+// checkLongRuns finds out whether a run was taken from a worker that was alive.
+func (ledger *ledger) checkLongRuns() error {
+	var wrong []string
+	for _, step := range []string{"long-first", "long-last"} {
+		runs := ledger.runs(step)
+		for number := range longRuns {
+			key := fmt.Sprintf("long-%d", number)
+			calls := 0
+			for _, count := range runs[key] {
+				calls += count
+			}
+			if calls != 1 {
+				wrong = append(wrong, fmt.Sprintf("%s of %s ran %d times", step, key, calls))
+			}
+		}
+	}
+	if len(wrong) > 0 {
+		return errors.New(strings.Join(wrong, ", "))
+	}
+	return nil
+}
+
 func crashDatabase(ctx context.Context, bench *bench) error {
 	for range 4 {
 		pause(ctx, 5*time.Second)
@@ -448,7 +557,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	}()
 	bench.Split, bench.Workers = scenario.workers > 0, scenario.workers
 	reach(bench.Deployment, stub)
-	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": 10, "wait_sweep_interval": "1s"}
+	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": places, "wait_sweep_interval": "1s"}
 	maps.Copy(bench.Settings, scenario.settings)
 	if scenario.clock {
 		if bench.binary, err = buildWithClock(ctx, bench.Dir); err != nil {
@@ -1257,6 +1366,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	}
 	if len(ledger.bench.runsOfLong) > 0 {
 		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(tables))
+	}
+	if ledger.bench.tenant.Workflows["long"] != "" {
+		report.check("a run whose worker is alive is not taken from it", ledger.checkLongRuns())
 	}
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
