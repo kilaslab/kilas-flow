@@ -51,7 +51,10 @@ const (
 	FormFieldDate     = "date"
 	FormFieldDropdown = "dropdown"
 	FormFieldTextarea = "textarea"
-	FormFieldFile     = "file"
+	// FormFieldUpload hands its files to the workflow as files. FormFieldFile
+	// is the older one, a file inside the item in base64.
+	FormFieldUpload = "upload"
+	FormFieldFile   = "file"
 )
 
 // Webhook authentication modes.
@@ -514,6 +517,9 @@ func formTrigger() node.Definition {
 func FormTriggerKind() webhook.TriggerKind {
 	return webhook.TriggerKind{
 		Shape: webhook.ShapeFormSubmission,
+		Files: func(binding repository.WebhookBinding) (webhook.FileNaming, bool) {
+			return webhook.FormFiles(webhook.FormFromParameters(binding.Parameters))
+		},
 		Page: &webhook.HostedPage{
 			Form: func(delivery webhook.Delivery) webhook.Form {
 				return webhook.FormFromParameters(delivery.Binding.Parameters)
@@ -893,7 +899,7 @@ func webhookFiles(binding repository.WebhookBinding) (webhook.FileNaming, bool) 
 // boundary queued, or a retry of one, names files this way.
 func requestItem(ir workflow.IRNode, request engine.Request) (workflow.Item, error) {
 	raw, present := request.Input.JSON[chatfiles.RequestKey]
-	if !present || (ir.Type != WebhookNodeType && ir.Type != APIEndpointNodeType) ||
+	if !present || (ir.Type != WebhookNodeType && ir.Type != APIEndpointNodeType && ir.Type != FormTriggerNodeType) ||
 		request.Execution.Mode != string(execution.TriggerWebhook) {
 		return request.Input, nil
 	}

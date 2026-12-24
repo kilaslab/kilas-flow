@@ -29,7 +29,7 @@ field* or *Binary property*.
 | A web address | HTTP Request, *Response format* **File**. With **Autodetect**, a CSV, JSON or other text response becomes text. | `data` |
 | A request to an [API endpoint](/concepts/api-endpoints/#files) | Nothing to set | the form field's name, or `data` |
 | A request to a [webhook](/concepts/webhooks/#files-in-a-request) | Webhook, *Options*, **Receive files** | the form field's name, or `data` |
-| A [form](/concepts/webhooks/#form) | It arrives in the JSON, as [base64](#a-file-from-a-form) | none yet |
+| A [form](/concepts/webhooks/#form), any page of it | A field of the type **File** | the field's label, `Your_CV` for "Your CV" |
 | A [chat](/concepts/chat-trigger/#sending-a-message) | Turn on *Allow file uploads* | `data0`, `data1`, … |
 | Telegram | Telegram Trigger, *Download images/files* | `data` |
 | Google Drive | *Operation* **Download**. A Google Doc or Sheet comes as a PDF. | `data` |
@@ -37,9 +37,11 @@ field* or *Binary property*.
 | Gmail, and its trigger | `"options": {"downloadAttachments": true}` in the workflow's JSON. The editor has no field for it. | `attachment_0`, … |
 | The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder. | `data` |
 
-### A file from a form
+### A file in base64
 
-A file sent to a form, or to a webhook without **Receive files**, arrives under the name of its form field, as
+A webhook without **Receive files** puts a file into the JSON, and so does a form's field
+of the type **File as base64 text**, which is what *File* was before 0.2.0. It arrives
+under the name of its form field, as
 `{"fileName": …, "mimeType": …, "fileSize": …, "data": "<base64>"}`. Turn it into a file
 with **Convert to File**:
 
@@ -137,8 +139,8 @@ A larger file fails the node. A webhook or an API endpoint answers it with `413`
 | --- | --- | --- |
 | One stored file | 16 MiB | [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) |
 | One download by HTTP Request | 8 MiB | [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes) |
-| One request with files to an API endpoint, or to a webhook with **Receive files** | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
-| Any other request to a webhook, and to a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
+| One request with files to an API endpoint, a form with a **File** field, or a webhook with **Receive files** | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
+| Any other request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
 | One attachment of Send Email | 10 MiB | fixed |
 
 Runs and their files are kept until you delete them or set
