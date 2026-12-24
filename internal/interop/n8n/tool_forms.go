@@ -640,6 +640,8 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 			})
 			return issues
 		}
+		value, fileIssues := jsonFormFilesToKilas(value)
+		issues = append(issues, fileIssues...)
 		parameters["jsonOutput"] = fromN8NValue(value)
 		literal := false
 		if text, isText := value.(string); isText && !strings.HasPrefix(strings.TrimSpace(text), "=") {
@@ -938,6 +940,9 @@ func gmailToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			gmailWriteFieldNames(node.Parameters["formFields"], values)
 			parameters["formFields"] = map[string]any{"values": values}
 		}
+	}
+	if value, present := parameters["jsonOutput"]; present {
+		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
 	issues := gmailMultipleChoiceLossy(node)
 	resource := stringParameter(node.Parameters, "resource")

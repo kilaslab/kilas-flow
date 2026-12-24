@@ -7,6 +7,6 @@
  */
 
 /**
- * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.
+ * Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.
  */
 export type ExecutionResourceCustomData = {[key: string]: string};
