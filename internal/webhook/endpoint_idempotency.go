@@ -530,7 +530,7 @@ func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Req
 		}
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
-				writeResponse(w, handler.bound(released, response, binding.TenantID, executionID))
+				writeResponse(w, handler.bound(released, response, binding, executionID))
 			}, nil
 		}
 	}

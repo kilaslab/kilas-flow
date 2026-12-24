@@ -186,3 +186,64 @@ func TestARepeatedHeaderCannotWeakenTheSandbox(t *testing.T) {
 		}
 	}
 }
+
+// The response headers of a trigger go with every answer its workflow gives,
+// and a Respond to Webhook node has the last word on its own.
+func TestTheTriggersHeadersGoWithEveryAnswer(t *testing.T) {
+	options := func() map[string]any {
+		return map[string]any{"responseHeaders": map[string]any{
+			"Cache-Control": "no-store", "X-Id": "trigger", "Content-Type": "application/hal+json", "Content-Length": "3",
+		}}
+	}
+	respond := workflow.Node{ID: "respond", Name: "Respond", Type: nodes.RespondNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"respondWith": "json", "responseBody": map[string]any{"mode": "expression", "value": `{{ {"ok": true} }}`}, "responseHeaders": map[string]any{"X-Id": "node"}}}
+	check := func(t *testing.T, response *httptest.ResponseRecorder, id string) {
+		t.Helper()
+		header := response.Header()
+		if response.Code != http.StatusOK || header.Get("Cache-Control") != "no-store" || !slices.Equal(header.Values("X-Id"), []string{id}) ||
+			header.Get("Content-Type") != "application/hal+json" || header.Get("Content-Length") != "" {
+			t.Errorf("answer = %d %v, want the trigger's headers and X-Id %q", response.Code, header, id)
+		}
+	}
+	for _, mode := range []string{"fast", "automatic", "durable"} {
+		t.Run(mode, func(t *testing.T) {
+			h, _ := fastHarness(t, newHarness(t), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+			for path, more := range map[string]map[string]any{
+				"/last": {"responseMode": "lastNode"}, "/all": {"responseMode": "lastNode", "responseData": "allEntries"},
+				"/none": {"responseMode": "lastNode", "responseData": "noData"},
+			} {
+				more["options"] = options()
+				h.activate(t, endpointDocument("Last "+path, withExecution(fastEndpoint(path, more), mode),
+					workflow.Node{ID: "set", Name: "Set", Type: "kilasflow.noOp", TypeVersion: workflow.V(1), Parameters: map[string]any{}}))
+			}
+			h.activate(t, endpointDocument("Respond", withExecution(fastEndpoint("/respond", map[string]any{"options": options()}), mode), respond))
+			h.activate(t, endpointDocument("Fails", withExecution(fastEndpoint("/fails", map[string]any{"responseMode": "lastNode", "options": options()}), mode),
+				workflow.Node{ID: "stop", Name: "Stop", Type: "kilasflow.stopAndError", TypeVersion: workflow.V(1),
+					Parameters: map[string]any{"errorType": "errorMessage", "errorMessage": "no"}}))
+			router, base := h.endpointServer(t)
+			stop := h.working(t)
+			defer stop()
+			for _, path := range []string{"/last", "/all", "/none"} {
+				check(t, call(router, base+"/v1"+path), "trigger")
+			}
+			check(t, call(router, base+"/v1/respond"), "node")
+			if failed := call(router, base+"/v1/fails"); failed.Code != http.StatusInternalServerError || failed.Header().Get("X-Id") != "" ||
+				failed.Header().Get("Content-Type") != "application/json" {
+				t.Errorf("a failed run answered %d %v, want none of the trigger's headers", failed.Code, failed.Header())
+			}
+		})
+	}
+	t.Run("webhook", func(t *testing.T) {
+		h := newHarness(t)
+		active := h.activate(t, webhookDocument("Last", map[string]any{
+			"path": "last", "httpMethod": http.MethodPost, "responseMode": "lastNode",
+			"options": map[string]any{"responseHeaders": map[string]any{"Content-Type": "text/html", "Content-Security-Policy": "default-src *"}},
+		}))
+		stop := h.working(t)
+		defer stop()
+		response := h.deliver(t, active)
+		if response.Header().Get("Content-Type") != "text/html" || !strings.HasPrefix(response.Header().Get("Content-Security-Policy"), "sandbox") {
+			t.Errorf("answer = %d %v, want HTML in the sandbox", response.Code, response.Header())
+		}
+	})
+}

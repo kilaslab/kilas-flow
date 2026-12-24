@@ -177,7 +177,8 @@ does a very large pattern such as `[a-z]{1000}`. Query and path schemas have `"t
 | **Streaming AI output as it is generated** | [A stream of events](#streaming-ai-output) |
 
 *Response code*, under *Options*, sets the status when no Respond to Webhook node does.
-Set a cookie or another header under *Headers* of the Respond to Webhook node, with [a row
+*Response headers* of the trigger go with every answer of the workflow, which suits a
+`Cache-Control`. Set a cookie or another header of one answer under *Headers* of the Respond to Webhook node, with [a row
 for each cookie](/concepts/webhooks/#one-header-several-times). [Four ways to
 answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run answers.
 
