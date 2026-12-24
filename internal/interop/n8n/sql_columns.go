@@ -413,14 +413,10 @@ func writtenSQLToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	default:
 		parameters["query"] = toN8NValue(node.Parameters["statement"])
 	}
-	if expression.IsExpression(bound) {
-		return parameters, []Lossy{{
-			Severity: SeverityBlocking, Field: "parameters",
-			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
-				"Query Parameters in n8n before running it",
-		}}
-	}
 	replacement, lossy := queryReplacementToN8N(bound)
+	for index := range lossy {
+		lossy[index].Field = "parameters"
+	}
 	if replacement == "" {
 		return parameters, lossy
 	}

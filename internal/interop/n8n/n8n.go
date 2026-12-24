@@ -3487,44 +3487,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			continue
 		}
 
-		entry, supported := byKilasType(node.Type)
-		if !supported {
-			// An imported provider model goes back as its provider's node.
-			entry, supported = providerModelMapping(node)
-		}
-		if !supported {
-			entry, supported = humanReviewExportMapping(node)
-		}
-		if supported && node.Type == ForeignCodeNodeType {
-			// A Function node's placeholder is the same type as a Code node's;
-			// only the parameters say which n8n node it must go back to.
-			if legacy, ok := legacyFunctionMapping(node); ok {
-				entry = legacy
-			}
-		}
-		if supported {
-			// Detecting the format per file is the legacy Spreadsheet File
-			// node's reading, not n8n's Extract From File's.
-			if legacy, ok := spreadsheetFileExportMapping(node); ok {
-				entry = legacy
-			}
-			// One node here is several of n8n's, and its settings say which.
-			if own, ok := embeddingsExportMapping(node); ok {
-				entry = own
-			}
-			if own, ok := itemListParserExportMapping(node); ok {
-				entry = own
-			}
-			if own, ok := writtenSQLExportMapping(node, entry); ok {
-				entry = own
-			}
-		}
-		if !supported {
-			// A node this installation runs for a community n8n package goes
-			// back as the n8n node it came from, not under this server's own
-			// type: the type string is what the instance it returns to reads.
-			entry, supported = communityExportMapping(node, catalog)
-		}
+		entry, supported := exportMappingFor(node, catalog)
 		if !supported {
 			// Emitted under its own type rather than omitted. n8n does not
 			// know this type and will show it as unrecognised and refuse to
@@ -3590,21 +3553,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
 		if entry.toN8N != nil {
-			if node.Type == DateTimeNodeType || node.Type == DateTimeToolNodeType {
-				node.Parameters = inWorkflowZone(node.Parameters, document.Settings)
-			}
-			parameters, issues := entry.toN8N(node)
-			// A marker is this server's; one a translator copied inside a
-			// nested value would reach n8n as an object with a mode. The
-			// parameters themselves are never one, whatever they are called.
-			exported.Parameters = make(map[string]any, len(parameters))
-			for key, value := range parameters {
-				// A setting nobody filled in is left out, as n8n leaves it: a
-				// null is no default there, and an expression reads it as text.
-				if value != nil {
-					exported.Parameters[key] = toN8NTree(value)
-				}
-			}
+			written := writeNode(node, entry, document.Settings)
+			exported.Parameters = written.parameters
+			issues := append(written.lossy, unwrittenSettings(node, written, document.Settings, catalog)...)
 			for _, issue := range issues {
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
@@ -3724,6 +3675,50 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 
 	result.Lossy = withDefaultExportSeverity(result.Lossy)
 	return result, nil
+}
+
+// exportMappingFor is the mapping a node goes back out with. Its type names most
+// of them, and its settings the rest: one node here can be several of n8n's.
+func exportMappingFor(node workflow.Node, catalog workflow.Catalog) (mapping, bool) {
+	entry, supported := byKilasType(node.Type)
+	if !supported {
+		// An imported provider model goes back as its provider's node.
+		entry, supported = providerModelMapping(node)
+	}
+	if !supported {
+		entry, supported = humanReviewExportMapping(node)
+	}
+	if supported && node.Type == ForeignCodeNodeType {
+		// A Function node's placeholder is the same type as a Code node's;
+		// only the parameters say which n8n node it must go back to.
+		if legacy, ok := legacyFunctionMapping(node); ok {
+			entry = legacy
+		}
+	}
+	if supported {
+		// Detecting the format per file is the legacy Spreadsheet File
+		// node's reading, not n8n's Extract From File's.
+		if legacy, ok := spreadsheetFileExportMapping(node); ok {
+			entry = legacy
+		}
+		// One node here is several of n8n's, and its settings say which.
+		if own, ok := embeddingsExportMapping(node); ok {
+			entry = own
+		}
+		if own, ok := itemListParserExportMapping(node); ok {
+			entry = own
+		}
+		if own, ok := writtenSQLExportMapping(node, entry); ok {
+			entry = own
+		}
+	}
+	if !supported {
+		// A node this installation runs for a community n8n package goes
+		// back as the n8n node it came from, not under this server's own
+		// type: the type string is what the instance it returns to reads.
+		entry, supported = communityExportMapping(node, catalog)
+	}
+	return entry, supported
 }
 
 // applySubnodeFlags writes the boolean flags n8n derives a root node's inputs

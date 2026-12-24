@@ -262,5 +262,7 @@ also has `supportedMappings`, the n8n types that your server can import and expo
 - A placeholder goes back as the node it came from, with all its settings.
 - A node that n8n doesn't have keeps its KilasFlow type. n8n shows it as unknown and
   refuses to run the workflow until you replace it.
+- A setting that n8n's node doesn't have stays behind, such as a trigger's **Only run
+  when**. The report names it if you changed it.
 - An imported node goes back at the version it came from, if n8n has that version.
 - Notes, error handling, tags and pinned data go back too.

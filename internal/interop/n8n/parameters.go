@@ -216,6 +216,13 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 
+	if node.Parameters["duplicateItem"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "duplicateItem",
+			Reason: "n8n duplicates items only in a run started from its editor, to test with; this node does it in every run, so it was " +
+				"left off. Turn on Duplicate item to have the copies here",
+		})
+	}
 	converted := map[string]any{"assignments": map[string]any{"assignments": entries}}
 	issues = append(issues, setIncludeToKilas(node, converted)...)
 	issues = append(issues, setModeToKilas(node, converted)...)
@@ -459,7 +466,7 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// A node that writes JSON has no assignments, and is not old.
 		setIncludeToN8N(node.Parameters, written)
 		setModeToN8N(node.Parameters, written)
-		return written, nil
+		return written, setDuplicatesToN8N(node.Parameters, written)
 	}
 
 	entries := make([]any, 0, len(rows))
@@ -491,7 +498,28 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	setIncludeToN8N(node.Parameters, written)
 	setModeToN8N(node.Parameters, written)
-	return written, nil
+	return written, setDuplicatesToN8N(node.Parameters, written)
+}
+
+// setDuplicatesToN8N writes how often an item is repeated: this node counts the
+// items that leave, and n8n the ones that are added.
+func setDuplicatesToN8N(parameters, written map[string]any) []Lossy {
+	count, readable := numberParameter(parameters, "duplicateCount")
+	if parameters["duplicateItem"] != true || readable && count <= 1 || parameters["duplicateCount"] == nil {
+		return nil
+	}
+	written["duplicateItem"] = true
+	if readable {
+		written["duplicateCount"] = count - 1
+	} else if marker, isMarker := parameters["duplicateCount"].(map[string]any); isMarker {
+		if fewer, scaled := scaledExpression(marker, "- 1"); scaled {
+			written["duplicateCount"] = toN8NValue(fewer)
+		}
+	}
+	return []Lossy{{
+		Severity: SeverityLossy, Field: "duplicateItem",
+		Reason: "this node duplicates items in every run; n8n ignores the setting in a run that was not started from its editor",
+	}}
 }
 
 // setIncludeToN8N writes the include half back: includeOtherFields plus the
@@ -5202,6 +5230,13 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // no way to escape one — it splits on every comma at run time. Joined, it would
 // silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
+	if expression.IsExpression(value) {
+		return "", []Lossy{{
+			Severity: SeverityBlocking, Field: "queryParameters",
+			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
+				"Query Parameters in n8n before running it",
+		}}
+	}
 	var bound []any
 	switch typed := value.(type) {
 	case []any:
@@ -7601,6 +7636,18 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["excludeTools"] = strings.Join(names, ",")
 		}
 	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	if limit, set := numberOrExpression(options["timeout"]); set {
+		// Milliseconds there, seconds here.
+		if marker, computed := limit.(map[string]any); computed {
+			if seconds, scaled := scaledExpression(marker, "/ 1000"); scaled {
+				parameters["requestTimeoutSeconds"] = seconds
+			}
+		} else if milliseconds, _ := limit.(float64); milliseconds > 0 {
+			parameters["requestTimeoutSeconds"] = milliseconds / 1000
+		}
+	}
+	issues = reportUnconsumedOptions(options, map[string]bool{"timeout": parameters["requestTimeoutSeconds"] != nil}, issues)
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
 		issues = append(issues, Unsupported{
 			Reason: "this MCP tool authenticated with an n8n credential. Credentials are not imported; " +
@@ -7661,6 +7708,13 @@ func mcpClientToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	case len(excluded) > 0:
 		parameters["include"] = "except"
 		parameters["excludeTools"] = splitListAny(stringParameter(node.Parameters, "excludeTools"))
+	}
+	if seconds, set := numberParameter(node.Parameters, "requestTimeoutSeconds"); set && seconds > 0 {
+		parameters["options"] = map[string]any{"timeout": seconds * 1000}
+	} else if marker := node.Parameters["requestTimeoutSeconds"]; expression.IsExpression(marker) {
+		if milliseconds, scaled := scaledExpression(marker.(map[string]any), "* 1000"); scaled {
+			parameters["options"] = map[string]any{"timeout": toN8NValue(milliseconds)}
+		}
 	}
 	return parameters, lossy
 }
@@ -7967,7 +8021,9 @@ func memoryToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// fromInput would have n8n read it from a connected chat trigger's
 		// payload instead — silently loading a different conversation.
 		mode = "customKey"
-		key = node.Parameters["sessionId"]
+		if key == nil || key == "" {
+			key = node.Parameters["sessionId"]
+		}
 	}
 	parameters := map[string]any{
 		"sessionIdType": mode,

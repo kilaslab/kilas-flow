@@ -70,11 +70,11 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 		"SQL, a large number in a list": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1", "parameters": []any{123456789.0}},
 			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1", "options": map[string]any{"queryReplacement": "123456789"}}, nil},
 		"SQL, null": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1, $2", "parameters": "[1, null]"},
-			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1, $2", "options": map[string]any{}}, []string{"queryParameters"}},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1, $2", "options": map[string]any{}}, []string{"parameters"}},
 		"SQL, an object": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1", "parameters": `[{"a":1}]`},
-			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1", "options": map[string]any{}}, []string{"queryParameters"}},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1", "options": map[string]any{}}, []string{"parameters"}},
 		"SQL, an empty text": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1, $2", "parameters": `["", "b"]`},
-			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1, $2", "options": map[string]any{}}, []string{"queryParameters"}},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1, $2", "options": map[string]any{}}, []string{"parameters"}},
 		"SQL, a transaction with comments": {"kilasflow.postgres", map[string]any{"operation": "transaction", "statements": `[{"sql":"DELETE FROM a -- all of it"},{"sql":" ; "},{"sql":"-- first\nDELETE FROM b"}]`},
 			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "DELETE FROM a -- all of it\n;\n-- first\nDELETE FROM b;", "options": map[string]any{"queryBatching": "transaction"}}, nil},
 		"SQL, a transaction of nothing": {"kilasflow.postgres", map[string]any{"operation": "transaction", "statements": `[{"sql":""}]`},
@@ -96,10 +96,28 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "binaryToPropery"}, nil},
 		"extract, this node's default": {"kilasflow.extractFromFile", nil, "n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "pdf"}, nil},
 
+		"SQL, values from one expression": {"kilasflow.postgres", map[string]any{"statement": "SELECT $1", "parameters": map[string]any{"mode": "expression", "value": "{{ JSON.stringify([$json.a]) }}"}},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT $1", "options": map[string]any{}}, []string{"parameters"}},
+		"SQL, limits of this server's": {"kilasflow.postgres", map[string]any{"statement": "SELECT 1", "maxRows": 5.0, "statementTimeoutSeconds": 3.0},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT 1", "options": map[string]any{}}, []string{"statementTimeoutSeconds", "maxRows"}},
+		"SQL, the limits as they were": {"kilasflow.postgres", map[string]any{"statement": "SELECT 1", "maxRows": 10000.0, "statementTimeoutSeconds": 30.0},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT 1", "options": map[string]any{}}, nil},
+		"set, copies": {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "duplicateItem": true, "duplicateCount": 3.0},
+			"n8n-nodes-base.set", 3.4, map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "duplicateItem": true, "duplicateCount": 2.0, "includeOtherFields": true, "assignments": map[string]any{"assignments": []any{}}, "options": map[string]any{}}, []string{"duplicateItem"}},
+		"set, one copy": {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "duplicateItem": true, "duplicateCount": 1.0},
+			"n8n-nodes-base.set", 3.4, map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "includeOtherFields": true, "assignments": map[string]any{"assignments": []any{}}, "options": map[string]any{}}, nil},
 		"webhook, several methods": {"kilasflow.webhook", map[string]any{"path": "a", "multipleMethods": true, "httpMethods": []any{"GET", "PUT"}},
 			"n8n-nodes-base.webhook", 2.1, map[string]any{"path": "a", "multipleMethods": true, "httpMethod": []any{"GET", "PUT"}, "responseMode": "onReceived", "options": map[string]any{}}, nil},
 		"webhook, one method beside a list switched off": {"kilasflow.webhook", map[string]any{"path": "a", "httpMethod": "POST", "multipleMethods": false, "httpMethods": []any{"GET", "PUT"}},
 			"n8n-nodes-base.webhook", 2, map[string]any{"path": "a", "httpMethod": "POST", "responseMode": "onReceived", "options": map[string]any{}}, nil},
+		"webhook, a filter": {"kilasflow.webhook", map[string]any{"path": "a", "triggerFilter": []any{map[string]any{"field": "{{ $json.body.a }}", "operator": "equals", "value": "1"}}},
+			"n8n-nodes-base.webhook", 2, map[string]any{"path": "a", "httpMethod": "GET", "responseMode": "onReceived", "options": map[string]any{}}, []string{"triggerFilter"}},
+		"webhook, an empty filter": {"kilasflow.webhook", map[string]any{"path": "a", "triggerFilter": []any{}, "deliveryIdHeader": " "},
+			"n8n-nodes-base.webhook", 2, map[string]any{"path": "a", "httpMethod": "GET", "responseMode": "onReceived", "options": map[string]any{}}, nil},
+		"MCP, a time limit": {"kilasflow.mcpClientTool", map[string]any{"serverUrl": "https://mcp.example/mcp", "toolDescription": "d", "requestTimeoutSeconds": 45.0},
+			langchain + "mcpClientTool", 1.2, map[string]any{"endpointUrl": "https://mcp.example/mcp", "description": "d", "serverTransport": "httpStreamable", "include": "all", "options": map[string]any{"timeout": 45000.0}}, nil},
+		"memory, a key and no type": {"kilasflow.memoryBuffer", map[string]any{"sessionKey": "k", "maxAgeMinutes": 5.0},
+			langchain + "memoryBufferWindow", 1.3, map[string]any{"sessionIdType": "customKey", "sessionKey": "k"}, []string{"maxAgeMinutes"}},
 
 		"OpenAI app, another address": {"kilasflow.openAi", map[string]any{"resource": "text", "operation": "message", "baseUrl": "https://proxy.example/v1"},
 			langchain + "openAi", 1.8, map[string]any{"resource": "text", "operation": "message"}, []string{"baseUrl"}},
@@ -210,7 +228,8 @@ func textOfURL(node n8n.Node) string {
 	return url
 }
 
-// What an export leaves out is n8n's default, and what it says arrives.
+// An option that has an equal here arrives, and one that n8n ignores in
+// production does not arrive as one that counts there.
 func TestAnImportKeepsTheSettingsItLost(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -220,6 +239,9 @@ func TestAnImportKeepsTheSettingsItLost(t *testing.T) {
 		want       map[string]any
 		reported   []string
 	}{
+		"MCP, a time limit":       {"@n8n/n8n-nodes-langchain.mcpClientTool", 1.2, `{"endpointUrl":"https://mcp.example/mcp","options":{"timeout":45000}}`, map[string]any{"requestTimeoutSeconds": 45.0}, nil},
+		"MCP, a computed one":     {"@n8n/n8n-nodes-langchain.mcpClientTool", 1.2, `{"endpointUrl":"https://mcp.example/mcp","options":{"timeout":"={{ $json.ms }}"}}`, map[string]any{"requestTimeoutSeconds": expressionMarker("{{ ($json.ms) / 1000 }}")}, nil},
+		"set, copies":             {"n8n-nodes-base.set", 3.4, `{"mode":"raw","jsonOutput":"{}","duplicateItem":true,"duplicateCount":2}`, map[string]any{"duplicateItem": nil}, []string{"duplicateItem"}},
 		"webhook, methods unsaid": {"n8n-nodes-base.webhook", 2.1, `{"path":"a","multipleMethods":true}`, map[string]any{"httpMethods": []any{"GET", "POST"}, "httpMethod": nil}, nil},
 		"webhook, the switch off": {"n8n-nodes-base.webhook", 2.1, `{"path":"a","multipleMethods":false}`, map[string]any{"httpMethods": nil, "httpMethod": "GET"}, nil},
 	} {
