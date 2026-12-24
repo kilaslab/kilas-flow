@@ -242,28 +242,35 @@ server does not know counts as UTC.
 
 #### Format tokens
 
-The tokens follow Luxon:
+The tokens follow Luxon, here and in the [Date & Time](/reference/nodes/date-time/) node:
 
 | Token | Renders |
 | --- | --- |
 | `y`, `yy`, `yyyy` | the year as written, two-digit, four-digit |
 | `M`, `MM`, `MMM`, `MMMM` | the month as a number, padded, short name, full name |
-| `L`, `LL`, `LLL`, `LLLL` | the same, standalone |
+| `L`, `LL`, `LLL`, `LLLL` | the same |
 | `d`, `dd` | the day of the month |
 | `E`/`c`, `EEE`/`ccc`, `EEEE`/`cccc` | the weekday as a number (Monday is 1), short name, full name |
 | `H`, `HH`, `h`, `hh` | the hour, 24-hour or 12-hour |
 | `m`, `mm`, `s`, `ss` | minutes and seconds |
 | `S`, `SSS` | milliseconds, as a number or padded to three digits |
 | `a` | `AM` or `PM` |
-| `Z`, `ZZ`, `ZZZ`, `z` | the offset (`+7`, `+07:00`, `+0700`) or the zone name |
-| `q`, `o`, `ooo` | the quarter, the day of the year, padded |
+| `Z`, `ZZ`, `ZZZ` | the offset: `+7`, `+07:00`, `+0700` |
+| `z`, `ZZZZ` | the zone, `Asia/Jakarta`, and its short name in American English: `EST`, or `GMT+7` where it has none |
+| `q`, `qq`, `o`, `ooo` | the quarter, padded, the day of the year, padded |
 | `W`, `WW`, `kkkk` | the ISO week, padded, and the year it belongs to |
 | `X`, `x` | Unix seconds, milliseconds |
 | `D`, `DD`, `DDD`, `DDDD` | `9/19/2026`, `Sep 19, 2026`, `September 19, 2026`, `Saturday, September 19, 2026` |
-| `t`, `tt` | `3:36 PM`, `3:36:41 PM` |
-| `T`, `TT` | `15:36`, `15:36:41` |
+| `t`, `tt`, `ttt` | `3:36 PM`, `3:36:41 PM`, `3:36:41 PM GMT+7` |
+| `T`, `TT`, `TTT` | `15:36`, `15:36:41`, `15:36:41 GMT+7` |
+| `f`, `ff`, `fff` | `D`, `DD` or `DDD` with the time: `9/19/2026, 3:36 PM` |
+| `F`, `FF`, `FFF` | the same with seconds |
+| `u`, `uu`, `uuu` | the fraction of the second: `041`, `04`, `0` |
+| `G`, `GG`, `yyyyyy`, `kk` | `AD`, `Anno Domini`, the year padded to six digits, the ISO week's year in two |
+| `MMMMM`, `EEEEE` | the first letter of the month and of the weekday |
 
-Text inside `'…'` or `[…]` stays as it is. A token that is not in this table is printed as you wrote it.
+Text inside `'…'` or `[…]` stays as it is. In the Date & Time node, only `'…'` does. A token that is
+not in this table is printed as you wrote it.
 
 `DateTime.fromFormat(text, pattern)` reads only `y yy yyyy M MM MMM MMMM d dd H HH h hh m mm s ss S SSS a
 Z ZZ ZZZ`. It fails on any other, and names the pattern. A larger unit that is not in the pattern is

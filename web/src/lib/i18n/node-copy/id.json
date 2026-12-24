@@ -183,7 +183,7 @@
 		"Minute": "Menit",
 		"Second": "Detik",
 		"Format": "Format",
-		"Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written.": "Kode format: yyyy-MM-dd untuk tanggal, cccc untuk nama hari, HH:mm untuk jam. Teks di dalam tanda kutip satu ditulis apa adanya.",
+		"Luxon's format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time, ZZ for an offset such as +07:00, X for Unix seconds. Text inside single quotes is kept as written.": "Kode format Luxon: yyyy-MM-dd untuk tanggal, cccc untuk nama hari, HH:mm untuk jam, ZZ untuk selisih zona waktu seperti +07:00, X untuk detik Unix. Teks di dalam tanda kutip satu ditulis apa adanya.",
 		"Timezone": "Zona waktu",
 		"IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone.": "Nama zona IANA, misalnya UTC atau Asia/Jakarta. Hanya dipakai untuk tanggal yang tidak membawa zona waktunya sendiri.",
 		"Output field": "Field hasil",

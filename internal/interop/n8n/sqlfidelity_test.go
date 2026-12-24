@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -246,6 +247,25 @@ func TestImportedQueryReplacementsArriveBound(t *testing.T) {
 	}
 	if !named {
 		t.Error("splitting the replacement string on the comma was not reported")
+	}
+}
+
+// The values of a query are one JSON list; a text that goes on after it is not
+// that list, and its first values alone would be another query's.
+func TestValuesThatAreNotOneJSONListAreReported(t *testing.T) {
+	t.Parallel()
+	for values, want := range map[string]any{
+		`[1, "a"]`: "1,a", "[1]\n ": "1", `[1] [2]`: nil, `[1]]`: nil, `[1`: nil, `{"a":1}`: nil,
+	} {
+		exported, lossy := exportOf(t, registry(t), workflow.Node{ID: "a", Name: "N", Type: "kilasflow.postgres", TypeVersion: workflow.V(2),
+			Parameters: map[string]any{"operation": "executeQuery", "query": "SELECT $1", "queryParameters": values}})
+		options, _ := exported.Parameters["options"].(map[string]any)
+		if options["queryReplacement"] != want {
+			t.Errorf("%q: exported %#v, want %#v", values, options["queryReplacement"], want)
+		}
+		if reported := strings.Contains(fmt.Sprint(lossy), "not a JSON array"); reported != (want == nil) {
+			t.Errorf("%q: reported %+v", values, lossy)
+		}
 	}
 }
 

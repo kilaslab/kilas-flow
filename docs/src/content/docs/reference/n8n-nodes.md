@@ -239,6 +239,23 @@ the report:
   `return a.json.x - b.json.x`, not `return a.json.x > b.json.x`.
 - A change it makes to `a` or `b` is not kept. It decides the order and nothing else.
 
+### Date & Time
+
+- Version 1 formats with Moment. Its tokens become Luxon's: `YYYY-MM-DD[T]HH:mm` is
+  `yyyy-MM-dd'T'HH:mm` here. Luxon has nothing for `Do`, `dd` or a small `am`, so the
+  report says what they write instead.
+- An input format stays behind. The node reads `01/02/2026` as the first of February.
+- Version 1 reads a date in one zone and writes it in another. Here a step has one
+  **Timezone**.
+- A step without a zone gets the workflow's in **Timezone**. If the workflow names none,
+  the field reads the server's with `{{ $now.zoneName }}`. A calculation of version 1 gets
+  UTC, which n8n always writes there.
+- *Format a Date* in version 2 gets UTC, unless *Use Workflow Timezone* is on or the date is
+  `$now`, `$today` or another `DateTime`. n8n keeps the offset of a date that has one, and
+  this node does not. The report says so.
+- On the way back, n8n's node names a zone for the current date only. The report says so
+  when another step's zone is not the workflow's.
+
 ### Remove Duplicates
 
 Not in the report: what n8n remembered from earlier executions stays in n8n. The first
@@ -917,6 +934,9 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 A JSON example or a JSON schema becomes a list of attributes when it is flat: texts,
 numbers and true or false. A list, an object, a whole number or a fixed set of
 choices in it is `blocking`. Add that attribute by hand.
+
+Every attribute is required here, so the model is asked for all of them. In n8n it may
+leave out one that is not marked **Required**.
 
 ### Text Classifier
 
