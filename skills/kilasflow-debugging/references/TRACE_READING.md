@@ -43,7 +43,7 @@ An execution whose worker died is taken over within about a minute. It re-runs
 from the beginning, or from the last wait it had come through — so side effects of
 the abandoned attempt may happen twice, and that attempt's trace is deleted when
 the lease is reclaimed (docs: concepts/execution-model). Each wait gives it two
-restarts of its own. The last attempt is made by one execution at a time, so one
+restarts of its own. Last attempts are made one after another, so an execution
 that crashes the server is told apart from those that were only there.
 
 ## One node run

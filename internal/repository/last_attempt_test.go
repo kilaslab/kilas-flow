@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,6 +92,52 @@ func TestARunIsNotGivenUpForTheCrashesOfAnother(t *testing.T) {
 	})
 }
 
+// Every worker of a server that comes back claims at the same moment, and still
+// only one last attempt begins. How long the server was down makes no difference.
+func TestWorkersThatStartTogetherBeginOneLastAttempt(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		tenant := limitedTenant(t, db, "drv-together", "")
+		flow := limitsWorkflow(t, db, tenant, "drv_together_wf")
+		executions := repository.NewExecutionStore(db.DB)
+		const workers = 8
+		runs := queueRuns(t, executions, tenant, flow.ID, workers)
+		for range 2 {
+			if taken := claimAll(t, executions); len(taken) != workers {
+				t.Fatalf("took %d runs, want %d", len(taken), workers)
+			}
+			killWorkers(t, db, tenant, time.Second)
+		}
+		killWorkers(t, db, tenant, time.Hour)
+		for left := len(runs); left > 0; left-- {
+			began := make(chan execution.Record, workers)
+			var together sync.WaitGroup
+			start := make(chan struct{})
+			for range workers {
+				together.Go(func() {
+					<-start
+					record, _, ok, err := executions.ClaimNext(context.Background(), "worker", time.Now().Add(time.Minute))
+					if err != nil {
+						t.Errorf("ClaimNext() error = %v", err)
+					}
+					if ok {
+						began <- record
+					}
+				})
+			}
+			close(start)
+			together.Wait()
+			close(began)
+			if len(began) != 1 {
+				t.Fatalf("%d last attempts began together with %d runs left, want one", len(began), left)
+			}
+			finish(t, executions, tenant, <-began)
+		}
+		if _, ok := claim(t, executions, "worker"); ok {
+			t.Error("there was a run left")
+		}
+	})
+}
+
 // A last attempt that takes hours keeps nobody waiting for longer than a few
 // minutes, and a new run or a cancelled one not at all.
 func TestALongLastAttemptDoesNotHoldTheOthersBack(t *testing.T) {
@@ -98,10 +145,10 @@ func TestALongLastAttemptDoesNotHoldTheOthersBack(t *testing.T) {
 		tenant := limitedTenant(t, db, "drv-long-attempt", "")
 		flow := limitsWorkflow(t, db, tenant, "drv_long_attempt_wf")
 		executions := repository.NewExecutionStore(db.DB)
-		runs := queueRuns(t, executions, tenant, flow.ID, 3)
+		runs := queueRuns(t, executions, tenant, flow.ID, 4)
 		for range 2 {
-			if taken := claimAll(t, executions); len(taken) != 3 {
-				t.Fatalf("took %d runs, want 3", len(taken))
+			if taken := claimAll(t, executions); len(taken) != 4 {
+				t.Fatalf("took %d runs, want 4", len(taken))
 			}
 			killWorkers(t, db, tenant, time.Second)
 		}
@@ -110,18 +157,51 @@ func TestALongLastAttemptDoesNotHoldTheOthersBack(t *testing.T) {
 		}
 		taken := claimAll(t, executions)
 		if len(taken) != 2 || taken[0].ID != runs[0] || taken[1].ID != runs[2] {
-			t.Fatalf("took %+v, want the oldest run and the cancelled one", taken)
+			t.Fatalf("took %d runs, want the oldest and the cancelled one", len(taken))
 		}
 		fresh := queueRuns(t, executions, tenant, flow.ID, 1)
 		if taken := claimAll(t, executions); len(taken) != 1 || taken[0].ID != fresh[0] {
-			t.Fatalf("took %+v, want the new run %s", taken, fresh[0])
+			t.Fatalf("took %d runs, want the new one", len(taken))
 		}
-		if err := db.DB.Table(db.DB.NamingStrategy.TableName("executions")).Where("id = ?", runs[1]).
-			Update("lease_expires_at", time.Now().UTC().Add(-6*time.Minute)).Error; err != nil {
-			t.Fatalf("age the lease: %v", err)
+		if err := db.DB.Table(db.DB.NamingStrategy.TableName("executions")).Where("id = ?", runs[0]).
+			Update("reclaimed_at", time.Now().UTC().Add(-6*time.Minute)).Error; err != nil {
+			t.Fatalf("age the attempt: %v", err)
 		}
 		if taken := claimAll(t, executions); len(taken) != 1 || taken[0].ID != runs[1] {
-			t.Fatalf("took %+v, want %s to have waited long enough", taken, runs[1])
+			t.Fatalf("took %d runs, want the next last attempt and no more", len(taken))
+		}
+	})
+}
+
+// A run that waits for another tenant's last attempt leaves its tenant's place
+// to a queued run, and takes one like a queued run when its turn comes.
+func TestARunHeldBackLeavesItsPlaceToItsTenant(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		busy := limitedTenant(t, db, "drv-held-busy", "")
+		small := limitedTenant(t, db, "drv-held-small", `{"limits":{"maxConcurrentExecutions":1}}`)
+		busyFlow, smallFlow := limitsWorkflow(t, db, busy, "drv_held_busy_wf"), limitsWorkflow(t, db, small, "drv_held_small_wf")
+		executions := repository.NewExecutionStore(db.DB)
+		queueRuns(t, executions, busy, busyFlow.ID, 1)
+		held := queueRuns(t, executions, small, smallFlow.ID, 1)[0]
+		for range 2 {
+			if taken := claimAll(t, executions); len(taken) != 2 {
+				t.Fatalf("took %d runs, want 2", len(taken))
+			}
+			killWorkers(t, db, busy, time.Second)
+			killWorkers(t, db, small, time.Second)
+		}
+		queued := queueRuns(t, executions, small, smallFlow.ID, 2)
+		taken := claimAll(t, executions)
+		if len(taken) != 2 || taken[0].TenantID != busy.ID || taken[1].ID != queued[0] {
+			t.Fatalf("took %d runs, want the last attempt and the small tenant's first queued run", len(taken))
+		}
+		finish(t, executions, busy, taken[0])
+		if taken := claimAll(t, executions); len(taken) != 0 {
+			t.Fatalf("took %d runs, want none: the small tenant has one place", len(taken))
+		}
+		finish(t, executions, small, taken[1])
+		if taken := claimAll(t, executions); len(taken) != 1 || taken[0].ID != held {
+			t.Fatalf("took %d runs, want the one that was held back", len(taken))
 		}
 	})
 }

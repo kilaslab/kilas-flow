@@ -123,9 +123,9 @@ If a process is killed, another worker starts its runs again from the first step
 from the wait they had come through, within about a minute. That is how long a lease
 lasts: a worker renews it every 20 seconds while its run goes on.
 
-A run that was cut off twice makes its third and last attempt alone, so a run that brings
-the server down does not take the others with it. Other such runs wait for it, up to
-five minutes.
+Runs that were cut off twice make their third and last attempt one after another, so that
+the one that brings the server down is found out and the others get through. The next
+one starts when the last has ended, or after five minutes.
 
 ## Sharing a database with your app
 
