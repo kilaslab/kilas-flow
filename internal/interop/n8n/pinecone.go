@@ -283,7 +283,7 @@ func vectorStorePineconeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	parameters["mode"] = mode
 	parameters["pineconeIndex"] = map[string]any{
-		"__rl": true, "mode": "id", "value": toN8NValue(node.Parameters["pineconeIndex"]),
+		"__rl": true, "mode": "id", "value": stringParameter(node.Parameters, "pineconeIndex"),
 	}
 	for n8nKey, kilasKey := range pineconeCarried {
 		if value, present := node.Parameters[kilasKey]; present && value != nil && value != "" {

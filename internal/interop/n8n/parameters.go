@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -449,10 +450,14 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"value": toN8NValue(wrapper[name]),
 			})
 		}
-		return map[string]any{
+		written := map[string]any{
 			"assignments": map[string]any{"assignments": entries},
-			"options":     map[string]any{},
-		}, nil
+			"options":     setOptionsToN8N(node.Parameters),
+		}
+		// A node that writes JSON has no assignments, and is not old.
+		setIncludeToN8N(node.Parameters, written)
+		setModeToN8N(node.Parameters, written)
+		return written, nil
 	}
 
 	entries := make([]any, 0, len(rows))
@@ -2871,7 +2876,7 @@ func stopAndErrorToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason: "this node stops the workflow with no message, so nothing would say why; give it a " +
 				"message before activating",
 		})
-	} else {
+	} else if message != nil && message != "" {
 		parameters["errorMessage"] = fromN8NValue(message)
 	}
 
@@ -3244,6 +3249,17 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	if body, ok := node.Parameters["responseBody"]; ok {
 		parameters["responseBody"] = toN8NValue(body)
 	}
+	if body := node.Parameters["responseBodyJSON"]; respondWith == nodes.RespondWithJSON && body != nil && body != "" {
+		// The form's own field for JSON, which the node reads first; n8n has
+		// one field for both.
+		parameters["responseBody"] = toN8NValue(body)
+	}
+	if respondWith == nodes.RespondWithEventStream {
+		issues = append(issues, ExportIssue{
+			Severity: SeverityBlocking, Field: "respondWith",
+			Reason: "this answer keeps the connection open and sends events, which n8n's node cannot; it does not run there until you choose another answer",
+		})
+	}
 	if url, ok := node.Parameters["redirectURL"]; ok {
 		parameters["redirectURL"] = toN8NValue(url)
 	}
@@ -3347,6 +3363,9 @@ func executeWorkflowToKilas(node Node) (map[string]any, []Unsupported) {
 
 func executeWorkflowToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	locator, _ := property.ReadLocator(node.Parameters["workflowId"])
+	if locator.Value == nil {
+		locator.Value = ""
+	}
 	parameters := map[string]any{
 		"workflowId": map[string]any{
 			property.LocatorSentinel: true,
@@ -4016,8 +4035,8 @@ func dateUnit(unit string) string {
 // withDateOutputField carries n8n's output field name, under either of the two
 // spellings it has used. Absent, each operation keeps n8n's own default:
 // formattedDate for a format, newDate for arithmetic, timeDifference for a
-// comparison — because a downstream `{{ $json.formattedDate }}` that resolves
-// empty is a silent break.
+// comparison and so on — because a downstream `{{ $json.formattedDate }}` that
+// resolves empty is a silent break.
 func withDateOutputField(parameters map[string]any, options map[string]any, node Node, operation string) map[string]any {
 	name := defaultString(stringParameter(node.Parameters, "outputFieldName"), stringParameter(options, "outputFieldName"))
 	if name == "" {
@@ -5336,6 +5355,19 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 // options.
 func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written, issues := packToN8N(node)
+	if written == nil {
+		written = map[string]any{}
+	}
+	// Written out always: n8n reads a CSV when there is none, this node a PDF.
+	switch operation := strings.TrimSpace(textOf(written["operation"])); strings.ToLower(operation) {
+	case "":
+		written["operation"] = nodes.ExtractOperationPDF
+	case nodes.ExtractOperationJSON:
+		written["operation"] = "fromJson"
+	case strings.ToLower(nodes.ExtractOperationToBinary), "binarytopropery":
+		// Spelled as n8n spells it.
+		written["operation"] = "binaryToPropery"
+	}
 	lifted := map[string]any{}
 	if rawData, present := written["rawData"]; present {
 		delete(written, "rawData")
@@ -7040,7 +7072,7 @@ func toolCalculatorToKilas(node Node) (map[string]any, []Unsupported) {
 func toolCalculatorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{
 		"description": toN8NValue(node.Parameters["toolDescription"]),
-	}, nil
+	}, toolNameLossy(node)
 }
 
 // toolThinkToKilas maps n8n's Think tool. Its only parameter is the
@@ -7061,7 +7093,7 @@ func toolThinkToKilas(node Node) (map[string]any, []Unsupported) {
 func toolThinkToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{
 		"description": toN8NValue(node.Parameters["toolDescription"]),
-	}, nil
+	}, toolNameLossy(node)
 }
 
 // serpAPIOptionKeys are the options n8n's SerpAPI tool stores, by SerpAPI's
@@ -7107,7 +7139,7 @@ func toolSerpAPIToKilas(node Node) (map[string]any, []Unsupported) {
 // description only when it differs from LangChain's, which n8n's node then
 // has no field for.
 func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	var lossy []Lossy
+	lossy := toolNameLossy(node)
 	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultSerpAPIToolDescription {
 		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's SerpAPI tool has no description of its own; the model gets LangChain's"})
 	}
@@ -7238,7 +7270,7 @@ func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
 // name survives the trip.
 func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{
-		"name":        toN8NValue(node.Parameters["toolName"]),
+		"name":        defaultString(stringParameter(node.Parameters, "toolName"), nodes.NormalizeToolName(node.Name)),
 		"description": toN8NValue(node.Parameters["toolDescription"]),
 		"language":    defaultString(stringParameter(node.Parameters, "language"), nodes.CodeToolLanguageJavaScript),
 	}
@@ -7264,7 +7296,7 @@ func toolWikipediaToKilas(node Node) (map[string]any, []Unsupported) {
 // toolWikipediaToN8N writes n8n's parameterless node. A description or an
 // edition other than n8n's fixed ones has nowhere to go, and is named.
 func toolWikipediaToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	var lossy []Lossy
+	lossy := toolNameLossy(node)
 	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultWikipediaToolDescription {
 		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's Wikipedia tool has no description of its own; the model gets LangChain's"})
 	}
@@ -8105,20 +8137,30 @@ func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 func outputParserToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	lossy := make([]Lossy, 0)
 	parameters := map[string]any{}
-	switch stringParameter(node.Parameters, "schemaType") {
-	case "jsonSchema":
+	mode, field := stringParameter(node.Parameters, "schemaType"), "jsonSchema"
+	switch mode {
+	case ai.OutputSchemaJSONSchema, ai.OutputSchemaItemList, "":
 		parameters["schemaType"] = "manual"
-		if schema := node.Parameters["jsonSchema"]; schema != nil && schema != "" {
-			parameters["inputSchema"] = toN8NValue(schema)
+		schema := parserDocumentText(node.Parameters["jsonSchema"])
+		if mode == ai.OutputSchemaItemList {
+			schema = itemListSchema(node)
 		}
+		parameters["inputSchema"] = schema
 	default:
 		// exampleJson, and anything a hand-built document holds instead:
 		// n8n's default mode is the example, so that is what an unknown
 		// mode degrades to rather than a version n8n cannot open.
+		field = "exampleJson"
 		parameters["schemaType"] = "fromJson"
-		if example := node.Parameters["exampleJson"]; example != nil && example != "" {
-			parameters["jsonSchemaExample"] = toN8NValue(example)
-		}
+		parameters["jsonSchemaExample"] = parserDocumentText(node.Parameters["exampleJson"])
+	}
+	if parameters["inputSchema"] == nil && parameters["jsonSchemaExample"] == nil {
+		// n8n runs its own built-in document in place of a missing one.
+		lossy = append(lossy, Lossy{
+			Severity: SeverityBlocking, Field: field,
+			Reason: "this parser says nothing about the shape of the answer that can be written out; enter it in n8n, which uses an " +
+				"example of its own until then",
+		})
 	}
 	// This server counts retries; n8n toggles a model call. Any nonzero
 	// count is auto-fix on.
@@ -9260,10 +9302,22 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 // snake case.
 func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
-	for _, key := range []string{"resource", "operation", "modelId", "jsonOutput", "text", "language", "baseUrl"} {
+	for _, key := range []string{"resource", "operation", "modelId", "jsonOutput", "text", "language"} {
 		if value, present := node.Parameters[key]; present {
 			parameters[key] = toN8NValue(value)
 		}
+	}
+	// n8n keeps the address in the credential.
+	var lossy []Lossy
+	own := "https://api.openai.com/v1"
+	if gemini {
+		own = geminiEmbeddingsBaseURL
+	}
+	if base := strings.TrimRight(stringParameter(node.Parameters, "baseUrl"), "/"); base != "" && base != own {
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "baseUrl",
+			Reason: fmt.Sprintf("this node calls %s; n8n takes the address from the credential, so set it there", shownText(base)),
+		})
 	}
 	if messages, present := node.Parameters["messages"]; present {
 		if collection, isCollection := messages.(map[string]any); isCollection {
@@ -9297,7 +9351,7 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 			parameters["options"] = carried
 		}
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 func appMessageRowsToN8N(rows any, gemini bool) any {

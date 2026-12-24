@@ -1,0 +1,130 @@
+package n8n_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+// What an export writes is what n8n's node of that type reads, under the type
+// that does the same thing there.
+func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
+	t.Parallel()
+	const (
+		embeddings = "kilasflow.embeddings"
+		parser     = "kilasflow.outputParser"
+		langchain  = "@n8n/n8n-nodes-langchain."
+	)
+	catalogue := registry(t)
+	for name, test := range map[string]struct {
+		nodeType   string
+		parameters map[string]any
+		wantType   string
+		wantAt     float64
+		want       map[string]any
+		reported   []string
+	}{
+		"http, a JSON body never written": {"kilasflow.httpRequest", map[string]any{"method": "POST", "url": "https://example.com", "sendBody": true, "bodyType": "json"},
+			"n8n-nodes-base.httpRequest", 4.2, map[string]any{"method": "POST", "url": "https://example.com", "options": map[string]any{}, "sendBody": true, "contentType": "json", "specifyBody": "json"}, nil},
+
+		"embeddings, OpenAI": {embeddings, map[string]any{"model": "text-embedding-3-large", "baseUrl": "https://api.openai.com/v1", "timeout": 60000.0},
+			langchain + "embeddingsOpenAi", 1.2, map[string]any{"model": "text-embedding-3-large", "options": map[string]any{}}, nil},
+		"embeddings, another address": {embeddings, map[string]any{"model": "m", "baseUrl": "https://openrouter.ai/api/v1", "mode": "cluster", "timeout": 5000.0},
+			langchain + "embeddingsOpenAi", 1.2, map[string]any{"model": "m", "options": map[string]any{"baseURL": "https://openrouter.ai/api/v1"}}, []string{"timeout"}},
+		"embeddings, Ollama": {embeddings, map[string]any{"model": "nomic-embed-text", "baseUrl": "http://localhost:11434/v1", "mode": "cluster"},
+			langchain + "embeddingsOllama", 1, map[string]any{"model": "nomic-embed-text"}, nil},
+		"embeddings, Ollama elsewhere": {embeddings, map[string]any{"baseUrl": "http://ollama.internal:11434/v1/"},
+			langchain + "embeddingsOllama", 1, map[string]any{"model": "text-embedding-3-small"}, []string{"baseUrl"}},
+		"embeddings, Gemini": {embeddings, map[string]any{"model": "gemini-embedding-001", "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai"},
+			langchain + "embeddingsGoogleGemini", 1, map[string]any{"modelName": "models/gemini-embedding-001"}, nil},
+
+		"parser, a list of texts": {parser, map[string]any{"schemaType": "itemList", "jsonSchema": `{"type":"string"}`, "maxRetries": 0.0},
+			langchain + "outputParserItemList", 1, map[string]any{"options": map[string]any{}}, nil},
+		"parser, a list of texts asked for again": {parser, map[string]any{"schemaType": "itemList", "jsonSchema": `{"type":"string"}`, "maxRetries": 2.0},
+			langchain + "outputParserItemList", 1, map[string]any{"options": map[string]any{}}, []string{"maxRetries"}},
+		"parser, a list of objects": {parser, map[string]any{"schemaType": "itemList", "jsonSchema": `{"type":"object"}`, "maxRetries": 0.0},
+			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "manual", "autoFix": false,
+				"inputSchema": "{\n  \"items\": {\n    \"type\": \"object\"\n  },\n  \"type\": \"array\"\n}"}, nil},
+		"parser, the schema alone": {parser, map[string]any{"jsonSchema": map[string]any{"type": "object"}, "maxRetries": 0.0},
+			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "manual", "autoFix": false, "inputSchema": "{\n  \"type\": \"object\"\n}"}, nil},
+		"parser, nothing": {parser, map[string]any{"schemaType": "exampleJson", "maxRetries": 0.0},
+			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "fromJson", "autoFix": false}, []string{"exampleJson"}},
+
+		"SQL, a query": {"kilasflow.postgres", map[string]any{"operation": "query", "statement": "SELECT * FROM people WHERE id = $1", "parameters": "[7]"},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "SELECT * FROM people WHERE id = $1", "options": map[string]any{"queryReplacement": "7"}}, nil},
+		"SQL, MySQL's placeholders": {"kilasflow.mysql", map[string]any{"operation": "execute", "executeStatement": "UPDATE people SET name = ? WHERE id = ?", "parameters": `["Ani",7]`},
+			"n8n-nodes-base.mySql", 2.5, map[string]any{"operation": "executeQuery", "query": "UPDATE people SET name = $1 WHERE id = $2", "options": map[string]any{"queryReplacement": "Ani,7"}}, nil},
+		"SQL, a question mark in a text": {"kilasflow.mysql", map[string]any{"statement": "SELECT 'ok?' WHERE 1 = ?", "parameters": "[1]"},
+			"n8n-nodes-base.mySql", 2.5, map[string]any{"operation": "executeQuery", "query": "SELECT 'ok?' WHERE 1 = ?", "options": map[string]any{"queryReplacement": "1"}}, []string{"statement"}},
+		"SQL, a transaction": {"kilasflow.postgres", map[string]any{"operation": "transaction", "statements": `[{"sql":"DELETE FROM a;"},{"sql":"DELETE FROM b"}]`},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "DELETE FROM a;\nDELETE FROM b;", "options": map[string]any{"queryBatching": "transaction"}}, nil},
+		"SQL, a transaction with values": {"kilasflow.postgres", map[string]any{"operation": "transaction", "statements": `[{"sql":"DELETE FROM a WHERE id = $1","parameters":[1]}]`},
+			"n8n-nodes-base.postgres", 2.7, map[string]any{"operation": "executeQuery", "query": "DELETE FROM a WHERE id = $1;", "options": map[string]any{"queryBatching": "transaction"}}, []string{"statements"}},
+
+		"set, JSON": {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "include": "none"},
+			"n8n-nodes-base.set", 3.4, map[string]any{"mode": "raw", "jsonOutput": `{"a":1}`, "includeOtherFields": false, "assignments": map[string]any{"assignments": []any{}}, "options": map[string]any{}}, nil},
+		"respond, JSON": {"kilasflow.respondToWebhook", map[string]any{"respondWith": "json", "responseBodyJSON": map[string]any{"mode": "expression", "value": "{{ $json }}"}},
+			"n8n-nodes-base.respondToWebhook", 1.1, map[string]any{"respondWith": "json", "responseBody": "={{ $json }}", "options": map[string]any{}}, nil},
+		"respond, events": {"kilasflow.respondToWebhook", map[string]any{"respondWith": "eventStream", "channel": "a"},
+			"n8n-nodes-base.respondToWebhook", 1.1, map[string]any{"respondWith": "eventStream", "options": map[string]any{}}, []string{"respondWith"}},
+		"extract, JSON": {"kilasflow.extractFromFile", map[string]any{"operation": "json", "destinationKey": "data"},
+			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "fromJson", "destinationKey": "data"}, nil},
+		"extract, base64": {"kilasflow.extractFromFile", map[string]any{"operation": "binarytoproperty"},
+			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "binaryToPropery"}, nil},
+		"extract, this node's default": {"kilasflow.extractFromFile", nil, "n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "pdf"}, nil},
+
+		"OpenAI app, another address": {"kilasflow.openAi", map[string]any{"resource": "text", "operation": "message", "baseUrl": "https://proxy.example/v1"},
+			langchain + "openAi", 1.8, map[string]any{"resource": "text", "operation": "message"}, []string{"baseUrl"}},
+		"summary, a named text": {"kilasflow.chainSummarization", map[string]any{"textToSummarize": "={{ $json.body }}"},
+			langchain + "chainSummarization", 2.1, map[string]any{"operationMode": "nodeInputJson"}, []string{"textToSummarize"}},
+		"a tool's own name": {"kilasflow.thinkTool", map[string]any{"toolName": "ponder", "toolDescription": "think"},
+			langchain + "toolThink", 1.1, map[string]any{"description": "think"}, []string{"toolName"}},
+		"a sub-workflow not chosen": {"kilasflow.executeWorkflow", nil,
+			"n8n-nodes-base.executeWorkflow", 1.2, map[string]any{"workflowId": map[string]any{"__rl": true, "mode": "id", "value": ""}, "options": map[string]any{}}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			exported, lossy := exportOf(t, catalogue, workflow.Node{ID: "a", Name: "N", Type: test.nodeType, TypeVersion: workflow.V(1), Parameters: test.parameters})
+			if exported.Type != test.wantType || exported.TypeVersion != test.wantAt {
+				t.Errorf("exported as %s %v, want %s %v", exported.Type, exported.TypeVersion, test.wantType, test.wantAt)
+			}
+			if !reflect.DeepEqual(exported.Parameters, test.want) {
+				t.Errorf("parameters = %#v,\nwant %#v", exported.Parameters, test.want)
+			}
+			var fields []string
+			for _, loss := range lossy {
+				fields = append(fields, loss.Field)
+			}
+			if !reflect.DeepEqual(fields, test.reported) {
+				t.Errorf("reported %+v, want %v", lossy, test.reported)
+			}
+		})
+	}
+}
+
+// A GOWA node runs as an HTTP request here and goes back as one, with the
+// message it sends.
+func TestAGOWAMessageGoesBackWithItsBody(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, legacyNodeFixture("@aldinokemal2104/n8n-nodes-gowa.gowa", 1, `{"resource":"send","operation":"message","phone":"={{ $json.phone }}","message":"Hello"}`))
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := exportedNode(t, exported.Document, "Legacy")
+	want := map[string]any{"parameters": []any{map[string]any{"name": "message", "value": "Hello"}, map[string]any{"name": "phone", "value": "={{ $json.phone }}"}}}
+	if !strings.HasSuffix(textOfURL(node), "/send/message") || node.Parameters["specifyBody"] != "keypair" || !reflect.DeepEqual(node.Parameters["bodyParameters"], want) {
+		t.Errorf("exported %s with %#v", node.Type, node.Parameters)
+	}
+	if _, present := node.Parameters["jsonBody"]; present {
+		t.Errorf("jsonBody = %#v, want none beside the fields", node.Parameters["jsonBody"])
+	}
+}
+
+func textOfURL(node n8n.Node) string {
+	url, _ := node.Parameters["url"].(string)
+	return url
+}

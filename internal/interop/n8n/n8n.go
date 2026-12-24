@@ -847,7 +847,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOpenAi", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, toKilas: embeddingsOpenAiToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1.2, toKilas: embeddingsOpenAiToKilas, toN8N: embeddingsOpenAiToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePGVector", kilasType: VectorStorePGVectorNodeType, kilasVersion: workflow.V(1),
@@ -3501,6 +3501,16 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			if legacy, ok := spreadsheetFileExportMapping(node); ok {
 				entry = legacy
 			}
+			// One node here is several of n8n's, and its settings say which.
+			if own, ok := embeddingsExportMapping(node); ok {
+				entry = own
+			}
+			if own, ok := itemListParserExportMapping(node); ok {
+				entry = own
+			}
+			if own, ok := writtenSQLExportMapping(node, entry); ok {
+				entry = own
+			}
 		}
 		if !supported {
 			// A node this installation runs for a community n8n package goes
@@ -3579,7 +3589,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// parameters themselves are never one, whatever they are called.
 			exported.Parameters = make(map[string]any, len(parameters))
 			for key, value := range parameters {
-				exported.Parameters[key] = toN8NTree(value)
+				// A setting nobody filled in is left out, as n8n leaves it: a
+				// null is no default there, and an expression reads it as text.
+				if value != nil {
+					exported.Parameters[key] = toN8NTree(value)
+				}
 			}
 			for _, issue := range issues {
 				issue.NodeName = node.Name
