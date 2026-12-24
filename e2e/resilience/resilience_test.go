@@ -104,3 +104,18 @@ func TestCompareKnowsWhatAnExportCorrects(t *testing.T) {
 		}
 	}
 }
+
+// A soak is compared with a part of itself in which old runs have begun to go,
+// and that ends before the last quarter.
+func TestEarlyPartBeginsAfterTheFirstRunsWent(t *testing.T) {
+	for minutes, want := range map[int][2]float64{30: {7.5, 15}, 60: {35, 40}, 90: {35, 45}, 120: {35, 60}, 300: {75, 150}} {
+		rows := make([]map[string]float64, minutes*4)
+		for index := range rows {
+			rows[index] = map[string]float64{"minutes": float64(index) / 4}
+		}
+		from, to := earlyPart(rows)
+		if got := [2]float64{rows[from]["minutes"], rows[to]["minutes"]}; got != want {
+			t.Errorf("a soak of %d minutes is compared from %v, want %v", minutes, got, want)
+		}
+	}
+}

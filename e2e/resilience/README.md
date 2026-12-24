@@ -101,8 +101,9 @@ of its batches, whatever was killed on the way.
 **Soak.** A mix of webhooks, API endpoints, chats, forms, waits, files, loops, reports
 made by expressions and data table writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
-last quarter of the run with the second one, so that a slow leak shows and the
-warm-up does not count. Short soaks only prove that the harness works: an hour
+last quarter of the run with the second one, or in a short soak with minutes 35
+to 40, when old runs have begun to go. So a slow leak shows and the warm-up does
+not count. Short soaks only prove that the harness works: an hour
 is the least that says anything. Its log gets a line every ten minutes, which
 is what is left when the machine it ran on disappears.
 

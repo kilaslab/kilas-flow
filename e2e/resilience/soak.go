@@ -894,7 +894,7 @@ func percentile(values []float64, rank float64) float64 {
 func median(values []float64) float64 { return percentile(values, 50) }
 
 // judgeSoak waits for the work to drain, checks that every accepted run did
-// its work once, and compares the last quarter of the run with the second.
+// its work once, and compares the last quarter of the run with an early part of it.
 func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, options soakOptions, load *soakLoad, sampler *sampler) error {
 	lost, repeated, delivered := []string{}, []string{}, 0
 	drained := eventually(ctx, 3*time.Minute, func() error {
@@ -990,11 +990,10 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		}
 		return median(values)
 	}
-	facts := map[string]any{}
+	from, to := earlyPart(sampler.rows)
+	facts := map[string]any{"comparedFromMinute": sampler.rows[from]["minutes"], "comparedToMinute": sampler.rows[to]["minutes"]}
 	for _, column := range sampler.columns {
-		// The first quarter is warm-up: caches fill, and nothing has been old
-		// enough to prune.
-		early, late := level(column, quarter, 2*quarter), level(column, 3*quarter, len(sampler.rows))
+		early, late := level(column, from, to), level(column, 3*quarter, len(sampler.rows))
 		facts[column] = []float64{early, late}
 		limit, watched := growthLimit(deployment.Driver, column)
 		if !watched {
@@ -1002,7 +1001,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		}
 		var err error
 		if late > early*limit.factor+limit.slack {
-			err = fmt.Errorf("the median went from %.1f in the second quarter to %.1f in the last", early, late)
+			err = fmt.Errorf("the median went from %.1f between minutes %.0f and %.0f to %.1f in the last quarter", early, sampler.rows[from]["minutes"], sampler.rows[to]["minutes"], late)
 		}
 		report.check(column+" is level", err)
 	}
@@ -1036,10 +1035,31 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	return nil
 }
 
+// settled is a minute after the pruner's first pass that finds runs older than
+// the twenty minutes they are kept for. It comes by every quarter of an hour.
+// The database grows a little until minute 45, which the limits leave room for.
+const settled = 35
+
+// earlyPart is what the last quarter is compared with: the second quarter, for
+// the first is warm-up, or what is left of it after settled. In a soak of an
+// hour that is the third quarter's first minutes. One that is too short for
+// that says little either way.
+func earlyPart(rows []map[string]float64) (from, to int) {
+	quarter := len(rows) / 4
+	from = quarter
+	for from < len(rows) && rows[from]["minutes"] < settled {
+		from++
+	}
+	if to = max(2*quarter, from+quarter/3); to > 3*quarter {
+		return quarter, 2 * quarter
+	}
+	return from, to
+}
+
 type growth struct{ factor, slack float64 }
 
-// growthLimit is how much a median may rise between the second quarter and
-// the last and still be called level. A leak worth the name outgrows both.
+// growthLimit is how much a median may rise between the early part and the
+// last quarter and still be called level. A leak worth the name outgrows both.
 func growthLimit(driver, column string) (growth, bool) {
 	switch {
 	case strings.HasSuffix(column, ".liveHeapMiB"):
