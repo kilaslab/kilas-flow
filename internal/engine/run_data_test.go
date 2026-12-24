@@ -38,6 +38,19 @@ func TestDataReadBackIsCountedWithTheRuns(t *testing.T) {
 	read(t.Context(), megabyte)()
 	taken(0, "for a small run")
 
+	reads, readAll, answered, err := setup.service.HoldAnswer(t.Context(), 10*megabyte, 5*megabyte)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken(25, "for an answer that is kept, and reading for it")
+	read(reads, 15*megabyte)()
+	taken(25, "whatever it reads")
+	readAll()
+	taken(10, "while the answer is sent")
+	answered()
+	readAll()
+	taken(0, "after it was sent")
+
 	account := setup.pool.Account()
 	account.Hold(10 * megabyte)
 	run := runmemory.With(t.Context(), account)

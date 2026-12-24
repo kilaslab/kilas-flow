@@ -55,6 +55,15 @@ func (sizes DataSizes) Total() int64 {
 	return total
 }
 
+// Largest is the largest text of all.
+func (sizes DataSizes) Largest() int64 {
+	largest := max(sizes.Input, sizes.Output)
+	for _, run := range sizes.NodeRuns {
+		largest = max(largest, run.Input, run.Output, run.Response, run.Error, run.Console, run.AILog)
+	}
+	return largest
+}
+
 // GetHead is Get without the data: the execution without its input and output,
 // and of each node run only which one it was and how it ended.
 func (store *GORMExecutionStore) GetHead(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {

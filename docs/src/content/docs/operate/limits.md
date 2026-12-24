@@ -152,6 +152,10 @@ Opening such a run takes its turn for the same memory. The editor loads up to 20
 shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data
 the server never has the memory for, and `503` when it had none for 30 seconds.
 
+A whole run is put together in a temporary file first. Give the container a temporary folder on a
+disk, or set `TMPDIR` to one. In a `tmpfs`, or with nowhere to write, the answer takes memory instead,
+so the largest run that can be downloaded is smaller.
+
 ## Measure your own
 
 You need the repository and a PostgreSQL server:

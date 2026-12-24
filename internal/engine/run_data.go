@@ -144,7 +144,7 @@ func (service *Service) LoadData(ctx context.Context, tenant repository.TenantSc
 // is read back, and waits a while for them. A few are not asked for. done is
 // called when what was read is let go. What a run reads counts as its own.
 func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(), err error) {
-	if service.memory == nil || bytes <= smallRead {
+	if service.memory == nil || bytes <= smallRead || ctx.Value(readsAskedFor{}) != nil {
 		return func() {}, nil
 	}
 	if runmemory.Gathering(ctx) {
@@ -157,6 +157,34 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 		}
 		return sync.OnceFunc(func() { account.Give(bytes) }), nil
 	}
+	account, err := service.accountToRead(ctx, bytes)
+	if err != nil {
+		return nil, err
+	}
+	return account.Close, nil
+}
+
+// readsAskedFor marks the context of reads whose memory was asked for before.
+type readsAskedFor struct{}
+
+// HoldAnswer asks for the memory of an answer that is put together from a run's
+// texts and kept until done is called, and for reading those one by one, until
+// read is called. Reads with the context that it returns ask for no more.
+func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (reads context.Context, read, done func(), err error) {
+	reads = context.WithValue(ctx, readsAskedFor{}, true)
+	if service.memory == nil {
+		return reads, func() {}, func() {}, nil
+	}
+	reading := largest * dataCopies
+	account, err := service.accountToRead(ctx, answer+reading)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return reads, sync.OnceFunc(func() { account.Give(reading) }), account.Close, nil
+}
+
+// accountToRead has bytes for a reader that is not a run.
+func (service *Service) accountToRead(ctx context.Context, bytes int64) (*runmemory.Account, error) {
 	waiting, cancel := context.WithTimeoutCause(ctx, readWait, ErrRunReadBusy)
 	defer cancel()
 	account := service.memory.Account()
@@ -167,5 +195,5 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 	case err != nil:
 		return nil, err
 	}
-	return account.Close, nil
+	return account, nil
 }

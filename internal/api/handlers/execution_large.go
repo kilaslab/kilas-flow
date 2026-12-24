@@ -32,7 +32,8 @@ import (
 //
 // It is written to the side first and sent when it is whole. An error on the
 // way is then an error, and not half an answer, and a slow reader keeps a file
-// open and nothing else: no memory, no database connection.
+// open and nothing else: no memory, no database connection. Where the server has
+// no disk for it, the answer is in memory, and asked for like all other data.
 
 const (
 	// largeAnswer is up to how much data an answer is made in memory whole, and
@@ -46,6 +47,8 @@ const (
 	// sendPiece is sent within sendWithin, or the reader is gone.
 	sendPiece  = 1 << 20
 	sendWithin = time.Minute
+	// sendHeldWithin is the same for an answer that is in memory.
+	sendHeldWithin = 10 * time.Second
 )
 
 // runDataReader reads a run a piece at a time (engine.Service).
@@ -55,7 +58,7 @@ type runDataReader interface {
 	DataSizes(ctx context.Context, tenant repository.TenantScope, executionID string) (repository.DataSizes, error)
 	LoadNodeRuns(ctx context.Context, tenant repository.TenantScope, executionID string, nodeRunIDs []string, omit ...repository.RunData) ([]execution.NodeRun, error)
 	LoadData(ctx context.Context, tenant repository.TenantScope, executionID, nodeRunID string, text repository.RunData, size int64) (data []byte, done func(), err error)
-	ReadMemory(ctx context.Context, bytes int64) (done func(), err error)
+	HoldAnswer(ctx context.Context, answer, largest int64) (reads context.Context, read, done func(), err error)
 }
 
 // answerLarge answers for a run with much data, and for one that has more than
@@ -91,7 +94,7 @@ func (handler *Executions) answerLarge(ctx huma.Context, next func(huma.Context)
 	defer free()
 	answer := &runAnswer{
 		handler: handler, reader: reader, tenant: tenant, executionID: executionID,
-		most: most, limited: limited, format: "application/json", ctx: ctx,
+		most: most, limited: limited, format: "application/json", ctx: ctx, reads: ctx.Context(),
 	}
 	defer answer.spool.discard()
 	if err := answer.write(); err != nil {
@@ -144,7 +147,9 @@ type runAnswer struct {
 	omittedRuns map[string]*OmittedNodeRunData
 	format      string
 	ctx         huma.Context
-	spool       spool
+	// reads is what the run's data is read with.
+	reads context.Context
+	spool spool
 }
 
 // leaveOut takes texts out of what is answered, the largest first, until the
@@ -197,9 +202,11 @@ func (answer *runAnswer) write() error {
 	if answer.limited {
 		answer.leaveOut(answer.most)
 	}
-	if err := answer.makeRoom(ctx); err != nil {
+	read, err := answer.makeRoom(ctx)
+	if err != nil {
 		return executionLookupProblem(ctx, err)
 	}
+	defer read()
 	record.NodeRuns = nil
 	resource := executionResource(withoutForeignCaller(ctx, record))
 	answer.handler.addWaitingLinks(ctx, record, &resource)
@@ -226,7 +233,7 @@ func (answer *runAnswer) text(nodeRunID string, name repository.RunData, size in
 		return nil
 	}
 	return func() error {
-		data, done, err := answer.reader.LoadData(answer.ctx.Context(), answer.tenant, answer.executionID, nodeRunID, name, size)
+		data, done, err := answer.reader.LoadData(answer.reads, answer.tenant, answer.executionID, nodeRunID, name, size)
 		if err != nil {
 			return err
 		}
@@ -333,7 +340,7 @@ func (answer *runAnswer) piece(sizes []repository.NodeRunSizes, apart apart, fir
 	for _, run := range sizes {
 		ids = append(ids, run.ID)
 	}
-	runs, err := answer.reader.LoadNodeRuns(answer.ctx.Context(), answer.tenant, answer.executionID, ids, apart.names()...)
+	runs, err := answer.reader.LoadNodeRuns(answer.reads, answer.tenant, answer.executionID, ids, apart.names()...)
 	if err != nil {
 		return err
 	}
@@ -369,25 +376,27 @@ func (answer *runAnswer) piece(sizes []repository.NodeRunSizes, apart apart, fir
 	return nil
 }
 
-// makeRoom has the answer written to a file, or in memory if it is small.
-func (answer *runAnswer) makeRoom(ctx context.Context) error {
+// makeRoom has the answer written to a file, or in memory if it is small. read
+// is called when all of the run is read.
+func (answer *runAnswer) makeRoom(ctx context.Context) (read func(), err error) {
 	const aboutNodeRun = 512 // its fields besides the data
 	size := answer.sizes.Total() + aboutNodeRun*int64(len(answer.sizes.NodeRuns))
 	if size <= answerInMemory {
-		return nil
+		return func() {}, nil
 	}
-	file, err := os.CreateTemp("", "kilasflow-run-*.json")
-	if err == nil {
-		answer.spool.file = file
-		// Nobody else needs its name, and a server that is killed leaves
-		// nothing behind. Windows removes it when it is closed (see discard).
-		_ = os.Remove(file.Name())
-		return nil
+	if !filesAreMemory(os.TempDir()) {
+		if file, err := os.CreateTemp("", "kilasflow-run-*.json"); err == nil {
+			answer.spool.file = file
+			// Nobody else needs its name, and a server that is killed leaves
+			// nothing behind. Windows removes it when it is closed (see discard).
+			_ = os.Remove(file.Name())
+			return func() {}, nil
+		}
 	}
-	// A server that may write nowhere but its database holds it in memory. The
-	// buffer has its size twice over while it grows.
-	answer.spool.done, err = answer.reader.ReadMemory(ctx, 3*size)
-	return err
+	// Asked for at once with what reading it takes: an answer that had its
+	// room and waited for more could wait for itself.
+	answer.reads, read, answer.spool.done, err = answer.reader.HoldAnswer(ctx, size, answer.sizes.Largest())
+	return read, err
 }
 
 // texts are the places in an answer where a text of the run comes later.
@@ -477,8 +486,12 @@ func (answer *runAnswer) send() {
 		_ = controller.Flush()
 		_ = controller.SetWriteDeadline(time.Time{})
 	}()
+	within := sendWithin
+	if answer.spool.done != nil {
+		within = sendHeldWithin
+	}
 	for sent := int64(0); sent < size; {
-		_ = controller.SetWriteDeadline(time.Now().Add(sendWithin))
+		_ = controller.SetWriteDeadline(time.Now().Add(within))
 		count, err := io.CopyN(w, content, min(sendPiece, size-sent))
 		if sent += count; err != nil {
 			// The length was promised, so the reader sees that this is not all.
@@ -487,36 +500,66 @@ func (answer *runAnswer) send() {
 	}
 }
 
-// spool holds what is written to it, in its file if it has one.
+// spool holds what is written to it, in its file if it has one. Without one it
+// is in pieces, so none of it is copied while it grows.
 type spool struct {
-	buffer bytes.Buffer
+	pieces [][]byte
 	file   *os.File
 	size   int64
 	// done gives back the memory that was asked for it.
 	done func()
 }
 
-// spoolBuffer is how much is written to the file together.
-const spoolBuffer = 256 << 10
+// spoolPiece is how much is written to the file together.
+const spoolPiece = 256 << 10
 
 func (spool *spool) Write(text []byte) (int, error) {
-	spool.size += int64(len(text))
-	if spool.file != nil && spool.buffer.Len()+len(text) > spoolBuffer {
-		if _, err := spool.buffer.WriteTo(spool.file); err != nil {
-			return 0, err
+	for rest := text; len(rest) > 0; {
+		last := len(spool.pieces) - 1
+		if last < 0 || len(spool.pieces[last]) == spoolPiece {
+			if err := spool.nextPiece(); err != nil {
+				return 0, err
+			}
+			last = len(spool.pieces) - 1
 		}
-		if len(text) > spoolBuffer {
-			return spool.file.Write(text)
-		}
+		piece := spool.pieces[last]
+		count := min(len(rest), spoolPiece-len(piece))
+		spool.pieces[last] = append(piece, rest[:count]...)
+		rest = rest[count:]
 	}
-	return spool.buffer.Write(text)
+	spool.size += int64(len(text))
+	return len(text), nil
+}
+
+// nextPiece makes room for more. With a file there is only one piece, which is
+// written to it when it is full.
+func (spool *spool) nextPiece() error {
+	if spool.file == nil || len(spool.pieces) == 0 {
+		spool.pieces = append(spool.pieces, make([]byte, 0, spoolPiece))
+		return nil
+	}
+	return spool.flush()
+}
+
+func (spool *spool) flush() error {
+	for index, piece := range spool.pieces {
+		if _, err := spool.file.Write(piece); err != nil {
+			return err
+		}
+		spool.pieces[index] = piece[:0]
+	}
+	return nil
 }
 
 func (spool *spool) content() (io.Reader, int64, error) {
 	if spool.file == nil {
-		return &spool.buffer, spool.size, nil
+		readers := make([]io.Reader, 0, len(spool.pieces))
+		for _, piece := range spool.pieces {
+			readers = append(readers, bytes.NewReader(piece))
+		}
+		return io.MultiReader(readers...), spool.size, nil
 	}
-	if _, err := spool.buffer.WriteTo(spool.file); err != nil {
+	if err := spool.flush(); err != nil {
 		return nil, 0, err
 	}
 	_, err := spool.file.Seek(0, io.SeekStart)
@@ -528,6 +571,7 @@ func (spool *spool) discard() {
 		_ = spool.file.Close()
 		_ = os.Remove(spool.file.Name())
 	}
+	spool.pieces = nil
 	if spool.done != nil {
 		spool.done()
 	}
