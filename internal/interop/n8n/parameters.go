@@ -2830,8 +2830,10 @@ func errorTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // stopAndErrorToKilas maps n8n's Stop and Error onto this server's.
 //
-// n8n keeps the error in one of three shapes behind `errorObject`: a plain
-// message, an object of message and description, or JSON the author typed.
+// n8n's `errorType` picks a plain message or JSON the author typed. A document
+// may also hold one of three shapes behind `errorObject`, which this server
+// wrote before it knew that: a message, an object of message and description,
+// or JSON.
 // This server's node takes a message and, optionally, JSON text — so an object
 // is serialised into that text and a plain message stays a message. The
 // alternative, mapping the object mode onto the message alone, would throw away
@@ -2840,8 +2842,30 @@ func stopAndErrorToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	parameters := map[string]any{}
 
+	unreadable := Unsupported{
+		Severity: SeverityBlocking, Field: "errorObject",
+		Reason: "this node throws a JSON error object and its JSON could not be read; fix the JSON " +
+			"before activating",
+	}
+	switch stringParameter(node.Parameters, "errorType") {
+	case "errorObject":
+		// n8n reads the object alone, whatever message was typed before.
+		object := constantOrMarker(node.Parameters["errorObject"])
+		if expression.IsExpression(object) {
+			return map[string]any{"errorObject": object}, issues
+		}
+		if encoded := jsonText(object); encoded != "" {
+			return map[string]any{"errorObject": encoded}, issues
+		}
+		return parameters, append(issues, unreadable)
+	case "errorMessage":
+		if message := node.Parameters["errorMessage"]; message != nil && message != "" {
+			return map[string]any{"errorMessage": fromN8NValue(message)}, issues
+		}
+	}
+
 	message, _ := node.Parameters["errorMessage"]
-	if message == nil || message == "" {
+	if (message == nil || message == "") && stringParameter(node.Parameters, "errorObject") != "json" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "errorMessage",
 			Reason: "this node stops the workflow with no message, so nothing would say why; give it a " +
@@ -2878,11 +2902,7 @@ func stopAndErrorToKilas(node Node) (map[string]any, []Unsupported) {
 		if encoded := jsonText(value); encoded != "" {
 			parameters["errorObject"] = encoded
 		} else {
-			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "errorObject",
-				Reason: "this node throws a JSON error object and its JSON could not be read; fix the JSON " +
-					"before activating",
-			})
+			issues = append(issues, unreadable)
 		}
 	default:
 		issues = append(issues, Unsupported{
@@ -2924,15 +2944,55 @@ func jsonText(value any) string {
 }
 
 func stopAndErrorToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	parameters := map[string]any{
-		"errorObject":  "message",
-		"errorMessage": toN8NValue(node.Parameters["errorMessage"]),
+	// The node reads its object only when there is no message.
+	if message := node.Parameters["errorMessage"]; message != nil && message != "" {
+		return map[string]any{"errorMessage": toN8NValue(message)}, nil
 	}
-	if text := stringParameter(node.Parameters, "errorObject"); text != "" {
-		parameters["errorObject"] = "json"
-		parameters["errorObjectJson"] = text
+	object := toN8NValue(node.Parameters["errorObject"])
+	if text, isText := object.(string); isText && !strings.HasPrefix(text, "=") {
+		var fields map[string]any
+		if json.Unmarshal([]byte(text), &fields) != nil {
+			fields = nil
+		}
+		object = fields
 	}
-	return parameters, nil
+	if fields, isObject := object.(map[string]any); isObject && fields != nil {
+		if message := stopMessageOf(fields); message != "" {
+			return map[string]any{"errorMessage": message}, nil
+		}
+		encoded, _ := json.Marshal(fields)
+		return map[string]any{"errorType": "errorObject", "errorObject": string(encoded)}, nil
+	}
+	if text, isText := object.(string); isText {
+		return map[string]any{"errorType": "errorObject", "errorObject": text}, nil
+	}
+	return map[string]any{}, []Lossy{{
+		Severity: SeverityBlocking, Field: "errorMessage",
+		Reason: "this node stops the workflow with no message, and n8n requires one; enter it there before running",
+	}}
+}
+
+// stopMessageOf is the text the node shows for this server's own pair of a
+// message and a description, which n8n does not read under those names, and ""
+// for any other object.
+func stopMessageOf(fields map[string]any) string {
+	parts, template := make([]string, 0, 2), false
+	for _, key := range []string{"errorMessage", "errorDescription"} {
+		value := toN8NValue(fields[key])
+		text, isText := value.(string)
+		if !isText || text == "" {
+			continue
+		}
+		if after, computed := strings.CutPrefix(text, "="); computed && expression.IsExpression(fields[key]) {
+			text, template = after, true
+		}
+		parts = append(parts, text)
+	}
+	message := strings.Join(parts, ": ")
+	if template {
+		return "=" + message
+	}
+	return message
 }
 
 func respondToKilas(node Node) (map[string]any, []Unsupported) {

@@ -74,6 +74,14 @@ func TestStopAndErrorFailsWithTheMessageTheAuthorGave(t *testing.T) {
 		t.Errorf("Stop and Error error = %v, want the imported object's message and description", err)
 	}
 
+	// An object with no message shows the text it has, as n8n does.
+	for _, object := range []string{`{"description":"out of stock","code":7}`, `{"error":"out of stock"}`} {
+		_, err = executor.Execute(context.Background(), flowNode(t, nodes.StopAndErrorNodeType, map[string]any{"errorObject": object}), input, engine.Request{})
+		if err == nil || !strings.Contains(err.Error(), "out of stock") {
+			t.Errorf("%s: error = %v, want the object's own text", object, err)
+		}
+	}
+
 	// Neither set: a failure with a message, never a silent success. A node
 	// that stops a workflow and reports nothing is worse than one that fails.
 	_, err = executor.Execute(context.Background(), flowNode(t, nodes.StopAndErrorNodeType, map[string]any{}), input, engine.Request{})
