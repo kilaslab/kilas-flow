@@ -867,8 +867,8 @@ func (graph preparedGraph) meets(nodeID string) bool {
 	return itemInputPorts(graph.nodes[nodeID]) > 1 || graph.collects(nodeID)
 }
 
-// loopsBack reports whether the items of a node can come back to it. The steps
-// of a transaction don't count: they run once.
+// loopsBack reports whether the items of a node can come back to it. The way
+// through the transaction it is a step of doesn't count: that one runs once.
 func (graph preparedGraph) loopsBack(nodeID string) bool {
 	seen := map[string]bool{}
 	for queue := []string{nodeID}; len(queue) > 0; {
@@ -876,7 +876,7 @@ func (graph preparedGraph) loopsBack(nodeID string) bool {
 		queue = queue[:len(queue)-1]
 		for _, edge := range graph.outgoing[current] {
 			target := edge.Target.NodeID
-			if !graph.delivers(edge) || seen[target] || graph.nodes[target].Definition.Transaction {
+			if !graph.delivers(edge) || seen[target] || graph.steps[target][nodeID] {
 				continue
 			}
 			if target == nodeID {
@@ -884,6 +884,31 @@ func (graph preparedGraph) loopsBack(nodeID string) bool {
 			}
 			seen[target] = true
 			queue = append(queue, target)
+		}
+	}
+	return false
+}
+
+// loopCutShort reports whether the node waits for the end of a Loop Over Items
+// that never came: a batch did not lead back to it, and nothing more will.
+func (state *runState) loopCutShort(graph preparedGraph, nodeID string) bool {
+	seen := map[string]bool{}
+	for queue := []string{nodeID}; len(queue) > 0; {
+		current := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, edge := range graph.incoming[current] {
+			source := edge.Source.NodeID
+			if !graph.delivers(edge) {
+				continue
+			}
+			node := graph.nodes[source]
+			if edge.Source.Port == donePortName && node.Definition.LoopEntry && portHasItems(node, state.completed[source], loopPortName) {
+				return true
+			}
+			if !seen[source] {
+				seen[source] = true
+				queue = append(queue, source)
+			}
 		}
 	}
 	return false
@@ -1195,7 +1220,7 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
 			continue
 		}
-		if graph.nodes[nodeID].Disabled && !graph.meets(nodeID) || annotation(graph.nodes[nodeID]) {
+		if graph.nodes[nodeID].Disabled && (!graph.meets(nodeID) || graph.loopsBack(nodeID)) || annotation(graph.nodes[nodeID]) {
 			continue
 		}
 		if !dependenciesComplete(graph.incoming[nodeID], state.completed) {
@@ -1231,7 +1256,8 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 // run that reads succeeded.
 //
 // Not one that leads back to a Loop Over Items it is in: that loop may be over,
-// and would begin again.
+// and would begin again. Nor one after a loop that was cut short, which would
+// take what is there for the whole.
 func (state *runState) late(graph preparedGraph) string {
 	steps := graph.attached[state.transaction]
 	waiting := map[string]bool{}
@@ -1244,7 +1270,8 @@ func (state *runState) late(graph preparedGraph) string {
 		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
 			continue
 		}
-		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) && (graph.collects(nodeID) || !graph.loopsBack(nodeID)) {
+		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) &&
+			(graph.collects(nodeID) || !graph.loopsBack(nodeID) && !state.loopCutShort(graph, nodeID)) {
 			waiting[nodeID] = true
 			if first == "" || nodeID < first {
 				first = nodeID
@@ -1259,7 +1286,7 @@ func (state *runState) late(graph preparedGraph) string {
 		queue = queue[:len(queue)-1]
 		for _, edge := range graph.incoming[current] {
 			source := edge.Source.NodeID
-			if seen[source] || !graph.delivers(edge) {
+			if seen[source] {
 				continue
 			}
 			seen[source] = true

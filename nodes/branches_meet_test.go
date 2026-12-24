@@ -282,15 +282,61 @@ func TestBranchesMeetInAMergeThatIsSwitchedOff(t *testing.T) {
 	}
 }
 
-// A Merge that leads back to its loop and never had what it needs does not start
-// the loop again once that is over.
-func TestALoopThatIsOverIsNotStartedByAMerge(t *testing.T) {
+// A Merge does not start a loop again that is over, nor does it take what is
+// there for the whole when a loop before it stopped halfway.
+func TestAMergeLeavesALoopAsItWas(t *testing.T) {
 	bench := newMeeting(t)
-	runs := bench.run(bench.graph("start>numbers", "numbers>loop", "loop.loop>odd", "odd.yes>loop", "odd.no>loop", "odd.yes>merge.input1",
-		"odd.no>x", "x>y", "y>merge.input2", "merge>loop", "loop.done>end"), 1.0, 3.0)
-	if got, want := outputs(runs, "end", 0), "[1:end 3:end]"; got != want {
-		t.Errorf("the loop put out %s, want %s", got, want)
+	for _, test := range []struct {
+		name  string
+		wires []string
+		want  string
+	}{
+		{"it never had what it needs", []string{"loop.loop>odd", "odd.yes>loop", "odd.no>loop", "odd.yes>merge.input1", "odd.no>x", "x>y", "y>merge.input2",
+			"merge>loop", "loop.done>end"}, "[1:end 3:end]"},
+		{"it is switched off", []string{"loop.loop>a", "loop.loop>b", "a>off.input1", "b>off.input2", "off>loop", "b>loop", "loop.done>end"}, "[1:b>end 3:b>end]"},
+		{"the loop before it stopped", []string{"loop.loop>odd", "odd.no>loop", "loop.done>x", "x>merge.input1", "numbers>y", "y>merge.input2", "merge>end"}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bench.t = t
+			document := bench.graph(append([]string{"start>numbers", "numbers>loop"}, test.wires...)...)
+			for index := range document.Nodes {
+				if document.Nodes[index].ID == "off" {
+					document.Nodes[index].Type, document.Nodes[index].Parameters = "kilasflow.merge", map[string]any{"mode": nodes.MergeAppend}
+				}
+			}
+			if got := outputs(bench.run(switchedOff(document, "off"), 1.0, 3.0), "end", 0); got != test.want {
+				t.Errorf("end put out %s, want %s", got, test.want)
+			}
+		})
 	}
+}
+
+// Nor through a transaction on the way back, which would save something once
+// more.
+func TestAMergeBeforeATransactionLeavesALoopAsItWas(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, bench *transactionBench) {
+		one := plainNode("if", "kilasflow.if", map[string]any{"conditions": []any{map[string]any{"field": "n", "operator": "equals", "value": 1.0}}})
+		document := wired([]workflow.Node{trigger, plainNode("loop", nodes.LoopNodeType, nil), one, plainNode("a", nodes.NoOpNodeType, nil),
+			plainNode("b", nodes.NoOpNodeType, nil), plainNode("c", nodes.NoOpNodeType, nil), plainNode("merge", "kilasflow.merge", map[string]any{"mode": nodes.MergeAppend}),
+			bench.transaction(nil), bench.execute("take", "UPDATE tx_accounts SET balance = 70 WHERE id = 1"), plainNode("end", nodes.NoOpNodeType, nil)},
+			"start>loop", "loop.loop>if", "if.true>a", "if.false>b", "b>c", "a>merge", "c>merge", "merge>tx", "tx.loop>take", "take>tx", "tx.done>loop",
+			"a>loop", "c>loop", "loop.done>end")
+		for index := range document.Connections {
+			if target := &document.Connections[index].Target; target.NodeID == "merge" {
+				target.Port = map[string]string{"a": "input1", "c": "input2"}[document.Connections[index].Source.NodeID]
+			}
+		}
+		result, err := bench.run(context.Background(), document, map[string]any{"n": 1.0})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		if got, want := ran(result.NodeRuns), "start loop if a loop end"; got != want {
+			t.Errorf("the nodes that ran are %s, want %s", got, want)
+		}
+		if got := bench.balances(); got != "1:100 2:0" {
+			t.Errorf("the balances are %s", got)
+		}
+	})
 }
 
 // Branches that meet in a transaction do so before it is saved, whichever arm
