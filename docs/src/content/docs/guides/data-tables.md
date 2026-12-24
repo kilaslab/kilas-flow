@@ -69,7 +69,9 @@ may do, and the model fills in the rest.
 ### Which field fills which column
 
 **Columns** fills the row for Insert, Update and Upsert. Set to manual, you give each
-column a value or an expression. Set to automatic, each incoming field goes into the
+column a value or an expression: type `{{` in a column, or use its **Fixed/Expression**
+switch. A column you never fill in is not written, and neither is one you clear, except
+text: an empty text is saved as empty. Set to automatic, each incoming field goes into the
 column of the same name:
 
 - Case, spaces, underscores and hyphens don't matter, so "Full name" fills `full_name`
@@ -80,6 +82,20 @@ column of the same name:
 
 When no field matches any column, the step fails and names the fields. When some match,
 the run succeeds and says which fields it did not save.
+
+### What is checked when you switch it on
+
+Activating a workflow, or publishing a version, warns about each Data table step that its
+table will refuse:
+
+- a value that doesn't fit the column, such as `tomorrow` in a `dateOnly` column
+- a column or a table that is no longer there, or a required column that gets no value
+- a condition that doesn't fit the column's type
+- an expression saved as plain text
+
+The workflow is active all the same, so you can correct the step or the table. A value from
+an expression or from an AI agent is only known during a run, so nothing is said about it.
+Over the API, the warnings are the `notices` of the answer to `activate` and `publish`.
 
 ## Serve it as an API
 
