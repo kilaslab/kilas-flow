@@ -563,7 +563,7 @@ func (handler *Handler) awaitFormAnswer(ctx context.Context, follower FormFollow
 		return step, handler.withFile(response, binding.TenantID, executionID), true
 	default:
 	}
-	if record, held, err := handler.finishedRun(ctx, tenant, executionID); err == nil {
+	if record, held, err := handler.finishedRun(ctx, tenant, executionID, answerFrom{responses: true, first: true}); err == nil {
 		defer held.Close()
 		if response, found := findResponse(record.NodeRuns); found {
 			return step, handler.withFile(response, binding.TenantID, executionID), true
