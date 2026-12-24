@@ -73,7 +73,7 @@
 	"settings_agent_copy_setup": "Copy for {agent}",
 	"settings_agent_step_run": "Put the key in KILASFLOW_KEY where {agent} starts, then run:",
 	"settings_agent_step_file": "Put KILASFLOW_KEY= and the key in {file}, then run:",
-	"settings_agent_step_config": "Put KILASFLOW_KEY= and the key in {file}, and this in {config}:",
+	"settings_agent_step_asks": "Run this. {agent} asks for the key:",
 	"settings_agent_step_other": "Add a remote MCP server (streamable HTTP) with the address above and this header:",
 	"settings_agent_then": "Then start a new session in the agent.",
 	"settings_agent_then_gateway": "Restart the Gateway if it was running, then start a new session.",

@@ -73,7 +73,7 @@
 	"settings_agent_copy_setup": "Salin untuk {agent}",
 	"settings_agent_step_run": "Isi KILASFLOW_KEY dengan key itu di tempat {agent} dijalankan, lalu jalankan perintah ini:",
 	"settings_agent_step_file": "Tulis KILASFLOW_KEY= diikuti key itu di {file}, lalu jalankan perintah ini:",
-	"settings_agent_step_config": "Tulis KILASFLOW_KEY= diikuti key itu di {file}, dan ini di {config}:",
+	"settings_agent_step_asks": "Jalankan perintah ini. {agent} akan meminta key itu:",
 	"settings_agent_step_other": "Tambahkan remote MCP server (streamable HTTP) dengan alamat di atas dan header ini:",
 	"settings_agent_then": "Lalu mulai sesi baru di agennya.",
 	"settings_agent_then_gateway": "Mulai ulang Gateway kalau sedang berjalan, lalu mulai sesi baru.",

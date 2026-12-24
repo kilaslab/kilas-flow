@@ -4,10 +4,10 @@ import * as m from '#lib/paraglide/messages.js';
 /**
  * How each AI agent is connected to /mcp with a key.
  *
- * No command holds the key itself: the agent saves the name KILASFLOW_KEY and
- * reads the key when it starts, so the key stays out of the shell history and
- * out of the agent's own configuration. The single quotes are what keeps the
- * shell from filling it in.
+ * No command holds the key itself, so it stays out of the shell history and out
+ * of the agent's own configuration. Hermes asks for it. The others save the name
+ * KILASFLOW_KEY and read the key when they start; the single quotes are what
+ * keeps the shell from filling it in.
  */
 export const AGENTS = ['claude-code', 'hermes', 'openclaw', 'codex', 'grok', 'other'] as const;
 export type Agent = (typeof AGENTS)[number];
@@ -57,10 +57,10 @@ export function agentSetup(agent: Agent, address: string): AgentSetup {
 			return { step, then, ready: true, text: `claude mcp add --scope user --transport http kilasflow ${address} \\\n  ${HEADER}` };
 		case 'hermes':
 			return {
-				step: m.settings_agent_step_config({ file: '~/.hermes/.env', config: '~/.hermes/config.yaml' }),
+				step: m.settings_agent_step_asks({ agent: agentName(agent) }),
 				then,
 				ready: true,
-				text: `mcp_servers:\n  kilasflow:\n    url: ${address}\n    headers:\n      Authorization: "Bearer \${KILASFLOW_KEY}"`
+				text: `hermes mcp add kilasflow --url ${address} --auth header`
 			};
 		case 'openclaw':
 			return {

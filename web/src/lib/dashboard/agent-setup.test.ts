@@ -14,9 +14,7 @@ describe('connecting an agent', () => {
 		expect(text('claude-code')).toBe(
 			"claude mcp add --scope user --transport http kilasflow https://flows.example.com/mcp \\\n  --header 'Authorization: Bearer ${KILASFLOW_KEY}'"
 		);
-		expect(text('hermes')).toBe(
-			'mcp_servers:\n  kilasflow:\n    url: https://flows.example.com/mcp\n    headers:\n      Authorization: "Bearer ${KILASFLOW_KEY}"'
-		);
+		expect(text('hermes')).toBe('hermes mcp add kilasflow --url https://flows.example.com/mcp --auth header');
 		expect(text('openclaw')).toBe(
 			"openclaw mcp add kilasflow --url https://flows.example.com/mcp \\\n  --transport streamable-http --header 'Authorization=Bearer ${KILASFLOW_KEY}' --no-probe\nopenclaw mcp probe kilasflow"
 		);
@@ -28,13 +26,15 @@ describe('connecting an agent', () => {
 
 	// In double quotes the shell would fill the key in, and the agent would save it.
 	it('keeps the shell from reading the key in every command', () => {
-		for (const agent of AGENTS.filter((name) => name !== 'hermes' && name !== 'other')) {
+		for (const agent of AGENTS.filter((name) => name !== 'other')) {
 			expect(text(agent).replace(/'[^']*'/g, ''), agent).not.toContain('$');
 		}
 	});
 
 	it('says where the key goes', () => {
-		for (const agent of AGENTS.filter((name) => name !== 'other')) expect(agentSetup(agent, ADDRESS).step, agent).toContain('KILASFLOW_KEY');
+		for (const agent of AGENTS.filter((name) => name !== 'other')) {
+			expect(agentSetup(agent, ADDRESS).step, agent).toContain(agent === 'hermes' ? 'asks for the key' : 'KILASFLOW_KEY');
+		}
 	});
 
 	it('links to a page and a heading that exist', () => {
