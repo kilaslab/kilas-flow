@@ -3693,8 +3693,7 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		case "calculate":
 			parameters["operation"] = "addToDate"
 			parameters["date"] = fromN8NValue(node.Parameters["value"])
-			parameters["duration"] = dateDuration(node.Parameters["duration"])
-			parameters["unit"] = dateUnitValue(defaultString(stringParameter(node.Parameters, "timeUnit"), "days"))
+			issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
 			if stringParameter(node.Parameters, "operation") == "subtract" {
 				parameters["operation"] = "subtractFromDate"
 			}
@@ -3732,24 +3731,35 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	if value, present := node.Parameters["endDate"]; present {
 		parameters["endDate"] = fromN8NValue(value)
 	}
-	if value, present := node.Parameters["duration"]; present {
-		parameters["duration"] = dateDuration(value)
-	}
 	// Singular units (`day`, `month`) are n8n's own vocabulary beside the
 	// plural; both land on the executor's plural units. Arithmetic reads
 	// `timeUnit`; a comparison reads `units`, a list (see dateTimeUnits).
-	if unit := stringParameter(node.Parameters, "timeUnit"); unit != "" {
-		parameters["unit"] = dateUnitValue(unit)
-	} else if operation == "getTimeBetweenDates" {
+	switch operation {
+	case "addToDate", "subtractFromDate":
+		issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
+	case "getTimeBetweenDates":
 		if unit, issue := dateTimeUnits(node.Parameters["units"]); issue != nil {
 			parameters["unit"] = unit
 			issues = append(issues, *issue)
 		} else if unit != nil {
 			parameters["unit"] = unit
 		}
-	}
-	if part := stringParameter(node.Parameters, "part"); part != "" {
-		parameters["part"] = fromN8NValue(part)
+		if options["isoString"] == true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "options.isoString",
+				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
+					"steps that read it before activating",
+			})
+		}
+	case "extractDate":
+		// n8n's own default, which is not this node's.
+		parameters["part"] = fromN8NValue(defaultString(stringParameter(node.Parameters, "part"), "month"))
+	case "getCurrentDate":
+		if node.Parameters["includeTime"] == false {
+			// The start of today, which here is today rounded down.
+			parameters["operation"], parameters["date"] = "roundDate", expressionValue("{{ $now }}")
+			parameters["roundMode"], parameters["roundTo"] = "roundDown", "days"
+		}
 	}
 	if operation == "roundDate" {
 		// n8n reads `toNearest` when rounding down and `to` when rounding
@@ -3835,6 +3845,30 @@ func dateTimezonesToKilas(options, parameters map[string]any) []Unsupported {
 	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
 		"n8n read a date without an offset in %s and wrote it in %s; this node does both in one zone, set to %s. Give the date its "+
 			"offset, or shift it with a node before this one", shown(from), shown(to), shown(zone))}}
+}
+
+// dateShiftToKilas reads how far a date is moved. n8n's own defaults, zero and
+// days, are written down, because an export leaves them out and this node's
+// amount is one.
+func dateShiftToKilas(source, parameters map[string]any) []Unsupported {
+	amount := dateDuration(source["duration"])
+	if amount == nil {
+		amount = float64(0)
+	}
+	unit := dateUnitValue(defaultString(stringParameter(source, "timeUnit"), "days"))
+	parameters["duration"], parameters["unit"] = amount, unit
+	if unit != "quarters" && unit != "quarter" {
+		return nil
+	}
+	parameters["unit"] = "months"
+	if count, fixed := amount.(float64); fixed {
+		parameters["duration"] = 3 * count
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityBlocking, Field: "duration",
+		Reason: "this node moves the date by quarters, which this server counts as months: multiply the expression in Amount by 3 before activating",
+	}}
 }
 
 // dateDuration is the amount of a date calculation. The node counts anything
@@ -3939,11 +3973,11 @@ func dateDefaultOutputField(operation string) string {
 	case "getTimeBetweenDates":
 		return "timeDifference"
 	case "extractDate":
-		return "date"
+		return "datePart"
 	case "roundDate":
-		return "date"
+		return "roundedDate"
 	default:
-		return "date"
+		return "currentDate"
 	}
 }
 

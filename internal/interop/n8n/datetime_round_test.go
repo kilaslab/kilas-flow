@@ -239,3 +239,44 @@ func TestAnExportedDateFormatQuotesItsT(t *testing.T) {
 		t.Errorf("customFormat = %q", got)
 	}
 }
+
+// n8n names each operation's result, and what an export leaves out is n8n's
+// default and not this node's.
+func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		version    float64
+		parameters string
+		want       map[string]any
+		blocking   string
+	}{
+		"now":                  {2, `{}`, map[string]any{"operation": "getCurrentDate", "outputField": "currentDate"}, ""},
+		"today":                {2, `{"includeTime":false}`, map[string]any{"operation": "roundDate", "date": map[string]any{"mode": "expression", "value": "{{ $now }}"}, "roundTo": "days", "roundMode": "roundDown", "outputField": "currentDate"}, ""},
+		"extract":              {2, `{"operation":"extractDate","date":"x"}`, map[string]any{"part": "month", "outputField": "datePart"}, ""},
+		"round":                {2, `{"operation":"roundDate","date":"x"}`, map[string]any{"outputField": "roundedDate"}, ""},
+		"add nothing":          {2, `{"operation":"addToDate","magnitude":"x"}`, map[string]any{"duration": 0.0, "unit": "days"}, ""},
+		"quarters":             {2, `{"operation":"subtractFromDate","magnitude":"x","duration":2,"timeUnit":"quarters"}`, map[string]any{"duration": 6.0, "unit": "months"}, ""},
+		"version 1, quarters":  {1, `{"action":"calculate","value":"x","duration":1,"timeUnit":"quarters"}`, map[string]any{"duration": 3.0, "unit": "months"}, ""},
+		"quarters, computed":   {2, `{"operation":"addToDate","magnitude":"x","duration":"={{ $json.n }}","timeUnit":"quarters"}`, map[string]any{"unit": "months"}, "duration"},
+		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference"}, "options.isoString"},
+		"version 1, no format": {1, `{"value":"x","custom":true}`, map[string]any{"format": "yyyy-MM-dd'T'HH:mm:ssZZ"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, legacyNodeFixture("n8n-nodes-base.dateTime", test.version, test.parameters))
+			imported := nodeByName(result.Document, "Legacy")
+			for key, want := range test.want {
+				if got := imported.Parameters[key]; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s = %#v, want %#v", key, got, want)
+				}
+			}
+			field := ""
+			for _, issue := range blockingFor(result, "Legacy") {
+				field += issue.Field
+			}
+			if field != test.blocking {
+				t.Errorf("blocked on %q, want %q", field, test.blocking)
+			}
+		})
+	}
+}
