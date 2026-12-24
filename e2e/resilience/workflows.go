@@ -88,6 +88,29 @@ func javascript(id, code string) object {
 	return node(id, "kilasflow.jsCode", object{"mode": "runOnceForAllItems", "jsCode": code})
 }
 
+// much makes forty items out of the key in the hook's body, with a text of size
+// repetitions in each: with a few hundred it is more than a pause writes down
+// the plain way.
+func much(size int) object {
+	return javascript("much", fmt.Sprintf(`const key = items[0].json.body.key;
+		return Array.from({length: 40}, (_, n) => ({json: {key, n, text: (key + '-' + n + ';').repeat(%d)}}));`, size))
+}
+
+// stillMuch fails the run unless its items and the ones much made are there as
+// they were. It changes its own, which nobody else may see, and hands on the
+// first of them, or all.
+func stillMuch(id string, size, hands int) object {
+	return javascript(id, fmt.Sprintf(`const key = $('hook').first().json.body.key;
+		const made = $('much').all();
+		for (const list of [items, made]) {
+			const wrong = list.findIndex((item, n) => item.json.key !== key || item.json.n !== n || item.json.text !== (key + '-' + n + ';').repeat(%d));
+			if (list.length !== 40 || wrong >= 0) throw new Error('of ' + list.length + ' items the first that changed is ' + wrong);
+		}
+		items.forEach(item => { item.json.%s = true; });
+		if (made.concat($('much').all()).some(item => item.json.%s)) throw new Error('a step sees what another one changed');
+		return items.slice(0, %d);`, size, id, id, hands))
+}
+
 // callStub posts to the stub's counter under the run's own key, which is how a
 // scenario learns whether a run's effect happened, and how often. key is an
 // expression.

@@ -46,6 +46,8 @@ type scenario struct {
 	// long gives the scenario a workflow for startLongRuns, and the server the
 	// patience for its first step.
 	long bool
+	// big sends more of the runs that pause with much data.
+	big bool
 	// act breaks things while the load runs, and leaves them mended.
 	act func(ctx context.Context, bench *bench) error
 }
@@ -80,6 +82,17 @@ type bench struct {
 // worker died waits.
 const lease = time.Minute
 
+// muchText is how often a text of the runs with much data is repeated.
+const muchText = 700
+
+// muchEvery is how often a run with much data starts.
+func (scenario scenario) muchEvery() time.Duration {
+	if scenario.big {
+		return 400 * time.Millisecond
+	}
+	return 4 * time.Second
+}
+
 // scenarios is the matrix.
 func scenarios() []scenario {
 	return []scenario{
@@ -88,6 +101,22 @@ func scenarios() []scenario {
 			act: func(ctx context.Context, bench *bench) error {
 				for range 6 {
 					pause(ctx, 4*time.Second)
+					if len(bench.Processes()) == 0 {
+						return errors.New("the server had ended by itself")
+					}
+					bench.Kill()
+					if err := bench.Start(ctx, bench.binary); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "kill-big-pauses", breaks: "SIGKILL of the only process, eight times, while runs with much data pause and go on", kills: true, big: true,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 8 {
+					pause(ctx, 3*time.Second+rand.N(time.Second))
 					if len(bench.Processes()) == 0 {
 						return errors.New("the server had ended by itself")
 					}
@@ -127,6 +156,21 @@ func scenarios() []scenario {
 					if turn%4 == 3 {
 						victim = processes[slices.IndexFunc(processes, func(process *Process) bool { return process.Role == "api" })]
 					}
+					victim.Kill()
+					if err := bench.replace(ctx, victim); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "kill-big-pauses-on-workers", breaks: "SIGKILL of one worker of two, ten times, while runs with much data pause and go on", postgres: true, workers: 2, kills: true, big: true,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 10 {
+					pause(ctx, 3*time.Second+rand.N(time.Second))
+					processes := slices.DeleteFunc(bench.Processes(), func(process *Process) bool { return process.Role == "api" })
+					victim := processes[rand.IntN(len(processes))]
 					victim.Kill()
 					if err := bench.replace(ctx, victim); err != nil {
 						return err
@@ -748,7 +792,10 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		// A file whose text is the key. The run reads it from storage, also
 		// when another process begins it again.
 		"upload": upload(runAndKey("$json.text"), callStub("last", stub, "upload-last", runAndKey("$json.text"), 200)),
-		"form":   form(callStub("last", stub, "form-last", runAndKey("$json.text"), 200)),
+		// One that pauses twice with a third of a megabyte.
+		"much": chain("Much data", deduplicated("much"), much(muchText), node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 2, "unit": "seconds"}), stillMuch("first", muchText, 40),
+			node("again", "kilasflow.wait", object{"resume": "timeInterval", "amount": 1, "unit": "seconds"}), stillMuch("second", muchText, 1), callStub("last", stub, "much-last", runAndKey("$json.key"), 400)),
+		"form": form(callStub("last", stub, "form-last", runAndKey("$json.text"), 200)),
 		// An endpoint whose caller sends an Idempotency-Key, and sends the
 		// request again with it until it is answered.
 		"once": chain("Once", endpointNode("/once", "POST", ""), callStub("first", stub, "once-first", fromHook, 300),
@@ -933,6 +980,7 @@ func (ledger *ledger) start(ctx context.Context) {
 	}{
 		"job":    {250 * time.Millisecond, hook("job")},
 		"pause":  {time.Second, hook("pause")},
+		"much":   {ledger.bench.scenario.muchEvery(), hook("much")},
 		"loop":   {2 * time.Second, hook("loop")},
 		"rounds": {2 * time.Second, hook("rounds")},
 		"review": {time.Second, hook("review")},
@@ -1005,6 +1053,21 @@ func soldIn(ctx context.Context, dsn string) ([]string, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// checkMuch makes sure that a kill met runs with much data.
+func (ledger *ledger) checkMuch(tables Tables) error {
+	cut := 0
+	for _, row := range tables["executions"] {
+		if row["workflow_id"] == ledger.bench.tenant.Workflows["much"] && takenOver(row) {
+			cut++
+		}
+	}
+	fmt.Printf("  %d runs with much data were cut off\n", cut)
+	if cut == 0 {
+		return errors.New("no kill met one")
+	}
+	return nil
 }
 
 // takenOver reports whether a worker ever took a run over from another. The
@@ -1281,7 +1344,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "form": "form-last", "merge": "merge-last", "loop": "loop-last", "rounds": "rounds-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "form": "form-last", "merge": "merge-last", "loop": "loop-last", "rounds": "rounds-last", "much": "much-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -1358,7 +1421,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last", "form-last", "merge-last", "loop-step", "loop-last", "rounds-step", "rounds-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last", "form-last", "merge-last", "loop-step", "loop-last", "rounds-step", "rounds-last", "much-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {
@@ -1413,6 +1476,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	}
 	if len(ledger.bench.runsOfLong) > 0 {
 		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(ctx, tables))
+	}
+	if ledger.bench.scenario.big {
+		report.check("some of the runs with much data were cut off", ledger.checkMuch(tables))
 	}
 	if ledger.bench.scenario.long {
 		report.check("a run whose worker is alive is not taken from it", ledger.checkLongRuns())
