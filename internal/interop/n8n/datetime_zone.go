@@ -16,6 +16,7 @@ import (
 // Version 2 keeps a value that is a DateTime already in the zone it has, the
 // workflow's, and writes a text or a number in UTC, or in the offset the text
 // names. Its switch, Use Workflow Timezone, moves those to the workflow's zone.
+// Version 1 writes in the n8n process's own zone until the node names one.
 
 // formatDateZone is the zone an imported Format a Date works in. layout is the
 // format as n8n writes it.
@@ -58,6 +59,18 @@ func formatDateZone(node Node, options map[string]any, layout string) (any, []Un
 	return "UTC", issues
 }
 
+// processZoneIssue is about a version 1 node that names no zone, which n8n
+// writes in the zone its process runs in. A workflow that names none either has
+// its server's on both sides.
+func processZoneIssue(node Node, layout any) []Unsupported {
+	text, fixed := layout.(string)
+	if node.workflowZone == "" || !namesItsInstant(node.Parameters["value"]) || fixed && !writesItsZone(text) {
+		return nil
+	}
+	return []Unsupported{{Severity: SeverityLossy, Field: "options.toTimezone", Reason: "n8n wrote this date in the time zone its server " +
+		"runs in, because the node names none; here it is written in the workflow's, " + node.workflowZone + ". Set Timezone if that server ran in another"}}
+}
+
 // namesAnotherOffset reports a date that may carry an offset other than UTC's.
 func namesAnotherOffset(date any) bool {
 	fixed, constant := constantValue(fromN8NValue(date))
@@ -70,6 +83,22 @@ func namesAnotherOffset(date any) bool {
 	}
 	_, offset := instant.Zone()
 	return offset != 0
+}
+
+// namesItsInstant reports a date that may be the same moment wherever it is
+// read, which another zone then writes differently. One without an offset is
+// read and written in one zone and comes out as it went in.
+func namesItsInstant(date any) bool {
+	fixed, constant := constantValue(fromN8NValue(date))
+	if !constant {
+		return true
+	}
+	here, err := datetime.Parse(fixed, time.UTC)
+	if err != nil {
+		return false
+	}
+	elsewhere, _ := datetime.Parse(fixed, time.FixedZone("", 3600))
+	return here.Equal(elsewhere)
 }
 
 // writesItsZone reports a Luxon layout that writes one moment differently in

@@ -237,6 +237,44 @@ func TestDateTimeVersionOneKeepsItsZone(t *testing.T) {
 	}
 }
 
+// Version 1 writes in its server's zone when it names none, which matters to a
+// date that is one moment everywhere, and a calculation always writes UTC.
+func TestDateTimeVersionOneWithoutAZone(t *testing.T) {
+	t.Parallel()
+	const jakarta, says = "Asia/Jakarta", "the time zone its server runs in"
+	for name, test := range map[string]struct {
+		parameters, zone, says string
+	}{
+		"an item's":                 {`{"value":"={{ $json.at }}"}`, jakarta, says},
+		"a computed format":         {`{"value":"2026-03-01T20:00:00Z","toFormat":"={{ $json.f }}"}`, jakarta, "Moment's tokens"},
+		"a text with an offset":     {`{"value":"2026-03-01T20:00:00Z"}`, jakarta, says},
+		"a text without one":        {`{"value":"2026-03-01 20:00:00"}`, jakarta, ""},
+		"as Unix seconds":           {`{"value":"={{ $json.at }}","toFormat":"X"}`, jakarta, ""},
+		"a zone named":              {`{"value":"={{ $json.at }}","options":{"toTimezone":"Asia/Jakarta"}}`, jakarta, ""},
+		"calculate":                 {`{"action":"calculate","value":"={{ $json.at }}","duration":1}`, "UTC", ""},
+		"calculate, zones named":    {`{"action":"calculate","value":"x","options":{"fromTimezone":"Europe/Berlin","toTimezone":"Asia/Jakarta"}}`, "UTC", ""},
+		"calculate, zones computed": {`{"action":"calculate","value":"x","options":{"fromTimezone":"={{ $json.y }}","toTimezone":"={{ $json.z }}"}}`, "UTC", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := strings.Replace(legacyNodeFixture("n8n-nodes-base.dateTime", 1, test.parameters), `"nodes"`, `"settings":{"timezone":"`+jakarta+`"},"nodes"`, 1)
+			result := importFixture(t, fixture)
+			if got := nodeByName(result.Document, "Legacy").Parameters["timezone"]; got != test.zone {
+				t.Errorf("timezone = %#v, want %q", got, test.zone)
+			}
+			said := ""
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy {
+					said += issue.Reason
+				}
+			}
+			if (test.says == "") != (said == "") || !strings.Contains(said, test.says) {
+				t.Errorf("the report says %q, want %q", said, test.says)
+			}
+		})
+	}
+}
+
 // The T of an ISO date needs no quotes in this node, and is the time in n8n.
 func TestAnExportedDateFormatQuotesItsT(t *testing.T) {
 	t.Parallel()

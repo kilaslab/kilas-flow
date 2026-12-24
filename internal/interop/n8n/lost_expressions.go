@@ -483,7 +483,9 @@ func hiddenParameters(source Node) map[string]bool {
 			hide("limit")
 		}
 	case "n8n-nodes-base.dateTime", "n8n-nodes-base.dateTimeTool":
-		if is("operation", "", "formatDate") {
+		if is("action", "", "calculate") {
+			hide("options.fromTimezone", "options.toTimezone")
+		} else if is("operation", "", "formatDate") {
 			// A switch here, which formatDateZone answers for.
 			hide("options.timezone")
 		}

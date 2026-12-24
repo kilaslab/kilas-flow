@@ -3935,7 +3935,12 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["operation"] = action
 		}
 		issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
-		issues = append(issues, dateTimezonesToKilas(node, options, parameters)...)
+		if stringParameter(node.Parameters, "action") == "calculate" {
+			// n8n writes this one as ISO text in UTC and reads neither zone.
+			parameters["timezone"] = "UTC"
+		} else {
+			issues = append(issues, dateTimezonesToKilas(node, options, parameters)...)
+		}
 		// v1 writes its result to `data`, not `date`.
 		name := defaultString(stringParameter(node.Parameters, "dataPropertyName"), stringParameter(options, "outputFieldName"))
 		parameters["outputField"] = fromN8NValue(defaultString(name, "data"))
@@ -4110,6 +4115,9 @@ func dateTimezonesToKilas(node Node, options, parameters map[string]any) []Unsup
 		zone, field = from, "options.fromTimezone"
 	}
 	parameters["timezone"] = zone
+	if stringParameter(options, "fromTimezone")+stringParameter(options, "toTimezone") == "" {
+		return processZoneIssue(node, parameters["format"])
+	}
 	if reflect.DeepEqual(from, to) {
 		return nil
 	}

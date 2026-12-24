@@ -248,7 +248,8 @@ the report:
 - Version 1 reads a date in one zone and writes it in another. Here a step has one
   **Timezone**.
 - A step without a zone gets the workflow's in **Timezone**. If the workflow names none,
-  the field reads the server's with `{{ $now.zoneName }}`.
+  the field reads the server's with `{{ $now.zoneName }}`. A calculation of version 1 gets
+  UTC, which n8n always writes there.
 - *Format a Date* in version 2 gets UTC, unless *Use Workflow Timezone* is on or the date is
   `$now`, `$today` or another `DateTime`. n8n keeps the offset of a date that has one, and
   this node does not. The report says so.
