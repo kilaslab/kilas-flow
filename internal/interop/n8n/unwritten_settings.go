@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -97,6 +98,11 @@ func unwrittenSettings(exported workflow.Node, written writtenNode, settings map
 		if unsetSetting(declared, value) || said(field) || settingUnread(exported, field) ||
 			holdsSetting(written.parameters, declared.Key, toN8NTree(value)) ||
 			!sameWith(with(nil, false)) || declared.Default != nil && !sameWith(with(declared.Default, true)) {
+			return
+		}
+		if text, isText := value.(string); isText && declared.Kind == property.KindString && !sameWith(with(text+"_", true)) {
+			// Another text would have gone out, so this one did, in the words
+			// the default has too.
 			return
 		}
 		lossy = append(lossy, Lossy{
@@ -235,12 +241,52 @@ func withSetting(parameters map[string]any, key string, value any, present bool)
 	return changed
 }
 
+// jsonField is a field of JSON without a default, such as a metadata filter.
+var jsonField = node.PropertyDefinition{Kind: property.KindJSON}
+
 // unsetSetting reports a stored value that says no more than the default does.
 func unsetSetting(declared node.PropertyDefinition, value any) bool {
-	if group, isGroup := value.(map[string]any); isGroup && len(group) == 0 || value == false && declared.Default == nil {
+	value = asDeclared(declared.Kind, value)
+	group, isGroup := value.(map[string]any)
+	if isGroup && len(group) == 0 || value == false && declared.Default == nil {
 		return true
 	}
-	return property.RequiredValueMissing(declared, value) || sameSetting(value, declared.Default)
+	if rows, _ := group["conditions"].([]any); isGroup && declared.Kind == property.KindConditions && len(rows) == 0 && !expression.IsExpression(value) {
+		// The panel after its last row was taken out.
+		return true
+	}
+	return property.RequiredValueMissing(declared, value) || sameSetting(value, asDeclared(declared.Kind, declared.Default))
+}
+
+// asDeclared reads a value stored as text as what its field holds, so that "30"
+// in a number's field is the number 30. Any other text stays one.
+func asDeclared(kind property.Kind, value any) any {
+	text, isText := value.(string)
+	if !isText {
+		return value
+	}
+	text = strings.TrimSpace(text)
+	switch kind {
+	case property.KindNumber:
+		if number, readable := numberInText(text); readable {
+			return number
+		}
+	case property.KindBoolean:
+		switch text {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	case property.KindJSON, property.KindKeyValue, property.KindCollection, property.KindFixedCollection, property.KindMultiOptions,
+		property.KindAssignmentCollection:
+		// Not conditions: a trigger refuses every event when its filter is a text.
+		var held any
+		if json.Unmarshal([]byte(text), &held) == nil {
+			return held
+		}
+	}
+	return value
 }
 
 // sameSetting compares a stored value with a declared default, which may hold

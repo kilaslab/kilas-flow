@@ -307,7 +307,7 @@ func vectorStorePineconeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			options[n8nKey] = toN8NValue(value)
 		}
 	}
-	if raw := node.Parameters["metadataFilter"]; raw != nil && raw != "" {
+	if raw := node.Parameters["metadataFilter"]; !unsetSetting(jsonField, raw) {
 		rows, ok := pineconeFilterRows(raw)
 		switch {
 		case mode == nodes.VectorModeInsert:

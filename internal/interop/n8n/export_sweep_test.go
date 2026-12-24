@@ -104,7 +104,7 @@ func filledParameters(definition node.Definition, chosen map[string]any) map[str
 	return parameters
 }
 
-// leftToTheReport are the settings n8n's node does not have, which the report
+// leftToTheReport are the settings the export does not write, which the report
 // names by itself when somebody changed one. A new setting that shows up here is
 // n8n's as well, and the export has to write it, or it belongs on this list.
 var leftToTheReport = map[string][]string{
