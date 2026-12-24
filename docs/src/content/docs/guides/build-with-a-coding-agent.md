@@ -9,6 +9,10 @@ find the result in the editor, with each save in its history.
 To start Claude Code or OpenCode as a step *inside* a workflow, use the [Coding Agent
 node](/guides/coding-agent/).
 
+The server also answers agents itself, with nothing to install: see [Connect your AI
+agent](/guides/connect-an-ai-agent/). This page is for an agent that also works with
+files and a terminal.
+
 ## Set it up
 
 ### 1. Put the binary where the agent works
@@ -24,24 +28,20 @@ sudo mv kilasflow /usr/local/bin/
 
 ### 2. Give it a key
 
-Make a key under **Settings**, **API keys**. That key can do everything in your
-workspace, so use it once, to make a smaller one for the agent:
+In **Settings**, under **API keys**, press **New API key** and choose **Only what I
+choose**. Tick making, changing and running workflows, and data tables if it needs them.
+Then hand the key over:
 
 ```sh
 export KILASFLOW_URL=http://localhost:8080
 kilasflow auth login --url "$KILASFLOW_URL" --token -   # paste the key, Enter, Ctrl-D
-kilasflow api-key create --label "coding agent" --yes --quiet \
-  --scope workflow:read --scope workflow:write --scope workflow:run \
-  | kilasflow auth login --url "$KILASFLOW_URL" --token -
-kilasflow auth whoami   # the label and the three scopes
+kilasflow auth whoami   # the label and the scopes
 ```
 
-Then revoke the first key in **Settings**. The agent's key is now in
-`~/.config/kilasflow/config.toml`, readable only by you. There are [other ways to pass
-it](/reference/cli/#configuration-and-token-handling).
-
-Add `--scope datastore:read` or `datastore:write` for data tables, or `--workflow <id>`
-to limit the key to one workflow.
+The key is now in `~/.config/kilasflow/config.toml`, readable only by you. There are [other
+ways to pass it](/reference/cli/#configuration-and-token-handling). To limit a key to one
+workflow, make it with [`kilasflow api-key create`](/reference/cli/#kilasflow-api-key) and
+`--workflow <id>`.
 
 Skip this step on a server that asks nobody to sign in. It takes every call, so no scope
 holds the agent back. The commands look for it at `http://127.0.0.1:8080`, or at
@@ -118,13 +118,13 @@ For a common job, tell it to start from a [template](/templates/). Programs find
 
 Ask for the output, not only the status. A path that does not exist gives an empty total
 in a run that **succeeded**. Then look the workflow over in the editor and switch it on
-there, because the agent's key cannot.
+there. The agent can only do that with `workflow:activate` in its key, and only for
+workflows it made.
 
 ## What holds it back
 
-- **The key's scopes.** A key with scopes cannot activate, publish, import or delete
-  workflows, save credentials or make keys: it gets `scope_denied`. It can attach your
-  saved credentials and never sees what is in them. One that could be sent to any host,
+- **The key's scopes.** A key with scopes cannot publish, import or delete workflows, save
+  credentials or make keys: it gets `scope_denied`. It can attach your saved credentials and never sees what is in them. One that could be sent to any host,
   such as a bearer token, needs its **Allowed hosts** filled in first. See [all the
   scopes](/operate/tenants/#scoped-api-keys).
 - **`--yes` and `confirm: true`.** Commands that publish, delete, import or store a

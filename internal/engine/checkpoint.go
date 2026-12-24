@@ -157,6 +157,9 @@ type PartialOutput struct {
 	// never waited does.
 	Failed int    `json:"failed,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Retried counts the failed tries at them that have rows, which the rows of
+	// the items after Position count on from.
+	Retried int `json:"retried,omitempty"`
 	// Response and Console are what the row would have captured from those
 	// items: the first answer the node produced, and what it printed.
 	Response json.RawMessage `json:"response,omitempty"`

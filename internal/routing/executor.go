@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -841,7 +843,8 @@ func (executor *Executor) download(
 	if truncated {
 		return fmt.Errorf("node %q: the download exceeds the configured size limit", ir.Name)
 	}
-	reference, err := request.Binaries.Put(path.Base(target.Path), response.Header.Get("Content-Type"), bytes.NewReader(contents))
+	name := path.Base(target.Path)
+	reference, err := request.Binaries.Put(name, downloadedType(response, name, contents), bytes.NewReader(contents))
 	if err != nil {
 		return fmt.Errorf("node %q: store the download: %w", ir.Name, err)
 	}
@@ -850,6 +853,18 @@ func (executor *Executor) download(
 	}
 	item.Binary[property] = reference
 	return nil
+}
+
+// downloadedType is what a download is: the type the server gave it, or what
+// its name and bytes say when the server said nothing. Telegram's file server
+// calls a voice note application/octet-stream, which no step that takes audio
+// accepts. The name in Content-Disposition comes first, because a download's
+// path often ends in an ID.
+func downloadedType(response *http.Response, name string, contents []byte) string {
+	if _, parameters, err := mime.ParseMediaType(response.Header.Get("Content-Disposition")); err == nil && binary.TypeByName(parameters["filename"]) != "" {
+		name = parameters["filename"]
+	}
+	return binary.MediaType(response.Header.Get("Content-Type"), name, contents)
 }
 
 func sortedKeys(values map[string]any) []string {

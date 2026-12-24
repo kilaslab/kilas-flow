@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -952,6 +954,69 @@ func TestATimerWaitInsideALoopProcessesEveryBatch(t *testing.T) {
 	}
 	if len(runIndexes) != 5 {
 		t.Errorf("the trace holds runs of the wait at run indexes %v, want 0 to 4", runIndexes)
+	}
+}
+
+// A page that watches a loop with a wait counts its runs by the index each node
+// event carries. The wait that a cancellation ends is announced apart from the
+// others, and carries the index of the record too.
+func TestTheEventsOfAWaitInsideALoopNameTheRunsOfTheRecord(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	clock := newWaitClock()
+	timers := &waitTimerStub{}
+	hold := &waitSuspender{calls: new(int), requests: &[]engine.Request{},
+		mode: engine.WaitModeInterval, expiresAfter: 2 * time.Second, now: clock.Now}
+	workflowID, _ := waitSaveLoop(t, ctx, db, catalog, executors, tenant, hold, 5)
+	queued, err := store.QueueManualLatest(ctx, tenant, workflowID, catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("QueueManualLatest() error = %v", err)
+	}
+	broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 256, BufferPerExecution: 256})
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: catalog, Runner: engine.NewRunner(executors), WorkerID: "loop-events",
+		DefaultTimeout: 30 * time.Second, Events: broker,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	service.SetClockForTest(clock.Now)
+	service.SetTimerForTest(timers.AfterFunc)
+	for pass := 0; pass < 3; pass++ {
+		if pass > 0 {
+			waitFireDeadline(t, clock, timers, 2*time.Second)
+			awaitExecutionStatus(t, store, tenant, queued.ID, execution.StatusQueued)
+		}
+		if worked, err := service.RunOnce(ctx); err != nil || !worked {
+			t.Fatalf("RunOnce(pass %d) = (%v, %v), want (true, nil)", pass, worked, err)
+		}
+	}
+	record, err := service.Cancel(ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Cancel() error = %v", err)
+	}
+	stored := map[int]int{}
+	for _, run := range record.NodeRuns {
+		if run.Status != execution.StatusSkipped {
+			stored[run.Sequence] = run.RunIndex
+		}
+	}
+	replay := broker.Subscribe(tenant.ID, queued.ID, 0)
+	t.Cleanup(replay.Close)
+	announced := map[int]int{}
+	for _, event := range drainEvents(replay) {
+		if (event.Type != events.NodeCompleted && event.Type != events.NodeFailed) || event.Status == execution.StatusSkipped {
+			continue
+		}
+		announced[event.Sequence] = event.RunIndex
+		if event.RunIndex != stored[event.Sequence] {
+			t.Errorf("%s of %q at %d names run %d, the record has %d", event.Type, event.NodeID, event.Sequence, event.RunIndex, stored[event.Sequence])
+		}
+	}
+	if len(stored) == 0 || !maps.Equal(announced, stored) {
+		t.Errorf("runs by sequence: announced %v, stored %v, want the same", announced, stored)
+	}
+	if last := record.NodeRuns[len(record.NodeRuns)-1]; last.NodeID != "hold" || last.RunIndex != 2 {
+		t.Errorf("the last row is run %d of %q, want the cancelled third wait", last.RunIndex, last.NodeID)
 	}
 }
 

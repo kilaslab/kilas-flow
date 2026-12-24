@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/conditions"
@@ -194,6 +196,28 @@ func TestAWideRunStillFitsAnAnswer(t *testing.T) {
 	if cut := agentAnswer("exec get", text); len(cut) > agentAnswerMax {
 		t.Errorf("a run of 60 steps answers with %d bytes, want at most %d", len(cut), agentAnswerMax)
 	}
+
+	// Objects can be wide and a loop has as many steps as it has rounds.
+	wide := map[string]any{}
+	for index := range 12_000 {
+		wide["field "+strconv.Itoa(index)] = strings.Repeat("y", 90)
+	}
+	runs = make([]any, 2000)
+	for index := range runs {
+		runs[index] = map[string]any{"nodeId": "step " + strconv.Itoa(index), "output": map[string]any{"text": strings.Repeat("z", 200)}}
+	}
+	runs[0], runs[1998] = map[string]any{"nodeId": "first", "output": wide}, map[string]any{"nodeId": "second to last", "output": wide}
+	runs[1999] = map[string]any{"nodeId": "the last one", "error": map[string]any{"message": "refused"}}
+	text, _ = encodeAnswer(map[string]any{"ok": true, "data": map[string]any{"id": "exec_1", "nodeRuns": runs}})
+	cut := agentAnswer("exec get", text)
+	if len(cut) > agentAnswerMax {
+		t.Errorf("a wide run answers with %d bytes, want at most %d", len(cut), agentAnswerMax)
+	}
+	for _, want := range []string{"exec_1", "the last one", "refused", "more steps not shown", "more fields not shown"} {
+		if !strings.Contains(cut, want) {
+			t.Errorf("the cut run lacks %q", want)
+		}
+	}
 }
 
 func TestNodeSearchFindsNodesByWhatTheyDo(t *testing.T) {
@@ -362,4 +386,51 @@ func TestOnlyAPageThatExistsIsLinked(t *testing.T) {
 			t.Errorf("%s links %q, want %q", test.context.Verb.Path, got, test.want)
 		}
 	}
+}
+
+func TestARunWithTooMuchDataIsShownWithoutIt(t *testing.T) {
+	var asked []string
+	api := roundTripper(func(request *http.Request) (*http.Response, error) {
+		asked = append(asked, request.URL.RequestURI())
+		body := `{"id":"exec_1","status":"failed","nodeRuns":[{"nodeId":"post","status":"failed","error":{"message":"refused"}}]}`
+		if request.URL.Query().Get("data") != "false" {
+			body = `{"id":"exec_1","output":"` + strings.Repeat("x", agentReadMax) + `"}`
+		}
+
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+	})
+	server, err := NewAgentMCPServer(AgentMCP{Transport: api, Context: t.Context(), Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, _ := server.Answer([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"exec_get","arguments":{"execution_id":"exec_1"}}}`))
+	for _, want := range []string{"refused", "too much to read here"} {
+		if !strings.Contains(string(answer), want) {
+			t.Errorf("the answer lacks %q: %s", want, answer)
+		}
+	}
+	if len(asked) != 2 {
+		t.Errorf("asked %q, want the run and then the run without its data", asked)
+	}
+}
+
+func TestAnAgentsCallEndsInTime(t *testing.T) {
+	api := roundTripper(func(request *http.Request) (*http.Response, error) {
+		if _, bounded := request.Context().Deadline(); !bounded {
+			t.Error("a call has no deadline")
+		}
+
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`[]`)), Request: request}, nil
+	})
+	server, err := NewAgentMCPServer(AgentMCP{Transport: api, Context: t.Context(), Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Answer([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"workflow_list","arguments":{}}}`))
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (call roundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return call(request)
 }

@@ -372,3 +372,16 @@ func TestAnOperationFromAnotherResourceIsRefused(t *testing.T) {
 		t.Fatalf("Execute() error = %v, want the pair named", err)
 	}
 }
+
+// The report's command writes the same files again: one that left out
+// -trigger-out was refused for a manifest that declares a trigger.
+func TestTheReportSaysTheWholeCommand(t *testing.T) {
+	rendered := renderReport(&report{Source: "spec.json", Manifest: "m.json", Out: "pack.json", TriggerOut: "trigger.json", Report: "REPORT.md"})
+	if want := "\nnodepackgen -spec spec.json -manifest m.json -out pack.json -trigger-out trigger.json -report REPORT.md\n"; !strings.Contains(rendered, want) {
+		t.Errorf("report = %s\nwant it to hold %s", rendered, want)
+	}
+	rendered = renderReport(&report{Source: "spec.json", Manifest: "m.json", Out: "pack.json"})
+	if want := "\nnodepackgen -spec spec.json -manifest m.json -out pack.json\n"; !strings.Contains(rendered, want) {
+		t.Errorf("report = %s\nwant it to hold %s", rendered, want)
+	}
+}

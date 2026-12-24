@@ -191,9 +191,12 @@ func stopAndErrorMessage(parameters map[string]any, ctx expression.Context) (str
 			return "", err
 		}
 		if fields, ok := errorObjectOf(resolved["errorObject"]); ok {
-			message = messageText(fields["errorMessage"])
-			if message == "" {
-				message = messageText(fields["message"])
+			// The first two are names of a message; n8n shows the others of an
+			// object that has none.
+			for _, key := range []string{"errorMessage", "message", "description", "error"} {
+				if message = messageText(fields[key]); message != "" {
+					break
+				}
 			}
 			if description := messageText(fields["errorDescription"]); description != "" {
 				if message == "" {

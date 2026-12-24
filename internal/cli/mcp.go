@@ -224,6 +224,9 @@ type mcpHandler struct {
 	ctx    context.Context
 	http   *http.Client
 	editor string
+	// timeout bounds a call of an agent, and maxAnswer is Client.MaxAnswer.
+	timeout   time.Duration
+	maxAnswer int64
 }
 
 // newMCPHandler generates the tool list and the dispatch index for one run of
@@ -346,9 +349,19 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		Version: h.version,
 		files:   h.files,
 		overMCP: true,
+		agent:   h.agent,
 		ctx:     h.ctx,
 		http:    h.http,
 		editor:  h.editor,
+
+		maxAnswer: h.maxAnswer,
+	}
+	if h.agent && h.ctx != nil && h.timeout > 0 {
+		// A run that is waited for ends by itself at h.timeout and says how to
+		// go on. This is for every other call.
+		bounded, cancel := context.WithTimeout(h.ctx, h.timeout+2*time.Second)
+		defer cancel()
+		env.ctx = bounded
 	}
 
 	code, _ := run(registry(), env)
@@ -370,7 +383,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		text = errOut.String()
 	}
 	if h.agent {
-		text = agentAnswer(tool.verb.Path, text)
+		text = h.cutAnswer(tool.verb.Path, text)
 	}
 
 	return mcp.Text(text, code != ExitOK), nil
@@ -380,8 +393,8 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 // without confirm: the same envelope, code and exit a guarded verb refuses
 // with, so an agent handles both refusals with one rule.
 //
-// The message names confirm rather than --yes: the refusal is the adapter's,
-// not the CLI's, and a tool caller has no command line to add a flag to.
+// The message names confirm rather than --yes, as every failure a tool answers
+// with does (mcpWording): a tool caller has no command line to add a flag to.
 func localRefusal(verb Verb, refusal string) mcp.Result {
 	var out bytes.Buffer
 
@@ -389,7 +402,7 @@ func localRefusal(verb Verb, refusal string) mcp.Result {
 		OK: false,
 		Error: &ErrorEnvelope{
 			Code:    confirmationCode,
-			Message: verb.Path + " " + refusal + "; pass confirm: true only on an explicit instruction from the user",
+			Message: verb.Path + " " + refusal + "; " + mcpConfirmNext,
 		},
 		Meta: Meta{Operation: verb.Path},
 	})
@@ -607,8 +620,8 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 		// an agent sees.
 		properties[mcpConfirmProperty] = map[string]any{
 			"type": "boolean",
-			"description": "confirms what the verb does — " + verb.Refusal + ". The same consent `--yes` carries: " +
-				"pass it only on an explicit instruction from the user.",
+			"description": "confirms what the verb does — " + verb.Refusal + ". " +
+				"Pass it only on an explicit instruction from the user.",
 		}
 	case verb.Path == apiVerbPath:
 		// The escape hatch is not itself guarded — most operations it reaches
@@ -618,8 +631,8 @@ func mcpToolFor(verb Verb, globals map[string]bool, skillNames []string) (*mcpTo
 		properties[mcpConfirmProperty] = map[string]any{
 			"type": "boolean",
 			"description": "confirms an operation id that a guarded verb wraps, exactly as that verb's own tool " +
-				"would need confirm: true. The same consent `--yes` carries: pass it only on an explicit " +
-				"instruction from the user. Ignored for an operation id nothing guards.",
+				"would need confirm: true. Pass it only on an explicit instruction from the user. " +
+				"Ignored for an operation id nothing guards.",
 		}
 	}
 
@@ -696,6 +709,16 @@ func mcpFlagsFor(verb Verb, globals map[string]bool) ([]mcpFlag, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	// One usage sentence may name another flag of the verb, so they are
+	// reworded once all of them are known.
+	usages := make([]string, len(flags))
+	for index, described := range flags {
+		usages[index] = mcpWording(described.usage, flags)
+	}
+	for index, usage := range usages {
+		flags[index].usage = usage
 	}
 
 	return flags, nil
@@ -909,6 +932,7 @@ func mcpSummary(summary string, flags []mcpFlag) string {
 		return strings.Join(names, " with ")
 	}
 
+	summary = mcpPhrases.Replace(summary)
 	summary = summaryParenthetical.ReplaceAllStringFunc(summary, func(aside string) string {
 		inner := summaryParenthetical.FindStringSubmatch(aside)[1]
 		inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(inner), "guarded"))
@@ -1215,7 +1239,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	case mcpFlagBool:
 		held, ok := value.(bool)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes true or false", f.name)
+			return nil, mcp.BadParamsf("%s takes true or false", f.property)
 		}
 
 		// Go's flag package never takes the next token as a boolean's value —
@@ -1225,7 +1249,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	case mcpFlagInteger:
 		held, ok := mcpWholeNumber(value)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a whole number", f.name)
+			return nil, mcp.BadParamsf("%s takes a whole number", f.property)
 		}
 
 		return []string{"--" + f.name, strconv.FormatInt(held, 10)}, nil
@@ -1236,19 +1260,19 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 		case float64:
 			return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
 		default:
-			return nil, mcp.BadParamsf("--%s takes a number", f.name)
+			return nil, mcp.BadParamsf("%s takes a number", f.property)
 		}
 	case mcpFlagList:
 		held, ok := value.([]any)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a list of strings", f.name)
+			return nil, mcp.BadParamsf("%s takes a list of strings", f.property)
 		}
 
 		argv := make([]string, 0, len(held)*2)
 		for _, element := range held {
 			text, ok := element.(string)
 			if !ok {
-				return nil, mcp.BadParamsf("--%s takes a list of strings", f.name)
+				return nil, mcp.BadParamsf("%s takes a list of strings", f.property)
 			}
 
 			argv = append(argv, "--"+f.name, text)
@@ -1258,7 +1282,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	default:
 		held, ok := value.(string)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a string", f.name)
+			return nil, mcp.BadParamsf("%s takes a string", f.property)
 		}
 
 		return []string{"--" + f.name, held}, nil

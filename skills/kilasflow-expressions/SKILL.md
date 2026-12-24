@@ -28,6 +28,7 @@ kilasflow_nodes:
   - kilasflow.set
 kilasflow_expression_roots:
   - $json
+  - $binary
   - $input
   - $node
   - $items
@@ -53,6 +54,7 @@ kilasflow_not_shipped: []
 - Read the parameter you are about to fill: `kilasflow node describe <type>` (`list-node-types`) prints the keys, their kinds and which of them accept a value. The body of an expression parameter may mix literal text with `{{ }}` placeholders.
 - A value many workflows share is a variable, read as `$vars.KEY`: `kilasflow variable list` (`list-variables`) prints them, and `kilasflow variable create <key> --value <text> --yes` (`create-variable`), `kilasflow variable update <variableId> --value <text> --yes` (`update-variable`) and `kilasflow variable delete <variableId> --yes` (`delete-variable`) change what every workflow reads from its next run on. It is stored as plain text, so never a secret.
 - The current item is `$json`: `{{ $json.email }}`. A path that does not exist resolves to undefined — null on its own, nothing when mixed with text — while a structural mistake names the path and fails the node (docs: reference/expression-grammar).
+- A file on the item is `$binary.<field>`: `{{ $binary.data.fileName }}`, with `mimeType`, `fileExtension` and `fileSize` beside it. An item without that file reads undefined. The bytes are for a node such as `kilasflow.extractFromFile`.
 - An earlier node's corresponding item is `$node["Name"].json.field`: the paired item when the runtime recorded lineage, otherwise the item at the same position, and never the first item.
 - A node's whole output is reached through `$('Name')`: `.first()`, `.last()`, `.all()` and `.params` answer for a node that has produced output in this run, while `$('Name').item` is the single paired item and refuses with a reason when that node emitted several or lost provenance (docs: concepts/items-and-lineage).
 - The input side answers both spellings: `$input.item`, `$input.first()`, `$input.last()` and `$input.all()` are n8n's API, and `$input.main[0].field` reads the port map by name.
@@ -111,7 +113,7 @@ what should the parameter read?
 - "`$json.total / 2` gave a concatenated or rounded answer" → arithmetic on a field that is not a number, which is ordinary in JSON that came from somewhere else → convert explicitly with the value methods (`toNumber`, `toFixed`) before computing.
 - "`format('YYYY-MM-DD')` did not render the date" → that is a Go reference layout, and this dialect reads Luxon tokens, where only `yyyy` is the four-digit year and a token outside the supported subset is emitted as written → use `yyyy-MM-dd` and check the token table (docs: reference/expression-grammar).
 - "I'll rewrite every field with an expression in each node" → the same reads repeated and drifting apart → one `kilasflow.set` with an assignment collection.
-- "It saves, so the expression is valid" → a save does not read expressions → `kilasflow workflow validate --file wf.json` names one that does not parse, calls an unknown function or reads a node the workflow does not have; an unknown root shows only in a run, so run it and read the trace.
+- "It saves, so the expression is valid" → a save does not read expressions → `kilasflow workflow validate --file wf.json` names one that does not parse, calls an unknown function, or reads an unknown root or a node the workflow does not have; what an item holds shows only in a run, so run it and read the trace.
 
 ## Reference files
 

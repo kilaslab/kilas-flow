@@ -838,7 +838,8 @@ func (executor *MicrosoftOutlookExecutor) downloadAttachments(ctx context.Contex
 			_ = response.Body.Close()
 			return nil, nil, outlookStatusError(ir, request, mailbox, action, response, contents)
 		}
-		reference, err := request.Binaries.Put(name, media, response.Body)
+		media, body := binary.Identify(media, name, response.Body)
+		reference, err := request.Binaries.Put(name, media, body)
 		_ = response.Body.Close()
 		if errors.Is(err, binary.ErrTooLarge) {
 			return nil, nil, fmt.Errorf("node %q: attachment %q is larger than one stored file may be (binary.max_bytes, KILASFLOW_BINARY_MAX_BYTES)", ir.Name, name)

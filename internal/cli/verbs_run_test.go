@@ -183,8 +183,8 @@ func TestRunWaitPollsUntilTheExecutionSucceeds(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("exit = %d, want %d (stdout=%q stderr=%q)", code, ExitOK, stdout, stderr)
 	}
-	if stub.readCount() != 3 {
-		t.Fatalf("polled %d times, want 3 (until the status was terminal)", stub.readCount())
+	if stub.readCount() != 4 {
+		t.Fatalf("read %d times, want 4: until the status was terminal, and then the data", stub.readCount())
 	}
 
 	doc := envelope(t, stdout)

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/agentmcp"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -44,12 +45,14 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/jsworker"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -215,6 +218,10 @@ func run(args []string) error {
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
+	if expression.SetMemory(cfg.Execution.ExpressionMemoryMB) {
+		log.Warn("a few large expressions at once can fill this server's memory: execution.expression_memory_mb is more than an eighth of it",
+			"key", "execution.expression_memory_mb", "expressionMiB", cfg.Execution.ExpressionMemoryMB)
+	}
 
 	// Binary storage is on by default, so this only fires when an operator
 	// turned it off. It fires because the symptom otherwise appears much later
@@ -261,6 +268,7 @@ func run(args []string) error {
 	case *resetPassword != "":
 		return resetAccountPassword(ctx, repository.NewAuthStore(db.DB), *resetPassword, os.Stdin, os.Stdout)
 	}
+	warnAboutTheClock(ctx, db, log)
 	// The row store behind data tables and the datastore node. Built here
 	// because this is the only place holding the database handle and the
 	// table prefix together; the API, the node executors and the option
@@ -583,6 +591,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// After the sidecar, whose packages declare credential types too: what a
+	// pack names is judged against all there is.
+	warnBrokenPackReferences(log, cfg.Packs.Dir)
 	if sidecarRuntime != nil {
 		// Children die after the workers have drained: this defer runs when
 		// run() returns, after runtime.Drain below.
@@ -1300,6 +1311,19 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
+	// Off, both stay nil, and nil has to reach the endpoint as no interface at
+	// all.
+	var apps *mcpoauth.Server
+	var signedInApps agentmcp.SignedInApps
+	appGrants := repository.NewOAuthStore(db.DB)
+	if cfg.MCP.Enabled && cfg.MCP.OAuth {
+		apps = mcpoauth.New(mcpoauth.Options{
+			Store: appGrants, SignIn: signIn, Sessions: dashboardSessions(cfg, signIn, authIssuer, authStore),
+			PublicURL: cfg.Server.PublicURL, HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
+		})
+		signedInApps = apps
+	}
+	go mcpoauth.Sweep(ctx, appGrants, log)
 	server := api.NewServer(api.Deps{
 		Config:            cfg,
 		Logger:            log,
@@ -1326,12 +1350,20 @@ func run(args []string) error {
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
-		TriggerCoordinator:  triggerCoordinator,
-		ActivationAdvisor:   nodes.DatastoreAdvice(datastoreEngine),
-		Events:              eventBroker,
-		EmbedIssuer:         embedIssuer,
-		Tenants:             handlers.NewSignInTenants(signIn),
-		SignIn:              signIn,
+		TriggerCoordinator: triggerCoordinator,
+		ActivationAdvisor:  nodes.DatastoreAdvice(datastoreEngine),
+		Events:             eventBroker,
+		EmbedIssuer:        embedIssuer,
+		Tenants:            handlers.NewSignInTenants(signIn),
+		SignIn:             signIn,
+		Agents: func(router http.Handler) http.Handler {
+			return agentmcp.New(agentmcp.Options{
+				API: router, SignIn: signIn, Keys: authStore, Apps: signedInApps, Version: version,
+				PublicURL: cfg.Server.PublicURL, Logger: log,
+			})
+		},
+		Apps:                apps,
+		AppGrants:           appGrants,
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,
@@ -1482,6 +1514,17 @@ type chatWiring struct {
 	workflows   middleware.WorkflowReader
 }
 
+// dashboardSessions knows who is signed in to the dashboard, for a request
+// outside the API: the same cookie and the same check of the account.
+func dashboardSessions(cfg config.Config, signIn middleware.SignIn, issuer *auth.Issuer, accounts repository.AuthRepository) *middleware.SessionGate {
+	return middleware.NewSessionGate(middleware.AuthOptions{
+		SignIn:   signIn,
+		Sessions: issuer,
+		Users:    accounts,
+		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
+	})
+}
+
 // wireChat gives the webhook boundary what a public chat needs beyond a
 // webhook's.
 //
@@ -1498,12 +1541,7 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 		func(tenant repository.TenantScope) engine.CredentialResolver {
 			return engine.NewTenantCredentials(wiring.credentials, tenant)
 		}))
-	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		SignIn:   wiring.signIn,
-		Sessions: wiring.authIssuer,
-		Users:    wiring.authStore,
-		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
-	})
+	sessions := dashboardSessions(cfg, wiring.signIn, wiring.authIssuer, wiring.authStore)
 	// A nil issuer must reach the check as a nil interface, not a typed nil:
 	// see the same care in api.NewServer.
 	var embeds middleware.EmbedVerifier
@@ -1555,6 +1593,25 @@ func (role processRole) runsWorkers() bool {
 // so a due time still fires exactly once.
 func (role processRole) runsScheduler() bool {
 	return role == processRoleBoth || role == processRoleAPI
+}
+
+// clockTolerance is how far this machine's clock may be from the database's
+// before the log says so. A worker takes over runs that are still going once
+// it is two thirds of a lease, forty seconds, ahead of the others.
+const clockTolerance = 10 * time.Second
+
+func warnAboutTheClock(ctx context.Context, db *database.DB, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ahead, err := repository.ClockDifference(ctx, db.DB)
+	if err != nil {
+		log.Debug("the clock was not compared with the database's", "error", err)
+		return
+	}
+	if ahead.Abs() > clockTolerance {
+		log.Warn("this machine's clock and the database's differ. Run NTP on both: a worker whose clock is 40 seconds ahead of another's starts runs a second time while they are still going",
+			"ahead", ahead.Round(time.Millisecond).String())
+	}
 }
 
 // validateRoleForDriver refuses a multi-process configuration on a driver
@@ -2185,6 +2242,25 @@ func warnInterruptedPackReplaces(log *slog.Logger, dir string) {
 	}
 	for _, left := range interrupted {
 		log.Warn(left.String(), "pack", left.Pack, "installed", left.Live)
+	}
+}
+
+// warnBrokenPackReferences says what in the installed packs loads and cannot
+// work: a delivery shape, a credential type or a template field that names
+// nothing. `kilasflow pack install` refuses such a pack. One that is already
+// here only gets this line, because a server that refused to start over it
+// would stop every workflow that does not use it.
+func warnBrokenPackReferences(log *slog.Logger, dir string) {
+	packs, err := nodepack.ListPackDirs(dir)
+	if err == nil {
+		var issues []nodepack.Issue
+		issues, err = nodepack.DirIssues(credentials.Default(), packs)
+		for _, issue := range issues {
+			log.Warn("part of a node pack cannot work: "+issue.Message, "pack", issue.File, "field", issue.Path)
+		}
+	}
+	if err != nil {
+		log.Warn("the installed node packs could not be checked", "dir", dir, "error", err)
 	}
 }
 

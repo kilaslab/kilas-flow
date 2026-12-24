@@ -19,12 +19,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sync/semaphore"
 
 	"github.com/kilaslab/kilas-flow/internal/mcp"
 )
@@ -76,7 +80,7 @@ var mcpAgentTools = []agentTool{
 	},
 	{
 		path:        "workflow get",
-		description: "Read one workflow with its whole document, for example before you change it.",
+		description: "Read one workflow with its whole latest document, for example before you change it.",
 		properties:  []string{"workflow_id"},
 	},
 	{
@@ -136,7 +140,8 @@ var mcpAgentTools = []agentTool{
 	{
 		path: "workflow activate",
 		description: "Switch a workflow on, so its schedule or other trigger starts it from now on. Only when the user asked for that, " +
-			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it.",
+			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it. " +
+			"The answer has nextRuns, and warnings about what would stop a run.",
 		properties: []string{"workflow_id"},
 	},
 	{
@@ -196,7 +201,7 @@ const mcpAgentInstructions = `KilasFlow runs workflows on a server: a trigger, s
 3. workflow_create.
 4. run with wait: true. Read the output of every step, not only the status: an expression that points at nothing gives an empty value in a ` +
 	`run that succeeded. Correct it with workflow_update and run it again. If a step sends or posts something, ask the user before you test it.
-5. Give the user the link in meta.open, say what the workflow does and when, and ask them to look at it and switch it on. ` +
+5. Give the user the workflow's link (meta.openWorkflow of a run, meta.open of a save), say what the workflow does and when, and ask them to look at it and switch it on. ` +
 	`Use workflow_activate only if they tell you to.
 
 Ask whether they want a message when a run fails; settings.errorWorkflow names the workflow that sends it.
@@ -340,7 +345,7 @@ func mcpWorkflowDocumentSchema() map[string]any {
 		"properties": map[string]any{
 			"schemaVersion": map[string]any{"type": "integer", "enum": []int{1}},
 			"name":          text,
-			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta"}; times are UTC without one`},
+			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails`},
 			"nodes": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object", "required": []string{"id", "name", "type", "typeVersion", "position"},
 				"properties": map[string]any{
@@ -421,8 +426,11 @@ func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
 		files:   deniedFiles{},
 		agent:   true,
 		ctx:     caller.Context,
+		timeout: caller.Timeout,
 		http:    &http.Client{Transport: caller.Transport},
 		editor:  strings.TrimSuffix(caller.EditorURL, "/"),
+
+		maxAnswer: agentReadMax,
 	}
 
 	return mcp.NewServer(handler.info(), handler), nil
@@ -431,10 +439,35 @@ func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
 // Limits on what an answer about a run carries. A run over ten thousand items
 // is megabytes, and what a model needs from it is the shape and the error.
 const (
-	agentItemsKept = 5
-	agentTextKept  = 1500
-	agentAnswerMax = 60_000
+	agentItemsKept  = 5
+	agentTextKept   = 1500
+	agentFieldsKept = 200
+	agentStepsKept  = 40
+	agentAnswerMax  = 60_000
+	// agentReadMax is how much of the API's answer to one call is read, before
+	// any of it is cut. A document or a list is far below it.
+	agentReadMax = 4 << 20
 )
+
+// agentCutting is how much answer text is taken apart at one time. In pieces an
+// answer takes some fifty times its length, so the calls of a busy server take
+// turns: the small ones side by side, a long one by itself.
+var agentCutting = semaphore.NewWeighted(agentReadMax)
+
+func (h *mcpHandler) cutAnswer(path, answer string) string {
+	ctx := h.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	weight := min(int64(len(answer)), agentReadMax)
+	if err := agentCutting.Acquire(ctx, weight); err != nil {
+		// The caller is gone.
+		return ""
+	}
+	defer agentCutting.Release(weight)
+
+	return agentAnswer(path, answer)
+}
 
 // agentAnswer cuts one envelope down to what the next step needs. What it does
 // not recognise it leaves alone, and a workflow document is never cut: an agent
@@ -471,6 +504,16 @@ func agentAnswer(path, answer string) string {
 				}
 			}
 		}
+	case "workflow get":
+		// The version that runs is sent only as far as it says which one that
+		// is: an agent changes the latest, and twice the document is twice the
+		// reading.
+		running, _ := data["activeVersion"].(map[string]any)
+		if data["active"] != true {
+			delete(data, "activeVersion")
+		} else if running != nil {
+			delete(running, "document")
+		}
 	case "context":
 		// About the machine a command line runs on, which is not the agent's.
 		identity, _ := data["identity"].(map[string]any)
@@ -486,9 +529,12 @@ func agentAnswer(path, answer string) string {
 		}
 	case "run", "workflow run-draft", "exec get", "exec retry", "exec cancel", "tool call", "debug eval":
 		dropRepeats(envelope)
-		cutRunData(envelope, agentItemsKept, agentTextKept)
+		cutRunData(envelope, runCut{items: agentItemsKept, text: agentTextKept, fields: agentFieldsKept})
 		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, 1, 200)
+			cutRunData(envelope, runCut{items: 1, text: 200, fields: 40, steps: agentStepsKept})
+		}
+		if encodedLength(envelope) > agentAnswerMax {
+			cutRunData(envelope, runCut{items: 1, text: 60, fields: 12, steps: 10})
 		}
 	}
 
@@ -537,47 +583,84 @@ func dropSchemaLinks(value any) {
 	}
 }
 
+// runCut is how much of a run is kept: the items of a list, the letters of a
+// text, the fields of an object, and the steps. Zero steps keeps them all.
+type runCut struct{ items, text, fields, steps int }
+
+// cutSteps keeps the first and the last steps. A run that failed says so in its
+// last ones, and a loop fills the middle.
+func cutSteps(steps []any, keep int) []any {
+	if keep == 0 || len(steps) <= keep {
+		return steps
+	}
+	first, last := keep/4, keep-keep/4
+	kept := append(make([]any, 0, keep+1), steps[:first]...)
+	kept = append(kept, fmt.Sprintf("… %d more steps not shown", len(steps)-keep))
+
+	return append(kept, steps[len(steps)-last:]...)
+}
+
 // cutRunData shortens the lists and texts of a run, saying what it left out,
 // and drops the lineage bookkeeping of each item. The list of steps is kept
-// whole at first; only an answer that is still too long cuts it by its caller's
-// second, tighter pass.
-func cutRunData(value any, items, text int) any {
+// whole at first; only an answer that is still too long loses the ones in the
+// middle.
+func cutRunData(value any, cut runCut) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		if _, isItem := typed["json"]; isItem {
 			delete(typed, "pairedItem")
 		}
+		if len(typed) > cut.fields {
+			names := slices.Sorted(maps.Keys(typed))
+			for _, name := range names[cut.fields:] {
+				delete(typed, name)
+			}
+			typed["…"] = fmt.Sprintf("%d more fields not shown", len(names)-cut.fields)
+		}
 		for key, inner := range typed {
 			if list, ok := inner.([]any); ok && key == "nodeRuns" {
 				for index, run := range list {
-					list[index] = cutRunData(run, items, text)
+					list[index] = cutRunData(run, cut)
 				}
+				typed[key] = cutSteps(list, cut.steps)
 				continue
 			}
-			typed[key] = cutRunData(inner, items, text)
+			typed[key] = cutRunData(inner, cut)
 		}
 
 		return typed
 	case []any:
 		kept := typed
-		if len(typed) > items {
-			kept = append(append(make([]any, 0, items+1), typed[:items]...), fmt.Sprintf("… %d more not shown", len(typed)-items))
+		if len(typed) > cut.items {
+			kept = append(append(make([]any, 0, cut.items+1), typed[:cut.items]...), fmt.Sprintf("… %d more not shown", len(typed)-cut.items))
 		}
 		for index, inner := range kept {
-			kept[index] = cutRunData(inner, items, text)
+			kept[index] = cutRunData(inner, cut)
 		}
 
 		return kept
 	case string:
-		if utf8.RuneCountInString(typed) <= text+100 {
+		if utf8.RuneCountInString(typed) <= cut.text+100 {
 			return typed
 		}
 		letters := []rune(typed)
 
-		return string(letters[:text]) + fmt.Sprintf("… %d more characters not shown", len(letters)-text)
+		return string(letters[:cut.text]) + fmt.Sprintf("… %d more characters not shown", len(letters)-cut.text)
 	default:
 		return value
 	}
+}
+
+func editorBase(ctx *Context) string {
+	base := ctx.Env.editor
+	if base == "" && ctx.Client != nil {
+		base = ctx.Client.BaseURL
+	}
+	if base == agentBaseURL {
+		return ""
+	}
+
+	return base
 }
 
 // editorLink is the page of the editor that shows what a tool call was about:
@@ -587,11 +670,8 @@ func editorLink(ctx *Context) string {
 	if !ctx.Env.overMCP {
 		return ""
 	}
-	base := ctx.Env.editor
-	if base == "" && ctx.Client != nil {
-		base = ctx.Client.BaseURL
-	}
-	if base == "" || base == agentBaseURL {
+	base := editorBase(ctx)
+	if base == "" {
 		return ""
 	}
 	subject := ctx.Primary

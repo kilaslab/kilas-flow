@@ -1,13 +1,17 @@
 package mcp
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const httpTestToken = "a-test-token-that-is-long-enough-to-mean-it"
@@ -190,4 +194,118 @@ func TestHTTPAnswersConcurrentRequestsSeparately(t *testing.T) {
 		}(index)
 	}
 	group.Wait()
+}
+
+func TestAMessageMustArriveInTime(t *testing.T) {
+	admitted, released := make(chan struct{}, 4), make(chan struct{}, 4)
+	handler := NewHTTPHandler(func(*http.Request) (*Server, func(), *Refusal) {
+		admitted <- struct{}{}
+
+		return NewServer(Info{Name: "test"}, nil), func() { released <- struct{}{} }, nil
+	}, 100).(*httpTransport)
+	handler.bodyTimeout, handler.answerTimeout = 50*time.Millisecond, 50*time.Millisecond
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	// Let in, and then the rest of the message is held back.
+	connection, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = connection.Close() }()
+	_, _ = io.WriteString(connection, "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 60\r\n\r\n{")
+	<-admitted
+	response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusRequestTimeout {
+		t.Errorf("= %d, want 408", response.StatusCode)
+	}
+	<-released
+
+	// And a call that takes longer than its message may is still answered on
+	// a connection that is used again.
+	for range 2 {
+		time.Sleep(60 * time.Millisecond)
+		response, err := http.Post(server.URL+HTTPPath, "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Errorf("= %d", response.StatusCode)
+		}
+	}
+
+	long, err := http.Post(server.URL+HTTPPath, "application/json", strings.NewReader(`{"pad":"`+strings.Repeat("x", 100)+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = long.Body.Close()
+	if long.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("too long = %d, want 413", long.StatusCode)
+	}
+}
+
+// pipes is a listener whose connections hold nothing back: what one side has
+// not read, the other is still writing.
+type pipes chan net.Conn
+
+func (p pipes) Accept() (net.Conn, error) {
+	connection, open := <-p
+	if !open {
+		return nil, net.ErrClosed
+	}
+
+	return connection, nil
+}
+func (p pipes) Close() error   { close(p); return nil }
+func (p pipes) Addr() net.Addr { return &net.TCPAddr{} }
+
+// A client that never reads its answer would hold its place for ever, also
+// after its key is revoked.
+func TestAnAnswerMustBeTakenInTime(t *testing.T) {
+	released := make(chan struct{}, 1)
+	handler := NewHTTPHandler(func(*http.Request) (*Server, func(), *Refusal) {
+		return NewServer(Info{Name: "test", Instructions: strings.Repeat("x", 1<<16)}, nil), func() { released <- struct{}{} }, nil
+	}, 1000).(*httpTransport)
+	handler.answerTimeout = 50 * time.Millisecond
+
+	listener := make(pipes)
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: time.Minute}
+	go func() { _ = server.Serve(listener) }()
+	defer func() { _ = server.Close() }()
+
+	client, connection := net.Pipe()
+	defer func() { _ = client.Close() }()
+	listener <- connection
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize"}`
+	_, err := io.WriteString(client, "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: "+
+		strconv.Itoa(len(body))+"\r\n\r\n"+body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-released:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a client that doesn't read still holds its place")
+	}
+}
+
+func TestAMessageDoesNotChooseHowLongItsAnswerIs(t *testing.T) {
+	server := NewServer(Info{Name: "test"}, nil)
+	long := strings.Repeat("x", 5000)
+	for name, message := range map[string]string{
+		"id":     `{"jsonrpc":"2.0","id":"` + long + `","method":"ping"}`,
+		"method": `{"jsonrpc":"2.0","id":1,"method":"` + long + `"}`,
+	} {
+		answer, ok := server.handle([]byte(message))
+		encoded, err := json.Marshal(answer)
+		if err != nil || !ok || answer.Error == nil || len(encoded) > 200 {
+			t.Errorf("%s: %.200s, %v", name, encoded, err)
+		}
+	}
 }

@@ -756,6 +756,17 @@ Bounds the same connections of one process, over all
 tenants. Every trigger past it waits, whichever tenant it belongs to,
 for a place or for another process that runs the scheduler.
 
+### execution.expression_memory_mb
+
+`KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB` (integer). Default: `0`.
+
+How much the texts, lists and objects may take that
+one `{{ }}` makes and still holds. An expression past it fails its node.
+Its result may take twice as much, because most of that can be the item's
+own data. The process takes a few times as much for a moment, so few large
+expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+memory where that is less.
+
 ### execution.fast_concurrency
 
 `KILASFLOW_EXECUTION_FAST_CONCURRENCY` (integer). Default: `32`.
@@ -1770,3 +1781,32 @@ with the memory.
 How many commands of the server's own workspace run at
 once in this process, and how many of all other tenants together, of which
 one tenant gets half at most. The next one waits.
+
+## mcp
+
+This section configures the address AI agents connect to, /mcp on this server.
+
+### mcp.enabled
+
+`KILASFLOW_MCP_ENABLED` (bool). Default: `true`.
+
+Says whether the server answers agents at /mcp.
+
+An agent reaches nothing there without an API key that has scopes, and
+then only what the same key may do through the API. A server that asks
+nobody to sign in does not answer agents, whatever this says.
+
+### mcp.oauth
+
+`KILASFLOW_MCP_OAUTH` (bool). Default: `false`.
+
+Lets an app sign in to /mcp instead of bringing a key, which is the
+only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+account here opens the app's request in the browser, sees where the answer
+goes and chooses what the app may do. Settings lists the connected apps.
+
+Any app may ask, so the page to do it on is open to whoever can reach this
+server. It needs server.public_url with https, or http on localhost.
+
+Turning it off takes the access of the connected apps away until it is on
+again. Settings goes on listing them, so that you can disconnect them.

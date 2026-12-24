@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -296,7 +297,7 @@ func (executor *GmailExecutor) downloadAttachments(ctx context.Context, ir workf
 		if media == "" {
 			media = "application/octet-stream"
 		}
-		reference, err := request.Binaries.Put(part.fileName, media, bytes.NewReader(contents))
+		reference, err := request.Binaries.Put(part.fileName, binary.MediaType(media, part.fileName, contents), bytes.NewReader(contents))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: store attachment %q: %w", ir.Name, part.fileName, err)
 		}

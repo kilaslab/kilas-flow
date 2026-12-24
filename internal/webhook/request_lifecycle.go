@@ -270,23 +270,48 @@ func needsUncaptured(descriptor *RequestDescriptor, captured map[string]string) 
 	return false
 }
 
-// capturedReferences lists the captured keys a descriptor's templates read, in
-// the order they are written: the URL, the headers by name, then the body.
+// capturedReferences lists the captured keys a descriptor's templates read.
 func capturedReferences(descriptor *RequestDescriptor) []string {
-	templates := []string{descriptor.URL}
-	for _, name := range slices.Sorted(maps.Keys(descriptor.Headers)) {
-		templates = append(templates, descriptor.Headers[name])
-	}
-	templates = append(templates, descriptor.Body)
 	var keys []string
-	for _, template := range templates {
-		for _, match := range reference.FindAllStringSubmatch(template, -1) {
-			if key, isCaptured := strings.CutPrefix(match[1], capturedFamily+"."); isCaptured {
-				keys = append(keys, key)
-			}
+	for _, read := range descriptor.References() {
+		if read.Family == capturedFamily {
+			keys = append(keys, read.Name)
 		}
 	}
 	return keys
+}
+
+// TemplateReference is one `{{ .Field }}` a descriptor's template reads.
+type TemplateReference struct {
+	// Place is the descriptor's own field the template is in: `url`,
+	// `headers.<name>` or `body`.
+	Place string
+	// Family is Parameter, ParameterJSON or Captured, and Name the key in it.
+	// Without a family Name is PublicURL, Route or a field of the credential
+	// the request names.
+	Family, Name string
+}
+
+// References lists what the descriptor's templates read, in the order they are
+// written: the URL, the headers by name, then the body. A field that is not
+// there when the request is sent stays in it as the placeholder's own text.
+func (descriptor *RequestDescriptor) References() []TemplateReference {
+	var found []TemplateReference
+	read := func(place, template string) {
+		for _, match := range reference.FindAllStringSubmatch(template, -1) {
+			family, name, _ := strings.Cut(match[1], ".")
+			if !isData(match[1]) {
+				family, name = "", match[1]
+			}
+			found = append(found, TemplateReference{Place: place, Family: family, Name: name})
+		}
+	}
+	read("url", descriptor.URL)
+	for _, name := range slices.Sorted(maps.Keys(descriptor.Headers)) {
+		read("headers."+name, descriptor.Headers[name])
+	}
+	read("body", descriptor.Body)
+	return found
 }
 
 // captureFrom reads each captured value out of a response.

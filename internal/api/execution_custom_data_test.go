@@ -8,7 +8,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -96,6 +98,9 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 		{"?customData=customer=c42&customData=orderId=A-2", sortedIDs(second)},
 		{"?customData=orderId=a-1", ""},
 		{"?customData=" + url.QueryEscape("orderId=' OR 1=1 --"), ""},
+		// What the framework would lose still filters.
+		{"?customData=customer=c42&customData=orderId=A;2", ""},
+		{"?customData=", sortedIDs(first, second, untagged)},
 		{"", sortedIDs(first, second, untagged)},
 	} {
 		recorder := server.call(t, http.MethodGet, "/api/v1/executions"+test.query, keys["acme"], nil)
@@ -118,6 +123,7 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 	for _, query := range []string{
 		"?customData=" + url.QueryEscape("order id=1"),
 		"?customData==A-1",
+		"?customData=&customData=customer",
 		"?customData=" + strings.Repeat("k", 51),
 		"?customData=note=" + strings.Repeat("v", 256),
 	} {
@@ -126,9 +132,15 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 			t.Errorf("GET %s = %d (%s), want 422 located at query.customData[0]", query[:min(len(query), 40)], recorder.Code, recorder.Body)
 		}
 	}
-	eleven := "?" + strings.TrimSuffix(strings.Repeat("customData=k&", 11), "&")
-	if recorder := server.call(t, http.MethodGet, "/api/v1/executions"+eleven, keys["acme"], nil); recorder.Code != http.StatusUnprocessableEntity {
-		t.Errorf("eleven conditions = %d, want 422", recorder.Code)
+	for _, query := range []string{
+		"?" + strings.TrimSuffix(strings.Repeat("customData=k&", 11), "&"),
+		"?" + strings.TrimSuffix(strings.Repeat("customData=k=;&", 11), "&"),
+		"?customData=customer&customData=orderId=%zz",
+	} {
+		recorder := server.call(t, http.MethodGet, "/api/v1/executions"+query, keys["acme"], nil)
+		if recorder.Code != http.StatusUnprocessableEntity || strings.Count(recorder.Body.String(), `"query.customData"`) != 1 {
+			t.Errorf("GET %s = %d (%s), want 422 with one problem at query.customData", query, recorder.Code, recorder.Body)
+		}
 	}
 
 	// Another tenant's key sees only its own run, however the filter reads.
@@ -148,5 +160,51 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 	}
 	if unbound := embedRequest(t, server.handler, token, http.MethodGet, "/api/v1/executions?customData=customer=c42", nil); unbound.Code == http.StatusOK {
 		t.Errorf("bound session without workflowId = 200 (%s), want a refusal", unbound.Body)
+	}
+}
+
+// A caller that waits for a run asks again and again, and one with little room
+// wants its steps: neither needs the data.
+func TestAnExecutionIsReadWithoutItsData(t *testing.T) {
+	server, keys := newVisibilityAPI(t)
+	ctx, acme := context.Background(), repository.TenantScope{ID: "acme"}
+	_, id := runFor(t, server, keys["acme"], "Orders")
+	now := time.Now()
+	record, _, claimed, err := server.executions.ClaimNext(ctx, "worker", now.Add(time.Minute))
+	if err != nil || !claimed || record.ID != id {
+		t.Fatalf("claimed %q (%v, %v), want %q", record.ID, claimed, err, id)
+	}
+	record.Status, record.FinishedAt = execution.StatusFailed, &now
+	record.Output, record.Error = json.RawMessage(`{"big":"run output"}`), json.RawMessage(`{"message":"the run failed"}`)
+	if _, err := server.executions.CreateNodeRuns(ctx, acme, []execution.NodeRun{{
+		ExecutionID: id, NodeID: "ping", Sequence: 1, Attempt: 1, Status: execution.StatusFailed, StartedAt: now, FinishedAt: &now, LeaseOwner: record.LeaseOwner,
+		Input: json.RawMessage(`{"big":"step input"}`), Output: json.RawMessage(`{"big":"step output"}`),
+		Error: json.RawMessage(`{"message":"the step failed"}`), Console: json.RawMessage(`[{"text":"console"}]`),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.executions.UpdateRuntime(ctx, acme, record); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/v1/executions/" + id
+	data := []string{"run output", "step input", "step output", "console"}
+	whole := server.call(t, http.MethodGet, path, keys["acme"], nil).Body.String()
+	outline := server.call(t, http.MethodGet, path+"?data=false", keys["acme"], nil).Body.String()
+	for _, part := range data {
+		if !strings.Contains(whole, part) {
+			t.Errorf("the run lacks %q: %s", part, whole)
+		}
+		if strings.Contains(outline, part) {
+			t.Errorf("without its data the run still has %q", part)
+		}
+	}
+	for _, part := range []string{`"failed"`, `"ping"`, "the run failed", "the step failed"} {
+		if !strings.Contains(outline, part) {
+			t.Errorf("without its data the run lacks %q: %s", part, outline)
+		}
+	}
+	if got := server.call(t, http.MethodGet, path+"?data=false", keys["globex"], nil); got.Code != http.StatusNotFound {
+		t.Errorf("another tenant = %d, want 404", got.Code)
 	}
 }

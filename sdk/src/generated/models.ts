@@ -59,6 +59,8 @@ export interface AIAgentCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -76,6 +78,8 @@ export interface AIAgentFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -227,6 +231,8 @@ export interface AIModelCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -244,6 +250,8 @@ export interface AIModelDeltaEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -261,6 +269,8 @@ export interface AIModelFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -278,6 +288,8 @@ export interface AIModelStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -295,6 +307,8 @@ export interface AIToolCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -312,6 +326,8 @@ export interface AIToolFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -329,6 +345,8 @@ export interface AIToolProgressEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -346,6 +364,8 @@ export interface AIToolStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -363,6 +383,8 @@ export interface AIToolWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -533,6 +555,72 @@ export interface Actor {
   id: string;
 }
 
+export type AnswerAppRequestInputBodyScopesItem = typeof AnswerAppRequestInputBodyScopesItem[keyof typeof AnswerAppRequestInputBodyScopesItem];
+
+
+export const AnswerAppRequestInputBodyScopesItem = {
+  'workflow:read': 'workflow:read',
+  'workflow:write': 'workflow:write',
+  'workflow:run': 'workflow:run',
+  'workflow:activate': 'workflow:activate',
+} as const;
+
+export interface AnswerAppRequestInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether to let the app in */
+  allow: boolean;
+  /**
+     * The request, from the address of the page
+     * @minLength 1
+     * @maxLength 128
+     */
+  request: string;
+  /**
+     * What the app may do. Reading is always part of it
+     * @maxItems 4
+     * @nullable
+     */
+  scopes?: AnswerAppRequestInputBodyScopesItem[] | null;
+  /**
+     * The viewer of the request that was shown
+     * @minLength 1
+     * @maxLength 64
+     */
+  viewer: string;
+}
+
+export interface AppAnswerResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The app's own address, with the answer in it. Good for one minute and one use */
+  redirectTo: string;
+}
+
+export interface AppRequestResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The account that would let it in */
+  email: string;
+  /** When the request runs out */
+  expiresAt: string;
+  /** Where the answer goes. This is what tells one app from another that uses its name */
+  host: string;
+  /** What the app calls itself. Nobody has checked it */
+  name: string;
+  /** Whether that is a program on the computer the browser runs on */
+  onThisComputer: boolean;
+  /**
+     * What the app asked for
+     * @nullable
+     */
+  scopes: string[] | null;
+  /** Stands for the account and the workspace shown here. Send it back with the answer */
+  viewer: string;
+  /** The workspace it would get into */
+  workspace: string;
+}
+
 export interface Assignment {
   id?: string;
   name: string;
@@ -668,6 +756,8 @@ export interface CodeConsoleEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -679,6 +769,25 @@ export interface Condition {
   operator?: string;
   /** @nullable */
   values?: unknown[] | null;
+}
+
+export interface ConnectedAppResource {
+  createdAt: string;
+  /** The account that let it in */
+  email: string;
+  /** Where the app was answered when it was let in */
+  host: string;
+  /** Also the actorKeyId of what the app does */
+  id: string;
+  /** Accurate to about a minute */
+  lastUsedAt?: string;
+  /** What the app calls itself */
+  name: string;
+  /**
+     * What it may do
+     * @nullable
+     */
+  scopes: string[] | null;
 }
 
 /**
@@ -774,7 +883,7 @@ export interface CreateAPIKeyInputBody {
      */
   label: string;
   /**
-     * workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key.
+     * workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key.
      * @maxItems 8
      * @nullable
      */
@@ -1813,6 +1922,8 @@ export interface ExecutionCancelledEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1830,6 +1941,8 @@ export interface ExecutionCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1856,6 +1969,8 @@ export interface ExecutionFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1920,6 +2035,7 @@ export interface ExecutionListResource {
 export interface ExecutionNodeRunResource {
   /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
   aiLog?: AICallLog;
+  /** Which try of this run the row is, counting from one: a try that failed and was made again has a row of its own. A node that continues on failure is tried for each item, and the count goes on over all items of the run, so it can be higher than the node's maxTries. */
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */
   console?: unknown;
@@ -2064,6 +2180,8 @@ export interface ExecutionStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2081,6 +2199,8 @@ export interface ExecutionWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2130,6 +2250,10 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Whether AI agents are answered at /mcp, with a key that has scopes. Only on a server that requires a credential, and not with mcp.enabled off */
+  answersAgents: boolean;
+  /** Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth) */
+  appSignIn: boolean;
   /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
@@ -2233,6 +2357,13 @@ export interface ListAPIKeysOutputBody {
   readonly $schema?: string;
   /** @nullable */
   items: APIKeyResource[] | null;
+}
+
+export interface ListConnectedAppsOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: ConnectedAppResource[] | null;
 }
 
 export interface UserResource {
@@ -2359,6 +2490,8 @@ export interface NodeCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2376,6 +2509,8 @@ export interface NodeFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2393,6 +2528,8 @@ export interface NodeOutputEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2410,6 +2547,8 @@ export interface NodeStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2510,6 +2649,8 @@ export interface OtherEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2761,7 +2902,7 @@ export interface RunWorkflowDraftInputBody {
   destinationNodeId?: string;
   /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
   document: WorkflowDocumentInput;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
@@ -2787,7 +2928,7 @@ export interface RunWorkflowInputBody {
   destinationMode?: RunWorkflowInputBodyDestinationMode;
   /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
   destinationNodeId?: string;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
@@ -3168,14 +3309,14 @@ export interface ValidateWorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-     * What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
+     * What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
      * @nullable
      */
   diagnostics: ImportIssue[] | null;
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid
+     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3221,6 +3362,8 @@ export interface WebhookResponseEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3366,6 +3509,8 @@ export interface WorkflowSavedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3594,7 +3739,7 @@ export type ListDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
@@ -3628,7 +3773,7 @@ export type CountDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
@@ -3741,6 +3886,11 @@ export type ListExecutionsParams = {
    * @nullable
    */
   customData?: string[] | null;
+};
+
+export type GetExecutionParams = {
+  /** false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only */
+  data?: boolean;
 };
 
 export type GetExecutionBinaryParams = {
@@ -3984,6 +4134,15 @@ export const ListNotificationDeliveriesStatus = {
   delivered: 'delivered',
   dead: 'dead',
 } as const;
+
+export type GetAppRequestParams = {
+  /**
+   * The request, from the address of the page
+   * @minLength 1
+   * @maxLength 128
+   */
+  request: string;
+};
 
 export type ListSchedulesParams = {
   /**
@@ -7463,21 +7622,30 @@ export type getExecutionResponseError = (getExecutionResponseDefault) & {
 
 export type getExecutionResponse = (getExecutionResponseSuccess | getExecutionResponseError)
 
-export const getGetExecutionUrl = (id: string,) => {
+export const getGetExecutionUrl = (id: string,
+    params?: GetExecutionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/executions/${id}`
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}?${stringifiedParams}` : `/api/v1/executions/${id}`
 }
 
 /**
  * Returns durable execution state and its ordered node-run trace.
  * @summary Get a workflow execution
  */
-export const getExecution = async (id: string, options?: RequestInit): Promise<getExecutionResponse> => {
+export const getExecution = async (id: string,
+    params?: GetExecutionParams, options?: RequestInit): Promise<getExecutionResponse> => {
 
-  const res = await fetch(getGetExecutionUrl(id),
+  const res = await fetch(getGetExecutionUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -8251,6 +8419,215 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
   const data: listNotificationDeliveriesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listNotificationDeliveriesResponse
+}
+
+
+
+export type listConnectedAppsResponse200 = {
+  data: ListConnectedAppsOutputBody
+  status: 200
+}
+
+export type listConnectedAppsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listConnectedAppsResponseSuccess = (listConnectedAppsResponse200) & {
+  headers: Headers;
+};
+export type listConnectedAppsResponseError = (listConnectedAppsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listConnectedAppsResponse = (listConnectedAppsResponseSuccess | listConnectedAppsResponseError)
+
+export const getListConnectedAppsUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/grants`
+}
+
+/**
+ * Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.
+ * @summary List connected apps
+ */
+export const listConnectedApps = async ( options?: RequestInit): Promise<listConnectedAppsResponse> => {
+
+  const res = await fetch(getListConnectedAppsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listConnectedAppsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listConnectedAppsResponse
+}
+
+
+
+export type disconnectAppResponse204 = {
+  data: void
+  status: 204
+}
+
+export type disconnectAppResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type disconnectAppResponseSuccess = (disconnectAppResponse204) & {
+  headers: Headers;
+};
+export type disconnectAppResponseError = (disconnectAppResponseDefault) & {
+  headers: Headers;
+};
+
+export type disconnectAppResponse = (disconnectAppResponseSuccess | disconnectAppResponseError)
+
+export const getDisconnectAppUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/oauth/grants/${id}`
+}
+
+/**
+ * Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+ * @summary Disconnect an app
+ */
+export const disconnectApp = async (id: string, options?: RequestInit): Promise<disconnectAppResponse> => {
+
+  const res = await fetch(getDisconnectAppUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: disconnectAppResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as disconnectAppResponse
+}
+
+
+
+export type getAppRequestResponse200 = {
+  data: AppRequestResource
+  status: 200
+}
+
+export type getAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getAppRequestResponseSuccess = (getAppRequestResponse200) & {
+  headers: Headers;
+};
+export type getAppRequestResponseError = (getAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type getAppRequestResponse = (getAppRequestResponseSuccess | getAppRequestResponseError)
+
+export const getGetAppRequestUrl = (params: GetAppRequestParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oauth/request?${stringifiedParams}` : `/api/v1/oauth/request`
+}
+
+/**
+ * What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+ * @summary Describe an app that asks to sign in
+ */
+export const getAppRequest = async (params: GetAppRequestParams, options?: RequestInit): Promise<getAppRequestResponse> => {
+
+  const res = await fetch(getGetAppRequestUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAppRequestResponse
+}
+
+
+
+export type answerAppRequestResponse200 = {
+  data: AppAnswerResource
+  status: 200
+}
+
+export type answerAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type answerAppRequestResponseSuccess = (answerAppRequestResponse200) & {
+  headers: Headers;
+};
+export type answerAppRequestResponseError = (answerAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type answerAppRequestResponse = (answerAppRequestResponseSuccess | answerAppRequestResponseError)
+
+export const getAnswerAppRequestUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/request`
+}
+
+/**
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
+ * @summary Answer an app that asks to sign in
+ */
+export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: RequestInit): Promise<answerAppRequestResponse> => {
+
+  const res = await fetch(getAnswerAppRequestUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', answerAppRequestInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerAppRequestResponse
 }
 
 

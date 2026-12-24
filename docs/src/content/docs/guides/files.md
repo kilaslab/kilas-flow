@@ -17,10 +17,9 @@ field* or *Binary property*.
 - **Some nodes drop the file.** HTTP Request, Send Email and Data table do. Set, IF and
   Extract From File keep it. To get it back, add a **Merge** set to **Combine by
   position**, with the node that has the file on input 1 and the other on input 2.
-- **Expressions can't read a file's name or type.** A [Code
-  node](/guides/code-javascript/#read-and-make-files) can:
-  `item.json.name = item.binary.data.fileName`. There the type is `mimeType` and the
-  size `fileSize`.
+- **An expression reads what a file is called**: `{{ $binary.data.fileName }}`, and in the
+  same way `fileExtension`, `mimeType` and `fileSize`, in bytes. Its contents take a node
+  such as Extract From File, or a [Code node](/guides/code-javascript/#read-and-make-files).
 
 ## Get a file in
 
@@ -36,6 +35,11 @@ field* or *Binary property*.
 | Outlook | *Options*, *Download attachments* | `attachment_0`, … |
 | Gmail, and its trigger | `"options": {"downloadAttachments": true}` in the workflow's JSON. The editor has no field for it. | `attachment_0`, … |
 | The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder. | `data` |
+
+A file that comes without a type, as from Telegram, gets the one its name says, or its
+first bytes. A picture is told by its bytes alone, and only a PNG, JPEG, GIF or WebP is:
+these are what AI models take. A HEIC or TIFF, a page, an SVG or a script stays
+`application/octet-stream`.
 
 ### A file in base64
 

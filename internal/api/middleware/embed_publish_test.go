@@ -73,15 +73,20 @@ func TestAnEmbedSessionPublishesAndActivatesOnlyWithItsOwnScope(t *testing.T) {
 	}
 }
 
-// A scoped key keeps the answer it had: neither embed-only scope opens
-// publishing or activation to an agent token, even were one to reach the gate.
-func TestAScopedKeyIsRefusedPublishAndActivationWhateverItHolds(t *testing.T) {
+// A scoped key activates with the scope for it and never publishes, even were
+// the embed-only scope to reach the gate.
+func TestAScopedKeyActivatesWithItsScopeAndNeverPublishes(t *testing.T) {
 	t.Parallel()
 
 	holdsEverything := agentKey("", embed.ScopeRead, embed.ScopeWrite, embed.ScopeRun, embed.ScopePublish, embed.ScopeActivate)
 	checkScopeRoutes(t, []scopeRoute{
 		{"cannot publish", http.MethodPost, "/api/v1/workflows/wf_1/versions/ver_1/publish", holdsEverything, http.StatusForbidden, "This agent token cannot change activation."},
-		{"cannot activate", http.MethodPost, "/api/v1/workflows/wf_1/activate", holdsEverything, http.StatusForbidden, "This agent token cannot change activation."},
-		{"cannot deactivate", http.MethodPost, "/api/v1/workflows/wf_1/deactivate", holdsEverything, http.StatusForbidden, "This agent token cannot change activation."},
+		{"activates", http.MethodPost, "/api/v1/workflows/wf_1/activate", agentKey("", embed.ScopeActivate), 0, ""},
+		{"deactivates", http.MethodPost, "/api/v1/workflows/wf_1/deactivate", agentKey("", embed.ScopeActivate), 0, ""},
+		{"reads what it activates", http.MethodGet, "/api/v1/workflows/wf_1", agentKey("", embed.ScopeActivate), 0, ""},
+		{"no other scope activates", http.MethodPost, "/api/v1/workflows/wf_1/activate", agentKey("", embed.ScopeWrite, embed.ScopeRun), http.StatusForbidden, "This agent token cannot change activation."},
+		{"the scope does not write", http.MethodPut, "/api/v1/workflows/wf_1", agentKey("", embed.ScopeActivate), http.StatusForbidden, "This agent token is read-only."},
+		{"a bound key activates its workflow", http.MethodPost, "/api/v1/workflows/wf_1/activate", agentKey("wf_1", embed.ScopeActivate), 0, ""},
+		{"and not another", http.MethodPost, "/api/v1/workflows/wf_2/activate", agentKey("wf_1", embed.ScopeActivate), http.StatusNotFound, "Workflow not found."},
 	})
 }

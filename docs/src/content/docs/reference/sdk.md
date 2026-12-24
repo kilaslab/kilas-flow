@@ -1587,6 +1587,7 @@ interface ExecutionEvent {
   nodeId?: string;
   status?: string;
   sequence?: number;
+  runIndex?: number;
   at: string;
   data?: unknown;
 }

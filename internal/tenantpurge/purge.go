@@ -253,7 +253,7 @@ func (s *Service) steps() []step {
 		},
 		{
 			name:   "identity",
-			tables: []string{"api_keys", "users", "tenants"},
+			tables: []string{"api_keys", "oauth_tokens", "oauth_grants", "users", "tenants"},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeIdentity(ctx, tenant)
 			},

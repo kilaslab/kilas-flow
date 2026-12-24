@@ -1,0 +1,33 @@
+{
+  "name": "kilas-flow",
+  "displayName": "KilasFlow",
+  "version": "0.2.0",
+  "description": "Hand a job that repeats to KilasFlow: build it once as a workflow, and your own server runs it on schedule.",
+  "author": { "name": "Kilaslab", "url": "https://github.com/kilaslab" },
+  "homepage": "https://kilaslab.github.io/kilas-flow/guides/connect-an-ai-agent/",
+  "repository": "https://github.com/kilaslab/kilas-flow",
+  "license": "Apache-2.0",
+  "keywords": ["workflow", "automation", "schedule", "mcp", "self-hosted"],
+  "userConfig": {
+    "address": {
+      "type": "string",
+      "title": "Server address",
+      "description": "Where your KilasFlow server is, without a slash at the end, such as https://flows.example.com",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "title": "Agent key",
+      "description": "An API key with scopes. A key without scopes is refused.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "kilasflow": {
+      "type": "http",
+      "url": "${user_config.address}/mcp",
+      "headers": { "Authorization": "Bearer ${user_config.key}" }
+    }
+  }
+}

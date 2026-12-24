@@ -95,7 +95,8 @@ type NodeOutput [][]Item            // one list per output port, in the order th
 
 A node in a loop runs once for each round, and each item records the run it came from.
 The run is `$runIndex`, counted from 0. A retry after a failure is another attempt of
-the same run.
+the same run. In the run's trace, `attempt` counts these over all items of the run, so a node
+that continues after a failure can have more of them than its `maxTries`.
 
 If a node [continues after a
 failure](/concepts/execution-model/#failure-retries-and-tolerance), it puts out one

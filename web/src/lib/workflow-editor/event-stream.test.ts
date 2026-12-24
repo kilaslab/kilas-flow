@@ -185,13 +185,21 @@ describe('runOverlayViews', () => {
 	it('counts a loop body’s runs and sums its wire as the iterations arrive', () => {
 		const feed = [
 			event({ id: 1, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 2, data: [items(1)] }),
-			event({ id: 2, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 5, data: [items(2)] }),
+			event({ id: 2, type: 'node.completed', nodeId: 'b', status: 'succeeded', sequence: 5, runIndex: 1, data: [items(2)] }),
 			event({ id: 3, type: 'node.started', nodeId: 'b', status: 'running' })
 		];
 		const views = runOverlayViews(document, definitions, null, feed);
 		// Running again, with what the earlier iterations already carried.
 		expect(views.nodes.get('b')).toEqual({ status: 'running', items: 3, runs: 2 });
 		expect(views.edges.get('b-c')).toEqual({ items: 3, running: true });
+	});
+
+	it('counts the tries of a retried node as one run while it is live', () => {
+		const feed = [
+			event({ id: 1, type: 'node.failed', nodeId: 'a', status: 'failed', sequence: 1, runIndex: 0 }),
+			event({ id: 2, type: 'node.completed', nodeId: 'a', status: 'succeeded', sequence: 2, runIndex: 0, data: [items(2)] })
+		];
+		expect(runOverlayViews(document, definitions, null, feed).nodes.get('a')).toEqual({ status: 'succeeded', items: 2, runs: 1 });
 	});
 
 	it('lets the fetched trace win over the event that announced the same row', () => {

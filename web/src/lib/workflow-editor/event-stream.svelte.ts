@@ -11,6 +11,8 @@ export type ExecutionEvent = {
 	nodeId?: string;
 	status?: string;
 	sequence?: number;
+	/** On `node.completed` and `node.failed`: which run of the node it is, from 0. Its tries share it. */
+	runIndex?: number;
 	at: string;
 	data?: unknown;
 };
@@ -225,7 +227,7 @@ function liveRows(nodeRuns: ExecutionNodeRunResource[] | null | undefined, event
 		if ((event.type !== 'node.completed' && event.type !== 'node.failed') || !event.nodeId || !event.status || !event.sequence) continue;
 		const key = `${event.nodeId}\u0000${event.sequence}`;
 		if (held.has(key)) continue;
-		announced.set(key, { nodeId: event.nodeId, sequence: event.sequence, attempt: 1, runIndex: 0, status: event.status, output: event.data, startedAt: event.at });
+		announced.set(key, { nodeId: event.nodeId, sequence: event.sequence, attempt: 1, runIndex: event.runIndex ?? 0, status: event.status, output: event.data, startedAt: event.at });
 	}
 	return [...rows, ...announced.values()];
 }

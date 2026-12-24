@@ -350,6 +350,7 @@
 	"server_setup_changed": "Someone else changed the accounts of this server just now. Try again",
 	"server_setup_done": "This server is already set up. Sign in instead",
 	"server_setup_email_taken": "This server already has an account with that address. Use its password, or another address",
+	"server_apps_full": "This workspace has {count} connected apps and can’t have more. Disconnect one in Settings first.",
 	"server_about_step": "\"{node}\": {message}",
 	"server_about_item": "Item {item}: {message}",
 	"editor_stop_run": "Stop run",

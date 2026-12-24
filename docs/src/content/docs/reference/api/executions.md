@@ -79,6 +79,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
 | `id` | path | string, required | Execution identifier. |
+| `data` | query | boolean | false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only. |
 
 **Answers** `200`:
 

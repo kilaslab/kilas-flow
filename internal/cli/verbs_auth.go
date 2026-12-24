@@ -247,7 +247,7 @@ func decodeIdentity(body []byte) (identity, error) {
 // silently would let a typo pass as a successful command.
 func refusePositional(args []string, verb string) error {
 	if len(args) > 0 {
-		return usageError("%s takes no arguments; got %q", verb, args[0])
+		return usageError("%s takes no arguments; got %q", ownWords(verb), args[0])
 	}
 
 	return nil

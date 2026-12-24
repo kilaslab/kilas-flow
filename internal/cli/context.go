@@ -300,7 +300,7 @@ func installedSkills(ctx *Context) contextSkills {
 	section := contextSkills{BundleVersion: skills.SkillsVersion, Installations: []contextSkillsInstallation{}}
 
 	for _, scope := range []string{skillsScopeProject, skillsScopeUser} {
-		for _, target := range []string{skillsTargetClaude, skillsTargetCodex, skillsTargetAgents} {
+		for _, target := range []string{skillsTargetClaude, skillsTargetAgents, skillsOldCodexTarget} {
 			destination, err := resolveSkillsDestination(ctx, target, scope)
 			if err != nil {
 				// No HOME means no user scope to look in, which is a place

@@ -62,8 +62,10 @@ func TestAnExpressionReturnsToN8NFromAnyTextField(t *testing.T) {
 	}{
 		"http": {"n8n-nodes-base.httpRequest", 4.2, `{"method":"={{ $json.verb }}","url":"https://x.example","authentication":"predefinedCredentialType","nodeCredentialType":"={{ $json.type }}",
 		  "sendBody":true,"contentType":"raw","rawContentType":"={{ $json.mime }}","body":"x"}`, []string{"$json.verb", "$json.type", "$json.mime"}},
-		"date": {"n8n-nodes-base.dateTime", 2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"={{ $json.f }}","outputFieldName":"={{ $json.out }}","options":{"timezone":"={{ $json.zone }}"}}`,
-			[]string{"$json.at", "$json.f", "$json.out", "$json.zone"}},
+		"date": {"n8n-nodes-base.dateTime", 2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"={{ $json.f }}","outputFieldName":"={{ $json.out }}"}`,
+			[]string{"$json.at", "$json.f", "$json.out"}},
+		// The one operation whose timezone is a zone in n8n.
+		"now": {"n8n-nodes-base.dateTime", 2, `{"operation":"getCurrentDate","options":{"timezone":"={{ $json.zone }}"}}`, []string{"$json.zone"}},
 		"respond": {"n8n-nodes-base.respondToWebhook", 1.1, `{"respondWith":"text","responseBody":"x","options":{"responseCode":"={{ $json.code }}","responseKey":"={{ $json.key }}"}}`,
 			[]string{"$json.code", "$json.key"}},
 		"merge": {"n8n-nodes-base.merge", 3, `{"mode":"={{ $json.mode }}"}`, []string{"$json.mode"}},

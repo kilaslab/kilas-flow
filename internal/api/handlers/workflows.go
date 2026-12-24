@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
@@ -312,7 +313,7 @@ type runWorkflowInput struct {
 	// thing to the framework, and both mean no idempotency.
 	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency."`
 	Body           *struct {
-		Input json.RawMessage `json:"input,omitempty" doc:"Optional manual-run input JSON"`
+		Input json.RawMessage `json:"input,omitempty" doc:"The item the run starts with: a JSON object. Omit it, or send null, for an empty item."`
 		// TriggerNodeID picks which trigger the run starts from. A workflow
 		// that declares several — a webhook beside a nightly schedule is the
 		// standard shape — fires only the one named here, with that trigger's
@@ -339,7 +340,7 @@ type runWorkflowDraftInput struct {
 	ID   string `path:"id" minLength:"1" doc:"Workflow identifier"`
 	Body struct {
 		Document          WorkflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
-		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
+		Input             json.RawMessage       `json:"input,omitempty" doc:"The item the run starts with: a JSON object. Omit it, or send null, for an empty item."`
 		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
 		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
@@ -367,6 +368,12 @@ type listWorkflowsInput struct {
 	// Metadata is repeated rather than comma-separated: a value may contain
 	// a comma, and an exploded parameter never needs one escaped.
 	Metadata []string `query:"metadata,explode" maxItems:"32" doc:"Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+}
+
+// Resolve completes the request once its parameters are read.
+func (input *listWorkflowsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.Metadata, problems = repeatedFilter(ctx, "metadata", input.Metadata, 32)
+	return problems
 }
 
 type workflowListOutput struct {
@@ -400,7 +407,7 @@ type runWorkflowOutput struct {
 // attempt. Payloads were already redacted at the repository boundary.
 type ExecutionNodeRunResource struct {
 	NodeID   string           `json:"nodeId"`
-	Attempt  int              `json:"attempt"`
+	Attempt  int              `json:"attempt" doc:"Which try of this run the row is, counting from one: a try that failed and was made again has a row of its own. A node that continues on failure is tried for each item, and the count goes on over all items of the run, so it can be higher than the node's maxTries."`
 	RunIndex int              `json:"runIndex" doc:"The Nth time this node ran in the execution, counting from zero. Distinct from attempt, which counts retries of one run."`
 	Sequence int              `json:"sequence"`
 	Status   execution.Status `json:"status"`
@@ -1023,12 +1030,20 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 // takes the same compile and catalogue checks the dashboard does. It is also
 // held to its confinement first, the way a publish and a run are: activation
 // pins the latest revision, which may have been saved outside what the
-// session's minted confinement allows. Every other caller is unaffected.
+// session's minted confinement allows. A scoped key holding the scope is held
+// to the same check, and to the workflows it made (ownActivationProblem). What
+// goes live for either is the revision that was checked: a save that lands in
+// between is a 409.
 func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
-	if err := handler.confinedStoredProblem(ctx, input.ID); err != nil {
+	checked, err := handler.checkedActivationRevision(ctx, input.ID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = handler.ownActivationProblem(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
@@ -1038,7 +1053,13 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 	// holding a row lock, and it cannot be rolled back. The brief window where
 	// the workflow is active but the service has not been told is harmless:
 	// an unregistered webhook delivers nothing.
-	stored, notices, err := handler.lifecycle().Activate(audited(ctx, input.SkillsUsed), tenant, input.ID)
+	var stored workflow.StoredWorkflow
+	var notices []webhook.Notice
+	if checked == "" {
+		stored, notices, err = handler.lifecycle().Activate(audited(ctx, input.SkillsUsed), tenant, input.ID)
+	} else {
+		stored, notices, err = handler.lifecycle().ActivateRevision(audited(ctx, input.SkillsUsed), tenant, input.ID, checked)
+	}
 	if problem := triggerProblem(err); problem != nil {
 		return nil, problem
 	}
@@ -1084,6 +1105,10 @@ func activationResource(ctx context.Context, stored workflow.StoredWorkflow, not
 // Deactivate is idempotent and retains the previously pinned active revision.
 func (handler *Workflows) Deactivate(ctx context.Context, input *workflowWriteInput) (*workflowOutput, error) {
 	if err := handler.available(false); err != nil {
+		return nil, err
+	}
+	ctx, err := handler.ownActivationProblem(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	// Unregistering runs before the bindings are dropped; see
@@ -1194,6 +1219,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	// The confinement check is about the document this call would execute, so
 	// it follows the document the call names: a draft is checked itself, a
 	// pinned run against its revision, an ordinary one against the latest.
+	var checked string
 	switch {
 	case run.Draft != nil:
 		if err := handler.confinedDocumentProblem(ctx, *run.Draft); err != nil {
@@ -1204,13 +1230,19 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 			return nil, draftProblem(err)
 		}
 	case run.VersionID == "":
-		if err := handler.confinedStoredProblem(ctx, run.WorkflowID); err != nil {
+		var err error
+		if checked, err = handler.confinedStoredProblem(ctx, run.WorkflowID); err != nil {
 			return nil, err
 		}
 	default:
 		if err := handler.confinedVersionProblem(ctx, run.WorkflowID, run.VersionID); err != nil {
 			return nil, err
 		}
+	}
+	// An input no run can start from is refused here, on its field. It used to
+	// be queued: the caller got its 202, and the reason sat in a failed run.
+	if err := engine.CheckRunInput(run.Input); err != nil {
+		return nil, fieldProblem(http.StatusUnprocessableEntity, "input", err.Error())
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.
@@ -1225,6 +1257,11 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	}
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
+		// Named here and not above, where the idempotency fingerprint would
+		// take it for something the caller asked for.
+		if checked != "" {
+			run.VersionID = checked
+		}
 		// The catalogue is narrowed at the call site rather than into a local
 		// first: the guardrail that holds every queue path to a tenant-scoped
 		// catalogue reads the argument, and a variable it cannot follow would
@@ -1320,6 +1357,11 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("workflow not found")
 	}
+	// Somebody saved while a confined caller was activating.
+	if errors.Is(err, repository.ErrRevisionChanged) {
+		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict",
+			Detail: "Somebody saved this workflow while it was being activated, so nothing changed. Read the latest version, then activate it again."}
+	}
 	// A webhook path another workflow already claimed is a conflict, not a
 	// server fault: the operator can see which endpoint is taken and change
 	// one of the two paths. Answering 500 sent them to the logs for a mistake
@@ -1327,7 +1369,7 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	// A confined caller is not told which workflow holds the path: it may not
 	// open that workflow, and an id it cannot open is still one it should not
 	// learn exists.
-	_, _, _, confined := confinedCaller(ctx)
+	_, _, caller, confined := confinedCaller(ctx)
 	var conflict *repository.WebhookConflictError
 	if errors.As(err, &conflict) {
 		detail := "another workflow already serves this webhook path: change the path on one of them"
@@ -1359,7 +1401,7 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 	}
 	var unanchored *repository.EndpointUnanchoredError
 	if errors.As(err, &unanchored) {
-		return huma.Error403Forbidden("this embed session cannot activate " + unanchored.Method + " " + unanchored.Pattern +
+		return huma.Error403Forbidden(caller + " cannot activate " + unanchored.Method + " " + unanchored.Pattern +
 			": a path made only of parameters answers every path of its length, so start it with a fixed segment")
 	}
 	var validation *workflow.ValidationErrors

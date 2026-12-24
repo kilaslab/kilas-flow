@@ -12,6 +12,8 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatwidget"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/web"
@@ -27,7 +29,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	// document stays at a stable /api/openapi.json across API versions.
 	v1 := huma.NewGroup(api, APIPrefix)
 
-	system := handlers.NewSystem(deps.Version, deps.DB).WithSignIn(deps.SignIn)
+	answersAgents := deps.Config.MCP.Enabled && deps.Agents != nil
+	system := handlers.NewSystem(deps.Version, deps.DB).WithSignIn(deps.SignIn).WithAgents(answersAgents).WithApps(deps.Apps != nil)
 	// The guard is the point: a nil *datastore.Engine stored in the reporter
 	// interface would be a non-nil interface, so an unconditional WithFleet
 	// would call FleetStatus through a nil pointer and answer 503 on every
@@ -39,6 +42,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	handlers.NewAuth(deps.AuthStore, deps.AuthIssuer, deps.Executions, deps.Tenants).
 		WithCookies(sessionCookies(deps.Config)).
 		WithSetup(deps.Owners, deps.SignIn, deps.Config.Server, deps.Config.Auth.BootstrapTenant).Register(v1)
+	handlers.NewConnectedApps(deps.Apps, deps.AppGrants, deps.AuthStore, deps.Tenants, deps.Config.Server.PublicURL).Register(v1)
 	// The operator surface is registered beside the identity endpoints because
 	// it is the same boundary: it mints the tenants and accounts every other
 	// route is then scoped to. It is not a tenant-scoped handler — it takes the
@@ -157,6 +161,25 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	router.Handle(FormWaitingPrefix+"/*", formWaiting)
 
 	router.Handle(handlers.OAuthCallbackPath, credentials.OAuthCallback())
+
+	// AI agents. Answered explicitly when it is off too, so an agent's client
+	// reads why rather than the SPA's HTML.
+	agents := notImplemented("This server does not answer agents: mcp.enabled is off.")
+	if answersAgents {
+		agents = deps.Agents(router)
+	}
+	agents = middleware.BodyDeadline(agents)
+	router.Handle(mcp.HTTPPath, agents)
+	router.Handle(mcp.HTTPPath+"/", agents)
+	// How an app signs in to it. The addresses are claimed while that is off as
+	// well: a client probes them, and must not take the SPA's page for an answer.
+	var apps http.Handler = http.HandlerFunc(mcpoauth.NotFound)
+	if deps.Apps != nil {
+		apps = deps.Apps
+	}
+	apps = middleware.BodyDeadline(apps)
+	router.Handle(mcpoauth.WellKnownPrefix+"/*", apps)
+	router.Handle(mcpoauth.Prefix+"/*", apps)
 
 	// The chat widget's modules, answered explicitly so a missing one is a 404
 	// rather than the SPA's HTML, which a browser would refuse as a module

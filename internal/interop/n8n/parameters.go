@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -214,6 +218,13 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 
+	if node.Parameters["duplicateItem"] == true {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "duplicateItem",
+			Reason: "n8n duplicates items only in a run started from its editor, to test with; this node does it in every run, so it was " +
+				"left off. Turn on Duplicate item to have the copies here",
+		})
+	}
 	converted := map[string]any{"assignments": map[string]any{"assignments": entries}}
 	issues = append(issues, setIncludeToKilas(node, converted)...)
 	issues = append(issues, setModeToKilas(node, converted)...)
@@ -450,10 +461,14 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"value": toN8NValue(wrapper[name]),
 			})
 		}
-		return map[string]any{
+		written := map[string]any{
 			"assignments": map[string]any{"assignments": entries},
-			"options":     map[string]any{},
-		}, nil
+			"options":     setOptionsToN8N(node.Parameters),
+		}
+		// A node that writes JSON has no assignments, and is not old.
+		setIncludeToN8N(node.Parameters, written)
+		setModeToN8N(node.Parameters, written)
+		return written, setDuplicatesToN8N(node.Parameters, written)
 	}
 
 	entries := make([]any, 0, len(rows))
@@ -485,7 +500,28 @@ func setToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	setIncludeToN8N(node.Parameters, written)
 	setModeToN8N(node.Parameters, written)
-	return written, nil
+	return written, setDuplicatesToN8N(node.Parameters, written)
+}
+
+// setDuplicatesToN8N writes how often an item is repeated: this node counts the
+// items that leave, and n8n the ones that are added.
+func setDuplicatesToN8N(parameters, written map[string]any) []Lossy {
+	count, readable := numberParameter(parameters, "duplicateCount")
+	if parameters["duplicateItem"] != true || readable && count <= 1 || parameters["duplicateCount"] == nil {
+		return nil
+	}
+	written["duplicateItem"] = true
+	if readable {
+		written["duplicateCount"] = count - 1
+	} else if marker, isMarker := parameters["duplicateCount"].(map[string]any); isMarker {
+		if fewer, scaled := scaledExpression(marker, "- 1"); scaled {
+			written["duplicateCount"] = toN8NValue(fewer)
+		}
+	}
+	return []Lossy{{
+		Severity: SeverityLossy, Field: "duplicateItem",
+		Reason: "this node duplicates items in every run; n8n ignores the setting in a run that was not started from its editor",
+	}}
 }
 
 // setIncludeToN8N writes the include half back: includeOtherFields plus the
@@ -2079,7 +2115,12 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	// holding its default — so a method-less webhook is a GET webhook. Reading
 	// the absence as POST minted a POST-only endpoint, and every caller the
 	// workflow was written for got a 404.
-	switch method := node.Parameters["httpMethod"].(type) {
+	method := node.Parameters["httpMethod"]
+	if method == nil && node.Parameters["multipleMethods"] == true {
+		// The list that switch shows has a default of its own.
+		method = []any{"GET", "POST"}
+	}
+	switch method := method.(type) {
 	case []any:
 		// n8n 2.1 allows several methods on one path.
 		methods := make([]any, 0, len(method))
@@ -2263,10 +2304,21 @@ func webhookResponseCode(value any) (any, bool) {
 // node has no such parameter — n8n would read the array as a single method or
 // refuse the file, and the selection was lost either way.
 func webhookMinimumVersion(node workflow.Node) float64 {
-	if methods, ok := node.Parameters["httpMethods"].([]any); ok && len(methods) > 1 {
+	if len(webhookMethodList(node.Parameters)) > 1 {
 		return 2.1
 	}
 	return 0
+}
+
+// webhookMethodList is the list of methods a webhook answers, or nil when it
+// answers the one in its single field. That one counts unless the switch says
+// the list does, and an imported node has the list alone.
+func webhookMethodList(parameters map[string]any) []any {
+	methods, _ := parameters["httpMethods"].([]any)
+	if parameters["multipleMethods"] != true && strings.TrimSpace(stringParameter(parameters, "httpMethod")) != "" {
+		return nil
+	}
+	return methods
 }
 
 // webhookToN8N is the exact inverse of webhookToKilas.
@@ -2291,7 +2343,7 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 		"responseMode": responseMode,
 		"options":      map[string]any{},
 	}
-	if methods, ok := node.Parameters["httpMethods"].([]any); ok && len(methods) > 0 {
+	if methods := webhookMethodList(node.Parameters); len(methods) > 0 {
 		// n8n keeps the list in the same `httpMethod` parameter the single
 		// form uses and gates it behind `multipleMethods`. Writing the array
 		// without the flag produced a node n8n reads as a single method — the
@@ -2899,8 +2951,10 @@ func errorTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // stopAndErrorToKilas maps n8n's Stop and Error onto this server's.
 //
-// n8n keeps the error in one of three shapes behind `errorObject`: a plain
-// message, an object of message and description, or JSON the author typed.
+// n8n's `errorType` picks a plain message or JSON the author typed. A document
+// may also hold one of three shapes behind `errorObject`, which this server
+// wrote before it knew that: a message, an object of message and description,
+// or JSON.
 // This server's node takes a message and, optionally, JSON text — so an object
 // is serialised into that text and a plain message stays a message. The
 // alternative, mapping the object mode onto the message alone, would throw away
@@ -2909,14 +2963,36 @@ func stopAndErrorToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	parameters := map[string]any{}
 
+	unreadable := Unsupported{
+		Severity: SeverityBlocking, Field: "errorObject",
+		Reason: "this node throws a JSON error object and its JSON could not be read; fix the JSON " +
+			"before activating",
+	}
+	switch stringParameter(node.Parameters, "errorType") {
+	case "errorObject":
+		// n8n reads the object alone, whatever message was typed before.
+		object := constantOrMarker(node.Parameters["errorObject"])
+		if expression.IsExpression(object) {
+			return map[string]any{"errorObject": object}, issues
+		}
+		if encoded := jsonText(object); encoded != "" {
+			return map[string]any{"errorObject": encoded}, issues
+		}
+		return parameters, append(issues, unreadable)
+	case "errorMessage":
+		if message := node.Parameters["errorMessage"]; message != nil && message != "" {
+			return map[string]any{"errorMessage": fromN8NValue(message)}, issues
+		}
+	}
+
 	message, _ := node.Parameters["errorMessage"]
-	if message == nil || message == "" {
+	if (message == nil || message == "") && stringParameter(node.Parameters, "errorObject") != "json" {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "errorMessage",
 			Reason: "this node stops the workflow with no message, so nothing would say why; give it a " +
 				"message before activating",
 		})
-	} else {
+	} else if message != nil && message != "" {
 		parameters["errorMessage"] = fromN8NValue(message)
 	}
 
@@ -2947,11 +3023,7 @@ func stopAndErrorToKilas(node Node) (map[string]any, []Unsupported) {
 		if encoded := jsonText(value); encoded != "" {
 			parameters["errorObject"] = encoded
 		} else {
-			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "errorObject",
-				Reason: "this node throws a JSON error object and its JSON could not be read; fix the JSON " +
-					"before activating",
-			})
+			issues = append(issues, unreadable)
 		}
 	default:
 		issues = append(issues, Unsupported{
@@ -2993,15 +3065,149 @@ func jsonText(value any) string {
 }
 
 func stopAndErrorToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	parameters := map[string]any{
-		"errorObject":  "message",
-		"errorMessage": toN8NValue(node.Parameters["errorMessage"]),
+	// The node reads its object only when there is no message.
+	if message, template := stopText(node.Parameters["errorMessage"]); message != "" {
+		if template {
+			message = "=" + message
+		}
+		return map[string]any{"errorMessage": message}, nil
 	}
-	if text := stringParameter(node.Parameters, "errorObject"); text != "" {
-		parameters["errorObject"] = "json"
-		parameters["errorObjectJson"] = text
+	object := node.Parameters["errorObject"]
+	if expression.IsExpression(object) {
+		return map[string]any{"errorType": "errorObject", "errorObject": toN8NValue(object)}, nil
 	}
-	return parameters, nil
+	if text, isText := object.(string); isText {
+		object = nil
+		var fields map[string]any
+		if json.Unmarshal([]byte(text), &fields) == nil && fields != nil {
+			object = fields
+		}
+	}
+	if fields, isObject := object.(map[string]any); isObject {
+		if message := stopMessageOf(fields); message != "" {
+			return map[string]any{"errorMessage": message}, nil
+		}
+		document, computed := stopDocument(fields)
+		if computed {
+			document = "=" + document
+		}
+		return map[string]any{"errorType": "errorObject", "errorObject": document}, nil
+	}
+	return map[string]any{}, []Lossy{{
+		Severity: SeverityBlocking, Field: "errorMessage",
+		Reason: "this node stops the workflow with no message, and n8n requires one; enter it there before running",
+	}}
+}
+
+// stopText is a message of this node's as text, and whether it is a template:
+// the node evaluates {{ }} in a plain text as well.
+func stopText(value any) (text string, template bool) {
+	if expression.IsExpression(value) {
+		text, _ = value.(map[string]any)["value"].(string)
+		return text, text != ""
+	}
+	text = strings.TrimSpace(textOf(value))
+	if strings.Contains(text, "{{") {
+		return strings.TrimPrefix(text, "="), true
+	}
+	return text, false
+}
+
+// stopMessageOf is the text the node shows for an object with one of this
+// server's own names, a message or a description, which n8n does not read
+// under those. It is "" for any other object. The order is the node's.
+func stopMessageOf(fields map[string]any) string {
+	own, _ := stopText(fields["errorMessage"])
+	description, computed := stopText(fields["errorDescription"])
+	if own == "" && description == "" {
+		return ""
+	}
+	message := ""
+	for _, key := range []string{"errorMessage", "message", "description", "error"} {
+		text, template := stopText(fields[key])
+		if text != "" {
+			message, computed = text, computed || template
+			break
+		}
+	}
+	switch {
+	case message == "":
+		message = description
+	case description != "":
+		message += ": " + description
+	}
+	if computed {
+		return "=" + message
+	}
+	return message
+}
+
+// stopDocument is an error object as the JSON text n8n's field holds. A field
+// that is computed here is computed inside the text, which then is a template.
+func stopDocument(value any) (document string, computed bool) {
+	joined := func(open, end string, parts []string) string { return open + strings.Join(parts, ",") + end }
+	if text, template := stopText(value); template {
+		if written, err := templateAsJSON(text); err == nil {
+			return written, true
+		}
+		value = text
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		parts := make([]string, 0, len(typed))
+		for _, key := range sortedKeys(typed) {
+			field, computes := stopDocument(typed[key])
+			name, _ := json.Marshal(key)
+			parts, computed = append(parts, string(name)+":"+field), computed || computes
+		}
+		return joined("{", "}", parts), computed
+	case []any:
+		parts := make([]string, 0, len(typed))
+		for _, entry := range typed {
+			field, computes := stopDocument(entry)
+			parts, computed = append(parts, field), computed || computes
+		}
+		return joined("[", "]", parts), computed
+	}
+	encoded, _ := json.Marshal(value)
+	return string(encoded), false
+}
+
+// templateAsJSON is a template as one that writes the JSON of what it says. An
+// expression alone keeps its type; beside text it is part of the text.
+func templateAsJSON(template string) (string, error) {
+	const between = "\x00"
+	var terms []string
+	marked, err := expression.RewriteLiterals(strings.ReplaceAll(template, between, ""), func(literal string) string {
+		return between + literal + between
+	})
+	if err != nil {
+		return "", err
+	}
+	for index, part := range strings.Split(marked, between) {
+		if index%2 == 1 {
+			literal, err := segmentLiteral(part)
+			if err != nil {
+				return "", err
+			}
+			terms = append(terms, literal)
+			continue
+		}
+		if part == "" {
+			continue
+		}
+		bodies, err := expression.Bodies(part)
+		if err != nil {
+			return "", err
+		}
+		for _, body := range bodies {
+			terms = append(terms, "(("+body+`) ?? "")`)
+		}
+		if part == marked && len(bodies) == 1 {
+			return "{{ JSON.stringify((" + bodies[0] + ") ?? null) }}", nil
+		}
+	}
+	return `{{ JSON.stringify("" + ` + strings.Join(terms, " + ") + ") }}", nil
 }
 
 func respondToKilas(node Node) (map[string]any, []Unsupported) {
@@ -3253,6 +3459,17 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	if body, ok := node.Parameters["responseBody"]; ok {
 		parameters["responseBody"] = toN8NValue(body)
 	}
+	if body := node.Parameters["responseBodyJSON"]; respondWith == nodes.RespondWithJSON && body != nil && body != "" {
+		// The form's own field for JSON, which the node reads first; n8n has
+		// one field for both.
+		parameters["responseBody"] = toN8NValue(body)
+	}
+	if respondWith == nodes.RespondWithEventStream {
+		issues = append(issues, ExportIssue{
+			Severity: SeverityBlocking, Field: "respondWith",
+			Reason: "this answer keeps the connection open and sends events, which n8n's node cannot; it does not run there until you choose another answer",
+		})
+	}
 	if url, ok := node.Parameters["redirectURL"]; ok {
 		parameters["redirectURL"] = toN8NValue(url)
 	}
@@ -3356,6 +3573,9 @@ func executeWorkflowToKilas(node Node) (map[string]any, []Unsupported) {
 
 func executeWorkflowToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	locator, _ := property.ReadLocator(node.Parameters["workflowId"])
+	if locator.Value == nil {
+		locator.Value = ""
+	}
 	parameters := map[string]any{
 		"workflowId": map[string]any{
 			property.LocatorSentinel: true,
@@ -3737,9 +3957,32 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		case "", "format":
 			parameters["operation"] = "formatDate"
 			parameters["date"] = fromN8NValue(node.Parameters["value"])
+			// The first choice of n8n's list, which an export leaves out. A
+			// custom format left empty is Moment's own ISO text.
 			layout := constantOrMarker(node.Parameters["toFormat"])
-			if text, fixed := layout.(string); fixed || layout == nil {
-				parameters["format"] = luxonFormat(momentToLuxon(text))
+			if number, isNumber := layout.(float64); isNumber {
+				layout = textOf(number)
+			}
+			if layout == nil || layout == "" {
+				layout = "MM/DD/YYYY"
+				if node.Parameters["custom"] == true {
+					layout = "YYYY-MM-DDTHH:mm:ssZ"
+				}
+			}
+			if text, fixed := layout.(string); fixed {
+				translated, differs := momentToLuxon(text)
+				parameters["format"] = translated
+				if len(differs) > 0 {
+					issues = append(issues, Unsupported{
+						Severity: SeverityLossy, Field: "toFormat",
+						Reason: "this node has no token that writes the same as these of the format's: " + strings.Join(differs, "; "),
+					})
+				}
+			} else if !expression.IsExpression(layout) {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "toFormat",
+					Reason: "this node's format is no text, so none was carried; the date is written as ISO 8601 until you fill in Format",
+				})
 			} else {
 				parameters["format"] = layout
 				issues = append(issues, Unsupported{
@@ -3751,8 +3994,7 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		case "calculate":
 			parameters["operation"] = "addToDate"
 			parameters["date"] = fromN8NValue(node.Parameters["value"])
-			parameters["duration"] = dateDuration(node.Parameters["duration"])
-			parameters["unit"] = dateUnitValue(defaultString(stringParameter(node.Parameters, "timeUnit"), "days"))
+			issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
 			if stringParameter(node.Parameters, "operation") == "subtract" {
 				parameters["operation"] = "subtractFromDate"
 			}
@@ -3762,10 +4004,12 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 				"the n8n Date & Time action %q has no equivalent; choose the operation this node should run before activating", action)})
 			parameters["operation"] = action
 		}
-		if from := stringParameter(node.Parameters, "fromFormat"); from != "" {
-			issues = append(issues, Unsupported{Field: "fromFormat", Reason: fmt.Sprintf(
-				"the input format %q was not carried; this node reads ISO 8601, Unix timestamps and the "+
-					"common human forms without being told which one to expect", from)})
+		issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
+		if stringParameter(node.Parameters, "action") == "calculate" {
+			// n8n writes this one as ISO text in UTC and reads neither zone.
+			parameters["timezone"] = "UTC"
+		} else {
+			issues = append(issues, dateTimezonesToKilas(node, options, parameters)...)
 		}
 		// v1 writes its result to `data`, not `date`.
 		name := defaultString(stringParameter(node.Parameters, "dataPropertyName"), stringParameter(options, "outputFieldName"))
@@ -3793,24 +4037,35 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	if value, present := node.Parameters["endDate"]; present {
 		parameters["endDate"] = fromN8NValue(value)
 	}
-	if value, present := node.Parameters["duration"]; present {
-		parameters["duration"] = dateDuration(value)
-	}
 	// Singular units (`day`, `month`) are n8n's own vocabulary beside the
 	// plural; both land on the executor's plural units. Arithmetic reads
 	// `timeUnit`; a comparison reads `units`, a list (see dateTimeUnits).
-	if unit := stringParameter(node.Parameters, "timeUnit"); unit != "" {
-		parameters["unit"] = dateUnitValue(unit)
-	} else if operation == "getTimeBetweenDates" {
+	switch operation {
+	case "addToDate", "subtractFromDate":
+		issues = append(issues, dateShiftToKilas(node.Parameters, parameters)...)
+	case "getTimeBetweenDates":
 		if unit, issue := dateTimeUnits(node.Parameters["units"]); issue != nil {
 			parameters["unit"] = unit
 			issues = append(issues, *issue)
 		} else if unit != nil {
 			parameters["unit"] = unit
 		}
-	}
-	if part := stringParameter(node.Parameters, "part"); part != "" {
-		parameters["part"] = fromN8NValue(part)
+		if options["isoString"] == true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.isoString",
+				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
+					"steps that read it",
+			})
+		}
+	case "extractDate":
+		// n8n's own default, which is not this node's.
+		parameters["part"] = fromN8NValue(defaultString(stringParameter(node.Parameters, "part"), "month"))
+	case "getCurrentDate":
+		if node.Parameters["includeTime"] == false {
+			// The start of today, which here is today rounded down.
+			parameters["operation"], parameters["date"] = "roundDate", expressionValue("{{ $now }}")
+			parameters["roundMode"], parameters["roundTo"] = "roundDown", "days"
+		}
 	}
 	if operation == "roundDate" {
 		// n8n reads `toNearest` when rounding down and `to` when rounding
@@ -3825,12 +4080,40 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		parameters["roundTo"] = dateUnitValue(defaultString(stringParameter(node.Parameters, key), "month"))
 	}
-	if layout := defaultString(stringParameter(node.Parameters, "customFormat"), stringParameter(node.Parameters, "format")); layout != "" {
-		parameters["format"] = fromN8NValue(luxonFormat(layout))
+	layout := ""
+	if operation == "formatDate" {
+		// n8n's own default, which an export leaves out and which is not this
+		// node's. The custom format is read only when it is chosen.
+		layout = defaultString(stringParameter(node.Parameters, "format"), "MM/dd/yyyy")
+		if layout == "custom" {
+			layout = stringParameter(node.Parameters, "customFormat")
+		}
+		if missing := datetime.MissingTokens(layout); len(missing) > 0 && !strings.HasPrefix(layout, "=") {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "customFormat",
+				Reason: fmt.Sprintf("this node has no token that writes the same as %s of the format's, and writes the letters instead: "+
+					"take another token, or format the date in a Code node", strings.Join(missing, ", ")),
+			})
+		}
+		if layout != "" {
+			parameters["format"] = fromN8NValue(layout)
+		} else {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "customFormat",
+				Reason: "this node's custom format is empty, which writes an empty text in n8n; here the date is written as ISO 8601 " +
+					"until you fill in Format",
+			})
+		}
 	}
-	if zone := stringParameter(options, "timezone"); zone != "" {
+	issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
+	parameters["timezone"] = workflowZoneOf(node)
+	if operation == "formatDate" {
+		zone, zoneIssues := formatDateZone(node, options, layout)
+		parameters["timezone"] = zone
+		issues = append(issues, zoneIssues...)
+	} else if zone := constantOrMarker(stringParameter(options, "timezone")); zone != "" {
 		// Settled, because the node checks a fixed zone's name before a run.
-		parameters["timezone"] = constantOrMarker(zone)
+		parameters["timezone"] = zone
 	}
 	// n8n's default keeps only the new field; this node keeps the whole item
 	// unless told otherwise at run time. Carried rather than defaulted, so
@@ -3839,6 +4122,109 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["includeInputFields"] = true
 	}
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
+}
+
+// dateFromFormatIssue is about a node told how to read its date, which this one
+// works out itself. Version 1 has kept the setting in both places.
+func dateFromFormatIssue(parameters, options map[string]any) []Unsupported {
+	field, from := "options.fromFormat", stringParameter(options, "fromFormat")
+	if from == "" {
+		field, from = "fromFormat", stringParameter(parameters, "fromFormat")
+	}
+	if from == "" {
+		return nil
+	}
+	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
+		"the input format %s was not carried; this node reads ISO 8601, Unix timestamps and the common human forms without being "+
+			"told which one to expect, and 01/02/2026 as the first of February", shownText(from))}}
+}
+
+// workflowZoneExpression reads the zone the workflow runs in: its own setting,
+// or the server's when it has none.
+const workflowZoneExpression = "{{ $now.zoneName }}"
+
+// workflowZoneOf is the zone n8n's Date & Time works in when the node names
+// none, for this server's node, which works in UTC then. A workflow that names
+// no zone runs in its instance's, which only the run knows.
+func workflowZoneOf(node Node) any {
+	if node.workflowZone != "" {
+		return node.workflowZone
+	}
+	return expressionValue(workflowZoneExpression)
+}
+
+// inWorkflowZone writes a Date & Time node's zone as the workflow's where it is
+// that one, so that an export need not compare the two.
+func inWorkflowZone(parameters, settings map[string]any) map[string]any {
+	zone := defaultString(strings.TrimSpace(stringParameter(parameters, "timezone")), "UTC")
+	if own, _ := settings["timezone"].(string); zone != strings.TrimSpace(own) || writesUTCInN8N(parameters) {
+		return parameters
+	}
+	settled := maps.Clone(parameters)
+	if settled == nil {
+		settled = map[string]any{}
+	}
+	settled["timezone"] = expressionValue(workflowZoneExpression)
+	return settled
+}
+
+// dateTimezonesToKilas carries version 1's two zones, the one a date is read
+// in and the one it is written in, onto this node's one. Each is the workflow's
+// when the node does not name it.
+func dateTimezonesToKilas(node Node, options, parameters map[string]any) []Unsupported {
+	read := func(key string) any {
+		if zone := stringParameter(options, key); zone != "" {
+			// Settled, because the node checks a fixed zone's name before a run.
+			return constantOrMarker(zone)
+		}
+		return workflowZoneOf(node)
+	}
+	from, to := read("fromTimezone"), read("toTimezone")
+	zone, field := to, "options.toTimezone"
+	if stringParameter(options, "toTimezone") == "" {
+		zone, field = from, "options.fromTimezone"
+	}
+	parameters["timezone"] = zone
+	if stringParameter(options, "fromTimezone")+stringParameter(options, "toTimezone") == "" {
+		return processZoneIssue(node, parameters["format"])
+	}
+	if reflect.DeepEqual(from, to) {
+		return nil
+	}
+	shown := func(zone any) string {
+		if reflect.DeepEqual(zone, workflowZoneOf(node)) {
+			return "the workflow's zone"
+		}
+		text, _ := toN8NValue(zone).(string)
+		return shownText(text)
+	}
+	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
+		"n8n read a date without an offset in %s and wrote it in %s; this node does both in one zone, set to %s. Give the date its "+
+			"offset, or shift it with a node before this one", shown(from), shown(to), shown(zone))}}
+}
+
+// dateShiftToKilas reads how far a date is moved. n8n's own defaults, zero and
+// days, are written down, because an export leaves them out and this node's
+// amount is one.
+func dateShiftToKilas(source, parameters map[string]any) []Unsupported {
+	amount := dateDuration(source["duration"])
+	if amount == nil {
+		amount = float64(0)
+	}
+	unit := dateUnitValue(defaultString(stringParameter(source, "timeUnit"), "days"))
+	parameters["duration"], parameters["unit"] = amount, unit
+	if unit != "quarters" && unit != "quarter" {
+		return nil
+	}
+	parameters["unit"] = "months"
+	if count, fixed := amount.(float64); fixed {
+		parameters["duration"] = 3 * count
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityBlocking, Field: "duration",
+		Reason: "this node moves the date by quarters, which this server counts as months: multiply the expression in Amount by 3 before activating",
+	}}
 }
 
 // dateDuration is the amount of a date calculation. The node counts anything
@@ -3922,8 +4308,8 @@ func dateUnit(unit string) string {
 // withDateOutputField carries n8n's output field name, under either of the two
 // spellings it has used. Absent, each operation keeps n8n's own default:
 // formattedDate for a format, newDate for arithmetic, timeDifference for a
-// comparison — because a downstream `{{ $json.formattedDate }}` that resolves
-// empty is a silent break.
+// comparison and so on — because a downstream `{{ $json.formattedDate }}` that
+// resolves empty is a silent break.
 func withDateOutputField(parameters map[string]any, options map[string]any, node Node, operation string) map[string]any {
 	name := defaultString(stringParameter(node.Parameters, "outputFieldName"), stringParameter(options, "outputFieldName"))
 	if name == "" {
@@ -3943,76 +4329,12 @@ func dateDefaultOutputField(operation string) string {
 	case "getTimeBetweenDates":
 		return "timeDifference"
 	case "extractDate":
-		return "date"
+		return "datePart"
 	case "roundDate":
-		return "date"
+		return "roundedDate"
 	default:
-		return "date"
+		return "currentDate"
 	}
-}
-
-// luxonFormat carries a format string across unchanged.
-//
-// It is a named function rather than a bare assignment because the tokens are
-// the one place these two products are already speaking the same language, and
-// a future need to translate should have somewhere obvious to go rather than
-// being scattered over the call sites.
-func luxonFormat(layout string) string {
-	return layout
-}
-
-// momentTokens maps an n8n v1 moment token to the Luxon token this node's
-// `format` speaks.
-//
-// Longest first, so a four-letter token is never read as two two-letter ones,
-// and the list is read in one pass — see momentToLuxon for why that matters.
-//
-// The offset rows are the ones worth stating: moment's `Z` is `+07:00` and its
-// `ZZ` is `+0700`, while Luxon's `Z` is the narrow `+7`, `ZZ` is `+07:00` and
-// `ZZZ` is `+0700`. So moment's `Z` lands on Luxon's `ZZ` and moment's `ZZ` on
-// Luxon's `ZZZ` — one row further along, not on the token of the same name.
-//
-// `X` (Unix seconds) is Luxon's `X` as well, and `x` (Unix milliseconds) is not
-// listed because Luxon spells it the same way.
-var momentTokens = []struct{ from, to string }{
-	{"YYYY", "yyyy"}, {"MMMM", "MMMM"}, {"DDDD", "ooo"}, {"dddd", "cccc"},
-	{"MMM", "MMM"}, {"DDD", "o"}, {"ddd", "ccc"},
-	{"YY", "yy"}, {"MM", "MM"}, {"DD", "dd"}, {"dd", "cc"},
-	{"HH", "HH"}, {"hh", "hh"}, {"mm", "mm"}, {"ss", "ss"}, {"ZZ", "ZZZ"},
-	{"M", "M"}, {"D", "d"}, {"d", "c"}, {"H", "H"}, {"h", "h"},
-	{"m", "m"}, {"s", "s"}, {"A", "a"}, {"a", "a"}, {"Z", "ZZ"}, {"X", "X"},
-}
-
-// momentToLuxon translates n8n v1's moment tokens to the Luxon tokens this
-// node's `format` speaks. Only the tokens templates actually use are mapped;
-// anything else crosses unchanged and renders literally on both sides.
-//
-// One pass over the layout, longest token first, and a replacement is never
-// rescanned. It used to run the tokens as a sequence of ReplaceAll passes, and
-// the output of one pass stayed matchable by the next: `DD` became `dd` and
-// then `cc` — the ISO weekday — and `ZZ` became `ZZZZ`. A format was therefore
-// silently translated into a different one, and `YYYY-MM-DD` rendered the
-// weekday where the day of the month belongs: a wrong date rather than an
-// error, which is the worst thing an import can produce.
-func momentToLuxon(layout string) string {
-	var translated strings.Builder
-	translated.Grow(len(layout))
-	for index := 0; index < len(layout); {
-		matched := false
-		for _, token := range momentTokens {
-			if strings.HasPrefix(layout[index:], token.from) {
-				translated.WriteString(token.to)
-				index += len(token.from)
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			translated.WriteByte(layout[index])
-			index++
-		}
-	}
-	return translated.String()
 }
 
 func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -4048,8 +4370,28 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			write(value)
 		}
 	}
-	set("part", func(value any) { parameters["part"] = toN8NValue(value) })
 	switch operation {
+	case "extractDate":
+		// This node's default, which is not n8n's, as the two below.
+		parameters["part"] = "year"
+		set("part", func(value any) { parameters["part"] = toN8NValue(value) })
+	case "addToDate", "subtractFromDate":
+		// Without an amount the node moves the date by none.
+		if parameters["duration"] == nil {
+			parameters["duration"] = float64(0)
+		}
+		parameters["timeUnit"] = "days"
+		set("unit", func(value any) { parameters["timeUnit"] = toN8NValue(value) })
+	case "formatDate":
+		// n8n reads Custom Format only when Format is set to custom.
+		parameters["format"], parameters["customFormat"] = "custom", "yyyy-MM-dd'T'HH:mm:ssZZ"
+		set("format", func(value any) {
+			if layout, isText := value.(string); isText && !strings.HasPrefix(layout, "=") {
+				// The T that needs no quotes here is the time in n8n.
+				value = datetime.ForLuxon(layout)
+			}
+			parameters["customFormat"] = toN8NValue(value)
+		})
 	case "getTimeBetweenDates":
 		// n8n reads `units`, a list of singular units.
 		set("unit", func(value any) {
@@ -4091,18 +4433,8 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				"rounds up to the start of the next %s; n8n computes that from the same setting, but its editor offers rounding up to a month only "+
 					"and shows %q as an unknown choice", text, text)})
 		}
-	default:
-		set("unit", func(value any) { parameters["timeUnit"] = toN8NValue(value) })
 	}
-	// n8n reads Custom Format only when Format is set to custom.
-	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
-		parameters["format"] = "custom"
-		parameters["customFormat"] = toN8NValue(value)
-	}
-	if value, present := node.Parameters["timezone"]; present && value != nil && value != "" {
-		parameters["options"] = map[string]any{"timezone": toN8NValue(value)}
-	}
-	return parameters, issues
+	return parameters, append(issues, dateZoneToN8N(node, operation, parameters)...)
 }
 
 // splitDateUnits reads this node's unit, one unit or a comma-separated list.
@@ -4964,10 +5296,16 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // queryReplacementToN8N joins bound values the way n8n stores them.
 //
 // A value containing a comma cannot survive this, because n8n's own format has
-// no way to escape one — it splits on every comma at run time. Such a value is
-// left out rather than joined into a string that would silently become two
-// values on arrival; the export names it as lossy.
+// no way to escape one — it splits on every comma at run time. Joined, it would
+// silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
+	if expression.IsExpression(value) {
+		return "", []Lossy{{
+			Severity: SeverityBlocking, Field: "queryParameters",
+			Reason: "the values of this query come from one expression, and n8n takes them one by one; enter them under " +
+				"Query Parameters in n8n before running it",
+		}}
+	}
 	var bound []any
 	switch typed := value.(type) {
 	case []any:
@@ -4978,7 +5316,11 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 		if strings.TrimSpace(typed) == "" {
 			return "", nil
 		}
-		if err := json.Unmarshal([]byte(typed), &bound); err != nil {
+		// A number keeps the digits it was typed with.
+		decoder := json.NewDecoder(strings.NewReader(typed))
+		decoder.UseNumber()
+		err := decoder.Decode(&bound)
+		if _, after := decoder.Token(); err != nil || after != io.EOF {
 			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "the query " +
 				"parameters are not a JSON array, so they could not be written as n8n query replacements"}}
 		}
@@ -4990,15 +5332,11 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 	}
 	parts := make([]string, 0, len(bound))
 	for _, entry := range bound {
-		text := fmt.Sprintf("%v", entry)
-		if strings.Contains(text, ",") {
-			// n8n splits its replacement string on every comma and has no
-			// escape, so a value containing one would arrive as two. Left out
-			// entirely rather than joined into something that would run a
-			// different query without saying so.
-			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " +
-				"contains a comma, which n8n's query replacements cannot carry — they are split on every " +
-				"comma and have no escape — so the replacements were left out and the query will run unbound"}}
+		text, reason := replacementText(entry)
+		if reason != "" {
+			// Left out entirely rather than joined into something that would
+			// run a different query without saying so.
+			return "", []Lossy{replacementsLeftOut(reason)}
 		}
 		parts = append(parts, text)
 	}
@@ -5008,6 +5346,42 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 	return strings.Join(parts, ","), nil
 }
 
+// replacementText is a fixed bound value as n8n's comma-separated list holds
+// it, or why the list cannot: n8n splits it on every comma without an escape,
+// trims each part and drops an empty one, and every part is a text.
+func replacementText(value any) (text, reason string) {
+	switch typed := value.(type) {
+	case string:
+		text = typed
+	case json.Number:
+		text = typed.String()
+	case bool, float64:
+		text = textOf(typed)
+	case int, int64:
+		text = fmt.Sprint(typed)
+	case nil:
+		return "", "is null, which n8n's query replacements cannot carry — every value in them is a text"
+	default:
+		return "", "is an object or a list, which n8n's query replacements cannot carry — every value in them is a text"
+	}
+	switch {
+	case strings.Contains(text, ","):
+		return "", "contains a comma, which n8n's query replacements cannot carry — they are split on every comma and have no escape"
+	case text == "" || strings.TrimSpace(text) != text:
+		return "", "is empty, or starts or ends with a space, which n8n's query replacements cannot carry — they are trimmed, and an empty one is left out"
+	case strings.HasPrefix(text, "="):
+		return "", "starts with =, which n8n reads as an expression"
+	}
+	return text, ""
+}
+
+// replacementsLeftOut is about bound values that were not written because of
+// one of them.
+func replacementsLeftOut(reason string) Lossy {
+	return Lossy{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " + reason +
+		", so the replacements were left out and the query will run unbound"}
+}
+
 // queryReplacementSegments writes bound values that include expressions as
 // n8n's expression replacement: one {{ }} segment per value, which n8n
 // resolves one by one. A fixed value becomes a segment holding its JSON
@@ -5015,11 +5389,13 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 func queryReplacementSegments(bound []any) (string, []Lossy) {
 	segments := make([]string, 0, len(bound))
 	for _, entry := range bound {
+		if entry == nil {
+			return "", []Lossy{replacementsLeftOut("is null, which n8n's query replacements cannot carry — every value in them is a text")}
+		}
 		if !expression.IsExpression(entry) {
 			literal, err := segmentLiteral(entry)
 			if err != nil {
-				return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " +
-					"could not be written as an n8n query replacement, so the replacements were left out"}}
+				return "", []Lossy{replacementsLeftOut("could not be written as an n8n query replacement")}
 			}
 			segments = append(segments, "{{ "+literal+" }}")
 			continue
@@ -5027,9 +5403,7 @@ func queryReplacementSegments(bound []any) (string, []Lossy) {
 		template := strings.TrimSpace(entry.(map[string]any)["value"].(string))
 		bodies, err := expression.Bodies(template)
 		if err != nil || len(bodies) != 1 || !strings.HasPrefix(template, "{{") || !strings.HasSuffix(template, "}}") {
-			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value is an " +
-				"expression that is not exactly one {{ }} segment, which n8n's query replacements cannot carry, so " +
-				"the replacements were left out and the query will run unbound"}}
+			return "", []Lossy{replacementsLeftOut("is an expression that is not exactly one {{ }} segment, which n8n's query replacements cannot carry")}
 		}
 		segments = append(segments, template)
 	}
@@ -5302,6 +5676,19 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 // options.
 func extractFromFileToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written, issues := packToN8N(node)
+	if written == nil {
+		written = map[string]any{}
+	}
+	// Written out always: n8n reads a CSV when there is none, this node a PDF.
+	switch operation := strings.TrimSpace(textOf(written["operation"])); strings.ToLower(operation) {
+	case "":
+		written["operation"] = nodes.ExtractOperationPDF
+	case nodes.ExtractOperationJSON:
+		written["operation"] = "fromJson"
+	case strings.ToLower(nodes.ExtractOperationToBinary), "binarytopropery":
+		// Spelled as n8n spells it.
+		written["operation"] = "binaryToPropery"
+	}
 	lifted := map[string]any{}
 	if rawData, present := written["rawData"]; present {
 		delete(written, "rawData")
@@ -6801,6 +7188,18 @@ type openAICompatibleProvider struct {
 	// tokenOption is the provider's own name for the token budget, which the
 	// shared vocabulary calls maxTokens.
 	tokenOption string
+	// laterVersions are the versions n8n's node has beside its first.
+	laterVersions []float64
+}
+
+// exportVersion is the node's own version when it is one of the provider's. A
+// model imported from another n8n node and pointed at this provider since
+// carries that node's number, which n8n would refuse the file over.
+func (provider openAICompatibleProvider) exportVersion(node workflow.Node) float64 {
+	if version := node.TypeVersion.Float(); slices.Contains(provider.laterVersions, version) {
+		return version
+	}
+	return 1
 }
 
 func fixedModel(name string) func(float64) string {
@@ -6815,7 +7214,7 @@ var openAICompatibleProviders = []openAICompatibleProvider{
 	{n8nType: "@n8n/n8n-nodes-langchain.lmOllama", baseURL: "http://localhost:11434/v1",
 		modelField: "model", defaultModel: fixedModel("llama3.2"), tokenOption: "numPredict"},
 	{n8nType: "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
-		modelField: "modelName", modelPrefix: "models/", tokenOption: "maxOutputTokens",
+		modelField: "modelName", modelPrefix: "models/", tokenOption: "maxOutputTokens", laterVersions: []float64{1.1},
 		defaultModel: func(version float64) string {
 			if version >= 1.1 {
 				return "models/gemini-3-flash-preview"
@@ -6945,11 +7344,9 @@ func providerModelMapping(node workflow.Node) (mapping, bool) {
 		if provider.baseURL != base {
 			continue
 		}
-		// sharedVersion: the import kept the provider node's own version,
-		// so it goes back out at that version.
 		return mapping{
 			n8nType: provider.n8nType, kilasType: node.Type, kilasVersion: workflow.V(1),
-			exportTypeVersion: 1, sharedVersion: true, toN8N: providerModelToN8N(provider),
+			versionFor: provider.exportVersion, toN8N: providerModelToN8N(provider),
 		}, true
 	}
 	return mapping{}, false
@@ -7006,7 +7403,7 @@ func toolCalculatorToKilas(node Node) (map[string]any, []Unsupported) {
 func toolCalculatorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{
 		"description": toN8NValue(node.Parameters["toolDescription"]),
-	}, nil
+	}, toolNameLossy(node)
 }
 
 // toolThinkToKilas maps n8n's Think tool. Its only parameter is the
@@ -7027,7 +7424,7 @@ func toolThinkToKilas(node Node) (map[string]any, []Unsupported) {
 func toolThinkToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	return map[string]any{
 		"description": toN8NValue(node.Parameters["toolDescription"]),
-	}, nil
+	}, toolNameLossy(node)
 }
 
 // serpAPIOptionKeys are the options n8n's SerpAPI tool stores, by SerpAPI's
@@ -7073,7 +7470,7 @@ func toolSerpAPIToKilas(node Node) (map[string]any, []Unsupported) {
 // description only when it differs from LangChain's, which n8n's node then
 // has no field for.
 func toolSerpAPIToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	var lossy []Lossy
+	lossy := toolNameLossy(node)
 	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultSerpAPIToolDescription {
 		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's SerpAPI tool has no description of its own; the model gets LangChain's"})
 	}
@@ -7204,7 +7601,7 @@ func toolCodeToKilas(node Node) (map[string]any, []Unsupported) {
 // name survives the trip.
 func toolCodeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{
-		"name":        toN8NValue(node.Parameters["toolName"]),
+		"name":        defaultString(stringParameter(node.Parameters, "toolName"), nodes.NormalizeToolName(node.Name)),
 		"description": toN8NValue(node.Parameters["toolDescription"]),
 		"language":    defaultString(stringParameter(node.Parameters, "language"), nodes.CodeToolLanguageJavaScript),
 	}
@@ -7230,7 +7627,7 @@ func toolWikipediaToKilas(node Node) (map[string]any, []Unsupported) {
 // toolWikipediaToN8N writes n8n's parameterless node. A description or an
 // edition other than n8n's fixed ones has nowhere to go, and is named.
 func toolWikipediaToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	var lossy []Lossy
+	lossy := toolNameLossy(node)
 	if description, _ := node.Parameters["toolDescription"].(string); description != "" && description != nodes.DefaultWikipediaToolDescription {
 		lossy = append(lossy, Lossy{Field: "toolDescription", Reason: "n8n's Wikipedia tool has no description of its own; the model gets LangChain's"})
 	}
@@ -7309,6 +7706,18 @@ func mcpClientToolToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["excludeTools"] = strings.Join(names, ",")
 		}
 	}
+	options, _ := node.Parameters["options"].(map[string]any)
+	if limit, set := numberOrExpression(options["timeout"]); set {
+		// Milliseconds there, seconds here.
+		if marker, computed := limit.(map[string]any); computed {
+			if seconds, scaled := scaledExpression(marker, "/ 1000"); scaled {
+				parameters["requestTimeoutSeconds"] = seconds
+			}
+		} else if milliseconds, _ := limit.(float64); milliseconds > 0 {
+			parameters["requestTimeoutSeconds"] = milliseconds / 1000
+		}
+	}
+	issues = reportUnconsumedOptions(options, map[string]bool{"timeout": parameters["requestTimeoutSeconds"] != nil}, issues)
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
 		issues = append(issues, Unsupported{
 			Reason: "this MCP tool authenticated with an n8n credential. Credentials are not imported; " +
@@ -7369,6 +7778,13 @@ func mcpClientToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	case len(excluded) > 0:
 		parameters["include"] = "except"
 		parameters["excludeTools"] = splitListAny(stringParameter(node.Parameters, "excludeTools"))
+	}
+	if seconds, set := numberParameter(node.Parameters, "requestTimeoutSeconds"); set && seconds > 0 {
+		parameters["options"] = map[string]any{"timeout": seconds * 1000}
+	} else if marker := node.Parameters["requestTimeoutSeconds"]; expression.IsExpression(marker) {
+		if milliseconds, scaled := scaledExpression(marker.(map[string]any), "* 1000"); scaled {
+			parameters["options"] = map[string]any{"timeout": toN8NValue(milliseconds)}
+		}
 	}
 	return parameters, lossy
 }
@@ -7675,7 +8091,9 @@ func memoryToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		// fromInput would have n8n read it from a connected chat trigger's
 		// payload instead — silently loading a different conversation.
 		mode = "customKey"
-		key = node.Parameters["sessionId"]
+		if key == nil || key == "" {
+			key = node.Parameters["sessionId"]
+		}
 	}
 	parameters := map[string]any{
 		"sessionIdType": mode,
@@ -8071,20 +8489,30 @@ func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 func outputParserToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	lossy := make([]Lossy, 0)
 	parameters := map[string]any{}
-	switch stringParameter(node.Parameters, "schemaType") {
-	case "jsonSchema":
+	mode, field := stringParameter(node.Parameters, "schemaType"), "jsonSchema"
+	switch mode {
+	case ai.OutputSchemaJSONSchema, ai.OutputSchemaItemList, "":
 		parameters["schemaType"] = "manual"
-		if schema := node.Parameters["jsonSchema"]; schema != nil && schema != "" {
-			parameters["inputSchema"] = toN8NValue(schema)
+		schema := parserDocumentText(node.Parameters["jsonSchema"])
+		if mode == ai.OutputSchemaItemList {
+			schema = itemListSchema(node)
 		}
+		parameters["inputSchema"] = schema
 	default:
 		// exampleJson, and anything a hand-built document holds instead:
 		// n8n's default mode is the example, so that is what an unknown
 		// mode degrades to rather than a version n8n cannot open.
+		field = "exampleJson"
 		parameters["schemaType"] = "fromJson"
-		if example := node.Parameters["exampleJson"]; example != nil && example != "" {
-			parameters["jsonSchemaExample"] = toN8NValue(example)
-		}
+		parameters["jsonSchemaExample"] = parserDocumentText(node.Parameters["exampleJson"])
+	}
+	if parameters["inputSchema"] == nil && parameters["jsonSchemaExample"] == nil {
+		// n8n runs its own built-in document in place of a missing one.
+		lossy = append(lossy, Lossy{
+			Severity: SeverityBlocking, Field: field,
+			Reason: "this parser says nothing about the shape of the answer that can be written out; enter it in n8n, which uses an " +
+				"example of its own until then",
+		})
 	}
 	// This server counts retries; n8n toggles a model call. Any nonzero
 	// count is auto-fix on.
@@ -9229,10 +9657,22 @@ func appMessageRowsToKilas(rows any, gemini bool) any {
 // snake case.
 func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 	parameters := map[string]any{}
-	for _, key := range []string{"resource", "operation", "modelId", "jsonOutput", "text", "language", "baseUrl"} {
+	for _, key := range []string{"resource", "operation", "modelId", "jsonOutput", "text", "language"} {
 		if value, present := node.Parameters[key]; present {
 			parameters[key] = toN8NValue(value)
 		}
+	}
+	// n8n keeps the address in the credential.
+	var lossy []Lossy
+	own := "https://api.openai.com/v1"
+	if gemini {
+		own = geminiEmbeddingsBaseURL
+	}
+	if base := strings.TrimRight(stringParameter(node.Parameters, "baseUrl"), "/"); base != "" && base != own {
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "baseUrl",
+			Reason: fmt.Sprintf("this node calls %s; n8n takes the address from the credential, so set it there", shownText(base)),
+		})
 	}
 	if messages, present := node.Parameters["messages"]; present {
 		if collection, isCollection := messages.(map[string]any); isCollection {
@@ -9266,7 +9706,7 @@ func appModelToN8N(node workflow.Node, gemini bool) (map[string]any, []Lossy) {
 			parameters["options"] = carried
 		}
 	}
-	return parameters, nil
+	return parameters, lossy
 }
 
 func appMessageRowsToN8N(rows any, gemini bool) any {
@@ -9440,7 +9880,16 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	// n8n does not read the list while another source is chosen.
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
+		// An issue is about one attribute's own setting: one about the whole
+		// list would stand for an expression lost anywhere in it.
+		index, firstOptional, optional := -1, "", make([]string, 0)
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
+			index++
+			field := fmt.Sprintf("attributes.attributes[%d]", index)
+			name := textOf(row["name"])
+			if fixed, isFixed := constantOrMarker(row["name"]).(string); isFixed {
+				name = fixed
+			}
 			copied := map[string]any{}
 			for key, value := range row {
 				copied[key] = fromN8NValue(value)
@@ -9448,21 +9897,29 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 			if copied["type"] == "date" {
 				copied["type"] = "string"
 				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "attributes",
+					Severity: SeverityLossy, Field: field + ".type",
 					Reason: fmt.Sprintf("the attribute %q was typed date, which this server's extractor does not declare: "+
-						"it is read as a string, so edit the attribute if the shape must be stricter", textOf(row["name"])),
+						"it is read as a string, so edit the attribute if the shape must be stricter", name),
 				})
 			}
-			if required, present := copied["required"]; present && required == false {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "attributes",
-					Reason: fmt.Sprintf("the attribute %q was optional in n8n; every attribute is required in this server's "+
-						"output schema, so the model is asked for it too", textOf(row["name"])),
-				})
+			// n8n leaves a switch that is off out of the file, so an attribute
+			// that says nothing is an optional one.
+			if copied["required"] != true {
+				if len(optional) == 0 {
+					firstOptional = field + ".required"
+				}
+				optional = append(optional, name)
 			}
 			delete(copied, "required")
 			return copied
 		})
+		if len(optional) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: firstOptional,
+				Reason: fmt.Sprintf("n8n let the model leave out %s; every attribute is required in this server's output schema, "+
+					"so the model is asked for each of them", quotedList(optional)),
+			})
+		}
 	}
 	if options, present := node.Parameters["options"]; present {
 		converted["options"] = fromN8NValue(options)
@@ -9484,7 +9941,17 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["text"] = toN8NValue(value)
 	}
 	if attributes, present := node.Parameters["attributes"]; present {
-		parameters["attributes"] = fixedCollectionToN8N(attributes, "values", "attributes")
+		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
+		held, _ := renamed.(map[string]any)
+		rows, _ := held["attributes"].([]any)
+		for index, entry := range rows {
+			// Every attribute is required here, and one n8n is not told about
+			// is optional there. The row is still the workflow's own.
+			if row, isRow := entry.(map[string]any); isRow {
+				rows[index] = withSetting(row, "required", true, true)
+			}
+		}
+		parameters["attributes"] = renamed
 	}
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)

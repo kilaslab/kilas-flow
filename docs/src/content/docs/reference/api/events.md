@@ -47,6 +47,7 @@ Every event has the same fields. Secrets are removed from `data` before it is se
 | `executionId` | string |  |
 | `id` | integer | Monotonic per execution; send back as Last-Event-ID to resume. |
 | `nodeId` | string, optional |  |
+| `runIndex` | integer, optional | On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. |
 | `sequence` | integer, optional |  |
 | `status` | string, optional |  |
 | `type` | string |  |

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -689,7 +690,7 @@ func (executor *TriggerExecutor) attachMedia(
 	if name == "" {
 		name = path.Base(target.Path)
 	}
-	reference, err := request.Binaries.Put(name, mimeType, bytes.NewReader(contents))
+	reference, err := request.Binaries.Put(name, binary.MediaType(mimeType, name, contents), bytes.NewReader(contents))
 	if err != nil {
 		return fmt.Errorf("node %q: store media: %w", ir.Name, err)
 	}

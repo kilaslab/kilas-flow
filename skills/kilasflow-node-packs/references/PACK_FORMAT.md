@@ -87,7 +87,7 @@ shared with another field needs the same loader there.
 
 A trigger declares `events` (in output index order, which is the contract — a
 connection names an output index), `catchAll` (where an unrecognised event goes),
-`eventPath`, `shape`, `webhook`, `hmac` (only `sha512` is implemented),
+`eventPath`, `shape`, `webhook`, `hmac` (`sha256` or `sha512`),
 `lifecycle` (optional auto-registration), `media` and `notice`. It carries no
 routing description — a trigger makes no outbound request — and its executor is
 the fan-out `core.packTrigger`. A pack never names its own executor.
@@ -133,11 +133,15 @@ itself.
 registration against throwaway registries, so what it accepts is what the server
 would register.
 A directory is checked the way an install reads it: sidecar first, then manifest.
-Every issue carries `severity` (`error`: everything it reports would stop an
-install), `file`, the JSON `path` inside that file (for example
-`$.resources[0].operations[1].method`) and the `message`. A missing path is a
+Every issue carries `severity`, `file`, the JSON `path` inside that file (for
+example `$.resources[0].operations[1].method`) and the `message`. An `error`
+stops an install. A `warning` is what one pack alone cannot settle: a
+credential type it does not declare, which another installed pack may. Names
+that point at nothing are errors: an unknown trigger `shape`, and a lifecycle
+template that reads a credential field or a parameter there is none of. A server
+that already has such a pack still starts, and logs it. A missing path is a
 usage error rather than an invalid pack — nothing was checked — and a pack with
-issues exits 1 with `error.code = "invalid_pack"` plus the complete list under
+errors exits 1 with `error.code = "invalid_pack"` plus the complete list under
 `error.detail.issues`.
 
 The same rules are reachable without a server, from the pack generator beside the

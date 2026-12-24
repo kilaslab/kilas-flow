@@ -365,8 +365,8 @@ func TestMCPGuardedToolsRequireConfirmation(t *testing.T) {
 		if failure := envelopeFailure(doc); failure != confirmationCode {
 			t.Fatalf("error.code = %q, want %q (text=%q)", failure, confirmationCode, answer.text)
 		}
-		if !strings.Contains(answer.text, "--yes") {
-			t.Errorf("the refusal does not say how to confirm: %q", answer.text)
+		if !strings.Contains(answer.text, mcpConfirmNext) || strings.Contains(answer.text, "--yes") {
+			t.Errorf("the refusal does not say how a tool call confirms: %q", answer.text)
 		}
 		if len(api.calls) != 0 {
 			t.Fatalf("the refusal sent %d request(s): %+v, want none", len(api.calls), api.calls)
@@ -460,7 +460,7 @@ func TestMCPAPIToolRequiresConfirmationForAGuardedOperation(t *testing.T) {
 		if failure := envelopeFailure(doc); failure != confirmationCode {
 			t.Fatalf("error.code = %q, want %q (text=%q)", failure, confirmationCode, answer.text)
 		}
-		if !strings.Contains(answer.text, "activate-workflow") || !strings.Contains(answer.text, "--yes") {
+		if !strings.Contains(answer.text, "activate-workflow") || !strings.Contains(answer.text, mcpConfirmNext) {
 			t.Errorf("the refusal does not name the operation or say how to confirm: %q", answer.text)
 		}
 		if len(api.calls) != 0 {
