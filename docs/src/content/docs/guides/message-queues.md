@@ -123,8 +123,9 @@ finish first.
 
 ## When it does not start
 
-The workflow stays active, and the trigger tries again by itself. The server log says why, with the workflow
-and the node.
+The workflow stays active, and the trigger tries again by itself. The editor shows [what is
+wrong](/guides/test-and-debug/#a-trigger-that-starts-nothing). The server log has the error itself, with the
+workflow and the node.
 
 | Problem | What the trigger does |
 | --- | --- |
