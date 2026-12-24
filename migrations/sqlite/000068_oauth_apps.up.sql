@@ -46,6 +46,7 @@ CREATE TABLE `oauth_grants` (
   `challenge` text NOT NULL,
   `code_expires_at` datetime NOT NULL,
   `code_used_at` datetime,
+  `family_hash` text,
   `generation` integer NOT NULL DEFAULT 0,
   `rotated_at` datetime,
   `created_at` datetime NOT NULL,
@@ -56,6 +57,7 @@ CREATE TABLE `oauth_grants` (
 );
 
 CREATE UNIQUE INDEX `uidx_oauth_grants_code` ON `oauth_grants`(`code_hash`);
+CREATE UNIQUE INDEX `uidx_oauth_grants_family` ON `oauth_grants`(`family_hash`);
 CREATE INDEX `idx_oauth_grants_tenant` ON `oauth_grants`(`tenant_id`);
 CREATE INDEX `idx_oauth_grants_expires_at` ON `oauth_grants`(`expires_at`);
 

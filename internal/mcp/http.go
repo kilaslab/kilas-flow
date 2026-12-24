@@ -91,14 +91,19 @@ type Admit func(r *http.Request) (server *Server, done func(), refusal *Refusal)
 // a bearer token, which a browser never adds by itself, and no cookie is read. A
 // page that holds a token is a client like any other.
 //
-// maxBody bounds a message in bytes, and its sender has bodyReadTimeout to send
-// it: admit has let it in by then, and what it let in may not wait at the door.
+// maxBody bounds a message in bytes. Its sender has bodyReadTimeout to send it
+// and answerWriteTimeout to take the answer: admit has let it in by then, and
+// what it let in may hold its place no longer than that.
 func NewHTTPHandler(admit Admit, maxBody int64) http.Handler {
-	return &httpTransport{admit: admit, maxBody: maxBody, bodyTimeout: bodyReadTimeout}
+	return &httpTransport{admit: admit, maxBody: maxBody, bodyTimeout: bodyReadTimeout, answerTimeout: answerWriteTimeout}
 }
 
-// bodyReadTimeout is what the API gives a request body too.
-const bodyReadTimeout = 5 * time.Second
+const (
+	// bodyReadTimeout is what the API gives a request body too.
+	bodyReadTimeout = 5 * time.Second
+	// answerWriteTimeout is enough for a whole workflow over a slow line.
+	answerWriteTimeout = 20 * time.Second
+)
 
 // httpTransport is the http.Handler both constructors return.
 type httpTransport struct {
@@ -108,6 +113,9 @@ type httpTransport struct {
 	// maxBody bounds a message, and a zero bodyTimeout gives it any time.
 	maxBody     int64
 	bodyTimeout time.Duration
+	// answerTimeout is how long a client may take to read an answer, and zero
+	// is any time.
+	answerTimeout time.Duration
 	// serial answers one message at a time.
 	serial bool
 	// calls serialises dispatch. The stdio loop answers one message at a
@@ -144,6 +152,9 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if done != nil {
 		defer done()
+	}
+	if t.answerTimeout > 0 {
+		w = &timedWriter{ResponseWriter: w, timeout: t.answerTimeout}
 	}
 
 	// A browser page on another site can make a request to a loopback port;
@@ -208,6 +219,36 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, answer)
 }
+
+// timedWriter gives a client a limited time to take an answer. The time starts
+// with the answer and not with the request, because the call itself may take
+// longer. A client that stops reading loses its connection, and with it the
+// place it holds.
+type timedWriter struct {
+	http.ResponseWriter
+	timeout time.Duration
+}
+
+func (w *timedWriter) Write(answer []byte) (int, error) {
+	controller := http.NewResponseController(w.ResponseWriter)
+	// A writer that can't keep time is one in a test: the server's own can.
+	_ = controller.SetWriteDeadline(time.Now().Add(w.timeout))
+	written, err := w.ResponseWriter.Write(answer)
+	if err == nil {
+		err = controller.Flush()
+	}
+	if err == nil || errors.Is(err, http.ErrNotSupported) {
+		// The next request on this connection starts without a deadline.
+		_ = controller.SetWriteDeadline(time.Time{})
+
+		return written, nil
+	}
+
+	return written, err
+}
+
+// Unwrap lets http.ResponseController reach the connection.
+func (w *timedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (t *httpTransport) answer(server *Server, message []byte) (response, bool) {
 	if t.serial {
@@ -286,6 +327,7 @@ func writeJSON(w http.ResponseWriter, status int, message response) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(encoded.Len()))
 	w.WriteHeader(status)
 	_, _ = w.Write(encoded.Bytes())
 }

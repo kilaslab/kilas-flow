@@ -302,6 +302,9 @@ func failure(id json.RawMessage, code int, message string) response {
 	return response{JSONRPC: JSONRPCVersion, ID: id, Error: &rpcError{Code: code, Message: message}}
 }
 
+// maxEcho bounds the id and the method of a message, in bytes.
+const maxEcho = 256
+
 // handle answers one message. ok is false for a notification, which by JSON-RPC
 // is never answered.
 func (s *Server) handle(message []byte) (response, bool) {
@@ -328,6 +331,14 @@ func (s *Server) handle(message []byte) (response, bool) {
 	// workflow execution whose answer nobody can correlate.
 	if request.ID == nil {
 		return response{}, false
+	}
+
+	// Both are sent back, so neither may be a way to choose an answer's size.
+	if len(request.ID) > maxEcho {
+		return failure(nil, CodeInvalidRequest, "the id is too long"), true
+	}
+	if len(request.Method) > maxEcho {
+		return failure(request.ID, CodeMethodNotFound, "method not found"), true
 	}
 
 	switch request.Method {

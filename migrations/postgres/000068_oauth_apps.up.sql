@@ -7,7 +7,8 @@
 -- what the app holds because of it.
 --
 -- No secret is stored: an authorization code, a token and the name of a request
--- are 32 random bytes each, and what is kept is their SHA-256.
+-- are 32 random bytes each (a refresh token is twice that), and what is kept is
+-- their SHA-256.
 --
 -- "asked_by" is the account or the network a request came from. It decides whose
 -- requests give way when too many wait, and goes with the request, after ten
@@ -17,8 +18,11 @@
 -- until the app has come for its first token; the hash of the code stays, so a
 -- code that turns up twice is known and ends the grant. "generation" counts the
 -- refresh tokens that followed each other: one older than the grant's was used
--- before. "user_version" is the fingerprint a browser session carries too, so a
--- changed password or a disabled account ends both the same way.
+-- before. Only the last few of those keep a row in "oauth_tokens". All of them
+-- share a part, their family, and "family_hash" is its SHA-256: a refresh token
+-- of the family that has no row was used before too. "user_version" is the
+-- fingerprint a browser session carries too, so a changed password or a disabled
+-- account ends both the same way.
 --
 -- "tenant_id" is spelled and typed as in every tenant-scoped table: the tenant
 -- purge finds tables by that column. There is no foreign key: a grant whose
@@ -68,6 +72,7 @@ CREATE TABLE "oauth_grants" (
   "challenge" varchar(64) NOT NULL,
   "code_expires_at" timestamptz NOT NULL,
   "code_used_at" timestamptz,
+  "family_hash" varchar(64),
   "generation" bigint NOT NULL DEFAULT 0,
   "rotated_at" timestamptz,
   "created_at" timestamptz NOT NULL,
@@ -78,6 +83,7 @@ CREATE TABLE "oauth_grants" (
 );
 
 CREATE UNIQUE INDEX "uidx_oauth_grants_code" ON "oauth_grants" ("code_hash");
+CREATE UNIQUE INDEX "uidx_oauth_grants_family" ON "oauth_grants" ("family_hash");
 CREATE INDEX "idx_oauth_grants_tenant" ON "oauth_grants" ("tenant_id");
 CREATE INDEX "idx_oauth_grants_expires_at" ON "oauth_grants" ("expires_at");
 

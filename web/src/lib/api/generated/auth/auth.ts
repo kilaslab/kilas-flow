@@ -1019,7 +1019,7 @@ export const getAnswerAppRequestUrl = () => {
 }
 
 /**
- * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
  * @summary Answer an app that asks to sign in
  */
 export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<answerAppRequestResponse> => {
@@ -1072,7 +1072,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AnswerAppRequestMutationVariables = {data: NonReadonly<AnswerAppRequestInputBody>}
 
     /**
- * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
  * @summary Answer an app that asks to sign in
  */
 export const createAnswerAppRequest = <TError = ErrorType<ErrorModel>,

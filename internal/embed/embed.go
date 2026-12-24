@@ -412,8 +412,8 @@ func CanonicalOrigin(raw string) string {
 
 // IsPlainHost reports whether host, with or without a port, is one that every
 // program reads the same way: names of letters, digits and hyphens (another
-// alphabet in its xn-- form) with a dot between them, an IPv4 address, or an
-// IPv6 address in brackets.
+// alphabet in its xn-- form) with a dot between them, no longer than the DNS
+// takes them, an IPv4 address, or an IPv6 address in brackets.
 func IsPlainHost(host string) bool {
 	name, port := host, ""
 	if colon := strings.LastIndexByte(host, ':'); colon >= 0 && !strings.HasSuffix(host, "]") {
@@ -427,8 +427,11 @@ func IsPlainHost(host string) bool {
 		address, err := netip.ParseAddr(inner)
 		return bracketed && err == nil && address.Is6() && address.Zone() == ""
 	}
+	if len(name) > 253 {
+		return false
+	}
 	for label := range strings.SplitSeq(name, ".") {
-		if label == "" || strings.Trim(label, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		if label == "" || len(label) > 63 || strings.Trim(label, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != "" {
 			return false
 		}
 	}

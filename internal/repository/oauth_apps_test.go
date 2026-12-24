@@ -37,7 +37,9 @@ func connectedApp(t *testing.T, store *repository.GORMOAuthStore, tenant, user, 
 	if err != nil {
 		t.Fatalf("GrantByCode() error = %v", err)
 	}
-	if err := store.UseCode(ctx, grant, pairOf(name+"-1", now)); err != nil {
+	first := pairOf(name+"-1", now)
+	first.FamilyHash = name + "-family"
+	if err := store.UseCode(ctx, grant, first); err != nil {
 		t.Fatalf("UseCode() error = %v", err)
 	}
 	return grant
@@ -151,6 +153,47 @@ func TestAConnectedAppOnEveryDatabase(t *testing.T) {
 		}
 		if err := store.Refresh(ctx, grant, used, pairOf("d-x", clock), 30*time.Second); !errors.Is(err, repository.ErrOAuthReused) {
 			t.Errorf("a refresh token used five times ago = %v", err)
+		}
+
+		// One used before those has no row any more, and is known by its family.
+		grant = connectedApp(t, store, tenant.ID, user.ID, version, "f", clock)
+		bystander := connectedApp(t, store, tenant.ID, user.ID, version, "g", clock)
+		for turn := 1; turn <= 7; turn++ {
+			clock = clock.Add(time.Minute)
+			token, _, err := store.FindRefresh(ctx, fmt.Sprintf("f-%d-refresh", turn), "f-family")
+			if err != nil || token.Generation != int64(turn) {
+				t.Fatalf("FindRefresh() of turn %d = %+v, %v", turn, token, err)
+			}
+			if err := store.Refresh(ctx, grant, token, pairOf(fmt.Sprintf("f-%d", turn+1), clock), 30*time.Second); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := store.FindToken(ctx, "f-1-refresh"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("the first refresh token still has a row: %v", err)
+		}
+		if _, _, err := store.FindRefresh(ctx, "f-1-refresh", "nobody's-family"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("a refresh token of a family nobody has = %v", err)
+		}
+		newest, current, err := store.FindRefresh(ctx, "f-8-refresh", "f-family")
+		if err != nil || store.Stands(ctx, current) != nil || current.Reused(newest, clock, 30*time.Second) {
+			t.Errorf("the newest refresh token = %+v, %v", newest, err)
+		}
+		before, _, err := store.FindRefresh(ctx, "f-7-refresh", "f-family")
+		if err != nil || current.Reused(before, clock.Add(29*time.Second), 30*time.Second) || !current.Reused(before, clock.Add(30*time.Second), 30*time.Second) {
+			t.Errorf("the refresh token before the newest = %+v, %v", before, err)
+		}
+		first, found, err := store.FindRefresh(ctx, "f-1-refresh", "f-family")
+		if err != nil || found.ID != grant.ID || !found.Reused(first, clock, 30*time.Second) {
+			t.Fatalf("the first refresh token = %+v, %+v, %v", first, found, err)
+		}
+		if err := store.Refresh(ctx, found, first, pairOf("f-x", clock), 30*time.Second); !errors.Is(err, repository.ErrOAuthReused) {
+			t.Errorf("a refresh token used seven times ago = %v", err)
+		}
+		if _, ended, _ := store.FindToken(ctx, "f-8-access"); !errors.Is(store.Stands(ctx, ended), auth.ErrUnauthenticated) || ended.Reused(first, clock, 30*time.Second) {
+			t.Error("the grant stands after its first refresh token was used twice")
+		}
+		if _, other, err := store.FindToken(ctx, "g-1-access"); err != nil || other.ID != bystander.ID || store.Stands(ctx, other) != nil {
+			t.Errorf("another grant of the account ended with it: %v", err)
 		}
 
 		// Disabling an account, or changing its password, ends what it allowed for

@@ -152,13 +152,13 @@ func TestAWorkspaceCanConnectOnlySoManyApps(t *testing.T) {
 	// 199 more, copied from the first.
 	if err := server.db.Exec(`WITH RECURSIVE more(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM more WHERE n < 199)
 		INSERT INTO oauth_grants SELECT id || n, tenant_id, user_id, user_version, client_id, client_name, redirect_uri, resource, scopes,
-		code_hash || n, challenge, code_expires_at, code_used_at, generation, rotated_at, created_at, last_used_at, expires_at, revoked_at
+		code_hash || n, challenge, code_expires_at, code_used_at, family_hash || n, generation, rotated_at, created_at, last_used_at, expires_at, revoked_at
 		FROM oauth_grants, more`).Error; err != nil {
 		t.Fatal(err)
 	}
 	client := server.register(claudeURL)
 	request := server.ask(asking(client, claudeURL))
-	yes := map[string]any{"request": request, "allow": true}
+	yes := server.answer(owner, request, true)
 	if got := server.answers(owner, flowsURL, yes); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "disconnect one in Settings first") {
 		t.Errorf("one app too many = %d %s", got.Code, got.Body)
 	}
@@ -244,7 +244,7 @@ func TestADocumentThatCannotBeReadNowMayBeReadLater(t *testing.T) {
 	var mutex sync.Mutex
 	arrived, release := make(chan string, 8), make(chan struct{})
 	status := http.StatusOK
-	documents := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	documents, client := documentsAt(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/slow") {
 			arrived <- r.URL.Path
 			<-release
@@ -253,14 +253,12 @@ func TestADocumentThatCannotBeReadNowMayBeReadLater(t *testing.T) {
 		defer mutex.Unlock()
 		w.WriteHeader(status)
 		_, _ = fmt.Fprintf(w, `{"client_id":"https://%s%s","client_name":"An app","redirect_uris":["http://localhost/callback"]}`, r.Host, r.URL.Path)
-	}))
-	t.Cleanup(documents.Close)
-	client := documents.Client()
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	})
 	server := newConnectable(t, func(_ *api.Deps, options *mcpoauth.Options) { options.Documents = client }, "acme")
-	open := func(path string) *httptest.ResponseRecorder {
-		return server.get("/oauth/authorize?" + asking(documents.URL+path, "http://localhost/callback").Encode())
+	openAt := func(address string) *httptest.ResponseRecorder {
+		return server.get("/oauth/authorize?" + asking(address, "http://localhost/callback").Encode())
 	}
+	open := func(path string) *httptest.ResponseRecorder { return openAt("https://app.example" + path) }
 	wantLater := func(what string, got *httptest.ResponseRecorder) {
 		t.Helper()
 		if got.Code != http.StatusServiceUnavailable || got.Header().Get("Retry-After") == "" || !strings.Contains(got.Body.String(), "Reload this page") {
@@ -287,17 +285,22 @@ func TestADocumentThatCannotBeReadNowMayBeReadLater(t *testing.T) {
 		t.Errorf("the same document a moment later = %d %s", got.Code, got.Body)
 	}
 
-	// A host that is slow gets two readers, whatever else is asked of it.
+	// A site that is slow gets two readers, whatever else is asked of it, by
+	// whichever of its names.
 	var waiting sync.WaitGroup
 	for index := range 2 {
 		waiting.Go(func() {
-			if got := open(fmt.Sprintf("/slow%d", index)); got.Code != http.StatusSeeOther {
+			if got := openAt(fmt.Sprintf("https://host%d.app.example/slow", index)); got.Code != http.StatusSeeOther {
 				t.Errorf("a slow document = %d %s", got.Code, got.Body)
 			}
 		})
 		<-arrived
 	}
-	wantLater("a third from the slow host", open("/third.json"))
+	wantLater("a third from the slow site", open("/third.json"))
+	wantLater("one from another host of it", openAt("https://host3.APP.example:443/third.json"))
+	if got := openAt("https://another.example/app.json"); got.Code != http.StatusSeeOther {
+		t.Errorf("another site meanwhile = %d %s", got.Code, got.Body)
+	}
 	close(release)
 	waiting.Wait()
 	if got := open("/third.json"); got.Code != http.StatusSeeOther {

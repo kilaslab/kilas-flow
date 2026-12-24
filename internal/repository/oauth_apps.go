@@ -58,6 +58,9 @@ type oauthGrantModel struct {
 	Challenge     string     `gorm:"not null;size:64"`
 	CodeExpiresAt time.Time  `gorm:"not null"`
 	CodeUsedAt    *time.Time // nil until the app came for its first token
+	// FamilyHash is of the part all refresh tokens of the grant share, and nil
+	// until there is one.
+	FamilyHash *string `gorm:"size:64;uniqueIndex:uidx_oauth_grants_family"`
 	// Generation is that of the newest refresh token.
 	Generation int64 `gorm:"not null;default:0"`
 	RotatedAt  *time.Time
@@ -112,9 +115,12 @@ const (
 	maxApprovedOAuthClients = 10_000
 	// MaxOAuthGrantsPerTenant is how many apps one workspace can have connected.
 	MaxOAuthGrantsPerTenant = 200
-	// keptOAuthGenerations is how many used refresh tokens of a grant are kept,
-	// to know one of them when it turns up again.
+	// keptOAuthGenerations is how many used refresh tokens of a grant are kept.
+	// An older one is known by its family.
 	keptOAuthGenerations = 5
+	// forgottenOAuthGeneration is that of a refresh token whose row is gone. No
+	// grant is ever at it, nor one before it.
+	forgottenOAuthGeneration = -2
 	// unapprovedOAuthClientLife is how long an app nobody let in is kept, and
 	// idleOAuthClientLife one that somebody did, long ago.
 	unapprovedOAuthClientLife = 24 * time.Hour
@@ -175,10 +181,23 @@ type OAuthGrant struct {
 	Challenge     string
 	CodeExpiresAt time.Time
 	CodeUsedAt    *time.Time
+	Generation    int64
+	RotatedAt     *time.Time
 	CreatedAt     time.Time
 	LastUsedAt    *time.Time
 	ExpiresAt     time.Time
 	RevokedAt     *time.Time
+}
+
+// Reused says whether a refresh token of a grant that has not ended was used
+// before, and longer ago than grace, in which an app that lost the answer may
+// ask again. Refresh ends the grant for it. Once true, it stays true.
+func (grant OAuthGrant) Reused(token OAuthToken, now time.Time, grace time.Duration) bool {
+	if token.Kind != OAuthRefresh || grant.RevokedAt != nil || !grant.ExpiresAt.After(now) {
+		return false
+	}
+	late := grant.RotatedAt == nil || !grant.RotatedAt.After(now.Add(-grace))
+	return token.Generation < grant.Generation-1 || token.Generation == grant.Generation-1 && late
 }
 
 // OAuthToken is one stored token.
@@ -192,8 +211,11 @@ type OAuthToken struct {
 
 // OAuthPair is the two tokens an app gets at a time, by their hashes.
 type OAuthPair struct {
-	AccessHash     string
-	RefreshHash    string
+	AccessHash  string
+	RefreshHash string
+	// FamilyHash is of the refresh token's family. UseCode stores it, and it
+	// stays the same from then on.
+	FamilyHash     string
 	AccessExpires  time.Time
 	RefreshExpires time.Time
 }
@@ -469,7 +491,9 @@ func (store *GORMOAuthStore) UseCode(ctx context.Context, grant OAuthGrant, pair
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		used := tx.Model(&oauthGrantModel{}).
 			Where("id = ? AND code_used_at IS NULL AND revoked_at IS NULL", grant.ID).
-			Updates(map[string]any{"code_used_at": now, "generation": 1, "rotated_at": now, "expires_at": pair.RefreshExpires})
+			Updates(map[string]any{
+				"code_used_at": now, "family_hash": pair.FamilyHash, "generation": 1, "rotated_at": now, "expires_at": pair.RefreshExpires,
+			})
 		if used.Error != nil {
 			return used.Error
 		}
@@ -494,8 +518,7 @@ func (store *GORMOAuthStore) UseCode(ctx context.Context, grant OAuthGrant, pair
 // still gets tokens for grace after that: an app whose answer was lost asks
 // again. They are of the same generation as the lost ones, so when the app and
 // somebody else hold one each, the second of them to come back is the reuse
-// this looks for. Anything older ends the grant, and is ErrOAuthReused, as long
-// as it is one of the last few. One from before those is no longer known.
+// this looks for. Anything older ends the grant, and is ErrOAuthReused.
 func (store *GORMOAuthStore) Refresh(ctx context.Context, grant OAuthGrant, token OAuthToken, pair OAuthPair, grace time.Duration) error {
 	now, reused := store.now(), false
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -559,6 +582,20 @@ func (store *GORMOAuthStore) FindToken(ctx context.Context, hash string) (OAuthT
 	return OAuthToken{
 		Hash: model.TokenHash, GrantID: model.GrantID, Kind: model.Kind, Generation: model.Generation, ExpiresAt: model.ExpiresAt,
 	}, grant, nil
+}
+
+// FindRefresh is FindToken for a refresh token, which is known by its family
+// too: one that was used so long ago that its row is gone is still a token of
+// its grant that was used before.
+func (store *GORMOAuthStore) FindRefresh(ctx context.Context, hash, familyHash string) (OAuthToken, OAuthGrant, error) {
+	token, grant, err := store.FindToken(ctx, hash)
+	if !errors.Is(err, ErrNotFound) {
+		return token, grant, err
+	}
+	if grant, err = store.grantWhere(ctx, "family_hash = ?", familyHash); err != nil {
+		return OAuthToken{}, OAuthGrant{}, err
+	}
+	return OAuthToken{Hash: hash, GrantID: grant.ID, Kind: OAuthRefresh, Generation: forgottenOAuthGeneration}, grant, nil
 }
 
 // DropToken deletes one token.
@@ -691,6 +728,7 @@ func grantFromModel(model oauthGrantModel) OAuthGrant {
 		ClientID: model.ClientID, ClientName: model.ClientName, RedirectURI: model.RedirectURI,
 		Resource: model.Resource, Scopes: parseScopes(model.Scopes),
 		CodeHash: model.CodeHash, Challenge: model.Challenge, CodeExpiresAt: model.CodeExpiresAt, CodeUsedAt: model.CodeUsedAt,
+		Generation: model.Generation, RotatedAt: model.RotatedAt,
 		CreatedAt: model.CreatedAt, LastUsedAt: model.LastUsedAt, ExpiresAt: model.ExpiresAt, RevokedAt: model.RevokedAt,
 	}
 }

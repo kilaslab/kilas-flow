@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -44,6 +47,7 @@ type AppRequestResource struct {
 	Scopes         []string  `json:"scopes" doc:"What the app asked for"`
 	Email          string    `json:"email" doc:"The account that would let it in"`
 	Workspace      string    `json:"workspace" doc:"The workspace it would get into"`
+	Viewer         string    `json:"viewer" doc:"Stands for the account and the workspace shown here. Send it back with the answer"`
 	ExpiresAt      time.Time `json:"expiresAt" doc:"When the request runs out"`
 }
 
@@ -75,6 +79,7 @@ type getAppRequestOutput struct {
 type answerAppRequestInput struct {
 	Body struct {
 		Request string   `json:"request" minLength:"1" maxLength:"128" doc:"The request, from the address of the page"`
+		Viewer  string   `json:"viewer" minLength:"1" maxLength:"64" doc:"The viewer of the request that was shown"`
 		Allow   bool     `json:"allow" doc:"Whether to let the app in"`
 		Scopes  []string `json:"scopes,omitempty" maxItems:"4" enum:"workflow:read,workflow:write,workflow:run,workflow:activate" doc:"What the app may do. Reading is always part of it"`
 	}
@@ -111,7 +116,8 @@ func (handler *ConnectedApps) Register(api huma.API) {
 		OperationID: "answer-app-request", Method: http.MethodPost, Path: "/oauth/request",
 		Summary: "Answer an app that asks to sign in",
 		Description: "Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page " +
-			"of this server: a key can't, nor another site.",
+			"of this server: a key can't, nor another site. It answers 409 when another account " +
+			"is signed in by now than the one that was shown the request.",
 		Tags:        []string{"Auth"},
 		Middlewares: withRequest,
 		Metadata:    sensitiveBody(),
@@ -159,6 +165,14 @@ func (handler *ConnectedApps) person(ctx context.Context) (auth.Principal, error
 	return principal, nil
 }
 
+// viewerOf stands for who is shown a request. A page can stay open while the
+// browser is signed in to another account in another tab, and what it says then
+// is not what an answer would do.
+func viewerOf(person auth.Principal, request string) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{person.UserID, person.TenantID, request}, "\x00")))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
 // Request describes a waiting request.
 func (handler *ConnectedApps) Request(ctx context.Context, input *getAppRequestInput) (*getAppRequestOutput, error) {
 	person, err := handler.person(ctx)
@@ -177,7 +191,8 @@ func (handler *ConnectedApps) Request(ctx context.Context, input *getAppRequestI
 	}
 	return &getAppRequestOutput{CacheControl: "no-store", Body: AppRequestResource{
 		Name: waiting.ClientName, Host: waiting.Host, OnThisComputer: waiting.OnThisComputer,
-		Scopes: scopeNames(waiting.Scopes), Email: person.Label, Workspace: workspace, ExpiresAt: waiting.ExpiresAt,
+		Scopes: scopeNames(waiting.Scopes), Email: person.Label, Workspace: workspace,
+		Viewer: viewerOf(person, input.Request), ExpiresAt: waiting.ExpiresAt,
 	}}, nil
 }
 
@@ -194,6 +209,12 @@ func (handler *ConnectedApps) Answer(ctx context.Context, input *answerAppReques
 	request := requestFrom(ctx)
 	if request == nil || !embed.IsSelfOrigin(request, handler.publicURL, request.Header.Get("Origin")) {
 		return nil, huma.Error403Forbidden("only this server's own page can answer an app")
+	}
+	if input.Body.Viewer != viewerOf(person, input.Body.Request) {
+		// The page tells this from a full workspace by the field.
+		return nil, huma.Error409Conflict("the page was shown to another account: load the request again", &huma.ErrorDetail{
+			Message: "another account is signed in by now", Location: "body.viewer",
+		})
 	}
 	var redirectTo string
 	if input.Body.Allow {

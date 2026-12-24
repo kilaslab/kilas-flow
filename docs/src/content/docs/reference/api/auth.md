@@ -281,6 +281,7 @@ curl "$KILASFLOW_HOST/api/v1/oauth/request?request={request}" \
   "scopes": [
     "string"
   ],
+  "viewer": "string",
   "workspace": "string"
 }
 ```
@@ -293,19 +294,20 @@ curl "$KILASFLOW_HOST/api/v1/oauth/request?request={request}" \
 | `name` | What the app calls itself. Nobody has checked it. |
 | `onThisComputer` | Whether that is a program on the computer the browser runs on. |
 | `scopes` | What the app asked for. |
+| `viewer` | Stands for the account and the workspace shown here. Send it back with the answer. |
 | `workspace` | The workspace it would get into. |
 
 ## Answer an app that asks to sign in
 
 `POST /api/v1/oauth/request` (`answer-app-request`)
 
-Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/oauth/request" \
   -b "__Host-kilasflow_session=$SESSION" \
   -H "content-type: application/json" \
-  -d '{"allow":false,"request":"string"}'
+  -d '{"allow":false,"request":"string","viewer":"string"}'
 ```
 
 | Body field | Type | Description |
@@ -313,6 +315,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/oauth/request" \
 | `allow` | boolean, required | Whether to let the app in. |
 | `request` | string, required | The request, from the address of the page. |
 | `scopes` | array of string | What the app may do. Reading is always part of it. One of `workflow:read`, `workflow:write`, `workflow:run` or `workflow:activate`. |
+| `viewer` | string, required | The viewer of the request that was shown. |
 
 **Answers** `200`:
 

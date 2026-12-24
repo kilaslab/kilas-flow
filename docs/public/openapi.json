@@ -926,10 +926,17 @@
               "array",
               "null"
             ]
+          },
+          "viewer": {
+            "description": "The viewer of the request that was shown",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
           "request",
+          "viewer",
           "allow"
         ],
         "type": "object"
@@ -999,6 +1006,10 @@
               "null"
             ]
           },
+          "viewer": {
+            "description": "Stands for the account and the workspace shown here. Send it back with the answer",
+            "type": "string"
+          },
           "workspace": {
             "description": "The workspace it would get into",
             "type": "string"
@@ -1011,6 +1022,7 @@
           "scopes",
           "email",
           "workspace",
+          "viewer",
           "expiresAt"
         ],
         "type": "object"
@@ -13516,7 +13528,7 @@
         ]
       },
       "post": {
-        "description": "Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.",
+        "description": "Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.",
         "operationId": "answer-app-request",
         "requestBody": {
           "content": {

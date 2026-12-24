@@ -560,6 +560,12 @@ export interface AnswerAppRequestInputBody {
      * @nullable
      */
   scopes?: AnswerAppRequestInputBodyScopesItem[] | null;
+  /**
+     * The viewer of the request that was shown
+     * @minLength 1
+     * @maxLength 64
+     */
+  viewer: string;
 }
 
 export interface AppAnswerResource {
@@ -587,6 +593,8 @@ export interface AppRequestResource {
      * @nullable
      */
   scopes: string[] | null;
+  /** Stands for the account and the workspace shown here. Send it back with the answer */
+  viewer: string;
   /** The workspace it would get into */
   workspace: string;
 }
@@ -8484,7 +8492,7 @@ export const getAnswerAppRequestUrl = () => {
 }
 
 /**
- * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
  * @summary Answer an app that asks to sign in
  */
 export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: RequestInit): Promise<answerAppRequestResponse> => {

@@ -24,6 +24,8 @@ export interface AppRequestResource {
      * @nullable
      */
   scopes: string[] | null;
+  /** Stands for the account and the workspace shown here. Send it back with the answer */
+  viewer: string;
   /** The workspace it would get into */
   workspace: string;
 }
