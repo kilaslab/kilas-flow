@@ -68,6 +68,9 @@ func TestAFailureListsTheServersReasons(t *testing.T) {
 		{"the headline repeated", `{"status":422,"detail":"cron never fires","errors":[{"message":"cron never fires","location":"body.cron"}]}`, ""},
 		{"no place", `{"status":422,"detail":"no","errors":[{"message":"the first"},{"message":"the second","value":{"nodeId":"n1"}}]}`, "  the first\n  node n1: the second\n"},
 		{"a line break and a terminal code", `{"status":422,"detail":"no","errors":[{"message":"a\nb\u001b[31m","location":"body"}]}`, "  body: a\\nb\\x1b[31m\n"},
+		{"the headline holds a message", `{"status":422,"detail":"the field is required","errors":[{"message":"required","location":"body.name"}]}`, "  body.name: required\n"},
+		{"the headline is the first of two", `{"status":422,"detail":"required","errors":[{"message":"required","location":"body.name"},{"message":"required","location":"body.type"}]}`,
+			"  body.name: required\n  body.type: required\n"},
 		{"no list", `{"status":422,"detail":"no"}`, ""},
 	} {
 		t.Run(row.name, func(t *testing.T) {

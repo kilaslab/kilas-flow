@@ -437,7 +437,7 @@ func problemMessage(problem json.RawMessage) string {
 // person at a terminal had to repeat the command with --json to learn what to
 // fix.
 //
-// One the headline already says in full is left out.
+// The one problem whose message is the headline is left out.
 func problemReasons(problem json.RawMessage) []string {
 	var doc struct {
 		Detail string `json:"detail"`
@@ -453,7 +453,7 @@ func problemReasons(problem json.RawMessage) []string {
 
 	reasons := make([]string, 0, len(doc.Errors))
 	for _, issue := range doc.Errors {
-		if issue.Message == "" || strings.Contains(doc.Detail, issue.Message) {
+		if issue.Message == "" || (len(doc.Errors) == 1 && issue.Message == doc.Detail) {
 			continue
 		}
 		where, named := issue.Location, ""
