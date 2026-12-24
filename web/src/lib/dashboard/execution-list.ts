@@ -37,7 +37,7 @@ export interface ExecutionFilters {
 	to: string;
 	/**
 	 * One custom data condition, as the API's `customData` parameter takes
-	 * it: `key=value` for runs an Execution Data node tagged with that value,
+	 * it: `key=value` for runs that carry that value,
 	 * or a bare `key` for any value. Empty sets no condition.
 	 */
 	customData: string;

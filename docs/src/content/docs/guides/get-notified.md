@@ -152,7 +152,7 @@ curl "$KILASFLOW_URL/api/v1/executions?status=failed&limit=100" \
 | --- | --- |
 | `status` | A run ends as `succeeded`, `failed` or `cancelled`. Repeat it to ask for more than one. |
 | `startedAfter`, `startedBefore` | When the run started, as RFC 3339 times |
-| `customData` | Runs that an [Execution Data](/concepts/execution-model/#custom-execution-data) node tagged, such as `customData=orderId=A-7` |
+| `customData` | Runs with this [label](/concepts/execution-model/#custom-execution-data), such as `customData=orderId=A-7` |
 | `limit` | At most 100. The answer's `nextCursor` gets the [next page](/reference/api/pagination/). |
 
 The list is sorted by start time, newest first. A run can fail long after newer ones
