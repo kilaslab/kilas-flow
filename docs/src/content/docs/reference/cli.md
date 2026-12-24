@@ -971,7 +971,7 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 | --- | --- |
 | `agents` (default) | `.agents/skills` |
 | `claude` | `.claude/skills` |
-| `codex` | `.codex/skills` |
+| `codex` | `.agents/skills`, the directory [Codex documents](https://developers.openai.com/codex/skills) |
 | `dir:<path>` | The one you name. |
 
 - `--scope project`, the default, starts at the root of the git checkout, or at the working
@@ -979,6 +979,9 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 - Install again after each upgrade. If you edited an installed file, the install stops with
   `install_conflict` and keeps your edit. `--force` overwrites it, and `--dry-run` only
   shows where the files would go.
+- `v0.1.0` installed `--target codex` into `.codex/skills`. Codex still reads that directory, so
+  `check --target codex` looks there when `.agents/skills` has no copy. To move, install again
+  and delete the old copy, or Codex lists each skill twice.
 - `check` exits 1 with `skills_drift` and lists each difference in `error.detail.issues`. It
   repairs nothing, and it ignores skills that are not KilasFlow's.
 
