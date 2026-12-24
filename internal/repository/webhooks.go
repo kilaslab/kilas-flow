@@ -763,6 +763,22 @@ func (store *GORMWorkflowStore) ReleaseDelivery(ctx context.Context, tenantID, r
 		Delete(&webhookDeliveryModel{}).Error
 }
 
+// TakeOverDelivery hands a claim whose execution was never queued to another
+// execution, and reports whether it did. The one it was taken from cannot be
+// queued under the claim any more: that is answered with ErrClaimLost.
+func (store *GORMWorkflowStore) TakeOverDelivery(ctx context.Context, tenantID, route, deliveryID, fromExecutionID, executionID string) (bool, error) {
+	if tenantID == "" {
+		return false, ErrTenantRequired
+	}
+	taken := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND execution_id = ?", tenantID, route, deliveryID, PendingDelivery(fromExecutionID)).
+		Update("execution_id", PendingDelivery(executionID))
+	if taken.Error != nil {
+		return false, fmt.Errorf("take over a delivery's claim: %w", taken.Error)
+	}
+	return taken.RowsAffected > 0, nil
+}
+
 // PruneExpiredDeliveries deletes delivery claims that expired before now, at
 // most batch rows per statement, and returns how many went. A claim is only
 // cleared by its own identifier arriving again, and most never do, so without
