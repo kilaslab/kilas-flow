@@ -444,7 +444,8 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 ```
 
 - `run` uses the latest **saved** revision, also when an older one is active.
-- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`.
+- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`. The JSON is one object, the
+  item the run starts with: a list, a text or a number exits 2.
 - Without `--wait` the command returns as soon as the server accepts the run.
 - With `--wait`, a run that succeeded exits 0 with its record in `data`. One that failed or
   was cancelled exits 1 with `execution_failed`, and `error.message` names the first node

@@ -2747,7 +2747,7 @@ export interface RunWorkflowDraftInputBody {
   destinationNodeId?: string;
   /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
   document: WorkflowDocumentInput;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
@@ -2773,7 +2773,7 @@ export interface RunWorkflowInputBody {
   destinationMode?: RunWorkflowInputBodyDestinationMode;
   /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
   destinationNodeId?: string;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
