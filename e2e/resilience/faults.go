@@ -1412,7 +1412,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		report.check("a run whose node panicked failed, once, and says where", ledger.checkBugs(tables))
 	}
 	if len(ledger.bench.runsOfLong) > 0 {
-		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(tables))
+		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(ctx, tables))
 	}
 	if ledger.bench.scenario.long {
 		report.check("a run whose worker is alive is not taken from it", ledger.checkLongRuns())
@@ -1561,7 +1561,17 @@ func (ledger *ledger) checkDatabase(ctx context.Context) error {
 
 // checkLong wants one run of every workflow with a long expression, failed for
 // that reason, or succeeded where the expression was within the limits.
-func (ledger *ledger) checkLong(tables Tables) error {
+func (ledger *ledger) checkLong(ctx context.Context, tables Tables) error {
+	db, err := ledger.bench.openDatabase()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	// The snapshot keeps only the beginning of a long text.
+	stopped, err := column(ctx, db, "SELECT id FROM executions WHERE CAST(error AS TEXT) LIKE '%expression is %' OR CAST(error AS TEXT) LIKE '%expression stopped %'")
+	if err != nil {
+		return err
+	}
 	var wrong []string
 	ended, count := map[string]int{}, map[string]int{}
 	for id, row := range tables["executions"] {
@@ -1571,7 +1581,7 @@ func (ledger *ledger) checkLong(tables Tables) error {
 		}
 		count[row["workflow_id"]]++
 		ended[row["status"]]++
-		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "expression is") && !strings.Contains(row["error"], "expression stopped") {
+		if row["status"] != want || want == "failed" && !slices.Contains(stopped, id) {
 			wrong = append(wrong, fmt.Sprintf("%s is %s, want %s: %.200s", id, row["status"], want, row["error"]))
 		}
 	}
