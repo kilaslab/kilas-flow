@@ -303,6 +303,7 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
 			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
 		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
+		{"form", form(callStub("done", stub, "once", "$json.text", 0))},
 		{"chat", agentChat(stub)},
 	}
 	for _, entry := range documents {
@@ -491,6 +492,14 @@ func soakKinds(load *soakLoad) []kind {
 			reply, err := deliverFile(ctx, tenant.Tenant, content)
 			if err == nil && strings.TrimSpace(text(reply.JSON(), "key")) != strings.TrimSpace(content) {
 				err = fmt.Errorf("a file of %d bytes was answered with %d", len(content), len(text(reply.JSON(), "key")))
+			}
+			return err
+		}},
+		{"form", 0.2, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			key := fmt.Sprintf("%s-form-%d", tenant.ID, sequence)
+			_, err := sendForm(ctx, tenant.Tenant, key)
+			if err == nil {
+				load.accepted.Store("once/"+key, true)
 			}
 			return err
 		}},

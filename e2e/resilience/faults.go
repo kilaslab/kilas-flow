@@ -675,13 +675,13 @@ func deliverFile(ctx context.Context, tenant *Tenant, content string) (answer, e
 func form(work object) object {
 	return chain("Form with a file", node("form", "kilasflow.formTrigger", object{
 		"path": "file", "formTitle": "File", "responseMode": "immediate", "authentication": "none",
-		"formFields": object{"values": []any{object{"fieldLabel": "Letter", "fieldType": "file", "requiredField": true}}},
+		"formFields": object{"values": []any{object{"fieldLabel": "Letter", "fieldType": "upload", "requiredField": true}}},
 	}), node("read", "kilasflow.extractFromFile", object{"operation": "text", "binaryPropertyName": "Letter", "destinationKey": "text"}), work)
 }
 
 // sendForm sends the form with a file whose text is key, as the page does: the
 // same copy of the page sent again is the same submission.
-func (ledger *ledger) sendForm(ctx context.Context, key string) (answer, error) {
+func sendForm(ctx context.Context, tenant *Tenant, key string) (answer, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	copyOfThePage := sha256.Sum256([]byte(key))
@@ -689,7 +689,6 @@ func (ledger *ledger) sendForm(ctx context.Context, key string) (answer, error) 
 	file, _ := writer.CreateFormFile("Letter", "letter.txt")
 	_, _ = file.Write([]byte(key))
 	_ = writer.Close()
-	tenant := ledger.bench.tenant
 	reply, err := newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, tenant.Webhooks["form"], body.Bytes(), "Content-Type", writer.FormDataContentType())
 	if err == nil && reply.Status/100 != 2 {
 		err = fmt.Errorf("send a form: %d %s", reply.Status, reply.text())
@@ -810,7 +809,7 @@ func (ledger *ledger) start(ctx context.Context) {
 		"pause":  {time.Second, hook("pause")},
 		"review": {time.Second, hook("review")},
 		"once":   {time.Second, ledger.sendOnce},
-		"form":   {2 * time.Second, ledger.sendForm},
+		"form":   {2 * time.Second, func(ctx context.Context, key string) (answer, error) { return sendForm(ctx, tenant, key) }},
 		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
 		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
 	} {
