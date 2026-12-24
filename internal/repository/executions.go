@@ -451,6 +451,11 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		}
 		record = executionFromModel(model)
 		plan.describe(&record)
+		if run.retryOfExecution != "" {
+			if record.CustomData, err = copyStartCustomData(tx, tenant.ID, run.retryOfExecution, executionID); err != nil {
+				return err
+			}
+		}
 		return atcommit.Run(ctx, tx, record)
 	})
 	if err != nil {
@@ -549,6 +554,7 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		Status: string(execution.StatusQueued), Trigger: string(trigger), TriggerNodeID: triggerNodeID,
 		Input: inputPayload, Output: []byte("null"), Error: []byte("null"), StartedAt: time.Now().UTC(),
 	}
+	var record execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Re-reading the workflow inside the transaction is what stops a
 		// deactivation racing a queued trigger into an execution nobody wanted.
@@ -568,13 +574,17 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
 			return err
 		}
-		return atcommit.Run(ctx, tx, executionFromModel(model))
+		record = executionFromModel(model)
+		if record.CustomData, err = createStartCustomData(ctx, tx, tenant.ID, executionID); err != nil {
+			return err
+		}
+		return atcommit.Run(ctx, tx, record)
 	})
 	if err != nil {
 		return execution.Record{}, err
 	}
 	store.wakes.executionQueued(store.db, tenant.ID, executionID)
-	return executionFromModel(model), nil
+	return record, nil
 }
 
 // Create persists an execution only when the requested workflow revision exists

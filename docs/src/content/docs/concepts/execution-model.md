@@ -209,7 +209,7 @@ deep.
 ## What gets recorded
 
 A run has its status, input, output, error, and what started it: `manual`, `webhook`,
-`schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`. Each node has its own record with
+`schedule`, `poll`, `queue`, `hostEvent`, `tool` or `subworkflow`. Each node has its own record with
 its input and output.
 
 The API and the editor show credentials as `[redacted]`. **The database and its backups hold
@@ -244,17 +244,26 @@ retry it. It still counts as usage, and its notification is still sent.
 
 ### Custom execution data
 
-The **Execution Data** node (`kilasflow.executionData`) puts labels on a run, such as an order
-or a customer, so you can find it again. The items pass through unchanged. If several items set
-one key, the last one counts.
+Labels on a run, such as an order or a customer, tell you in the run history what the run was
+about, and find it again. They come from two places:
+
+- The **Execution Data** node (`kilasflow.executionData`) saves them while the workflow runs.
+  The items pass through unchanged. If several items set one key, the last one counts.
+- Your app sends them as `customData` when it [publishes an
+  event](/guides/trigger-workflows/#publish-a-host-event) or [calls a
+  tool](/guides/agent-tools/). Every run it starts carries them, and
+  so does a retry. A node that sets the same key replaces the value on that one run. A wrong key
+  is a `422`.
 
 | | Limit | Past it |
 | --- | --- | --- |
-| Labels on a run | 10 | The node fails. |
+| Labels on a run, from both | 10 | The node fails. |
 | Key | 1 to 50 characters from `A-Z`, `a-z`, `0-9` and `_` | The node fails. |
 | Value | 255 characters | It is cut. An object or a list fails the node. |
 
 A key that names a secret, such as `token` or `password`, has its value stored as `[redacted]`.
+Labels are deleted with their run. Everyone who may see the run sees them, users of an embedded
+run list included, so put in a name only if they may read it.
 
 On the **Executions** page, type `orderId=A-7` under **Custom data**. Over the API, send
 `customData` once for each condition, up to 10. All of them must match exactly:

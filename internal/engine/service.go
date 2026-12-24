@@ -2047,10 +2047,10 @@ func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, v
 
 // QueueConsumed persists a queued execution for one message a consuming
 // trigger received, under the ID the caller minted and with the claim that
-// names it, if any. It is a poll run to everything that reads executions.
+// names it, if any.
 func (service *Service) QueueConsumed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
 	record, err := service.queueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
-		execution.TriggerPoll, triggerNodeID, payload)
+		execution.TriggerQueue, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}

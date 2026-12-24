@@ -31,7 +31,7 @@ A node pack sends three headers with every request it makes during a run:
 | Header | Value |
 | --- | --- |
 | `X-KilasFlow-Execution-Id` | The run's id |
-| `X-KilasFlow-Execution-Mode` | What started it: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow` |
+| `X-KilasFlow-Execution-Mode` | What started it: `manual`, `webhook`, `schedule`, `poll`, `queue`, `hostEvent`, `tool` or `subworkflow` |
 | `X-KilasFlow-Execution-Test` | `true` for a test run, `false` for any other |
 
 ```ts
