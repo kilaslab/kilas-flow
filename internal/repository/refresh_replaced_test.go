@@ -308,8 +308,8 @@ func TestARefreshGivesUpWhenTheCredentialKeepsBeingReplaced(t *testing.T) {
 		}
 	})
 	_, _, err := provider.store(inner, db).Resolve(t.Context(), tenant, created.ID)
-	if err == nil || !strings.Contains(err.Error(), "connected again or changed") {
-		t.Fatalf("Resolve() error = %v, want one that says the credential was replaced", err)
+	if err == nil || !strings.Contains(err.Error(), "connected again or changed") || !strings.Contains(err.Error(), `"Outlook"`) {
+		t.Fatalf("Resolve() error = %v, want one that names the credential and says it was replaced", err)
 	}
 	if got := provider.requests.Load(); got != 4 {
 		t.Fatalf("token requests = %d, want 4", got)
@@ -426,6 +426,25 @@ func TestARefreshedTokenIsNotStoredForHostsAddedMeanwhile(t *testing.T) {
 	})
 }
 
+// Connect as the same account can keep the refresh token and store a fresh
+// access token. The refresh on its way is refused, and the fresh one is used.
+func TestARefusedRefreshGoesOnWithATokenStoredMeanwhile(t *testing.T) {
+	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, db *gorm.DB, tenant repository.TenantScope) {
+		created := seedOutlook(t, inner, tenant)
+		provider := newRenewingProvider(t, func(int) {
+			if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Outlook", Fields: map[string]string{
+				"access_token": "connected-access", "expiry": inOneHour(),
+			}}); err != nil {
+				t.Errorf("Update() error = %v", err)
+			}
+		})
+		provider.refuses = true
+		if _, used, err := provider.store(inner, db).Resolve(t.Context(), tenant, created.ID); err != nil || used["access_token"] != "connected-access" {
+			t.Fatalf("Resolve() = %q, %v; want the token Connect stored", used["access_token"], err)
+		}
+	})
+}
+
 // Slack retires a refresh token by answering. Half of a credential edited
 // during the refresh of the other half does not cost it the new token.
 func TestARefreshedSlackBotTokenIsStoredWhenTheUserTokenWasCleared(t *testing.T) {
@@ -492,8 +511,8 @@ func TestAFinishedSignInKeepsEditsAndRefusesAnotherClient(t *testing.T) {
 		if err != nil || stored["access_token"] != "" || stored["refresh_token"] != "" {
 			t.Fatalf("stored = %q, %v; want no token", stored, err)
 		}
-		if _, err := inner.UpdateConnectedTokens(t.Context(), tenant, seedOutlook(t, inner, tenant).ID, held, connected); err == nil {
-			t.Fatal("a sign-in was stored in another credential")
+		if _, err := inner.UpdateConnectedTokens(t.Context(), tenant, seedOutlook(t, inner, tenant).ID, held, connected); !errors.Is(err, repository.ErrOtherCredential) {
+			t.Fatalf("a sign-in for another credential: %v, want it refused", err)
 		}
 	})
 }

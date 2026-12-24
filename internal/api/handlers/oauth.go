@@ -199,6 +199,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	nonceHash := credentials.OAuthNonceHash(nonce)
 	state, err := credentials.SignOAuthState(handler.oauthSigningKey, credentials.OAuthState{
 		TenantID: tenant.ID, CredentialID: record.ID, Origin: origin, NonceHash: nonceHash,
+		Target: credentials.OAuthTarget(handler.oauthSigningKey, record, fields),
 	})
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable(err.Error())
@@ -491,6 +492,13 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
 			return
 		}
+		// Before the code goes anywhere: somebody may have pointed the
+		// credential at another server or at more hosts while the person was
+		// signing in, and they signed in for what it was.
+		if state.Target != credentials.OAuthTarget(handler.oauthSigningKey, record, fields) {
+			writeOAuthResult(w, false, errChangedDuringSignIn.Error(), state.Origin)
+			return
+		}
 		if credentials.IsOAuth2(record.Type) {
 			handler.finishOAuth2(w, r, tenant, record, fields, held, state, redirect, code, nonce)
 			return
@@ -626,6 +634,8 @@ func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request,
 	writeOAuthResult(w, true, "", state.Origin)
 }
 
+var errChangedDuringSignIn = errors.New("the credential was changed while you were signing in: press Connect again")
+
 // storeSignIn stores what a finished sign-in was given. Its error is for the
 // person who signed in, and says nothing about the server.
 func (handler *Credentials) storeSignIn(ctx context.Context, tenant repository.TenantScope, credentialID string, held repository.HeldCredential, token map[string]string) error {
@@ -634,7 +644,7 @@ func (handler *Credentials) storeSignIn(ctx context.Context, tenant repository.T
 	case err == nil:
 		return nil
 	case errors.Is(err, repository.ErrCredentialReplaced):
-		return errors.New("the credential was changed while you were signing in: press Connect again")
+		return errChangedDuringSignIn
 	}
 	slog.ErrorContext(ctx, "storing a finished sign-in failed", slog.String("credential", credentialID), slog.String("error", err.Error()))
 	return errors.New("could not store the token")

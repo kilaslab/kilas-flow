@@ -68,6 +68,8 @@ var (
 	ErrCredentialContention = errors.New("the credential is being changed by other requests; try again")
 )
 
+var errOtherCredential = errors.New("the token request was made from another credential")
+
 // GORMCredentialStore persists credentials with their payload encrypted.
 type GORMCredentialStore struct {
 	db     *gorm.DB
@@ -154,8 +156,8 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 }
 
 // UpdateRenewedTokens merges token, the answer to a refresh, over the stored
-// payload and nothing else: a name or scope edited while the endpoint was
-// answering stays.
+// payload and nothing else: a name or allowed domains edited while the endpoint
+// was answering stay.
 //
 // What no longer belongs to the credential is not written, and current is
 // false: somebody finished Connect, cleared the tokens or moved the credential
@@ -177,10 +179,11 @@ func (store *GORMCredentialStore) UpdateRenewedTokens(ctx context.Context, tenan
 // issued it.
 func (store *GORMCredentialStore) UpdateConnectedTokens(ctx context.Context, tenant TenantScope, credentialID string, held HeldCredential, token map[string]string) (credentials.Record, error) {
 	record, _, err := store.updateFrom(ctx, tenant, credentialID, held, func(before, stored credentials.Record) (map[string]string, error) {
-		if !credentials.SameClient(before, stored) {
+		keep, same := credentials.ConnectedTokens(before, stored, token)
+		if !same {
 			return nil, ErrCredentialReplaced
 		}
-		return token, nil
+		return keep, nil
 	})
 	return record, err
 }
@@ -192,7 +195,7 @@ func (store *GORMCredentialStore) updateFrom(ctx context.Context, tenant TenantS
 		return credentials.Record{}, false, err
 	}
 	if held.row.ID != credentialID || held.row.TenantID != tenant.ID {
-		return credentials.Record{}, false, errors.New("a token request was made from another credential")
+		return credentials.Record{}, false, errOtherCredential
 	}
 	before, fields, err := store.openStored(held.row)
 	if err != nil {

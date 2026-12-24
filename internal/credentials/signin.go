@@ -1,12 +1,20 @@
 package credentials
 
-import "strings"
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+)
 
 // A token request takes a moment, and the credential can be edited, connected
 // again or pointed elsewhere while the answer is on its way. This file decides
 // what of the answer is still the credential's.
 //
-// Both functions compare two states of the stored payload, with references to
+// RenewedTokens and ConnectedTokens compare two states of the stored payload, with references to
 // a secret manager as they are stored: the one the request was made from,
 // held, and the one that is there now, stored.
 //
@@ -67,15 +75,48 @@ func RenewedTokens(held, stored Record, token map[string]string) (map[string]str
 	return token, true
 }
 
-// SameClient reports whether a sign-in that Connect began for held can be
-// stored in the credential as it is now: it still names the same client at the
-// same server, and has not been moved.
-func SameClient(held, stored Record) bool {
-	keys := oAuth2ClientFields
-	if IsOAuth2(held.Type) {
-		keys = oAuth2IdentityFields
+// ConnectedTokens returns what to store of token, what a finished sign-in was
+// given, and whether it may be stored at all: the credential still names the
+// same client at the same server, and has not been moved.
+//
+// A sign-in without a refresh token leaves the stored one alone when it is the
+// same account's, which was judged from held. One that another account's
+// sign-in stored since is dropped, or the next refresh would switch the
+// credential over to that account.
+func ConnectedTokens(held, stored Record, token map[string]string) (map[string]string, bool) {
+	if !sameFields(held, stored, clientFields(held.Type)) || movedSince(held, stored) {
+		return nil, false
 	}
-	return sameFields(held, stored, keys) && !movedSince(held, stored)
+	if _, answered := token["refresh_token"]; !answered && !sameFields(held, stored, []string{"refresh_token"}) &&
+		!SameOAuthAccount(stored.Fields[GoogleAccountField], token[GoogleAccountField]) {
+		token = maps.Clone(token)
+		token["refresh_token"] = ""
+	}
+	return token, true
+}
+
+func clientFields(typeID string) []string {
+	if IsOAuth2(typeID) {
+		return oAuth2IdentityFields
+	}
+	return oAuth2ClientFields
+}
+
+// OAuthTarget names the client, the server and the hosts a sign-in is made for.
+// Connect puts it into the state, so a credential that was moved while the
+// person was at the provider is noticed before the code is sent anywhere. It is
+// keyed, because the state travels in URLs.
+func OAuthTarget(secret []byte, record Record, fields map[string]string) string {
+	parts := []string{record.Type}
+	for _, key := range clientFields(record.Type) {
+		parts = append(parts, strings.TrimSpace(fields[key]))
+	}
+	hosts := scopeEntries(record.EffectiveDomains())
+	slices.Sort(hosts)
+	text, _ := json.Marshal([][]string{parts, hosts})
+	mac := hmac.New(sha256.New, secret)
+	_, _ = mac.Write(append([]byte("kilasflow-oauth-target\x00"), text...))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 func sameFields(held, stored Record, keys []string) bool {

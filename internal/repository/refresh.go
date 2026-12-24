@@ -360,7 +360,20 @@ func (store *RefreshingCredentialStore) refused(ctx context.Context, tenant Tena
 	if _, current, checked := store.UpdateRenewedTokens(ctx, tenant, credentialID, held.row, nil); checked == nil && !current {
 		return errSignInReplaced
 	}
+	// The same account can also have got a new access token beside the refresh
+	// token that stayed.
+	if now, read := store.hold(ctx, tenant, credentialID); read == nil && !needsToken(now.record.Type, now.fields, time.Now().UTC()) {
+		return errSignInReplaced
+	}
 	return err
+}
+
+// needsToken reports whether an OAuth credential's token is due.
+func needsToken(typeID string, fields map[string]string, now time.Time) bool {
+	if credentials.IsOAuth2(typeID) {
+		return credentials.OAuth2NeedsToken(fields, now)
+	}
+	return connectNeedsToken(typeID, fields, now)
 }
 
 // microsoftTokenURL is a tenant's token endpoint, or the stand-in a test set.
@@ -488,6 +501,13 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		if err != nil {
 			return credentials.Record{}, nil, endedBy(ctx, err)
 		}
+		// replaced names the credential in the error of the last restart.
+		replaced := func(err error) error {
+			if errors.Is(err, errSignInReplaced) {
+				return fmt.Errorf("%s: %w; try again", kind.describe(held.record), errSignInReplaced)
+			}
+			return err
+		}
 		record, fields := held.record, held.fields
 		if !kind.needsToken(fields, time.Now().UTC()) {
 			return record, fields, nil
@@ -497,7 +517,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 			if restart(err) {
 				continue
 			}
-			return record, fields, err
+			return record, fields, replaced(err)
 		}
 		refreshToken := renewalLeaseToken(fields)
 		if store.claimHook != nil {
@@ -531,7 +551,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 			continue
 		}
 		if err != nil || done {
-			return record, fields, err
+			return record, fields, replaced(err)
 		}
 		// The refresh token was spent between the read above and the claim;
 		// the row now holds its successor, or a token that needs nothing.

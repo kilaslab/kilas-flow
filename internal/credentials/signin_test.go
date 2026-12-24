@@ -75,7 +75,7 @@ func TestRenewedTokensJudgesSlackTokensOneByOne(t *testing.T) {
 	}
 }
 
-func TestSameClientRefusesAMovedCredential(t *testing.T) {
+func TestConnectedTokensAreRefusedForAMovedCredential(t *testing.T) {
 	t.Parallel()
 	held := credentials.Record{Type: credentials.OAuth2Type, AllowedDomains: []string{"api.example.com"}, Fields: map[string]string{
 		"authUrl": "https://id.example/authorize", "accessTokenUrl": "https://id.example/token", "clientId": "a", "clientSecret": "1", "refresh_token": "old",
@@ -95,14 +95,38 @@ func TestSameClientRefusesAMovedCredential(t *testing.T) {
 		stored := held
 		stored.Fields = maps.Clone(held.Fields)
 		test.change(&stored)
-		if got := credentials.SameClient(held, stored); got != test.want {
-			t.Errorf("%s: SameClient() = %v, want %v", test.name, got, test.want)
+		if _, got := credentials.ConnectedTokens(held, stored, map[string]string{"access_token": "new"}); got != test.want {
+			t.Errorf("%s: ConnectedTokens() = %v, want %v", test.name, got, test.want)
 		}
 	}
 	microsoft := credentials.Record{Type: credentials.MicrosoftOutlookOAuthType, Fields: map[string]string{"clientId": "a", "tenantId": "one"}}
 	other := microsoft
 	other.Fields = map[string]string{"clientId": "a", "tenantId": "two"}
-	if credentials.SameClient(microsoft, other) {
+	if _, stored := credentials.ConnectedTokens(microsoft, other, nil); stored {
 		t.Error("a sign-in at one Microsoft tenant may not be stored for another")
+	}
+}
+
+// Two people connect one credential at once, and the second one's provider
+// answers without a refresh token.
+func TestConnectedTokensNeverSitBesideAnotherAccountsRefreshToken(t *testing.T) {
+	t.Parallel()
+	record := func(refresh, account string) credentials.Record {
+		return credentials.Record{Type: credentials.GoogleDriveOAuthType, Fields: map[string]string{"refresh_token": refresh, "account": account}}
+	}
+	answer := map[string]string{"access_token": "a-2", "account": "a@example.test"}
+	for _, test := range []struct {
+		name    string
+		stored  credentials.Record
+		dropped bool
+	}{
+		{"untouched", record("a-1", "a@example.test"), false},
+		{"refreshed since", record("a-rotated", "a@example.test"), false},
+		{"another account since", record("b-1", "b@example.test"), true},
+	} {
+		keep, stored := credentials.ConnectedTokens(record("a-1", "a@example.test"), test.stored, answer)
+		if refresh, set := keep["refresh_token"]; !stored || keep["access_token"] != "a-2" || set != test.dropped || refresh != "" {
+			t.Errorf("%s: ConnectedTokens() = %v, %v; want the refresh token dropped %v", test.name, keep, stored, test.dropped)
+		}
 	}
 }

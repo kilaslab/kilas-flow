@@ -5,3 +5,6 @@ package repository
 func SetCredentialUpdateHook(store CredentialRepository, hook func()) {
 	store.(*GORMCredentialStore).updateHook = hook
 }
+
+// ErrOtherCredential is errOtherCredential.
+var ErrOtherCredential = errOtherCredential
