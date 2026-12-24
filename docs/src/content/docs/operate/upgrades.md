@@ -16,8 +16,8 @@ sidebar:
 5. Check `/api/v1/ready`. It answers `200` when the server can take traffic.
 
 **The backup is the only way back.** An older version cannot use a database that a newer one
-has changed, and no command undoes the change. To go back, stop the server, restore the backup
-and start the old version.
+has changed, nor continue a run with much data that paused under the newer one. No command
+undoes either. To go back, stop the server, restore the backup and start the old version.
 
 If the new version does not start, read its log. A change to the database that fails is undone
 and stops the server, so it never runs on a half-changed database. If the log names a data
