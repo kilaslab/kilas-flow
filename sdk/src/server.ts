@@ -266,8 +266,8 @@ export interface ExecutionListQuery {
 	limit?: number;
 	cursor?: string;
 	/**
-	 * Keep only executions whose custom data, saved by an Execution Data
-	 * node, matches: a string value keeps runs whose key holds exactly that
+	 * Keep only executions whose custom data, sent when the run was
+	 * started or saved by an Execution Data node, matches: a string value keeps runs whose key holds exactly that
 	 * value, `true` keeps any run that saved the key at all, and every key
 	 * must match. At most 10 keys; keys and values compare exactly.
 	 */

@@ -27,10 +27,11 @@ type executionCustomDataModel struct {
 	DataKey     string `gorm:"primaryKey;size:50"`
 	TenantID    string `gorm:"not null;size:64"`
 	DataValue   string `gorm:"not null;size:255"`
-	// FromStart marks a key the run was started with (migration 000066). A
-	// retry starts with it too; what the workflow itself saved, the retry saves
-	// anew or does not.
-	FromStart bool `gorm:"not null;default:false"`
+	// StartValue is the value the run was started with under this key
+	// (migration 000066), null for a key only the workflow saved. It outlives a
+	// node that saves another value under the key, so a retry starts with what
+	// the host said and not with what the run it retries found out.
+	StartValue *string `gorm:"size:255"`
 }
 
 func (executionCustomDataModel) TableName(namer schema.Namer) string {
@@ -89,7 +90,7 @@ func createStartCustomData(ctx context.Context, tx *gorm.DB, tenantID, execution
 // copyStartCustomData gives a retry what the run it retries was started with.
 func copyStartCustomData(tx *gorm.DB, tenantID, fromExecutionID, executionID string) (map[string]string, error) {
 	var rows []executionCustomDataModel
-	if err := tx.Where("tenant_id = ? AND execution_id = ? AND from_start = ?", tenantID, fromExecutionID, true).
+	if err := tx.Where("tenant_id = ? AND execution_id = ? AND start_value IS NOT NULL", tenantID, fromExecutionID).
 		Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("read the custom data of the retried execution: %w", err)
 	}
@@ -98,7 +99,7 @@ func copyStartCustomData(tx *gorm.DB, tenantID, fromExecutionID, executionID str
 	}
 	values := make(map[string]string, len(rows))
 	for _, row := range rows {
-		values[row.DataKey] = row.DataValue
+		values[row.DataKey] = *row.StartValue
 	}
 	return values, createStartRows(tx, tenantID, executionID, values)
 }
@@ -106,7 +107,8 @@ func copyStartCustomData(tx *gorm.DB, tenantID, fromExecutionID, executionID str
 func createStartRows(tx *gorm.DB, tenantID, executionID string, values map[string]string) error {
 	rows := customDataRows(tenantID, executionID, values)
 	for index := range rows {
-		rows[index].FromStart = true
+		value := rows[index].DataValue
+		rows[index].StartValue = &value
 	}
 	if err := tx.Create(&rows).Error; err != nil {
 		return fmt.Errorf("write execution custom data: %w", err)

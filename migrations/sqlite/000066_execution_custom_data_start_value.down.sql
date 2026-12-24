@@ -1,2 +1,2 @@
 -- Reverse of 000066: the custom data stays, where it came from is forgotten.
-ALTER TABLE `execution_custom_data` DROP COLUMN `from_start`;
+ALTER TABLE `execution_custom_data` DROP COLUMN `start_value`;

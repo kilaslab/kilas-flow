@@ -249,8 +249,9 @@ about, and find it again. They come from two places:
   The items pass through unchanged. If several items set one key, the last one counts.
 - Your app sends them as `customData` when it [publishes an
   event](/guides/trigger-workflows/#publish-a-host-event) or [calls a
-  tool](/guides/agent-tools/). Every run it starts carries them, whatever the workflow does.
-  A retry starts with them too, and a wrong key is a `422`.
+  tool](/guides/agent-tools/). Every run it starts carries them, and
+  so does a retry. A node that sets the same key replaces the value on that one run. A wrong key
+  is a `422`.
 
 | | Limit | Past it |
 | --- | --- | --- |

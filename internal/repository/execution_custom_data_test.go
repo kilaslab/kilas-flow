@@ -235,8 +235,8 @@ func TestARetryStartsWithWhatTheHostSaid(t *testing.T) {
 				t.Fatalf("Get() error = %v", err)
 			}
 			for name, got := range map[string]map[string]string{"answered": retried.CustomData, "stored": stored.CustomData} {
-				if len(got) != 2 || got["customer"] != "Sari" || got["channel"] != "webchat" {
-					t.Errorf("%s retry carries %v, want the customer and channel and not the outcome", name, got)
+				if len(got) != 2 || got["customer"] != "Sari" || got["channel"] != "web" {
+					t.Errorf("%s retry carries %v, want the customer and channel as the host said them, and not the outcome", name, got)
 				}
 			}
 			retried = fixture.finish(t, "drv-worker")

@@ -165,7 +165,9 @@
 							{version.data?.document.name ?? ''}{#if execution.data.draft}{version.data?.document.name ? ' · ' : ''}{m.executions_draft_run()}{/if}
 						</p>
 					{/if}
-					<div class="mt-1"><ExecutionCustomData data={execution.data.customData} /></div>
+					{#if Object.keys(execution.data.customData ?? {}).length > 0}
+						<div class="mt-1"><ExecutionCustomData data={execution.data.customData} /></div>
+					{/if}
 					<!-- What a host's support asks for, and nobody else reads. -->
 					<details class="mt-1 text-xs text-muted-foreground">
 						<summary class="cursor-pointer underline-offset-4 hover:underline">{m.executions_technical_detail()}</summary>
