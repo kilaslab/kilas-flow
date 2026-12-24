@@ -12,7 +12,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -308,7 +307,7 @@ func (handler *Handler) storeFile(upload *chatfiles.Upload, binding repository.W
 		return nil, &bodyRefusal{status: http.StatusUnsupportedMediaType, detail: "This server cannot take files."}
 	}
 	name = datastore.SanitizeFileName(name)
-	media, contents := binary.Identify(declaredFileType(declared, name), name, contents)
+	media, contents := binary.Identify(declaredFileType(declared), name, contents)
 	received, err := upload.Add(name, media, contents)
 	switch {
 	case errors.Is(err, binary.ErrTooLarge):
@@ -356,19 +355,13 @@ func (naming FileNaming) properties(fields []string) []string {
 	return properties
 }
 
-// declaredFileType is the type a file is kept with: what the caller declared,
-// or what the name says when they declared nothing better.
-func declaredFileType(declared, name string) string {
+// declaredFileType is the type a caller declared, or application/octet-stream
+// when they declared none that can be kept. What such a file is, binary.Identify
+// says: not the machine's own list, which has a different length on each and
+// makes a page of a file that is only named one.
+func declaredFileType(declared string) string {
 	media, _, err := mime.ParseMediaType(declared)
 	if err != nil || !strings.Contains(media, "/") || len(media) > maxFileTypeBytes {
-		media = ""
-	}
-	if media == "" || media == "application/octet-stream" {
-		if byName, _, err := mime.ParseMediaType(mime.TypeByExtension(filepath.Ext(name))); err == nil {
-			media = byName
-		}
-	}
-	if media == "" {
 		return "application/octet-stream"
 	}
 	return media
