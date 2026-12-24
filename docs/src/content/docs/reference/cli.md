@@ -166,7 +166,14 @@ Keep the key out of your shell history:
 ## Output
 
 With `--json`, or when stdout is not a terminal, a command prints one JSON envelope and
-nothing else. On a terminal it prints text.
+nothing else. On a terminal it prints text. A failure there is the reason, then what to do next, then
+the problems the server listed, each with its place:
+
+```text
+kilasflow: workflow validation failed; fix what the message names and run it again; …
+  connection c1 (body/connections/0): connection must reference declared source and target ports
+  node call (body/nodes/1/parameters/url): node "call": url is required
+```
 
 ```json
 {"ok":true,"data":{"status":"ok","version":"0.1.0-dev"},"meta":{"operation":"get-health","durationMs":2}}

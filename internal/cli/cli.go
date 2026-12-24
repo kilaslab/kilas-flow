@@ -414,6 +414,9 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
 		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
+		for _, reason := range problemReasons(failure.Problem) {
+			fmt.Fprintf(stderr(env), "  %s\n", reason)
+		}
 	}
 
 	return failure.Code
