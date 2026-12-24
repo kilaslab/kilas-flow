@@ -2,25 +2,34 @@ package expression
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
+// The tests are for a server of 16 GiB, whatever machine they run on.
+func init() {
+	share := shareOf(11_469<<20, 0)
+	server = func() *serverShare { return share }
+}
+
 func TestTheShareFollowsTheServer(t *testing.T) {
 	t.Parallel()
-	for name, test := range map[string]struct{ heapMB, expressionMB, valueMB, places int }{
-		"nobody knows":           {0, 128, 256, 4},
-		"a container of 128 MiB": {90, 8, 16, 1},
-		"a container of 512 MiB": {358, 32, 64, 1},
-		"a machine of 16 GiB":    {11_469, 128, 256, 11},
+	for name, test := range map[string]struct{ heapMB, configuredMB, expressionMB, valueMB, places int }{
+		"nobody knows":           {0, 0, 128, 256, 4},
+		"a container of 128 MiB": {90, 0, 8, 16, 1},
+		"a container of 512 MiB": {358, 0, 32, 64, 1},
+		"the operator's own":     {358, 100, 100, 200, 1},
+		"a small one, set":       {11_469, 16, 16, 32, 89},
+		"a machine of 16 GiB":    {11_469, 0, 128, 256, 11},
 	} {
-		share := shareOf(int64(test.heapMB) << 20)
+		share := shareOf(int64(test.heapMB)<<20, test.configuredMB<<20)
 		if got := [3]int{share.expression >> 20, share.value() >> 20, cap(share.places)}; got != [3]int{test.expressionMB, test.valueMB, test.places} {
 			t.Errorf("%s: %v MiB, MiB and places, want %+v", name, got, test)
 		}
 	}
-	if server().heap == 0 {
-		t.Log("this machine does not say how much memory it has")
+	if limit := heapLimit(); limit < 0 || limit > 0 && limit < 64<<20 {
+		t.Errorf("this machine lets the heap grow to %d bytes", limit)
 	}
 }
 
@@ -47,7 +56,7 @@ func TestAnExpressionEndsWithItsNode(t *testing.T) {
 	if took := time.Since(started); took > 10*time.Second {
 		t.Errorf("a hundred items took %s after the end", took)
 	}
-	if _, err := Evaluate("{{ $json.rows.length }}", ctx); err != errStopped {
+	if _, err := Evaluate("{{ $json.rows.length }}", ctx); err != ErrStopped {
 		t.Errorf("after the end: %v", err)
 	}
 }
@@ -65,7 +74,7 @@ func TestLargeExpressionsTakeTurns(t *testing.T) {
 	}
 	done := make(chan struct{})
 	time.AfterFunc(20*time.Millisecond, func() { close(done) })
-	if _, err := Evaluate(large, Context{Done: done}); err != errStopped {
+	if _, err := Evaluate(large, Context{Done: done}); err != ErrStopped {
 		t.Errorf("a large one that waits until its time is up: %v", err)
 	}
 	answered := make(chan error)
@@ -95,35 +104,76 @@ func TestLargeExpressionsTakeTurns(t *testing.T) {
 	}
 }
 
-// The results of a node's items add up, each of them small enough.
+// The results of a node's items add up, each of them small enough. Who made
+// little is not stopped for what others made.
 func TestResultsStopWhenTheServerIsFull(t *testing.T) {
-	share := server()
-	if share.heap == 0 {
-		t.Skip("this machine does not say how much memory it has")
-	}
-	real := heapInUse
+	share, real := server(), heapInUse
 	defer func() { heapInUse = real }()
-	run := func(template string) (items int, err error) {
+	run := func(template string, most int) (items int, err error) {
 		ctx := Context{Lists: &Lists{}}
-		for ; items < 300 && err == nil; items++ {
+		for ; items < most && err == nil; items++ {
 			_, err = Evaluate(template, ctx)
 		}
 		return items, err
 	}
-	for _, template := range []string{"{{ 'x'.repeat(1000000) }}", "a {{ 'x'.repeat(1000000) }}"} {
+	const megabytes = 16
+	eighth := int(share.heap / 8 / (megabytes * 1_000_000))
+	for _, template := range []string{"{{ 'x'.repeat(16000000) }}", "a {{ 'x'.repeat(16000000) }}"} {
 		heapInUse = func() int64 { return share.heap / 2 }
-		if items, err := run(template); err != nil {
+		if items, err := run(template, 2*eighth); err != nil {
 			t.Errorf("%s: with room it stopped after %d items: %v", template, items, err)
 		}
 		heapInUse = func() int64 { return share.heap }
-		if items, err := run(template); err == nil || !strings.Contains(err.Error(), "nearly out of memory") || items < 5 {
-			t.Errorf("%s: without room it stopped after %d items: %v", template, items, err)
+		if items, err := run(template, 2*eighth); err == nil || !strings.Contains(err.Error(), "nearly out of memory") || items < eighth {
+			t.Errorf("%s: without room it stopped after %d of %d items: %v", template, items, 2*eighth, err)
+		}
+		if items, err := run(template, eighth/2); err != nil {
+			t.Errorf("%s: a node that made little stopped after %d items: %v", template, items, err)
 		}
 	}
-	if items, err := run("{{ 'x'.repeat(100) }}"); err != nil {
-		t.Errorf("small results stopped after %d items: %v", items, err)
+	// What was garbage since the last collection does not count.
+	collected := false
+	heapInUse = func() int64 {
+		if collected = !collected; collected {
+			return share.heap
+		}
+		return share.heap / 4
+	}
+	if share.full() {
+		t.Error("the server is full of garbage")
 	}
 	if got := real(); got <= 0 || got > 1<<40 {
 		t.Errorf("the heap in use is %d bytes", got)
+	}
+}
+
+// While large expressions fill every place, one after the other, small ones take
+// no longer than alone.
+func TestSmallExpressionsDoNotWait(t *testing.T) {
+	stop, done := make(chan struct{}), sync.WaitGroup{}
+	for range 2 * cap(server().places) {
+		done.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_, _ = Evaluate("{{ ['x'].map(x => x.repeat(9000000))[0].length }}", Context{})
+				}
+			}
+		})
+	}
+	slowest := time.Duration(0)
+	for range 500 {
+		started := time.Now()
+		if _, err := Evaluate("{{ $json.a + 1 }} {{ 'x'.repeat(100000).length }}", Context{JSON: map[string]any{"a": 1.0}}); err != nil {
+			t.Fatal(err)
+		}
+		slowest = max(slowest, time.Since(started))
+	}
+	close(stop)
+	done.Wait()
+	if slowest > 2*time.Second {
+		t.Errorf("the slowest small one took %s", slowest)
 	}
 }

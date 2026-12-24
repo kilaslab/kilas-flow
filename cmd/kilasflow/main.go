@@ -44,6 +44,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -214,6 +215,7 @@ func run(args []string) error {
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
+	expression.SetMemory(cfg.Execution.ExpressionMemoryMB)
 
 	// Binary storage is on by default, so this only fires when an operator
 	// turned it off. It fires because the symptom otherwise appears much later

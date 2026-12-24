@@ -2128,6 +2128,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		cancel()
 		jsonNumbers(output)
 		err = secrets.scrub(err)
+		if errors.Is(err, expression.ErrStopped) && errors.Is(ctx.Err(), context.Canceled) {
+			// The run was cancelled, or the server is shutting down: neither is
+			// a failure of the node.
+			err = fmt.Errorf("%w (%w)", err, ctx.Err())
+		}
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
 			return nil, nil, "", attempt, suspended, nil

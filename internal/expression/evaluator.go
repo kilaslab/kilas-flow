@@ -172,7 +172,9 @@ func (all *evaluation) run(body string, held int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all.engine = evaluator{ctx: &all.ctx, live: held, placed: all.engine.placed}
+	// Somebody else may have a turn between two expressions of a template.
+	all.leave()
+	all.engine = evaluator{ctx: &all.ctx, live: held}
 	return all.engine.eval(tree)
 }
 

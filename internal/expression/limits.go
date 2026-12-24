@@ -100,7 +100,7 @@ func (e *evaluator) look() error {
 	}
 	select {
 	case <-e.ctx.Done:
-		return errStopped
+		return ErrStopped
 	default:
 	}
 	e.lookAt = min(e.steps+maxEvaluationSteps/20, maxEvaluationSteps)

@@ -199,11 +199,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   calls get `429`. Change `execution.max_queued_per_tenant`, or set `0` for no limit.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
-- [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
-  literals, 10 million steps, 128 MiB of texts and lists of its own, a result of 256 MiB (both less on a
-  server under 2 GiB), 16 MiB from `repeat`, `padStart` and `padEnd`, a `match` pattern of 64 KiB, a date
-  pattern of 10,000 bytes, and a `JSON.stringify` indent of 10. An expression past one of
-  them fails its node, and the message says which. [All limits](/reference/expression-grammar/#limits).
+- [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
+  256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
+  [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
+  workflow needs more. There are also bounds on length, nesting, steps and patterns: [all
+  limits](/reference/expression-grammar/#limits).
 
 **Credentials**
 

@@ -727,6 +727,17 @@ Bounds the same connections of one process, over all
 tenants. Every trigger past it waits, whichever tenant it belongs to,
 for a place or for another process that runs the scheduler.
 
+### execution.expression_memory_mb
+
+`KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB` (integer). Default: `0`.
+
+How much the texts, lists and objects may take that
+one `{{ }}` makes and still holds. An expression past it fails its node.
+Its result may take twice as much, because most of that can be the item's
+own data. The process takes a few times as much for a moment, so few large
+expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+memory where that is less.
+
 ### execution.fast_concurrency
 
 `KILASFLOW_EXECUTION_FAST_CONCURRENCY` (integer). Default: `32`.
