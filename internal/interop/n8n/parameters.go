@@ -5089,9 +5089,8 @@ func sqlOptionsToN8N(parameters map[string]any) (map[string]any, []Lossy) {
 // queryReplacementToN8N joins bound values the way n8n stores them.
 //
 // A value containing a comma cannot survive this, because n8n's own format has
-// no way to escape one — it splits on every comma at run time. Such a value is
-// left out rather than joined into a string that would silently become two
-// values on arrival; the export names it as lossy.
+// no way to escape one — it splits on every comma at run time. Joined, it would
+// silently become two values on arrival, so the export names it as lossy.
 func queryReplacementToN8N(value any) (string, []Lossy) {
 	var bound []any
 	switch typed := value.(type) {
@@ -5103,7 +5102,10 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 		if strings.TrimSpace(typed) == "" {
 			return "", nil
 		}
-		if err := json.Unmarshal([]byte(typed), &bound); err != nil {
+		// A number keeps the digits it was typed with.
+		decoder := json.NewDecoder(strings.NewReader(typed))
+		decoder.UseNumber()
+		if err := decoder.Decode(&bound); err != nil {
 			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "the query " +
 				"parameters are not a JSON array, so they could not be written as n8n query replacements"}}
 		}
@@ -5115,15 +5117,11 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 	}
 	parts := make([]string, 0, len(bound))
 	for _, entry := range bound {
-		text := fmt.Sprintf("%v", entry)
-		if strings.Contains(text, ",") {
-			// n8n splits its replacement string on every comma and has no
-			// escape, so a value containing one would arrive as two. Left out
-			// entirely rather than joined into something that would run a
-			// different query without saying so.
-			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " +
-				"contains a comma, which n8n's query replacements cannot carry — they are split on every " +
-				"comma and have no escape — so the replacements were left out and the query will run unbound"}}
+		text, reason := replacementText(entry)
+		if reason != "" {
+			// Left out entirely rather than joined into something that would
+			// run a different query without saying so.
+			return "", []Lossy{replacementsLeftOut(reason)}
 		}
 		parts = append(parts, text)
 	}
@@ -5133,6 +5131,42 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 	return strings.Join(parts, ","), nil
 }
 
+// replacementText is a fixed bound value as n8n's comma-separated list holds
+// it, or why the list cannot: n8n splits it on every comma without an escape,
+// trims each part and drops an empty one, and every part is a text.
+func replacementText(value any) (text, reason string) {
+	switch typed := value.(type) {
+	case string:
+		text = typed
+	case json.Number:
+		text = typed.String()
+	case bool, float64:
+		text = textOf(typed)
+	case int, int64:
+		text = fmt.Sprint(typed)
+	case nil:
+		return "", "is null, which n8n's query replacements cannot carry — every value in them is a text"
+	default:
+		return "", "is an object or a list, which n8n's query replacements cannot carry — every value in them is a text"
+	}
+	switch {
+	case strings.Contains(text, ","):
+		return "", "contains a comma, which n8n's query replacements cannot carry — they are split on every comma and have no escape"
+	case text == "" || strings.TrimSpace(text) != text:
+		return "", "is empty, or starts or ends with a space, which n8n's query replacements cannot carry — they are trimmed, and an empty one is left out"
+	case strings.HasPrefix(text, "="):
+		return "", "starts with =, which n8n reads as an expression"
+	}
+	return text, ""
+}
+
+// replacementsLeftOut is about bound values that were not written because of
+// one of them.
+func replacementsLeftOut(reason string) Lossy {
+	return Lossy{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " + reason +
+		", so the replacements were left out and the query will run unbound"}
+}
+
 // queryReplacementSegments writes bound values that include expressions as
 // n8n's expression replacement: one {{ }} segment per value, which n8n
 // resolves one by one. A fixed value becomes a segment holding its JSON
@@ -5140,11 +5174,13 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 func queryReplacementSegments(bound []any) (string, []Lossy) {
 	segments := make([]string, 0, len(bound))
 	for _, entry := range bound {
+		if entry == nil {
+			return "", []Lossy{replacementsLeftOut("is null, which n8n's query replacements cannot carry — every value in them is a text")}
+		}
 		if !expression.IsExpression(entry) {
 			literal, err := segmentLiteral(entry)
 			if err != nil {
-				return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value " +
-					"could not be written as an n8n query replacement, so the replacements were left out"}}
+				return "", []Lossy{replacementsLeftOut("could not be written as an n8n query replacement")}
 			}
 			segments = append(segments, "{{ "+literal+" }}")
 			continue
@@ -5152,9 +5188,7 @@ func queryReplacementSegments(bound []any) (string, []Lossy) {
 		template := strings.TrimSpace(entry.(map[string]any)["value"].(string))
 		bodies, err := expression.Bodies(template)
 		if err != nil || len(bodies) != 1 || !strings.HasPrefix(template, "{{") || !strings.HasSuffix(template, "}}") {
-			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "a bound value is an " +
-				"expression that is not exactly one {{ }} segment, which n8n's query replacements cannot carry, so " +
-				"the replacements were left out and the query will run unbound"}}
+			return "", []Lossy{replacementsLeftOut("is an expression that is not exactly one {{ }} segment, which n8n's query replacements cannot carry")}
 		}
 		segments = append(segments, template)
 	}

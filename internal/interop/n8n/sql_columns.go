@@ -439,19 +439,30 @@ func writtenSQLToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // numberedPlaceholders names each ? of a query $1, $2 and so on, unless the
-// query has a quote or a comment, where a ? may be text.
+// query has a quote or a comment, where a ? may be text. A ? inside {{ }} is
+// JavaScript's, not the query's.
 func numberedPlaceholders(query string) (string, bool) {
-	if strings.ContainsAny(query, "'\"`#") || strings.Contains(query, "--") || strings.Contains(query, "/*") {
-		return query, !strings.Contains(query, "?")
-	}
-	var numbered strings.Builder
-	for index, part := range strings.Split(query, "?") {
-		if index > 0 {
-			fmt.Fprintf(&numbered, "$%d", index)
+	written, isTemplate := strings.CutPrefix(query, "=")
+	placeholders, unsure := 0, false
+	numbered, err := expression.RewriteLiterals(written, func(text string) string {
+		unsure = unsure || strings.ContainsAny(text, "'\"`#") || strings.Contains(text, "--") || strings.Contains(text, "/*")
+		var out strings.Builder
+		for index, part := range strings.Split(text, "?") {
+			if index > 0 {
+				placeholders++
+				fmt.Fprintf(&out, "$%d", placeholders)
+			}
+			out.WriteString(part)
 		}
-		numbered.WriteString(part)
+		return out.String()
+	})
+	if err != nil || unsure {
+		return query, placeholders == 0 && err == nil
 	}
-	return numbered.String(), true
+	if isTemplate {
+		numbered = "=" + numbered
+	}
+	return numbered, true
 }
 
 // writtenTransactionToN8N writes a list of statements as one query. Values
@@ -476,8 +487,22 @@ func writtenTransactionToN8N(node workflow.Node, parameters map[string]any) (map
 	}
 	lines, binds := make([]string, 0, len(statements)), false
 	for _, statement := range statements {
-		lines = append(lines, strings.TrimRight(strings.TrimSpace(statement.SQL), ";")+";")
+		written := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(statement.SQL), ";"))
+		if written == "" {
+			continue
+		}
+		if last := written[strings.LastIndexByte(written, '\n')+1:]; strings.Contains(last, "--") || strings.Contains(last, "#") {
+			// A comment to the end of the line would take the ; with it.
+			written += "\n"
+		}
+		lines = append(lines, written+";")
 		binds = binds || len(statement.Parameters) > 0
+	}
+	if len(lines) == 0 {
+		return parameters, []Lossy{{
+			Severity: SeverityBlocking, Field: "statements",
+			Reason: "none of this transaction's statements has any SQL, so none was written; enter the SQL in n8n before running it",
+		}}
 	}
 	parameters["query"] = strings.Join(lines, "\n")
 	parameters["options"] = map[string]any{nodes.SQLOptionQueryBatching: nodes.BatchingTransaction}
