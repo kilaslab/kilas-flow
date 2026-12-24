@@ -30,6 +30,9 @@ test('an app connects with a sign-in, and Settings disconnects it', async ({ pag
 		await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
 		await page.getByRole('button', { name: 'Create account', exact: true }).click();
 		await expect(page).toHaveURL(/\/app\/workflows$/);
+		// Left open, the dashboard would notice and go to /login by itself, in the
+		// middle of the way in below.
+		await page.goto('about:blank');
 		await page.context().clearCookies();
 
 		const refused = await mcp();
