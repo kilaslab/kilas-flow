@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
 
 // arity is how many arguments a callable accepts. max of -1 means any number,
@@ -1000,14 +1002,18 @@ func dateShift(sign int) func(any, []any) (any, error) {
 			if len(args) > 1 {
 				unit = jsString(args[1])
 			}
-			return dateValue{at: shiftBy(date.at, float64(sign)*amount, unit)}, nil
+			var total dateDuration
+			total.add(float64(sign)*amount, unit)
+			return dateValue{at: total.from(date.at)}, nil
 		}
-		shifted := date.at
+		// The largest units go first whatever order they are written in, as in
+		// Luxon: a month and a day after 31 January is 1 March.
+		var total dateDuration
 		for unit, value := range duration {
 			amount, _ := toNumber(value)
-			shifted = shiftBy(shifted, float64(sign)*amount, unit)
+			total.add(float64(sign)*amount, unit)
 		}
-		return dateValue{at: shifted}, nil
+		return dateValue{at: total.from(date.at)}, nil
 	}
 }
 
@@ -1029,29 +1035,46 @@ func dayShift(sign int) func(any, []any) (any, error) {
 	}
 }
 
-func shiftBy(at time.Time, amount float64, unit string) time.Time {
+// dateDuration is a length of time in the three measures a calendar has: a
+// month and a day are of no fixed length.
+type dateDuration struct {
+	months, days int
+	clock        time.Duration
+}
+
+func (total *dateDuration) add(amount float64, unit string) {
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
-		return at.AddDate(int(amount), 0, 0)
+		total.months += 12 * int(amount)
 	case "quarter":
-		return at.AddDate(0, 3*int(amount), 0)
+		total.months += 3 * int(amount)
 	case "month":
-		return at.AddDate(0, int(amount), 0)
+		total.months += int(amount)
 	case "week":
-		return at.AddDate(0, 0, 7*int(amount))
-	case "day", "date":
-		return at.AddDate(0, 0, int(amount))
+		total.days += 7 * int(amount)
 	case "hour":
-		return at.Add(time.Duration(amount * float64(time.Hour)))
+		total.clock += time.Duration(amount * float64(time.Hour))
 	case "minute":
-		return at.Add(time.Duration(amount * float64(time.Minute)))
+		total.clock += time.Duration(amount * float64(time.Minute))
 	case "second":
-		return at.Add(time.Duration(amount * float64(time.Second)))
+		total.clock += time.Duration(amount * float64(time.Second))
 	case "millisecond":
-		return at.Add(time.Duration(amount * float64(time.Millisecond)))
+		total.clock += time.Duration(amount * float64(time.Millisecond))
 	default:
-		return at.AddDate(0, 0, int(amount))
+		total.days += int(amount)
 	}
+}
+
+func (total *dateDuration) from(at time.Time) time.Time {
+	// A date that stays where it is keeps its offset: worked out again, the
+	// hour a clock runs through twice would be the first of the two.
+	if total.months != 0 {
+		at = datetime.AddMonths(at, total.months)
+	}
+	if total.days != 0 {
+		at = at.AddDate(0, 0, total.days)
+	}
+	return at.Add(total.clock)
 }
 
 // boundOf is Luxon's startOf/endOf. Weeks start on Monday, as Luxon's do.

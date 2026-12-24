@@ -281,6 +281,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   comparing used the offset written in the date. In Asia/Jakarta, the day of
   `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it. A step in UTC
   does as before.
+- [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
+  `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
+  February 29 is February 28.
 - [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
 - [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and

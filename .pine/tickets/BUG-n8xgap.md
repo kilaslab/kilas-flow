@@ -28,6 +28,7 @@ Four reports on the n8n importer and exporter, and what a sweep over the whole c
 - [x] Every setting of the catalogue, changed alone, is in the exported file or in the report
 - [x] An imported Date & Time node works in the zone n8n uses for that operation
 - [x] The report names no setting that says what its default says
+- [x] A month after January 31 is February 28, in the node and in an expression, and the largest unit of a duration goes first: `TestDatesMoveAsLuxonMovesThem`, `TestTheDateNodeCountsInItsZone`
 
 # Implementation Plan
 
@@ -52,7 +53,6 @@ The review of the branch, fixed after it:
 - A calculation of version 1 is ISO text in UTC. A version 1 format without a zone is in the zone of n8n's process, which no file names: the workflow's is written, with a lossy line where the date is one moment everywhere.
 - The Date & Time node counts in its zone since this branch, but for UTC: the editor writes UTC on every new node, so that one counts in the date's own offset as in 0.1.0.
 - A trigger's *Only run when* stored as a text stays in the report, because the trigger refuses every event with one.
-- Left: a month added to January 31 is March 3 here and February 28 in Luxon, which is older than this branch.
 - Left: a Wait until a date and a wait's Limit at are still read in UTC when they have no offset.
 
 # Related Files

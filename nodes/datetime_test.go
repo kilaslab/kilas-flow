@@ -187,6 +187,8 @@ func TestTheDateNodeCountsInItsZone(t *testing.T) {
 		"the day in UTC":             {"UTC", map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
 		"the day, no zone":           {nil, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
 		"a month more":               {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
+		"a month after the 31st":     {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T09:00:00"}, "2026-02-28T09:00:00+07:00"},
+		"a year after 29 February":   {jakarta, map[string]any{"operation": "addToDate", "unit": "years", "duration": 1.0, "date": "2028-02-29T09:00:00"}, "2029-02-28T09:00:00+07:00"},
 		"a month more, no zone":      {nil, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-02-01T03:00:00+07:00"}, "2026-02-28T20:00:00Z"},
 		"a month less":               {jakarta, map[string]any{"operation": "subtractFromDate", "unit": "months", "duration": 1.0, "date": "2026-03-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
 		"a day more over the change": {"Europe/Berlin", map[string]any{"operation": "addToDate", "unit": "days", "duration": 1.0, "date": "2026-03-28T08:00:00Z"}, "2026-03-29T09:00:00+02:00"},

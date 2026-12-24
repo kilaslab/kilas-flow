@@ -324,16 +324,16 @@ func durationKey(unit string) string {
 
 // shift moves an instant by whole units.
 //
-// Calendar units go through AddDate so "one month after 31 January" lands where
-// a person expects rather than 31 days later, and so a shift across a daylight
-// saving boundary keeps the wall-clock time. Clock units are added as
+// Calendar units move the date, so a shift across a daylight saving boundary
+// keeps the wall-clock time, and one month after 31 January is the last day of
+// February (see datetime.AddMonths). Clock units are added as
 // durations, because that is what "add two hours" means.
 func shift(instant time.Time, unit string, amount int) time.Time {
 	switch normalizeDateUnit(unit) {
 	case "years":
-		return instant.AddDate(amount, 0, 0)
+		return datetime.AddMonths(instant, 12*amount)
 	case "months":
-		return instant.AddDate(0, amount, 0)
+		return datetime.AddMonths(instant, amount)
 	case "weeks":
 		return instant.AddDate(0, 0, 7*amount)
 	case "days":
