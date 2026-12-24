@@ -456,6 +456,32 @@ func TestTheEndOfTheContextAfterTheTLSHandshake(t *testing.T) {
 	}
 }
 
+// RabbitMQ answers a client without TLS on its TLS port with an alert.
+func TestABrokerThatExpectsTLSIsToldAsThat(t *testing.T) {
+	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		client, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer client.Close()
+		_, _ = io.ReadFull(client, make([]byte, 8))
+		_, _ = client.Write([]byte{0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x0a})
+	}()
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = []string{listener.Addr().String()}
+	_, err = rabbitmq.Dial(context.Background(), rabbitmq.Settings{Host: host, Port: port, User: "app", Password: "s3cret", Policy: policy})
+	if err == nil || !strings.Contains(err.Error(), "turn on SSL") || triggerproblem.Of(err) != triggerproblem.TLS {
+		t.Errorf("error = %v, told as %q", err, triggerproblem.Of(err))
+	}
+}
+
 func TestTLSIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 	t.Parallel()
 	broker := rabbittest.Start(t)

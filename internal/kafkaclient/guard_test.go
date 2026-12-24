@@ -260,6 +260,9 @@ func checkLogin(t *testing.T, brokers, mechanism, user, password string) {
 			t.Errorf("%s was accepted", name)
 			continue
 		}
+		if name == "no login" && (problem(err) != triggerproblem.LoginRefused || !strings.Contains(err.Error(), "turn on authentication")) {
+			t.Errorf("%s = %v, told as %q", name, err, problem(err))
+		}
 		if name == "a wrong password" && !strings.Contains(err.Error(), "login failed") {
 			t.Errorf("%s = %v, want it to say that the login failed", name, err)
 		}
@@ -500,8 +503,6 @@ func TestTheCertificateIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 				told = triggerproblem.None
 			case "PEM", "matching PEM pair":
 				told = triggerproblem.CredentialUnusable
-			case "whether SSL is on":
-				told = triggerproblem.UnexpectedAnswer
 			}
 			if got := problem(err); got != told {
 				t.Errorf("it is told as %q, want %q: %v", got, told, err)

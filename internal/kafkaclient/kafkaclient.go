@@ -366,6 +366,16 @@ func (c *client) explain(err error) error {
 	}
 	err = fmt.Errorf("something listens at %s and does not answer as a Kafka broker does; check the port, and whether SSL is on as it expects: %w",
 		clip(strings.Join(c.guard.seeds, ", ")), err)
+	var hungUp *kgo.ErrFirstReadEOF
+	if errors.As(err, &hungUp) && c.guard.settings.Mechanism == "" && strings.Contains(err.Error(), "SASL is required") {
+		return triggerproblem.As(triggerproblem.LoginRefused, fmt.Errorf("the kafka cluster closed the connection at the first question, as one does that asks for a login; "+
+			"turn on authentication in the credential: %w", err))
+	}
+	if errors.As(err, &hungUp) || strings.Contains(err.Error(), "tls alert record") {
+		// What a broker that expects TLS does with a client without it. The
+		// library recognises the alert, and exports no error for it.
+		return triggerproblem.As(triggerproblem.TLS, err)
+	}
 	if known := triggerproblem.Of(err); known == triggerproblem.TLS || known == triggerproblem.Timeout {
 		return err
 	}
