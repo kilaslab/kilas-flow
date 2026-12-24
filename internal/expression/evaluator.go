@@ -29,6 +29,14 @@ type evaluator struct {
 	// steps counts the tree nodes this evaluation has run, against
 	// maxEvaluationSteps.
 	steps int
+	// depth is how many nodes of the tree wait for the one that runs, against
+	// maxEvaluationDepth.
+	depth int
+	// mapped counts the texts that map() put into lists, against maxResultSize.
+	mapped int
+	// repeats is whether an arrow function ran, which is what it takes for a
+	// value to be much larger than the item and the expression.
+	repeats bool
 }
 
 // maxEvaluationSteps is how many tree nodes one `{{ }}` body may run.
@@ -62,7 +70,11 @@ func evaluate(body string, ctx Context) (any, error) {
 		return nil, err
 	}
 	engine := &evaluator{ctx: ctx}
-	return engine.eval(tree)
+	value, err := engine.eval(tree)
+	if err == nil && engine.repeats {
+		fitValue(value, maxResultSize, errResultSize)
+	}
+	return value, err
 }
 
 // eval runs one node of the tree.
@@ -73,7 +85,9 @@ func evaluate(body string, ctx Context) (any, error) {
 // or written to a parameter as `{}` — which is what dropping the refusal inside
 // a container used to do.
 func (e *evaluator) eval(expression node) (any, error) {
+	e.depth++
 	value, err := e.evalNode(expression)
+	e.depth--
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +154,9 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 				if err != nil {
 					return nil, err
 				}
-				builder.WriteString(jsString(value))
+				written := jsString(value)
+				fitText(builder.Len() + len(written))
+				builder.WriteString(written)
 			}
 		}
 		return builder.String(), nil
@@ -399,6 +415,7 @@ func (e *evaluator) arguments(args []node) ([]any, error) {
 			if !ok {
 				return nil, fmt.Errorf("... needs a list to expand")
 			}
+			fitList(len(values) + len(list))
 			values = append(values, list...)
 			continue
 		}
@@ -412,6 +429,10 @@ func (e *evaluator) arguments(args []node) ([]any, error) {
 }
 
 func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
+	e.repeats = true
+	if e.depth > maxEvaluationDepth {
+		return nil, errEvaluationDepth
+	}
 	bound := make(map[string]any, len(fn.params))
 	for index, name := range fn.params {
 		if index < len(args) {
@@ -550,7 +571,9 @@ func addValues(left, right any) any {
 		rightNumber, _ := toNumber(right)
 		return leftNumber + rightNumber
 	}
-	return jsString(left) + jsString(right)
+	leftText, rightText := jsString(left), jsString(right)
+	fitText(len(leftText) + len(rightText))
+	return leftText + rightText
 }
 
 // isNumericOperand reports whether a value takes part in `+` as a number.
@@ -824,11 +847,7 @@ func jsString(value any) string {
 	case time.Time:
 		return dateValue{at: typed}.String()
 	case []any:
-		parts := make([]string, len(typed))
-		for index, entry := range typed {
-			parts[index] = jsString(entry)
-		}
-		return strings.Join(parts, ",")
+		return joinList(typed, ",")
 	case map[string]any:
 		if encoded, err := jsonEncode(typed); err == nil {
 			return encoded
@@ -951,6 +970,7 @@ func describeValue(value any) string {
 // jsonEncode is the JSON half of stringification, with the sentinels this
 // package uses normalised to what JSON can carry.
 func jsonEncode(value any) (string, error) {
+	fitValue(value, maxTextSize, errTextSize)
 	encoded, err := json.Marshal(normalizeJSON(value))
 	if err != nil {
 		return "", err
@@ -959,6 +979,7 @@ func jsonEncode(value any) (string, error) {
 }
 
 func jsonEncodeIndent(value any, indent string) (string, error) {
+	fitValue(value, maxTextSize, errTextSize)
 	encoded, err := json.MarshalIndent(normalizeJSON(value), "", indent)
 	if err != nil {
 		return "", err

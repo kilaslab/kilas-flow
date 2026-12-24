@@ -39,7 +39,8 @@ func LiteralSlots(template string, expression bool, names ...string) (map[string
 // and rendered as Evaluate renders one inside surrounding text. A template
 // that is not an expression (expression false) is all literal and nothing in
 // it is evaluated.
-func FillSlots(template string, expression bool, slots map[string]string, ctx Context) (string, error) {
+func FillSlots(template string, expression bool, slots map[string]string, ctx Context) (filled string, err error) {
+	defer catchLimit(&err)
 	pairs := make([]string, 0, 2*len(slots))
 	for name, value := range slots {
 		pairs = append(pairs, name, value)
@@ -63,7 +64,9 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 		if err != nil {
 			return "", err
 		}
-		builder.WriteString(stringify(value))
+		written := stringify(value)
+		fitText(builder.Len() + len(written))
+		builder.WriteString(written)
 	}
 	return builder.String(), nil
 }

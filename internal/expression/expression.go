@@ -285,7 +285,8 @@ func (ctx Context) label(path []any, template string) (named string) {
 // A template that is exactly one expression returns that value with its type
 // intact, so a number stays a number and a date stays a date a node can use. A
 // template mixing text and expressions returns a string.
-func Evaluate(template string, ctx Context) (any, error) {
+func Evaluate(template string, ctx Context) (result any, err error) {
+	defer catchLimit(&err)
 	ctx = ctx.clockStopped()
 	segments, err := split(template)
 	if err != nil {
@@ -321,7 +322,9 @@ func Evaluate(template string, ctx Context) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		builder.WriteString(stringify(value))
+		written := stringify(value)
+		fitText(builder.Len() + len(written))
+		builder.WriteString(written)
 	}
 	return builder.String(), nil
 }

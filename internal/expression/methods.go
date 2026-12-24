@@ -135,14 +135,18 @@ func registerStrings() {
 	// replace replaces the FIRST occurrence, which is what JavaScript does and
 	// what the imported expressions assume; replaceAll replaces every one.
 	register("replace", fixed(2), stringMethod("replace", func(text string, args []any) (any, error) {
-		return strings.Replace(text, jsString(args[0]), jsString(args[1]), 1), nil
+		replacement := jsString(args[1])
+		fitText(len(text) + len(replacement))
+		return strings.Replace(text, jsString(args[0]), replacement, 1), nil
 	}))
 	register("replaceAll", fixed(2), stringMethod("replaceAll", func(text string, args []any) (any, error) {
 		search := jsString(args[0])
 		if search == "" {
 			return text, nil
 		}
-		return strings.ReplaceAll(text, search, jsString(args[1])), nil
+		replacement := jsString(args[1])
+		fitRepeated(strings.Count(text, search), len(replacement), len(text))
+		return strings.ReplaceAll(text, search, replacement), nil
 	}))
 	register("startsWith", oneOrTwo, stringMethod("startsWith", func(text string, args []any) (any, error) {
 		return strings.HasPrefix(text, jsString(args[0])), nil
@@ -338,6 +342,11 @@ func registerLists() {
 			if err != nil {
 				return nil, err
 			}
+			if text, ok := value.(string); ok {
+				if e.mapped += len(text); e.mapped > maxResultSize {
+					return nil, errResultSize.error
+				}
+			}
 			values = append(values, value)
 		}
 		return values, nil
@@ -462,7 +471,9 @@ func registerLists() {
 			var builder strings.Builder
 			builder.WriteString(text)
 			for _, argument := range args {
-				builder.WriteString(jsString(argument))
+				written := jsString(argument)
+				fitText(builder.Len() + len(written))
+				builder.WriteString(written)
 			}
 			return builder.String(), nil
 		}
@@ -473,6 +484,7 @@ func registerLists() {
 		joined := append([]any{}, list...)
 		for _, argument := range args {
 			if nested, ok := argument.([]any); ok {
+				fitList(len(joined) + len(nested))
 				joined = append(joined, nested...)
 				continue
 			}
@@ -1179,17 +1191,34 @@ func lastIndexInList(list []any, value any) int {
 }
 
 func joinList(list []any, separator string) string {
-	parts := make([]string, len(list))
+	fitValue(list, maxTextSize, errTextSize)
+	parts, size := make([]string, len(list)), 0
 	for index, entry := range list {
-		parts[index] = jsString(entry)
+		parts[index] = entryText(entry)
+		size += len(parts[index])
 	}
+	fitRepeated(len(list), len(separator), size)
 	return strings.Join(parts, separator)
+}
+
+// entryText is jsString for an entry of a list whose size is known to fit.
+func entryText(entry any) string {
+	list, ok := entry.([]any)
+	if !ok {
+		return jsString(entry)
+	}
+	parts := make([]string, len(list))
+	for index, nested := range list {
+		parts[index] = entryText(nested)
+	}
+	return strings.Join(parts, ",")
 }
 
 func flatten(list []any, depth int) []any {
 	values := []any{}
 	for _, entry := range list {
 		if nested, ok := entry.([]any); ok && depth > 0 {
+			fitList(len(values) + len(nested))
 			values = append(values, flatten(nested, depth-1)...)
 			continue
 		}

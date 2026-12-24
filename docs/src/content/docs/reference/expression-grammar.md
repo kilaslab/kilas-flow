@@ -39,6 +39,9 @@ branch of `? :` that is not taken.
 | Length of one expression | 128 KiB |
 | Nesting | 1,000 levels |
 | Work in one evaluation | 10 million steps |
+| Arrow functions that call each other | 10,000 levels |
+| One text that an expression makes | 128 MiB |
+| The result | 256 MiB |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
 
 ## Names
