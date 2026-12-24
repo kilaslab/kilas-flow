@@ -897,7 +897,8 @@ code:
   # a worker, never the server; on Linux a worker that outgrows this in one
   # step is stopped by an address-space limit of four times it plus 3 GiB,
   # or by the kernel, which is asked to choose workers first. Budget up to
-  # javascript_max_concurrent workers of this size. Zero means 1024.
+  # javascript_max_concurrent workers of this size. Zero means 1024, or half
+  # the container's memory limit where that is less.
   # Env: KILASFLOW_CODE_JAVASCRIPT_HEAP_CEILING_MB
   javascript_heap_ceiling_mb: 0
   # JavaScriptMaxInputBytes bounds a JavaScript Code node's input, as JSON.

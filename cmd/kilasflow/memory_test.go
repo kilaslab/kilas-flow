@@ -37,3 +37,26 @@ func TestLimitMemoryFollowsTheContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestTheHeapCeilingFitsTheContainer(t *testing.T) {
+	const mebibyte = 1 << 20
+	for name, test := range map[string]struct {
+		configuredMB int
+		container    int64
+		wantMB       uint64
+	}{
+		"no container limit":              {0, 0, 1024},
+		"a small container":               {0, 384 * mebibyte, 192},
+		"a very small container":          {0, 96 * mebibyte, 64},
+		"room for the default":            {0, 2048 * mebibyte, 1024},
+		"more room than the default":      {0, 16384 * mebibyte, 1024},
+		"the operator's own, smaller":     {128, 2048 * mebibyte, 128},
+		"the operator's own, and too big": {1024, 384 * mebibyte, 1024},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := javaScriptHeapCeiling(test.configuredMB, test.container) / mebibyte; got != test.wantMB {
+				t.Errorf("javaScriptHeapCeiling(%d, %d) = %d MiB, want %d", test.configuredMB, test.container, got, test.wantMB)
+			}
+		})
+	}
+}

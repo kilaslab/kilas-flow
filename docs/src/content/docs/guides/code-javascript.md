@@ -203,7 +203,7 @@ the [configuration reference](/operate/configuration-reference/#code).
 | Returned items, as JSON | 16 MiB | `code.javascript_max_output_bytes` |
 | Console output kept | 64 KiB | `code.javascript_max_console_bytes` |
 | Helper calls, per run, or per item in *Run once for each item* | 100 | `code.javascript_max_host_calls` |
-| Memory in use, per worker | 1 GiB | `code.javascript_heap_ceiling_mb` |
+| Memory in use, per worker | 1 GiB, or half the container's memory limit where that is less | `code.javascript_heap_ceiling_mb` |
 | Scripts at once. The next one waits. | one per CPU | `code.javascript_max_concurrent` |
 | The user and group of the workers, on Linux | unset | `code.javascript_worker_uid`, `code.javascript_worker_gid` |
 
