@@ -29,6 +29,8 @@ type renewingProvider struct {
 	server   *httptest.Server
 	requests atomic.Int32
 	clients  []string
+	// refuses has every request answered with invalid_grant.
+	refuses bool
 }
 
 func newRenewingProvider(t *testing.T, during func(request int)) *renewingProvider {
@@ -43,6 +45,11 @@ func newRenewingProvider(t *testing.T, during func(request int)) *renewingProvid
 		}
 		provider.clients = append(provider.clients, client)
 		during(count)
+		if provider.refuses {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"ok":false,"error":"invalid_grant"}`))
+			return
+		}
 		kind := "Bearer"
 		switch refreshToken := r.Form.Get("refresh_token"); {
 		case strings.HasPrefix(refreshToken, "xoxe-user"):
@@ -110,9 +117,21 @@ func refreshedCredentials(tokenURL string) []refreshed {
 }
 
 func TestAConnectFinishedDuringARefreshIsKept(t *testing.T) {
+	testConnectDuringARefresh(t, false)
+}
+
+// A provider may retire the old refresh token with the new sign-in, and the
+// refresh that was on its way is then refused. The run has a good sign-in to go
+// on with all the same.
+func TestAConnectFinishedDuringARefusedRefreshIsUsed(t *testing.T) {
+	testConnectDuringARefresh(t, true)
+}
+
+func testConnectDuringARefresh(t *testing.T, refused bool) {
 	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, db *gorm.DB, tenant repository.TenantScope) {
 		var during func()
 		provider := newRenewingProvider(t, func(int) { during() })
+		provider.refuses = refused
 		for _, test := range refreshedCredentials(provider.server.URL) {
 			t.Run(test.name, func(t *testing.T) {
 				provider.requests.Store(0)
@@ -123,9 +142,11 @@ func TestAConnectFinishedDuringARefreshIsKept(t *testing.T) {
 				}
 				during = func() {
 					// As the callback stores it.
-					if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{
-						Name: test.name, Type: test.record.Type, Fields: test.connected, AllowedDomains: test.record.AllowedDomains,
-					}); err != nil {
+					_, _, held, err := inner.ResolveHeld(t.Context(), tenant, created.ID)
+					if err == nil {
+						_, err = inner.UpdateConnectedTokens(t.Context(), tenant, created.ID, held, test.connected)
+					}
+					if err != nil {
 						t.Errorf("Connect could not store its tokens: %v", err)
 					}
 				}
@@ -301,9 +322,9 @@ func TestARefreshGivesUpWhenTheCredentialKeepsBeingReplaced(t *testing.T) {
 func TestAnEditKeepsATokenStoredWhileItWasMade(t *testing.T) {
 	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, db *gorm.DB, tenant repository.TenantScope) {
 		created := seedOutlook(t, inner, tenant)
-		_, held, err := inner.Resolve(t.Context(), tenant, created.ID)
+		_, _, held, err := inner.ResolveHeld(t.Context(), tenant, created.ID)
 		if err != nil {
-			t.Fatalf("Resolve() error = %v", err)
+			t.Fatalf("ResolveHeld() error = %v", err)
 		}
 		renewals := 0
 		repository.SetCredentialUpdateHook(inner, func() {
@@ -344,4 +365,156 @@ func TestAnUpdateDoesNotBringBackADeletedCredential(t *testing.T) {
 			t.Fatalf("Get() error = %v, want the credential to stay deleted", err)
 		}
 	})
+}
+
+// Whoever moves a credential to more hosts has to send its secrets again, and
+// can send wrong ones. The real token of a refresh that was on its way must not
+// end up there.
+func TestARefreshedTokenIsNotStoredForHostsAddedMeanwhile(t *testing.T) {
+	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, db *gorm.DB, tenant repository.TenantScope) {
+		var during func(request int)
+		provider := newRenewingProvider(t, func(request int) { during(request) })
+		for _, test := range []struct {
+			name   string
+			record credentials.Record
+			forged map[string]string
+		}{
+			{"client credentials", credentials.Record{Type: credentials.OAuth2Type, AllowedDomains: []string{"api.example.com"}, Fields: map[string]string{
+				"grantType": credentials.OAuth2GrantClientCredentials, "accessTokenUrl": provider.server.URL, "clientId": "app", "clientSecret": "real-secret",
+			}}, map[string]string{"clientSecret": "bogus"}},
+			{"microsoft", credentials.Record{Type: credentials.MicrosoftOutlookOAuthType, AllowedDomains: credentials.MicrosoftDefaultDomains, Fields: map[string]string{
+				"clientId": "app", "clientSecret": "real-secret", "tenantId": "organizations",
+				"access_token": "old-access", "refresh_token": "old-refresh", "expiry": anHourAgo(),
+			}}, map[string]string{"clientSecret": "bogus", "access_token": "", "refresh_token": "ext://none/none"}},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				provider.refuses = false
+				provider.requests.Store(0)
+				test.record.Name = test.name
+				created, err := inner.Create(t.Context(), tenant, test.record)
+				if err != nil {
+					t.Fatalf("Create() error = %v", err)
+				}
+				during = func(request int) {
+					if request > 1 {
+						// The secret somebody made up.
+						provider.refuses = true
+						return
+					}
+					if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{
+						Name: test.name, AllowedDomains: append([]string{"evil.test"}, test.record.AllowedDomains...), Fields: test.forged,
+					}); err != nil {
+						t.Errorf("Update() error = %v", err)
+					}
+				}
+				record, used, err := provider.store(inner, db).Resolve(t.Context(), tenant, created.ID)
+				if err == nil {
+					t.Errorf("Resolve() = %v %q, want an error", record.AllowedDomains, used)
+				}
+				_, _, held, err := inner.ResolveHeld(t.Context(), tenant, created.ID)
+				if test.name == "client credentials" {
+					_, stored, err := inner.Resolve(t.Context(), tenant, created.ID)
+					if err != nil || stored["access_token"] != "" {
+						t.Errorf("stored = %q, %v; want no token", stored, err)
+					}
+				} else if err == nil {
+					// The reference resolves nowhere, so it is still there.
+					t.Errorf("ResolveHeld() = %v, want the reference somebody put in", held)
+				}
+			})
+		}
+	})
+}
+
+// Slack retires a refresh token by answering. Half of a credential edited
+// during the refresh of the other half does not cost it the new token.
+func TestARefreshedSlackBotTokenIsStoredWhenTheUserTokenWasCleared(t *testing.T) {
+	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, db *gorm.DB, tenant repository.TenantScope) {
+		created, err := inner.Create(t.Context(), tenant, credentials.Record{
+			Name: "Slack", Type: credentials.SlackOAuthType, AllowedDomains: []string{"slack.com"},
+			Fields: map[string]string{
+				"clientId": "app", "clientSecret": "app-secret",
+				"access_token": "xoxb-old", "refresh_token": "xoxe-bot-old", "expiry": anHourAgo(),
+				"user_access_token": "xoxp-kept", "user_refresh_token": "xoxe-user-kept", "user_expiry": inOneHour(),
+			},
+		})
+		if err != nil {
+			t.Fatalf("Create() error = %v", err)
+		}
+		provider := newRenewingProvider(t, func(int) {
+			if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Slack", Fields: map[string]string{
+				"user_access_token": "", "user_refresh_token": "", "user_expiry": "",
+			}}); err != nil {
+				t.Errorf("Update() error = %v", err)
+			}
+		})
+		_, used, err := provider.store(inner, db).Resolve(t.Context(), tenant, created.ID)
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+		if used["refresh_token"] != "renewed-refresh-1" || used["access_token"] != "renewed-access-1" || used["user_refresh_token"] != "" {
+			t.Fatalf("tokens = %q, want the renewed bot token and no user token", used)
+		}
+		if got := provider.requests.Load(); got != 1 {
+			t.Fatalf("token requests = %d, want 1", got)
+		}
+	})
+}
+
+// A sign-in is stored for the client that got it. Name and hosts edited while
+// the person signed in stay.
+func TestAFinishedSignInKeepsEditsAndRefusesAnotherClient(t *testing.T) {
+	onBothDatabases(t, func(t *testing.T, inner repository.CredentialRepository, _ *gorm.DB, tenant repository.TenantScope) {
+		created := seedAuthorizationCode(t, inner, tenant, "https://id.example.test/token")
+		connected := map[string]string{"access_token": "connected-access", "refresh_token": "connected-refresh", "expiry": inOneHour()}
+		_, _, held, err := inner.ResolveHeld(t.Context(), tenant, created.ID)
+		if err != nil {
+			t.Fatalf("ResolveHeld() error = %v", err)
+		}
+		if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Renamed"}); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		updated, err := inner.UpdateConnectedTokens(t.Context(), tenant, created.ID, held, connected)
+		if err != nil || updated.Name != "Renamed" {
+			t.Fatalf("UpdateConnectedTokens() = %q, %v; want the edited name kept", updated.Name, err)
+		}
+		// Somebody who does not know the secret points the credential at a
+		// server of their own.
+		if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Renamed", Fields: map[string]string{
+			"accessTokenUrl": "https://evil.test/token", "clientSecret": "bogus",
+		}}); err != nil {
+			t.Fatalf("Update() error = %v", err)
+		}
+		if _, err := inner.UpdateConnectedTokens(t.Context(), tenant, created.ID, held, connected); !errors.Is(err, repository.ErrCredentialReplaced) {
+			t.Fatalf("UpdateConnectedTokens() error = %v, want the sign-in refused", err)
+		}
+		_, stored, err := inner.Resolve(t.Context(), tenant, created.ID)
+		if err != nil || stored["access_token"] != "" || stored["refresh_token"] != "" {
+			t.Fatalf("stored = %q, %v; want no token", stored, err)
+		}
+		if _, err := inner.UpdateConnectedTokens(t.Context(), tenant, seedOutlook(t, inner, tenant).ID, held, connected); err == nil {
+			t.Fatal("a sign-in was stored in another credential")
+		}
+	})
+}
+
+func TestAnUpdateThatNeverGetsInSaysSo(t *testing.T) {
+	t.Parallel()
+	inner, _ := leasedStore(t)
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedOutlook(t, inner, tenant)
+	writing := false
+	repository.SetCredentialUpdateHook(inner, func() {
+		if writing {
+			return
+		}
+		writing = true
+		if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Theirs"}); err != nil {
+			t.Errorf("Update() error = %v", err)
+		}
+		writing = false
+	})
+	if _, err := inner.Update(t.Context(), tenant, created.ID, credentials.Record{Name: "Mine"}); !errors.Is(err, repository.ErrCredentialContention) {
+		t.Fatalf("Update() error = %v, want contention", err)
+	}
 }

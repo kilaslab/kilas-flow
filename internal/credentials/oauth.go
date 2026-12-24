@@ -684,37 +684,6 @@ func OAuthAccount(record Record) string {
 	return strings.TrimSpace(record.Fields[GoogleAccountField])
 }
 
-// SameSignIn reports whether stored, a credential's payload as it is stored
-// now, still holds the sign-in that held, its resolved payload from before a
-// token request, was made with. It is asked before the request's answer is
-// stored.
-//
-// The refresh token names the sign-in: a renewal is the only thing besides
-// Connect and an edit that replaces it, and a renewal of one credential runs
-// alone. An access token is no measure, since Connect can keep the refresh
-// token of the same account beside a new one, and the answer then still
-// belongs to it. A generic OAuth2 credential is also compared by its server,
-// client, grant and scope, because a client-credentials token has no refresh
-// token to tell it by.
-//
-// A field stored as an ext:// reference is the same: Connect writes tokens,
-// never references.
-func SameSignIn(typeID string, held, stored map[string]string) bool {
-	keys := []string{"refresh_token"}
-	if IsSlackOAuth(typeID) {
-		keys = append(keys, slackUserRefreshField)
-	}
-	if IsOAuth2(typeID) {
-		keys = append(keys, oAuth2IdentityFields...)
-	}
-	for _, key := range keys {
-		if !IsReference(stored[key]) && strings.TrimSpace(held[key]) != strings.TrimSpace(stored[key]) {
-			return false
-		}
-	}
-	return true
-}
-
 // ForgetStaleGoogleAccount empties the recorded account in merged, the payload
 // an update is about to store, when it no longer describes the credential: the
 // refresh token is gone (disconnected), or the OAuth client changed, and a
