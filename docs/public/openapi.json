@@ -9918,12 +9918,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },
@@ -10195,12 +10195,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },

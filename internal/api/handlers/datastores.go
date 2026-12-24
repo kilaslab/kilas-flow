@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -202,7 +203,7 @@ type listRowsInput struct {
 	Match      string   `query:"match" doc:"Any condition matches any, All conditions matches all; default Any condition"`
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
-	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty"`
+	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two"`
 	Filter     string   `query:"filter" doc:"A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them"`
 	Sort       []string `query:"sort,explode" doc:"Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it"`
 	Select     []string `query:"select,explode" doc:"Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column"`
@@ -213,7 +214,7 @@ type countRowsInput struct {
 	Match      string   `query:"match" doc:"Any condition matches any, All conditions matches all; default Any condition"`
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
-	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty"`
+	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two"`
 	Filter     string   `query:"filter" doc:"A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them"`
 }
 
@@ -923,25 +924,24 @@ func refuseEmptyFilter(filter *datastore.Filter) error {
 	return nil
 }
 
-// queryValues reads the value parameters as the caller wrote them. The
-// framework takes a parameter whose first value is empty for one that is
-// absent, and drops the whole list with it, so `value=` left a filter with
-// fewer values than conditions.
-func queryValues(ctx huma.Context) []string {
-	location := ctx.URL()
-	return location.Query()["value"]
-}
-
 // Resolve completes the request once its parameters are read.
 func (input *listRowsInput) Resolve(ctx huma.Context) []error {
-	input.Values = queryValues(ctx)
-	return nil
+	return readFilterTriples(ctx, &input.Columns, &input.Conditions, &input.Values)
 }
 
 // Resolve completes the request once its parameters are read.
 func (input *countRowsInput) Resolve(ctx huma.Context) []error {
-	input.Values = queryValues(ctx)
-	return nil
+	return readFilterTriples(ctx, &input.Columns, &input.Conditions, &input.Values)
+}
+
+// readFilterTriples reads the three lists of the short row filter again, all
+// of them the same way, because they are zipped by position (see
+// repeatedQuery). A match or filter that cannot be decoded is refused with
+// them: the framework reads it as absent, which lists every row.
+func readFilterTriples(ctx huma.Context, columns, conditions, values *[]string) []error {
+	given, problems := repeatedQuery(ctx, "columnName", "condition", "value", "match", "filter")
+	*columns, *conditions, *values = given["columnName"], given["condition"], given["value"]
+	return problems
 }
 
 // queryFilter compiles the repeated flat triples into the service envelope.
@@ -954,15 +954,22 @@ func queryFilter(input *listRowsInput) (*datastore.Filter, error) {
 // filterFromQuery zips the repeated filter triples of a row listing or a
 // row count into one filter.
 func filterFromQuery(match string, columns, conditions, values []string, filterJSON string) (*datastore.Filter, error) {
+	if allBlank(columns) && allBlank(conditions) && allBlank(values) {
+		// A form that was sent without being filled in names no condition.
+		columns, conditions, values = nil, nil, nil
+	}
 	if filterJSON != "" {
 		if len(columns) > 0 || match != "" {
 			return nil, errors.New("send the filter either as JSON in filter or as columnName, condition and value triples, not both")
 		}
 		return decodeQueryFilter(filterJSON)
 	}
-	values, aligned := alignValues(conditions, values)
-	if len(columns) != len(conditions) || !aligned {
-		return nil, errors.New("filter triples must line up: repeat columnName, condition and value together; isEmpty and isNotEmpty may leave value out")
+	if len(values) == 0 && !slices.ContainsFunc(conditions, conditionTakesValue) {
+		values = make([]string, len(conditions))
+	}
+	if len(columns) != len(conditions) || len(columns) != len(values) {
+		return nil, errors.New("filter triples must line up: repeat columnName, condition and value together. " +
+			"isEmpty and isNotEmpty compare with nothing: send an empty value for them, or no value at all when every condition is one of the two")
 	}
 	if len(columns) == 0 {
 		return nil, nil
@@ -985,24 +992,12 @@ func filterFromQuery(match string, columns, conditions, values []string, filterJ
 	return filter, nil
 }
 
-// alignValues gives each condition its value. A caller sends one for every
-// condition, or leaves out those of the conditions that take none; any other
-// count cannot be told apart and is refused.
-func alignValues(conditions, values []string) ([]string, bool) {
-	if len(values) == len(conditions) {
-		return values, true
-	}
-	aligned := make([]string, len(conditions))
-	for index, condition := range conditions {
-		if !datastore.Condition(condition).TakesValue() {
-			continue
-		}
-		if len(values) == 0 {
-			return nil, false
-		}
-		aligned[index], values = values[0], values[1:]
-	}
-	return aligned, len(values) == 0
+func allBlank(values []string) bool {
+	return !slices.ContainsFunc(values, func(value string) bool { return value != "" })
+}
+
+func conditionTakesValue(condition string) bool {
+	return datastore.Condition(condition).TakesValue()
 }
 
 // decodeQueryFilter reads the filter query parameter: one JSON object of the

@@ -205,7 +205,7 @@ The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEm
 | Parameter | Meaning |
 | --- | --- |
 | `filter` | The filter as JSON. |
-| `columnName`, `condition`, `value`, `match` | A short form without groups. Repeat the first three together for each condition. `isEmpty` and `isNotEmpty` take no value: leave `value` empty, or out. `match` is `Any condition`, the default, or `All conditions`. Not together with `filter`. |
+| `columnName`, `condition`, `value`, `match` | A short form without groups. Repeat the first three together for each condition. `isEmpty` and `isNotEmpty` take no value: leave `value` empty. You may leave it out when every condition is one of those two. `match` is `Any condition`, the default, or `All conditions`. Not together with `filter`. |
 | `sort` | `column`, `column:asc` or `column:desc`, repeated for at most 5. Ties come in id order. An empty cell comes first ascending and last descending. |
 | `select` | A column to return, repeated, at most 100. `id`, `createdAt` and `updatedAt` always come back. |
 | `limit`, `cursor` | The page size, at most 100, and the `nextCursor` of the page before. Keep the same sort. |

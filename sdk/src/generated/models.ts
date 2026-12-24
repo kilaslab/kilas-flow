@@ -3510,7 +3510,7 @@ export type ListDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
@@ -3544,7 +3544,7 @@ export type CountDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
