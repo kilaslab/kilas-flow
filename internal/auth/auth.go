@@ -48,6 +48,9 @@ type Principal struct {
 	// not to the person who happened to create it, so revoking a departing
 	// employee's account must not silently stop the host's integration.
 	UserID string
+	// UserVersion is the state of the account a browser session began with
+	// (Session.UserVersion), for what a person lets outlive their session.
+	UserVersion string
 	// KeyID is empty for a browser session.
 	KeyID string
 	Kind  Kind

@@ -22,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -501,6 +502,29 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 	if seed.route == "" {
 		env.t.Fatalf("activation of %s bound no route for its webhook node", id)
+	}
+
+	// An app somebody of the tenant signed in to /mcp with.
+	apps := repository.NewOAuthStore(env.db.DB)
+	if err := apps.SaveRequest(ctx, repository.OAuthRequest{
+		IDHash: "request-" + id, ClientID: "app", Scopes: []embed.Scope{embed.ScopeRead}, ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("SaveRequest(%s) error = %v", id, err)
+	}
+	if err := apps.AnswerRequest(ctx, "request-"+id, &repository.OAuthGrant{
+		TenantID: id, CodeHash: "code-" + id, Scopes: []embed.Scope{embed.ScopeRead}, CodeExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("AnswerRequest(%s) error = %v", id, err)
+	}
+	grant, err := apps.GrantByCode(ctx, "code-"+id)
+	if err != nil {
+		env.t.Fatalf("GrantByCode(%s) error = %v", id, err)
+	}
+	if err := apps.UseCode(ctx, grant, repository.OAuthPair{
+		AccessHash: "access-" + id, RefreshHash: "refresh-" + id,
+		AccessExpires: time.Now().Add(time.Hour), RefreshExpires: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("UseCode(%s) error = %v", id, err)
 	}
 
 	// Host-event subscriptions and one delivery claim: the purge's triggers

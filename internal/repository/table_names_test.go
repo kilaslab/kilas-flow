@@ -38,6 +38,10 @@ func TestTableNamesSurviveTheNamerRoundTrip(t *testing.T) {
 		"schedules":               scheduleModel{}.TableName,
 		"idempotency_keys":        idempotencyKeyModel{}.TableName,
 		"endpoint_answers":        endpointAnswerModel{}.TableName,
+		"oauth_clients":           oauthClientModel{}.TableName,
+		"oauth_requests":          oauthRequestModel{}.TableName,
+		"oauth_grants":            oauthGrantModel{}.TableName,
+		"oauth_tokens":            oauthTokenModel{}.TableName,
 	}
 
 	if len(models) != len(Models()) {

@@ -49,7 +49,7 @@ error.
 | `sessions` | Forgets agent conversations in this process, with `ai.memory_store: memory` | none |
 | `datastores` | Drops the data tables | `datastore_import_jobs`, `datastore_columns`, `datastores` |
 | `vectors` | Deletes vector documents | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` |
-| `identity` | Deletes the keys, the accounts and the tenant itself | `api_keys`, `users`, `tenants` |
+| `identity` | Deletes the keys, the connected apps, the accounts and the tenant itself | `api_keys`, `oauth_tokens`, `oauth_grants`, `users`, `tenants` |
 
 ## The answer
 
@@ -81,6 +81,8 @@ error.
     "host_event_subscriptions": 1,
     "tool_bindings": 1,
     "idempotency_keys": 2,
+    "oauth_grants": 1,
+    "oauth_tokens": 2,
     "outbound_events": 3,
     "poll_cursors": 1,
     "rate_limit_buckets": 2,

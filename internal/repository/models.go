@@ -40,6 +40,10 @@ func Models() []any {
 		&scheduleModel{},
 		&idempotencyKeyModel{},
 		&endpointAnswerModel{},
+		&oauthClientModel{},
+		&oauthRequestModel{},
+		&oauthGrantModel{},
+		&oauthTokenModel{},
 	}
 }
 
