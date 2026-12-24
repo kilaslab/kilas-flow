@@ -349,6 +349,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		Version: h.version,
 		files:   h.files,
 		overMCP: true,
+		agent:   h.agent,
 		ctx:     h.ctx,
 		http:    h.http,
 		editor:  h.editor,
