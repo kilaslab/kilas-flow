@@ -63,7 +63,8 @@ Refused addresses:
 | `outbound.allow_private_networks` | Opens **every** private address, cloud metadata included, to every workflow. |
 
 Write a private endpoint the way the workflow does: `localhost:11434` does not open
-`127.0.0.1:11434`.
+`127.0.0.1:11434`. Capitals and a final dot make no difference, and the service always
+gets the plain name in the `Host` header.
 
 The settings do not read each other. A host on `allowed_hosts` that resolves to `10.0.0.1`
 is still refused, until you open that endpoint. A private endpoint also has to be on
