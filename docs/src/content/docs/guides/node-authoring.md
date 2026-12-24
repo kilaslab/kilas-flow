@@ -388,7 +388,8 @@ For a list that the author fills in, such as the questions of a form, use a
 }
 ```
 
-`visibleWhen` shows a field only for some rows. The value is
+A field can have `loadOptions` like a parameter, for a list such as your customer's
+products. `visibleWhen` shows a field only for some rows. The value is
 `{"questions": [{"text": "…", "type": "text"}]}`. If your API wants another shape, change it
 in `sends`:
 

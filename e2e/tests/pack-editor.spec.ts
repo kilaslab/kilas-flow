@@ -11,7 +11,9 @@ import {
 	nodepackgenBinary,
 	PACK_DIR_NAME,
 	PACK_TYPE,
+	ROWS_PACK_TYPE,
 	scaffoldPack,
+	scaffoldRowsPack,
 	startHeaderObserver,
 	startPackServer,
 	startPackServerWithEndpoint
@@ -244,5 +246,66 @@ test('a credential created for the pack type authenticates the outbound call', a
 	} finally {
 		await server.close();
 		await observer.close();
+	}
+});
+
+test('each row of a pack node picks from the service\'s own list', async ({ page, stub }) => {
+	const packsDir = await freshPacksDir();
+	await scaffoldRowsPack(packsDir, stub.origin);
+	const server = await startPackServer(stub, packsDir);
+	try {
+		const workflow = await createWorkflow(server.baseURL, {
+			schemaVersion: 1,
+			name: 'E2E Pack Rows',
+			nodes: [
+				{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+				{
+					id: 'order',
+					name: 'Order',
+					type: ROWS_PACK_TYPE,
+					typeVersion: 1,
+					position: { x: 240, y: 0 },
+					// The second name was typed before the field had a list.
+					parameters: { items: { rows: [{ product: 'TEA', quantity: 2 }, { product: 'Cocoa', quantity: 1 }] } }
+				}
+			],
+			connections: [
+				{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'order', port: 'main' } }
+			],
+			settings: {}
+		});
+		await openWorkflow(page, server.baseURL, workflow.id);
+
+		await canvasNode(page, 'Order').click();
+		const panel = page.locator('section[aria-label="Order properties"]');
+		const products = panel.getByRole('combobox', { name: 'Product', exact: true });
+		await expect(products).toHaveCount(2);
+		await expect(products.first()).toHaveText('Tea');
+		await expect(products.last()).toHaveText('Cocoa');
+		// Two rows, one list, one request for it.
+		expect(stub.requests.filter((request) => request.path === '/products')).toHaveLength(1);
+
+		await pickOption(page, products.last(), 'Coffee 250 g');
+		await expectSelectValue(products.last(), 'COFFEE');
+		await panel.getByRole('button', { name: 'Add item' }).click();
+		await expect(products).toHaveCount(3);
+		await pickOption(page, products.last(), 'Tea');
+		expect(stub.requests.filter((request) => request.path === '/products')).toHaveLength(1);
+
+		const save = page.getByRole('button', { name: 'Save', exact: true });
+		await save.click();
+		await expect(save).toBeDisabled();
+		await page.getByRole('button', { name: 'Execute', exact: true }).click();
+		await expect.poll(() => stub.requests.find((request) => request.path === '/orders')?.body ?? '', { timeout: 60_000 }).not.toBe('');
+		const order = stub.requests.find((request) => request.path === '/orders');
+		expect(JSON.parse(order?.body ?? '{}')).toEqual({
+			items: [
+				{ product: 'TEA', quantity: 2 },
+				{ product: 'COFFEE', quantity: 1 },
+				{ product: 'TEA', quantity: 1 }
+			]
+		});
+	} finally {
+		await server.close();
 	}
 });

@@ -30,6 +30,13 @@ describe('loaderSignature', () => {
 		const byId = loaderSignature({ ...loader, name: 'pack.telegram.operationById' }, { resource: 'message' });
 		expect(list).not.toBe(byId);
 	});
+
+	it('separates two fields that take different things out of one list', () => {
+		const products: OptionsLoader = { source: 'http', endpoint: '/products', itemsPath: 'data', valueField: 'id' };
+		expect(loaderSignature({ ...products, valueField: 'sku' }, {})).not.toBe(loaderSignature(products, {}));
+		expect(loaderSignature({ ...products, labelTemplate: '{{ name }}' }, {})).not.toBe(loaderSignature(products, {}));
+		expect(loaderSignature({ ...products }, {})).toBe(loaderSignature(products, {}));
+	});
 });
 
 describe('loadSoon', () => {
@@ -112,5 +119,50 @@ describe('loadSoon', () => {
 		loadSoon({ key: 'k', load: failing, apply: () => {}, fail: () => 'failed', cache: failureCache });
 		await vi.advanceTimersByTimeAsync(LOAD_DEBOUNCE_MS);
 		expect(failureCache.size).toBe(0);
+	});
+
+	it('asks once for the rows that show the same list, and again after a failure', async () => {
+		const cache = new Map<string, string>();
+		const applied: string[] = [];
+		const load = vi.fn(async () => 'list');
+		const row = () => loadSoon({ key: 'k', load, apply: (result) => applied.push(result), fail: () => 'failed', cache });
+
+		row();
+		row();
+		await vi.advanceTimersByTimeAsync(LOAD_DEBOUNCE_MS);
+		expect(load).toHaveBeenCalledTimes(1);
+		expect(applied).toEqual(['list', 'list']);
+
+		const refused = vi.fn(async () => {
+			throw new Error('nope');
+		});
+		const shown: string[] = [];
+		const failures = new Map<string, string>();
+		const field = () => loadSoon({ key: 'k', load: refused, apply: (result: string) => shown.push(result), fail: (reason) => reason, cache: failures });
+		field();
+		await vi.advanceTimersByTimeAsync(LOAD_DEBOUNCE_MS);
+		field();
+		await vi.advanceTimersByTimeAsync(LOAD_DEBOUNCE_MS);
+		expect(refused).toHaveBeenCalledTimes(2);
+		expect(shown).toEqual(['nope', 'nope']);
+	});
+
+	it('still answers the rows left when the one that asked is taken away', async () => {
+		const cache = new Map<string, string>();
+		let answer: (value: string) => void = () => {};
+		const load = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)));
+		const applied: string[] = [];
+		const row = (name: string) => loadSoon({ key: 'k', load, apply: (result) => applied.push(`${name}: ${result}`), fail: () => 'failed', cache });
+
+		const removeFirst = row('first');
+		row('second');
+		await vi.advanceTimersByTimeAsync(LOAD_DEBOUNCE_MS);
+		removeFirst();
+		answer('list');
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(load).toHaveBeenCalledTimes(1);
+		expect(applied).toEqual(['second: list']);
+		expect(cache.get('k')).toBe('list');
 	});
 });
