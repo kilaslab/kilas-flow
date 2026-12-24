@@ -1,5 +1,5 @@
 ---
-name: kilas-flow
+name: kilasflow-scheduled-workflows
 description: Build and run workflows on the user's own KilasFlow server. Use it when the user wants something to happen by itself again and again with the same steps, such as posting every morning at nine, copying new form answers to a sheet, checking a page each hour or answering a webhook, or when they mention KilasFlow, a workflow they have there, or why one of its runs failed.
 license: Apache-2.0
 ---
@@ -41,9 +41,10 @@ don't work around it with a browser or a script.
 5. Read what every step gave out, not only the status. An expression that points at
    nothing gives an empty value in a run that succeeded. Correct it with
    `workflow_update`, and run again.
-6. Give the user the link in `meta.open`. Say what it does, when, and what it will send
-   where. They look at it and switch it on. Use `workflow_activate` only if they tell you
-   to, and only if `context` says the key may.
+6. Give the user the workflow's link: `meta.openWorkflow` from `run`, or `meta.open` from
+   `workflow_create` and `workflow_update`. Say what it does, when, and what it will send
+   where. They look at it and switch it on. Use `workflow_activate` only
+   if they tell you to, and only if `context` says the key may.
 
 ## When a step needs an account
 
