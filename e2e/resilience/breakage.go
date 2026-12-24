@@ -104,8 +104,36 @@ func (server *cluster) dsn(address string) string {
 	return "postgres://postgres@" + address + "/kilasflow?sslmode=disable"
 }
 
+func (server *cluster) url(database string) string {
+	return "postgres://postgres@" + server.address() + "/" + database + "?sslmode=disable"
+}
+
+// openShop makes the database of a customer's own system, with one product.
+func (server *cluster) openShop(ctx context.Context) error {
+	conn, err := pgx.Connect(ctx, server.url("postgres"))
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, "CREATE DATABASE shop"); err != nil {
+		return err
+	}
+	return fillShop(ctx, server.url("shop"))
+}
+
+func fillShop(ctx context.Context, dsn string) error {
+	shop, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer shop.Close(ctx)
+	_, err = shop.Exec(ctx, fmt.Sprintf(`CREATE TABLE stock (pieces int NOT NULL); INSERT INTO stock VALUES (%d);
+		CREATE TABLE orders (key text PRIMARY KEY); CREATE TABLE lines (key text NOT NULL)`, stock))
+	return err
+}
+
 func (server *cluster) createDatabase(ctx context.Context) error {
-	conn, err := pgx.Connect(ctx, "postgres://postgres@"+server.address()+"/postgres?sslmode=disable")
+	conn, err := pgx.Connect(ctx, server.url("postgres"))
 	if err != nil {
 		return err
 	}

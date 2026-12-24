@@ -1141,14 +1141,20 @@ func runWorkflowLifecycle(ctx *Context, args []string, action string, currently 
 	}
 
 	changed := make([]string, 0, len(ids))
+	var notices []workflowNotice
 	for _, id := range ids {
-		if _, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
-			apiPath("/workflows/"+url.PathEscape(id)+"/"+action), nil, nil, nil); err != nil {
+		answer, err := ctx.Client.Do(ctx.Ctx, http.MethodPost,
+			apiPath("/workflows/"+url.PathEscape(id)+"/"+action), nil, nil, nil)
+		if err != nil {
 			return annotatePathError(id, err)
 		}
 		changed = append(changed, id)
+		for _, notice := range workflowNoticesOf(answer.Body) {
+			notice.WorkflowID = id
+			notices = append(notices, notice)
+		}
 	}
-	ctx.Data = workflowBatch{Action: action, Changed: changed, Count: len(changed)}
+	ctx.Data = workflowBatch{Action: action, Changed: changed, Count: len(changed), Notices: notices}
 	ctx.Primary = strings.Join(changed, "\n")
 
 	return nil
@@ -1159,6 +1165,35 @@ type workflowBatch struct {
 	Action  string   `json:"action"`
 	Changed []string `json:"changed"`
 	Count   int      `json:"count"`
+	// Notices are what the workflows that were switched on still need.
+	Notices []workflowNotice `json:"notices,omitempty"`
+}
+
+// workflowNotice is something a workflow that was switched on still needs: a
+// URL to paste somewhere, or a step that cannot work as it is set.
+type workflowNotice struct {
+	WorkflowID string `json:"workflowId,omitempty"`
+	NodeID     string `json:"nodeId"`
+	Message    string `json:"message"`
+}
+
+func workflowNoticesOf(body []byte) []workflowNotice {
+	var answer struct {
+		Notices []workflowNotice `json:"notices"`
+	}
+	_ = json.Unmarshal(body, &answer)
+
+	return answer.Notices
+}
+
+func printWorkflowNotices(w io.Writer, notices []workflowNotice) {
+	for _, notice := range notices {
+		where := notice.NodeID
+		if notice.WorkflowID != "" {
+			where = notice.WorkflowID + " " + where
+		}
+		fmt.Fprintf(w, "notice (%s): %s\n", where, notice.Message)
+	}
 }
 
 // humanWorkflowLifecycle prints one workflow's resource, or the bulk form's
@@ -1173,6 +1208,7 @@ func humanWorkflowLifecycle(w io.Writer, data any) {
 		for _, id := range batch.Changed {
 			fmt.Fprintln(w, id)
 		}
+		printWorkflowNotices(w, batch.Notices)
 
 		return
 	}
@@ -1518,6 +1554,7 @@ func humanWorkflowResource(w io.Writer, data any) {
 		{"latest", resource.LatestVersion.ID + " (revision " + strconv.Itoa(resource.LatestVersion.Revision) + ")"},
 		{"updated", resource.UpdatedAt},
 	})
+	printWorkflowNotices(w, workflowNoticesOf(raw))
 }
 
 // workflowValidity reads the validate operation's verdict.
