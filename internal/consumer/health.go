@@ -7,11 +7,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
-// reportAgainAfter is the pause after a state that could not be stored.
+// reportAgainAfter is the longest pause after a state that could not be stored.
 const reportAgainAfter = 5 * time.Second
 
 // health follows how a trigger's subscription is doing and has that stored, for
@@ -88,6 +89,8 @@ func (health *health) impair(problem triggerproblem.Code) {
 func (health *health) waits(problem triggerproblem.Code) {
 	health.mu.Lock()
 	defer health.mu.Unlock()
+	// Not the broker's doing, and over as soon as a subscription stands.
+	health.drops = 0
 	health.show(repository.ConsumerState{Problem: problem})
 }
 
@@ -157,15 +160,19 @@ func (health *health) write() {
 		health.mu.Unlock()
 
 		ctx, cancel := context.WithTimeout(health.ending, databaseTimeout)
-		err := health.store(ctx, state)
+		err := panics.Catch(health.log, "storing how a trigger is doing", func() error { return health.store(ctx, state) })
 		cancel()
-		switch {
-		case health.ending.Err() != nil:
+		if health.ending.Err() != nil {
 			return
+		}
+		health.mu.Lock()
+		if health.stored = &state; err != nil {
+			// It may have been stored all the same, and only the answer lost.
+			health.stored = nil
+		}
+		health.mu.Unlock()
+		switch {
 		case err == nil:
-			health.mu.Lock()
-			health.stored = &state
-			health.mu.Unlock()
 			continue
 		case errors.Is(err, repository.ErrLeaseLost):
 			// The service notices at its next look and stops this consumer.
@@ -176,7 +183,7 @@ func (health *health) write() {
 		select {
 		case <-health.ending.Done():
 			return
-		case <-time.After(reportAgainAfter):
+		case <-time.After(spread(reportAgainAfter)):
 		}
 	}
 }

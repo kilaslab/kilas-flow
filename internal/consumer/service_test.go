@@ -916,6 +916,23 @@ func TestTheStateOfASubscriptionIsStored(t *testing.T) {
 			t.Errorf("status = %+v, want it connected since %s", got, opened)
 		}
 
+		// One that is dropped again and again keeps its problem shown while it
+		// stands for a moment, until somebody changes something.
+		var dropping atomic.Bool
+		dropping.Store(true)
+		broker.mu.Lock()
+		broker.lost = func(consumer.Message) bool { return dropping.Load() }
+		broker.mu.Unlock()
+		broker.publish("orders", consumer.Message{JSON: map[string]any{"content": "again"}})
+		before := len(broker.subscriptions())
+		fixture.WaitFor("it to be dropped a few times", func() bool { return len(broker.subscriptions()) >= before+3 })
+		says(consumer.Lasting(triggerproblem.As(triggerproblem.NoAccess, errors.New("not yours"))))
+		shows(false, triggerproblem.NoAccess)
+		dropping.Store(false)
+		says(nil)
+		edit()
+		shows(true, triggerproblem.None)
+
 		// One for the version that was replaced leaves no word behind.
 		says(errors.New("something nobody has a name for"))
 		fixture.Publish(fixture.Tenant, published.ID, trigger("in", "orders", credential.ID))

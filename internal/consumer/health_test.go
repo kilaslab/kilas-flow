@@ -158,9 +158,51 @@ func TestAStateThatCouldNotBeStoredIsStoredLater(t *testing.T) {
 		wants(t, "the database is away", stored.since(time.Minute))
 		health.connected()
 		stored.failing(nil)
+		// The write that failed may have been stored: the state that was known
+		// before it is written again.
 		if got := stored.since(reportAgainAfter + 3*time.Second); len(got) == 0 || got[len(got)-1] != "connected" {
 			t.Errorf("stored %q once the database was back, want the newest state last", got)
 		}
+	})
+}
+
+// A write whose answer is lost was stored, and what the row says is then not
+// known any more.
+func TestAWriteWhoseAnswerIsLostIsNotTakenForNone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stored := &reports{}
+		lost := false
+		health := newHealth(func(ctx context.Context, state repository.ConsumerState) error {
+			err := stored.store(ctx, state)
+			if lost {
+				lost = false
+				return errors.New("the connection was lost")
+			}
+			return err
+		}, slog.New(slog.DiscardHandler))
+		defer health.close()
+		health.connected()
+		wants(t, "connected", stored.since(3*time.Second), "connected")
+		time.Sleep(steadyAfter)
+		lost = true
+		health.failed(triggerproblem.Unreachable)
+		time.Sleep(1500 * time.Millisecond)
+		health.connected()
+		wants(t, "back before the next try", stored.since(reportAgainAfter+3*time.Second), "unreachable", "connected")
+	})
+}
+
+func TestAFullQueueIsNotHeldAgainstTheBroker(t *testing.T) {
+	t.Parallel()
+	followed(t, func(t *testing.T, health *health, stored *reports) {
+		for range 3 {
+			health.connected()
+			health.failed(triggerproblem.QueueFull)
+		}
+		health.waits(triggerproblem.QueueFull)
+		health.connected()
+		wants(t, "room again", stored.since(3*time.Second), "connected")
 	})
 }
 

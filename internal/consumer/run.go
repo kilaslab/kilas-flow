@@ -179,6 +179,7 @@ func (held *consumer) run() {
 		select {
 		case <-attempt.Done():
 			// Stopped, or a credential changed: no reason left to wait.
+			held.health.restarts()
 			failures, lasting = 0, 0
 		case <-wait.C:
 		}

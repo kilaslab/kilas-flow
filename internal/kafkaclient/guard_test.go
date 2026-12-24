@@ -754,10 +754,14 @@ func TestAnAddressThatIsNoBrokerIsToldSoon(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = closed.Close()
-	for name, test := range map[string]struct{ address, want string }{
-		"nobody listens": {closed.Addr().String(), "cannot be reached"},
-		"a website":      {strings.TrimPrefix(website.URL, "http://"), "does not answer as a Kafka broker does"},
-		"no answer":      {silent.Addr().String(), "does not answer as a Kafka broker does"},
+	for name, test := range map[string]struct {
+		address, want string
+		told          triggerproblem.Code
+	}{
+		"nobody listens": {closed.Addr().String(), "cannot be reached", triggerproblem.Unreachable},
+		// It waits for the end of a line that never comes.
+		"a website": {strings.TrimPrefix(website.URL, "http://"), "does not answer as a Kafka broker does", triggerproblem.Timeout},
+		"no answer": {silent.Addr().String(), "does not answer as a Kafka broker does", triggerproblem.Timeout},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -765,6 +769,9 @@ func TestAnAddressThatIsNoBrokerIsToldSoon(t *testing.T) {
 			err := Ping(context.Background(), settingsFor(test.address))
 			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), test.address) {
 				t.Errorf("Ping = %v, want %q", err, test.want)
+			}
+			if got := problem(err); got != test.told {
+				t.Errorf("it is told as %q, want %q: %v", got, test.told, err)
 			}
 			if took := time.Since(began); took > setupTimeout {
 				t.Errorf("Ping took %s", took)

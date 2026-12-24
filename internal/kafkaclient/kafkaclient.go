@@ -366,7 +366,7 @@ func (c *client) explain(err error) error {
 	}
 	err = fmt.Errorf("something listens at %s and does not answer as a Kafka broker does; check the port, and whether SSL is on as it expects: %w",
 		clip(strings.Join(c.guard.seeds, ", ")), err)
-	if triggerproblem.Of(err) == triggerproblem.TLS {
+	if known := triggerproblem.Of(err); known == triggerproblem.TLS || known == triggerproblem.Timeout {
 		return err
 	}
 	return triggerproblem.As(triggerproblem.UnexpectedAnswer, err)
