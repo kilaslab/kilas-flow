@@ -269,6 +269,16 @@ func (e *evaluator) text(value any) (string, error) {
 	return text, e.holdText(len(text))
 }
 
+// argument is an argument as text. One that is a text was counted when the
+// function was called (see scanArguments), any other becomes one only here.
+func (e *evaluator) argument(value any) (string, error) {
+	text, err := e.text(value)
+	if _, isText := value.(string); err != nil || isText {
+		return text, err
+	}
+	return text, e.scan(len(text), convertRate)
+}
+
 // json is a value as JSON text, indented where there is an indent. JSON
 // cannot carry every value a node leaves in an item: errNotJSON.
 func (e *evaluator) json(value any, indent string) (string, error) {
