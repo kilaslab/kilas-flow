@@ -168,9 +168,6 @@ func New(options Options) (*Service, error) {
 func (service *Service) Tick(ctx context.Context) (int, error) {
 	now := service.clock()
 	queued := 0
-	if err := service.cursors.RetryRepaired(ctx, now); err != nil {
-		return 0, err
-	}
 	for ctx.Err() == nil {
 		due, err := service.cursors.ClaimDue(ctx, now, service.workerID, service.lease)
 		if err != nil {

@@ -7,7 +7,11 @@
 -- subscription of a consuming trigger was opened; it holds only while the row's
 -- lease does. Every existing row starts without a problem, and gets its state
 -- with its next poll or subscription.
+--
+-- retry_soon says a credential was changed while the poll ran with the old one: if
+-- that poll fails, the next one is due at once.
 
 ALTER TABLE `poll_cursors` ADD COLUMN `problem` varchar(32) NOT NULL DEFAULT '';
 ALTER TABLE `poll_cursors` ADD COLUMN `problem_since` datetime;
 ALTER TABLE `poll_cursors` ADD COLUMN `connected_at` datetime;
+ALTER TABLE `poll_cursors` ADD COLUMN `retry_soon` numeric NOT NULL DEFAULT false;

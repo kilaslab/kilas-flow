@@ -183,35 +183,49 @@ func TestAFailedPollSaysWhyUntilOneSucceeds(t *testing.T) {
 			t.Errorf("refused: %+v, marked %v", failed, marked)
 		}
 
-		// Its next try is hours away. A credential that changed since makes it due,
-		// and one from before the failure does not. Nor does another workspace's.
+		// Its next try is hours away. A credential a person changed makes it due, one
+		// of another workspace does not, nor does one whose token was renewed.
 		waits := func(when string) {
 			t.Helper()
-			if err := store.RetryRepaired(ctx, time.Now()); err != nil {
-				t.Fatal(err)
-			}
 			if due, err := store.ClaimDue(ctx, time.Now(), "worker", time.Minute); err != nil || len(due) != 0 {
 				t.Fatalf("%s: ClaimDue() = %+v, %v, want nothing due", when, due, err)
 			}
 		}
-		waits("nothing changed")
-		seedCredentialRow(t, db, repository.TenantScope{ID: "drv-poll-state-other"}, "cred-other", nodes.GmailCredentialType)
-		waits("another workspace's credential changed")
-		change := func() {
+		changed := func(scope repository.TenantScope) {
 			t.Helper()
-			if err := db.Exec("UPDATE credentials SET updated_at = ? WHERE id = ?", time.Now().UTC(), "cred-gmail").Error; err != nil {
+			if err := store.RetryRepaired(ctx, scope); err != nil {
 				t.Fatal(err)
 			}
 		}
-		change()
-		if err := store.RetryRepaired(ctx, time.Now()); err != nil {
+		if err := db.Exec("UPDATE credentials SET updated_at = ? WHERE id = ?", time.Now().UTC(), "cred-gmail").Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Postpone(ctx, claim(), later, "worker", triggerproblem.RateLimited); err != nil {
+		waits("a token was renewed")
+		changed(repository.TenantScope{ID: "drv-poll-state-other"})
+		waits("another workspace's credential changed")
+		changed(tenant)
+
+		// The poll that is running read the old credential: it goes again at once
+		// when it fails, and only once.
+		running := claim()
+		changed(tenant)
+		if err := store.Postpone(ctx, running, later, "worker", triggerproblem.LoginRefused); err != nil {
 			t.Fatal(err)
 		}
-		change()
+		if err := store.Postpone(ctx, claim(), later, "worker", triggerproblem.LoginRefused); err != nil {
+			t.Fatal(err)
+		}
+		waits("the new credential was refused too")
+
+		changed(tenant)
+		running = claim()
+		changed(tenant)
+		if err := store.Postpone(ctx, running, later, "worker", triggerproblem.RateLimited); err != nil {
+			t.Fatal(err)
+		}
 		waits("the service asks to be called less often")
+		changed(tenant)
+		waits("it still does")
 
 		// Publishing the repaired workflow does not wait for its next try either.
 		publish()

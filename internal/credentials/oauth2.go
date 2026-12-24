@@ -384,7 +384,7 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, "", fmt.Errorf("the token response could not be read")
+		return nil, "", fmt.Errorf("the token response could not be read: %w", safehttp.RedactError(err))
 	}
 	decoded, parseErr := decodeOAuth2Token(response.Header.Get("Content-Type"), body)
 	if response.StatusCode >= 300 {

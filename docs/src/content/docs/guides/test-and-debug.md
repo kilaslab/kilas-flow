@@ -85,7 +85,8 @@ failure](/concepts/execution-model/#failure-retries-and-tolerance).
 Mail, Google, RSS, RabbitMQ and Kafka triggers ask another service for work. When that
 fails there is no run to look at, so the editor tells you, above the canvas, on the
 trigger and in its panel, with what is wrong and when it tries again. The list of
-workflows shows **Trigger failing**.
+workflows shows **Trigger failing**. Once you change a credential or publish the
+workflow, it tries again at once.
 
 The message never holds an address or a login. The error itself is in the server's log.
 Your backend can read the same from

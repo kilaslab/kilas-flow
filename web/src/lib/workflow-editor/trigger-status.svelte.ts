@@ -95,9 +95,9 @@ export function triggerNotes(triggers: readonly WorkflowTriggerResource[], nodes
 }
 
 /**
- * When to ask the server again, in milliseconds. A trigger that has just begun
- * knows more in a moment, one that waits for a server may wait for long. A workflow whose triggers all wait to be called has none
- * to ask about.
+ * When to ask the server again, in milliseconds: soon while a trigger is only
+ * starting. A workflow whose triggers all wait to be called has none to ask
+ * about.
  */
 export function triggerRefetchInterval(triggers: readonly WorkflowTriggerResource[] | undefined): number | false {
 	if (!triggers || triggers.length === 0) return false;
