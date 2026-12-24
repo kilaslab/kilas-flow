@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -2525,10 +2526,12 @@ func formTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // formFieldsToKilas reads the field rows every n8n form declares — the Form
 // Trigger's, a Form node's page and a form Wait's — into this server's rows.
 //
-// The two shapes match but for three things. n8n keeps each choice in its own
+// The two shapes match but for four things. n8n keeps each choice in its own
 // `{option}` row, and this server reads a list of strings. n8n names a hidden
 // field by fieldName and a block of HTML by elementName, and this server names
-// every field by its label. And a block of HTML is shown here as its text
+// every field by its label. A file field that hands its files over is an
+// `upload` here, because `file` is one that puts them into the item; n8n's takes
+// several files unless it says otherwise. And a block of HTML is shown here as its text
 // only, which the import says, because a page that relied on its markup —
 // a link, an image, a layout — will read differently.
 func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
@@ -2583,9 +2586,14 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 		issues = append(issues, droppedFormFieldSettings(row, fmt.Sprintf("%s.values[%d]", at, index))...)
 		switch field["fieldType"] {
 		case "file", "fileUpload":
-			// The node accepts an upload, but the field's own options are
-			// the form's business rather than the importer's.
-			field["fieldType"] = "file"
+			field["fieldType"], field["multipleFiles"] = nodes.FormFieldUpload, true
+			if several, present := row["multipleFiles"]; present && several != nil {
+				field["multipleFiles"] = several
+			}
+			if types := row["acceptFileTypes"]; types != nil && textOf(types) != "" {
+				field["acceptFileTypes"] = fromN8NValue(types)
+			}
+			issues = append(issues, fileDetails(fmt.Sprintf("%s.values[%d]", at, index)))
 		case "html":
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: fmt.Sprintf("%s.values[%d].html", at, index),
@@ -2610,12 +2618,11 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 var carriedFormFieldKeys = map[string]bool{
 	"fieldLabel": true, "fieldType": true, "placeholder": true, "fieldValue": true, "html": true,
 	"fieldName": true, "elementName": true, "requiredField": true, "multiselect": true, "fieldOptions": true,
+	"acceptFileTypes": true, "multipleFiles": true,
 }
 
 // droppedFormFieldSettings names the settings on one n8n field row that this
-// server does not carry. A file field's accepted types and its several-files
-// switch matter most: a workflow written to receive only a PDF, or a list of
-// files, receives any one file here, and its author has to know that.
+// server does not carry.
 func droppedFormFieldSettings(row map[string]any, at string) []Unsupported {
 	keys := make([]string, 0, len(row))
 	for key, value := range row {
@@ -2628,17 +2635,69 @@ func droppedFormFieldSettings(row map[string]any, at string) []Unsupported {
 	issues := make([]Unsupported, 0, len(keys))
 	for _, key := range keys {
 		reason := fmt.Sprintf("the n8n form field setting %q has no KilasFlow equivalent and was not carried", key)
-		switch key {
-		case "acceptFileTypes":
-			reason = fmt.Sprintf("this file field accepts only %v on n8n; a hosted form here accepts any file type, "+
-				"so check the upload's type in the workflow", row[key])
-		case "multipleFiles":
-			reason = "this file field's choice between one file and several is not carried; a hosted form here " +
-				"takes one file per field"
-		}
 		issues = append(issues, Unsupported{Severity: SeverityDropped, Field: at + "." + key, Reason: reason})
 	}
 	return issues
+}
+
+// jsonFormFilesToKilas is what formFieldsToKilas does to a file field, for a
+// form that is defined using JSON. There n8n takes one file unless the field says
+// otherwise, as this server does. An expression is left as it is: what it gives
+// is known only when the form is shown, and the page then reads n8n's `file` as
+// this server's.
+func jsonFormFilesToKilas(value any) (any, []Unsupported) {
+	rows := gmailLiteralJSONRows(value)
+	if rows == nil {
+		if text, isText := value.(string); isText && formFileInText.MatchString(text) {
+			return value, []Unsupported{{
+				Severity: SeverityLossy, Field: "jsonOutput",
+				Reason: "this form's JSON is made by an expression and may hold a file field, whose files then reach the workflow as " +
+					"base64 text in the item; write its fieldType as \"upload\" to get them as files",
+			}}
+		}
+		return value, nil
+	}
+	rows, changed := slices.Clone(rows), false
+	for index, entry := range rows {
+		row, _ := entry.(map[string]any)
+		if row["fieldType"] != "file" {
+			continue
+		}
+		row = maps.Clone(row)
+		row["fieldType"], changed = nodes.FormFieldUpload, true
+		rows[index] = row
+	}
+	if !changed {
+		return value, nil
+	}
+	return gmailJSONOutput(value, rows), []Unsupported{fileDetails("jsonOutput")}
+}
+
+var formFileInText = regexp.MustCompile(`fieldType["']?\s*:\s*["']file`)
+
+// fileDetails says how a form's file reads differently here.
+func fileDetails(at string) Unsupported {
+	return Unsupported{
+		Severity: SeverityLossy, Field: at,
+		Reason: "what this form's item says of a file is under fileName, mimeType and fileSize here, where n8n has filename, mimetype and size; " +
+			"change the expressions that read those. The files themselves are in the binary fields n8n puts them in",
+	}
+}
+
+// jsonFormFilesToN8N undoes jsonFormFilesToKilas.
+func jsonFormFilesToN8N(value any) any {
+	rows, changed := slices.Clone(gmailLiteralJSONRows(value)), false
+	for index, entry := range rows {
+		if row, _ := entry.(map[string]any); row["fieldType"] == nodes.FormFieldUpload {
+			row = maps.Clone(row)
+			row["fieldType"], changed = "file", true
+			rows[index] = row
+		}
+	}
+	if !changed {
+		return value
+	}
+	return gmailJSONOutput(value, rows)
 }
 
 // formFieldsToN8N writes field rows back in n8n's shape, the reverse of
@@ -2668,6 +2727,14 @@ func formFieldsToN8N(raw any) []any {
 			}
 		}
 		switch row["fieldType"] {
+		case nodes.FormFieldUpload:
+			written["fieldType"], written["multipleFiles"] = "file", false
+			if several, present := row["multipleFiles"]; present {
+				written["multipleFiles"] = several
+			}
+			if types := row["acceptFileTypes"]; types != nil && textOf(types) != "" {
+				written["acceptFileTypes"] = toN8NValue(types)
+			}
 		case "hiddenField":
 			if label, present := written["fieldLabel"]; present {
 				delete(written, "fieldLabel")
@@ -2718,6 +2785,8 @@ func formToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["defineForm"] = define
 		if define == "json" {
 			if value, present := node.Parameters["jsonOutput"]; present && value != nil {
+				value, fileIssues := jsonFormFilesToKilas(value)
+				issues = append(issues, fileIssues...)
 				parameters["jsonOutput"] = fromN8NValue(value)
 			}
 		}
@@ -2790,7 +2859,7 @@ func formToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			parameters["defineForm"] = define
 		}
 		if value, present := node.Parameters["jsonOutput"]; present && value != nil {
-			parameters["jsonOutput"] = toN8NValue(value)
+			parameters["jsonOutput"] = jsonFormFilesToN8N(toN8NValue(value))
 		}
 		if values := formFieldsToN8N(node.Parameters["formFields"]); len(values) > 0 {
 			parameters["formFields"] = map[string]any{"values": values}
@@ -8907,6 +8976,9 @@ func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if _, present := parameters["formFields"]; present {
 		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+	}
+	if value, present := parameters["jsonOutput"]; present {
+		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
 	if gmailMinimumExportVersion(node) > 0 {
 		issues = append(issues, Lossy{
