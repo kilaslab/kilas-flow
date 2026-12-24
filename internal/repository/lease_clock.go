@@ -22,8 +22,8 @@ import (
 // lease of a worker that had died still runs out on time.
 //
 // What it cannot do is judge another machine: a worker whose clock is simply
-// wrong still reads the others' leases by it (operate/deployment, "Clock
-// skew"). A clock stepped back only makes the leases written before it last
+// wrong still reads the others' leases by it (operate/deployment, "What
+// every process needs"). A clock stepped back only makes the leases written before it last
 // longer.
 type leaseClock struct {
 	mu sync.Mutex

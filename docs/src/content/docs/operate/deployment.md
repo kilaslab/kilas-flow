@@ -95,11 +95,10 @@ connections each process takes.
 ### What every process needs
 
 - **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
-- **The same clock.** Run NTP on every machine. A worker whose clock is two thirds of a
-  [lease](#stopping-a-process) ahead takes over runs that are still going, and their HTTP
-  calls and messages happen twice.
-- **The same [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout).**
-  A worker judges the others by its own setting.
+- **The same clock.** Run NTP on every machine. A worker whose clock is 40 seconds ahead of
+  the others takes over runs that are still going, and their HTTP calls and messages
+  happen twice. The log warns at the start when a clock is 10 seconds away from the
+  database's.
 - **The same keys and the same files.** Give them the same `KILASFLOW_` variables, and one
   [shared volume](/operate/deploy-for-saas/#shared-files) for `binary.root`.
 - **`ai.memory_store: database`**, which is the default. With `memory`, each process
@@ -120,9 +119,13 @@ writes the [request log](/concepts/api-endpoints/#monitoring) for up to 4 second
 is too short, so `compose.yaml` sets `stop_grace_period: 20s`. Kubernetes waits 30
 seconds.
 
-If a process is killed, another worker starts its runs again from the first step once
-their lease has run out. A lease is twice `execution.default_timeout`, so four minutes
-by default.
+If a process is killed, another worker starts its runs again from the first step, or
+from the wait they had come through, within about a minute. That is how long a lease
+lasts: a worker renews it every 20 seconds while its run goes on.
+
+A run that was cut off twice makes its third and last attempt alone, so a run that brings
+the server down does not take the others with it. Other such runs wait for it, up to
+five minutes.
 
 ## Sharing a database with your app
 

@@ -39,10 +39,12 @@ The execution's `error.code` names the class of failure:
 | `execution.crashed` | an expired worker lease was handed on twice, so the run was settled instead of given to a third worker |
 | `wait.expired` | a call-resumed wait nobody resumed passed its deadline |
 
-A recovered execution re-runs from the beginning rather than resuming, because
-the checkpoint belongs to a suspension and not to a crash — so side effects of
-the abandoned attempt may happen twice, and the abandoned trace is deleted when
-the lease is reclaimed (docs: concepts/execution-model).
+An execution whose worker died is taken over within about a minute. It re-runs
+from the beginning, or from the last wait it had come through — so side effects of
+the abandoned attempt may happen twice, and that attempt's trace is deleted when
+the lease is reclaimed (docs: concepts/execution-model). Each wait gives it two
+restarts of its own. The last attempt is made by one execution at a time, so one
+that crashes the server is told apart from those that were only there.
 
 ## One node run
 

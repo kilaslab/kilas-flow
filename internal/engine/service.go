@@ -164,8 +164,8 @@ type ServiceDeps struct {
 	// timeout: the lease is renewed by a heartbeat while the worker holds it,
 	// so it only has to be longer than the interval between two renewals, and
 	// a run that takes its full timeout — or a trace that lands just after
-	// it — no longer outlives its own claim. Non-positive derives two run
-	// timeouts with a floor (see leaseDurationOrDefault).
+	// it — no longer outlives its own claim. Non-positive is one minute
+	// (defaultLeaseDuration).
 	LeaseDuration time.Duration
 	// SubworkflowTriggerType is the node type a called workflow starts from.
 	// Empty leaves a sub-workflow call starting from every root, which is what
@@ -745,28 +745,19 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	return true, nil
 }
 
-// defaultLeaseDuration is the shortest claim a worker takes when the
-// deployment names no lease: long enough that recovering a crashed worker is
-// not the first thing every restart does, short enough that an execution whose
-// worker died resumes without an operator.
-const defaultLeaseDuration = 30 * time.Second
+// defaultLeaseDuration is how long a claim lasts without a renewal, and so how
+// long the runs of a worker that died wait for another one. It is renewed every
+// third of it, which leaves a worker that is alive forty seconds of a database
+// that does not answer, or of a machine too busy to run it, before anyone else
+// may take its runs. How long a run may take has no part in it: twice the run
+// timeout, which it used to be, only made a crash cost four minutes.
+const defaultLeaseDuration = time.Minute
 
-// leaseDurationOrDefault decouples the worker lease from the run timeout.
-//
-// The two used to be the same number, which made the claim an assertion about
-// how long a run would take rather than a statement that a worker is alive.
-// Twice the run timeout, with a floor, so a claim covers a run that uses its
-// whole budget and the trace write after it even if no renewal lands; the
-// heartbeat under it is what makes the length almost irrelevant.
 func (service *Service) leaseDurationOrDefault() time.Duration {
 	if service.leaseDuration > 0 {
 		return service.leaseDuration
 	}
-	lease := 2 * service.defaultTimeout
-	if lease < defaultLeaseDuration {
-		lease = defaultLeaseDuration
-	}
-	return lease
+	return defaultLeaseDuration
 }
 
 // leaseHeartbeat renews one worker's claim for as long as the worker holds it.
@@ -824,26 +815,28 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	go func() {
 		defer close(beat.done)
 		defer stopHeartbeat()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		next := time.NewTimer(interval)
+		defer next.Stop()
 		for {
 			select {
 			case <-beat.stop:
 				return
-			case <-ticker.C:
+			case <-next.C:
 			}
 			held, err := beat.renew(heartbeatCtx, false)
 			if err != nil {
-				// A blip costs one renewal when there is still two thirds of
-				// the lease left to spend; the next tick retries. A database
-				// that is unreachable for longer than the lease has a louder
-				// problem than this line.
+				// Two thirds of the lease are left when the first renewal
+				// fails, so it is tried again well before the next one is due.
+				// A database that is unreachable for longer than the lease has
+				// a louder problem than this line.
 				service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
+				next.Reset(interval / 4)
 				continue
 			}
 			if !held {
 				return
 			}
+			next.Reset(interval)
 		}
 	}()
 	return beat

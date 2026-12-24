@@ -71,7 +71,19 @@ const (
 // Past the cap the execution is settled as crashed instead: a failed record an
 // operator can see and deliberately re-queue, rather than a queue entry that is
 // quietly run again every minute.
+//
+// A worker that dies takes all its runs with it, and only one of them need be
+// the reason. So the last attempt is made by one run at a time (lastAttemptHold):
+// the run that kills its worker does it alone, and the others have theirs after
+// it, unharmed. A suspension sets the count back to zero, since what the run did
+// before it is stored and never done again.
 const MaxExecutionReclaims = 2
+
+// lastAttemptHold is how long after its lease ran out a run waits for another
+// run's last attempt to end before it makes its own beside it. A run that
+// brings its worker down does so within its attempt; one that simply takes
+// hours must not keep the others from finishing.
+const lastAttemptHold = 5 * time.Minute
 
 // claimScanLimit bounds how many poisoned rows one claim call settles before it
 // returns empty-handed, so a backlog of crashed executions drains a few per
@@ -945,7 +957,11 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				// process can die between individual trace writes, leaving a partial
 				// attempt that would otherwise conflict with the recovered attempt's
 				// (execution, sequence) and (execution, node, attempt) keys.
-				if err := tx.Where("tenant_id = ? AND execution_id = ?", candidate.TenantID, candidate.ID).Delete(&executionNodeRunModel{}).Error; err != nil {
+				// The runs before the suspension a run continues from stay: they
+				// are not part of the attempt, and nothing would write them again.
+				if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", candidate.TenantID, candidate.ID,
+					resumedWait(tx, candidate.TenantID, candidate.ID).Select("run_count").Limit(1),
+				).Delete(&executionNodeRunModel{}).Error; err != nil {
 					return fmt.Errorf("clear abandoned execution trace: %w", err)
 				}
 			}
@@ -2256,9 +2272,8 @@ func claimWorkWaiting(db *gorm.DB, now time.Time) (bool, error) {
 func claimWorkWaitingQuery(db *gorm.DB, now time.Time) *gorm.DB {
 	executions := db.Statement.Quote(db.NamingStrategy.TableName("executions"))
 	return db.Raw(fmt.Sprintf(`SELECT (SELECT started_at FROM %[1]s WHERE status = %[2]s ORDER BY started_at LIMIT 1) IS NOT NULL
-OR EXISTS (SELECT 1 FROM %[1]s WHERE status IN (%[3]s, %[4]s) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)`,
-		executions, statusLiteral(execution.StatusQueued),
-		statusLiteral(execution.StatusRunning), statusLiteral(execution.StatusCancelling)), now)
+OR EXISTS (SELECT 1 FROM %[1]s WHERE %[3]s)`,
+		executions, statusLiteral(execution.StatusQueued), expiredLease(db)), leaseArguments(now)...)
 }
 
 // claimOrdered is the base of both halves of the claim: the excluded tenants
@@ -2289,7 +2304,24 @@ func claimQueuedQuery(tx *gorm.DB, tenantID string, excluded []string) *gorm.DB 
 // claimExpiredQuery selects the oldest run in progress whose lease has run
 // out (a worker died holding it), locked when lock is set.
 func claimExpiredQuery(tx *gorm.DB, excluded []string, now time.Time, lock bool) *gorm.DB {
-	return claimOrdered(tx, excluded, lock).Where(
-		"(status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
-		string(execution.StatusRunning), string(execution.StatusCancelling), now)
+	return claimOrdered(tx, excluded, lock).Where(expiredLease(tx), leaseArguments(now)...)
+}
+
+// expiredLease is the condition of a run in progress that may be taken over;
+// leaseArguments are its values. A run with one attempt left is passed over
+// while another run makes its last one, up to lastAttemptHold.
+//
+// The count is compared last, for rows that passed everything else, so a claim
+// with no crashed run to look at asks nothing more than before.
+func expiredLease(db *gorm.DB) string {
+	return fmt.Sprintf(`status IN (%[2]s, %[3]s) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
+AND (status = %[3]s OR reclaim_count <> %[4]d OR lease_expires_at <= ? OR NOT EXISTS (
+SELECT 1 FROM %[1]s AS attempt WHERE attempt.status = %[2]s AND attempt.lease_expires_at > ? AND attempt.reclaim_count = %[5]d))`,
+		db.Statement.Quote(db.NamingStrategy.TableName("executions")),
+		statusLiteral(execution.StatusRunning), statusLiteral(execution.StatusCancelling),
+		MaxExecutionReclaims-1, MaxExecutionReclaims)
+}
+
+func leaseArguments(now time.Time) []any {
+	return []any{now, now.Add(-lastAttemptHold), now}
 }
