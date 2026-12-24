@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -346,7 +347,7 @@ func requireAuthority(ctx *Context, verb Verb) error {
 
 		return err
 	}
-	if !who.Scoped() {
+	if !who.Scoped() || verb.Scope != "" && slices.Contains(who.Scopes, verb.Scope) {
 		return nil
 	}
 

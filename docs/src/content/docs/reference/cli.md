@@ -272,12 +272,13 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 
 - **`--yes`.** Without it the command sends nothing and exits 3 with
   `confirmation_required`. An agent passes `--yes` only when the user asked for that step.
-- **A tenant-wide key.** A key with scopes gets exit 3 with `scope_denied`, whatever the
+- **A tenant-wide key**, but for the exceptions below. A key with scopes gets exit 3 with `scope_denied`, whatever the
   flags. Do not retry: use another key or drop the step.
 
 | Needs | Commands |
 | --- | --- |
-| `--yes` and a tenant-wide key | `workflow import`, `activate`, `deactivate`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
+| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |

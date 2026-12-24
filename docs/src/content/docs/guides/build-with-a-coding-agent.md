@@ -122,13 +122,13 @@ For a common job, tell it to start from a [template](/templates/). Programs find
 
 Ask for the output, not only the status. A path that does not exist gives an empty total
 in a run that **succeeded**. Then look the workflow over in the editor and switch it on
-there, because the agent's key cannot.
+there. The agent can only do that with `workflow:activate` in its key, and only for
+workflows it made.
 
 ## What holds it back
 
-- **The key's scopes.** A key with scopes cannot activate, publish, import or delete
-  workflows, save credentials or make keys: it gets `scope_denied`. It can attach your
-  saved credentials and never sees what is in them. One that could be sent to any host,
+- **The key's scopes.** A key with scopes cannot publish, import or delete workflows, save
+  credentials or make keys: it gets `scope_denied`. It can attach your saved credentials and never sees what is in them. One that could be sent to any host,
   such as a bearer token, needs its **Allowed hosts** filled in first. See [all the
   scopes](/operate/tenants/#scoped-api-keys).
 - **`--yes` and `confirm: true`.** Commands that publish, delete, import or store a

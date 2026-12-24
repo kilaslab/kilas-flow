@@ -152,3 +152,58 @@ func TestAScopedKeysReadScopeIsNotAWriteScope(t *testing.T) {
 
 	server.callJSON(t, http.MethodPut, "/api/v1/workflows/"+workflowID, writer, document, http.StatusOK)
 }
+
+// An agent finishes its own work with workflow:activate. What its owner made
+// stays as the owner left it.
+func TestAKeySwitchesOnlyTheWorkflowsItMade(t *testing.T) {
+	server, keys := newAuthenticatedAPI(t, "tenant-a", "tenant-b")
+	scopes := []string{"workflow:write", "workflow:activate"}
+	agent := mintScopedKey(t, server, keys["tenant-a"], "agent", map[string]any{"scopes": scopes})
+	second := mintScopedKey(t, server, keys["tenant-a"], "second agent", map[string]any{"scopes": scopes})
+	stranger := mintScopedKey(t, server, keys["tenant-b"], "agent", map[string]any{"scopes": scopes})
+
+	owners := server.createWorkflowAs(t, keys["tenant-a"], "The owner's")
+	made := server.createWorkflowAs(t, agent, "The agent's")
+	bound := mintScopedKey(t, server, keys["tenant-a"], "bound", map[string]any{"scopes": scopes, "workflowId": owners})
+	path := func(id, action string) string { return "/api/v1/workflows/" + id + "/" + action }
+
+	server.callJSON(t, http.MethodPost, path(made, "activate"), agent, nil, http.StatusOK)
+	server.callJSON(t, http.MethodPost, path(made, "deactivate"), agent, nil, http.StatusOK)
+	server.callJSON(t, http.MethodPost, path(made, "activate"), keys["tenant-a"], nil, http.StatusOK)
+	server.callJSON(t, http.MethodPost, path(owners, "activate"), keys["tenant-a"], nil, http.StatusOK)
+
+	// Saving a revision of the owner's workflow does not make it the agent's.
+	document := workflowDraft(documentReferencing("The owner's, changed"))
+	server.callJSON(t, http.MethodPut, "/api/v1/workflows/"+owners, agent, document, http.StatusOK)
+
+	// A status of zero is any refusal that reads the same for both: whether
+	// another workspace has a workflow by that name is not told.
+	for _, refused := range []struct {
+		who, key, id string
+		status       int
+	}{
+		{"the agent, the owner's", agent, owners, http.StatusForbidden},
+		{"another agent, the first one's", second, made, http.StatusForbidden},
+		{"another workspace", stranger, made, 0},
+		{"the agent, one that isn't there", agent, "wf_missing", 0},
+		{"a bound key, another", bound, made, http.StatusNotFound},
+	} {
+		for _, action := range []string{"activate", "deactivate"} {
+			if got := server.call(t, http.MethodPost, path(refused.id, action), refused.key, nil); got.Code != refused.status && (refused.status != 0 || got.Code != http.StatusForbidden && got.Code != http.StatusNotFound) {
+				t.Errorf("%s: %s = %d %s, want %d", refused.who, action, got.Code, got.Body, refused.status)
+			}
+		}
+	}
+	if stored := server.callJSON(t, http.MethodGet, "/api/v1/workflows/"+owners, keys["tenant-a"], nil, http.StatusOK); stored["active"] != true {
+		t.Errorf("the owner's workflow = %v, want it still active", stored["active"])
+	}
+
+	// A key bound to a workflow was given that one by name.
+	server.callJSON(t, http.MethodPost, path(owners, "deactivate"), bound, nil, http.StatusOK)
+
+	// Publishing a chosen revision stays with the owner.
+	versions := server.call(t, http.MethodPost, path(made, "versions/ver_1/publish"), agent, nil)
+	if versions.Code != http.StatusForbidden {
+		t.Errorf("publish = %d, want 403", versions.Code)
+	}
+}

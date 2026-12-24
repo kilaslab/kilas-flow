@@ -77,13 +77,12 @@ func TestPublishAndActivateAreMintableAndImplyOnlyRead(t *testing.T) {
 	}
 }
 
-// A scoped API key keeps the vocabulary it had: publishing and activation stay
-// with the tenant-wide key, so the key form refuses the two embed-only scopes
-// by name rather than storing a scope its arm would never honour.
-func TestAnAPIKeyCannotHoldTheEmbedOnlyScopes(t *testing.T) {
+// Publishing stays with the tenant-wide key, so the key form refuses the
+// embed-only scope by name rather than storing one its arm would never honour.
+func TestAnAPIKeyCannotHoldTheEmbedOnlyScope(t *testing.T) {
 	t.Parallel()
 
-	for _, scope := range []embed.Scope{embed.ScopePublish, embed.ScopeActivate} {
+	for _, scope := range []embed.Scope{embed.ScopePublish} {
 		_, err := embed.NormalizeKeyScopes([]embed.Scope{embed.ScopeRead, scope})
 		if err == nil {
 			t.Fatalf("NormalizeKeyScopes(%q) accepted it", scope)
@@ -92,9 +91,9 @@ func TestAnAPIKeyCannotHoldTheEmbedOnlyScopes(t *testing.T) {
 			t.Errorf("NormalizeKeyScopes(%q) error = %q, want it to name the scope as embed-only", scope, err)
 		}
 	}
-	normalized, err := embed.NormalizeKeyScopes([]embed.Scope{embed.ScopeRun, embed.ScopeRead})
+	normalized, err := embed.NormalizeKeyScopes([]embed.Scope{embed.ScopeRun, embed.ScopeActivate})
 	if err != nil || len(normalized) != 2 {
-		t.Fatalf("NormalizeKeyScopes(read, run) = %#v, %v, want both kept", normalized, err)
+		t.Fatalf("NormalizeKeyScopes(run, activate) = %#v, %v, want both kept", normalized, err)
 	}
 	if _, err := embed.NormalizeKeyScopes([]embed.Scope{"workflow:delete"}); err == nil {
 		t.Error("NormalizeKeyScopes accepted an unknown scope")

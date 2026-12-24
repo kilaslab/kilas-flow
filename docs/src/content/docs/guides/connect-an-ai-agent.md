@@ -48,13 +48,15 @@ It then gives you a link to the workflow. Two things are yours to do there:
 
 - **Add the credentials.** The agent can use the ones you have saved, but can't read or
   add any.
-- **Switch it on.** Until then its schedule doesn't start it.
+- **Switch it on.** Until then its schedule doesn't start it. To let the agent do this
+  for the workflows it makes itself, add `workflow:activate` to the scopes of its key.
+  Yours stay out of its reach.
 
 ## What the agent can and can't do
 
 | It can | It can't |
 | --- | --- |
-| Read, make and change workflows in your workspace | Switch a workflow on or off, or delete one |
+| Read, make and change workflows in your workspace | Switch your workflows on or off, or delete one |
 | Run a workflow and read the results | Read a saved credential, or save one |
 | Use your saved credentials in a workflow | Use Execute Command or a coding agent node |
 

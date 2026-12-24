@@ -185,7 +185,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/api-keys" \
 | --- | --- | --- |
 | `expiresAt` | string | When the key stops working. Omit for no expiry. |
 | `label` | string, required | How this key will be recognised later. |
-| `scopes` | array of string | workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key. |
+| `scopes` | array of string | workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key. |
 | `workflowId` | string | Narrows a scoped key to one workflow. |
 
 **Answers** `201`:

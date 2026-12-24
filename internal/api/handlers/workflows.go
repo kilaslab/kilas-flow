@@ -1010,12 +1010,17 @@ func (handler *Workflows) Delete(ctx context.Context, input *workflowPathInput) 
 // takes the same compile and catalogue checks the dashboard does. It is also
 // held to its confinement first, the way a publish and a run are: activation
 // pins the latest revision, which may have been saved outside what the
-// session's minted confinement allows. Every other caller is unaffected.
+// session's minted confinement allows. A scoped key holding the scope is held
+// to the same check, and to the workflows it made (ownActivationProblem).
 func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
 	if err := handler.confinedStoredProblem(ctx, input.ID); err != nil {
+		return nil, err
+	}
+	ctx, err := handler.ownActivationProblem(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	tenant := handler.tenant(ctx)
@@ -1071,6 +1076,10 @@ func activationResource(ctx context.Context, stored workflow.StoredWorkflow, not
 // Deactivate is idempotent and retains the previously pinned active revision.
 func (handler *Workflows) Deactivate(ctx context.Context, input *workflowWriteInput) (*workflowOutput, error) {
 	if err := handler.available(false); err != nil {
+		return nil, err
+	}
+	ctx, err := handler.ownActivationProblem(ctx, input.ID)
+	if err != nil {
 		return nil, err
 	}
 	// Unregistering runs before the bindings are dropped; see

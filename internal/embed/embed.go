@@ -49,7 +49,11 @@ const (
 	// ScopeActivate grants activating and deactivating the session's one
 	// workflow: the switch that registers its triggers and takes them down.
 	// Neither write nor publish implies it, and it implies neither of them.
-	// Like ScopePublish it belongs to embed sessions only.
+	//
+	// A scoped API key may hold it too. One bound to a workflow switches that
+	// one. One that is not may switch only the workflows it made itself, so an
+	// agent can finish its own work and never changes what its owner has
+	// running.
 	ScopeActivate Scope = "workflow:activate"
 	// ScopeDatastoreRead grants reads of one datastore's definition and rows.
 	ScopeDatastoreRead Scope = "datastore:read"
@@ -740,8 +744,8 @@ func countSubjects(workflowID, datastoreID string, workspace *Workspace) int {
 
 // NormalizeScopes validates and canonicalises a scope list against the one
 // vocabulary this product has. An embed session accepts every scope in it; an
-// agent token accepts every scope but the two embed-only ones, publish and
-// activate, which NormalizeKeyScopes refuses by name.
+// agent token accepts every scope but the embed-only one, publish, which
+// NormalizeKeyScopes refuses by name.
 func NormalizeScopes(scopes []Scope) ([]Scope, error) {
 	if len(scopes) == 0 {
 		// A session with no scopes could do nothing, so an empty request is a
@@ -768,19 +772,18 @@ func NormalizeScopes(scopes []Scope) ([]Scope, error) {
 
 // NormalizeKeyScopes is NormalizeScopes for a scoped API key.
 //
-// A key keeps the vocabulary it had before publish and activate became embed
-// scopes: its arm of the authority gate refuses publishing and activation
-// whatever it holds, because those stay with the tenant-wide key (§3.2 of the
-// agent-surface design). Minting a key with either scope is therefore refused
-// by name, rather than stored as an authority the gate would never honour.
+// Publishing a named revision stays with the tenant-wide key (§3.2 of the
+// agent-surface design): the key's arm of the authority gate refuses it
+// whatever the key holds. Minting a key with that scope is therefore refused by
+// name, rather than stored as an authority the gate would never honour.
 func NormalizeKeyScopes(scopes []Scope) ([]Scope, error) {
 	normalized, err := NormalizeScopes(scopes)
 	if err != nil {
 		return nil, err
 	}
 	for _, scope := range normalized {
-		if scope == ScopePublish || scope == ScopeActivate {
-			return nil, fmt.Errorf("scope %q is for embed sessions only: an API key cannot publish or change activation, which stay with the tenant-wide key", scope)
+		if scope == ScopePublish {
+			return nil, fmt.Errorf("scope %q is for embed sessions only: an API key with scopes cannot publish a revision, which stays with the tenant-wide key", scope)
 		}
 	}
 	return normalized, nil

@@ -1351,7 +1351,7 @@
             "type": "string"
           },
           "scopes": {
-            "description": "workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key.",
+            "description": "workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key.",
             "items": {
               "type": "string"
             },

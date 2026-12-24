@@ -248,6 +248,39 @@ func (handler *Workflows) confinedStoredProblem(ctx context.Context, workflowID 
 	return handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
 }
 
+// workflowMaker says which API key made a workflow. A store that cannot say
+// leaves a key without the workflows it made.
+type workflowMaker interface {
+	MakerKeyID(ctx context.Context, tenant repository.TenantScope, workflowID string) (string, error)
+}
+
+// ownActivationProblem refuses a scoped key the activation of a workflow it did
+// not make, and returns the context to activate under.
+//
+// A key that is bound to one workflow was given that workflow by name. Any
+// other holds workflow:activate for its own work: the workflows whose first
+// revision it saved. The owner's own stay as the owner left them, running or
+// not. An endpoint it switches on may not take over one that is already served.
+func (handler *Workflows) ownActivationProblem(ctx context.Context, workflowID string) (context.Context, error) {
+	principal, found := auth.PrincipalFrom(ctx)
+	if !found || principal.Kind != auth.KindAPIKey || !principal.Scoped() {
+		return ctx, nil
+	}
+	if strings.TrimSpace(principal.WorkflowID) == "" {
+		var maker string
+		if store, ok := handler.workflows.(workflowMaker); ok {
+			var err error
+			if maker, err = store.MakerKeyID(ctx, handler.tenant(ctx), workflowID); err != nil {
+				return ctx, handler.problem(ctx, err)
+			}
+		}
+		if maker == "" || maker != principal.KeyID {
+			return ctx, huma.Error403Forbidden("This agent token can switch only the workflows it made itself.")
+		}
+	}
+	return repository.WithoutEndpointOverlap(ctx), nil
+}
+
 // embedAllowsCredential reports whether an embed session may see one credential.
 //
 // An internal caller sees every credential in its tenant. An embed session sees

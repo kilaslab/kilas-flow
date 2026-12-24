@@ -181,6 +181,19 @@ func TestAnAgentWorksInItsOwnWorkspaceOnly(t *testing.T) {
 		t.Errorf("the key switched a workflow on: %s", got)
 	}
 
+	// Unless the owner let the agent switch what it makes.
+	trusted := mintScopedKey(t, server, keys["acme"], "trusted", map[string]any{"scopes": append([]string{"workflow:activate"}, agentScopes...)})
+	created, _ = use(t, server.handler, trusted, "workflow_create", map[string]any{"document": document})
+	if err := json.Unmarshal([]byte(created), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if got, failed := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": answer.Data.ID, "confirm": true}); failed || !strings.Contains(got, `"active":true`) {
+		t.Errorf("a key that may switch its own workflow on = %s", got)
+	}
+	if got, failed := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": id, "confirm": true}); !failed || !strings.Contains(got, "made itself") {
+		t.Errorf("it switched on a workflow it did not make: %s", got)
+	}
+
 	// A key held to one workflow stays held to it.
 	other := server.callJSON(t, http.MethodPost, "/api/v1/workflows", keys["acme"], workflowDraft(documentReferencing("Other")), http.StatusCreated)["id"].(string)
 	bound := mintScopedKey(t, server, keys["acme"], "bound", map[string]any{"scopes": []string{"workflow:read"}, "workflowId": id})

@@ -513,6 +513,25 @@ func (store *GORMWorkflowStore) Get(ctx context.Context, tenant TenantScope, wor
 	return store.storedWorkflow(ctx, tenant, model)
 }
 
+// MakerKeyID is the API key that saved a workflow's first revision. It is empty
+// for one a person made in the editor, and for a workflow that is not there.
+func (store *GORMWorkflowStore) MakerKeyID(ctx context.Context, tenant TenantScope, workflowID string) (string, error) {
+	if err := tenant.validate(); err != nil {
+		return "", err
+	}
+	var makers []*string
+	if err := store.db.WithContext(ctx).Model(&workflowVersionModel{}).
+		Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, workflowID, 1).
+		Limit(1).Pluck("actor_key_id", &makers).Error; err != nil {
+		return "", fmt.Errorf("read who made a workflow: %w", err)
+	}
+	if len(makers) == 0 || makers[0] == nil {
+		return "", nil
+	}
+
+	return *makers[0], nil
+}
+
 // GetVersion returns one immutable revision owned by the requested workflow.
 func (store *GORMWorkflowStore) GetVersion(ctx context.Context, tenant TenantScope, workflowID string, revision int) (workflow.Version, error) {
 	if err := tenant.validate(); err != nil {
