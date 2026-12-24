@@ -288,6 +288,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
   correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
   PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
+- [ ] **A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone.** It read
+  UTC. Remove a `.plus({hours: 7})` you added there to make up for that.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write
