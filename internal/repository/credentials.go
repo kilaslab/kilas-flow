@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ import (
 type CredentialRepository interface {
 	Create(context.Context, TenantScope, credentials.Record) (credentials.Record, error)
 	Update(context.Context, TenantScope, string, credentials.Record) (credentials.Record, error)
+	// UpdateRenewedTokens stores what a token endpoint answered, unless the
+	// credential no longer holds the sign-in the tokens were renewed from.
+	UpdateRenewedTokens(ctx context.Context, tenant TenantScope, credentialID string, renewedFrom, token map[string]string) (record credentials.Record, stored bool, err error)
 	List(context.Context, TenantScope) ([]credentials.Record, error)
 	// ListPage is the paginated listing the API serves. List stays for the
 	// in-process callers that want every credential in one go.
@@ -56,6 +60,9 @@ type GORMCredentialStore struct {
 	// resealHook, when set by a test, runs between Reseal opening a row and
 	// writing it back.
 	resealHook func(credentialID string)
+	// updateHook, when set by a test, runs between an update reading the row
+	// and writing it back.
+	updateHook func()
 }
 
 var _ CredentialRepository = (*GORMCredentialStore)(nil)
@@ -114,36 +121,116 @@ func (store *GORMCredentialStore) Create(ctx context.Context, tenant TenantScope
 // An update that does move where the stored secrets are sent — a base URL or
 // host to another server, a wider scope — must send them again, or clear them;
 // see credentials.RequireSecretsOnNewTarget.
+//
+// What is written was merged from the row as it was read, so it is written only
+// over that same row. One that changed in between (a token refresh stored a
+// new refresh token, a Connect finished) is read and merged again: written
+// over, the change would be lost, and a lost refresh token is a credential
+// that has to be connected again.
 func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope, credentialID string, record credentials.Record) (credentials.Record, error) {
+	updated, _, err := store.update(ctx, tenant, credentialID, func(credentialModel, map[string]string) (credentials.Record, bool) {
+		return record, true
+	})
+	return updated, err
+}
+
+// UpdateRenewedTokens merges token, a token endpoint's answer, over the stored
+// payload, and nothing else: a name or scope edited while the endpoint was
+// answering stays.
+//
+// renewedFrom is the resolved payload the tokens were renewed from. When the
+// credential holds another sign-in by now (somebody finished Connect, or an
+// edit cleared the tokens, while the endpoint was answering), nothing is
+// written and stored is false: the tokens belong to the sign-in that was
+// replaced, and written they would quietly take the credential back to it.
+func (store *GORMCredentialStore) UpdateRenewedTokens(ctx context.Context, tenant TenantScope, credentialID string, renewedFrom, token map[string]string) (credentials.Record, bool, error) {
+	return store.update(ctx, tenant, credentialID, func(model credentialModel, stored map[string]string) (credentials.Record, bool) {
+		return credentials.Record{Name: model.Name, Fields: token}, credentials.SameSignIn(model.Type, renewedFrom, stored)
+	})
+}
+
+// credentialUpdateAttempts bounds how often an update is merged again because
+// the row changed under it. Each round means another writer got its change in,
+// so only a storm of writes to one credential reaches the end.
+const credentialUpdateAttempts = 20
+
+// update writes the change that change makes of the stored row and its whole
+// payload, references unresolved. change is asked again when the row changed
+// before the write, and a change it refuses writes nothing.
+func (store *GORMCredentialStore) update(ctx context.Context, tenant TenantScope, credentialID string, change func(credentialModel, map[string]string) (credentials.Record, bool)) (credentials.Record, bool, error) {
 	if err := store.ready(tenant); err != nil {
-		return credentials.Record{}, err
+		return credentials.Record{}, false, err
 	}
-	var model credentialModel
-	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, credentialID).First(&model).Error; err != nil {
-		return credentials.Record{}, mapNotFound(err, "credential")
+	for range credentialUpdateAttempts {
+		var model credentialModel
+		if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, credentialID).First(&model).Error; err != nil {
+			return credentials.Record{}, false, mapNotFound(err, "credential")
+		}
+		previous, stored, err := store.openStored(model)
+		if err != nil {
+			return credentials.Record{}, false, err
+		}
+		record, wanted := change(model, stored)
+		if !wanted {
+			return previous, false, nil
+		}
+		read := model.Payload
+		if err := store.apply(&model, previous, stored, record); err != nil {
+			return credentials.Record{}, false, err
+		}
+		if store.updateHook != nil {
+			store.updateHook()
+		}
+		// Every seal has its own nonce, so the payload that was read names the
+		// one write it came from.
+		result := store.db.WithContext(ctx).Model(&credentialModel{}).
+			Where("tenant_id = ? AND id = ? AND payload = ?", tenant.ID, credentialID, read).
+			Select("name", "payload", "public_fields", "allowed_domains", "updated_at").Updates(&model)
+		if result.Error != nil {
+			return credentials.Record{}, false, fmt.Errorf("update credential: %w", result.Error)
+		}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		// The reference a secret field holds may have changed, so cached values
+		// resolved under this tenant are dropped rather than trusted.
+		store.external.InvalidateTenant(tenant.ID)
+		updated, err := credentialFromModel(model)
+		return updated, true, err
 	}
+	return credentials.Record{}, false, fmt.Errorf("update credential: it kept being changed by other requests; try again")
+}
+
+// openStored reads a row as a record and as its whole payload, both halves.
+func (store *GORMCredentialStore) openStored(model credentialModel) (credentials.Record, map[string]string, error) {
+	previous, err := credentialFromModel(model)
+	if err != nil {
+		return credentials.Record{}, nil, err
+	}
+	sealed, err := store.cipher.Open(model.Payload, credentials.CredentialAAD(model.TenantID, model.ID, model.Type))
+	if err != nil {
+		return credentials.Record{}, nil, err
+	}
+	stored := make(map[string]string, len(sealed)+len(previous.Fields))
+	for key, value := range previous.Fields {
+		stored[key] = value
+	}
+	for key, value := range sealed {
+		stored[key] = value
+	}
+	return previous, stored, nil
+}
+
+// apply merges record over what a row stores and puts the result in model.
+func (store *GORMCredentialStore) apply(model *credentialModel, previous credentials.Record, stored map[string]string, record credentials.Record) error {
 	if record.Type != "" && record.Type != model.Type {
-		return credentials.Record{}, fielderr.New("type", "Type cannot be changed after a credential is created.")
+		return fielderr.New("type", "Type cannot be changed after a credential is created.")
 	}
 	record.Type = model.Type
 
-	previous, err := credentialFromModel(model)
-	if err != nil {
-		return credentials.Record{}, err
-	}
-	stored, err := store.cipher.Open(model.Payload, credentials.CredentialAAD(model.TenantID, model.ID, model.Type))
-	if err != nil {
-		return credentials.Record{}, err
-	}
 	// The starting point is everything stored, both halves, so an omitted
 	// field is kept whichever half it lives in.
-	merged := make(map[string]string, len(stored)+len(previous.Fields)+len(record.Fields))
-	for key, value := range previous.Fields {
-		merged[key] = value
-	}
-	for key, value := range stored {
-		merged[key] = value
-	}
+	merged := maps.Clone(stored)
 	for key, value := range record.Fields {
 		if value == credentials.RedactedValue {
 			// Kept as stored. A placeholder for a field that holds nothing
@@ -156,20 +243,13 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 	credentials.ForgetStaleGoogleAccount(record.Type, previous.Fields, merged)
 	// And a generic OAuth2 token issued by a server, client or scope this
 	// update replaces is not refreshed against the new one.
-	storedAll := make(map[string]string, len(stored)+len(previous.Fields))
-	for key, value := range previous.Fields {
-		storedAll[key] = value
-	}
-	for key, value := range stored {
-		storedAll[key] = value
-	}
-	credentials.ForgetStaleOAuth2Tokens(record.Type, storedAll, merged)
+	credentials.ForgetStaleOAuth2Tokens(record.Type, stored, merged)
 	sent := record.Fields
 	record.Fields = merged
 	// The stored name is passed so a row older than the name cap can still be
 	// updated without renaming it; see credentials.ValidateName.
 	if err := validateCredential(record, model.Name); err != nil {
-		return credentials.Record{}, err
+		return err
 	}
 	// Nor are its stored secrets carried somewhere new: an edit that moves
 	// where they are sent (a base URL or host to another server, a token URL to
@@ -181,21 +261,21 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 		scope = normalizeDomains(record.AllowedDomains)
 	}
 	if err := credentials.RequireSecretsOnNewTarget(
-		credentials.Record{Type: record.Type, Fields: storedAll, AllowedDomains: previous.AllowedDomains},
+		credentials.Record{Type: record.Type, Fields: stored, AllowedDomains: previous.AllowedDomains},
 		credentials.Record{Type: record.Type, Fields: merged, AllowedDomains: scope},
 		sent,
 	); err != nil {
-		return credentials.Record{}, err
+		return err
 	}
 
 	sealed, publicFields, err := store.seal(model.TenantID, model.ID, record.Type, merged)
 	if err != nil {
-		return credentials.Record{}, err
+		return err
 	}
 	if record.AllowedDomains != nil {
 		domains, err := json.Marshal(normalizeDomains(record.AllowedDomains))
 		if err != nil {
-			return credentials.Record{}, fmt.Errorf("encode allowed domains: %w", err)
+			return fmt.Errorf("encode allowed domains: %w", err)
 		}
 		model.AllowedDomains = domains
 	}
@@ -203,13 +283,7 @@ func (store *GORMCredentialStore) Update(ctx context.Context, tenant TenantScope
 	model.Payload = sealed
 	model.PublicFields = publicFields
 	model.UpdatedAt = time.Now().UTC()
-	if err := store.db.WithContext(ctx).Save(&model).Error; err != nil {
-		return credentials.Record{}, fmt.Errorf("update credential: %w", err)
-	}
-	// The reference a secret field holds may have changed, so cached values
-	// resolved under this tenant are dropped rather than trusted.
-	store.external.InvalidateTenant(tenant.ID)
-	return credentialFromModel(model)
+	return nil
 }
 
 // List returns every credential in the tenant without any payload.

@@ -270,3 +270,25 @@ func TestGoogleDefaultsFillAnEmptyAllowlist(t *testing.T) {
 		t.Fatal("googleusercontent hosts must be allowed by the default list")
 	}
 }
+
+func TestSameSignInComparesWhatNamesTheSignIn(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, typeID string
+		held, stored map[string]string
+		want         bool
+	}{
+		{"untouched", credentials.GoogleDriveOAuthType, map[string]string{"refresh_token": "a"}, map[string]string{"refresh_token": "a"}, true},
+		{"another access token", credentials.GoogleDriveOAuthType, map[string]string{"refresh_token": "a", "access_token": "1"}, map[string]string{"refresh_token": "a", "access_token": "2"}, true},
+		{"another refresh token", credentials.GoogleDriveOAuthType, map[string]string{"refresh_token": "a"}, map[string]string{"refresh_token": "b"}, false},
+		{"no refresh token any more", credentials.MicrosoftOutlookOAuthType, map[string]string{"refresh_token": "a"}, map[string]string{"refresh_token": ""}, false},
+		{"kept in a secret manager", credentials.GoogleDriveOAuthType, map[string]string{"refresh_token": "a"}, map[string]string{"refresh_token": "ext://vault/path/key"}, true},
+		{"another Slack user token", credentials.SlackOAuthType, map[string]string{"user_refresh_token": "a"}, map[string]string{"user_refresh_token": "b"}, false},
+		{"another OAuth2 server", credentials.OAuth2Type, map[string]string{"accessTokenUrl": "https://a.example/token"}, map[string]string{"accessTokenUrl": "https://b.example/token"}, false},
+		{"another OAuth2 secret", credentials.OAuth2Type, map[string]string{"clientId": "a", "clientSecret": "1"}, map[string]string{"clientId": "a", "clientSecret": "2"}, true},
+	} {
+		if got := credentials.SameSignIn(test.typeID, test.held, test.stored); got != test.want {
+			t.Errorf("%s: SameSignIn() = %v, want %v", test.name, got, test.want)
+		}
+	}
+}

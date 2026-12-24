@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -252,7 +253,7 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 		delete(token, "scope")
 	}
 	merged := credentials.MergeGoogleToken(fields, token)
-	// Only what the provider returned is written. Update merges it over the
+	// Only what the provider returned is written. The store merges it over the
 	// stored payload, so a field that holds an ext:// reference keeps the
 	// reference; writing back the resolved map would seal the manager's
 	// plaintext into the row in its place.
@@ -261,9 +262,7 @@ func (store *RefreshingCredentialStore) refreshConnectToken(ctx context.Context,
 	// rotates refresh tokens and has retired the old one the moment it
 	// answers, so a run stopped between that answer and the write would leave
 	// the credential holding a refresh token Microsoft no longer accepts.
-	updated, err := store.CredentialRepository.Update(context.WithoutCancel(ctx), tenant, credentialID, credentials.Record{
-		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-	})
+	updated, err := store.storeRenewed(context.WithoutCancel(ctx), tenant, credentialID, fields, token)
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("store refreshed %s token: %w", provider, err)
 	}
@@ -299,10 +298,8 @@ func (store *RefreshingCredentialStore) refreshSlackTokens(ctx context.Context, 
 	}
 	merged := credentials.MergeGoogleToken(fields, token)
 	// Only what Slack returned is written, for the reason the Google path
-	// gives: Update merges it over the stored payload.
-	updated, err := store.CredentialRepository.Update(renewCtx, tenant, credentialID, credentials.Record{
-		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-	})
+	// gives: the store merges it over the stored payload.
+	updated, err := store.storeRenewed(renewCtx, tenant, credentialID, fields, token)
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("store refreshed slack token: %w", err)
 	}
@@ -321,6 +318,25 @@ func renewalLeaseToken(fields map[string]string) string {
 		token += "\n" + user
 	}
 	return token
+}
+
+// errSignInReplaced is a renewal whose answer was not stored, because the
+// credential holds another sign-in by now.
+var errSignInReplaced = errors.New("the credential was connected again or changed while its token was being refreshed")
+
+// renewalRestarts is how often a renewal starts over because the credential
+// was connected again or changed while the token endpoint was answering.
+const renewalRestarts = 3
+
+// storeRenewed stores a token endpoint's answer to a request made with fields.
+// Somebody may have finished Connect while the endpoint was answering, and the
+// tokens it stored are not written over: errSignInReplaced is the answer then.
+func (store *RefreshingCredentialStore) storeRenewed(ctx context.Context, tenant TenantScope, credentialID string, fields, token map[string]string) (credentials.Record, error) {
+	updated, stored, err := store.UpdateRenewedTokens(ctx, tenant, credentialID, fields, token)
+	if err == nil && !stored {
+		err = errSignInReplaced
+	}
+	return updated, err
 }
 
 // microsoftTokenURL is a tenant's token endpoint, or the stand-in a test set.
@@ -419,6 +435,9 @@ func (store *RefreshingCredentialStore) renewOAuth2(ctx context.Context, tenant 
 // lease, when there is one, so concurrent runs on other replicas do too
 // (WithRenewalLease).
 //
+// A credential that was connected again while the token endpoint was answering
+// is read again: its new sign-in's token is the one to use.
+//
 // An error names the credential and what to do, never a token, the secret or
 // the token endpoint's body: the token requests keep all three out of theirs.
 func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant TenantScope, credentialID string, kind renewal) (credentials.Record, map[string]string, error) {
@@ -430,6 +449,11 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 	// over, so waiting past that and two polls means something other than one
 	// renewal is going on: the run is told rather than held.
 	waitUntil := time.Now().Add(store.leaseTTL + 2*store.leasePoll)
+	restarts := 0
+	restart := func(err error) bool {
+		restarts++
+		return errors.Is(err, errSignInReplaced) && restarts <= renewalRestarts
+	}
 	for {
 		record, fields, err := store.CredentialRepository.Resolve(ctx, tenant, credentialID)
 		if err != nil {
@@ -439,7 +463,11 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 			return record, fields, nil
 		}
 		if kind.unleased(fields) {
-			return kind.fetch(ctx, tenant, credentialID, record, fields)
+			record, fields, err = kind.fetch(ctx, tenant, credentialID, record, fields)
+			if restart(err) {
+				continue
+			}
+			return record, fields, err
 		}
 		refreshToken := renewalLeaseToken(fields)
 		if store.claimHook != nil {
@@ -469,6 +497,9 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		}
 		record, fields, done, err := store.refreshHeld(ctx, tenant, credentialID, refreshToken, kind)
 		release()
+		if restart(err) {
+			continue
+		}
 		if err != nil || done {
 			return record, fields, err
 		}
@@ -543,11 +574,9 @@ func (store *RefreshingCredentialStore) fetchOAuth2Token(ctx context.Context, te
 		merged["expiry"] = ""
 	}
 	// Only what the token endpoint returned is written, for the reason the
-	// Google path gives: Update merges it over the stored payload, so a field
+	// Google path gives: the store merges it over the stored payload, so a field
 	// holding an ext:// reference keeps the reference.
-	updated, err := store.CredentialRepository.Update(renewCtx, tenant, credentialID, credentials.Record{
-		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-	})
+	updated, err := store.storeRenewed(renewCtx, tenant, credentialID, fields, token)
 	if err != nil {
 		return credentials.Record{}, nil, fmt.Errorf("store the refreshed oauth2 token: %w", err)
 	}
