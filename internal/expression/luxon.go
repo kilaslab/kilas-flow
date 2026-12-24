@@ -240,9 +240,13 @@ func parseDate(value any, zone *time.Location) (dateValue, error) {
 		return dateOnClock(time.UnixMilli(int64(typed)), zone), nil
 	case string:
 		// A database writes the day and the time with a space between them.
-		parsed, _, err := isoDate(strings.Replace(strings.TrimSpace(typed), " ", "T", 1), zone)
+		text := strings.TrimSpace(typed)
+		if len(text) <= maxISOLength {
+			text = strings.Replace(text, " ", "T", 1)
+		}
+		parsed, _, err := isoDate(text, zone)
 		if err != nil {
-			return dateValue{}, fmt.Errorf("%q is not a date", typed)
+			return dateValue{}, fmt.Errorf("%q is not a date", brief(typed))
 		}
 		return dateValue{at: parsed}, nil
 	default:

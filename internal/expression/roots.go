@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -63,6 +64,10 @@ type nodeRead struct {
 type Lists struct {
 	mu   sync.Mutex
 	made map[listKey][]any
+	// kept is how many bytes the expressions of these items made and handed
+	// back, and full whether that was too much for the server the last time.
+	kept atomic.Int64
+	full atomic.Bool
 }
 
 // listKey is a list by its place: holding it keeps the place from another.
@@ -102,7 +107,7 @@ func (read nodeRead) list(label string, args []any) ([]map[string]any, error) {
 	if len(args) > 0 && !isNullish(args[0]) {
 		index, ok := wholeIndex(args[0])
 		if !ok {
-			return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, jsString(args[0])))
+			return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, brief(args[0])))
 		}
 		output = index
 	}
@@ -290,8 +295,9 @@ func (workflow WorkflowContext) hasNode(name string) (has, known bool) {
 // a name the workflow does not have is a typo or a node renamed or deleted
 // since, fixed in the expression; a node that exists but did not run is on a
 // branch this run did not take or runs after this one, fixed in the graph.
-func noOutputError(form, name string, ctx Context) error {
+func noOutputError(form, name string, ctx *Context) error {
 	has, known := ctx.Workflow.hasNode(name)
+	name = brief(name)
 	switch {
 	case !known:
 		return fmt.Errorf("%s names a node that has not produced output in this run", form)
@@ -439,7 +445,7 @@ func sortedStrings(values []string) []string {
 }
 
 // resolveRoot reads a root that holds a value.
-func resolveRoot(name string, ctx Context) (any, error) {
+func resolveRoot(name string, ctx *Context) (any, error) {
 	switch name {
 	case "$json":
 		return anyMap(ctx.JSON), nil
@@ -516,7 +522,7 @@ func resolveRoot(name string, ctx Context) (any, error) {
 }
 
 // callRoot reads a root that is a function.
-func callRoot(name string, ctx Context, args []any) (any, error) {
+func callRoot(name string, ctx *Context, args []any) (any, error) {
 	switch name {
 	case fromAIRoot:
 		if ctx.FromAIArguments != nil {
@@ -557,17 +563,17 @@ func fromAIArgument(arguments map[string]any, args []any) (any, error) {
 	if len(args) > 3 && !isNullish(args[3]) {
 		return args[3], nil
 	}
-	return nil, fmt.Errorf("tool argument %q was not supplied and $fromAI(%q, …) declares no default", key, key)
+	return nil, fmt.Errorf("tool argument %q was not supplied and $fromAI(%q, …) declares no default", brief(key), brief(key))
 }
 
 // nodeRootValue resolves the `$('Name')` form.
-func nodeRootValue(name string, ctx Context) (any, error) {
+func nodeRootValue(name string, ctx *Context) (any, error) {
 	item, found := ctx.NodeItems[name]
 	if !found {
 		// A node that has not run yet is a mistake in the workflow, not an
 		// absent field: naming a node that never produced anything cannot be
 		// what the author meant, so it fails rather than resolving to nothing.
-		return nil, noOutputError(fmt.Sprintf("$('%s')", name), name, ctx)
+		return nil, noOutputError(fmt.Sprintf("$('%s')", brief(name)), name, ctx)
 	}
 	return nodeWrapper(name, item, ctx, ctx.NodeBranches[name]), nil
 }
@@ -578,20 +584,20 @@ func nodeRootValue(name string, ctx Context) (any, error) {
 // node's latest run unless the third names one. Only the latest run is kept,
 // so naming an earlier one is an error rather than the latest passed off as
 // it; the Code node's $items says the same, in the same words.
-func legacyItems(ctx Context, args []any) (any, error) {
+func legacyItems(ctx *Context, args []any) (any, error) {
 	if len(args) == 0 || isNullish(args[0]) {
 		return ctx.input().all(), nil
 	}
 	name := jsString(args[0])
 	item, found := ctx.NodeItems[name]
 	if !found {
-		return nil, noOutputError(fmt.Sprintf("$items('%s')", name), name, ctx)
+		return nil, noOutputError(fmt.Sprintf("$items('%s')", brief(name)), name, ctx)
 	}
 	output := 0
 	if len(args) > 1 && truthy(args[1]) {
 		index, ok := wholeIndex(args[1])
 		if !ok {
-			return nil, fmt.Errorf("$items() %s", noOutputMessage(name, jsString(args[1])))
+			return nil, fmt.Errorf("$items() %s", noOutputMessage(name, brief(args[1])))
 		}
 		output = index
 	}
@@ -604,7 +610,7 @@ func legacyItems(ctx Context, args []any) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("$items() %s", noOutputMessage(name, strconv.Itoa(output)))
 	}
-	return wrapItems(item.Items[start : start+count]), nil
+	return ctx.Lists.of(item.Items[start : start+count]), nil
 }
 
 // wrapItems is items as the grammar sees them, each with its `json` wrapper.
@@ -666,11 +672,11 @@ func runMessage(name string, run any, latest int) string {
 	case whole && index >= 0 && index < float64(latest) && index == math.Trunc(index):
 		return fmt.Sprintf("reads run %d of node %q, but only its latest run, %d, is kept", int(index), name, latest)
 	}
-	return fmt.Sprintf("names run %s of node %q, which has no such run", jsString(run), name)
+	return fmt.Sprintf("names run %s of node %q, which has no such run", brief(run), name)
 }
 
 // nodeRootMap is the `$node` root: every completed node by display name.
-func nodeRootMap(ctx Context) map[string]any {
+func nodeRootMap(ctx *Context) map[string]any {
 	nodes := make(map[string]any, len(ctx.NodeItems)+len(ctx.Nodes))
 	for name, item := range ctx.NodeItems {
 		nodes[name] = nodeWrapper(name, item, ctx, ctx.NodeBranches[name])
@@ -704,7 +710,7 @@ func nodeRootMap(ctx Context) map[string]any {
 // before they existed) cannot be split, and is read whole as it always was.
 // A branch and a run can be named instead — `.all(1)`, `.first(0, -1)` —
 // which nodeRead serves, as the Code node's read does.
-func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string]any {
+func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[string]any {
 	current := item.JSON
 	switch {
 	case item.Paired != nil:
@@ -740,7 +746,7 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 }
 
 // input is the `$input` root for this context.
-func (ctx Context) input() inputSource {
+func (ctx *Context) input() inputSource {
 	return inputSource{ports: ctx.Input, current: ctx.JSON, lists: ctx.Lists}
 }
 
@@ -748,12 +754,12 @@ func (ctx Context) input() inputSource {
 // then UTC. An unparseable zone is UTC rather than an error, because the
 // compiler refuses unknown zones at save time and an execution that is already
 // running should not fail on the clock.
-func (ctx Context) location() *time.Location {
+func (ctx *Context) location() *time.Location {
 	if ctx.Timezone == "" {
 		return time.UTC
 	}
-	location, err := time.LoadLocation(ctx.Timezone)
-	if err != nil {
+	location := zones.get(ctx.Timezone)
+	if location == nil {
 		return time.UTC
 	}
 	return location
@@ -761,16 +767,16 @@ func (ctx Context) location() *time.Location {
 
 // clock is the instant `$now` and `$today` read. One instant per evaluation, so
 // two expressions in the same parameter tree cannot disagree about the time.
-func (ctx Context) clock() time.Time {
-	return ctx.clockStopped().Now.In(ctx.location())
+func (ctx *Context) clock() time.Time {
+	ctx.stopClock()
+	return ctx.Now.In(ctx.location())
 }
 
-// clockStopped is the context with its clock pinned to the present, unless the
-// caller pinned it. Whatever evaluates more than one expression, or one that
-// may name `$now` twice, stops the clock before the first.
-func (ctx Context) clockStopped() Context {
+// stopClock pins the context's clock to the present, unless the caller pinned
+// it. Whatever evaluates more than one expression, or one that may name `$now`
+// twice, stops the clock before the first.
+func (ctx *Context) stopClock() {
 	if ctx.Now.IsZero() {
 		ctx.Now = time.Now()
 	}
-	return ctx
 }

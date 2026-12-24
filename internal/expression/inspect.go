@@ -149,11 +149,13 @@ func sortedKeys(values map[string]any) []string {
 //
 // Asking the evaluator itself is the point: a root, a global or a function
 // added there is known here with no second list to keep.
-var anywhere = evaluator{ctx: Context{AllowFromAI: true, Tool: map[string]any{}}}
+var anywhere = Context{AllowFromAI: true, Tool: map[string]any{}}
 
 // unresolvable is why a name that is read never has a value, or "".
 func unresolvable(name string) string {
-	_, err := anywhere.identifier(name)
+	place := anywhere
+	asked := evaluator{ctx: &place}
+	_, err := asked.identifier(name)
 	if err == nil {
 		return ""
 	}
