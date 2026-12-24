@@ -129,6 +129,7 @@
 		resolveDefinition,
 		toggleNodesDisabled,
 		setPinnedData,
+		startLeadsTo,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -2951,12 +2952,14 @@
 	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
 	 * It starts the way the last run did, so the server can feed that run's
 	 * outputs where they still hold and execute only what changed. After a reload
-	 * the editor knows of no run, names no trigger, and the server starts from the
-	 * one it knows. It names no input either way, and gets that run's.
+	 * the editor knows of no run, and that run's trigger may be gone or lead
+	 * elsewhere: then no trigger is named, and the server picks where to start. It
+	 * names no input either way, and gets that run's.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
-		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		const started = lastRun?.triggerNodeId;
+		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
 			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
