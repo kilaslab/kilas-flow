@@ -619,7 +619,7 @@
 		"The status the caller is answered with.": "Status yang diterima pemanggil.",
 		"A custom acknowledgement body, sent instead of the default message.": "Isi jawaban sendiri, menggantikan pesan bawaannya.",
 		"Response headers": "Header jawaban",
-		"Headers added to the acknowledgement.": "Header yang ditambahkan ke jawabannya.",
+		"Headers for the answers of the workflow. A Respond to Webhook node that sets the same header wins.": "Header untuk jawaban workflow. Kalau node Respond to Webhook mengisi header yang sama, punya node itu yang dipakai.",
 		"No response body": "Tanpa isi jawaban",
 		"Acknowledge with the status and no body at all.": "Hanya menjawab dengan status, tanpa body.",
 		"Allowed origins (CORS)": "Origin yang boleh (CORS)",

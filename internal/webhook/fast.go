@@ -191,7 +191,7 @@ func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, bindi
 		writeWorkflowError(w)
 		return
 	}
-	writeResponse(w, handler.bound(r, response, binding.TenantID, run.ID))
+	writeResponse(w, handler.bound(r, response, binding, run.ID))
 }
 
 // notStarted reports a run that was refused before it began, which is the

@@ -1817,7 +1817,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				if !found {
 					continue
 				}
-				response = handler.bound(r, response, binding.TenantID, record.ID)
+				response = handler.bound(r, response, binding, record.ID)
 				if ctx.Err() == nil {
 					waited()
 					writeResponse(w, response)
@@ -1898,7 +1898,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
-					writeResponse(w, handler.bound(r, response, binding.TenantID, finished.ID))
+					writeResponse(w, handler.bound(r, response, binding, finished.ID))
 				} else {
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
@@ -2004,7 +2004,7 @@ func terminal(status execution.Status) bool {
 // all — did neither.
 func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind) {
 	options, _ := binding.Parameters["options"].(map[string]any)
-	replaceHeaders(w.Header(), responseHeaderEntries(options["responseHeaders"]))
+	replaceHeaders(w.Header(), triggerHeaders(binding))
 	status := responseStatus(binding)
 
 	if noBody, _ := options["noResponseBody"].(bool); noBody {
@@ -2101,7 +2101,7 @@ func (handler *Handler) respondFromExecution(w http.ResponseWriter, r *http.Requ
 // the caller.
 func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) bool {
 	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, handler.bound(r, response, binding.TenantID, record.ID))
+		writeResponse(w, handler.bound(r, response, binding, record.ID))
 		return true
 	}
 	if record.Status != execution.StatusSucceeded {
@@ -2158,6 +2158,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // node the caller would call the last node. So is a sub-node, which configures
 // another node (see configuresANode). The trigger is the answer only where
 // nothing else ran: its data is the caller's own request.
+//
+// The trigger's response headers go with the answer. A Content-Type among them
+// names what the JSON is (application/hal+json, say).
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2165,6 +2168,7 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 	case "noData":
 		// An empty 200, which is what n8n sends for "No Data" — not a 204: the
 		// option is about the body, not about the status.
+		replaceHeaders(w.Header(), triggerHeaders(binding))
 		w.WriteHeader(status)
 		return
 	case "allEntries":
@@ -2174,7 +2178,7 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 		for _, item := range items {
 			payload = append(payload, itemJSON(item))
 		}
-		writeJSON(w, status, payload)
+		writeItems(w, binding, status, payload)
 		return
 	default:
 		if len(items) == 0 {
@@ -2185,8 +2189,15 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "No item to return was found"})
 			return
 		}
-		writeJSON(w, status, itemJSON(items[0]))
+		writeItems(w, binding, status, itemJSON(items[0]))
 	}
+}
+
+func writeItems(w http.ResponseWriter, binding repository.WebhookBinding, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	replaceHeaders(w.Header(), triggerHeaders(binding))
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // lastNodeItems returns the items of the last node run that produced any.
@@ -2283,13 +2294,30 @@ type nodeResponse struct {
 }
 
 // bound ties a response to the request it answers and to the run that made it.
-func (handler *Handler) bound(r *http.Request, response nodeResponse, tenantID, executionID string) nodeResponse {
+// The headers set on the trigger go with it, except those the node names itself.
+func (handler *Handler) bound(r *http.Request, response nodeResponse, binding repository.WebhookBinding, executionID string) nodeResponse {
+	tenantID := binding.TenantID
+	headers := triggerHeaders(binding)
+	replaceHeaders(headers, response.headers)
+	response.headers = headers
 	if response.channel != "" {
 		response.listen = func(w http.ResponseWriter, response nodeResponse) {
 			handler.openEventStream(w, r, tenantID, executionID, response)
 		}
 	}
 	return handler.withFile(response, tenantID, executionID)
+}
+
+// triggerHeaders are the response headers in a trigger's options.
+func triggerHeaders(binding repository.WebhookBinding) http.Header {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	headers := responseHeaderEntries(options["responseHeaders"])
+	// They are for every answer, and how one is framed differs from the next: a
+	// length that is wrong cuts it off.
+	for _, name := range []string{"Content-Length", "Transfer-Encoding", "Trailer", "Connection"} {
+		headers.Del(name)
+	}
+	return headers
 }
 
 // withFile binds a file response to the execution whose store holds it.
