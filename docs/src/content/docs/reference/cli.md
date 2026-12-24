@@ -538,7 +538,8 @@ kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set --run
 What each node type is called and what it takes.
 
 ```bash
-kilasflow node list --json
+kilasflow node search "send telegram message"        # find one by what it does
+kilasflow node list --json                           # every definition, over 1 MB
 kilasflow node describe kilasflow.httpRequest
 kilasflow node describe httpRequest                  # the short name works too
 kilasflow node describe n8n-nodes-base.httpRequest   # and the n8n name
@@ -557,6 +558,8 @@ kilasflow node grammar
 kilasflow node icon kilasflow.openAi --theme dark --out icon.svg
 ```
 
+- `search` prints the best matches first, 10 of them unless `--limit` says otherwise, with
+  the credential types each can use. `--category Triggers` keeps to one category.
 - `describe` answers with the newest version. A short name that two node types share exits
   2 and names both.
 - `options` and `schema` need `--property`. A field with several modes needs `--mode list`.
@@ -983,6 +986,7 @@ agent](/guides/build-with-a-coding-agent/#4-connect-the-mcp-server) has the clie
 
 ```bash
 kilasflow mcp serve   # over stdin and stdout, for a client that starts it
+kilasflow mcp serve --tools agent   # only the tools an agent needs to build and watch workflows
 ```
 
 - Each command is a tool with underscores in its name, such as `workflow_get` or
@@ -999,6 +1003,9 @@ kilasflow mcp serve   # over stdin and stdout, for a client that starts it
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
+- **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
+  over rather than runs the server. Their lists and texts from a run are cut short, and
+  `meta.open` is the page of the editor that shows the workflow or the run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26`, with tools only:
   no resources, prompts or sampling.
 - `readOnlyHint` marks a tool that only reads, and `destructiveHint` one that destroys,

@@ -128,6 +128,27 @@ describe('an options property', () => {
 		expect(markup).toContain('<option-select');
 		expect(markup).toContain('<option value="sendMessage" selected="">sendMessage</option>');
 	});
+
+	it('is a picker inside a row too, showing the name typed before the row had a list', () => {
+		const items: PropertyDefinition = {
+			key: 'items',
+			label: 'Items',
+			kind: 'fixedCollection',
+			required: true,
+			typeOptions: { multipleValues: true },
+			groups: [
+				{
+					key: 'rows',
+					label: 'Item',
+					fields: [{ key: 'product', label: 'Product', kind: 'options', required: true, loadOptions: { source: 'http', endpoint: '/products', valueField: 'sku' } }]
+				}
+			]
+		};
+
+		const markup = html(items, { rows: [{ product: 'Coffee 250 g' }] });
+
+		expect(markup).toContain('<option value="Coffee 250 g" selected="">Coffee 250 g</option>');
+	});
 });
 
 describe('a code property', () => {
