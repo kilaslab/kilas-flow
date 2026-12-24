@@ -88,7 +88,7 @@ const muchText = 700
 // muchEvery is how often a run with much data starts.
 func (scenario scenario) muchEvery() time.Duration {
 	if scenario.big {
-		return 400 * time.Millisecond
+		return 800 * time.Millisecond
 	}
 	return 4 * time.Second
 }
@@ -989,6 +989,9 @@ func (ledger *ledger) start(ctx context.Context) {
 		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
 		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
 	} {
+		if name == "much" && ledger.bench.scenario.root {
+			continue // They would fill the small disk by themselves.
+		}
 		ledger.pending.Go(func() {
 			ticker := time.NewTicker(traffic.every)
 			defer ticker.Stop()
@@ -1057,13 +1060,16 @@ func soldIn(ctx context.Context, dsn string) ([]string, error) {
 
 // checkMuch makes sure that a kill met runs with much data.
 func (ledger *ledger) checkMuch(tables Tables) error {
-	cut := 0
+	cut, before := 0, 0
 	for _, row := range tables["executions"] {
 		if row["workflow_id"] == ledger.bench.tenant.Workflows["much"] && takenOver(row) {
 			cut++
+			if row["reclaim_count"] == "0" {
+				before++
+			}
 		}
 	}
-	fmt.Printf("  %d runs with much data were cut off\n", cut)
+	fmt.Printf("  %d runs with much data were cut off, %d of them before a pause\n", cut, before)
 	if cut == 0 {
 		return errors.New("no kill met one")
 	}

@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # sixteen ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # eighteen ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -94,6 +94,10 @@ A file sent to an endpoint is read from storage by the run, also by the process
 that begins the run again after a kill. It has to be that request's file. The
 same holds for a hosted form with a file field.
 
+Runs that pause twice with much data go on with all of it, and
+`kill-big-pauses` and `kill-big-pauses-on-workers` send more of them while
+processes are killed. The upgrade holds runs with much data that wait through it.
+
 Ways that part at an IF meet again in a Merge, also in every batch of a loop and
 with a wait in each. The steps behind the Merge run, and the loop hands over all
 of its batches, whatever was killed on the way.
@@ -101,9 +105,10 @@ of its batches, whatever was killed on the way.
 **Soak.** A mix of webhooks, API endpoints, chats, forms, waits, files, loops, reports
 made by expressions and data table writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
-last quarter of the run with the second one, or in a short soak with minutes 35
-to 40, when old runs have begun to go. So a slow leak shows and the warm-up does
-not count. Short soaks only prove that the harness works: an hour
+last quarter of the run with the second one, so that a slow leak shows and the
+warm-up does not count. The sizes of what is pruned are compared from minute 35,
+when old runs have begun to go, and not at all in a soak too short for that.
+Short soaks only prove that the harness works: an hour
 is the least that says anything. Its log gets a line every ten minutes, which
 is what is left when the machine it ran on disappears.
 

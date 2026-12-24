@@ -89,8 +89,8 @@ func javascript(id, code string) object {
 }
 
 // much makes forty items out of the key in the hook's body, with a text of size
-// repetitions in each: with a few hundred it is more than a pause writes down
-// the plain way.
+// repetitions in each. A run with a third of a megabyte is stored in another
+// form while it pauses than a small one.
 func much(size int) object {
 	return javascript("much", fmt.Sprintf(`const key = items[0].json.body.key;
 		return Array.from({length: 40}, (_, n) => ({json: {key, n, text: (key + '-' + n + ';').repeat(%d)}}));`, size))
@@ -98,8 +98,16 @@ func much(size int) object {
 
 // stillMuch fails the run unless its items and the ones much made are there as
 // they were. It changes its own, which nobody else may see, and hands on the
-// first of them, or all.
+// first of them, or all. With hands 0 it looks only at the ones much made, and
+// hands on what it got: a run that a call resumes goes on with the call.
 func stillMuch(id string, size, hands int) object {
+	if hands == 0 {
+		return javascript(id, fmt.Sprintf(`const key = $('hook').first().json.body.key;
+			const made = $('much').all();
+			const wrong = made.findIndex((item, n) => item.json.key !== key || item.json.n !== n || item.json.text !== (key + '-' + n + ';').repeat(%d));
+			if (made.length !== 40 || wrong >= 0) throw new Error('of ' + made.length + ' items the first that changed is ' + wrong);
+			return items;`, size))
+	}
 	return javascript(id, fmt.Sprintf(`const key = $('hook').first().json.body.key;
 		const made = $('much').all();
 		for (const list of [items, made]) {

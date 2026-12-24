@@ -990,13 +990,19 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		}
 		return median(values)
 	}
-	from, to := earlyPart(sampler.rows)
-	facts := map[string]any{"comparedFromMinute": sampler.rows[from]["minutes"], "comparedToMinute": sampler.rows[to]["minutes"]}
+	settledFrom, settledTo := settledPart(sampler.rows)
+	facts := map[string]any{}
 	for _, column := range sampler.columns {
+		// The first quarter is warm-up: caches fill, and connections open. What
+		// is pruned takes longer to settle.
+		from, to := quarter, 2*quarter
+		if pruned(column) && settledTo > 0 {
+			from, to = settledFrom, settledTo
+		}
 		early, late := level(column, from, to), level(column, 3*quarter, len(sampler.rows))
 		facts[column] = []float64{early, late}
 		limit, watched := growthLimit(deployment.Driver, column)
-		if !watched {
+		if !watched || pruned(column) && settledTo == 0 {
 			continue
 		}
 		var err error
@@ -1006,6 +1012,10 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		report.check(column+" is level", err)
 	}
 	report.Facts["medians"] = facts
+	report.Facts["longEnoughForPrunedSizes"] = settledTo > 0
+	if settledTo == 0 {
+		fmt.Println("  too short to tell whether the sizes of what is pruned are level")
+	}
 	report.Facts["requests"] = counts
 	report.Facts["failures"] = failures
 	report.Facts["minutes"] = options.Duration.Minutes()
@@ -1035,23 +1045,29 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	return nil
 }
 
-// settled is a minute after the pruner's first pass that finds runs older than
-// the twenty minutes they are kept for. It comes by every quarter of an hour.
-// The database grows a little until minute 45, which the limits leave room for.
+// settled is the minute from which the sizes of what is pruned are compared.
+// Runs are kept for twenty minutes and the pruner comes by every quarter of an
+// hour, so the first go at minute 30. The database grows a little until minute
+// 45, which the limits leave room for.
 const settled = 35
 
-// earlyPart is what the last quarter is compared with: the second quarter, for
-// the first is warm-up, or what is left of it after settled. In a soak of an
-// hour that is the third quarter's first minutes. One that is too short for
-// that says little either way.
-func earlyPart(rows []map[string]float64) (from, to int) {
+// pruned are the columns that fill up until the pruner has come by.
+func pruned(column string) bool {
+	return column == "runs.stored" || strings.HasPrefix(column, "db.") && strings.HasSuffix(column, "MiB") || column == "files.MiB"
+}
+
+// settledPart is what the last quarter is compared with for them: the second
+// quarter without what is before settled, or the minutes after it where that
+// leaves nothing. A soak in which these run into the last quarter is too short,
+// and to is 0.
+func settledPart(rows []map[string]float64) (from, to int) {
 	quarter := len(rows) / 4
 	from = quarter
 	for from < len(rows) && rows[from]["minutes"] < settled {
 		from++
 	}
 	if to = max(2*quarter, from+quarter/3); to > 3*quarter {
-		return quarter, 2 * quarter
+		return 0, 0
 	}
 	return from, to
 }

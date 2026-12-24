@@ -253,7 +253,7 @@ func seedWorkflows(ctx context.Context, seeded *installation, tenant *Tenant) er
 			stillMuch("first", 1500, 40), node("again", "kilasflow.wait", object{"resume": "timeInterval", "amount": 2, "unit": "seconds"}), stillMuch("second", 1500, 1),
 			callStub("tell", stub, "reminder", "$('hook').first().json.body.key", 0)), true},
 		{"approval", chain("Approval", webhookNode("approval", "POST", "immediate"),
-			much(1500), node("pause", "kilasflow.wait", object{"resume": "webhook"}),
+			much(1500), node("pause", "kilasflow.wait", object{"resume": "webhook"}), stillMuch("made", 1500, 0),
 			callStub("tell", stub, "approval", "$('hook').first().json.body.key", 0)), true},
 		{"failing", chain("Always fails", webhookNode("failing", "POST", "immediate"), node("stop", "kilasflow.stopAndError", object{"errorMessage": expr("'no stock for ' + $json.body.sku")})), true},
 		{"route", branch, true},
