@@ -7,7 +7,7 @@ sidebar:
 
 <!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-KilasFlow has 124 operations, all under `/api/v1`. Paths, methods and operation ids [stay stable](/reference/api-contract/).
+KilasFlow has 125 operations, all under `/api/v1`. Paths, methods and operation ids [stay stable](/reference/api-contract/).
 
 | Group | What you can do |
 | --- | --- |
