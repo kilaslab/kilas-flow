@@ -340,15 +340,15 @@ func (on *cluster) forgetGroup(group string) {
 func TestANoteIsReadBackAndAnotherProgramsIsNot(t *testing.T) {
 	t.Parallel()
 	for _, want := range []note{
-		{partitions: 0, places: map[int32]int64{}, since: map[int32]int64{}}, {partitions: 12, places: map[int32]int64{}, since: map[int32]int64{}},
-		{partitions: 3, places: map[int32]int64{0: 500, 2: 0}, since: map[int32]int64{}},
-		{partitions: 3, places: map[int32]int64{0: 500}, since: map[int32]int64{1: 1766541600000, 4: 1766541600000, 5: 1766541600000, 6: 1766541600000, 9: 3}},
+		{partitions: 0, places: map[int32]int64{}}, {partitions: 12, places: map[int32]int64{}},
+		{partitions: 3, places: map[int32]int64{0: 500, 2: 0}},
+		{partitions: 3, places: map[int32]int64{0: 500}, moment: 1766541600000},
 	} {
-		if got := readNote(want.text()); !reflect.DeepEqual(got, want) {
-			t.Errorf("readNote(%q) = %v, want %v", *want.text(), got, want)
+		if got := readNote(want.text(3)); !reflect.DeepEqual(got, want) {
+			t.Errorf("readNote(%q) = %v, want %v", *want.text(3), got, want)
 		}
 	}
-	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4", "kilasflow:3 1@ms", "kilasflow:3 1@4s", "kilasflow:3 5-2@4ms", "kilasflow:3 0-2000000000@4ms", "kilasflow:3 1,@4ms", "kilasflow:3 0-@4ms"} {
+	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4", "kilasflow:3 ms", "kilasflow:3 -4ms", "kilasflow:3 1@4ms", "kilasflow:3 4s"} {
 		if got := readNote(&text); got.partitions != -1 {
 			t.Errorf("readNote(%q) = %v, want none", text, got)
 		}
@@ -356,24 +356,20 @@ func TestANoteIsReadBackAndAnotherProgramsIsNot(t *testing.T) {
 	if readNote(nil).partitions != -1 {
 		t.Error("no note is a note")
 	}
-	if text := *(note{partitions: 9, since: map[int32]int64{2: 7, 5: 7, 6: 7, 7: 7}}).text(); text != "kilasflow:9 2,5-7@7ms" {
-		t.Errorf("partitions that wait since the same moment are written %q", text)
-	}
-	scattered := note{partitions: maxPartitions, since: map[int32]int64{}}
-	for partition := int32(0); partition < maxPartitions; partition += 3 {
-		scattered.since[partition] = 1766541600000
-	}
-	if text := scattered.text(); len(*text) > longestNote || len(readNote(text).since) < 500 {
-		t.Errorf("a note of %d bytes with %d moments", len(*text), len(readNote(text).since))
-	}
 	// A broker refuses an offset whose note is too long.
 	many := note{partitions: maxPartitions, places: map[int32]int64{}}
 	for partition := range int32(maxPartitions) {
 		many.places[partition] = 1 << 40
 	}
-	text := many.text()
+	text := many.text(1)
 	if got := readNote(text); len(*text) > 4096 || got.partitions != maxPartitions || got.places[0] != 1<<40 || len(got.places) < 100 {
 		t.Errorf("a note of %d bytes with %d places", len(*text), len(got.places))
+	}
+	// All of them come back in one answer, which has a bound here.
+	many.moment = 1766541600000
+	text = many.text(maxPartitions)
+	if got := readNote(text); len(*text)*maxPartitions > answerToOthers/2 || got.partitions != maxPartitions || got.moment != many.moment {
+		t.Errorf("a note of %d bytes beside each of %d offsets says %v", len(*text), maxPartitions, got)
 	}
 }
 

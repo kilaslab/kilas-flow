@@ -2,10 +2,12 @@ package kafkaclient
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -228,7 +230,7 @@ func TestATopicWithoutAnyLeaderEndsTheStart(t *testing.T) {
 	up := on.down(topic, 0, 1)
 	subscription := Subscription{Topic: topic, Group: kafkatest.Unique("group")}
 	err := begin(t, on.settings(), subscription, newTaker().store, quick).failed()
-	if err == nil || !strings.HasPrefix(err.Error(), "none of the 2 partitions") || IsLasting(err) {
+	if err == nil || !strings.HasPrefix(err.Error(), fmt.Sprintf("kafka topic %q has no partition with a leader", topic)) || IsLasting(err) {
 		t.Fatalf("Consume() = %v, want an error that says only that no partition has a leader, and may pass", err)
 	}
 	up()
@@ -299,7 +301,7 @@ func TestTheMomentIsWrittenDownNextToAnotherMember(t *testing.T) {
 	began := time.Now().UnixMilli()
 	running := begin(t, on.settings(), Subscription{Topic: topic, Group: group}, newTaker().store, quick).up()
 	_, noted, err := groupOffsets(context.Background(), on.Admin, Subscription{Topic: topic, Group: group}, []int32{0, 1, 2})
-	if moment := noted.since[1]; err != nil || moment < began || moment > time.Now().UnixMilli() {
+	if moment := noted.moment; err != nil || moment < began || moment > time.Now().UnixMilli() {
 		t.Errorf("the note says %v, %v; want when the trigger came", noted, err)
 	}
 	running.stop()
@@ -376,18 +378,155 @@ func TestABrokerThatIsKnownToBeDownDoesNotEndTheSubscription(t *testing.T) {
 }
 
 // The cluster names a leader that then does not answer for the partition.
-// Starting over does not help, and is not done at every look.
+// Starting over does not help, and is not done at every look, since the group
+// divides its partitions each time.
 func TestStartingOverForALeaderThatDoesNotAnswerIsNotRepeatedSoon(t *testing.T) {
+	t.Parallel()
+	on := newDownCluster(t)
+	topic, group := on.Topic(2), kafkatest.Unique("group")
+	on.fake.Fault(kfake.Fault{Keys: []kmsg.Key{kmsg.ListOffsets}, Topic: topic, Partitions: []int32{1}, Err: kerr.KafkaStorageError, Count: -1})
+	joins := on.fake.Fault(kfake.Fault{Keys: []kmsg.Key{kmsg.JoinGroup}, Group: group, Observe: true, Count: -1})
+	var mu sync.Mutex
+	var told []string
+	taker := newTaker()
+	running := begin(t, on.settings(), Subscription{Topic: topic, Group: group, Offline: func(partitions []int32) {
+		mu.Lock()
+		defer mu.Unlock()
+		told = append(told, fmt.Sprint(partitions))
+	}}, taker.store, quick).up()
+	time.Sleep(20 * quick.check)
+	running.stop()
+	// After 1, 2, 4 and 8 looks. A join is answered twice when the member is new.
+	if got := joins.Hits(); got < 4 || got > 12 {
+		t.Errorf("the group was joined with %d requests in 20 looks, want 5 joins at most, and more than one", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(told, []string{"[1]"}) {
+		t.Errorf("told %v, want the partition that is not read, once", told)
+	}
+}
+
+// The pause between tries grows, and ends with the outage.
+func TestThePauseBetweenTriesGrowsToABound(t *testing.T) {
 	t.Parallel()
 	told := outage{}
 	var pauses []time.Duration
-	for range 8 {
+	for range 7 {
 		told.again(30 * time.Second)
 		pauses = append(pauses, told.pause)
 	}
-	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute, 15 * time.Minute}
+	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute}
 	if !slices.Equal(pauses, want) {
 		t.Fatalf("pauses = %v, want %v", pauses, want)
+	}
+}
+
+// This member gets only the partition that is down, and the other one stays with
+// a program that writes no note. Nothing says since when it waits, so it does
+// not count as connected.
+func TestATriggerThatCannotWriteDownItsMomentIsNotConnected(t *testing.T) {
+	t.Parallel()
+	on := newDownCluster(t)
+	topic, group := on.Topic(2), kafkatest.Unique("group")
+	on.Commit(group, topic, 0, 0)
+	other := on.member(topic, group)
+	on.down(topic, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	polled := make(chan struct{})
+	go func() {
+		defer close(polled)
+		for ctx.Err() == nil {
+			other.PollFetches(ctx)
+			other.AllowRebalance()
+		}
+	}()
+	running := begin(t, on.settings(), Subscription{Topic: topic, Group: group}, newTaker().store, quick)
+	select {
+	case <-running.connected:
+		_, noted, err := groupOffsets(context.Background(), on.Admin, Subscription{Topic: topic, Group: group}, []int32{0, 1})
+		if err != nil || noted.moment == 0 {
+			t.Errorf("connected with nothing written down: %v, %v", noted, err)
+		}
+	case <-running.done:
+		t.Errorf("the subscription ended: %v", running.err)
+	case <-time.After(8 * time.Second):
+		// The other member keeps the partition with the offset.
+	}
+	cancel()
+	<-polled
+	other.CloseAllowingRebalance()
+	// Alone, it gets both.
+	running.up()
+	if _, noted, err := groupOffsets(context.Background(), on.Admin, Subscription{Topic: topic, Group: group}, []int32{0, 1}); err != nil || noted.moment == 0 {
+		t.Errorf("the note says %v, %v; want when the trigger came", noted, err)
+	}
+	running.stop()
+}
+
+// A moment that is over leaves the notes: it would count for the next partition
+// whose offset somebody deletes.
+func TestAMomentThatIsOverLeavesTheNotes(t *testing.T) {
+	t.Parallel()
+	on := newDownCluster(t)
+	topic, group := on.Topic(3), kafkatest.Unique("group")
+	up := on.down(topic, 1)
+	subscription := Subscription{Topic: topic, Group: group}
+	running := begin(t, on.settings(), subscription, newTaker().store, quick).up()
+	said := func() int64 {
+		_, noted, err := groupOffsets(context.Background(), on.Admin, subscription, []int32{0, 1, 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return noted.moment
+	}
+	if said() == 0 {
+		t.Error("the notes say no moment during the outage")
+	}
+	up()
+	kafkatest.Eventually(t, "the notes to say no moment", func() bool { return said() == 0 })
+	running.stop()
+}
+
+// Kafka writes a commit as one batch, with a note beside each offset.
+func TestNoCommitHasMoreOffsetsThanABrokerTakes(t *testing.T) {
+	t.Parallel()
+	on := newDownCluster(t)
+	const partitions = 3 * commitAtOnce
+	topic, group := on.Topic(partitions), kafkatest.Unique("group")
+	var most atomic.Int32
+	on.fake.Fault(kfake.Fault{Keys: []kmsg.Key{kmsg.OffsetCommit}, Group: group, Observe: true, Count: -1, When: func(request kmsg.Request) bool {
+		for _, topic := range request.(*kmsg.OffsetCommitRequest).Topics {
+			most.Store(max(most.Load(), int32(len(topic.Partitions))))
+		}
+		return true
+	}})
+	taker := newTaker()
+	running := begin(t, on.settings(), Subscription{Topic: topic, Group: group}, taker.store, quick).up()
+	if got := most.Swap(0); got != commitAtOnce {
+		t.Errorf("a commit before joining has %d offsets, want %d at most", got, commitAtOnce)
+	}
+	records := make([]*kgo.Record, partitions)
+	for partition := range records {
+		records[partition] = &kgo.Record{Topic: topic, Partition: int32(partition), Value: []byte("x")}
+	}
+	on.Produce(records...)
+	kafkatest.Eventually(t, "a record of each partition", func() bool { return taker.count() == partitions })
+	running.stop()
+	if got := most.Load(); got == 0 || got > commitAtOnce {
+		t.Errorf("a member's commit has %d offsets, want %d at most", got, commitAtOnce)
+	}
+}
+
+func TestOnlyABrokerTheClusterListsIsMissed(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	away := &guard{failing: map[string]dialFailure{"wrong:9092": {since: now.Add(-time.Hour), latest: now, err: errStop}}}
+	if err := away.unreachable(time.Minute, map[string]bool{"wrong:9092": true, "other:9092": true}); !errors.Is(err, errStop) {
+		t.Errorf("a broker the cluster lists and nobody reaches: %v, want why", err)
+	}
+	if err := away.unreachable(time.Minute, map[string]bool{"other:9092": true}); err != nil {
+		t.Errorf("a broker the cluster does not list: %v, want nothing", err)
 	}
 }
 

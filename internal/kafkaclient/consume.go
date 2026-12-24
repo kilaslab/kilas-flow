@@ -231,8 +231,10 @@ type member struct {
 	// positions is the offset after the last record taken for each partition.
 	positions map[int32]int64
 	// waiting are the partitions this member has and does not read yet; see
-	// start.waiting.
-	waiting map[int32]bool
+	// start.waiting. It has a lock of its own, since mu can be held for as long
+	// as a record waits for room.
+	waitingMu sync.Mutex
+	waiting   map[int32]bool
 	// failingSince is when the first of the commits in a row that failed did.
 	failingSince time.Time
 	retryCommit  time.Time
@@ -316,16 +318,12 @@ func (m *member) applyStart(_ context.Context, offsets map[string]map[int32]kgo.
 	m.moving.Store(false)
 	for partition, offset := range offsets[m.subscription.Topic] {
 		if offset.EpochOffset().Offset >= 0 {
-			if _, waits := m.stored[partition]; m.start.carry && !waits {
-				// The same offset again, for the note that goes with it.
-				m.stored[partition], m.start.carry = offset.EpochOffset(), false
-			}
 			continue
 		}
 		if m.start.waiting[partition] {
 			// Left out, the library does not read it.
 			delete(offsets[m.subscription.Topic], partition)
-			m.waiting[partition] = true
+			m.waits(partition, true)
 			continue
 		}
 		place, found := m.start.offsets[partition]
@@ -380,8 +378,18 @@ func (m *member) stands(ctx context.Context) bool {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.start.carry && len(m.stored) == 0 {
+		// The note has to be written before anything else is. An offset the
+		// group has says the same when it is committed again.
+		for partition, offset := range m.client.CommittedOffsets()[m.subscription.Topic] {
+			if offset.Offset >= 0 {
+				m.stored[partition] = offset
+				break
+			}
+		}
+	}
 	m.commit(ctx, m.stored)
-	return len(m.stored) == 0
+	return len(m.stored) == 0 && !m.start.carry
 }
 
 func (m *member) poll(ctx context.Context, wait time.Duration) {
@@ -567,10 +575,11 @@ func (m *member) commit(ctx context.Context, offsets map[int32]kgo.EpochOffset) 
 	// has just ended.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
 	defer cancel()
+	text := m.start.noted.text(m.start.partitions)
 	ctx = kgo.PreCommitFnContext(ctx, func(request *kmsg.OffsetCommitRequest) error {
 		for _, topic := range request.Topics {
 			for index := range topic.Partitions {
-				topic.Partitions[index].Metadata = m.start.noted.text()
+				topic.Partitions[index].Metadata = text
 			}
 		}
 		return nil
@@ -594,6 +603,7 @@ func (m *member) commit(ctx context.Context, offsets map[int32]kgo.EpochOffset) 
 							continue
 						}
 						delete(m.stored, partition.Partition)
+						m.start.carry = false
 					}
 				}
 			})
@@ -655,20 +665,33 @@ func (m *member) release(ctx context.Context, partitions []int32, commit bool) {
 	for partition := range gone {
 		delete(m.stored, partition)
 		delete(m.positions, partition)
+		m.waits(partition, false)
+	}
+}
+
+func (m *member) waits(partition int32, waits bool) {
+	m.waitingMu.Lock()
+	defer m.waitingMu.Unlock()
+	if waits {
+		m.waiting[partition] = true
+	} else {
 		delete(m.waiting, partition)
 	}
 }
 
-// back reports whether a partition this member waits for has a leader.
-func (m *member) back(offline []int32) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+// unread is the partitions that are not read, given those without a leader, and
+// back says that one this member waits for has a leader.
+func (m *member) unread(offline []int32) (unread []int32, back bool) {
+	m.waitingMu.Lock()
+	defer m.waitingMu.Unlock()
+	unread = slices.Clone(offline)
 	for partition := range m.waiting {
 		if !slices.Contains(offline, partition) {
-			return true
+			unread, back = append(unread, partition), true
 		}
 	}
-	return false
+	slices.Sort(unread)
+	return unread, back
 }
 
 // watch ends the subscription for what the library would go on trying in
@@ -703,8 +726,9 @@ func (m *member) watch(ctx context.Context, told *outage) {
 			return
 		case err == nil:
 			missing, failing = 0, time.Time{}
-			told.tell(found.offline)
-			if m.back(found.offline) && time.Now().After(told.next) {
+			unread, back := m.unread(found.offline)
+			told.tell(unread)
+			if back && time.Now().After(told.next) {
 				m.end(errLeaderBack)
 				return
 			}
