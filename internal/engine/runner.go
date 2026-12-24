@@ -860,6 +860,35 @@ func (graph preparedGraph) collects(nodeID string) bool {
 	return sources > 1
 }
 
+// meets reports a node that branches come together in: one with several item
+// inputs, such as a Merge, or one that collects documents. No branch starts it
+// alone.
+func (graph preparedGraph) meets(nodeID string) bool {
+	return itemInputPorts(graph.nodes[nodeID]) > 1 || graph.collects(nodeID)
+}
+
+// loopsBack reports whether the items of a node can come back to it. The steps
+// of a transaction don't count: they run once.
+func (graph preparedGraph) loopsBack(nodeID string) bool {
+	seen := map[string]bool{}
+	for queue := []string{nodeID}; len(queue) > 0; {
+		current := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, edge := range graph.outgoing[current] {
+			target := edge.Target.NodeID
+			if !graph.delivers(edge) || seen[target] || graph.nodes[target].Definition.Transaction {
+				continue
+			}
+			if target == nodeID {
+				return true
+			}
+			seen[target] = true
+			queue = append(queue, target)
+		}
+	}
+	return false
+}
+
 // prepareGraph builds the scheduling shape Run and Resume share from a
 // compiled graph: only the trigger's own subgraph executes, so a node fed by
 // two triggers waits only on the one that fired.
@@ -1166,7 +1195,7 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
 			continue
 		}
-		if graph.nodes[nodeID].Disabled || annotation(graph.nodes[nodeID]) {
+		if graph.nodes[nodeID].Disabled && !graph.meets(nodeID) || annotation(graph.nodes[nodeID]) {
 			continue
 		}
 		if !dependenciesComplete(graph.incoming[nodeID], state.completed) {
@@ -1180,14 +1209,13 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		}
 		ready = append(ready, nodeID)
 	}
-	if len(ready) == 0 {
-		ready = state.late(graph)
-	}
-	if len(ready) == 0 {
+	sort.Strings(ready)
+	var nodeID string
+	if len(ready) > 0 {
+		nodeID = ready[0]
+	} else if nodeID = state.late(graph); nodeID == "" {
 		return pendingInvocation{}, false, nil
 	}
-	sort.Strings(ready)
-	nodeID := ready[0]
 	input, err := nodeInput(completedEdges(graph.incoming[nodeID], state.completed), state.completed, state.runs)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
@@ -1195,22 +1223,54 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
 }
 
-// late is the nodes still waiting for one of several loaders when nothing else
-// in the run can go on. A loader that has not run by then never will: it sits on
-// the arm an IF did not take, or behind a node that is switched off. What the
-// others read is handed over without it, rather than left out of the store by a
+// late is the node to run when nothing else in the run can go on, empty for
+// none: one that several branches meet in and that still waits for some of them.
+// A branch that has not arrived by then never will. It sits on the arm an IF did
+// not take, or behind a node that is switched off. The node runs on what the
+// others delivered, rather than being left out, with all that follows it, by a
 // run that reads succeeded.
-func (state *runState) late(graph preparedGraph) []string {
-	var waiting []string
-	for nodeID, node := range graph.nodes {
-		if _, done := state.completed[nodeID]; done || node.Disabled || !graph.collects(nodeID) {
+//
+// Not one that leads back to a Loop Over Items it is in: that loop may be over,
+// and would begin again.
+func (state *runState) late(graph preparedGraph) string {
+	steps := graph.attached[state.transaction]
+	waiting := map[string]bool{}
+	first := ""
+	for nodeID := range graph.nodes {
+		if _, done := state.completed[nodeID]; done || !graph.meets(nodeID) {
 			continue
 		}
-		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) {
-			waiting = append(waiting, nodeID)
+		// What a failed transaction left undone is not caught up with after it.
+		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
+			continue
+		}
+		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) && (graph.collects(nodeID) || !graph.loopsBack(nodeID)) {
+			waiting[nodeID] = true
+			if first == "" || nodeID < first {
+				first = nodeID
+			}
 		}
 	}
-	return waiting
+	// One of them may be what another waits for, so the first along the way is
+	// the one to run.
+	seen := map[string]bool{first: true}
+	for queue := []string{first}; len(queue) > 0; {
+		current := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, edge := range graph.incoming[current] {
+			source := edge.Source.NodeID
+			if seen[source] || !graph.delivers(edge) {
+				continue
+			}
+			seen[source] = true
+			if waiting[source] {
+				first, queue = source, []string{source}
+				break
+			}
+			queue = append(queue, source)
+		}
+	}
+	return first
 }
 
 // completedEdges is the edges whose source has run or been skipped. For every
@@ -1264,7 +1324,8 @@ func delivered(graph preparedGraph, nodeID string, completed map[string]workflow
 	if len(received) == 0 {
 		return false
 	}
-	return requiredInputsReceived(target, received)
+	// One that is switched off hands on what it got, whatever it would need to run.
+	return target.Disabled || requiredInputsReceived(target, received)
 }
 
 // requiredInputsReceived reports whether every item input a node's definition
@@ -1423,7 +1484,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		// A node with several item inputs is a convergence point: it needs
 		// every branch's items at once, so it is left to the fallback rather
 		// than started with one side of its input.
-		if itemInputPorts(target) > 1 || graph.collects(target.ID) {
+		if graph.meets(target.ID) {
 			continue
 		}
 		items := []workflow.Item{}
