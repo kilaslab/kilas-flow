@@ -131,8 +131,8 @@ kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workfl
 
 ## Check that it works
 
-Send one message, then open **Executions**. Its run is there within a few seconds. If there is none, read the
-server log, for example with `docker compose logs kilasflow`. [When it does not
+Send one message, then open **Executions**. Its run is there within a few seconds. If there is none, open the
+workflow: a notice above the canvas says what is wrong with the trigger. [When it does not
 start](#when-it-does-not-start) says what to do.
 
 - **After you change an active workflow**, press **Publish changes**. Until then the old version runs.
@@ -165,6 +165,7 @@ workflow and the node.
 | The broker is away, or the connection is lost | Tries again after a second, then less and less often, down to once a minute |
 | A refused login, a missing queue or topic, an untrusted certificate, a forbidden host | Tries again after a minute, then down to every half hour. It tries a changed credential or workflow at once. |
 | A message over [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes), 1 MiB by default | Leaves it with the broker, and the ones behind it wait. Raise the limit, take it out of the queue, or [skip it](#skip-a-message) in Kafka. |
+| A Kafka partition has no leader, because its broker is down | Reads the other partitions, and this one once it is back |
 | The workspace's [queue of runs](/operate/configuration-reference/#executionmax_queued_per_tenant) is full | Waits, and leaves the messages with the broker |
 
 - **After you create a missing queue or topic**, deactivate and activate the workflow to connect at once.
