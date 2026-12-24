@@ -128,11 +128,9 @@ kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workfl
 
 ## Check that it works
 
-Send one message, then open **Executions**. Its run is there within a few seconds, with **Poll** under
-*Trigger*.
-
-If there is none, read the server log, with `docker compose logs kilasflow` for example. The editor doesn't
-show a trigger that can't connect. [When it does not start](#when-it-does-not-start) says what to do.
+Send one message, then open **Executions**. Its run is there within a few seconds. If there is none, read the
+server log, for example with `docker compose logs kilasflow`. [When it does not
+start](#when-it-does-not-start) says what to do.
 
 - **After you change an active workflow**, press **Publish changes**. Until then the old version runs.
 - **Execute doesn't read a message.** It runs at once, with an empty item. To build the next steps, [pin a
