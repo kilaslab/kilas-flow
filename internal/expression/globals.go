@@ -45,6 +45,9 @@ var globals = map[string]any{
 type builtinFunc struct {
 	bounds arity
 	call   func(*evaluator, []any) (any, error)
+	// refusal is why the function is known by name and never answers. Every
+	// call to it fails with this, so a check can say so before a run does.
+	refusal error
 }
 
 var builtins = map[string]builtinFunc{}
@@ -150,9 +153,34 @@ func registerBuiltins() {
 			return callRoot(fromAIRoot, e.ctx, args)
 		})
 	}
-	define("$jmespath", arity{min: 1, max: 2}, func(*evaluator, []any) (any, error) {
-		return nil, fmt.Errorf("$jmespath is not available in this runtime; read the field directly or use Object.keys/map/filter")
-	})
+	builtins["$jmespath"] = builtinFunc{
+		bounds:  arity{min: 1, max: 2},
+		refusal: fmt.Errorf("$jmespath is not available in this runtime; read the field directly or use Object.keys/map/filter"),
+	}
+}
+
+// globalFunction is the function a bare call such as `parseInt(…)` or
+// `$items(…)` runs, or why there is none. A call and the check of an
+// expression that has not run (Inspect) both ask here, so they agree.
+func globalFunction(name string) (builtinFunc, error) {
+	function, found := builtins[name]
+	switch {
+	case !found:
+		return builtinFunc{}, fmt.Errorf("%s is not a function", name)
+	case function.refusal != nil:
+		return builtinFunc{}, function.refusal
+	}
+	return function, nil
+}
+
+// function is the namespace's function of that name, as `Math.round` is, or
+// that it has none.
+func (namespace namespaceValue) function(name string) (builtinFunc, error) {
+	function, found := namespaceFuncs[namespace.name][name]
+	if !found {
+		return builtinFunc{}, fmt.Errorf("%s.%s is not a function", namespace.name, name)
+	}
+	return function, nil
 }
 
 func registerNamespaces() {

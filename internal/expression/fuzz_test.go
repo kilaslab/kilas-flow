@@ -67,6 +67,17 @@ func FuzzEvaluate(f *testing.F) {
 		if err != nil {
 			return
 		}
+		// What ran read nothing that never has a value: a check that says
+		// otherwise refuses a workflow that works.
+		inspection, inspectErr := expression.Inspect(template)
+		if inspectErr != nil {
+			t.Fatalf("Evaluate(%q) = %#v, but Inspect refused it: %v", template, value, inspectErr)
+		}
+		for _, name := range inspection.Unresolved {
+			if name.Always {
+				t.Fatalf("Evaluate(%q) = %#v, but Inspect says %s always fails: %s", template, value, name.Name, name.Reason)
+			}
+		}
 
 		lone := len(bodies) == 1 && strings.HasPrefix(template, "{{") && strings.HasSuffix(template, "}}")
 		if !lone {
