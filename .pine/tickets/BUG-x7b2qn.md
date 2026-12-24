@@ -1,6 +1,6 @@
 ---
 id: BUG-x7b2qn
-title: An expression can use more memory and time than a server has
+title: Limits on the memory, depth and text work of one expression
 status: done
 priority: high
 labels:
@@ -12,7 +12,7 @@ updated: "2026-12-24T08:30:00Z"
 
 # Description
 
-The step budget counts what an expression runs, and not what it makes or how long one step takes. Text that a `reduce` doubles, a list that holds itself twice at every level, or a function that calls itself passed every limit. So did a few steps with much work in each: `extractEmail` on a megabyte for every row.
+The step budget counts what an expression runs. It should count too what the expression makes, how long the texts are that it works through and how deep its functions call each other, so that one expression can't slow a server down for everybody.
 
 # Acceptance Criteria
 - [x] What an expression makes is counted before it is made, and stops at 128 MiB held at a time: `TestAnExpressionStopsAtItsLimits`
