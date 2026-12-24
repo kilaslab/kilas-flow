@@ -171,6 +171,8 @@ func TestDateTimeFormatsKeepN8nsDefault(t *testing.T) {
 		"version 2, Unix seconds":      {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","customFormat":"yyyy"}`, "X", ""},
 		"version 2, custom":            {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"yyyy ZZZ"}`, "yyyy ZZZ", ""},
 		"version 2, custom, not given": {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom"}`, nil, "customFormat"},
+		"version 2, the zone's name":   {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"dd ZZZZZ"}`, "dd ZZZZZ", "customFormat"},
+		"version 2, the letters":       {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"'ffff' dd"}`, "'ffff' dd", ""},
 		"version 1, a token too many":  {1, `{"value":"={{ $json.at }}","toFormat":"Do MMMM"}`, "d MMMM", "toFormat"},
 		"version 1, read as":           {1, `{"value":"={{ $json.at }}","toFormat":"X","options":{"fromFormat":"MM/DD/YYYY"}}`, "X", "options.fromFormat"},
 		"version 2, read as":           {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","options":{"fromFormat":"MM/dd/yyyy"}}`, "X", "options.fromFormat"},
@@ -228,15 +230,26 @@ func TestDateTimeVersionOneKeepsItsZone(t *testing.T) {
 // The T of an ISO date needs no quotes in this node, and is the time in n8n.
 func TestAnExportedDateFormatQuotesItsT(t *testing.T) {
 	t.Parallel()
-	node := workflow.Node{ID: "a", Name: "Stamp", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Parameters: map[string]any{
-		"operation": "formatDate", "date": "2026-03-01", "format": "yyyy-MM-ddTHH:mm:ssZZ",
-	}}
-	exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{node}}, registry(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := exportedNode(t, exported.Document, "Stamp").Parameters["customFormat"]; got != "yyyy-MM-dd'T'HH:mm:ssZZ" {
-		t.Errorf("customFormat = %q", got)
+	for format, want := range map[string]string{
+		"yyyy-MM-ddTHH:mm:ssZZ":          "yyyy-MM-dd'T'HH:mm:ssZZ",
+		"yyyy-M-dTHH":                    "yyyy-M-d'T'HH",
+		"ddTH:mm":                        "dd'T'H:mm",
+		"yyyy-MM-ddThh:mm a":             "yyyy-MM-dd'T'hh:mm a",
+		"yyyy-MM-dd'T'HH:mm":             "yyyy-MM-dd'T'HH:mm",
+		"'as in ddTHH' dd T":             "'as in ddTHH' dd T",
+		"T TT":                           "T TT",
+		"={{ $json.on ? 'ddTHH' : '' }}": "={{ $json.on ? 'ddTHH' : '' }}",
+	} {
+		node := workflow.Node{ID: "a", Name: "Stamp", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Parameters: map[string]any{
+			"operation": "formatDate", "date": "2026-03-01", "format": format,
+		}}
+		exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{node}}, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := exportedNode(t, exported.Document, "Stamp").Parameters["customFormat"]; got != want {
+			t.Errorf("customFormat = %q, want %q", got, want)
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package datetime
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,28 +24,76 @@ import (
 // before T was a token have it.
 func Format(instant time.Time, layout string) string {
 	var out strings.Builder
+	eachPart(layout, func(text string, isToken bool, _ int) {
+		if isToken {
+			text = Token(instant, text)
+		}
+		out.WriteString(text)
+	})
+	return out.String()
+}
+
+// eachPart walks a layout: the tokens of it, and the text between them as it is
+// written, with the bytes of the layout it stands in.
+func eachPart(layout string, visit func(text string, isToken bool, width int)) {
 	for index := 0; index < len(layout); {
 		if layout[index] == '\'' {
 			literal, width := quotedLiteral(layout[index:])
-			out.WriteString(literal)
+			visit(literal, false, width)
 			index += width
 			continue
 		}
 		token, width := nextToken(layout[index:])
 		if width == 0 {
-			out.WriteByte(layout[index])
+			visit(layout[index:index+1], false, 1)
 			index++
 			continue
 		}
-		if token == "T" && index > 0 && layout[index-1] == 'd' && strings.HasPrefix(layout[index+1:], "H") {
-			out.WriteString(token)
-		} else {
-			out.WriteString(Token(instant, token))
-		}
+		visit(token, !isBareT(layout, index, token), width)
 		index += width
 	}
+}
+
+// isBareT reports the T between a date and a time that stands without quotes.
+func isBareT(layout string, index int, token string) bool {
+	if token != "T" || index == 0 || layout[index-1] != 'd' {
+		return false
+	}
+	after := layout[index+1:]
+	return strings.HasPrefix(after, "H") || strings.HasPrefix(after, "h")
+}
+
+// ForLuxon is a layout as Luxon itself reads it: the T that needs no quotes
+// here is in quotes.
+func ForLuxon(layout string) string {
+	var out strings.Builder
+	at := 0
+	eachPart(layout, func(text string, isToken bool, width int) {
+		written := layout[at : at+width]
+		if text == "T" && !isToken && written == "T" {
+			written = "'T'"
+		}
+		out.WriteString(written)
+		at += width
+	})
 	return out.String()
 }
+
+// MissingTokens are the tokens of a layout that Luxon has and Token does not,
+// each once.
+func MissingTokens(layout string) []string {
+	var missing []string
+	eachPart(layout, func(text string, isToken bool, _ int) {
+		if isToken && slices.Contains(luxonOnly, text) && !slices.Contains(missing, text) {
+			missing = append(missing, text)
+		}
+	})
+	return missing
+}
+
+// luxonOnly are the weeks of a locale, and the zone's long name with the whole
+// dates and times that end in it.
+var luxonOnly = []string{"n", "nn", "ii", "iiii", "ZZZZZ", "tttt", "TTTT", "ffff", "FFFF"}
 
 // quotedLiteral reads a '…' run, returning its contents and how much of the
 // layout it consumed. Luxon spells a literal quote as ” inside a literal.
@@ -92,8 +141,7 @@ var macros = map[string]string{
 // Token renders one token of Luxon's: a run of one letter. It is the one table
 // of them, which toFormat in an expression reads as well.
 //
-// Of Luxon's tokens it lacks the weeks of a locale (n, ii) and the zone's long
-// name (ZZZZZ, and tttt, TTTT, ffff and FFFF, which end in it).
+// The ones it lacks are luxonOnly, which come out as written.
 func Token(instant time.Time, token string) string {
 	number := func(value int) string {
 		return fmt.Sprintf("%0*d", len(token), value)

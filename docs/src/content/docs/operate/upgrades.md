@@ -275,7 +275,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   | `L`, repeated up to `LLLLL`, and `MMMMM`, `ccccc`, `EEEEE` | the letters | the month, and the first letter of a month or weekday |
   | `G`, `GG`, `GGGGG`, `u`, `uu`, `uuu`, `kk`, `kkkk`, `qq`, `yyyyyy` | the letters | the era, the fraction of the second, the ISO week's year, the quarter, the year |
 
-  Put a word in single quotes: `dd MMMM 'at' HH:mm`. The `T` in `yyyy-MM-ddTHH:mm` still needs none.
+  Put a word in single quotes: `dd MMMM 'at' HH:mm`. The `T` between a day and an hour
+  still needs none, as in `yyyy-MM-ddTHH:mm` and `yyyy-MM-ddThh:mm`. Any other `T` does.
 - [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
 - [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and

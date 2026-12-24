@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -3864,6 +3865,13 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		if layout == "custom" {
 			layout = stringParameter(node.Parameters, "customFormat")
 		}
+		if missing := datetime.MissingTokens(layout); len(missing) > 0 && !strings.HasPrefix(layout, "=") {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "customFormat",
+				Reason: fmt.Sprintf("this node has no token that writes the same as %s of the format's, and writes the letters instead: "+
+					"take another token, or format the date in a Code node", strings.Join(missing, ", ")),
+			})
+		}
 		if layout != "" {
 			parameters["format"] = fromN8NValue(layout)
 		} else {
@@ -4145,9 +4153,9 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	// n8n reads Custom Format only when Format is set to custom.
 	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
-		if layout, isText := value.(string); isText {
+		if layout, isText := value.(string); isText && !strings.HasPrefix(layout, "=") {
 			// The T that needs no quotes here is the time in n8n.
-			value = strings.ReplaceAll(layout, "ddTHH", "dd'T'HH")
+			value = datetime.ForLuxon(layout)
 		}
 		parameters["format"] = "custom"
 		parameters["customFormat"] = toN8NValue(value)
