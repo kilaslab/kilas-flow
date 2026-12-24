@@ -101,6 +101,9 @@ type Handler struct {
 	streamTimes eventStreamTimes
 	limits      Limits
 	logger      *slog.Logger
+	// now is the clock a trigger's filter reads. Nil means time.Now; a test
+	// pins it.
+	now func() time.Time
 	// requireAuth is the deployment switch that refuses a delivery to any
 	// trigger that does not authenticate its callers. Off by default, because
 	// an imported workflow arrives with a trigger that has never authenticated
@@ -154,6 +157,29 @@ type Handler struct {
 	// formFollow keeps somebody whose run pauses before a form's next page.
 	// Nil thanks them instead.
 	formFollow *FormFollow
+}
+
+// TimezoneReader answers the zone a workflow version's runs read the clock in.
+// The engine's Service implements it.
+type TimezoneReader interface {
+	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
+}
+
+var _ TimezoneReader = (*engine.Service)(nil)
+
+// filterClock is the clock of a trigger's own filter: the one the run would
+// read. A runner that cannot tell the zone leaves it UTC.
+func (handler *Handler) filterClock(ctx context.Context, binding repository.WebhookBinding) triggerfilter.Clock {
+	clock := triggerfilter.Clock{}
+	if handler.now != nil {
+		clock.Now = handler.now()
+	}
+	if reader, ok := handler.runner.(TimezoneReader); ok {
+		clock.Timezone = func() (string, error) {
+			return reader.WorkflowTimezone(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
+		}
+	}
+	return clock
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -595,7 +621,15 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	// the trigger kind's: the same 200 "filtered" answer, so a sender treats an
 	// event the workflow did not want exactly like one the node was restricted
 	// away from, and no execution is created for either.
-	if filtered := triggerfilter.Check(binding.Parameters, item); !filtered.Matched {
+	filtered, err := triggerfilter.Check(binding.Parameters, item, handler.filterClock(r.Context(), binding))
+	if err != nil {
+		handler.logger.Error("a trigger filter could not read its workflow's time zone",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		answerNotStarted(w, err)
+		return
+	}
+	if !filtered.Matched {
 		handler.logger.Info("a delivery was filtered out by its trigger filter",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "reason", filtered.Reason)
 		handler.count(binding.TenantID, metrics.WebhookFiltered)

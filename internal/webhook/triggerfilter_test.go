@@ -6,8 +6,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
@@ -88,5 +91,65 @@ func TestTriggerFilterDropsNonMatchingDeliveriesBeforeQueueing(t *testing.T) {
 		if outcomes[index] != entry {
 			t.Errorf("outcomes[%d] = %q, want %q", index, outcomes[index], entry)
 		}
+	}
+}
+
+// `$today` in a trigger's filter is the day the run itself would see: the
+// workflow's zone, then the instance's. At 03:00 in Jakarta UTC still has the
+// day before, and the delivery was filtered out.
+func TestTriggerFilterReadsTheClockInTheWorkflowsZone(t *testing.T) {
+	store := &unreadableVersions{}
+	h := newHarnessWith(t, func(deps *engine.ServiceDeps) {
+		deps.DefaultTimezone = "Asia/Tokyo"
+		store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+		deps.Executions = store
+	})
+	h.handler.(*webhook.Handler).WithFilterClockForTest(func() time.Time {
+		return time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC)
+	})
+	deliver := func(t *testing.T, settings map[string]any, hour int) *httptest.ResponseRecorder {
+		t.Helper()
+		document := webhookDocument("By the clock", map[string]any{
+			"path": "inbound", "httpMethod": http.MethodPost, "responseMode": "immediate",
+			triggerfilter.ParameterKey: map[string]any{"combinator": "and", "conditions": []any{
+				map[string]any{
+					"leftValue": map[string]any{"mode": "expression", "value": "{{ $today.day }}"}, "rightValue": 24,
+					"operator": map[string]any{"type": "number", "operation": "equals"},
+				},
+				map[string]any{
+					"leftValue": map[string]any{"mode": "expression", "value": "{{ $now.hour }}"}, "rightValue": hour,
+					"operator": map[string]any{"type": "number", "operation": "equals"},
+				},
+			}},
+		})
+		document.Settings = settings
+		response := httptest.NewRecorder()
+		h.handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, h.url(t, h.activate(t, document)), strings.NewReader(`{}`)))
+		return response
+	}
+	for name, test := range map[string]struct {
+		settings map[string]any
+		hour     int
+	}{
+		"its own zone":        {map[string]any{"timezone": "Asia/Jakarta"}, 3},
+		"the instance's zone": {map[string]any{}, 5},
+		"n8n's DEFAULT":       {map[string]any{"timezone": "DEFAULT"}, 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := h.queuedCount()
+			response := deliver(t, test.settings, test.hour)
+			if response.Code != http.StatusOK || h.queuedCount() != before+1 {
+				t.Fatalf("the delivery answered %d %s and queued %d, want one run", response.Code, response.Body, h.queuedCount()-before)
+			}
+		})
+	}
+
+	// Without the zone nothing is known about the event, so the sender is told
+	// to come back, and not that its event was unwanted.
+	store.away.Store(true)
+	before := h.queuedCount()
+	response := deliver(t, map[string]any{"timezone": "Asia/Jakarta"}, 3)
+	if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" || h.queuedCount() != before {
+		t.Fatalf("while the database is away the delivery answered %d %s, want 503 and a time to retry", response.Code, response.Body)
 	}
 }

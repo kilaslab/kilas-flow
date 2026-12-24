@@ -19,6 +19,8 @@ import (
 type Runner interface {
 	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
 	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
+	// WorkflowTimezone is the zone a trigger's filter reads the clock in.
+	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
 }
 
 // SubscriptionStore reads what the tenant's active workflows listen for: the
@@ -40,6 +42,7 @@ type Service struct {
 	claims        DeliveryClaims
 	runner        Runner
 	window        time.Duration
+	clock         func() time.Time
 }
 
 // NewService builds the fan-out. A non-positive window falls back to the
@@ -49,7 +52,7 @@ func NewService(subscriptions SubscriptionStore, claims DeliveryClaims, runner R
 	if window <= 0 {
 		window = repository.DefaultDeliveryWindow
 	}
-	return &Service{subscriptions: subscriptions, claims: claims, runner: runner, window: window}
+	return &Service{subscriptions: subscriptions, claims: claims, runner: runner, window: window, clock: time.Now}
 }
 
 // Event is one published host event.
@@ -179,7 +182,11 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		// A trigger whose filter refuses the event hands it to the workflow's
 		// next listening trigger, if any. Only when none admits it is the
 		// workflow reported as filtered, once, with the last refusal's reason.
-		if check := admits(target, triggerItem); !check.Matched {
+		check, err := service.admits(ctx, tenant, target, triggerItem)
+		if err != nil {
+			return Result{}, err
+		}
+		if !check.Matched {
 			if !laterTriggerOf(targets, index) {
 				reached[target.WorkflowID] = true
 				result.Filtered = append(result.Filtered, Filtered{
@@ -269,16 +276,22 @@ func (service *Service) queue(ctx context.Context, tenant repository.TenantScope
 }
 
 // admits checks one subscription's trigger filter against the item its
-// trigger would emit.
-func admits(target repository.HostEventTarget, encoded json.RawMessage) triggerfilter.Result {
+// trigger would emit. An error says that the workflow could not be read: the
+// publish fails, and its retry finishes the fan-out.
+func (service *Service) admits(ctx context.Context, tenant repository.TenantScope, target repository.HostEventTarget, encoded json.RawMessage) (triggerfilter.Result, error) {
 	if target.Filter == nil {
-		return triggerfilter.Result{Matched: true}
+		return triggerfilter.Result{Matched: true}, nil
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		return triggerfilter.Result{Reason: fmt.Sprintf("the trigger item could not be read: %v", err)}
+		return triggerfilter.Result{Reason: fmt.Sprintf("the trigger item could not be read: %v", err)}, nil
 	}
-	return triggerfilter.CheckFilter(target.Filter, decoded)
+	return triggerfilter.CheckFilter(target.Filter, decoded, triggerfilter.Clock{
+		Now: service.clock(),
+		Timezone: func() (string, error) {
+			return service.runner.WorkflowTimezone(ctx, tenant, target.WorkflowID, target.WorkflowVersionID)
+		},
+	})
 }
 
 // laterTriggerOf reports whether another subscription of the same workflow

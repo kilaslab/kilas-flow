@@ -91,8 +91,8 @@ func TestATriggerFilterComparesDates(t *testing.T) {
 	declared := dateCondition(dateExpression("{{ $json.due.toDateTime() > $now }}"), "boolean", "true", nil)
 	for days, want := range map[int]bool{1: true, -1: false} {
 		item := map[string]any{"due": time.Now().AddDate(0, 0, days).UTC().Format(time.RFC3339)}
-		if got := triggerfilter.Check(map[string]any{triggerfilter.ParameterKey: declared}, item); got.Matched != want {
-			t.Errorf("due in %d days: matched = %v (%s), want %v", days, got.Matched, got.Reason, want)
+		if got, err := triggerfilter.Check(map[string]any{triggerfilter.ParameterKey: declared}, item, triggerfilter.Clock{}); err != nil || got.Matched != want {
+			t.Errorf("due in %d days: matched = %v (%s), %v, want %v", days, got.Matched, got.Reason, err, want)
 		}
 	}
 }

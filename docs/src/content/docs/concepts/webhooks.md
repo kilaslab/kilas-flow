@@ -181,6 +181,9 @@ leaves nothing under Executions.
 }
 ```
 
+`$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
+the workflow itself.
+
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
 

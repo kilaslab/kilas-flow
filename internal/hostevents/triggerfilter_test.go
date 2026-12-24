@@ -3,6 +3,7 @@ package hostevents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -127,5 +128,37 @@ func TestPublishTriesEveryTriggerOfAWorkflowBeforeFiltering(t *testing.T) {
 	}
 	if got := len(runner.queued); got != 1 {
 		t.Fatalf("queued %d executions, want one", got)
+	}
+}
+
+// A filter's `$today` is each workflow's own: one event can fall on two days.
+func TestPublishReadsAFiltersClockInTheWorkflowsZone(t *testing.T) {
+	today := map[string]any{"conditions": []any{map[string]any{
+		"leftValue": map[string]any{"mode": "expression", "value": "{{ $today.day }}"}, "rightValue": 24.0,
+		"operator": map[string]any{"type": "number", "operation": "equals"},
+	}}}
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"message.received": {
+			{WorkflowID: "wf_jakarta", WorkflowVersionID: "v1", NodeID: "n1", Filter: today},
+			{WorkflowID: "wf_utc", WorkflowVersionID: "v1", NodeID: "n1", Filter: today},
+		},
+	}}
+	runner := &fakeRunner{zones: map[string]string{"wf_jakarta": "Asia/Jakarta"}}
+	service := NewService(subscriptions, &fakeClaims{}, runner, time.Minute)
+	service.clock = func() time.Time { return time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC) }
+
+	event := Event{Type: "message.received", Payload: json.RawMessage(`{}`)}
+	result, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event)
+	if err != nil {
+		t.Fatalf("Publish() error = %v", err)
+	}
+	if want := []string{"wf_jakarta"}; !reflect.DeepEqual(runner.queued, want) || len(result.Filtered) != 1 {
+		t.Fatalf("queued = %v and filtered = %+v, want the workflow where it is the 24th alone", runner.queued, result.Filtered)
+	}
+
+	// Not knowing the day is no reason to drop the event.
+	runner.zoneErr = repository.ErrUnavailable
+	if result, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event); !errors.Is(err, repository.ErrUnavailable) {
+		t.Fatalf("Publish() = %+v, %v, want the failed read, so that the host publishes again", result, err)
 	}
 }

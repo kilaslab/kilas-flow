@@ -1,9 +1,21 @@
 package triggerfilter
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
+
+// checked is Check without a clock of its own.
+func checked(t *testing.T, parameters, item map[string]any) Result {
+	t.Helper()
+	result, err := Check(parameters, item, Clock{})
+	if err != nil {
+		t.Fatalf("Check() error = %v", err)
+	}
+	return result
+}
 
 func expr(template string) map[string]any {
 	return map[string]any{"mode": "expression", "value": template}
@@ -32,7 +44,7 @@ func TestCheckWithoutAFilterMatchesEveryItem(t *testing.T) {
 		"empty object":  {ParameterKey: map[string]any{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if result := Check(parameters, map[string]any{"body": map[string]any{}}); !result.Matched {
+			if result := checked(t, parameters, map[string]any{"body": map[string]any{}}); !result.Matched {
 				t.Fatalf("Check() = %+v, want a match", result)
 			}
 		})
@@ -42,12 +54,12 @@ func TestCheckWithoutAFilterMatchesEveryItem(t *testing.T) {
 func TestCheckResolvesExpressionsAgainstTheTriggerItem(t *testing.T) {
 	parameters := map[string]any{ParameterKey: channelFilter("whatsapp")}
 
-	matched := Check(parameters, map[string]any{"body": map[string]any{"channel": "whatsapp"}})
+	matched := checked(t, parameters, map[string]any{"body": map[string]any{"channel": "whatsapp"}})
 	if !matched.Matched || matched.Reason != "" {
 		t.Fatalf("matching item: Check() = %+v, want a match with no reason", matched)
 	}
 
-	filtered := Check(parameters, map[string]any{"body": map[string]any{"channel": "email"}})
+	filtered := checked(t, parameters, map[string]any{"body": map[string]any{"channel": "email"}})
 	if filtered.Matched {
 		t.Fatal("non-matching item: Check() matched, want it filtered out")
 	}
@@ -83,7 +95,7 @@ func TestCheckCombinesConditionsWithOr(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			if got := Check(parameters, testCase.item).Matched; got != testCase.want {
+			if got := checked(t, parameters, testCase.item).Matched; got != testCase.want {
 				t.Fatalf("Check().Matched = %v, want %v", got, testCase.want)
 			}
 		})
@@ -100,7 +112,7 @@ func TestCheckFiltersOutWhenTheFilterCannotBeEvaluated(t *testing.T) {
 			},
 		},
 	}
-	result := Check(map[string]any{ParameterKey: strict}, map[string]any{"body": map[string]any{"count": "many"}})
+	result := checked(t, map[string]any{ParameterKey: strict}, map[string]any{"body": map[string]any{"count": "many"}})
 	if result.Matched {
 		t.Fatal("a strict type failure matched, want the event filtered out")
 	}
@@ -116,7 +128,7 @@ func TestCheckFiltersOutAMalformedFilter(t *testing.T) {
 		"no operator":        map[string]any{"conditions": []any{map[string]any{"leftValue": "a"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			result := Check(map[string]any{ParameterKey: declared}, map[string]any{})
+			result := checked(t, map[string]any{ParameterKey: declared}, map[string]any{})
 			if result.Matched || result.Reason == "" {
 				t.Fatalf("Check() = %+v, want it filtered out with a reason", result)
 			}
@@ -134,5 +146,55 @@ func TestPropertyIsAnOptionalConditionsParameter(t *testing.T) {
 	}
 	if definition.Kind != "conditions" {
 		t.Fatalf("Kind = %q, want conditions", definition.Kind)
+	}
+}
+
+// `$now` and `$today` are the workflow's, not UTC's: at 03:00 in Jakarta it is
+// still the day before in London.
+func TestCheckReadsTheClockInTheWorkflowsZone(t *testing.T) {
+	now := time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC)
+	for name, test := range map[string]struct {
+		left, right any
+		zone        string
+		want        bool
+	}{
+		"today is the local day":      {expr("{{ $today.day }}"), 24, "Asia/Jakarta", true},
+		"and not the day in UTC":      {expr("{{ $today.day }}"), 23, "Asia/Jakarta", false},
+		"now is the local hour":       {expr("{{ $now.hour }}"), 3, "Asia/Jakarta", true},
+		"west of UTC":                 {expr("{{ $now.hour }}"), 15, "America/New_York", true},
+		"no zone is UTC":              {expr("{{ $today.day }}"), 23, "", true},
+		"a date without an offset":    {expr("{{ $json.at.toDateTime().toUTC().hour }}"), 1, "Asia/Jakarta", true},
+		"a clock on the right side":   {24, expr("{{ $today.day }}"), "Asia/Jakarta", true},
+		"the instant is the same one": {expr("{{ $now.toMillis() }}"), float64(now.UnixMilli()), "Asia/Jakarta", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			filter := map[string]any{"combinator": "and", "options": map[string]any{"typeValidation": "loose"}, "conditions": []any{map[string]any{
+				"leftValue": test.left, "rightValue": test.right,
+				"operator": map[string]any{"type": "number", "operation": "equals"},
+			}}}
+			result, err := Check(map[string]any{ParameterKey: filter}, map[string]any{"at": "2026-12-24T08:00:00"},
+				Clock{Now: now, Timezone: func() (string, error) { return test.zone, nil }})
+			if err != nil || result.Matched != test.want {
+				t.Fatalf("Check() = %+v, %v, want matched = %v", result, err, test.want)
+			}
+		})
+	}
+}
+
+// Asking for the zone can take a read of the workflow. A filter without an
+// expression does not ask, and a zone that cannot be read decides nothing.
+func TestCheckAsksForTheZoneOnlyWhenItMayMatter(t *testing.T) {
+	broken := Clock{Timezone: func() (string, error) { return "", errors.New("the database is away") }}
+
+	fixed := map[string]any{"conditions": []any{map[string]any{
+		"leftValue": "a", "rightValue": "a", "operator": map[string]any{"type": "string", "operation": "equals"},
+	}}}
+	for name, parameters := range map[string]map[string]any{"no filter": nil, "no expression": {ParameterKey: fixed}} {
+		if result, err := Check(parameters, nil, broken); err != nil || !result.Matched {
+			t.Errorf("%s: Check() = %+v, %v, want a match", name, result, err)
+		}
+	}
+	if result, err := Check(map[string]any{ParameterKey: channelFilter("whatsapp")}, nil, broken); err == nil {
+		t.Errorf("Check() = %+v, want the failed read as an error", result)
 	}
 }
