@@ -114,7 +114,7 @@ func refuseBlankFlags(fs *flag.FlagSet, verb Verb, flags *GlobalFlags) error {
 	for _, name := range verb.NotBlank {
 		if registered := fs.Lookup(name); registered != nil && flags.wasProvided(name) &&
 			strings.TrimSpace(registered.Value.String()) == "" {
-			return usageError("--%s was given but is empty: give it a value, or leave it out", name)
+			return usageError("%s was given but is empty: give it a value, or leave it out", ownWords("--"+name))
 		}
 	}
 

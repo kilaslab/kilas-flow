@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"fmt"
+	"io"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -87,6 +90,58 @@ func mcpWording(text string, flags []mcpFlag) string {
 	return strings.Join(parts, "`")
 }
 
+// phrase is one of the CLI's own sentences as a format and its values. They are
+// kept apart because the sentence may be reworded and a value may not: a filter
+// somebody mistyped as "note --filter x" has to come back the way it was typed.
+type phrase struct {
+	format string
+	args   []any
+}
+
+// ownWords is a value of a phrase that is the CLI's own wording as well, such
+// as the name of the flag a sentence is about.
+type ownWords string
+
+// reworded is the phrase for a caller of a tool with these flags. The values
+// are put in after the wording is changed; until then a mark stands for each.
+func (p phrase) reworded(flags []mcpFlag) string {
+	var values []string
+	args := make([]any, len(p.args))
+	for index, arg := range p.args {
+		if own, ours := arg.(ownWords); ours {
+			args[index] = string(own)
+		} else {
+			args[index] = markedValue{arg, &values}
+		}
+	}
+	text := mcpWording(fmt.Sprintf(p.format, args...), flags)
+
+	return phraseMark.ReplaceAllStringFunc(text, func(mark string) string {
+		index, err := strconv.Atoi(phraseMark.FindStringSubmatch(mark)[1])
+		if err != nil || index >= len(values) {
+			return mark
+		}
+
+		return values[index]
+	})
+}
+
+// phraseMark is what stands for a value while the sentence around it is
+// reworded. No sentence of the CLI holds a NUL.
+var phraseMark = regexp.MustCompile("\x00([0-9]+)\x00")
+
+// markedValue prints a mark, and keeps what the value would have printed.
+type markedValue struct {
+	value  any
+	values *[]string
+}
+
+// Format implements fmt.Formatter.
+func (m markedValue) Format(state fmt.State, verb rune) {
+	*m.values = append(*m.values, fmt.Sprintf(fmt.FormatString(state, verb), m.value))
+	_, _ = io.WriteString(state, "\x00"+strconv.Itoa(len(*m.values)-1)+"\x00")
+}
+
 // mcpToolFromCommand names the tool a quoted command line runs, and the
 // properties its flags became. It is "" for a verb that is no tool.
 func mcpToolFromCommand(command string) string {
@@ -133,13 +188,14 @@ func mcpVerbFlags(verb Verb) []mcpFlag {
 	return flags
 }
 
-// mcpFailureMessage is messageWithNext for a tool caller. What the server or a
-// run said is passed on as it was written; only the CLI's own words change.
+// mcpFailureMessage is messageWithNext for a tool caller. What the server, a run
+// or the caller said is passed on as it was written; only the CLI's own words
+// change, so a message that is no phrase stays as it is.
 func mcpFailureMessage(failure *ExitError, verb Verb) string {
 	flags := mcpVerbFlags(verb)
 	reworded := *failure
-	if failure.Status == 0 && len(failure.Execution) == 0 {
-		reworded.Message = mcpWording(failure.Message, flags)
+	if failure.phrase.format != "" {
+		reworded.Message = failure.phrase.reworded(flags)
 	}
 
 	next := nextAction(failure, verb)

@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -115,5 +118,75 @@ func TestMCPWording(t *testing.T) {
 		if got := mcpWording(given, flags); got != want {
 			t.Errorf("mcpWording(%q)\n = %q\nwant %q", given, got, want)
 		}
+	}
+}
+
+// What the caller typed comes back as it was typed, also where it reads like a
+// flag, a command or one of the CLI's own asides.
+func TestMCPWordingLeavesTheCallersTextAlone(t *testing.T) {
+	srv, _ := mcpStub(t, map[string]http.HandlerFunc{
+		apiPrefix + "/auth/me": jsonBody(http.StatusOK, identityWithoutScopes),
+		"/":                    jsonBody(http.StatusOK, `{}`),
+	})
+	session := startMCPServe(t, srv.URL)
+	session.initialize()
+	const typed = "note --filter x, `kilasflow schedule list`, or - for stdin \x000\x00 100%s"
+	for _, row := range []struct {
+		tool      string
+		arguments map[string]any
+		want      string
+	}{
+		{"datastore_rows", map[string]any{"datastore_id": "ds_1", "where": []any{typed}}, "where wants column=value, got " + strconv.Quote(typed) + "; any other operator goes in filter"},
+		{"datastore_rows", map[string]any{"datastore_id": "ds_1", "where": []any{"a=1"}, "match": "--match"}, `match wants all or any; got "--match"`},
+		{"run", map[string]any{"workflow_id": "wf_1", "input": "{--wait}"}, "input is not valid JSON: {--wait}"},
+		{"tool_call", map[string]any{"tool_name": "t", "input": "{--input}"}, "input is not valid JSON: {--input}"},
+		{"tool_call", map[string]any{"tool_name": "t", "input": "[1]"}, "input takes a JSON object"},
+		{"workflow_export", map[string]any{"workflow_id": "--out", "all": true}, `workflow export all: true takes no arguments; got "--out"`},
+	} {
+		answer := session.call(row.tool, row.arguments)
+		failure, _ := envelope(t, answer.text)["error"].(map[string]any)
+		if message, _ := failure["message"].(string); !strings.HasPrefix(message, row.want) {
+			t.Errorf("%s %v fails with\n %q, want\n %q", row.tool, row.arguments, message, row.want)
+		}
+	}
+}
+
+// An argument of the wrong type never reaches a verb, and is named by its
+// property too.
+func TestMCPTypeRefusalsNameTheProperty(t *testing.T) {
+	srv, _ := mcpStub(t, nil)
+	session := startMCPServe(t, srv.URL)
+	session.initialize()
+	for _, row := range []struct {
+		tool      string
+		arguments map[string]any
+		want      string
+	}{
+		{"workflow_export", map[string]any{"out_dir": 1}, "out_dir takes a string"},
+		{"workflow_export", map[string]any{"all": "yes"}, "all takes true or false"},
+		{"debug_eval", map[string]any{"expression": "1", "item": "abc"}, "item takes a whole number"},
+		{"datastore_rows", map[string]any{"datastore_id": "ds_1", "where": "a=1"}, "where takes a list of strings"},
+		{"datastore_rows", map[string]any{"datastore_id": "ds_1", "where": []any{1}}, "where takes a list of strings"},
+	} {
+		failure, _ := session.request("tools/call", map[string]any{"name": row.tool, "arguments": row.arguments})["error"].(map[string]any)
+		if failure["message"] != row.want {
+			t.Errorf("%s with %v is refused with %v, want %q", row.tool, row.arguments, failure["message"], row.want)
+		}
+	}
+}
+
+// The same for a warning, and for a failure a batch put a file's name before.
+func TestARewordedSentenceKeepsItsValues(t *testing.T) {
+	verb := registryVerb(t, "workflow import")
+	ctx := &Context{Env: Env{overMCP: true, Stderr: io.Discard}, Verb: verb}
+	ctx.warn("run `kilasflow workflow get %s --verbose`, then pass --file %s", "wf_1", "/tmp/a --dir b.json")
+	if want := "run the workflow_get tool, then pass file /tmp/a --dir b.json"; ctx.Warnings[0] != want {
+		t.Errorf("warned %q, want %q", ctx.Warnings[0], want)
+	}
+
+	var failure *ExitError
+	errors.As(annotatePathError("/tmp/--file.json", usageError("--file %q is empty", "--file")), &failure)
+	if want := `/tmp/--file.json: file "--file" is empty; `; !strings.HasPrefix(mcpFailureMessage(failure, verb), want) {
+		t.Errorf("failed with %q, want %q", mcpFailureMessage(failure, verb), want)
 	}
 }

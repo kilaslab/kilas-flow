@@ -78,6 +78,9 @@ func warnUnknownSkills(ctx *Context) {
 // meta.warnings.
 func (ctx *Context) warn(format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
+	if ctx.Env.overMCP {
+		message = phrase{format, args}.reworded(mcpVerbFlags(ctx.Verb))
+	}
 	ctx.Warnings = append(ctx.Warnings, message)
 	fmt.Fprintf(stderr(ctx.Env), "kilasflow: warning: %s\n", message)
 }

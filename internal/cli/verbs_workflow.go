@@ -718,6 +718,9 @@ func annotatePathError(path string, err error) error {
 	}
 	annotated := *failure
 	annotated.Message = path + ": " + failure.Message
+	if failure.phrase.format != "" {
+		annotated.phrase = phrase{"%s: " + failure.phrase.format, append([]any{path}, failure.phrase.args...)}
+	}
 
 	return &annotated
 }

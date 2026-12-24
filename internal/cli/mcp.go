@@ -1187,7 +1187,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	case mcpFlagBool:
 		held, ok := value.(bool)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes true or false", f.name)
+			return nil, mcp.BadParamsf("%s takes true or false", f.property)
 		}
 
 		// Go's flag package never takes the next token as a boolean's value —
@@ -1197,7 +1197,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	case mcpFlagInteger:
 		held, ok := mcpWholeNumber(value)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a whole number", f.name)
+			return nil, mcp.BadParamsf("%s takes a whole number", f.property)
 		}
 
 		return []string{"--" + f.name, strconv.FormatInt(held, 10)}, nil
@@ -1208,19 +1208,19 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 		case float64:
 			return []string{"--" + f.name, strconv.FormatFloat(held, 'g', -1, 64)}, nil
 		default:
-			return nil, mcp.BadParamsf("--%s takes a number", f.name)
+			return nil, mcp.BadParamsf("%s takes a number", f.property)
 		}
 	case mcpFlagList:
 		held, ok := value.([]any)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a list of strings", f.name)
+			return nil, mcp.BadParamsf("%s takes a list of strings", f.property)
 		}
 
 		argv := make([]string, 0, len(held)*2)
 		for _, element := range held {
 			text, ok := element.(string)
 			if !ok {
-				return nil, mcp.BadParamsf("--%s takes a list of strings", f.name)
+				return nil, mcp.BadParamsf("%s takes a list of strings", f.property)
 			}
 
 			argv = append(argv, "--"+f.name, text)
@@ -1230,7 +1230,7 @@ func (f mcpFlag) argv(value any) ([]string, error) {
 	default:
 		held, ok := value.(string)
 		if !ok {
-			return nil, mcp.BadParamsf("--%s takes a string", f.name)
+			return nil, mcp.BadParamsf("%s takes a string", f.property)
 		}
 
 		return []string{"--" + f.name, held}, nil

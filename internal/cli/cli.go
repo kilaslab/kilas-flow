@@ -329,11 +329,14 @@ func requireAuthority(ctx *Context, verb Verb) error {
 		return nil
 	}
 
+	message := verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
+		"a scoped agent token may not do it, and --yes is consent, not authority"
+
 	return &ExitError{
 		Code:    ExitRefused,
 		ErrCode: scopeDeniedCode,
-		Message: verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
-			"a scoped agent token may not do it, and --yes is consent, not authority",
+		Message: message,
+		phrase:  phrase{"%s", []any{ownWords(message)}},
 	}
 }
 
@@ -363,13 +366,6 @@ func renderResult(env Env, ctx *Context, err error) int {
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
 	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings}
-	if env.overMCP && len(meta.Warnings) > 0 {
-		flags := mcpVerbFlags(ctx.Verb)
-		meta.Warnings = append([]string(nil), meta.Warnings...)
-		for index := range meta.Warnings {
-			meta.Warnings[index] = mcpWording(meta.Warnings[index], flags)
-		}
-	}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {
