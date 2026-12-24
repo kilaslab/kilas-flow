@@ -2952,26 +2952,32 @@ func jsonText(value any) string {
 
 func stopAndErrorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	// The node reads its object only when there is no message.
-	if message := node.Parameters["errorMessage"]; message != nil && message != "" {
-		return map[string]any{"errorMessage": toN8NValue(message)}, nil
-	}
-	object := toN8NValue(node.Parameters["errorObject"])
-	if text, isText := object.(string); isText && !strings.HasPrefix(text, "=") {
-		var fields map[string]any
-		if json.Unmarshal([]byte(text), &fields) != nil {
-			fields = nil
+	if message, template := stopText(node.Parameters["errorMessage"]); message != "" {
+		if template {
+			message = "=" + message
 		}
-		object = fields
+		return map[string]any{"errorMessage": message}, nil
 	}
-	if fields, isObject := object.(map[string]any); isObject && fields != nil {
+	object := node.Parameters["errorObject"]
+	if expression.IsExpression(object) {
+		return map[string]any{"errorType": "errorObject", "errorObject": toN8NValue(object)}, nil
+	}
+	if text, isText := object.(string); isText {
+		object = nil
+		var fields map[string]any
+		if json.Unmarshal([]byte(text), &fields) == nil && fields != nil {
+			object = fields
+		}
+	}
+	if fields, isObject := object.(map[string]any); isObject {
 		if message := stopMessageOf(fields); message != "" {
 			return map[string]any{"errorMessage": message}, nil
 		}
-		encoded, _ := json.Marshal(fields)
-		return map[string]any{"errorType": "errorObject", "errorObject": string(encoded)}, nil
-	}
-	if text, isText := object.(string); isText {
-		return map[string]any{"errorType": "errorObject", "errorObject": text}, nil
+		document, computed := stopDocument(fields)
+		if computed {
+			document = "=" + document
+		}
+		return map[string]any{"errorType": "errorObject", "errorObject": document}, nil
 	}
 	return map[string]any{}, []Lossy{{
 		Severity: SeverityBlocking, Field: "errorMessage",
@@ -2979,27 +2985,115 @@ func stopAndErrorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}}
 }
 
-// stopMessageOf is the text the node shows for this server's own pair of a
-// message and a description, which n8n does not read under those names, and ""
-// for any other object.
-func stopMessageOf(fields map[string]any) string {
-	parts, template := make([]string, 0, 2), false
-	for _, key := range []string{"errorMessage", "errorDescription"} {
-		value := toN8NValue(fields[key])
-		text, isText := value.(string)
-		if !isText || text == "" {
-			continue
-		}
-		if after, computed := strings.CutPrefix(text, "="); computed && expression.IsExpression(fields[key]) {
-			text, template = after, true
-		}
-		parts = append(parts, text)
+// stopText is a message of this node's as text, and whether it is a template:
+// the node evaluates {{ }} in a plain text as well.
+func stopText(value any) (text string, template bool) {
+	if expression.IsExpression(value) {
+		text, _ = value.(map[string]any)["value"].(string)
+		return text, text != ""
 	}
-	message := strings.Join(parts, ": ")
-	if template {
+	text = strings.TrimSpace(textOf(value))
+	if strings.Contains(text, "{{") {
+		return strings.TrimPrefix(text, "="), true
+	}
+	return text, false
+}
+
+// stopMessageOf is the text the node shows for an object with one of this
+// server's own names, a message or a description, which n8n does not read
+// under those. It is "" for any other object. The order is the node's.
+func stopMessageOf(fields map[string]any) string {
+	own, _ := stopText(fields["errorMessage"])
+	description, computed := stopText(fields["errorDescription"])
+	if own == "" && description == "" {
+		return ""
+	}
+	message := ""
+	for _, key := range []string{"errorMessage", "message", "description", "error"} {
+		text, template := stopText(fields[key])
+		if text != "" {
+			message, computed = text, computed || template
+			break
+		}
+	}
+	switch {
+	case message == "":
+		message = description
+	case description != "":
+		message += ": " + description
+	}
+	if computed {
 		return "=" + message
 	}
 	return message
+}
+
+// stopDocument is an error object as the JSON text n8n's field holds. A field
+// that is computed here is computed inside the text, which then is a template.
+func stopDocument(value any) (document string, computed bool) {
+	joined := func(open, end string, parts []string) string { return open + strings.Join(parts, ",") + end }
+	if text, template := stopText(value); template {
+		if written, err := templateAsJSON(text); err == nil {
+			return written, true
+		}
+		value = text
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		parts := make([]string, 0, len(typed))
+		for _, key := range sortedKeys(typed) {
+			field, computes := stopDocument(typed[key])
+			name, _ := json.Marshal(key)
+			parts, computed = append(parts, string(name)+":"+field), computed || computes
+		}
+		return joined("{", "}", parts), computed
+	case []any:
+		parts := make([]string, 0, len(typed))
+		for _, entry := range typed {
+			field, computes := stopDocument(entry)
+			parts, computed = append(parts, field), computed || computes
+		}
+		return joined("[", "]", parts), computed
+	}
+	encoded, _ := json.Marshal(value)
+	return string(encoded), false
+}
+
+// templateAsJSON is a template as one that writes the JSON of what it says. An
+// expression alone keeps its type; beside text it is part of the text.
+func templateAsJSON(template string) (string, error) {
+	const between = "\x00"
+	var terms []string
+	marked, err := expression.RewriteLiterals(strings.ReplaceAll(template, between, ""), func(literal string) string {
+		return between + literal + between
+	})
+	if err != nil {
+		return "", err
+	}
+	for index, part := range strings.Split(marked, between) {
+		if index%2 == 1 {
+			literal, err := segmentLiteral(part)
+			if err != nil {
+				return "", err
+			}
+			terms = append(terms, literal)
+			continue
+		}
+		if part == "" {
+			continue
+		}
+		bodies, err := expression.Bodies(part)
+		if err != nil {
+			return "", err
+		}
+		for _, body := range bodies {
+			terms = append(terms, "(("+body+`) ?? "")`)
+		}
+		if part == marked && len(bodies) == 1 {
+			return "{{ JSON.stringify((" + bodies[0] + ") ?? null) }}", nil
+		}
+	}
+	return `{{ JSON.stringify("" + ` + strings.Join(terms, " + ") + ") }}", nil
 }
 
 func respondToKilas(node Node) (map[string]any, []Unsupported) {

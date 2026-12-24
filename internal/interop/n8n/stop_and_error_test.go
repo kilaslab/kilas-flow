@@ -1,9 +1,12 @@
 package n8n_test
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -58,8 +61,15 @@ func TestStopAndErrorExportsWhatTheNodeShows(t *testing.T) {
 	}{
 		"message and description": {map[string]any{"errorObject": `{"errorMessage":{"mode":"expression","value":"{{ $json.m }}"},"errorDescription":"try again"}`},
 			map[string]any{"errorMessage": "={{ $json.m }}: try again"}, 0},
-		"message first": {map[string]any{"errorMessage": "a", "errorObject": `{"message":"b"}`}, map[string]any{"errorMessage": "a"}, 0},
-		"nothing":       {map[string]any{}, map[string]any{}, 1},
+		"message first":       {map[string]any{"errorMessage": "a", "errorObject": `{"message":"b"}`}, map[string]any{"errorMessage": "a"}, 0},
+		"n8n's name and ours": {map[string]any{"errorObject": `{"message":"A","errorDescription":"B"}`}, map[string]any{"errorMessage": "A: B"}, 0},
+		"a description alone": {map[string]any{"errorObject": `{"errorDescription":"B","code":7}`}, map[string]any{"errorMessage": "B"}, 0},
+		"a plain template":    {map[string]any{"errorMessage": "no stock of {{ $json.sku }}"}, map[string]any{"errorMessage": "=no stock of {{ $json.sku }}"}, 0},
+		"computed fields": {map[string]any{"errorObject": map[string]any{"message": map[string]any{"mode": "expression", "value": "{{ $json.m }}"}, "note": "say \"{{ $json.n }}\"", "code": 7.0, "list": []any{"a", nil}}},
+			map[string]any{"errorType": "errorObject", "errorObject": `={"code":7,"list":["a",null],"message":{{ JSON.stringify(($json.m) ?? null) }},"note":{{ JSON.stringify("" + "say \"" + (($json.n) ?? "") + "\"") }}}`}, 0},
+		"an empty object": {map[string]any{"errorObject": "{}"}, map[string]any{"errorType": "errorObject", "errorObject": "{}"}, 0},
+		"not an object":   {map[string]any{"errorObject": "oops"}, map[string]any{}, 1},
+		"nothing":         {map[string]any{}, map[string]any{}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -72,5 +82,26 @@ func TestStopAndErrorExportsWhatTheNodeShows(t *testing.T) {
 				t.Errorf("exported %#v with %+v, want %#v and %d notes", got, result.Lossy, test.want, test.lossy)
 			}
 		})
+	}
+}
+
+// The computed error object is JSON whatever the fields it reads hold.
+func TestAnExportedErrorObjectIsJSONOnceComputed(t *testing.T) {
+	t.Parallel()
+	node := workflow.Node{ID: "a", Name: "Stop", Type: "kilasflow.stopAndError", TypeVersion: workflow.V(1), Parameters: map[string]any{
+		"errorObject": `{"message":{"mode":"expression","value":"{{ $json.m }}"},"missing":"{{ $json.none }}","note":"{{ $json.c }}{{ $json.c }} }} {{ $json.m }}","code":{"mode":"expression","value":"{{ $json.c }}"}}`,
+	}}
+	exported, _ := exportOf(t, registry(t), node)
+	text, _ := exported.Parameters["errorObject"].(string)
+	value, err := expression.Evaluate(strings.TrimPrefix(text, "="), expression.Context{JSON: map[string]any{"m": `say "no"`, "c": 7.0}})
+	if err != nil {
+		t.Fatalf("%s: %v", text, err)
+	}
+	var fields map[string]any
+	if written, _ := value.(string); json.Unmarshal([]byte(written), &fields) != nil {
+		t.Fatalf("%s is %#v, which is no JSON", text, value)
+	}
+	if want := map[string]any{"message": `say "no"`, "missing": nil, "code": 7.0, "note": `77 }} say "no"`}; !reflect.DeepEqual(fields, want) {
+		t.Errorf("%s is %v, want %v", text, fields, want)
 	}
 }
