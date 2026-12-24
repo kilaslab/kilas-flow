@@ -368,20 +368,12 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	settled := 0
 	requeued := false
 	for _, wait := range waits {
-		resolution := ExpiredResolution{FailCode: repository.WaitExpiredCode}
-		if reenters(wait) {
-			// The node decides what no answer means; an agent tells its model.
-			resolution = ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}
-		} else if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
-			output, err := timerResumeOutput(wait.Checkpoint)
-			if err != nil {
-				// A checkpoint that cannot be read cannot be continued: fail
-				// the wait rather than re-queueing a run that would crash.
-				service.log.Error("expired wait has an unreadable checkpoint; failing it",
-					"execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
-			} else {
-				resolution = ExpiredResolution{Requeue: true, ResumeOutput: output}
-			}
+		resolution, err := service.expiredResolution(ctx, wait)
+		if errors.Is(err, repository.ErrWaitNotFound) {
+			continue
+		}
+		if err != nil {
+			return settled, fmt.Errorf("read expired wait %d: %w", wait.ID, err)
 		}
 		_, record, err := service.executions.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{
 			Requeue:      resolution.Requeue,
@@ -411,12 +403,37 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	return settled, nil
 }
 
+// expiredResolution is what becomes of a wait whose deadline passed. Only here
+// is its checkpoint in memory, one wait's at a time.
+func (service *Service) expiredResolution(ctx context.Context, wait repository.Wait) (ExpiredResolution, error) {
+	checkpoint, err := service.executions.WaitCheckpoint(ctx, wait.ID)
+	if err != nil {
+		return ExpiredResolution{}, err
+	}
+	wait.Checkpoint = checkpoint
+	if reenters(wait) {
+		// The node decides what no answer means; an agent tells its model.
+		return ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}, nil
+	}
+	if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
+		output, err := timerResumeOutput(wait.Checkpoint)
+		if err == nil {
+			return ExpiredResolution{Requeue: true, ResumeOutput: output}, nil
+		}
+		// A checkpoint that cannot be read cannot be continued: fail
+		// the wait rather than re-queueing a run that would crash.
+		service.log.Error("expired wait has an unreadable checkpoint; failing it",
+			"execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
+	}
+	return ExpiredResolution{FailCode: repository.WaitExpiredCode}, nil
+}
+
 // reenters reports whether a wait's node runs again when the wait ends.
 func reenters(wait repository.Wait) bool {
 	var header struct {
-		Reenter json.RawMessage `json:"reenter"`
+		Reenter present `json:"reenter"`
 	}
-	return json.Unmarshal(wait.Checkpoint, &header) == nil && len(header.Reenter) > 0
+	return json.Unmarshal(wait.Checkpoint, &header) == nil && bool(header.Reenter)
 }
 
 // ExpiredResolution is the service's reading of one expired wait. It mirrors
@@ -433,11 +450,11 @@ type ExpiredResolution struct {
 // wait node does. The checkpoint input is keyed by port; the resume carries
 // the main port's items on the node's single output.
 func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
-	checkpoint, err := unmarshalCheckpoint(checkpointRaw)
+	head, err := readCheckpointHead(checkpointRaw)
 	if err != nil {
 		return nil, err
 	}
-	items := checkpoint.Input["main"]
+	items := head.Input["main"]
 	if items == nil {
 		items = []workflow.Item{}
 	}
@@ -474,8 +491,10 @@ func (service *Service) loadResumeState(ctx context.Context, tenant repository.T
 //
 // Every refusal here fails the run on the wait it was to continue, as
 // Runner.Resume's own refusals do, so the replay marks where it stopped.
-func (service *Service) resumeRun(ctx context.Context, record execution.Record, document workflow.Document, stack []string, wait repository.Wait, resume resumeURLs, trace *traceWriter) (Result, error) {
+func (service *Service) resumeRun(ctx context.Context, record execution.Record, document workflow.Document, stack []string, wait *repository.Wait, resume resumeURLs, trace *traceWriter) (Result, error) {
 	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
+	// The text is all of the run's data once more, and nobody reads it again.
+	wait.Checkpoint = nil
 	if err != nil {
 		// Nothing in the checkpoint can be trusted, but the wait row still
 		// names its node. The run index it would have completed is unknown;
@@ -750,7 +769,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
 		TokenHash: repository.HashWaitToken(token), ResumeToken: token,
-		Checkpoint: append([]byte(nil), suspended.Checkpoint...),
+		Checkpoint: suspended.Checkpoint,
 		RunCount:   seqBase + len(result.NodeRuns),
 		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
 	})
@@ -1007,11 +1026,11 @@ func FormPageOf(wait repository.Wait) (json.RawMessage, bool) {
 	if len(wait.Checkpoint) == 0 {
 		return nil, false
 	}
-	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
-	if err != nil || len(checkpoint.Page) == 0 {
+	head, err := readCheckpointHead(wait.Checkpoint)
+	if err != nil || len(head.Page) == 0 {
 		return nil, false
 	}
-	return checkpoint.Page, true
+	return head.Page, true
 }
 
 // ChatPause is what a chat wait holds for the chat that resumes it: the
@@ -1029,16 +1048,16 @@ func ChatPauseOf(wait repository.Wait) (ChatPause, bool) {
 	if wait.Mode != WaitModeChat || len(wait.Checkpoint) == 0 {
 		return ChatPause{}, false
 	}
-	checkpoint, err := unmarshalCheckpoint(wait.Checkpoint)
+	head, err := readCheckpointHead(wait.Checkpoint)
 	if err != nil {
 		return ChatPause{}, false
 	}
-	return ChatPause{Message: checkpoint.ChatMessage, Items: checkpoint.Input["main"]}, true
+	return ChatPause{Message: head.ChatMessage, Items: head.Input["main"]}, true
 }
 
 // ChatQuestionOf reads only the question from a chat wait's checkpoint: the
-// read surface polls it while the run waits, and has no use for the rest of
-// the checkpoint (the completed outputs), which ChatPauseOf decodes in full.
+// read surface polls it while the run waits, and has no use for the items that
+// ChatPauseOf reads too.
 func ChatQuestionOf(wait repository.Wait) (string, bool) {
 	header, ok := chatWaitHeaderOf(wait)
 	return header.ChatMessage, ok

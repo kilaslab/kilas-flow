@@ -728,11 +728,6 @@ func (store *GORMExecutionStore) read(ctx context.Context, tenant TenantScope, e
 	return record, nil
 }
 
-// List returns one page of execution summaries, newest first.
-//
-// Pagination is keyset rather than offset based: the cursor pins the last
-// (started_at, id) pair seen, so an execution created while a user pages
-// through history cannot shift rows onto a page they already read.
 // QueueDepth counts the executions waiting for a worker, across every tenant:
 // the queue is shared, and the operator's question is how deep it is, not
 // whose work is in it. For the metrics gauge, read at scrape time.
@@ -746,6 +741,12 @@ func (store *GORMExecutionStore) QueueDepth(ctx context.Context) (int64, error) 
 	return depth, nil
 }
 
+// List returns one page of execution summaries, newest first,
+// without their input and output.
+//
+// Pagination is keyset rather than offset based: the cursor pins the last
+// (started_at, id) pair seen, so an execution created while a user pages
+// through history cannot shift rows onto a page they already read.
 func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, filter ExecutionFilter) (ExecutionPage, error) {
 	if err := tenant.validate(); err != nil {
 		return ExecutionPage{}, err
@@ -794,9 +795,10 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 	}
 
 	// Read one extra row to learn whether another page exists without a
-	// second COUNT query over the same predicate.
+	// second COUNT query over the same predicate. A summary has no payloads, and
+	// a page of runs over many items is more of them than a server can hold.
 	var models []executionModel
-	if err := query.Order("started_at DESC, id DESC").Limit(limit + 1).Find(&models).Error; err != nil {
+	if err := query.Omit("input", "output").Order("started_at DESC, id DESC").Limit(limit + 1).Find(&models).Error; err != nil {
 		return ExecutionPage{}, fmt.Errorf("list executions: %w", err)
 	}
 
@@ -2289,9 +2291,9 @@ func executionFromModel(model executionModel) execution.Record {
 		TriggerNodeID:           model.TriggerNodeID,
 		ParentExecutionID:       model.ParentExecutionID,
 		RetryOf:                 model.RetryOf,
-		Input:                   append(json.RawMessage(nil), model.Input...),
-		Output:                  append(json.RawMessage(nil), model.Output...),
-		Error:                   append(json.RawMessage(nil), model.Error...),
+		Input:                   ownBytes(model.Input),
+		Output:                  ownBytes(model.Output),
+		Error:                   ownBytes(model.Error),
 		StartedAt:               model.StartedAt,
 		FinishedAt:              model.FinishedAt,
 		CancellationRequestedAt: model.CancellationRequestedAt,
@@ -2313,15 +2315,25 @@ func nodeRunFromModel(model executionNodeRunModel) execution.NodeRun {
 		RunIndex:    model.RunIndex,
 		Sequence:    model.Sequence,
 		Status:      execution.Status(model.Status),
-		Input:       append(json.RawMessage(nil), model.Input...),
-		Output:      append(json.RawMessage(nil), model.Output...),
-		Error:       append(json.RawMessage(nil), model.Error...),
-		Response:    append(json.RawMessage(nil), model.Response...),
-		Console:     append(json.RawMessage(nil), model.Console...),
-		AILog:       append(json.RawMessage(nil), model.AILog...),
+		Input:       ownBytes(model.Input),
+		Output:      ownBytes(model.Output),
+		Error:       ownBytes(model.Error),
+		Response:    ownBytes(model.Response),
+		Console:     ownBytes(model.Console),
+		AILog:       ownBytes(model.AILog),
 		StartedAt:   model.StartedAt,
 		FinishedAt:  model.FinishedAt,
 	}
+}
+
+// ownBytes is a column's text for whoever reads the row, or nil when it is
+// empty. A row is read into a model made for it, so its text is not copied: a
+// run's data may be a good part of what the server has.
+func ownBytes(text []byte) json.RawMessage {
+	if len(text) == 0 {
+		return nil
+	}
+	return text
 }
 
 // nextClaimCandidate locks and returns the row ClaimNext should take next:

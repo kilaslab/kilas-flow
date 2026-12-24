@@ -190,22 +190,8 @@ func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	if err := decodeItems(raw, &checkpoint); err != nil {
 		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
-	if checkpoint.Version < checkpointVersionWithoutPartial || checkpoint.Version > checkpointVersion {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d is not supported", checkpoint.Version)
-	}
-	// A partial run is only ever written as version 2, with its input and its
-	// waiting position. A version-1 checkpoint carrying one has a shape this
-	// binary cannot resume from — resuming it would run the node over an empty
-	// input and let the pending remainder complete it a second time — so it is
-	// refused rather than read as far as it goes.
-	if checkpoint.Version == checkpointVersionWithoutPartial && checkpoint.Partial != nil {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", checkpoint.Version, checkpointVersionPartial)
-	}
-	if checkpoint.Version < checkpointVersion && len(checkpoint.Reenter) > 0 {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", checkpoint.Version, checkpointVersion)
-	}
-	if checkpoint.SuspendNode == "" {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint names no suspending node")
+	if err := checkCheckpoint(checkpoint.Version, checkpoint.SuspendNode, checkpoint.Partial != nil, len(checkpoint.Reenter) > 0); err != nil {
+		return Checkpoint{}, err
 	}
 	if checkpoint.Completed == nil {
 		checkpoint.Completed = map[string]workflow.NodeOutput{}
@@ -229,4 +215,54 @@ func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 		checkpoint.Output = map[string]workflow.NodeOutput{}
 	}
 	return checkpoint, nil
+}
+
+// checkCheckpoint refuses a checkpoint this binary cannot continue from.
+func checkCheckpoint(version int, suspendNode string, partial, reenter bool) error {
+	if version < checkpointVersionWithoutPartial || version > checkpointVersion {
+		return fmt.Errorf("wait checkpoint version %d is not supported", version)
+	}
+	// A partial run is only ever written as version 2, with its input and its
+	// waiting position. A version-1 checkpoint carrying one has a shape this
+	// binary cannot resume from — resuming it would run the node over an empty
+	// input and let the pending remainder complete it a second time — so it is
+	// refused rather than read as far as it goes.
+	if version == checkpointVersionWithoutPartial && partial {
+		return fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", version, checkpointVersionPartial)
+	}
+	if version < checkpointVersion && reenter {
+		return fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", version, checkpointVersion)
+	}
+	if suspendNode == "" {
+		return fmt.Errorf("wait checkpoint names no suspending node")
+	}
+	return nil
+}
+
+// checkpointHead is what a checkpoint says about its wait, without the data of
+// the run, which is nearly all of it. It is refused where the whole one is.
+type checkpointHead struct {
+	Version     int                `json:"version"`
+	SuspendNode string             `json:"suspendNode"`
+	Partial     present            `json:"partial"`
+	Reenter     present            `json:"reenter"`
+	Input       workflow.NodeInput `json:"input"`
+	ChatMessage string             `json:"chatMessage"`
+	Page        json.RawMessage    `json:"page"`
+}
+
+// present is whether a field is there and not null, whatever it holds.
+type present bool
+
+func (is *present) UnmarshalJSON(text []byte) error {
+	*is = string(text) != "null"
+	return nil
+}
+
+func readCheckpointHead(raw []byte) (checkpointHead, error) {
+	var head checkpointHead
+	if err := decodeItems(raw, &head); err != nil {
+		return checkpointHead{}, fmt.Errorf("decode wait checkpoint: %w", err)
+	}
+	return head, checkCheckpoint(head.Version, head.SuspendNode, bool(head.Partial), bool(head.Reenter))
 }

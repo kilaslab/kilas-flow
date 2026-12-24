@@ -80,8 +80,11 @@ type ExecutionStore interface {
 	SettleExpiredWait(context.Context, uint, repository.ExpiredResolution, time.Time) (repository.Wait, execution.Record, error)
 	// LoadResumeState returns the checkpoint a re-queued run resumes from.
 	LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error)
-	// ListExpiredWaits returns unconsumed waits past their deadline.
+	// ListExpiredWaits returns unconsumed waits past their deadline, without
+	// their checkpoints.
 	ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error)
+	// WaitCheckpoint reads one wait's checkpoint.
+	WaitCheckpoint(context.Context, uint) (json.RawMessage, error)
 }
 
 // StaticDataStore keeps each workflow's static data: the JSON document
@@ -632,7 +635,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
 	result, runErr := service.guarded(record, func() (Result, error) {
 		if resumeState != nil {
-			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
+			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, resumeState, resume, trace)
 		}
 		return service.run(runCtx, record, document, resume, trace)
 	})

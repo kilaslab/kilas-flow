@@ -107,3 +107,37 @@ func TestAVersionOneCheckpointCarryingAPartialRunIsRefused(t *testing.T) {
 		t.Fatalf("unmarshalCheckpoint() error = %v, want a refusal naming the partial run", err)
 	}
 }
+
+// Who needs a little of a checkpoint reads only that, and refuses what the
+// resume refuses.
+func TestTheHeadOfACheckpointAgreesWithTheWhole(t *testing.T) {
+	for name, raw := range map[string]string{
+		"first":                  `{"version":1,"suspendNode":"hold","input":{"main":[{"json":{"id":9007199254740993}}]},"completed":{"a":[[{"json":{"b":1}}]]}}`,
+		"chat":                   `{"version":2,"suspendNode":"ask","input":{"main":[]},"chatMessage":"Your name?"}`,
+		"form":                   `{"version":1,"suspendNode":"form","page":{"title":"Next"}}`,
+		"partial":                `{"version":2,"suspendNode":"hold","partial":{"input":{"main":[{"json":{}}]},"position":0,"output":[]}}`,
+		"again":                  `{"version":3,"suspendNode":"agent","reenter":{"calls":[]}}`,
+		"no fields":              `{"version":1,"suspendNode":"hold","partial":null}`,
+		"partial in the first":   `{"version":1,"suspendNode":"hold","partial":{"position":0}}`,
+		"again in the second":    `{"version":2,"suspendNode":"agent","reenter":{"calls":[]}}`,
+		"newer":                  `{"version":99,"suspendNode":"hold"}`,
+		"without a version":      `{"suspendNode":"hold"}`,
+		"without a node":         `{"version":1}`,
+		"cut off":                `{"version":1,"suspendNode":"hold","input":{"main":[{"js`,
+		"something else instead": `[1,2]`,
+	} {
+		whole, wholeErr := unmarshalCheckpoint([]byte(raw))
+		head, headErr := readCheckpointHead([]byte(raw))
+		if (wholeErr == nil) != (headErr == nil) || wholeErr != nil && json.Valid([]byte(raw)) && raw[0] == '{' && wholeErr.Error() != headErr.Error() {
+			t.Errorf("%s: the whole says %v, the head %v", name, wholeErr, headErr)
+			continue
+		}
+		if wholeErr != nil {
+			continue
+		}
+		if head.SuspendNode != whole.SuspendNode || head.ChatMessage != whole.ChatMessage || !reflect.DeepEqual(head.Input, whole.Input) ||
+			string(head.Page) != string(whole.Page) || bool(head.Partial) != (whole.Partial != nil) || bool(head.Reenter) != (len(whole.Reenter) > 0) {
+			t.Errorf("%s: the head reads %+v", name, head)
+		}
+	}
+}

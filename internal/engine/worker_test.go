@@ -145,6 +145,10 @@ func (*idleExecutionStore) LoadResumeState(context.Context, repository.TenantSco
 	return repository.Wait{}, nil
 }
 
+func (*idleExecutionStore) WaitCheckpoint(context.Context, uint) (json.RawMessage, error) {
+	return nil, nil
+}
+
 func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error) {
 	return nil, nil
 }
