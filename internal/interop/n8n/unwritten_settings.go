@@ -107,7 +107,7 @@ func unwrittenSettings(exported workflow.Node, written writtenNode, settings map
 		}
 		lossy = append(lossy, Lossy{
 			Severity: SeverityLossy, Field: field,
-			Reason: fmt.Sprintf("n8n's node has no setting for %q, which was changed here, so it was left out", declared.Label),
+			Reason: fmt.Sprintf("%q was not written to the n8n node; set it there if you need it", declared.Label),
 		})
 	}
 	version := exported.TypeVersion.String()

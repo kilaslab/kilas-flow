@@ -162,7 +162,7 @@ func TestNoExportLosesAChangedSettingInSilence(t *testing.T) {
 				}
 				after, said := export(changed)
 				for _, loss := range said {
-					if loss.Field == field && strings.HasPrefix(loss.Reason, "n8n's node has no setting for") && !slices.Contains(reported[definition.Type], field) {
+					if loss.Field == field && strings.Contains(loss.Reason, "was not written to the n8n node; set it there") && !slices.Contains(reported[definition.Type], field) {
 						reported[definition.Type] = append(reported[definition.Type], field)
 					}
 				}
