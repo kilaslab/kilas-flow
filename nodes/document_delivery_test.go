@@ -402,3 +402,56 @@ func TestEveryInsertModeStoreIsStartedByItsLoader(t *testing.T) {
 		})
 	}
 }
+
+// Two loaders on a store in a loop hand it both of their documents in every
+// batch, and the loop goes on to its end.
+func TestAStoreInALoopWaitsForItsLoadersInEveryBatch(t *testing.T) {
+	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+	provider := newRAGProvider(t)
+	document := ragDocument("wf_loop_two", provider.server.URL, []workflow.Node{
+		ragItems("one", "two", "three"), ragNode("loop", nodes.LoopNodeType, map[string]any{"batchSize": float64(1)}),
+		ragNode("a", nodes.DocumentLoaderNodeType, nil), ragNode("b", nodes.DocumentLoaderNodeType, nil),
+		ragNode("store", nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "two"}), ragNode("after", nodes.NoOpNodeType, nil),
+	}, ragMain("trigger", "main", "items"), ragMain("items", "main", "loop"), ragMain("loop", "loop", "a"), ragMain("loop", "loop", "b"),
+		ragLoads("a", "store"), ragLoads("b", "store"), ragMain("store", "main", "loop"), ragMain("loop", "done", "after"))
+	ran := ranNodes(startedBy(t, store, provider, "trigger", fromTheTrigger(), document))
+	if got, want := strings.Join(ran, " "), "embeddings trigger items loop a b store loop a b store loop a b store loop after"; got != want {
+		t.Errorf("nodes that ran = %s, want %s", got, want)
+	}
+	if texts := storedTexts(t, store, "two"); !slices.Equal(texts, []string{"one", "one", "three", "three", "two", "two"}) {
+		t.Errorf("stored = %q", texts)
+	}
+}
+
+// Two stores that each miss a loader, the first of which feeds the second: the
+// second waits for what the first hands on, whatever they are called.
+func TestAStoreWaitsForTheStoreBeforeIt(t *testing.T) {
+	for _, names := range [][2]string{{"first", "second"}, {"z", "a"}} {
+		store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+		provider := newRAGProvider(t)
+		first, second := names[0], names[1]
+		document := ragDocument("wf_two_stores", provider.server.URL, []workflow.Node{
+			ragNode("if", "kilasflow.if", map[string]any{"conditions": []any{map[string]any{"field": "text", "operator": "exists"}}}),
+			ragNode("idle", nodes.NoOpNodeType, nil),
+			ragNode("note", nodes.JSCodeNodeType, map[string]any{"jsCode": "return [{ json: { text: 'the first is stored' } }];"}),
+			ragNode("loader-1", nodes.DocumentLoaderNodeType, nil), ragNode("loader-1-idle", nodes.DocumentLoaderNodeType, nil),
+			ragNode("loader-2", nodes.DocumentLoaderNodeType, nil), ragNode("loader-2-own", nodes.DocumentLoaderNodeType, nil),
+			ragNode(first, nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "first"}),
+			ragNode(second, nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "second"}),
+		}, ragMain("trigger", "main", "if"), ragMain("if", "true", "loader-1"), ragMain("if", "false", "idle"), ragMain("idle", "main", "loader-1-idle"),
+			ragMain("if", "true", "loader-2-own"), ragLoads("loader-1", first), ragLoads("loader-1-idle", first),
+			ragMain(first, "main", "note"), ragMain("note", "main", "loader-2"), ragLoads("loader-2", second), ragLoads("loader-2-own", second))
+		document.Connections = document.Connections[1:] // to a node called store
+		for _, id := range []string{first, second} {
+			document.Connections = append(document.Connections, ragEdge("embeds-"+id, workflow.ConnectionEmbedding, "embeddings", "embedding", id, "embedding"))
+		}
+		ran := ranNodes(startedBy(t, store, provider, "trigger", fromTheTrigger(), document))
+		if texts := storedTexts(t, store, "second"); !slices.Equal(texts, []string{"from the trigger", "the first is stored"}) {
+			t.Errorf("stored in the second = %q after %v", texts, ran)
+		}
+		at := func(id string) int { return slices.Index(ran, id) }
+		if at(first) < 0 || at(first) > at("loader-2") || at("loader-2") > at(second) {
+			t.Errorf("nodes that ran = %v, want %s, then loader-2, then %s", ran, first, second)
+		}
+	}
+}

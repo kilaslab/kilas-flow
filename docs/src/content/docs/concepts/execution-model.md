@@ -76,6 +76,9 @@ Nodes run one at a time, and different runs go on beside each other.
 
 - **Only the part behind the trigger that fired runs.** With a webhook and a schedule in one
   workflow, a Merge waits for the branches of that one trigger.
+- **A node with several inputs**, such as a Merge, waits for its branches and runs once. A
+  branch that was not taken does not hold it up. Inside a Loop Over Items it runs once for
+  each batch.
 - **A branch not taken** is recorded as `skipped`. A node that gets no items does not run.
 - **A switched-off node** passes its items on.
 
@@ -93,6 +96,11 @@ A loop goes back to an earlier node. It must pass through one of these:
 The next pass after the limit fails the run. Inside a Loop Over Items the count starts again
 with each batch. To check something for longer, use a Schedule trigger that checks once in
 each run.
+
+A Loop Over Items hands out the next batch when all branches that lead back to it are done.
+When a batch does not come back, because a Filter dropped its items for example, the loop stops
+there. `done` does not run, and neither does a Merge that waits for it. Turn on *Always output
+data* on that step to keep the loop going.
 
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
