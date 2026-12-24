@@ -167,10 +167,12 @@ func TestWithoutTheLeaseTwoReplicasSpendTheSameRefreshToken(t *testing.T) {
 	tenant := repository.TenantScope{ID: "default"}
 	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
 
-	_, second := raceTwoReplicas(t, provider, replicaA, replicaB, tenant, created.ID)
-	if provider.requests.Load() != 2 || second.err == nil || !strings.Contains(second.err.Error(), "invalid_grant") {
-		t.Fatalf("token requests = %d, replica B error = %v; want the retired token sent twice and refused",
-			provider.requests.Load(), second.err)
+	// The replica that was refused may still go on with the token the other one
+	// stored, if that was quick enough. The provider has seen the retired token
+	// all the same, and one with reuse detection revokes the grant for it.
+	raceTwoReplicas(t, provider, replicaA, replicaB, tenant, created.ID)
+	if got := provider.requests.Load(); got != 2 {
+		t.Fatalf("token requests = %d, want the retired token sent twice", got)
 	}
 }
 

@@ -530,6 +530,30 @@ func TestWorkflowActivateAllChangesEveryInactiveWorkflow(t *testing.T) {
 	}
 }
 
+// What a switched-on workflow still needs is said by the server alone, so a
+// person at a terminal has to see it, for one workflow and for all of them.
+func TestWorkflowActivatePrintsWhatTheWorkflowStillNeeds(t *testing.T) {
+	api := newRecordingAPI(tenantWideKey())
+	api.routes[apiPrefix+"/workflows"] = jsonBody(http.StatusOK, "["+workflowSummaryRow("wf_2", "Refunds", false)+"]")
+	body := strings.TrimSuffix(strings.TrimSpace(workflowBody), "}") + `,"notices":[{"nodeId":"save","nodeType":"kilasflow.datastore","message":"the column does not fit"}]}`
+	api.routes[apiPrefix+"/workflows/wf_2/activate"] = jsonBody(http.StatusOK, body)
+	srv := stubAPI(t, api.routesFor(t))
+
+	for name, args := range map[string][]string{
+		"notice (save): the column does not fit":      {"workflow", "activate", "wf_2"},
+		"notice (wf_2 save): the column does not fit": {"workflow", "activate", "--all"},
+	} {
+		code, _, stdout, stderr := runCLI(t, Env{
+			Args:   append(args, "--yes", "--url", srv.URL),
+			Getenv: homeEnv(t.TempDir(), nil),
+			TTY:    true,
+		})
+		if code != ExitOK || !strings.Contains(stdout, name) {
+			t.Errorf("%v = %d, stdout %q, stderr %q, want the line %q", args, code, stdout, stderr, name)
+		}
+	}
+}
+
 // TestWorkflowDeactivateAllChangesEveryActiveWorkflow is the same rule from
 // the other side.
 func TestWorkflowDeactivateAllChangesEveryActiveWorkflow(t *testing.T) {

@@ -57,7 +57,7 @@ func executionDataNode() node.Definition {
 						},
 						{
 							Key: "value", Label: "Value", Kind: node.PropertyString,
-							Description: "The value to save, such as {{ $json.orderId }}: text, a number or a boolean.",
+							Description: "The value to save, such as an order number: use an expression to take it from the item. Text, a number or true/false.",
 						},
 					},
 				}},
