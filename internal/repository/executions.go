@@ -843,12 +843,26 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	// Most claims of a quiet instance find nothing: the poll, and the looks a
 	// queued run sets off beyond the one that takes it. Those end here, after
 	// one statement. A run queued a moment later sends its own wake.
-	waiting, err := claimWorkWaiting(store.db.WithContext(ctx), expired)
-	if (err != nil && ctx.Err() == nil) || time.Since(now) > slowClaim {
-		store.leases.disturbed(time.Since(monotonicStart), leaseUntil.Sub(now))
-	}
-	if err != nil || !waiting {
+	//
+	// It has a deadline, because a connection that hangs would hold the worker
+	// for as long as the network takes to notice, and says as much as a refusal.
+	lookCtx, cancel := context.WithTimeout(ctx, claimLookTimeout)
+	waiting, err := claimWorkWaiting(store.db.WithContext(lookCtx), expired)
+	cancel()
+	if err != nil {
+		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
+	}
+	store.leases.read(leaseUntil.Sub(now))
+	quiet, unsure := store.leases.quiet()
+	if !waiting && !unsure {
+		return execution.Record{}, workflow.Document{}, false, nil
+	}
+	if quiet {
+		// This very answer may be the first after an outage. A queued run can
+		// be had all the same, and the look for one, which locks what it finds,
+		// tells whether the database takes changes.
+		expired = time.Time{}
 	}
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1017,8 +1031,10 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 		return nil
 	})
 	if err != nil {
+		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
 	}
+	store.leases.wrote(leaseUntil.Sub(now))
 	// Only after the commit: a rolled-back transaction settled nothing.
 	if report := store.crashSettled.Load(); report != nil {
 		for _, record := range settledCrashed {
@@ -1113,8 +1129,10 @@ func (store *GORMExecutionStore) ExtendLease(ctx context.Context, tenant TenantS
 			tenant.ID, executionID, leaseOwner, []string{string(execution.StatusRunning), string(execution.StatusCancelling)}).
 		Update("lease_expires_at", leaseUntil.UTC())
 	if result.Error != nil {
+		store.leases.failed(ctx, 0)
 		return false, fmt.Errorf("extend execution lease: %w", result.Error)
 	}
+	store.leases.wrote(0)
 	return result.RowsAffected > 0, nil
 }
 
