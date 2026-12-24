@@ -436,10 +436,10 @@ also the largest message a trigger takes from a message broker.
 `KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES` (integer (bytes)). Default: `33554432`.
 
 The largest request that brings files to an API
-endpoint, or to a webhook that receives files, in bytes. The files go to
-binary storage as they arrive, so they are not held in memory; the text
-fields beside them stay within max_body_bytes, and each file within
-binary.max_bytes. A request signed with HMAC is held in memory until its
+endpoint, to a form with a file field, or to a webhook that receives
+files, in bytes. The files go to binary storage as they arrive, so they
+are not held in memory; the text fields beside them stay within
+max_body_bytes, and each file within binary.max_bytes. A request signed with HMAC is held in memory until its
 signature is checked, so there the limit is 16 MiB at the most. A value
 below max_body_bytes counts as max_body_bytes.
 
@@ -474,6 +474,23 @@ so a network past its share spends none of it. A caller is its address
 visitor shares the proxy's address, and an office behind one NAT shares
 one allowance, so raise this or turn it off and rate-limit at the proxy
 there. Zero means the default; a negative value turns the limit off.
+
+### webhook.max_streams
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS` (integer). Default: `5000`.
+
+How many event streams one server process holds open, for
+every workspace together. An event stream is a browser that waits for
+live updates: a Respond to Webhook node opened it, and Send Event nodes
+write to it. Each one is a connection and an open file, so raise the
+process's limit of open files with this. One more is answered 503.
+
+### webhook.max_streams_per_tenant
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT` (integer). Default: `2000`.
+
+How many of them one workspace may have in one
+server process. One more is answered 429.
 
 ## metrics
 

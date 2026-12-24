@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 )
 
@@ -196,4 +197,36 @@ func scrapeError(section config.Metrics) error {
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, response.Body)
 	return nil
+}
+
+// The event streams a process holds, turns away and lets go are in what it
+// reports.
+func TestEventStreamsAreInTheMetrics(t *testing.T) {
+	registry := metrics.NewRegistry("on", 0)
+	hub := eventstream.NewHub()
+	hub.Limit(1, 5)
+	if err := watchEventStreams(registry, hub); err != nil {
+		t.Fatalf("watchEventStreams() error = %v", err)
+	}
+	if _, err := hub.Listen(t.Context(), "acme", "news"); err != nil {
+		t.Fatalf("Listen() error = %v", err)
+	}
+	if _, err := hub.Listen(t.Context(), "acme", "news"); err == nil {
+		t.Fatal("a second stream was opened past the limit")
+	}
+	if err := hub.Publish("acme", []eventstream.Event{{Channel: "news", Data: "one"}}); err != nil {
+		t.Fatalf("Publish() error = %v", err)
+	}
+	report := registry.Render(t.Context())
+	for _, line := range []string{
+		"kilasflow_event_streams_open 1",
+		"kilasflow_event_stream_capacity 5",
+		`kilasflow_tenant_event_streams_open{tenant="acme"} 1`,
+		`kilasflow_event_streams_refused_total{reason="tenant_full",tenant="acme"} 1`,
+		`kilasflow_event_stream_events_total{tenant="acme"} 1`,
+	} {
+		if !strings.Contains(report, line+"\n") {
+			t.Errorf("the report has no %q:\n%s", line, report)
+		}
+	}
 }

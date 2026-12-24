@@ -48,6 +48,7 @@ type eventFlags struct {
 	payload        string
 	eventID        string
 	occurredAt     string
+	customData     string
 	idempotencyKey string
 }
 
@@ -57,6 +58,7 @@ func registerEventFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.payload, "payload", "", "the event's body as JSON, @<file>, or - for stdin; each workflow receives it as the trigger item's payload")
 	fs.StringVar(&flags.eventID, "event-id", "", "your own id for the event; publishing it again within five minutes reaches each workflow once")
 	fs.StringVar(&flags.occurredAt, "occurred-at", "", "when the event happened, as an RFC 3339 time; defaults to now")
+	fs.StringVar(&flags.customData, "custom-data", "", "labels for each run it starts as a JSON object of strings, @<file>, or - for stdin; the run history shows them and execution list filters by them")
 	registerIdempotencyFlag(fs, &flags.idempotencyKey)
 
 	return flags
@@ -78,6 +80,7 @@ func runEventPublish(ctx *Context, args []string) error {
 		Payload    json.RawMessage `json:"payload,omitempty"`
 		EventID    string          `json:"eventId,omitempty"`
 		OccurredAt string          `json:"occurredAt,omitempty"`
+		CustomData json.RawMessage `json:"customData,omitempty"`
 	}{Type: eventType, EventID: strings.TrimSpace(flags.eventID), OccurredAt: strings.TrimSpace(flags.occurredAt)}
 	if event.OccurredAt != "" {
 		if _, err := time.Parse(time.RFC3339, event.OccurredAt); err != nil {
@@ -86,6 +89,11 @@ func runEventPublish(ctx *Context, args []string) error {
 	}
 	if strings.TrimSpace(flags.payload) != "" {
 		if event.Payload, err = ctx.jsonFlag("payload", flags.payload); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(flags.customData) != "" {
+		if event.CustomData, err = ctx.jsonObjectFlag("custom-data", flags.customData); err != nil {
 			return err
 		}
 	}
