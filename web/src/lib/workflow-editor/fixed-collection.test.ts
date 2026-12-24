@@ -296,10 +296,24 @@ describe('a collection with several kinds of entry', () => {
 		expect(kinds[0].property.description).toBeUndefined();
 
 		const rows = writeGroupEntries(kinds[0].property.groups![0], kinds[0].value, [{ metricName: 'users' }]);
-		const both = writeKindOfEntry(stored, kinds[0], rows);
+		const both = writeKindOfEntry(order, stored, kinds[0], rows);
 		expect(both).toEqual({ metric: [{ metricName: 'users' }], dimension: [{ dimensionName: 'city' }] });
-		expect(writeKindOfEntry(both, kinds[0], { metric: [] })).toEqual(stored);
+		expect(writeKindOfEntry(order, both, kinds[0], { metric: [] })).toEqual(stored);
 		expect(kindsOfEntry(order, undefined)).toHaveLength(2);
+		expect(kindsOfEntry(order, [])).toHaveLength(2);
+	});
+
+	it('reads lists kept as text where the node does, and leaves the expression to the whole', () => {
+		const sent = { ...order, typeOptions: { ...order.typeOptions, jsonValue: true } };
+		const stored = { metric: '[{"metricName":"users"}]', dimension: [{ dimensionName: 'city' }] };
+		for (const value of [stored, JSON.stringify(stored)]) {
+			const kinds = kindsOfEntry(sent, value)!;
+			expect(kinds[0].value).toEqual({ metric: [{ metricName: 'users' }] });
+			expect(kinds.every((kind) => kind.property.typeOptions?.jsonValue === undefined)).toBe(true);
+			expect(writeKindOfEntry(sent, value, kinds[1], { dimension: [] })).toEqual({ metric: [{ metricName: 'users' }] });
+		}
+		expect(kindsOfEntry(order, stored)).toBeNull();
+		expect(kindsOfEntry(sent, { metric: [{ metricName: { mode: 'expression', value: 'x' }, order: { by: 'name' } }] })).toBeNull();
 	});
 
 	it('leaves to JSON what its rows would not show, and any other property to its own control', () => {

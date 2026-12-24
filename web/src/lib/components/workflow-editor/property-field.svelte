@@ -1469,7 +1469,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{upstreamFieldPaths}
 					{workflowNodeNames}
 					{preview}
-					onChange={(next: unknown) => onChange(writeKindOfEntry(value, kind, next))}
+					onChange={(next: unknown) => onChange(writeKindOfEntry(property, value, kind, next))}
 					{loadOptions}
 				/>
 			{/each}
