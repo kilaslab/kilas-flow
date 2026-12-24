@@ -2085,7 +2085,12 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	// holding its default — so a method-less webhook is a GET webhook. Reading
 	// the absence as POST minted a POST-only endpoint, and every caller the
 	// workflow was written for got a 404.
-	switch method := node.Parameters["httpMethod"].(type) {
+	method := node.Parameters["httpMethod"]
+	if method == nil && node.Parameters["multipleMethods"] == true {
+		// The list that switch shows has a default of its own.
+		method = []any{"GET", "POST"}
+	}
+	switch method := method.(type) {
 	case []any:
 		// n8n 2.1 allows several methods on one path.
 		methods := make([]any, 0, len(method))
@@ -2269,10 +2274,21 @@ func webhookResponseCode(value any) (any, bool) {
 // node has no such parameter — n8n would read the array as a single method or
 // refuse the file, and the selection was lost either way.
 func webhookMinimumVersion(node workflow.Node) float64 {
-	if methods, ok := node.Parameters["httpMethods"].([]any); ok && len(methods) > 1 {
+	if len(webhookMethodList(node.Parameters)) > 1 {
 		return 2.1
 	}
 	return 0
+}
+
+// webhookMethodList is the list of methods a webhook answers, or nil when it
+// answers the one in its single field. That one counts unless the switch says
+// the list does, and an imported node has the list alone.
+func webhookMethodList(parameters map[string]any) []any {
+	methods, _ := parameters["httpMethods"].([]any)
+	if parameters["multipleMethods"] != true && strings.TrimSpace(stringParameter(parameters, "httpMethod")) != "" {
+		return nil
+	}
+	return methods
 }
 
 // webhookToN8N is the exact inverse of webhookToKilas.
@@ -2297,7 +2313,7 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 		"responseMode": responseMode,
 		"options":      map[string]any{},
 	}
-	if methods, ok := node.Parameters["httpMethods"].([]any); ok && len(methods) > 0 {
+	if methods := webhookMethodList(node.Parameters); len(methods) > 0 {
 		// n8n keeps the list in the same `httpMethod` parameter the single
 		// form uses and gates it behind `multipleMethods`. Writing the array
 		// without the flag produced a node n8n reads as a single method — the

@@ -96,6 +96,11 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 			"n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "binaryToPropery"}, nil},
 		"extract, this node's default": {"kilasflow.extractFromFile", nil, "n8n-nodes-base.extractFromFile", 1, map[string]any{"operation": "pdf"}, nil},
 
+		"webhook, several methods": {"kilasflow.webhook", map[string]any{"path": "a", "multipleMethods": true, "httpMethods": []any{"GET", "PUT"}},
+			"n8n-nodes-base.webhook", 2.1, map[string]any{"path": "a", "multipleMethods": true, "httpMethod": []any{"GET", "PUT"}, "responseMode": "onReceived", "options": map[string]any{}}, nil},
+		"webhook, one method beside a list switched off": {"kilasflow.webhook", map[string]any{"path": "a", "httpMethod": "POST", "multipleMethods": false, "httpMethods": []any{"GET", "PUT"}},
+			"n8n-nodes-base.webhook", 2, map[string]any{"path": "a", "httpMethod": "POST", "responseMode": "onReceived", "options": map[string]any{}}, nil},
+
 		"OpenAI app, another address": {"kilasflow.openAi", map[string]any{"resource": "text", "operation": "message", "baseUrl": "https://proxy.example/v1"},
 			langchain + "openAi", 1.8, map[string]any{"resource": "text", "operation": "message"}, []string{"baseUrl"}},
 		"summary, a named text": {"kilasflow.chainSummarization", map[string]any{"textToSummarize": "={{ $json.body }}"},
@@ -203,4 +208,39 @@ func TestAGOWAMessageGoesBackWithItsBody(t *testing.T) {
 func textOfURL(node n8n.Node) string {
 	url, _ := node.Parameters["url"].(string)
 	return url
+}
+
+// What an export leaves out is n8n's default, and what it says arrives.
+func TestAnImportKeepsTheSettingsItLost(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		source     string
+		at         float64
+		parameters string
+		want       map[string]any
+		reported   []string
+	}{
+		"webhook, methods unsaid": {"n8n-nodes-base.webhook", 2.1, `{"path":"a","multipleMethods":true}`, map[string]any{"httpMethods": []any{"GET", "POST"}, "httpMethod": nil}, nil},
+		"webhook, the switch off": {"n8n-nodes-base.webhook", 2.1, `{"path":"a","multipleMethods":false}`, map[string]any{"httpMethods": nil, "httpMethod": "GET"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, legacyNodeFixture(test.source, test.at, test.parameters))
+			node := nodeByName(result.Document, "Legacy")
+			for key, want := range test.want {
+				if got := node.Parameters[key]; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s = %#v, want %#v", key, got, want)
+				}
+			}
+			var fields []string
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy {
+					fields = append(fields, issue.Field)
+				}
+			}
+			if !reflect.DeepEqual(fields, test.reported) {
+				t.Errorf("reported %v, want %v", fields, test.reported)
+			}
+		})
+	}
 }
