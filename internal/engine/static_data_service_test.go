@@ -285,3 +285,78 @@ func TestStaticDataChangedBeforeAWaitIsSavedAndSeenAfterIt(t *testing.T) {
 		t.Fatalf("stored after the resumed run = %s", got)
 	}
 }
+
+// A manual run, and a trial of a real one, keep what they changed for
+// themselves: past every Wait, and out of the workflow's data.
+func TestAManualRunKeepsItsStaticDataPastEveryWait(t *testing.T) {
+	add := func(id string) workflow.Node {
+		return codeStep(id, id, "const global = $getWorkflowStaticData('global')", "global.steps = (global.steps || '') + '"+id+"'", "return [{ json: { steps: global.steps } }]")
+	}
+	hold := func(id string) workflow.Node {
+		return workflow.Node{ID: id, Name: id, Type: holdType, TypeVersion: workflow.V(1)}
+	}
+	setup := newStaticSetup(t, add("a"), hold("hold1"), add("b"), hold("hold2"), add("c"))
+	ctx := context.Background()
+	through := func(queued execution.Record) execution.Record {
+		t.Helper()
+		record := setup.work(t, queued)
+		for range 2 {
+			if record.Status != execution.StatusWaiting {
+				t.Fatalf("the run ended %s with %s, want waiting", record.Status, record.Error)
+			}
+			wait, err := setup.executions.FindActiveWait(ctx, setup.tenant, queued.ID)
+			if err != nil {
+				t.Fatalf("FindActiveWait() error = %v", err)
+			}
+			if _, _, err := setup.service.ResumePassthrough(ctx, setup.tenant.ID, wait.ResumeToken, false); err != nil {
+				t.Fatalf("ResumePassthrough() error = %v", err)
+			}
+			record = setup.work(t, queued)
+		}
+		return record
+	}
+	if record := through(setup.queue(t, execution.TriggerManual, `{}`)); !strings.Contains(string(record.Output), `"steps":"abc"`) {
+		t.Errorf("the manual run ended %s with %s, want the changes of all three steps", record.Status, record.Output)
+	}
+	if got := setup.stored(t); got != "" {
+		t.Errorf("stored after the manual run = %s, want nothing", got)
+	}
+	original := through(setup.queue(t, execution.TriggerSchedule, `{}`))
+	if got := setup.stored(t); got != `{"global":{"steps":"abc"}}` {
+		t.Errorf("stored after a scheduled run = %s", got)
+	}
+	queued, err := setup.executions.QueueRetry(ctx, setup.tenant, original, repository.RetryOptions{Test: true}, setup.catalog)
+	if err != nil {
+		t.Fatalf("QueueRetry() error = %v", err)
+	}
+	if record := through(queued); !strings.Contains(string(record.Output), `"steps":"abcabc"`) {
+		t.Errorf("the trial ended %s with %s, want its changes on top of the stored ones", record.Status, record.Output)
+	}
+	if got := setup.stored(t); got != `{"global":{"steps":"abc"}}` {
+		t.Errorf("stored after the trial = %s, want it unchanged", got)
+	}
+}
+
+// An ID of another system goes through the queue and through a Wait with all of
+// its digits.
+func TestALargeIntegerKeepsItsDigitsPastAWait(t *testing.T) {
+	setup := newStaticSetup(t,
+		workflow.Node{ID: "hold", Name: "Hold", Type: holdType, TypeVersion: workflow.V(1)},
+		workflow.Node{ID: "after", Name: "After", Type: nodes.NoOpNodeType, TypeVersion: workflow.V(1)},
+	)
+	ctx := context.Background()
+	queued := setup.queue(t, execution.TriggerWebhook, `{"id":9007199254740993,"n":2}`)
+	if record := setup.work(t, queued); record.Status != execution.StatusWaiting {
+		t.Fatalf("the run ended %s, want waiting", record.Status)
+	}
+	wait, err := setup.executions.FindActiveWait(ctx, setup.tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("FindActiveWait() error = %v", err)
+	}
+	if _, _, err := setup.service.ResumePassthrough(ctx, setup.tenant.ID, wait.ResumeToken, false); err != nil {
+		t.Fatalf("ResumePassthrough() error = %v", err)
+	}
+	if record := setup.work(t, queued); !strings.Contains(string(record.Output), `"id":9007199254740993`) {
+		t.Errorf("the run ended %s with %s, want the ID as it was", record.Status, record.Output)
+	}
+}

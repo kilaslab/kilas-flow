@@ -200,7 +200,7 @@ func storedOutput(raw json.RawMessage) (workflow.NodeOutput, bool) {
 		return nil, false
 	}
 	var output workflow.NodeOutput
-	if err := json.Unmarshal(raw, &output); err != nil || output == nil {
+	if err := decodeItems(raw, &output); err != nil || output == nil {
 		return nil, false
 	}
 	for _, items := range output {
