@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -184,10 +186,29 @@ func (server *connectable) answers(cookie *http.Cookie, origin string, body map[
 	return server.do(request)
 }
 
+// shown is what the page of a request is told.
+func (server *connectable) shown(cookie *http.Cookie, request string) map[string]any {
+	server.t.Helper()
+	page := httptest.NewRequest(http.MethodGet, "/api/v1/oauth/request?request="+request, nil)
+	page.AddCookie(cookie)
+	got := server.do(page)
+	var shown map[string]any
+	if err := json.Unmarshal(got.Body.Bytes(), &shown); err != nil || got.Code != http.StatusOK {
+		server.t.Fatalf("the request = %d %s", got.Code, got.Body)
+	}
+	return shown
+}
+
+// answer is what the page sends when the person it is shown to answers.
+func (server *connectable) answer(cookie *http.Cookie, request string, allow bool, scopes ...string) map[string]any {
+	server.t.Helper()
+	return map[string]any{"request": request, "viewer": server.shown(cookie, request)["viewer"], "allow": allow, "scopes": scopes}
+}
+
 // allow says yes and returns the code the app is sent.
 func (server *connectable) allow(cookie *http.Cookie, request string, scopes ...string) string {
 	server.t.Helper()
-	got := server.answers(cookie, flowsURL, map[string]any{"request": request, "allow": true, "scopes": scopes})
+	got := server.answers(cookie, flowsURL, server.answer(cookie, request, true, scopes...))
 	if got.Code != http.StatusOK {
 		server.t.Fatalf("allow = %d %s", got.Code, got.Body)
 	}
@@ -293,13 +314,7 @@ func TestAnAppSignsInAndWorksWithWhatItWasAllowed(t *testing.T) {
 	request := server.ask(asking(client, claudeURL))
 
 	// The page sees who asks, where the answer goes, and as whom.
-	page := httptest.NewRequest(http.MethodGet, "/api/v1/oauth/request?request="+request, nil)
-	page.AddCookie(owner)
-	var shown map[string]any
-	got := server.do(page)
-	if err := json.Unmarshal(got.Body.Bytes(), &shown); err != nil || got.Code != http.StatusOK {
-		t.Fatalf("the request = %d %s", got.Code, got.Body)
-	}
+	shown := server.shown(owner, request)
 	if shown["name"] != "Claude" || shown["host"] != "claude.example" || shown["onThisComputer"] != false ||
 		shown["email"] != "owner@acme.example" || shown["workspace"] != "acme" {
 		t.Errorf("the page is shown %v", shown)
@@ -369,9 +384,7 @@ func TestAnAppMayDoOnlyWhatThePersonTicked(t *testing.T) {
 	}
 	// Something that isn't on offer isn't to be had.
 	client := server.register(claudeURL)
-	got := server.answers(owner, flowsURL, map[string]any{
-		"request": server.ask(asking(client, claudeURL)), "allow": true, "scopes": []string{"datastore:write"},
-	})
+	got := server.answers(owner, flowsURL, server.answer(owner, server.ask(asking(client, claudeURL)), true, "datastore:write"))
 	if got.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a scope that isn't offered = %d %s", got.Code, got.Body)
 	}
@@ -460,7 +473,7 @@ func TestOnlyAPersonAtThisServersPageLetsAnAppIn(t *testing.T) {
 	owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
 	client := server.register(claudeURL)
 	request := server.ask(asking(client, claudeURL))
-	yes := map[string]any{"request": request, "allow": true, "scopes": []string{"workflow:write"}}
+	yes := server.answer(owner, request, true, "workflow:write")
 
 	for name, origin := range map[string]string{
 		"another site": "https://evil.example", "a sibling host": "https://evil.flows.example", "plain http": "http://flows.example",
@@ -507,18 +520,55 @@ func TestOnlyAPersonAtThisServersPageLetsAnAppIn(t *testing.T) {
 	}
 
 	// A no is told to the app.
-	got := server.answers(owner, flowsURL, map[string]any{"request": server.ask(asking(client, claudeURL)), "allow": false})
+	got := server.answers(owner, flowsURL, server.answer(owner, server.ask(asking(client, claudeURL)), false))
 	to, _ := url.Parse(field(t, got, "redirectTo"))
 	if to.Host != "claude.example" || to.Query().Get("error") != "access_denied" || to.Query().Get("state") != "st&te" || to.Query().Get("code") != "" {
 		t.Errorf("a no = %d %s", got.Code, got.Body)
 	}
 
 	// A request doesn't wait for ever.
-	request = server.ask(asking(client, claudeURL))
+	yes = server.answer(owner, server.ask(asking(client, claudeURL)), true)
 	server.later(11 * time.Minute)
-	if got := server.answers(owner, flowsURL, map[string]any{"request": request, "allow": true}); got.Code != http.StatusNotFound {
+	if got := server.answers(owner, flowsURL, yes); got.Code != http.StatusNotFound {
 		t.Errorf("an old request = %d %s", got.Code, got.Body)
 	}
+}
+
+// The page can stay open while another tab signs in to another account. What it
+// says is then not what an answer would do.
+func TestAnAnswerIsThatOfWhomThePageWasShownTo(t *testing.T) {
+	server := newConnectable(t, nil, "acme", "globex")
+	owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
+	client := server.register(claudeURL)
+	request, another := server.ask(asking(client, claudeURL)), server.ask(asking(client, claudeURL))
+	seen := map[string]bool{}
+	for name, other := range map[string]*http.Cookie{
+		"a colleague":       signInAs(t, server.authenticatedAPI, "acme", "other@acme.example"),
+		"another workspace": signInAs(t, server.authenticatedAPI, "globex", "owner@globex.example"),
+	} {
+		for _, allow := range []bool{true, false} {
+			answer := server.answer(owner, request, allow)
+			seen[answer["viewer"].(string)] = true
+			if got := server.answers(other, flowsURL, answer); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), `"location":"body.viewer"`) {
+				t.Errorf("%s, allow %t = %d %s", name, allow, got.Code, got.Body)
+			}
+		}
+		seen[server.shown(other, request)["viewer"].(string)] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("three accounts are told apart by %v", seen)
+	}
+	swapped := server.answer(owner, request, true)
+	swapped["request"] = another
+	if got := server.answers(owner, flowsURL, swapped); got.Code != http.StatusConflict {
+		t.Errorf("the page of another request = %d %s", got.Code, got.Body)
+	}
+	without := server.answer(owner, request, true)
+	delete(without, "viewer")
+	if got := server.answers(owner, flowsURL, without); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an answer that doesn't say = %d %s", got.Code, got.Body)
+	}
+	server.allow(owner, request)
 }
 
 func TestACodeIsGoodOnceForItsOwnApp(t *testing.T) {
@@ -642,6 +692,84 @@ func TestARefreshTokenIsReplacedAndOneUsedBeforeEndsItAll(t *testing.T) {
 	server.wantInvalid("a refresh token nobody used for sixty days", renew(idle.refresh))
 }
 
+// Whoever has a copy may refresh it any number of times, and use up the
+// allowance too: the app that comes back with the token it has is still seen.
+func TestAnyRefreshTokenUsedBeforeEndsItAll(t *testing.T) {
+	for name, turns := range map[string]int{"a few turns ago": 2, "long forgotten": 9} {
+		t.Run(name, func(t *testing.T) {
+			var log bytes.Buffer
+			server := newConnectable(t, func(_ *api.Deps, options *mcpoauth.Options) {
+				options.Logger = slog.New(slog.NewTextHandler(&log, nil))
+			}, "acme")
+			owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
+			mine, other := server.connect(owner), server.connect(owner)
+			copied := mine
+			for range turns {
+				server.later(time.Minute)
+				copied = server.holds(mine.client, server.form("/oauth/token", renewing(mine.client, copied.refresh)))
+			}
+			if strings.Contains(copied.access, ".") {
+				t.Errorf("an access token has the family of its refresh token: %s", copied.access)
+			}
+			exhaust(t, "the copy", func() *httptest.ResponseRecorder {
+				return server.form("/oauth/token", renewing(mine.client, copied.access))
+			})
+
+			// None of these is a token of either app that was used.
+			family, _, _ := strings.Cut(mine.refresh, ".")
+			_, secret, _ := strings.Cut(other.refresh, ".")
+			stranger, _, err := auth.MintOAuthRefresh("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, token := range map[string]string{
+				"a family nobody has": stranger, "a family alone": family, "a family cut short": family[:20] + "." + secret,
+				"a family as another token": "kfo1" + family[4:] + "." + secret,
+			} {
+				server.wantInvalid(what, server.form("/oauth/token", renewing(mine.client, token)))
+			}
+			server.wantIn("after strangers tried", copied.access)
+
+			server.wantInvalid("the app itself", server.form("/oauth/token", renewing(mine.client, mine.refresh)))
+			server.wantOut("the copy after that", copied.access)
+			server.wantIn("the other app", other.access)
+			if lines := strings.Count(log.String(), "its code or refresh token was used twice"); lines != 1 {
+				t.Errorf("the log says so %d times: %s", lines, log.String())
+			}
+			// It counts like any other call once there is nothing left to end.
+			if got := server.form("/oauth/token", renewing(mine.client, mine.refresh)); got.Code != http.StatusTooManyRequests {
+				t.Errorf("the same once more = %d %s", got.Code, got.Body)
+			}
+		})
+	}
+}
+
+func TestACodeUsedBeforeEndsItAllWithTheAllowanceSpent(t *testing.T) {
+	server := newConnectable(t, nil, "acme")
+	owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
+	client := server.register(claudeURL)
+	code := server.allow(owner, server.ask(asking(client, claudeURL)))
+	tokens := server.holds(client, server.form("/oauth/token", trading(client, claudeURL, code)))
+	exhaust(t, "whoever used the code", func() *httptest.ResponseRecorder {
+		return server.form("/oauth/token", renewing(client, tokens.access))
+	})
+	server.wantInvalid("the code again", server.form("/oauth/token", trading(client, claudeURL, code)))
+	server.wantOut("after that", tokens.access)
+}
+
+func TestAForgottenRefreshTokenStillSignsTheAppOut(t *testing.T) {
+	server := newConnectable(t, nil, "acme")
+	first := server.connect(signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example"))
+	last := first
+	for range 9 {
+		last = server.holds(first.client, server.form("/oauth/token", renewing(first.client, last.refresh)))
+	}
+	if got := server.form("/oauth/revoke", url.Values{"token": {first.refresh}}); got.Code != http.StatusOK {
+		t.Errorf("revoke = %d %s", got.Code, got.Body)
+	}
+	server.wantOut("after it signed itself out", last.access)
+}
+
 func TestAnAppSignsItselfOut(t *testing.T) {
 	server := newConnectable(t, nil, "acme")
 	owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
@@ -694,12 +822,12 @@ func TestAnAppIsOutTheMomentItsAccountOrItsWorkspaceIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := server.register(claudeURL)
-	request := server.ask(asking(client, claudeURL))
+	yes := server.answer(owner, server.ask(asking(client, claudeURL)), true)
 	if _, err := server.store.SetUserPassword(t.Context(), acme, user.ID, hash); err != nil {
 		t.Fatal(err)
 	}
 	server.wantOut("a changed password", tokens.access)
-	if got := server.answers(owner, flowsURL, map[string]any{"request": request, "allow": true}); got.Code == http.StatusOK {
+	if got := server.answers(owner, flowsURL, yes); got.Code == http.StatusOK {
 		to, _ := url.Parse(field(t, got, "redirectTo"))
 		server.wantInvalid("a code of an ended session", server.form("/oauth/token", trading(client, claudeURL, to.Query().Get("code"))))
 	}
@@ -772,24 +900,37 @@ func TestDisconnectingAnAppEndsACallUnderWay(t *testing.T) {
 	}
 }
 
+// documentsAt serves the documents of every https address there is.
+func documentsAt(t *testing.T, serve http.HandlerFunc) (*httptest.Server, *http.Client) {
+	t.Helper()
+	documents := httptest.NewTLSServer(serve)
+	t.Cleanup(documents.Close)
+	client := documents.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	transport := client.Transport.(*http.Transport)
+	transport.TLSClientConfig.ServerName = "example.com"
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, documents.Listener.Addr().String())
+	}
+	return documents, client
+}
+
 func TestAnAppIsKnownByItsOwnDocument(t *testing.T) {
 	var says atomic.Value
 	var reads atomic.Int32
-	documents := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	_, client := documentsAt(t, func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
 		if r.URL.Path == "/moved" {
 			http.Redirect(w, r, "/app.json", http.StatusFound)
 			return
 		}
 		_, _ = io.WriteString(w, says.Load().(string))
-	}))
-	t.Cleanup(documents.Close)
-	client := documents.Client()
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	})
 
 	server := newConnectable(t, func(_ *api.Deps, options *mcpoauth.Options) { options.Documents = client }, "acme")
 	owner := signInAs(t, server.authenticatedAPI, "acme", "owner@acme.example")
-	address := documents.URL + "/app.json"
+	const site = "https://app.example"
+	address := site + "/app.json"
 	says.Store(`{"client_id":"` + address + `","client_name":"Claude Code\u202e","redirect_uris":["http://localhost/callback","custom:/x"]}`)
 
 	redirect := "http://localhost:3118/callback"
@@ -805,15 +946,32 @@ func TestAnAppIsKnownByItsOwnDocument(t *testing.T) {
 	for name, try := range map[string]struct{ path, says string }{
 		"a document that names another address": {"/other.json", `{"client_id":"` + address + `","redirect_uris":["http://localhost/callback"]}`},
 		"a document that is none":               {"/none.json", `<html>`},
-		"a document without an address":         {"/empty.json", `{"client_id":"` + documents.URL + `/empty.json"}`},
-		"a document without end":                {"/large.json", `{"client_id":"` + documents.URL + `/large.json","redirect_uris":["http://localhost/callback"],"x":"` + strings.Repeat("x", 40<<10) + `"}`},
-		"a document that moved":                 {"/moved", `{"client_id":"` + documents.URL + `/moved","redirect_uris":["http://localhost/callback"]}`},
+		"a document without an address":         {"/empty.json", `{"client_id":"` + site + `/empty.json"}`},
+		"a document without end":                {"/large.json", `{"client_id":"` + site + `/large.json","redirect_uris":["http://localhost/callback"],"x":"` + strings.Repeat("x", 40<<10) + `"}`},
+		"a document that moved":                 {"/moved", `{"client_id":"` + site + `/moved","redirect_uris":["http://localhost/callback"]}`},
 	} {
 		says.Store(try.says)
-		if got := server.get("/oauth/authorize?" + asking(documents.URL+try.path, redirect).Encode()); got.Code != http.StatusBadRequest {
+		if got := server.get("/oauth/authorize?" + asking(site+try.path, redirect).Encode()); got.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d %s", name, got.Code, got.Body)
 		}
 	}
+
+	// A document has no port but the usual one, or a stranger could have the
+	// server try them all.
+	before := reads.Load()
+	for _, port := range []string{":8443", ":80", ":22"} {
+		address := site + port + "/app.json"
+		says.Store(`{"client_id":"` + address + `","redirect_uris":["http://localhost/callback"]}`)
+		if got := server.get("/oauth/authorize?" + asking(address, redirect).Encode()); got.Code != http.StatusBadRequest {
+			t.Errorf("a document at %s = %d %s", address, got.Code, got.Body)
+		}
+	}
+	if reads.Load() != before {
+		t.Errorf("%d documents at other ports were read", reads.Load()-before)
+	}
+	address = site + ":443/app.json"
+	says.Store(`{"client_id":"` + address + `","redirect_uris":["http://localhost/callback"]}`)
+	server.ask(asking(address, redirect))
 }
 
 func TestADocumentIsNeverReadFromAPrivateNetwork(t *testing.T) {
@@ -828,7 +986,7 @@ func TestADocumentIsNeverReadFromAPrivateNetwork(t *testing.T) {
 	}, "acme")
 	for _, address := range []string{
 		inside.URL + "/app.json", "https://localhost" + port + "/app.json", "https://[::1]" + port + "/app.json",
-		"https://169.254.169.254/latest/meta-data", "https://10.0.0.1/app.json", "https://127.0.0.1" + port,
+		"https://localhost/app.json", "https://127.0.0.1/app.json", "https://[::1]/app.json", "https://169.254.169.254/latest/meta-data", "https://10.0.0.1/app.json", "https://127.0.0.1" + port,
 		"https://user@127.0.0.1" + port + "/app.json", "https://claude.example/../app.json",
 	} {
 		if got := server.get("/oauth/authorize?" + asking(address, "http://localhost/callback").Encode()); got.Code != http.StatusBadRequest {
@@ -867,6 +1025,7 @@ func TestWhatAnAppRegistersIsBounded(t *testing.T) {
 		"a relative one": {"/callback"}, "one that is long": {"https://claude.example/" + strings.Repeat("x", 1100)},
 		"a user name without a name": {"https://@claude.example/"}, "a host with a comma": {"https://claude.example,evil.example/"},
 		"a host with a semicolon": {"https://claude.example;evil.example/"}, "a host without its port": {"https://claude.example:/"},
+		"a host longer than a name can be": {"https://" + strings.Repeat("a.", 126) + "ab/"}, "a host with a long part": {"https://" + strings.Repeat("a", 64) + ".example/"},
 		"a port that is a word": {"https://claude.example:https/"}, "an IPv6 address with a zone": {"https://[fe80::1%25eth0]/"},
 	} {
 		// Each from an address of its own, or the allowance would answer.
@@ -885,6 +1044,11 @@ func TestWhatAnAppRegistersIsBounded(t *testing.T) {
 	}
 	if got := server.registers(map[string]any{"redirect_uris": []string{claudeURL}}); field(t, got, "client_name") != "claude.example" {
 		t.Errorf("an app without a name = %s", got.Body)
+	}
+	// 253 characters and a port, where PostgreSQL keeps 255 of a name.
+	long := strings.Repeat("a.", 126) + "a"
+	if got := server.registers(map[string]any{"redirect_uris": []string{"https://" + long + ":65535/callback"}}); field(t, got, "client_name") != long[:100] {
+		t.Errorf("an app without a name at a long address = %s", got.Body)
 	}
 }
 
@@ -969,7 +1133,7 @@ func TestAServerThatAsksNobodyToSignInTakesNoApp(t *testing.T) {
 	if got := server.registers(map[string]any{"redirect_uris": []string{claudeURL}}); got.Code != http.StatusForbidden {
 		t.Errorf("register = %d %s", got.Code, got.Body)
 	}
-	if got := server.answers(nil, flowsURL, map[string]any{"request": "x", "allow": true}); got.Code != http.StatusForbidden {
+	if got := server.answers(nil, flowsURL, map[string]any{"request": "x", "viewer": "x", "allow": true}); got.Code != http.StatusForbidden {
 		t.Errorf("an answer from nobody = %d %s", got.Code, got.Body)
 	}
 }

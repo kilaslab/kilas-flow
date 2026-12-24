@@ -15,7 +15,10 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/kilaslab/kilas-flow/internal/embed"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -29,10 +32,10 @@ const (
 	// maxMarks is how many accents a letter of a name may carry. Alphabets that
 	// need them need no more, and a pile of them covers the lines around it.
 	maxMarks = 2
-	// documentsAtOnce is how many are read at a time, and documentsAHost how
-	// many of those from one host: a slow one must not hold up the others.
+	// documentsAtOnce is how many are read at a time, and documentsASite how
+	// many of those from one site: a slow one must not hold up the others.
 	documentsAtOnce = 8
-	documentsAHost  = 2
+	documentsASite  = 2
 )
 
 var (
@@ -154,31 +157,45 @@ func documentClient(policy safehttp.Policy) *http.Client {
 	return client
 }
 
-// reading counts the documents that are being read, in all and by host.
+// reading counts the documents that are being read, in all and by site.
 type reading struct {
 	mutex sync.Mutex
 	all   int
-	hosts map[string]int
+	sites map[string]int
 }
 
-func (r *reading) begin(host string) bool {
+func (r *reading) begin(site string) bool {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	if r.all >= documentsAtOnce || r.hosts[host] >= documentsAHost {
+	if r.all >= documentsAtOnce || r.sites[site] >= documentsASite {
 		return false
 	}
 	r.all++
-	r.hosts[host]++
+	r.sites[site]++
 	return true
 }
 
-func (r *reading) end(host string) {
+func (r *reading) end(site string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.all--
-	if r.hosts[host]--; r.hosts[host] <= 0 {
-		delete(r.hosts, host)
+	if r.sites[site]--; r.sites[site] <= 0 {
+		delete(r.sites, site)
 	}
+}
+
+// siteOf is what the documents of an address count by: the domain somebody
+// registered, because whoever has one has any number of hosts under it. An IP
+// address counts like that of a caller.
+func siteOf(address *url.URL) string {
+	host := strings.ToLower(address.Hostname())
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ratelimit.CallerNetwork(host)
+	}
+	if site, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return site
+	}
+	return host
 }
 
 // readDocument reads the document an app is known by (Client ID Metadata
@@ -191,14 +208,15 @@ func (s *Server) readDocument(ctx context.Context, address string) (repository.O
 	unreadable := func(reason any) (repository.OAuthClient, error) {
 		return repository.OAuthClient{}, fmt.Errorf("%w: %v", errUnreadable, reason)
 	}
-	if err := checkDocumentAddress(address); err != nil {
+	parsed, err := documentAddress(address)
+	if err != nil {
 		return unknown(err)
 	}
-	host := embed.CanonicalOrigin(address)
-	if !s.reading.begin(host) {
+	site := siteOf(parsed)
+	if !s.reading.begin(site) {
 		return unreadable("too many documents are being read")
 	}
-	defer s.reading.end(host)
+	defer s.reading.end(site)
 	ctx, cancel := context.WithTimeout(ctx, documentTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
@@ -243,22 +261,26 @@ func (s *Server) readDocument(ctx context.Context, address string) (repository.O
 	return repository.OAuthClient{ID: address, Name: nameOf(said), RedirectURIs: said.RedirectURIs}, nil
 }
 
-func checkDocumentAddress(address string) error {
+// documentAddress parses the address of an app's document. It has no port but
+// 443, or a stranger could have this server try all the ports of a host.
+func documentAddress(address string) (*url.URL, error) {
 	parsed, err := plainAddress(address)
 	switch {
 	case err != nil:
-		return err
+		return nil, err
 	case parsed.Scheme != "https":
-		return errors.New("a client_id that is an address starts with https")
+		return nil, errors.New("a client_id that is an address starts with https")
+	case parsed.Port() != "" && parsed.Port() != "443":
+		return nil, errors.New("a client_id that is an address has no port but 443")
 	case strings.Trim(parsed.Path, "/") == "":
-		return errors.New("a client_id that is an address names a document")
+		return nil, errors.New("a client_id that is an address names a document")
 	}
 	for _, segment := range strings.Split(parsed.Path, "/") {
 		if segment == "." || segment == ".." {
-			return errors.New("a client_id that is an address has no . or .. in it")
+			return nil, errors.New("a client_id that is an address has no . or .. in it")
 		}
 	}
-	return nil
+	return parsed, nil
 }
 
 // checkRedirect says why an address can't be one an app is answered at. It has
@@ -367,11 +389,11 @@ func nameOf(said description) string {
 	if !readable {
 		name = ""
 	}
-	if letters := []rune(name); len(letters) > maxName {
-		name = strings.TrimSpace(string(letters[:maxName]))
-	}
 	if name == "" && len(said.RedirectURIs) > 0 {
 		name = HostOf(said.RedirectURIs[0])
+	}
+	if letters := []rune(name); len(letters) > maxName {
+		name = strings.TrimSpace(string(letters[:maxName]))
 	}
 	return name
 }

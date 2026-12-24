@@ -24,4 +24,10 @@ export interface AnswerAppRequestInputBody {
      * @nullable
      */
   scopes?: AnswerAppRequestInputBodyScopesItem[] | null;
+  /**
+     * The viewer of the request that was shown
+     * @minLength 1
+     * @maxLength 64
+     */
+  viewer: string;
 }

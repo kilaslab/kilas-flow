@@ -147,7 +147,7 @@ func New(options Options) *Server {
 		options: options, issuer: issuer, resource: issuer + mcp.HTTPPath,
 		documents:  options.Documents,
 		described:  freshcache.New[repository.OAuthClient](documentAge, 256),
-		reading:    reading{hosts: map[string]int{}},
+		reading:    reading{sites: map[string]int{}},
 		registers:  middleware.NewLoginLimiter(registersAMinute).EvictingOldest(),
 		authorizes: middleware.NewLoginLimiter(authorizesAMinute).EvictingOldest(),
 		failures:   middleware.NewLoginLimiter(failuresAMinute).EvictingOldest(),

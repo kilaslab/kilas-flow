@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures';
-import { startServer, type E2EServer } from '../helpers/server';
+import { operatorKey, startServer, type E2EServer } from '../helpers/server';
 
 // An app like Claude connects to /mcp with a sign-in: it finds the server by
 // its refusal, registers, and sends the person to a page that asks. The Go
@@ -32,18 +32,8 @@ async function signIn(page: Page): Promise<void> {
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-/** Goes the whole way, from a new server to an app that can use it. */
-async function connect(page: Page, server: E2EServer): Promise<string> {
-	await page.goto(server.baseURL);
-	await page.getByLabel('Email', { exact: true }).fill(EMAIL);
-	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-	await page.getByRole('button', { name: 'Create account', exact: true }).click();
-	await expect(page).toHaveURL(/\/app\/workflows$/);
-	// The dashboard goes to /login by itself once it notices that the session is
-	// gone, which would get in the way of what comes next.
-	await page.goto('about:blank');
-	await page.context().clearCookies();
-
+/** Registers an app, and says where it sends the person. */
+async function register(page: Page, server: E2EServer) {
 	const refused = await mcp(server);
 	expect(refused.status).toBe(401);
 	const pointer = /resource_metadata="([^"]+)"/.exec(refused.headers.get('www-authenticate') ?? '')?.[1];
@@ -56,7 +46,6 @@ async function connect(page: Page, server: E2EServer): Promise<string> {
 			body: JSON.stringify({ client_name: 'Test app', redirect_uris: [CALLBACK] })
 		})
 	).json();
-
 	const verifier = randomBytes(32).toString('base64url');
 	const authorize = `${metadata.authorization_endpoint}?${new URLSearchParams({
 		response_type: 'code',
@@ -69,6 +58,21 @@ async function connect(page: Page, server: E2EServer): Promise<string> {
 		resource: resource.resource
 	})}`;
 	await page.route('https://app.example/**', (route) => route.fulfill({ contentType: 'text/html', body: 'back' }));
+	return { resource, metadata, app, verifier, authorize };
+}
+
+/** Goes the whole way, from a new server to an app that can use it. */
+async function connect(page: Page, server: E2EServer): Promise<string> {
+	await page.goto(server.baseURL);
+	await page.getByLabel('Email', { exact: true }).fill(EMAIL);
+	await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+	await page.getByRole('button', { name: 'Create account', exact: true }).click();
+	await expect(page).toHaveURL(/\/app\/workflows$/);
+	// The dashboard goes to /login by itself once it notices that the session is
+	// gone, which would get in the way of what comes next.
+	await page.goto('about:blank');
+	await page.context().clearCookies();
+	const { resource, metadata, app, verifier, authorize } = await register(page, server);
 
 	// Nobody is signed in in this browser: the question waits behind /login.
 	await page.goto(authorize);
@@ -117,6 +121,40 @@ test('an app connects with a sign-in, and Settings disconnects it', async ({ pag
 		await page.goto(`${server.baseURL}/settings`);
 		await disconnect(page);
 		expect((await mcp(server, token)).status).toBe(401);
+	} finally {
+		await server.close();
+	}
+});
+
+test('a page that was shown to another account sends no answer', async ({ page }) => {
+	const operator = operatorKey();
+	const server = await startServer({ operatorKey: operator, connectedApps: true });
+	const post = async (path: string, data: object, headers: Record<string, string>) => {
+		const got = await page.request.post(`${server.baseURL}/api/v1${path}`, { headers, data });
+		expect(got.ok(), await got.text()).toBe(true);
+	};
+	// The page shares its cookies, as two tabs of a browser do.
+	const signInAs = (email: string) => post('/auth/login', { email, password: PASSWORD }, { origin: server.baseURL });
+	const other = 'budi@example.com';
+	try {
+		const authorization = { authorization: `Bearer ${operator}` };
+		await post('/tenants', { id: 'acme', name: 'Acme' }, authorization);
+		for (const email of [EMAIL, other]) await post('/tenants/acme/users', { email, name: email, password: PASSWORD }, authorization);
+		await signInAs(EMAIL);
+
+		const { authorize } = await register(page, server);
+		await page.goto(authorize);
+		await page.getByRole('checkbox', { name: 'Switch on the workflows it makes itself' }).click();
+		await expect(page.getByText(EMAIL)).toBeVisible();
+		await signInAs(other);
+		await page.getByRole('button', { name: 'Allow', exact: true }).click();
+		await expect(page.getByRole('heading', { name: 'Somebody else is signed in now' })).toBeFocused();
+		await expect(page.getByText(EMAIL)).toHaveCount(0);
+		await page.getByRole('button', { name: 'Reload', exact: true }).click();
+		await expect(page.getByText(other)).toBeVisible();
+		await expect(page.getByRole('checkbox', { name: 'Switch on the workflows it makes itself' })).not.toBeChecked();
+		await page.getByRole('button', { name: 'Allow', exact: true }).click();
+		await expect(page).toHaveURL(/^https:\/\/app\.example\/callback\?code=/);
 	} finally {
 		await server.close();
 	}

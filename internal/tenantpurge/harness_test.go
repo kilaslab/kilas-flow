@@ -522,7 +522,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("GrantByCode(%s) error = %v", id, err)
 	}
 	if err := apps.UseCode(ctx, grant, repository.OAuthPair{
-		AccessHash: "access-" + id, RefreshHash: "refresh-" + id,
+		AccessHash: "access-" + id, RefreshHash: "refresh-" + id, FamilyHash: "family-" + id,
 		AccessExpires: time.Now().Add(time.Hour), RefreshExpires: time.Now().Add(time.Hour),
 	}); err != nil {
 		env.t.Fatalf("UseCode(%s) error = %v", id, err)

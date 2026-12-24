@@ -5,7 +5,7 @@
 
 	import { answerAppRequest, getAppRequest } from '#lib/api/generated/auth/auth.js';
 	import type { AnswerAppRequestInputBodyScopesItem, AppRequestResource } from '#lib/api/generated/models/index.js';
-	import { errorStatus, message } from '#lib/api/http.js';
+	import { errorStatus, fieldErrors, message } from '#lib/api/http.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
@@ -22,6 +22,8 @@
 
 	let asked = $state<AppRequestResource | null>(null);
 	let gone = $state(false);
+	/** Another tab signed in somebody else: what the page showed is not whom the answer would be from. */
+	let changed = $state(false);
 	let failure = $state<string | null>(null);
 	let sending = $state<'allow' | 'cancel' | null>(null);
 	let leaving = $state(false);
@@ -43,6 +45,7 @@
 
 	async function load() {
 		failure = null;
+		changed = false;
 		gone = !request;
 		if (gone) return;
 		try {
@@ -50,6 +53,7 @@
 			if (response.status !== 200) throw new Error(m.common_request_failed());
 			mayWrite = response.data.scopes?.includes('workflow:write') ?? false;
 			mayRun = response.data.scopes?.includes('workflow:run') ?? false;
+			mayActivate = false;
 			asked = response.data;
 		} catch (error) {
 			if (errorStatus(error) === 404) gone = true;
@@ -58,7 +62,8 @@
 	}
 
 	async function answer(allow: boolean) {
-		if (sending) return;
+		if (sending || !asked) return;
+		const viewer = asked.viewer;
 		sending = allow ? 'allow' : 'cancel';
 		problem = null;
 		const scopes: AnswerAppRequestInputBodyScopesItem[] = ['workflow:read'];
@@ -66,7 +71,7 @@
 		if (mayRun) scopes.push('workflow:run');
 		if (mayWrite && mayActivate) scopes.push('workflow:activate');
 		try {
-			const response = await answerAppRequest(allow ? { request, allow, scopes } : { request, allow });
+			const response = await answerAppRequest(allow ? { request, viewer, allow, scopes } : { request, viewer, allow });
 			if (response.status !== 200) throw new Error(m.common_request_failed());
 			leaving = true;
 			window.location.assign(response.data.redirectTo);
@@ -74,12 +79,15 @@
 			if (errorStatus(error) === 404) {
 				asked = null;
 				gone = true;
+			} else if (fieldErrors(error).viewer) {
+				asked = null;
+				changed = true;
 			} else problem = say(error);
 		} finally {
 			sending = null;
 		}
 		// The button that had focus is gone; the outcome is what comes next.
-		if (leaving || gone) requestAnimationFrame(() => heading?.focus());
+		if (leaving || gone || changed) requestAnimationFrame(() => heading?.focus());
 	}
 </script>
 
@@ -101,11 +109,14 @@
 {/snippet}
 
 <main class="mx-auto grid min-h-dvh w-full max-w-md content-start px-4 py-8 sm:content-center">
-	<div class="w-full rounded-xl border border-border bg-card p-6" aria-busy={!asked && !gone && !failure}>
+	<div class="w-full rounded-xl border border-border bg-card p-6" aria-busy={!asked && !gone && !changed && !failure}>
 		{#if leaving}
 			{@render outcome(m.auth_app_leaving(), m.auth_app_leaving_body())}
 		{:else if gone}
 			{@render outcome(m.auth_app_gone(), m.auth_app_gone_body())}
+		{:else if changed}
+			{@render outcome(m.auth_app_changed(), m.auth_app_changed_body())}
+			<Button class="mt-4" variant="outline" onclick={() => void load()}>{m.auth_app_reload()}</Button>
 		{:else if failure}
 			{@render outcome(m.auth_app_failed(), failure)}
 			<Button class="mt-4" variant="outline" onclick={() => void load()}>{m.common_try_again()}</Button>

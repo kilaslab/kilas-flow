@@ -103,7 +103,10 @@ func (s *Server) useCode(w http.ResponseWriter, r *http.Request, sent map[string
 		s.unavailable(ctx, err).write(w)
 		return
 	}
-	if !allow(w, s.grants, grant.ID) {
+	// One that was used ends the grant, whatever is left of the allowance:
+	// whoever has the tokens could use it up to keep this from being seen.
+	reused := grant.CodeUsedAt != nil && grant.RevokedAt == nil
+	if !reused && !allow(w, s.grants, grant.ID) {
 		tooMany(w)
 		return
 	}
@@ -121,7 +124,7 @@ func (s *Server) useCode(w http.ResponseWriter, r *http.Request, sent map[string
 			return
 		}
 	}
-	s.handOut(w, r, grant, func(pair repository.OAuthPair) error { return s.options.Store.UseCode(ctx, grant, pair) })
+	s.handOut(w, r, grant, "", func(pair repository.OAuthPair) error { return s.options.Store.UseCode(ctx, grant, pair) })
 }
 
 // verifies checks PKCE: the code was asked for by whoever has the verifier.
@@ -141,7 +144,12 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, sent map[string
 		}
 	}
 	ctx := r.Context()
-	token, grant, err := s.options.Store.FindToken(ctx, auth.HashKeySecret(sent["refresh_token"]))
+	token, grant, err := s.find(ctx, sent["refresh_token"])
+	now := s.options.Now()
+	mine := grant.ClientID == sent["client_id"] && grant.Resource == s.resource
+	// As with a code: one that was used is looked at before the allowance, and
+	// also when its own time is over.
+	reused := err == nil && mine && grant.Reused(token, now, refreshGrace)
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		s.fail(w, r, s.invalid(ctx, sent["client_id"]))
@@ -149,11 +157,10 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, sent map[string
 	case err != nil:
 		s.unavailable(ctx, err).write(w)
 		return
-	case !allow(w, s.grants, grant.ID):
+	case !reused && !allow(w, s.grants, grant.ID):
 		tooMany(w)
 		return
-	case token.Kind != repository.OAuthRefresh, grant.ClientID != sent["client_id"],
-		grant.Resource != s.resource, !token.ExpiresAt.After(s.options.Now()):
+	case token.Kind != repository.OAuthRefresh, !mine, !reused && !token.ExpiresAt.After(now):
 		s.invalid(ctx, sent["client_id"]).write(w)
 		return
 	}
@@ -162,9 +169,18 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, sent map[string
 	}
 	// A scope sent along is not looked at. The app may name what it first asked
 	// for, and what it has is what the person chose.
-	s.handOut(w, r, grant, func(pair repository.OAuthPair) error {
+	s.handOut(w, r, grant, sent["refresh_token"], func(pair repository.OAuthPair) error {
 		return s.options.Store.Refresh(ctx, grant, token, pair, refreshGrace)
 	})
+}
+
+// find reads a token an app sent and its grant.
+func (s *Server) find(ctx context.Context, token string) (repository.OAuthToken, repository.OAuthGrant, error) {
+	hash := auth.HashKeySecret(token)
+	if family, found := auth.HashOAuthFamily(token); found {
+		return s.options.Store.FindRefresh(ctx, hash, family)
+	}
+	return s.options.Store.FindToken(ctx, hash)
 }
 
 // stands answers for a grant that is over.
@@ -181,20 +197,23 @@ func (s *Server) stands(w http.ResponseWriter, r *http.Request, grant repository
 }
 
 // handOut makes two tokens, stores their hashes with keep, and sends them.
-func (s *Server) handOut(w http.ResponseWriter, r *http.Request, grant repository.OAuthGrant, keep func(repository.OAuthPair) error) {
+// before is the refresh token they are for, if they are for one.
+func (s *Server) handOut(w http.ResponseWriter, r *http.Request, grant repository.OAuthGrant, before string, keep func(repository.OAuthPair) error) {
 	access, accessHash, err := auth.MintOAuthSecret(auth.OAuthAccessVersion)
 	if err != nil {
 		s.unavailable(r.Context(), err).write(w)
 		return
 	}
-	refresh, refreshHash, err := auth.MintOAuthSecret(auth.OAuthRefreshVersion)
+	refresh, refreshHash, err := auth.MintOAuthRefresh(before)
 	if err != nil {
 		s.unavailable(r.Context(), err).write(w)
 		return
 	}
+	familyHash, _ := auth.HashOAuthFamily(refresh)
 	now := s.options.Now().UTC()
 	err = keep(repository.OAuthPair{
-		AccessHash: accessHash, RefreshHash: refreshHash, AccessExpires: now.Add(accessLife), RefreshExpires: now.Add(refreshLife),
+		AccessHash: accessHash, RefreshHash: refreshHash, FamilyHash: familyHash,
+		AccessExpires: now.Add(accessLife), RefreshExpires: now.Add(refreshLife),
 	})
 	switch {
 	case errors.Is(err, repository.ErrOAuthReused):
@@ -225,7 +244,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	token, grant, err := s.options.Store.FindToken(ctx, auth.HashKeySecret(sent["token"]))
+	token, grant, err := s.find(ctx, sent["token"])
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		if !allow(w, s.failures, network(r)) {

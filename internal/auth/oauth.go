@@ -27,12 +27,55 @@ const oauthSecretBytes = 32
 // stored form. The credential itself exists only in the answer that hands it
 // out.
 func MintOAuthSecret(version string) (secret, hash string, err error) {
+	drawn, err := drawOAuthSecret()
+	if err != nil {
+		return "", "", err
+	}
+	secret = version + "_" + drawn
+	return secret, HashKeySecret(secret), nil
+}
+
+func drawOAuthSecret() (string, error) {
 	raw := make([]byte, oauthSecretBytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", "", fmt.Errorf("generate an OAuth credential: %w", err)
+		return "", fmt.Errorf("generate an OAuth credential: %w", err)
 	}
-	secret = version + "_" + base64.RawURLEncoding.EncodeToString(raw)
-	return secret, HashKeySecret(secret), nil
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// MintOAuthRefresh draws a refresh token: "kfr1_<family>.<secret>". The family
+// is shared by all refresh tokens that follow each other, and the secret is the
+// token's own. By its family a token is still known when its own row is long
+// gone. before is the token this one replaces; empty draws a new family.
+func MintOAuthRefresh(before string) (token, hash string, err error) {
+	family, found := oauthFamily(before)
+	if !found {
+		if family, _, err = MintOAuthSecret(OAuthRefreshVersion); err != nil {
+			return "", "", err
+		}
+	}
+	drawn, err := drawOAuthSecret()
+	if err != nil {
+		return "", "", err
+	}
+	token = family + "." + drawn
+	return token, HashKeySecret(token), nil
+}
+
+// HashOAuthFamily returns the stored form of a refresh token's family. found is
+// false for what is no refresh token.
+func HashOAuthFamily(token string) (hash string, found bool) {
+	family, found := oauthFamily(token)
+	if !found {
+		return "", false
+	}
+	return HashKeySecret(family), true
+}
+
+func oauthFamily(token string) (string, bool) {
+	family, _, found := strings.Cut(token, ".")
+	drawn, refresh := strings.CutPrefix(family, OAuthRefreshVersion+"_")
+	return family, found && refresh && len(drawn) == base64.RawURLEncoding.EncodedLen(oauthSecretBytes)
 }
 
 // LooksLikeOAuthAccess reports whether a bearer token claims to be an app's
