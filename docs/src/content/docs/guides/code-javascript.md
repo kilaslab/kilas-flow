@@ -101,8 +101,8 @@ The next step gets a file only if your code returns it. An entry with base64 tex
 and `$getWorkflowStaticData('node')` one for this node. Change it, and it is saved when
 the run ends or starts to wait.
 
-- A run from the editor or through the API saves nothing, so a change made before a Wait is
-  gone after it. Runs from a trigger save. In n8n, a run through the API saves too.
+- A run from the editor or through the API keeps its changes to itself, also after a Wait,
+  and saves nothing. Runs from a trigger save. In n8n, a run through the API saves too.
 - A cancelled run saves nothing, and neither does code that throws.
 - Each object holds at most 256 KiB as JSON. It is deleted with the workflow, and an
   import from n8n does not bring it.

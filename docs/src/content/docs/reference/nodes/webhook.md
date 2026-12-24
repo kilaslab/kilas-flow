@@ -31,7 +31,7 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Options<br />`options` | collection |
 | Response code<br />`options.responseCode` | number<br />The status the caller is answered with. |
 | Response data<br />`options.responseData` | string<br />A custom acknowledgement body, sent instead of the default message. |
-| Response headers<br />`options.responseHeaders` | keyValue<br />Headers added to the acknowledgement. |
+| Response headers<br />`options.responseHeaders` | keyValue<br />Headers for the answers of the workflow. A Respond to Webhook node that sets the same header wins. |
 | No response body<br />`options.noResponseBody` | boolean, default `false`<br />Acknowledge with the status and no body at all. |
 | Allowed origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins allowed to call this endpoint from a browser. `*` accepts any. |
 | IP allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. The check uses the connection's own peer address and deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list should also be enforced there. |
