@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -278,10 +277,9 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
-	// claimsFail is set from the first look for work that failed to the next
-	// that did not.
-	claimsFail atomic.Bool
-	log        *slog.Logger
+	// claimFailures says which failed looks for work are logged as errors.
+	claimFailures seldom
+	log           *slog.Logger
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
@@ -1684,14 +1682,12 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		// A claim the stop itself interrupted is not a failure and stays quiet.
 		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
 			// A database that is away fails every look for work, many times a
-			// second. The first one says it.
+			// second.
 			level := slog.LevelError
-			if !worked && service.claimsFail.Swap(true) {
+			if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
 				level = slog.LevelDebug
 			}
 			service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
-		} else if err == nil {
-			service.claimsFail.Store(false)
 		}
 		if worked {
 			continue

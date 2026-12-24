@@ -608,7 +608,8 @@ func TestALateClaimIsAskedAboutUntilThereIsAnAnswer(t *testing.T) {
 	}
 }
 
-// refusingStore has no database behind it for its first claims.
+// refusingStore has no database behind it for its first claims, and then one
+// that does not let it in.
 type refusingStore struct {
 	*repository.GORMExecutionStore
 	refuse atomic.Int32
@@ -616,6 +617,9 @@ type refusingStore struct {
 
 func (store *refusingStore) ClaimNext(ctx context.Context, owner string, until time.Time) (execution.Record, workflow.Document, bool, error) {
 	if store.refuse.Add(-1) >= 0 {
+		if store.refuse.Load() < 10 {
+			return execution.Record{}, workflow.Document{}, false, errors.New("permission denied")
+		}
 		return execution.Record{}, workflow.Document{}, false, errors.New("connection refused")
 	}
 	return store.GORMExecutionStore.ClaimNext(ctx, owner, until)
@@ -650,8 +654,10 @@ func TestADatabaseThatIsAwayIsLoggedOnce(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if got := strings.Count(written.String(), "connection refused"); got != 1 {
-		t.Errorf("20 refused claims were logged %d times, want once:\n%s", got, written.String())
+	for _, message := range []string{"connection refused", "permission denied"} {
+		if got := strings.Count(written.String(), message); got != 1 {
+			t.Errorf("%q was logged %d times, want once:\n%s", message, got, written.String())
+		}
 	}
 }
 
