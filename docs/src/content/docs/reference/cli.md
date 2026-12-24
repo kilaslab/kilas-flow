@@ -252,6 +252,7 @@ Code 3 is the important one, because it is not one condition. Three different re
 | `network_error` | 1 | No answer from the server. Check the address and that it runs. |
 | `config_error` | 1 | The configuration file could not be read or written. |
 | `output_error` | 1 | The output could not be written, for example on a full disk. |
+| `answer_too_large` | 1 | Only from the server's own `/mcp`: the answer is over 4 MB. What was asked for was done. |
 | `unexpected_response`, `unexpected_shape` | 1 | The answer, or the server's OpenAPI document, is not what this version of the CLI expects. |
 | `error` | 1 | Another local failure. |
 | `execution_failed` | 1 | The run you waited for failed or was cancelled. |
@@ -271,12 +272,13 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 
 - **`--yes`.** Without it the command sends nothing and exits 3 with
   `confirmation_required`. An agent passes `--yes` only when the user asked for that step.
-- **A tenant-wide key.** A key with scopes gets exit 3 with `scope_denied`, whatever the
+- **A tenant-wide key**, but for the exceptions below. A key with scopes gets exit 3 with `scope_denied`, whatever the
   flags. Do not retry: use another key or drop the step.
 
 | Needs | Commands |
 | --- | --- |
-| `--yes` and a tenant-wide key | `workflow import`, `activate`, `deactivate`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
+| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |

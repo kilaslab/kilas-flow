@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 67 but this build of kilasflow knows
+`database is at schema version 69 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -309,6 +309,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Command line and MCP**
 
+- [ ] **The server answers [AI agents](/guides/connect-an-ai-agent/) at `/mcp`**, for keys with
+  scopes only, which can do there what they can do through the API. If a proxy or firewall
+  limits who reaches `/api`, do the same for `/mcp`, or set `KILASFLOW_MCP_ENABLED=false`.
 - [ ] **`kilasflow api` asks for `--yes` on more operations**, and the MCP `api` tool for
   `confirm: true`. Among them are publishing, deleting rows, and writing schedules, tenants, users,
   keys, variables and embed sessions. Add it to your scripts.
@@ -377,6 +380,8 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 | `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
 | `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
+| `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
+| `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

@@ -24,6 +24,10 @@ var operationsWithoutAVerb = map[string]string{
 		"browser holding the cookie, so an address obtained here fails for whoever opens it",
 	"create-stream-ticket": "a credential for a browser's EventSource, which cannot send a header; " +
 		"`exec trace` and `exec tail` stream with the caller's own credential",
+	"get-app-request":     "shows a person at a browser which app wants in; a key gets no answer",
+	"answer-app-request":  "is that person's answer, taken from this server's own page alone",
+	"list-connected-apps": "is the list in Settings of the apps somebody let in at a browser, and that is where they are looked after",
+	"disconnect-app":      "is the button beside each of them",
 }
 
 // TestEveryOperationHasAVerbOrAReason walks the document a real server

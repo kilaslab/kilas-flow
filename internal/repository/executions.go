@@ -71,7 +71,19 @@ const (
 // Past the cap the execution is settled as crashed instead: a failed record an
 // operator can see and deliberately re-queue, rather than a queue entry that is
 // quietly run again every minute.
+//
+// A worker that dies takes all its runs with it, and only one of them need be
+// the reason. So the last attempts are made one after another (mayTryOnceMore):
+// the run that kills its worker does so with none of the others' last attempts
+// beside it. Runs that have more attempts left do go on beside it, and lose one.
+// A suspension sets the count back to zero, since what the run did before it is
+// stored and never done again.
 const MaxExecutionReclaims = 2
+
+// lastAttemptHold is for how long one run's last attempt keeps the others from
+// theirs. A run that brings its worker down has mostly done so by then; one that
+// simply takes hours must not keep the others from finishing.
+const lastAttemptHold = 5 * time.Minute
 
 // claimScanLimit bounds how many poisoned rows one claim call settles before it
 // returns empty-handed, so a backlog of crashed executions drains a few per
@@ -242,7 +254,7 @@ func (store *GORMExecutionStore) QueueManualRun(ctx context.Context, tenant Tena
 func (store *GORMExecutionStore) QueueRetry(ctx context.Context, tenant TenantScope, original execution.Record, options RetryOptions, catalog workflow.Catalog) (execution.Record, error) {
 	versionID := original.WorkflowVersionID
 	if options.CurrentRevision {
-		versionID = ""
+		versionID = options.CheckedRevision
 	} else if strings.TrimSpace(versionID) == "" {
 		return execution.Record{}, fmt.Errorf("workflow version ID is required")
 	}
@@ -296,6 +308,10 @@ type RetryOptions struct {
 	// CurrentRevision runs the workflow's latest revision instead of the one
 	// the original execution ran.
 	CurrentRevision bool
+	// CheckedRevision is the ID of the revision that was the latest when a
+	// confined caller's request was checked. With CurrentRevision the retry
+	// runs that one, and empty takes the latest.
+	CheckedRevision string
 	// ExecutionID is the new execution's ID, for a caller that stored files
 	// under it first. Empty mints one.
 	ExecutionID string
@@ -663,6 +679,15 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 	return store.read(ctx, tenant, executionID, nil, "*")
 }
 
+// outlineNodeRunColumns are a node run without what it took in and gave out.
+var outlineNodeRunColumns = append([]string{"error"}, settledNodeRunColumns...)
+
+// GetOutline is Get without the data: which steps ran, how each ended and what
+// went wrong. A run's data can be megabytes, and it is not read here.
+func (store *GORMExecutionStore) GetOutline(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
+	return store.read(ctx, tenant, executionID, []string{"Input", "Output"}, outlineNodeRunColumns...)
+}
+
 // settledNodeRunColumns are what a reader of a run that has just ended needs
 // of its trace: which node ended how. The payloads stay in the database; on a
 // run over many items they are megabytes, and the worker that wrote them a
@@ -851,8 +876,37 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	// Most claims of a quiet instance find nothing: the poll, and the looks a
 	// queued run sets off beyond the one that takes it. Those end here, after
 	// one statement. A run queued a moment later sends its own wake.
-	if waiting, err := claimWorkWaiting(store.db.WithContext(ctx), expired); err != nil || !waiting {
+	//
+	// It has a deadline, because a connection that hangs would hold the worker
+	// for as long as the network takes to notice, and says as much as a refusal.
+	lookCtx, cancel := context.WithTimeout(ctx, claimLookTimeout)
+	waiting, err := claimWorkWaiting(store.db.WithContext(lookCtx), expired)
+	late := err != nil && ctx.Err() == nil && lookCtx.Err() != nil
+	cancel()
+	switch {
+	case late:
+		// A database that is always this slow still has queued runs to give,
+		// only nothing to take over. If it does not answer at all, the claim
+		// ends with half of the lease it would write.
+		store.leases.failed(ctx, leaseUntil.Sub(now))
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, leaseUntil.Sub(now)/2)
+		defer stop()
+	case err != nil:
+		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
+	default:
+		store.leases.read(leaseUntil.Sub(now))
+	}
+	quiet, unsure := store.leases.quiet()
+	if !waiting && !unsure {
+		return execution.Record{}, workflow.Document{}, false, nil
+	}
+	if quiet {
+		// This very answer may be the first after an outage. A queued run can
+		// be had all the same, and the look for one, which locks what it finds,
+		// tells whether the database takes changes.
+		expired = time.Time{}
 	}
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -871,6 +925,9 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 		// passed over for this call.
 		var excluded []string
 		quotaLocked := false
+		// lastAttempts is false once this call has found another run's last
+		// attempt under way: it then looks past every run that waits for it.
+		lastAttempts := true
 		for scans, quotaSkips := 0, 0; scans < claimScanLimit && quotaSkips < claimQuotaSkipLimit; {
 			// SKIP LOCKED fans contending workers out over distinct rows instead
 			// of racing them all for the oldest one. The glebarez SQLite driver
@@ -899,7 +956,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			if err != nil {
 				return err
 			}
-			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, expired)
+			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, expired, lastAttempts)
 			if err != nil {
 				return err
 			}
@@ -921,9 +978,11 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			// Only a queued run takes a new slot. A reclaim (running or
 			// cancelling past its lease) is a run that already holds one: its
 			// dead worker's row is still counted, and holding it back would
-			// leave the slot taken by a run nobody is running.
-			if candidate.Status == string(execution.StatusQueued) {
-				admitted, err := admitUnderConcurrencyQuota(tx, candidate.TenantID, !quotaLocked && len(settledCrashed) == 0)
+			// leave the slot taken by a run nobody is running. One that waited
+			// for another's last attempt gave its slot up meanwhile.
+			lastAttempt := reclaimingExpiredLease && candidate.ReclaimCount == MaxExecutionReclaims-1
+			if candidate.Status == string(execution.StatusQueued) || lastAttempt {
+				admitted, err := admitUnderConcurrencyQuota(tx, candidate.TenantID, !quotaLocked && len(settledCrashed) == 0, expired)
 				if err != nil {
 					return err
 				}
@@ -931,6 +990,14 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				if !admitted.ok {
 					excluded = append(excluded, candidate.TenantID)
 					quotaSkips++
+					continue
+				}
+			}
+			if lastAttempt {
+				if lastAttempts, err = mayTryOnceMore(tx, expired); err != nil {
+					return err
+				}
+				if !lastAttempts {
 					continue
 				}
 			}
@@ -946,6 +1013,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			}
 			if reclaimingExpiredLease {
 				claim["reclaim_count"] = gorm.Expr("reclaim_count + 1")
+				claim["reclaimed_at"] = now
 			}
 			result := tx.Model(&executionModel{}).
 				Where("id = ? AND tenant_id = ? AND (status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))",
@@ -965,7 +1033,11 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				// process can die between individual trace writes, leaving a partial
 				// attempt that would otherwise conflict with the recovered attempt's
 				// (execution, sequence) and (execution, node, attempt) keys.
-				if err := tx.Where("tenant_id = ? AND execution_id = ?", candidate.TenantID, candidate.ID).Delete(&executionNodeRunModel{}).Error; err != nil {
+				// The runs before the suspension a run continues from stay: they
+				// are not part of the attempt, and nothing would write them again.
+				if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", candidate.TenantID, candidate.ID,
+					resumedWait(tx, candidate.TenantID, candidate.ID).Select("run_count").Limit(1),
+				).Delete(&executionNodeRunModel{}).Error; err != nil {
 					return fmt.Errorf("clear abandoned execution trace: %w", err)
 				}
 			}
@@ -976,35 +1048,33 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				candidate.ReclaimCount++
 			}
 
-			var version workflowVersionModel
-			if err := tx.Where("tenant_id = ? AND id = ?", candidate.TenantID, candidate.WorkflowVersionID).First(&version).Error; err != nil {
-				return mapNotFound(err, "workflow version")
-			}
-			storedVersion, err := versionFromModel(version)
+			loaded, plan, unreadable, err := loadClaimed(tx, candidate)
 			if err != nil {
 				return err
 			}
-			claimed, document, found = candidate, storedVersion.Document, true
+			if unreadable != nil {
+				// It would be first in the queue again for the next claim, and no
+				// run behind it would ever have its turn.
+				failed, err := settleUnreadableExecution(tx, store.outboxRouter(), candidate, now, unreadable)
+				if err != nil {
+					return err
+				}
+				if failed != nil {
+					settledCrashed = append(settledCrashed, *failed)
+				}
+				continue
+			}
+			claimed, claimedPlan, document, found = candidate, plan, loaded, true
 			recovered = reclaimingExpiredLease
-			// A partial run's plan, and the draft a run of an unsaved canvas
-			// executes instead of the revision beside it.
-			planned, err := findExecutionPlan(tx, candidate.TenantID, candidate.ID)
-			if err != nil {
-				return err
-			}
-			claimedPlan = planned
-			if draft, err := planned.draftDocument(); err != nil {
-				return err
-			} else if draft != nil {
-				document = *draft
-			}
 			return nil
 		}
 		return nil
 	})
 	if err != nil {
+		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
 	}
+	store.leases.wrote(leaseUntil.Sub(now))
 	// Only after the commit: a rolled-back transaction settled nothing.
 	if report := store.crashSettled.Load(); report != nil {
 		for _, record := range settledCrashed {
@@ -1033,15 +1103,51 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 // worker settled or claimed it first), so the caller can report exactly the
 // executions this call ended.
 func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
-	reclaims := candidate.ReclaimCount
-	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", reclaims)
-	errorPayload, err := json.Marshal(map[string]string{"code": "execution.crashed", "message": message})
+	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", candidate.ReclaimCount)
+	still := tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
+	return settleAsFailed(tx, router, candidate, still, now, "execution.crashed", message)
+}
+
+// loadClaimed reads what a claimed run executes. unreadable is a fault of the
+// stored run itself, which every later claim of it would meet again.
+func loadClaimed(tx *gorm.DB, candidate executionModel) (document workflow.Document, plan *executionPlanModel, unreadable, err error) {
+	var version workflowVersionModel
+	if err := tx.Where("tenant_id = ? AND id = ?", candidate.TenantID, candidate.WorkflowVersionID).First(&version).Error; err != nil {
+		if err = mapNotFound(err, "workflow version"); errors.Is(err, ErrNotFound) {
+			return document, nil, err, nil
+		}
+		return document, nil, nil, err
+	}
+	stored, unreadable := versionFromModel(version)
+	if unreadable != nil {
+		return document, nil, unreadable, nil
+	}
+	// A partial run's plan, and the draft a run of an unsaved canvas executes
+	// instead of the revision beside it.
+	if plan, err = findExecutionPlan(tx, candidate.TenantID, candidate.ID); err != nil {
+		return document, nil, nil, err
+	}
+	draft, unreadable := plan.draftDocument()
+	if draft != nil {
+		return *draft, plan, unreadable, nil
+	}
+	return stored.Document, plan, unreadable, nil
+}
+
+// settleUnreadableExecution ends a run this call has just claimed and cannot
+// read.
+func settleUnreadableExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now time.Time, cause error) (*execution.Record, error) {
+	return settleAsFailed(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now,
+		"execution.unreadable", "the stored workflow of this execution cannot be read: "+cause.Error())
+}
+
+func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, code, message string) (*execution.Record, error) {
+	errorPayload, err := json.Marshal(map[string]string{"code": code, "message": message})
 	if err != nil {
 		return nil, err
 	}
 	result := tx.Model(&executionModel{}).
-		Where("id = ? AND tenant_id = ? AND status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
-			candidate.ID, candidate.TenantID, string(execution.StatusRunning), expired).
+		Where("id = ? AND tenant_id = ?", candidate.ID, candidate.TenantID).Where(still).
 		Updates(map[string]any{
 			"status":           string(execution.StatusFailed),
 			"output":           []byte("null"),
@@ -1051,7 +1157,7 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 			"lease_expires_at": nil,
 		})
 	if result.Error != nil {
-		return nil, fmt.Errorf("settle crashed execution: %w", result.Error)
+		return nil, fmt.Errorf("settle execution: %w", result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return nil, nil
@@ -1099,8 +1205,10 @@ func (store *GORMExecutionStore) ExtendLease(ctx context.Context, tenant TenantS
 			tenant.ID, executionID, leaseOwner, []string{string(execution.StatusRunning), string(execution.StatusCancelling)}).
 		Update("lease_expires_at", leaseUntil.UTC())
 	if result.Error != nil {
+		store.leases.failed(ctx, 0)
 		return false, fmt.Errorf("extend execution lease: %w", result.Error)
 	}
+	store.leases.wrote(0)
 	return result.RowsAffected > 0, nil
 }
 
@@ -2210,7 +2318,7 @@ func nodeRunFromModel(model executionNodeRunModel) execution.NodeRun {
 // without a lock, and a queued run is looked for only before it; a second
 // locked row would sit out every other claimer until this transaction ends,
 // and could leave one of them empty-handed with work waiting.
-func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time) (executionModel, bool, error) {
+func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool) (executionModel, bool, error) {
 	first := func(query *gorm.DB) (executionModel, bool, error) {
 		var row executionModel
 		err := query.First(&row).Error
@@ -2222,7 +2330,7 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 		return row, true, nil
 	}
-	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false))
+	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false, lastAttempts))
 	if err != nil {
 		return executionModel{}, false, err
 	}
@@ -2244,7 +2352,7 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	// An expired lease, locked now. It need not be the row read above:
 	// another claim may hold that one.
 	if haveHead {
-		if expired, ok, err := first(claimExpiredQuery(tx, excluded, now, true)); err != nil || ok {
+		if expired, ok, err := first(claimExpiredQuery(tx, excluded, now, true, lastAttempts)); err != nil || ok {
 			return expired, ok, err
 		}
 	}
@@ -2276,9 +2384,8 @@ func claimWorkWaiting(db *gorm.DB, now time.Time) (bool, error) {
 func claimWorkWaitingQuery(db *gorm.DB, now time.Time) *gorm.DB {
 	executions := db.Statement.Quote(db.NamingStrategy.TableName("executions"))
 	return db.Raw(fmt.Sprintf(`SELECT (SELECT started_at FROM %[1]s WHERE status = %[2]s ORDER BY started_at LIMIT 1) IS NOT NULL
-OR EXISTS (SELECT 1 FROM %[1]s WHERE status IN (%[3]s, %[4]s) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)`,
-		executions, statusLiteral(execution.StatusQueued),
-		statusLiteral(execution.StatusRunning), statusLiteral(execution.StatusCancelling)), now)
+OR EXISTS (SELECT 1 FROM %[1]s WHERE %[3]s)`,
+		executions, statusLiteral(execution.StatusQueued), expiredLease(db)), leaseArguments(now)...)
 }
 
 // claimOrdered is the base of both halves of the claim: the excluded tenants
@@ -2307,9 +2414,59 @@ func claimQueuedQuery(tx *gorm.DB, tenantID string, excluded []string) *gorm.DB 
 }
 
 // claimExpiredQuery selects the oldest run in progress whose lease has run
-// out (a worker died holding it), locked when lock is set.
-func claimExpiredQuery(tx *gorm.DB, excluded []string, now time.Time, lock bool) *gorm.DB {
-	return claimOrdered(tx, excluded, lock).Where(
-		"(status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
-		string(execution.StatusRunning), string(execution.StatusCancelling), now)
+// out (a worker died holding it), locked when lock is set. Without lastAttempts
+// it leaves out those with one attempt left.
+func claimExpiredQuery(tx *gorm.DB, excluded []string, now time.Time, lock, lastAttempts bool) *gorm.DB {
+	query := claimOrdered(tx, excluded, lock).Where(expiredLease(tx), leaseArguments(now)...)
+	if !lastAttempts {
+		query = query.Where("NOT (" + oneAttemptLeft + ")")
+	}
+	return query
+}
+
+// oneAttemptLeft is a run that was cut off as often as it may be without being
+// given up, and that waits for a worker.
+var oneAttemptLeft = fmt.Sprintf("status = %s AND reclaim_count = %d", statusLiteral(execution.StatusRunning), MaxExecutionReclaims-1)
+
+// expiredLease is the condition of a run in progress that may be taken over;
+// leaseArguments are its values. A run with one attempt left is passed over
+// while another one makes its last.
+//
+// That is asked last, for rows that passed everything else, so a claim with no
+// crashed run to look at does no more than before.
+func expiredLease(db *gorm.DB) string {
+	return fmt.Sprintf(`status IN (%s, %s) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
+AND (NOT (%s) OR NOT EXISTS (%s))`,
+		statusLiteral(execution.StatusRunning), statusLiteral(execution.StatusCancelling), oneAttemptLeft, lastAttemptUnderWay(db))
+}
+
+func leaseArguments(now time.Time) []any {
+	return []any{now, now, now.Add(-lastAttemptHold)}
+}
+
+// lastAttemptUnderWay selects the runs that make their last attempt and began
+// it recently. Its values are the time and the time lastAttemptHold ago. A
+// worker that died with one counts until the lease it held has run out.
+func lastAttemptUnderWay(db *gorm.DB) string {
+	return fmt.Sprintf(`SELECT 1 FROM %s AS attempt
+WHERE attempt.status = %s AND attempt.lease_expires_at > ? AND attempt.reclaim_count = %d AND attempt.reclaimed_at > ?`,
+		db.Statement.Quote(db.NamingStrategy.TableName("executions")), statusLiteral(execution.StatusRunning), MaxExecutionReclaims)
+}
+
+// mayTryOnceMore asks again whether no other run makes its last attempt, for a
+// claim that is about to begin one. The claim's own query cannot settle that:
+// on PostgreSQL several claims read at once, each locks a row of its own, and
+// none sees what the others are about to write. So the first takes a lock until
+// its transaction ends, and the question is a new statement after it, which
+// sees what the holder before it committed (as in lockTenantQuota). A claim that
+// does not get the lock leaves the run for later.
+func mayTryOnceMore(tx *gorm.DB, now time.Time) (bool, error) {
+	if taken, err := lockTenantQuota(tx, lockLastAttempt, "", false); err != nil || !taken {
+		return false, err
+	}
+	var underWay bool
+	if err := tx.Raw("SELECT EXISTS ("+lastAttemptUnderWay(tx)+")", now, now.Add(-lastAttemptHold)).Scan(&underWay).Error; err != nil {
+		return false, fmt.Errorf("look for another run's last attempt: %w", err)
+	}
+	return !underWay, nil
 }

@@ -25,8 +25,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // HTTPPath is where the transport answers. One fixed path, the one the
@@ -45,17 +48,76 @@ func (s *Server) HTTPHandler(token string) (http.Handler, error) {
 		return nil, errors.New("the HTTP transport needs a bearer token")
 	}
 
-	return &httpTransport{server: s, want: sha256.Sum256([]byte(token))}, nil
+	// Comparing digests keeps the comparison constant-time in the token's
+	// length too, which comparing the raw strings with
+	// subtle.ConstantTimeCompare would not: it returns early on a length
+	// mismatch.
+	want := sha256.Sum256([]byte(token))
+
+	return &httpTransport{maxBody: maxMessage, serial: true, loopbackPagesOnly: true, admit: func(r *http.Request) (*Server, func(), *Refusal) {
+		presented, found := BearerToken(r)
+		got := sha256.Sum256([]byte(presented))
+		if !found || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			return nil, nil, &Refusal{
+				Status: http.StatusUnauthorized, Challenge: `Bearer realm="kilasflow-mcp"`, Message: "a bearer token is required",
+			}
+		}
+
+		return s, nil, nil
+	}}, nil
 }
 
-// httpTransport is the http.Handler HTTPHandler returns.
+// Refusal is why a request is not answered.
+type Refusal struct {
+	Status int
+	// Challenge is the WWW-Authenticate header of a 401. It is where a client
+	// learns how to get a token, so it may name more than the scheme.
+	Challenge string
+	// RetryAfter is in seconds, and zero leaves the header out.
+	RetryAfter int
+	Message    string
+}
+
+// Admit decides who a request is from and answers with a server that acts as
+// them, or with a refusal. It runs before the body is read. done, when it is
+// not nil, is called once the request has been answered.
+type Admit func(r *http.Request) (server *Server, done func(), refusal *Refusal)
+
+// NewHTTPHandler serves the transport at HTTPPath for many callers at once,
+// each with the server admit gives them.
+//
+// Unlike HTTPHandler it does not look at Origin. That check protects a listener
+// a browser can reach without a credential of its own; here every request needs
+// a bearer token, which a browser never adds by itself, and no cookie is read. A
+// page that holds a token is a client like any other.
+//
+// maxBody bounds a message in bytes. Its sender has bodyReadTimeout to send it
+// and answerWriteTimeout to take the answer: admit has let it in by then, and
+// what it let in may hold its place no longer than that.
+func NewHTTPHandler(admit Admit, maxBody int64) http.Handler {
+	return &httpTransport{admit: admit, maxBody: maxBody, bodyTimeout: bodyReadTimeout, answerTimeout: answerWriteTimeout}
+}
+
+const (
+	// bodyReadTimeout is what the API gives a request body too.
+	bodyReadTimeout = 5 * time.Second
+	// answerWriteTimeout is enough for a whole workflow over a slow line.
+	answerWriteTimeout = 20 * time.Second
+)
+
+// httpTransport is the http.Handler both constructors return.
 type httpTransport struct {
-	server *Server
-	// want is the token's digest. Comparing digests keeps the comparison
-	// constant-time in the token's length too, which comparing the raw
-	// strings with subtle.ConstantTimeCompare would not: it returns early on
-	// a length mismatch.
-	want [sha256.Size]byte
+	admit Admit
+	// loopbackPagesOnly refuses a browser page of another origin.
+	loopbackPagesOnly bool
+	// maxBody bounds a message, and a zero bodyTimeout gives it any time.
+	maxBody     int64
+	bodyTimeout time.Duration
+	// answerTimeout is how long a client may take to read an answer, and zero
+	// is any time.
+	answerTimeout time.Duration
+	// serial answers one message at a time.
+	serial bool
 	// calls serialises dispatch. The stdio loop answers one message at a
 	// time and the handler behind it was written for that; HTTP may deliver
 	// several at once, and one tool call at a time is the stdio contract
@@ -70,23 +132,35 @@ type httpTransport struct {
 func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
-	if r.URL.Path != HTTPPath {
+	if strings.TrimSuffix(r.URL.Path, "/") != HTTPPath {
 		httpFailure(w, http.StatusNotFound, nil, CodeInvalidRequest, "the MCP endpoint is "+HTTPPath)
 
 		return
 	}
 
-	if !t.authorized(r) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="kilasflow-mcp"`)
-		httpFailure(w, http.StatusUnauthorized, nil, CodeInvalidRequest, "a bearer token is required")
+	server, done, refusal := t.admit(r)
+	if refusal != nil {
+		if refusal.Challenge != "" {
+			w.Header().Set("WWW-Authenticate", refusal.Challenge)
+		}
+		if refusal.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
+		}
+		httpFailure(w, refusal.Status, nil, CodeInvalidRequest, refusal.Message)
 
 		return
+	}
+	if done != nil {
+		defer done()
+	}
+	if t.answerTimeout > 0 {
+		w = &timedWriter{ResponseWriter: w, timeout: t.answerTimeout}
 	}
 
 	// A browser page on another site can make a request to a loopback port;
 	// the specification asks a server to check Origin against that (DNS
 	// rebinding). A client that is not a browser sends no Origin at all.
-	if origin := r.Header.Get("Origin"); origin != "" && !loopbackOrigin(origin) {
+	if origin := r.Header.Get("Origin"); t.loopbackPagesOnly && origin != "" && !loopbackOrigin(origin) {
 		httpFailure(w, http.StatusForbidden, nil, CodeInvalidRequest, "requests from a web page on another origin are refused")
 
 		return
@@ -107,11 +181,16 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := readBody(w, r)
+	body, err := t.readBody(w, r)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			httpFailure(w, http.StatusRequestEntityTooLarge, nil, CodeParseError, "message is too long")
+
+			return
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			httpFailure(w, http.StatusRequestTimeout, nil, CodeParseError, "the request body took too long to arrive")
 
 			return
 		}
@@ -128,9 +207,7 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	t.calls.Lock()
-	answer, ok := t.server.handle(message)
-	t.calls.Unlock()
+	answer, ok := t.answer(server, message)
 
 	if !ok {
 		// A notification, or a response to a request this server never
@@ -143,26 +220,70 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// authorized reports whether r carries the bearer token.
-func (t *httpTransport) authorized(r *http.Request) bool {
-	scheme, credential, found := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") {
-		return false
-	}
-
-	got := sha256.Sum256([]byte(strings.TrimSpace(credential)))
-
-	return subtle.ConstantTimeCompare(got[:], t.want[:]) == 1
+// timedWriter gives a client a limited time to take an answer. The time starts
+// with the answer and not with the request, because the call itself may take
+// longer. A client that stops reading loses its connection, and with it the
+// place it holds.
+type timedWriter struct {
+	http.ResponseWriter
+	timeout time.Duration
 }
 
-// readBody reads one message, refusing more than the stdio transport accepts
-// in a line.
-func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	limited := http.MaxBytesReader(w, r.Body, maxMessage)
+func (w *timedWriter) Write(answer []byte) (int, error) {
+	controller := http.NewResponseController(w.ResponseWriter)
+	// A writer that can't keep time is one in a test: the server's own can.
+	_ = controller.SetWriteDeadline(time.Now().Add(w.timeout))
+	written, err := w.ResponseWriter.Write(answer)
+	if err == nil {
+		err = controller.Flush()
+	}
+	if err == nil || errors.Is(err, http.ErrNotSupported) {
+		// The next request on this connection starts without a deadline.
+		_ = controller.SetWriteDeadline(time.Time{})
+
+		return written, nil
+	}
+
+	return written, err
+}
+
+// Unwrap lets http.ResponseController reach the connection.
+func (w *timedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (t *httpTransport) answer(server *Server, message []byte) (response, bool) {
+	if t.serial {
+		t.calls.Lock()
+		defer t.calls.Unlock()
+	}
+
+	return server.handle(message)
+}
+
+// BearerToken is the token of a request's Authorization header, if it has one.
+func BearerToken(r *http.Request) (string, bool) {
+	scheme, credential, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	credential = strings.TrimSpace(credential)
+
+	return credential, found && credential != "" && strings.EqualFold(scheme, "Bearer")
+}
+
+// readBody reads one message, refusing one that is too long or too slow.
+func (t *httpTransport) readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	limited := http.MaxBytesReader(w, r.Body, t.maxBody)
+	controller := http.NewResponseController(w)
+	if t.bodyTimeout > 0 {
+		// A writer that can't keep time is one in a test: the server's own can.
+		_ = controller.SetReadDeadline(time.Now().Add(t.bodyTimeout))
+	}
 
 	var buffer bytes.Buffer
 	if _, err := buffer.ReadFrom(limited); err != nil {
+		// The deadline stays: the server reads what is left of the body before
+		// it closes the connection, and would wait for it.
 		return nil, err
+	}
+	if t.bodyTimeout > 0 {
+		_ = controller.SetReadDeadline(time.Time{})
 	}
 
 	return buffer.Bytes(), nil
@@ -206,6 +327,7 @@ func writeJSON(w http.ResponseWriter, status int, message response) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(encoded.Len()))
 	w.WriteHeader(status)
 	_, _ = w.Write(encoded.Bytes())
 }

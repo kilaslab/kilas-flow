@@ -53,6 +53,10 @@ func (stub *stubWorkflowRepository) Activate(context.Context, repository.TenantS
 	panic("Activate is not part of this test")
 }
 
+func (stub *stubWorkflowRepository) ActivateRevision(context.Context, repository.TenantScope, string, string, workflow.Catalog) (workflow.StoredWorkflow, error) {
+	panic("ActivateRevision is not part of this test")
+}
+
 func (stub *stubWorkflowRepository) PublishVersion(context.Context, repository.TenantScope, string, string, workflow.Catalog, string) (workflow.StoredWorkflow, error) {
 	panic("PublishVersion is not part of this test")
 }

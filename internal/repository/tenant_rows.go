@@ -227,21 +227,23 @@ func (purger *GORMTenantPurger) PurgeVectors(ctx context.Context, tenant TenantS
 	return removed, nil
 }
 
-// PurgeIdentity deletes the tenant's API keys, its accounts and then the
-// tenant row itself.
+// PurgeIdentity deletes the tenant's API keys, the apps signed in to it, its
+// accounts and then the tenant row itself.
 //
 // The order is forced: users and api_keys reference tenants ON DELETE RESTRICT,
 // so the tenant row can only be the last thing to go. After this the tenant id
 // names nothing, which is what makes a second purge a no-op rather than an
 // error.
 func (purger *GORMTenantPurger) PurgeIdentity(ctx context.Context, tenant TenantScope) (map[string]int64, error) {
-	removed := zeroed([]string{"api_keys", "users", "tenants"})
+	removed := zeroed([]string{"api_keys", "oauth_tokens", "oauth_grants", "users", "tenants"})
 	err := purger.transaction(ctx, tenant, func(tx *gorm.DB, tenantID string) error {
 		for _, step := range []struct {
 			table string
 			model any
 		}{
 			{"api_keys", &apiKeyModel{}},
+			{"oauth_tokens", &oauthTokenModel{}},
+			{"oauth_grants", &oauthGrantModel{}},
 			{"users", &userModel{}},
 		} {
 			deleted := tx.Where("tenant_id = ?", tenantID).Delete(step.model)

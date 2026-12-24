@@ -287,12 +287,13 @@ func TestEverySettingThatNamesAVariableExemptsIt(t *testing.T) {
 }
 
 func TestVariablesTheProcessReadsItselfAreNotReportedAsUnknown(t *testing.T) {
-	// The $env allowlist and the CLI's two variables never reach the
+	// The $env allowlist and the CLI's own variables never reach the
 	// configuration tree by design; the last one is a variable of the same
 	// shape that nothing reads.
 	t.Setenv("KILASFLOW_WORKFLOW_ENV_GREETING", "hello")
 	t.Setenv("KILASFLOW_URL", "http://127.0.0.1:8080")
 	t.Setenv("KILASFLOW_TOKEN", "a-secret-value")
+	t.Setenv("KILASFLOW_MCP_TOKEN", "a-secret-value")
 	t.Setenv("KILASFLOW_URLS", "http://127.0.0.1:8080")
 
 	warnings := captureWarnings(t, func() {
@@ -300,7 +301,7 @@ func TestVariablesTheProcessReadsItselfAreNotReportedAsUnknown(t *testing.T) {
 			t.Fatalf("Load() error = %v", err)
 		}
 	})
-	for _, exempt := range []string{"workflow.env_greeting", "url", "token"} {
+	for _, exempt := range []string{"workflow.env_greeting", "url", "token", "mcp.token"} {
 		if warningLine(warnings, exempt) != "" {
 			t.Errorf("the variable behind %s was warned about:\n%s", exempt, warnings)
 		}

@@ -17,7 +17,7 @@ export interface CreateAPIKeyInputBody {
      */
   label: string;
   /**
-     * workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key.
+     * workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key.
      * @maxItems 8
      * @nullable
      */

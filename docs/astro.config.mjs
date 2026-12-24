@@ -81,6 +81,7 @@ const sidebar = [
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
 			{ label: 'Execute Command', slug: 'guides/execute-command' },
 			{ label: 'Test and debug', slug: 'guides/test-and-debug' },
+			{ label: 'Connect your AI agent', slug: 'guides/connect-an-ai-agent' },
 			{ label: 'Build with a coding agent', slug: 'guides/build-with-a-coding-agent' },
 			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },
 			{ label: 'Accessibility', slug: 'guides/accessibility' },

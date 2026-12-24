@@ -53,7 +53,7 @@
 	} = $props();
 	const pane = $derived(variant === 'pane');
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId, () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId, undefined, () => ({
 		query: {
 			select: (response) => {
 				if (response.status !== 200) throw new Error(m.executions_unexpected_execution());

@@ -203,7 +203,7 @@ type createAPIKeyInput struct {
 		// Scopes makes this an agent token: the list of permissions it holds,
 		// in the same vocabulary an embed session uses. Omitted is the legacy
 		// tenant-wide key.
-		Scopes []string `json:"scopes,omitempty" maxItems:"8" doc:"workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key."`
+		Scopes []string `json:"scopes,omitempty" maxItems:"8" doc:"workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key."`
 		// WorkflowID narrows the key to one workflow. Only meaningful with
 		// scopes: a tenant-wide key is not narrowed.
 		WorkflowID string `json:"workflowId,omitempty" doc:"Narrows a scoped key to one workflow"`

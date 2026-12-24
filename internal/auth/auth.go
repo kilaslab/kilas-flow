@@ -48,6 +48,9 @@ type Principal struct {
 	// not to the person who happened to create it, so revoking a departing
 	// employee's account must not silently stop the host's integration.
 	UserID string
+	// UserVersion is the state of the account a browser session began with
+	// (Session.UserVersion), for what a person lets outlive their session.
+	UserVersion string
 	// KeyID is empty for a browser session.
 	KeyID string
 	Kind  Kind
@@ -73,7 +76,27 @@ type Principal struct {
 // own key. It is the one question the refusals turn on.
 func (principal Principal) Scoped() bool { return len(principal.Scopes) > 0 }
 
-type contextKey struct{}
+type (
+	contextKey  struct{}
+	admittedKey struct{}
+)
+
+// WithAdmitted returns a context for a request this process makes of its own
+// API as a caller it has authenticated itself. The gate then takes the caller
+// from here in place of a credential, at the point where it would read one, so
+// an operation that asks nobody who they are still doesn't.
+//
+// It cannot be forged over the wire: a context isn't something a request
+// carries there.
+func WithAdmitted(ctx context.Context, principal Principal) context.Context {
+	return context.WithValue(ctx, admittedKey{}, principal)
+}
+
+// AdmittedFrom returns the caller WithAdmitted put there.
+func AdmittedFrom(ctx context.Context) (Principal, bool) {
+	principal, found := ctx.Value(admittedKey{}).(Principal)
+	return principal, found && principal.TenantID != ""
+}
 
 // WithPrincipal returns a context carrying the authenticated caller.
 func WithPrincipal(ctx context.Context, principal Principal) context.Context {
