@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -93,12 +94,82 @@ func subscribe(ctx context.Context, settings Settings, subscription Subscription
 	if settings.Logger == nil {
 		settings.Logger = slog.New(slog.DiscardHandler)
 	}
+	if subscription.Memory == nil {
+		subscription.Memory = &Memory{}
+	}
+	if subscription.Connected != nil {
+		subscription.Connected = sync.OnceFunc(subscription.Connected)
+	}
+	told := &outage{subscription: subscription, logger: settings.Logger}
+	for {
+		err := subscribeOnce(ctx, settings, subscription, store, timing, told)
+		if !errors.Is(err, errLeaderBack) {
+			return err
+		}
+		told.again(timing.check)
+	}
+}
+
+// errLeaderBack ends a membership so that the next one settles where partitions
+// begin that had no leader.
+var errLeaderBack = errors.New("a partition has a leader again")
+
+// outage tells about the partitions without a leader when they change.
+type outage struct {
+	subscription Subscription
+	logger       *slog.Logger
+	offline      []int32
+	// pause is how long the group is left alone after the subscription started
+	// over for partitions that then had no leader after all, and next when that
+	// is over.
+	pause time.Duration
+	next  time.Time
+}
+
+// longestPause bounds outage.pause.
+const longestPause = 15 * time.Minute
+
+// again notes that the subscription starts over. Every time it does, the group
+// divides its partitions, so one that does not help is not repeated soon.
+func (told *outage) again(least time.Duration) {
+	told.pause = min(max(2*told.pause, least), longestPause)
+	told.next = time.Now().Add(told.pause)
+}
+
+func (told *outage) tell(offline []int32) {
+	if slices.Equal(offline, told.offline) {
+		return
+	}
+	told.offline = offline
+	if len(offline) > 0 {
+		told.logger.Warn("kafka partitions have no leader; the trigger consumes the others until the brokers that keep them are back",
+			"topic", told.subscription.Topic, "partitions", some(offline), "offline", len(offline))
+	} else {
+		told.logger.Info("every kafka partition has a leader again", "topic", told.subscription.Topic)
+	}
+	if told.subscription.Offline != nil {
+		told.subscription.Offline(offline)
+	}
+}
+
+// some is the first partitions of a list, for a log line.
+func some(partitions []int32) []int32 { return partitions[:min(len(partitions), 20)] }
+
+func subscribeOnce(ctx context.Context, settings Settings, subscription Subscription, store func(context.Context, *kgo.Record) error, timing timing, told *outage) error {
 	begin, err := prepare(ctx, settings, subscription)
 	if ctx.Err() != nil {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	told.tell(begin.offline)
+	if len(begin.waiting) == 0 {
+		told.pause, told.next = 0, time.Time{}
+	}
+	if len(begin.untimed) > 0 {
+		settings.Logger.Warn("kafka partitions that had no leader go on with their newest message: what was sent meanwhile cannot be told by its time, because messages in them have times ahead of the clock",
+			"topic", subscription.Topic, "partitions", some(begin.untimed))
 	}
 	session, end := context.WithCancelCause(ctx)
 	defer end(nil)
@@ -109,7 +180,7 @@ func subscribe(ctx context.Context, settings Settings, subscription Subscription
 	watched := make(chan struct{})
 	go func() {
 		defer close(watched)
-		member.watch(session)
+		member.watch(session, told)
 	}()
 	member.run(session)
 	end(nil)
@@ -159,6 +230,9 @@ type member struct {
 	stored map[int32]kgo.EpochOffset
 	// positions is the offset after the last record taken for each partition.
 	positions map[int32]int64
+	// waiting are the partitions this member has and does not read yet; see
+	// start.waiting.
+	waiting map[int32]bool
 	// failingSince is when the first of the commits in a row that failed did.
 	failingSince time.Time
 	retryCommit  time.Time
@@ -167,7 +241,7 @@ type member struct {
 func newMember(settings Settings, subscription Subscription, begin start, store func(context.Context, *kgo.Record) error, timing timing, end context.CancelCauseFunc) *member {
 	return &member{
 		settings: settings, subscription: subscription, start: begin, limits: limitsFor(settings.MaxRecord), logger: settings.Logger,
-		store: store, timing: timing, end: end, stored: map[int32]kgo.EpochOffset{}, positions: map[int32]int64{},
+		store: store, timing: timing, end: end, stored: map[int32]kgo.EpochOffset{}, positions: map[int32]int64{}, waiting: map[int32]bool{},
 	}
 }
 
@@ -242,17 +316,20 @@ func (m *member) applyStart(_ context.Context, offsets map[string]map[int32]kgo.
 	m.moving.Store(false)
 	for partition, offset := range offsets[m.subscription.Topic] {
 		if offset.EpochOffset().Offset >= 0 {
+			if _, waits := m.stored[partition]; m.start.carry && !waits {
+				// The same offset again, for the note that goes with it.
+				m.stored[partition], m.start.carry = offset.EpochOffset(), false
+			}
 			continue
 		}
-		if moment, waits := m.start.since[partition]; waits {
-			offsets[m.subscription.Topic][partition] = kgo.NewOffset().AfterMilli(moment)
+		if m.start.waiting[partition] {
+			// Left out, the library does not read it.
+			delete(offsets[m.subscription.Topic], partition)
+			m.waiting[partition] = true
 			continue
 		}
 		place, found := m.start.offsets[partition]
 		if !found {
-			if m.start.fresh[partition] {
-				continue
-			}
 			if partition < m.start.partitions {
 				// It had one when this subscription began. Where it begins now is
 				// a question for prepare.
@@ -498,27 +575,32 @@ func (m *member) commit(ctx context.Context, offsets map[int32]kgo.EpochOffset) 
 		}
 		return nil
 	})
-	sent := make(map[int32]kgo.EpochOffset, len(offsets))
-	for partition, offset := range offsets {
-		sent[partition] = offset
-	}
 	var failure error
-	m.client.CommitOffsetsSync(ctx, map[string]map[int32]kgo.EpochOffset{m.subscription.Topic: sent},
-		func(_ *kgo.Client, _ *kmsg.OffsetCommitRequest, response *kmsg.OffsetCommitResponse, err error) {
-			if err != nil {
-				failure = err
-				return
-			}
-			for _, topic := range response.Topics {
-				for _, partition := range topic.Partitions {
-					if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
-						failure = err
-						continue
-					}
-					delete(m.stored, partition.Partition)
+	for some := range slices.Chunk(slices.Sorted(maps.Keys(offsets)), commitAtOnce) {
+		sent := make(map[int32]kgo.EpochOffset, len(some))
+		for _, partition := range some {
+			sent[partition] = offsets[partition]
+		}
+		m.client.CommitOffsetsSync(ctx, map[string]map[int32]kgo.EpochOffset{m.subscription.Topic: sent},
+			func(_ *kgo.Client, _ *kmsg.OffsetCommitRequest, response *kmsg.OffsetCommitResponse, err error) {
+				if err != nil {
+					failure = err
+					return
 				}
-			}
-		})
+				for _, topic := range response.Topics {
+					for _, partition := range topic.Partitions {
+						if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
+							failure = err
+							continue
+						}
+						delete(m.stored, partition.Partition)
+					}
+				}
+			})
+		if failure != nil {
+			break
+		}
+	}
 	if failure == nil {
 		m.failingSince = time.Time{}
 		return
@@ -573,43 +655,36 @@ func (m *member) release(ctx context.Context, partitions []int32, commit bool) {
 	for partition := range gone {
 		delete(m.stored, partition)
 		delete(m.positions, partition)
+		delete(m.waiting, partition)
 	}
+}
+
+// back reports whether a partition this member waits for has a leader.
+func (m *member) back(offline []int32) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for partition := range m.waiting {
+		if !slices.Contains(offline, partition) {
+			return true
+		}
+	}
+	return false
 }
 
 // watch ends the subscription for what the library would go on trying in
 // silence: a topic that was deleted, a cluster nobody can reach, one that takes
 // connections and answers nothing, a group that cannot be joined.
-func (m *member) watch(ctx context.Context) {
+func (m *member) watch(ctx context.Context, told *outage) {
 	ticker := time.NewTicker(m.timing.check)
 	defer ticker.Stop()
 	missing := 0
 	var failing time.Time
-	offline := []int32{}
-	tell := func(now []int32) {
-		if slices.Equal(now, offline) {
-			return
-		}
-		offline = now
-		if len(now) > 0 {
-			m.logger.Warn("kafka partitions have no leader; the trigger consumes the others until the brokers that keep them are back",
-				"topic", m.subscription.Topic, "partitions", some(now), "offline", len(now))
-		} else {
-			m.logger.Info("every kafka partition has a leader again", "topic", m.subscription.Topic)
-		}
-		if m.subscription.Offline != nil {
-			m.subscription.Offline(now)
-		}
-	}
-	tell(m.start.offline)
+	brokers := m.start.brokers
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		}
-		if err := m.client.guard.unreachable(m.timing.patience); err != nil {
-			m.end(err)
-			return
 		}
 		if since := m.strayed.Load(); since != 0 && time.Since(time.Unix(0, since)) > m.timing.patience {
 			m.end(fmt.Errorf("the coordinator of the consumer group %q has not answered for %s", m.subscription.Group, m.timing.patience))
@@ -628,7 +703,12 @@ func (m *member) watch(ctx context.Context) {
 			return
 		case err == nil:
 			missing, failing = 0, time.Time{}
-			tell(found.offline)
+			told.tell(found.offline)
+			if m.back(found.offline) && time.Now().After(told.next) {
+				m.end(errLeaderBack)
+				return
+			}
+			brokers = found.brokers
 		case errors.As(err, &topic):
 			failing = time.Time{}
 			// Twice, since a broker that just started may not know it yet.
@@ -642,11 +722,12 @@ func (m *member) watch(ctx context.Context) {
 			m.end(m.client.explain(err))
 			return
 		}
+		if err := m.client.guard.unreachable(m.timing.patience, brokers); err != nil {
+			m.end(err)
+			return
+		}
 	}
 }
-
-// some is the first partitions of a list, for a log line.
-func some(partitions []int32) []int32 { return partitions[:min(len(partitions), 20)] }
 
 // leave commits what is stored, leaves the group so that its other members get
 // the partitions at once, and closes every connection. It takes a few seconds at

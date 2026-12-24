@@ -342,19 +342,29 @@ func TestANoteIsReadBackAndAnotherProgramsIsNot(t *testing.T) {
 	for _, want := range []note{
 		{partitions: 0, places: map[int32]int64{}, since: map[int32]int64{}}, {partitions: 12, places: map[int32]int64{}, since: map[int32]int64{}},
 		{partitions: 3, places: map[int32]int64{0: 500, 2: 0}, since: map[int32]int64{}},
-		{partitions: 3, places: map[int32]int64{0: 500}, since: map[int32]int64{1: 1766541600000}},
+		{partitions: 3, places: map[int32]int64{0: 500}, since: map[int32]int64{1: 1766541600000, 4: 1766541600000, 5: 1766541600000, 6: 1766541600000, 9: 3}},
 	} {
 		if got := readNote(want.text()); !reflect.DeepEqual(got, want) {
 			t.Errorf("readNote(%q) = %v, want %v", *want.text(), got, want)
 		}
 	}
-	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4", "kilasflow:3 1@ms", "kilasflow:3 1@4s"} {
+	for _, text := range []string{"", "12", "kilasflow:", "kilasflow:-3", "kilasflow:x", "kilasflow:99999999999", "kilasflow:3 1", "kilasflow:3 1@", "kilasflow:3 x@4", "kilasflow:3 1@-4", "kilasflow:3 1@ms", "kilasflow:3 1@4s", "kilasflow:3 5-2@4ms", "kilasflow:3 0-2000000000@4ms", "kilasflow:3 1,@4ms", "kilasflow:3 0-@4ms"} {
 		if got := readNote(&text); got.partitions != -1 {
 			t.Errorf("readNote(%q) = %v, want none", text, got)
 		}
 	}
 	if readNote(nil).partitions != -1 {
 		t.Error("no note is a note")
+	}
+	if text := *(note{partitions: 9, since: map[int32]int64{2: 7, 5: 7, 6: 7, 7: 7}}).text(); text != "kilasflow:9 2,5-7@7ms" {
+		t.Errorf("partitions that wait since the same moment are written %q", text)
+	}
+	scattered := note{partitions: maxPartitions, since: map[int32]int64{}}
+	for partition := int32(0); partition < maxPartitions; partition += 3 {
+		scattered.since[partition] = 1766541600000
+	}
+	if text := scattered.text(); len(*text) > longestNote || len(readNote(text).since) < 500 {
+		t.Errorf("a note of %d bytes with %d moments", len(*text), len(readNote(text).since))
 	}
 	// A broker refuses an offset whose note is too long.
 	many := note{partitions: maxPartitions, places: map[int32]int64{}}
