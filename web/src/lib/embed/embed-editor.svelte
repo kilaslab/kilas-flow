@@ -244,9 +244,8 @@
 				return;
 			}
 			case 'run': {
-				const refusal = refuseRun(command.requestId, { canRun, hideRun: branding.hideRun === true, running });
-				if (refusal) {
-					replyHostCommand(refusal);
+				if (!canRun) {
+					replyHostCommand(refuseRun(command.requestId, 'forbidden'));
 					return;
 				}
 				// Exactly the toolbar's Execute: a dirty canvas is saved first,
@@ -254,8 +253,12 @@
 				// want progress while it runs already have execution-started
 				// and execution-finished.
 				const execution = await editorInstance.runDraft();
-				if (editorDirty) {
+				if (execution === 'unsaved') {
 					replyHostCommand({ requestId: command.requestId, ok: false, code: 'save-failed', message: saveError ?? undefined, dirty: true });
+					return;
+				}
+				if (typeof execution === 'string') {
+					replyHostCommand(refuseRun(command.requestId, execution));
 					return;
 				}
 				if (runError) {

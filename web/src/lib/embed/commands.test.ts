@@ -44,25 +44,18 @@ describe('parseHostCommand', () => {
 });
 
 describe('refuseRun', () => {
-	const open = { canRun: true, hideRun: false, running: false };
-
-	it('lets a run through that the editor will start', () => {
-		expect(refuseRun('r1', open)).toBeNull();
-	});
-
-	it('refuses each run the editor would drop, instead of answering ok with no execution', () => {
-		const refusals = [
-			refuseRun('r1', { ...open, canRun: false }),
-			refuseRun('r1', { ...open, hideRun: true }),
-			refuseRun('r1', { ...open, running: true })
-		];
-		expect(refusals.map((refusal) => (refusal?.ok === false ? refusal.code : refusal))).toEqual(['forbidden', 'unavailable', 'not-ready']);
-		for (const refusal of refusals) expect(refusal).toMatchObject({ requestId: 'r1', ok: false, message: expect.stringMatching(/\.$/) });
+	it('gives each reason a code and a sentence, never ok with no execution', () => {
+		const codes = (['forbidden', 'hidden', 'running', 'previewing'] as const).map((reason) => {
+			const refusal = refuseRun('r1', reason);
+			expect(refusal).toMatchObject({ requestId: 'r1', ok: false, message: expect.stringMatching(/\.$/) });
+			return refusal.ok ? null : refusal.code;
+		});
+		expect(codes).toEqual(['forbidden', 'unavailable', 'not-ready', 'not-ready']);
 	});
 
 	it('names what hides the run, so a host can find it', () => {
-		const refusal = refuseRun('r2', { ...open, hideRun: true });
-		expect(refusal && !refusal.ok ? refusal.message : '').toContain('branding.hideRun');
+		const refusal = refuseRun('r2', 'hidden');
+		expect(refusal.ok ? '' : refusal.message).toContain('branding.hideRun');
 	});
 });
 

@@ -213,7 +213,8 @@ Your page can also send commands. Each returns a promise:
 | `editor.focusNode(nodeId)` | `{ ok: true }` |
 
 A refused command answers `{ ok: false, code, message }`, with a code such as `forbidden`,
-`conflict` or `unknown-node`. `run` is refused with `not-ready` while another run goes on. A command without a reply in time rejects.
+`conflict` or `unknown-node`. `run` is refused with `not-ready` while
+another run goes on or the user looks at an earlier version. A command without a reply in time rejects.
 
 If you write your own client, open the session's `embedUrl` in an iframe. The frame posts
 `kilasflow:embed-ready`, and you answer `kilasflow:embed-session` with the session's `token`,

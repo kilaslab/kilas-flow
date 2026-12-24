@@ -168,8 +168,9 @@ export interface MountedEditor {
 	 * (saving first when the canvas is dirty). Resolves at the run's terminal
 	 * state with the execution id — which is null when the workflow is a chat
 	 * graph and the frame opened the chat panel instead. It starts nothing and
-	 * answers `ok: false` while another run goes on (`code: 'not-ready'`) and in
-	 * a session minted with `branding.hideRun` (`code: 'unavailable'`).
+	 * answers `ok: false` while another run goes on or the user looks at an
+	 * earlier version (`code: 'not-ready'`), and in a session minted with
+	 * `branding.hideRun` (`code: 'unavailable'`).
 	 */
 	run(): Promise<RunResult>;
 	/** Selects a node and opens its inspector; refuses an id not on the canvas. */
