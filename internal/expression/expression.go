@@ -45,6 +45,9 @@ type Context struct {
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists
+	// Done ends an evaluation that is still running, or waiting, when the node's
+	// time is up or its run is cancelled. Nil never does.
+	Done <-chan struct{}
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
 	// Env is the allowlisted environment, `$env`. The runtime decides what
@@ -297,7 +300,9 @@ func Evaluate(template string, ctx Context) (any, error) {
 		return nil, err
 	}
 	if len(segments) == 1 && segments[0].isExpression {
-		value, err := newEvaluation(&ctx).value(segments[0].text)
+		all := newEvaluation(&ctx)
+		defer all.leave()
+		value, err := all.value(segments[0].text)
 		if err != nil {
 			return nil, err
 		}
@@ -322,6 +327,7 @@ func Evaluate(template string, ctx Context) (any, error) {
 // render is a template as text: its literal text, through literal where that is
 // given, and each expression's value in its place.
 func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
+	defer all.leave()
 	var builder strings.Builder
 	for _, segment := range segments {
 		if !segment.isExpression {
@@ -337,7 +343,7 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		}
 		builder.WriteString(text)
 	}
-	return builder.String(), nil
+	return builder.String(), all.kept(builder.Len())
 }
 
 type segment struct {

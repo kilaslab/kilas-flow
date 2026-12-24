@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"strings"
+	"unicode/utf8"
 )
 
 // The regular expressions match() is given. They never take more than a certain
@@ -25,6 +26,13 @@ type matchPattern struct {
 	parts      int
 }
 
+// The characters that have another case lie before foldedBelow, and foldRate of
+// them are looked through in a step.
+const (
+	foldedBelow = 0x1E944
+	foldRate    = 5
+)
+
 // find is the first match in a text, with its groups.
 func (e *evaluator) find(pattern matchPattern, text string) ([]string, error) {
 	// Many patterns begin with plain text. Where it is not there is no match, and
@@ -34,9 +42,11 @@ func (e *evaluator) find(pattern matchPattern, text string) ([]string, error) {
 	if start < 0 {
 		return nil, e.scan(len(text), searchRate)
 	}
-	// All the parts of a pattern can be in question at once, at every byte.
+	// All the parts of a pattern can be in question at once, at every byte, and
+	// each remembers where every group began and ended.
 	length := len(text) - start
-	if err := e.charge(start/searchRate + length/patternRate + times(length, pattern.parts)/100); err != nil {
+	parts := times(pattern.parts, 1+pattern.expression.NumSubexp()/8)
+	if err := e.charge(start/searchRate + length/patternRate + times(length, parts)/100); err != nil {
 		return nil, err
 	}
 	return pattern.expression.FindStringSubmatch(text), nil
@@ -50,6 +60,9 @@ func (e *evaluator) compile(text string) (matchPattern, error) {
 		return matchPattern{}, fmt.Errorf("match() pattern is longer than %d KiB", maxPatternBytes>>10)
 	}
 	invalid := fmt.Errorf("match() pattern is not a valid regular expression")
+	if err := e.charge(foldedCharacters(text) / foldRate); err != nil {
+		return matchPattern{}, err
+	}
 	parts := len(text)
 	if strings.Contains(text, "{") {
 		tree, err := syntax.Parse(text, syntax.Perl)
@@ -74,6 +87,30 @@ func (e *evaluator) compile(text string) (matchPattern, error) {
 		e.keep().pattern = pattern
 	}
 	return pattern, nil
+}
+
+// foldedCharacters is how many characters Go looks up the other case of while it
+// reads a pattern: with the flag i, one after another in every range of a class.
+func foldedCharacters(text string) int {
+	if !strings.Contains(text, "(?") {
+		return 0
+	}
+	escaped := strings.Contains(text, `\x`)
+	count := 0
+	for at := strings.IndexByte(text, '-'); at >= 0; {
+		first, _ := utf8.DecodeLastRuneInString(text[:at])
+		last, _ := utf8.DecodeRuneInString(text[at+1:])
+		if last == '\\' && escaped {
+			last = foldedBelow
+		}
+		count += max(0, min(int(last), foldedBelow)-int(first))
+		next := strings.IndexByte(text[at+1:], '-')
+		if next < 0 {
+			break
+		}
+		at += 1 + next
+	}
+	return count
 }
 
 // sizeOfPattern is how many parts a pattern has with its counts written out.

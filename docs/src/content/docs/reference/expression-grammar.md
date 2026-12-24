@@ -45,12 +45,16 @@ branch of `? :` that is not taken.
 | Depth of a value written as text or handed back | 10,000 levels |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
 | Pattern of `match` | 64 KiB, or 100,000 parts with every `{n}` written out |
-| Pattern that a date is written in, or read with | 10,000 characters, or 200 |
+| Pattern that a date is written in, or read with | 10,000 bytes, or 200 characters |
 
 An expression that reaches a limit fails the node, and the error names the limit. The 128 MiB are what the
-expression makes, not what it reads from the item. A step is one operation or a stretch of text: 2,000
+expression makes, not what it reads from the item. A server with less than 2 GiB of memory allows about a
+sixteenth of its memory instead, and twice that for the result. A step is one operation or a stretch of text: 2,000
 bytes to copy, 100 to change case, 8 to match against a pattern. A report over 40,000 rows stays within all
 of this. For more, split the work across items or nodes.
+
+An expression also ends when its node's or run's time is up. Large ones take turns, so a busy server makes
+them wait. When a server is nearly out of memory, the expressions of a node with many large results fail.
 
 ## Names
 

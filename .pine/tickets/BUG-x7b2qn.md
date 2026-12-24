@@ -22,6 +22,7 @@ The step budget counts what an expression runs. It should count too what the exp
 - [x] Every expression in the tests, templates, docs and skills, and 500,000 generated ones, answer as before (compared with the version before, not part of the repository)
 - [x] An error names a list or an object and cuts a long text, instead of writing out the item: `TestErrorsLeaveThePayloadOut`
 - [x] `Array.from(list, function)` uses its function, which it left out without a word: `TestArrayFromTakesAFunction`
+- [x] Expressions beside each other take turns above 8 MiB, results that add up stop when the server is nearly full, a small server allows less, and an expression ends with its node: `share_test.go`
 
 # Notes
 
@@ -32,4 +33,4 @@ The step budget counts what an expression runs. It should count too what the exp
 - Small expressions take as long as before. The numbers are in the pull request.
 
 # Related Files
-internal/expression/limits.go, internal/expression/writing.go, internal/expression/runes.go, internal/expression/pattern.go
+internal/expression/limits.go, internal/expression/writing.go, internal/expression/runes.go, internal/expression/pattern.go, internal/expression/share.go

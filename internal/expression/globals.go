@@ -340,7 +340,7 @@ func registerNamespaces() {
 		if err != nil {
 			return nil, err
 		}
-		if err := e.charge(len(list)); err != nil {
+		if err := e.charge(len(list) / 2); err != nil {
 			return nil, err
 		}
 		if err := e.holdFields(len(list)); err != nil {
@@ -365,6 +365,11 @@ func registerNamespaces() {
 		return isList, nil
 	})
 	namespace("Array", "from", oneOrTwo, func(e *evaluator, args []any) (any, error) {
+		if len(args) > 1 && !IsUndefined(args[1]) {
+			if _, err := needClosure(args[1], "Array.from"); err != nil {
+				return nil, err
+			}
+		}
 		var values []any
 		switch typed := args[0].(type) {
 		case []any:
@@ -605,7 +610,7 @@ func (e *evaluator) fieldsOf(value any, name string) (keys []string, at func(int
 	default:
 		return nil, nil, fmt.Errorf("%s() needs an object", name)
 	}
-	if err := e.charge(count); err != nil {
+	if err := e.charge(count / 2); err != nil {
 		return nil, nil, err
 	}
 	if err := e.hold(collectionSize + times(count, entrySize+textHeader)); err != nil {

@@ -193,12 +193,13 @@ func escapesInJSON(text string) int {
 // output is the size of a value written out, by what the expression may still
 // hold.
 func (e *evaluator) output(value any, asJSON bool, indent int) (outputSize, error) {
-	room := maxEvaluationMemory - e.live
-	output := outputSize{limit: room, tooLarge: errEvaluationMemory, object: collectionSize, indent: indent}
+	share := server()
+	room, tooLarge := share.expression-e.live, share.errMemory
+	output := outputSize{limit: room, tooLarge: tooLarge, object: collectionSize, indent: indent}
 	err := output.add(value, 0, asJSON)
 	if err == nil && output.encoded > room/6 {
 		// JSON writes some characters six times as long.
-		output = outputSize{limit: room, tooLarge: errEvaluationMemory, object: collectionSize, indent: indent, escapes: true}
+		output = outputSize{limit: room, tooLarge: tooLarge, object: collectionSize, indent: indent, escapes: true}
 		err = output.add(value, 0, asJSON)
 	}
 	if err != nil {
@@ -206,6 +207,11 @@ func (e *evaluator) output(value any, asJSON bool, indent int) (outputSize, erro
 	}
 	if err := e.charge(output.visited/entryRate + output.encoded/jsonRate); err != nil {
 		return output, err
+	}
+	if e.live+output.size > e.allowed {
+		if err := e.more(e.live + output.size); err != nil {
+			return output, err
+		}
 	}
 	return output, e.scan(output.size, copyRate)
 }
@@ -215,8 +221,12 @@ func (e *evaluator) output(value any, asJSON bool, indent int) (outputSize, erro
 func (e *evaluator) checkResult(value any) error {
 	switch value.(type) {
 	case []any, map[string]any:
-		result := outputSize{limit: maxValueSize, tooLarge: errValueSize, object: copiedObject}
-		return result.add(value, 0, true)
+		share := server()
+		result := outputSize{limit: share.value(), tooLarge: share.errValue, object: copiedObject}
+		if err := result.add(value, 0, true); err != nil || result.size <= share.small {
+			return err
+		}
+		return e.place(share)
 	}
 	return nil
 }
@@ -281,7 +291,7 @@ const growAbove = 4 << 10
 
 // grow is a long text with others added to it.
 //
-// `rows.reduce((text, row) => text + row.name, ”)` adds to the text it made the
+// `rows.reduce((text, row) => text + row.name, "")` adds to the text it made the
 // time before, and copying it for each row is the square of its length: ten
 // thousand rows of a kilobyte were fifty gigabytes. So the text stays the
 // beginning of a buffer, and what is added goes behind it. Only the longest text
@@ -327,7 +337,7 @@ func (e *evaluator) joinedList(list []any, separator string) (string, error) {
 	}
 	between := times(max(len(list)-1, 0), len(separator))
 	if output.size+between > output.limit {
-		return "", errEvaluationMemory
+		return "", server().errMemory
 	}
 	if err := e.scan(between, copyRate); err != nil {
 		return "", err

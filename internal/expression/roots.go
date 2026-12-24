@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -87,6 +88,10 @@ const itemFilesKey = "item\x00files"
 type Lists struct {
 	mu   sync.Mutex
 	made map[listKey][]any
+	// kept is how many bytes the expressions of these items made and handed
+	// back, and full whether that was too much for the server the last time.
+	kept atomic.Int64
+	full atomic.Bool
 }
 
 // listKey is a list by its place: holding it keeps the place from another.

@@ -178,6 +178,9 @@ func registerStrings() {
 			return e.between(typed, start, end)
 		case []any:
 			start, end := sliceBounds(args, len(typed))
+			if err := e.charge((end - start) / entryRate); err != nil {
+				return nil, err
+			}
 			if err := e.holdList(end - start); err != nil {
 				return nil, err
 			}
@@ -957,7 +960,7 @@ func registerDates() {
 				return nil, err
 			}
 			if len(pattern) > maxWrittenPattern {
-				return nil, fmt.Errorf("%s(): the pattern is longer than %d characters", name, maxWrittenPattern)
+				return nil, fmt.Errorf("%s(): the pattern is longer than %d bytes", name, maxWrittenPattern)
 			}
 			if err := e.charge(len(pattern) / 2); err != nil {
 				return nil, err

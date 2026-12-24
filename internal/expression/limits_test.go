@@ -67,6 +67,13 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 	large := func(text string) expression.Context {
 		return expression.Context{JSON: map[string]any{"text": strings.Repeat(text, 112<<20/len(text))}}
 	}
+	// A text of 1 MB and the cuts that take just over half of what is left, down
+	// to a few hundred bytes.
+	halves, cuts := "'"+strings.Repeat("x", 520)+"'", ""
+	for size, mark := 520, 'K'; mark >= 'A'; size, mark = 2*size, mark-1 {
+		halves += fmt.Sprintf(" + '%c' + 'x'.repeat(%d)", mark, size-20)
+		cuts = fmt.Sprintf("%s.split('%c', 1)[0]", cuts, 'A'+'K'-mark)
+	}
 	cases := []struct {
 		name string
 		ctx  expression.Context
@@ -85,6 +92,7 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"a separator in a list", many, "$json.rows.join([$json.text]).length", stopped},
 		{"a replacement in a list", small, "$json.text.replaceAll('x', [$json.text]).length", stopped},
 		// Lists that grow, or are kept.
+		{"pieces of long texts", many, "[" + halves + "].map(t => $json.rows.map(r => (t + r)" + cuts + ")).length", steps},
 		{"concat of lists", small, "$json.rows.reduce((a, b) => a.concat(a), ['x']).length", stopped},
 		{"flat", small, "$json.rows.reduce((a, b) => [a, a].flat(), ['x']).length", stopped},
 		{"flatMap", small, "$json.rows.reduce((a, b) => [a, a].flatMap(c => c), ['x']).length", stopped},
@@ -125,6 +133,9 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"a deep value in a text", rowsContext(200_000, number), "'' + $json.rows.reduce((a, b) => [a], 'x')", "nested too deep"},
 		// Few steps of the language, and much work in each.
 		{"matching", many, "$json.text.match('(x?){1000}y'.repeat(3))", steps},
+		{"matching with groups", many, "$json.text.match('(x?)'.repeat(1000) + 'y')", steps},
+		{"a pattern of wide classes", many, "'x'.match('(?i)' + '[B-\U0001E900]'.repeat(8100))", steps},
+		{"a pattern of wide classes for each entry", many, "$json.rows.map(r => 'x'.match('(?i)' + '[\\\\x41-\\\\x{1E900}]'.repeat(9) + r)).length", steps},
 		{"a pattern that repeats", many, "'x'.match('(x?){1000}'.repeat(200))", "repeats too much"},
 		{"extracting", large("x"), "$json.text.extractEmail()", steps},
 		{"writing JSON", many, "$json.rows.map(r => JSON.stringify($json.text).length).length", steps},
@@ -136,6 +147,10 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.want == steps {
+				// These take a second each and next to no memory.
+				t.Parallel()
+			}
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			started := time.Now()
@@ -189,6 +204,10 @@ func TestLargeOrdinaryExpressionsAreNotStopped(t *testing.T) {
 		{"a list beside null", customers, "$json.rows.filter(r => $json.rows != null && $json.rows !== undefined).length", rows * 1.0},
 		{"the first of each", some, "$json.rows.filter((r, i) => $json.rows.map(q => q.url).indexOf(r.url) === i).length", 1_500.0},
 		{"is it in the list", some, "$json.rows.map(r => $json.rows.map(q => q.note).includes(r.note)).length", 1_500.0},
+		{"each beside the next", customers, "$json.rows.map((r, i) => $json.rows.slice(i, i + 2).map(q => q.id).join() + $json.rows.at(i).id).length", rows * 1.0},
+		{"the first that fits", customers, "$json.rows.map(r => $json.rows.find(q => q.id >= r.id % 10).name).length", rows * 1.0},
+		{"is it in the text", some, "$json.rows.filter(r => !$json.text.includes(r.name)).length", 1_500.0},
+		{"an object that grows", some, "Object.keys($json.rows.reduce((o, r) => Object.fromEntries(Object.entries(o).concat([[r.name, r.id]])), {})).length", 1_500.0},
 		{"few large items", bodies(30, 5<<20), "$input.all().map(i => i.json.data).filter(d => d.length > 1).length", 30.0},
 		{"large items in a list", bodies(50_000, 3_000), "$input.all().filter(i => ['a', i.json.data].includes('a')).length", 50_000.0},
 		{"many items handed back", bodies(50_000, 1_300), "$input.all().filter(i => i.json.id >= 0)", nil},

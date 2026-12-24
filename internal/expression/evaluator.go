@@ -33,6 +33,11 @@ type evaluator struct {
 	// live is the memory of what it made and still holds, against
 	// maxEvaluationMemory.
 	live int
+	// lookAt is the step at which to look at the clock again, and allowed what
+	// it may hold before it asks for more. placed is whether it holds one of the
+	// places for those that hold much (see share.go).
+	lookAt, allowed int
+	placed          bool
 	// depth is how many nodes of the tree are waiting for the one being run.
 	depth int
 	// madeText is whether it made a text that a part of could keep (see part).
@@ -132,6 +137,9 @@ func (all *evaluation) value(body string) (any, error) {
 		if err := all.engine.checkResult(value); err != nil {
 			return nil, err
 		}
+		if err := all.kept(all.engine.live); err != nil {
+			return nil, err
+		}
 	}
 	return value, nil
 }
@@ -152,8 +160,8 @@ func (all *evaluation) text(body string, written int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if written+len(text) > maxEvaluationMemory {
-		return "", errEvaluationMemory
+	if share := server(); written+len(text) > share.expression {
+		return "", share.errMemory
 	}
 	return text, nil
 }
@@ -164,7 +172,7 @@ func (all *evaluation) run(body string, held int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all.engine = evaluator{ctx: &all.ctx, live: held}
+	all.engine = evaluator{ctx: &all.ctx, live: held, placed: all.engine.placed}
 	return all.engine.eval(tree)
 }
 
@@ -728,6 +736,10 @@ func (e *evaluator) scanArguments(args []any) error {
 	return nil
 }
 
+// countsItself is the list methods that may leave most of the list alone. They
+// count the entries they come to.
+var countsItself = map[string]bool{"slice": true, "at": true, "find": true, "findIndex": true, "some": true, "every": true}
+
 func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	if fn, ok := receiver.(closure); ok && name == "call" {
 		return e.callClosure(fn, args)
@@ -749,9 +761,16 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	// where the step counter cannot see it. Charge one step per element so a
 	// closure that calls one on every comparison still meets the budget, and a
 	// text by its length.
-	steps := entries(receiver)
-	if text, ok := receiver.(string); ok {
-		steps = len(text) / copyRate
+	steps := 0
+	switch typed := receiver.(type) {
+	case string:
+		steps = len(typed) / copyRate
+	case []any:
+		if !countsItself[name] {
+			steps = len(typed)
+		}
+	case map[string]any:
+		steps = len(typed)
 	}
 	if err := e.charge(steps); err != nil {
 		return nil, err

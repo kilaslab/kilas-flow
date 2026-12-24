@@ -33,7 +33,8 @@ const (
 	// maxEvaluationMemory is how many bytes of its own an expression may hold at
 	// a time: the texts, lists and objects it made and still needs. The real
 	// memory is a few times that, for the copies on the way to a text and for
-	// what the garbage collector has not taken yet.
+	// what the garbage collector has not taken yet. A small server allows less
+	// (see share.go).
 	maxEvaluationMemory = 128 << 20
 	// maxValueSize is how large the value may be that an expression hands back.
 	// It is more than an expression may hold, because most of it can be the
@@ -52,8 +53,6 @@ const (
 
 var (
 	errEvaluationBudget = fmt.Errorf("expression stopped after %d evaluation steps; split the work across items or nodes", maxEvaluationSteps)
-	errEvaluationMemory = fmt.Errorf("expression stopped before the texts, lists and objects it makes took more than %d MiB; split the work across items or nodes", maxEvaluationMemory>>20)
-	errValueSize        = fmt.Errorf("expression stopped because its result is larger than %d MiB; split the work across items or nodes", maxValueSize>>20)
 	errCallDepth        = errors.New("expression stopped because its arrow functions call each other too deep")
 	errValueDepth       = errors.New("expression stopped at a value that is nested too deep to write out")
 )
@@ -61,7 +60,7 @@ var (
 // The rates: how many bytes of text are worked through in a step.
 const (
 	copyRate    = 2000 // copying, comparing, looking for one character
-	searchRate  = 500  // looking for a longer text
+	searchRate  = 750  // looking for a longer text
 	convertRate = 100  // a character at a time: numbers, case, white space
 	jsonRate    = 40   // writing JSON
 	patternRate = 8    // looking for a regular expression
@@ -87,9 +86,24 @@ const (
 // charge counts steps against maxEvaluationSteps.
 func (e *evaluator) charge(steps int) error {
 	e.steps += steps
+	if e.steps > e.lookAt {
+		return e.look()
+	}
+	return nil
+}
+
+// look is called at the first step and every tenth of a second or so after it:
+// is there anything left of the budget, and is anybody still waiting?
+func (e *evaluator) look() error {
 	if e.steps > maxEvaluationSteps {
 		return errEvaluationBudget
 	}
+	select {
+	case <-e.ctx.Done:
+		return errStopped
+	default:
+	}
+	e.lookAt = min(e.steps+maxEvaluationSteps/20, maxEvaluationSteps)
 	return nil
 }
 
@@ -101,8 +115,8 @@ func (e *evaluator) scan(bytes, rate int) error {
 // hold counts memory the expression is about to take.
 func (e *evaluator) hold(bytes int) error {
 	e.live += bytes
-	if e.live > maxEvaluationMemory {
-		return errEvaluationMemory
+	if e.live > e.allowed {
+		return e.more(e.live)
 	}
 	return nil
 }
@@ -157,9 +171,11 @@ const keptWhole = 256
 // part is a piece of a text that a method hands out. Go lets the piece share the
 // memory of the whole, so a word of a long text would keep all of it, counted as
 // a word: such a piece is copied. As long as the expression made no long text
-// there is nothing to win, because the item keeps its own anyway.
+// there is nothing to win, because the item keeps its own anyway. Nearly all of a
+// text may keep it: the bytes that nobody counts are few then, also after many
+// cuts.
 func (e *evaluator) part(piece, whole string) (string, error) {
-	if !e.madeText || len(whole) <= keptWhole || len(piece) >= len(whole)/2 {
+	if !e.madeText || len(whole) <= keptWhole || len(piece) >= len(whole)-len(whole)/16 {
 		return piece, e.hold(textHeader)
 	}
 	if err := e.holdText(len(piece)); err != nil {
