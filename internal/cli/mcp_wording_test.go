@@ -141,6 +141,7 @@ func TestMCPWordingLeavesTheCallersTextAlone(t *testing.T) {
 		{"run", map[string]any{"workflow_id": "wf_1", "input": "{--wait}"}, "input is not valid JSON: {--wait}"},
 		{"tool_call", map[string]any{"tool_name": "t", "input": "{--input}"}, "input is not valid JSON: {--input}"},
 		{"tool_call", map[string]any{"tool_name": "t", "input": "[1]"}, "input takes a JSON object"},
+		{"debug_eval", map[string]any{"expression": "x", "execution": "x", "run": -1}, `invalid value "-1" for flag -run: it takes a whole number from 0`},
 		{"workflow_export", map[string]any{"workflow_id": "--out", "all": true}, `workflow export all: true takes no arguments; got "--out"`},
 	} {
 		answer := session.call(row.tool, row.arguments)
@@ -182,6 +183,12 @@ func TestARewordedSentenceKeepsItsValues(t *testing.T) {
 	ctx.warn("run `kilasflow workflow get %s --verbose`, then pass --file %s", "wf_1", "/tmp/a --dir b.json")
 	if want := "run the workflow_get tool, then pass file /tmp/a --dir b.json"; ctx.Warnings[0] != want {
 		t.Errorf("warned %q, want %q", ctx.Warnings[0], want)
+	}
+
+	ctx.Flags = &GlobalFlags{SkillsUsed: "no-such-skill"}
+	warnUnknownSkills(ctx)
+	if want := "skills_used names a skill this binary"; !strings.HasPrefix(ctx.Warnings[1], want) {
+		t.Errorf("warned %q, want it to start with %q", ctx.Warnings[1], want)
 	}
 
 	var failure *ExitError

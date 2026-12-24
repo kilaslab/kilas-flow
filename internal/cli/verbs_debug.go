@@ -3,8 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -56,7 +56,7 @@ type evalFlags struct {
 
 // registerEvalFlags attaches --execution, --node, --run and --item.
 func registerEvalFlags(fs *flag.FlagSet) any {
-	flags := &evalFlags{run: position{name: "run"}, item: position{name: "item"}}
+	flags := &evalFlags{}
 	fs.StringVar(&flags.execution, "execution", "",
 		"execution whose stored node outputs the expression is evaluated against; find one with `kilasflow exec list`")
 	fs.StringVar(&flags.node, "node", "",
@@ -72,7 +72,6 @@ func registerEvalFlags(fs *flag.FlagSet) any {
 // given or not, because 0 is a run and an item of its own and leaving the flag
 // out leaves the server's default in charge.
 type position struct {
-	name  string
 	value *int
 }
 
@@ -87,7 +86,8 @@ func (picked *position) String() string {
 func (picked *position) Set(raw string) error {
 	value, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || value < 0 {
-		return fmt.Errorf("--%s takes a whole number from 0, not %q", picked.name, raw)
+		// The flag package puts the flag's name and the value in front.
+		return errors.New("it takes a whole number from 0")
 	}
 	picked.value = &value
 
