@@ -20,9 +20,14 @@ Several checks passed what could not work, refused what was right, or told their
 - [x] Validate refuses an expression that always reads an unknown name, and warns where it may not be read: `TestValidateReportsNamesThatNeverHaveAValue`
 - [x] No expression in the examples, packs, skills, tests or docs is reported by mistake: `TestNoShippedExpressionReadsANameWithoutAValue`
 - [x] A run answers 422 for an input that is not an object; none, `null` and `{}` still run: `TestARunRefusesAnInputThatIsNoObject`
-- [x] `isEmpty` and `isNotEmpty` filter rows with an empty value or none, for the list and the count: `TestTheShortRowFilterTakesConditionsWithoutAValue`
+- [x] `isEmpty` and `isNotEmpty` filter rows with an empty value, or with none when no other condition needs one, for the list and the count: `TestTheShortRowFilterTakesConditionsWithoutAValue`
+- [x] No value of the short filter moves onto another condition: a raw `;` is kept, a broken escape is refused, and so is a list that is short: the same test
+- [x] The `metadata` and `customData` filters keep a condition with a `;`: `TestTheTenantKeySetsHostMetadataAndTheListFiltersByIt`, `TestExecutionsAreFilteredByCustomData`
 - [x] A refused request prints the server's reasons on a terminal; `--json` is as before: `TestARefusedWorkflowSaysWhyOnATerminal`
-- [x] No MCP tool's description, failure or next step names a flag: `TestMCPListingHasNoCommandLineWording`, `TestMCPFailuresHaveNoCommandLineWording`
+- [x] At most 20 of them, each with its place, and nothing in them or in the headline acts on the terminal: `TestAFailureListsTheServersReasons`, `TestAHeadlineCannotActOnTheTerminal`
+- [x] No MCP tool's description, failure or next step names a flag or a standard stream: `TestMCPListingHasNoCommandLineWording`, `TestMCPFailuresHaveNoCommandLineWording`, `TestMCPTypeRefusalsNameTheProperty`
+- [x] What the caller typed comes back as it was typed: `TestMCPWordingLeavesTheCallersTextAlone`, `TestARewordedSentenceKeepsItsValues`
+- [x] `[1, 2].map(String)` and `.filter(Boolean)` run as in the Code node: `TestAListMethodTakesAFunctionByName`
 - [x] `pack validate` finds a name in a pack that points at nothing, and installing such a pack is refused: `TestANameThatPointsAtNothingIsRefused`, `TestInstallRefusesAPackThatLoadsAndCannotWork`
 - [x] A server that already has such a pack still starts, and logs what cannot work: `TestBootNamesWhatInAPackCannotWork`
 - [x] No boot warning about a variable the CLI or `make dev` reads: `TestTheVariablesTheCLIAndTheMakefileReadAreNotReportedAsUnknown`
@@ -35,10 +40,12 @@ Several checks passed what could not work, refused what was right, or told their
 
 Saving, activating and running a workflow do not use the new expression check, so nothing that runs today stops.
 
+A row filter that mixes `isEmpty` with a condition that compares needs a value for each, empty for `isEmpty`. Guessing which value was left out could list the rows of another filter.
+
 A credential type that `pack validate` does not know is a warning, because another pack may bring it.
 
 # Related Files
-internal/expression/inspect.go, internal/nodepack/references.go, internal/cli/mcp_wording.go
+internal/api/handlers/query_values.go, internal/expression/inspect.go, internal/nodepack/references.go, internal/cli/mcp_wording.go
 
 # Attachments
 
