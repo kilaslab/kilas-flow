@@ -184,8 +184,16 @@ func (e *evaluator) identifier(name string) (any, error) {
 	if _, found := builtins[name]; found {
 		return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 	}
-	return nil, fmt.Errorf("%s is not defined", name)
+	return nil, unknownNameError(fmt.Sprintf("%s is not defined", name))
 }
+
+// unknownNameError is the error for a name that means nothing in an
+// expression, as against one that means something but not here: a function
+// that was not called, a root that belongs to another place. Inspect tells the
+// two apart, because only the first needs to be told what there is to read.
+type unknownNameError string
+
+func (err unknownNameError) Error() string { return string(err) }
 
 func (e *evaluator) member(expression memberNode) (any, error) {
 	receiver, err := e.eval(expression.object)
@@ -369,13 +377,11 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		}
 		return e.method(target.name, receiver, values)
 	case identNode:
-		if builtin, found := builtins[target.name]; found {
-			return builtin.call(e, values)
+		function, err := globalFunction(target.name)
+		if err != nil {
+			return nil, err
 		}
-		if strings.HasPrefix(target.name, "$") {
-			return callRoot(target.name, e.ctx, values)
-		}
-		return nil, fmt.Errorf("%s is not a function", target.name)
+		return function.call(e, values)
 	}
 	callee, err := e.eval(expression.callee)
 	if err != nil {
@@ -439,15 +445,11 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	// JSON.stringify, Object.keys, Math.round and DateTime.fromISO are members
 	// of a namespace object rather than methods of a value.
 	if namespace, ok := receiver.(namespaceValue); ok {
-		members, found := namespaceFuncs[namespace.name]
-		if !found {
-			return nil, fmt.Errorf("%s.%s is not a function", namespace.name, name)
+		function, err := namespace.function(name)
+		if err != nil {
+			return nil, err
 		}
-		entry, found := members[name]
-		if !found {
-			return nil, fmt.Errorf("%s.%s is not a function", namespace.name, name)
-		}
-		return entry.call(e, args)
+		return function.call(e, args)
 	}
 	entry, found := methods[name]
 	if !found {

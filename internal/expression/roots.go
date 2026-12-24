@@ -511,7 +511,7 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		if isFromAISpelling(name) {
 			return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 		}
-		return nil, fmt.Errorf("expression root %q is not supported", name)
+		return nil, unknownNameError(fmt.Sprintf("expression root %q is not supported", name))
 	}
 }
 
