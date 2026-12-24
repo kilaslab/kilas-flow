@@ -39,6 +39,9 @@ type Context struct {
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists
+	// Done ends an evaluation that is still running, or waiting, when the node's
+	// time is up or its run is cancelled. Nil never does.
+	Done <-chan struct{}
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
 	// Env is the allowlisted environment, `$env`. The runtime decides what
@@ -160,7 +163,7 @@ func IsExpression(value any) bool {
 // A failure is a *ParameterError naming the parameter the expression sits in,
 // by its label when the context carries ParameterLabel.
 func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
-	ctx = ctx.clockStopped()
+	ctx.stopClock()
 	resolved := make(map[string]any, len(parameters))
 	for key, value := range parameters {
 		evaluated, err := resolveValue(value, ctx, []any{key})
@@ -285,15 +288,15 @@ func (ctx Context) label(path []any, template string) (named string) {
 // A template that is exactly one expression returns that value with its type
 // intact, so a number stays a number and a date stays a date a node can use. A
 // template mixing text and expressions returns a string.
-func Evaluate(template string, ctx Context) (result any, err error) {
-	defer catchLimit(&err)
-	ctx = ctx.clockStopped()
+func Evaluate(template string, ctx Context) (any, error) {
 	segments, err := split(template)
 	if err != nil {
 		return nil, err
 	}
 	if len(segments) == 1 && segments[0].isExpression {
-		value, err := evaluate(segments[0].text, ctx)
+		all := newEvaluation(&ctx)
+		defer all.leave()
+		value, err := all.value(segments[0].text)
 		if err != nil {
 			return nil, err
 		}
@@ -312,21 +315,33 @@ func Evaluate(template string, ctx Context) (result any, err error) {
 		return plainValue(value)
 	}
 
+	text, err := newEvaluation(&ctx).render(segments, nil)
+	if err != nil {
+		return nil, err
+	}
+	return text, nil
+}
+
+// render is a template as text: its literal text, through literal where that is
+// given, and each expression's value in its place.
+func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
+	defer all.leave()
 	var builder strings.Builder
 	for _, segment := range segments {
 		if !segment.isExpression {
+			if literal != nil {
+				segment.text = literal(segment.text)
+			}
 			builder.WriteString(segment.text)
 			continue
 		}
-		value, err := evaluate(segment.text, ctx)
+		text, err := all.text(segment.text, builder.Len())
 		if err != nil {
-			return nil, err
+			return "", err
 		}
-		written := stringify(value)
-		fitText(builder.Len() + len(written))
-		builder.WriteString(written)
+		builder.WriteString(text)
 	}
-	return builder.String(), nil
+	return builder.String(), all.kept(builder.Len())
 }
 
 type segment struct {
@@ -437,7 +452,12 @@ func Bodies(template string) ([]string, error) {
 // opener is an error rather than literal text, so a typo surfaces at save time
 // instead of silently sending braces to an upstream API.
 func split(template string) ([]segment, error) {
-	segments := make([]segment, 0, 4)
+	room := 3
+	if strings.HasPrefix(template, "{{") {
+		// Most often one expression and nothing else.
+		room = 1
+	}
+	segments := make([]segment, 0, room)
 	rest := template
 	for {
 		start := strings.Index(rest, "{{")
@@ -560,17 +580,4 @@ func anyMap(source map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	return source
-}
-
-// stringify renders one expression inside surrounding text.
-//
-// An absent value substitutes as nothing rather than the word "undefined" — a
-// URL with a hole in it is easier to spot than one with "undefined" in it — and
-// everything else follows JavaScript: a list joins with commas, an object is
-// JSON rather than Go's `map[k:v]` syntax.
-func stringify(value any) string {
-	if IsUndefined(value) {
-		return ""
-	}
-	return jsString(value)
 }

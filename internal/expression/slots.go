@@ -39,11 +39,9 @@ func LiteralSlots(template string, expression bool, names ...string) (map[string
 // and rendered as Evaluate renders one inside surrounding text. A template
 // that is not an expression (expression false) is all literal and nothing in
 // it is evaluated.
-func FillSlots(template string, expression bool, slots map[string]string, ctx Context) (filled string, err error) {
-	defer catchLimit(&err)
+func FillSlots(template string, expression bool, slots map[string]string, ctx Context) (string, error) {
 	pairs := make([]string, 0, 2*len(slots))
 	for name, value := range slots {
-		fitRepeated(strings.Count(template, name), len(value), len(template))
 		pairs = append(pairs, name, value)
 	}
 	replacer := strings.NewReplacer(pairs...)
@@ -54,22 +52,7 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 	if err != nil {
 		return "", err
 	}
-	ctx = ctx.clockStopped()
-	var builder strings.Builder
-	for _, segment := range segments {
-		if !segment.isExpression {
-			builder.WriteString(replacer.Replace(segment.text))
-			continue
-		}
-		value, err := evaluate(segment.text, ctx)
-		if err != nil {
-			return "", err
-		}
-		written := stringify(value)
-		fitText(builder.Len() + len(written))
-		builder.WriteString(written)
-	}
-	return builder.String(), nil
+	return newEvaluation(&ctx).render(segments, replacer.Replace)
 }
 
 // RewriteLiterals rewrites a template's literal text and keeps each `{{ … }}`

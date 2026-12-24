@@ -527,6 +527,9 @@ type Request struct {
 	// inputs is what $input reads, made once for each invocation. A request
 	// built anywhere else has none and makes it for every item.
 	inputs *inputView
+	// done is when the node's time is up or its run is cancelled, which ends an
+	// expression that is still being worked out.
+	done <-chan struct{}
 	// NodeBranches is, by name, the output of each earlier node that the node
 	// being executed is connected to, which `$('Name').all()`, `.first()` and
 	// `.last()` read when not told another: n8n's default. A node missing
@@ -2105,10 +2108,16 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
+		execution.done = nodeCtx.Done()
 		output, err = executeNode(nodeCtx, executor, node, cloneInput(input), execution, request.Log)
 		cancel()
 		jsonNumbers(output)
 		err = secrets.scrub(err)
+		if errors.Is(err, expression.ErrStopped) && errors.Is(ctx.Err(), context.Canceled) {
+			// The run was cancelled, or the server is shutting down: neither is
+			// a failure of the node.
+			err = fmt.Errorf("%w (%w)", err, ctx.Err())
+		}
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
 			return nil, nil, "", attempt, suspended, nil
