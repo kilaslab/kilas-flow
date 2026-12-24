@@ -50,11 +50,14 @@ Each message starts one run with this item, and the next node reads the order as
 Content that is not UTF-8 text comes as base64, with `contentIsBase64: true`. The trigger reads classic and
 quorum queues, not streams.
 
-:::caution[A quorum queue can delete a message]
-RabbitMQ 4 deletes a message that was given back more than 20 times. The trigger gives back a message it
-can't store, for instance one that is too large. Give the queue a [dead-letter
-exchange](https://www.rabbitmq.com/docs/dlx) to keep such messages. In a classic queue the message stays
-first, and the ones behind it wait.
+:::caution[One message can hold up the rest]
+The trigger gives back a message it can't store, for instance one that is too large, and tries again later.
+The messages behind it wait. A classic queue keeps it until you take it out. A quorum queue in RabbitMQ 4
+deletes it after 20 tries, which takes about eight hours.
+
+To keep such a message, give the quorum queue a [dead-letter
+exchange](https://www.rabbitmq.com/docs/dlx) that leads to a classic queue. To get past it sooner, lower the
+queue's delivery limit: with 5, the wait is about half an hour.
 :::
 
 ## Kafka
