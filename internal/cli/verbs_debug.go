@@ -58,7 +58,7 @@ type evalFlags struct {
 func registerEvalFlags(fs *flag.FlagSet) any {
 	flags := &evalFlags{run: position{name: "run"}, item: position{name: "item"}}
 	fs.StringVar(&flags.execution, "execution", "",
-		"execution whose stored node outputs the expression is evaluated against; find one with kilasflow exec list")
+		"execution whose stored node outputs the expression is evaluated against; find one with `kilasflow exec list`")
 	fs.StringVar(&flags.node, "node", "",
 		"node id whose parameters the expression stands in for: $json is an item the node received; omit for the run's own context")
 	fs.Var(&flags.run, "run",

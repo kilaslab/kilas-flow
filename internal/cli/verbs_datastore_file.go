@@ -211,7 +211,7 @@ func fileCell(args []string) (path, row string, err error) {
 		return "", "", err
 	}
 	if _, err := strconv.ParseInt(row, 10, 64); err != nil {
-		return "", "", usageError("the row id is a number, as `datastore rows` prints it; got %q", row)
+		return "", "", usageError("the row id is a number, as `kilasflow datastore rows` prints it; got %q", row)
 	}
 
 	return apiPathOf("datastores", id, "rows", row, "files", column), row, nil

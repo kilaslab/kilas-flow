@@ -238,7 +238,7 @@ func (f *rowFilterFlags) required() (json.RawMessage, error) {
 	}
 	if filter == nil {
 		return nil, usageError("no condition: say which rows with --where column=value or --filter; " +
-			"`datastore clear` is the verb that empties a table")
+			"`kilasflow datastore clear` empties a table")
 	}
 
 	return filter, nil

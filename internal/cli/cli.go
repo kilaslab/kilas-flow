@@ -363,6 +363,13 @@ func renderResult(env Env, ctx *Context, err error) int {
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
 	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings}
+	if env.overMCP && len(meta.Warnings) > 0 {
+		flags := mcpVerbFlags(ctx.Verb)
+		meta.Warnings = append([]string(nil), meta.Warnings...)
+		for index := range meta.Warnings {
+			meta.Warnings[index] = mcpWording(meta.Warnings[index], flags)
+		}
+	}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {
@@ -393,6 +400,9 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	failure := asExitError(runErr)
 	// Every reported failure ends with what to do about it; see nextActions.
 	message := messageWithNext(failure, ctx.Verb)
+	if env.overMCP {
+		message = mcpFailureMessage(failure, ctx.Verb)
+	}
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
 			OK:    false,
