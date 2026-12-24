@@ -66,15 +66,13 @@ func jsCodeNode() node.Definition {
 					{Label: "Run once for all items", Value: CodeModeAllItems},
 					{Label: "Run once for each item", Value: CodeModeEachItem},
 				},
-				Description: "Once for all items gives the code `items` and `$input.all()`; once for each item gives it `$json` and `$itemIndex` and calls it per item.",
+				Description: "Once for all items runs the code one time with every item. Once for each item runs it again for each one.",
 			},
 			{
 				Key: "jsCode", Label: "JavaScript", Kind: node.PropertyString, Required: true,
 				Default:     defaultJSCode,
 				TypeOptions: &node.TypeOptions{Rows: 16, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
-				Description: "The body of an async function: `await` works, and what it returns becomes the node's items. " +
-					"require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. " +
-					"this.helpers.httpRequest is sent by the server under its egress policy.",
+				Description: "The body of an async function: `await` works, and what it returns becomes the node's items. The items are in `items` and `$input.all()`, or in `$json` and `$itemIndex` when it runs once for each item. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy.",
 			},
 			{
 				Key: "scriptTimeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber, Default: 10,

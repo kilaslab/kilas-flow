@@ -11,17 +11,20 @@ import {
 	nodepackgenBinary,
 	PACK_DIR_NAME,
 	PACK_TYPE,
+	ROWS_PACK_TYPE,
 	scaffoldPack,
+	scaffoldRowsPack,
 	startHeaderObserver,
 	startPackServer,
 	startPackServerWithEndpoint
 } from '../fixtures/pack-install';
 
 // FEAT-ykyfbd boxes 2-3 (editor remainder): the pack's nodes are picked from
-// the editor's node picker, configured through the resource/operation
-// cascade, saved, and executed against the stub — and the pack's credential
-// type is offered by the credential picker with the created credential
-// authenticating the outbound call. The API half (catalogue tag, cascade
+// the editor's node picker, configured through the panel (the
+// resource/operation cascade where there is a choice), saved, and executed
+// against the stub — and the pack's credential type is offered by the
+// credential picker with the created credential authenticating the outbound
+// call. The API half (catalogue tag, cascade
 // load-options, credential-types listing) is proven in pack-install; this is
 // the operator driving the real SPA.
 
@@ -73,7 +76,7 @@ test('a pack node is picked from the node picker and saved', async ({ page, stub
 	}
 });
 
-test('a pack node is configured through the cascade and credential picker, saved, and run', async ({ page, stub }) => {
+test('a pack node is configured through its fields and the credential picker, saved, and run', async ({ page, stub }) => {
 	const packsDir = await helloPacksDir();
 	const server = await startPackServer(stub, packsDir);
 	try {
@@ -117,17 +120,14 @@ test('a pack node is configured through the cascade and credential picker, saved
 		await expectSelectValue(credentialSelect, credential.id);
 		await expect(panel).not.toContainText('This node needs a credential before it can run.');
 
-		// The generated cascade, driven through the panel: resource first,
-		// then the operation it narrows to. Property controls are addressed by
-		// role and accessible name because their ids are per-instance now
-		// (`property-${id}`), so a fixed `#property-resource` no longer exists.
-		const resource = panel.getByRole('combobox', { name: 'Resource', exact: true });
-		const operation = panel.getByRole('combobox', { name: 'Operation', exact: true });
-		await pickOption(page, resource, 'message');
-		await expectSelectValue(resource, 'message');
-		await expect(async () => expect(await listedOptions(page, operation)).toContain('sendMessage')).toPass();
-		await pickOption(page, operation, 'sendMessage');
-		await expectSelectValue(operation, 'sendMessage');
+		// The scaffolded pack has one resource with one operation, so there is
+		// nothing to pick: the panel opens on the operation's own fields. The
+		// cascade itself is driven in the next test. Property controls are
+		// addressed by role and accessible name because their ids are
+		// per-instance (`property-${id}`).
+		await expect(panel.getByRole('textbox', { name: 'Chat ID', exact: true })).toBeVisible();
+		await expect(panel.getByRole('combobox', { name: 'Resource', exact: true })).toHaveCount(0);
+		await expect(panel.getByRole('combobox', { name: 'Operation', exact: true })).toHaveCount(0);
 		await panel.getByRole('textbox', { name: 'Chat ID', exact: true }).fill('e2e-chat');
 		await panel.getByRole('textbox', { name: 'Text', exact: true }).fill('hello packs');
 
@@ -244,5 +244,66 @@ test('a credential created for the pack type authenticates the outbound call', a
 	} finally {
 		await server.close();
 		await observer.close();
+	}
+});
+
+test('each row of a pack node picks from the service\'s own list', async ({ page, stub }) => {
+	const packsDir = await freshPacksDir();
+	await scaffoldRowsPack(packsDir, stub.origin);
+	const server = await startPackServer(stub, packsDir);
+	try {
+		const workflow = await createWorkflow(server.baseURL, {
+			schemaVersion: 1,
+			name: 'E2E Pack Rows',
+			nodes: [
+				{ id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+				{
+					id: 'order',
+					name: 'Order',
+					type: ROWS_PACK_TYPE,
+					typeVersion: 1,
+					position: { x: 240, y: 0 },
+					// The second name was typed before the field had a list.
+					parameters: { items: { rows: [{ product: 'TEA', quantity: 2 }, { product: 'Cocoa', quantity: 1 }] } }
+				}
+			],
+			connections: [
+				{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'order', port: 'main' } }
+			],
+			settings: {}
+		});
+		await openWorkflow(page, server.baseURL, workflow.id);
+
+		await canvasNode(page, 'Order').click();
+		const panel = page.locator('section[aria-label="Order properties"]');
+		const products = panel.getByRole('combobox', { name: 'Product', exact: true });
+		await expect(products).toHaveCount(2);
+		await expect(products.first()).toHaveText('Tea');
+		await expect(products.last()).toHaveText('Cocoa');
+		// Two rows, one list, one request for it.
+		expect(stub.requests.filter((request) => request.path === '/products')).toHaveLength(1);
+
+		await pickOption(page, products.last(), 'Coffee 250 g');
+		await expectSelectValue(products.last(), 'COFFEE');
+		await panel.getByRole('button', { name: 'Add item' }).click();
+		await expect(products).toHaveCount(3);
+		await pickOption(page, products.last(), 'Tea');
+		expect(stub.requests.filter((request) => request.path === '/products')).toHaveLength(1);
+
+		const save = page.getByRole('button', { name: 'Save', exact: true });
+		await save.click();
+		await expect(save).toBeDisabled();
+		await page.getByRole('button', { name: 'Execute', exact: true }).click();
+		await expect.poll(() => stub.requests.find((request) => request.path === '/orders')?.body ?? '', { timeout: 60_000 }).not.toBe('');
+		const order = stub.requests.find((request) => request.path === '/orders');
+		expect(JSON.parse(order?.body ?? '{}')).toEqual({
+			items: [
+				{ product: 'TEA', quantity: 2 },
+				{ product: 'COFFEE', quantity: 1 },
+				{ product: 'TEA', quantity: 1 }
+			]
+		});
+	} finally {
+		await server.close();
 	}
 });

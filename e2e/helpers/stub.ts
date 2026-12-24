@@ -61,6 +61,12 @@ export async function startStub({ bindHost = '127.0.0.1' }: { bindHost?: string 
 				response.end(rssFeed());
 				return;
 			}
+			// What a picker that loads the service's own records reads.
+			if (url.pathname === '/products') {
+				response.writeHead(200, { 'content-type': 'application/json' });
+				response.end(JSON.stringify({ data: [{ sku: 'COFFEE', name: 'Coffee 250 g' }, { sku: 'TEA', name: 'Tea' }] }));
+				return;
+			}
 			response.writeHead(200, { 'content-type': 'application/json' });
 			response.end(JSON.stringify({ ok: true, method: request.method, path: url.pathname }));
 		});

@@ -1378,6 +1378,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 						<PropertyField
 							property={field}
 							value={read[field.key] ?? field.default}
+							{siblings}
 							shownWith={filled}
 							{contextKey}
 							{ownerKey}
@@ -1404,6 +1405,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				<PropertyField
 					property={field}
 					value={stored[field.key] ?? field.default}
+					{siblings}
+					shownWith={{ ...shown, ...withDefaults(fieldsGroup.fields ?? [], stored) }}
 					{contextKey}
 					{ownerKey}
 					{upstreamNodeNames}

@@ -150,12 +150,12 @@ func TestAPartitionAddedLaterIsReadFromItsBeginning(t *testing.T) {
 		begin(t, on.settings(), subscription, newTaker().store).up().stop()
 		on.AddPartitions(topic, 2)
 		kafkatest.Eventually(t, "the new partition", func() bool {
-			_, partitions, err := describeTopic(context.Background(), on.Admin, topic)
-			if err != nil || len(partitions) != 2 {
+			found, err := describeTopic(context.Background(), on.Admin, topic)
+			if err != nil || len(found.partitions) != 2 {
 				return false
 			}
-			_, err = endOffsets(context.Background(), on.Admin, topic, partitions, newestOffset)
-			return err == nil
+			_, lost, err := offsetsAt(context.Background(), on.Admin, topic, all(found.partitions, newestOffset))
+			return err == nil && len(lost) == 0
 		})
 		newCluster(t, on.Brokers).Send(topic, 1, 0, 4)
 		taker := newTaker()
@@ -343,7 +343,7 @@ func TestATopicThatIsMissingDeletedOrCreatedAgainEndsTheSubscription(t *testing.
 		if !errors.As(err, &missing) || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "does not exist") {
 			t.Fatalf("a missing topic: %v", err)
 		}
-		if _, _, err := describeTopic(context.Background(), on.Admin, name); err == nil {
+		if _, err := describeTopic(context.Background(), on.Admin, name); err == nil {
 			t.Fatal("asking for the topic created it")
 		}
 

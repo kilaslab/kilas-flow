@@ -4,6 +4,7 @@ description: Use when configuring or reading a node's parameters and shared sett
 kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow node list
+  - kilasflow node search
   - kilasflow node describe
   - kilasflow node options
   - kilasflow node schema
@@ -37,7 +38,7 @@ kilasflow_not_shipped: []
 ## Strong defaults
 
 - Start from the validated example: `kilasflow skills show kilasflow-node-configuration --reference EXAMPLE.md` stores an assignment collection, a resource locator, a resource mapper, a fixed collection and key/value rows exactly as the executors read them.
-- Start at the catalogue. `kilasflow node list` (`list-node-types`) prints the types this tenant can see; `kilasflow node describe <type>` reduces that to one entry, at the version the server would resolve a document to (the highest registered), so it describes the node that would actually run. An unknown type exits 4 with the nearest catalogue names in the message.
+- Start at the catalogue. `kilasflow node search "send telegram message"` finds a type by what it does; `kilasflow node list` (`list-node-types`) prints every definition this tenant can see, over a megabyte of it; `kilasflow node describe <type>` reduces that to one entry, at the version the server would resolve a document to (the highest registered), so it describes the node that would actually run. An unknown type exits 4 with the nearest catalogue names in the message.
 - `describe` prints `key`, `kind`, `required`, `default`, `options`, visibility and the nested carriers. Read all of them before editing a parameter: a `default` is the server's answer for an absent value, so a property that declares one is not required.
 - Required-ness is computed per node, not read from a static list, because visibility is conditional: a hidden property is not required, and a required one is only required for the configuration that shows it.
 - Visibility is `visibleWhen` (equality shorthand) or `displayOptions` (the full rule, which replaces the shorthand), always evaluated against the parameters with defaults filled in. That is why a field you expected is absent: `kilasflow.merge`'s `fieldsToMatch` appears only when `mode` is `combineByFields`.
