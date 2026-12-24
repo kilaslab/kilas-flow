@@ -533,6 +533,64 @@ export interface Actor {
   id: string;
 }
 
+export type AnswerAppRequestInputBodyScopesItem = typeof AnswerAppRequestInputBodyScopesItem[keyof typeof AnswerAppRequestInputBodyScopesItem];
+
+
+export const AnswerAppRequestInputBodyScopesItem = {
+  'workflow:read': 'workflow:read',
+  'workflow:write': 'workflow:write',
+  'workflow:run': 'workflow:run',
+  'workflow:activate': 'workflow:activate',
+} as const;
+
+export interface AnswerAppRequestInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether to let the app in */
+  allow: boolean;
+  /**
+     * The request, from the address of the page
+     * @minLength 1
+     * @maxLength 128
+     */
+  request: string;
+  /**
+     * What the app may do. Reading is always part of it
+     * @maxItems 4
+     * @nullable
+     */
+  scopes?: AnswerAppRequestInputBodyScopesItem[] | null;
+}
+
+export interface AppAnswerResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The app's own address, with the answer in it. Good for one minute and one use */
+  redirectTo: string;
+}
+
+export interface AppRequestResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The account that would let it in */
+  email: string;
+  /** When the request runs out */
+  expiresAt: string;
+  /** Where the answer goes. This is what tells one app from another that uses its name */
+  host: string;
+  /** What the app calls itself. Nobody has checked it */
+  name: string;
+  /** Whether that is a program on the computer the browser runs on */
+  onThisComputer: boolean;
+  /**
+     * What the app asked for
+     * @nullable
+     */
+  scopes: string[] | null;
+  /** The workspace it would get into */
+  workspace: string;
+}
+
 export interface Assignment {
   id?: string;
   name: string;
@@ -672,6 +730,25 @@ export interface Condition {
   operator?: string;
   /** @nullable */
   values?: unknown[] | null;
+}
+
+export interface ConnectedAppResource {
+  createdAt: string;
+  /** The account that let it in */
+  email: string;
+  /** Where the app was answered when it was let in */
+  host: string;
+  /** Also the actorKeyId of what the app does */
+  id: string;
+  /** Accurate to about a minute */
+  lastUsedAt?: string;
+  /** What the app calls itself */
+  name: string;
+  /**
+     * What it may do
+     * @nullable
+     */
+  scopes: string[] | null;
 }
 
 /**
@@ -2123,6 +2200,8 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth) */
+  appSignIn: boolean;
   /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
@@ -2226,6 +2305,13 @@ export interface ListAPIKeysOutputBody {
   readonly $schema?: string;
   /** @nullable */
   items: APIKeyResource[] | null;
+}
+
+export interface ListConnectedAppsOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: ConnectedAppResource[] | null;
 }
 
 export interface UserResource {
@@ -3905,6 +3991,15 @@ export const ListNotificationDeliveriesStatus = {
   delivered: 'delivered',
   dead: 'dead',
 } as const;
+
+export type GetAppRequestParams = {
+  /**
+   * The request, from the address of the page
+   * @minLength 1
+   * @maxLength 128
+   */
+  request: string;
+};
 
 export type ListSchedulesParams = {
   /**
@@ -8181,6 +8276,215 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
   const data: listNotificationDeliveriesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listNotificationDeliveriesResponse
+}
+
+
+
+export type listConnectedAppsResponse200 = {
+  data: ListConnectedAppsOutputBody
+  status: 200
+}
+
+export type listConnectedAppsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listConnectedAppsResponseSuccess = (listConnectedAppsResponse200) & {
+  headers: Headers;
+};
+export type listConnectedAppsResponseError = (listConnectedAppsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listConnectedAppsResponse = (listConnectedAppsResponseSuccess | listConnectedAppsResponseError)
+
+export const getListConnectedAppsUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/grants`
+}
+
+/**
+ * Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+ * @summary List connected apps
+ */
+export const listConnectedApps = async ( options?: RequestInit): Promise<listConnectedAppsResponse> => {
+
+  const res = await fetch(getListConnectedAppsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listConnectedAppsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listConnectedAppsResponse
+}
+
+
+
+export type disconnectAppResponse204 = {
+  data: void
+  status: 204
+}
+
+export type disconnectAppResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type disconnectAppResponseSuccess = (disconnectAppResponse204) & {
+  headers: Headers;
+};
+export type disconnectAppResponseError = (disconnectAppResponseDefault) & {
+  headers: Headers;
+};
+
+export type disconnectAppResponse = (disconnectAppResponseSuccess | disconnectAppResponseError)
+
+export const getDisconnectAppUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/oauth/grants/${id}`
+}
+
+/**
+ * Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+ * @summary Disconnect an app
+ */
+export const disconnectApp = async (id: string, options?: RequestInit): Promise<disconnectAppResponse> => {
+
+  const res = await fetch(getDisconnectAppUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: disconnectAppResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as disconnectAppResponse
+}
+
+
+
+export type getAppRequestResponse200 = {
+  data: AppRequestResource
+  status: 200
+}
+
+export type getAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getAppRequestResponseSuccess = (getAppRequestResponse200) & {
+  headers: Headers;
+};
+export type getAppRequestResponseError = (getAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type getAppRequestResponse = (getAppRequestResponseSuccess | getAppRequestResponseError)
+
+export const getGetAppRequestUrl = (params: GetAppRequestParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oauth/request?${stringifiedParams}` : `/api/v1/oauth/request`
+}
+
+/**
+ * What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+ * @summary Describe an app that asks to sign in
+ */
+export const getAppRequest = async (params: GetAppRequestParams, options?: RequestInit): Promise<getAppRequestResponse> => {
+
+  const res = await fetch(getGetAppRequestUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAppRequestResponse
+}
+
+
+
+export type answerAppRequestResponse200 = {
+  data: AppAnswerResource
+  status: 200
+}
+
+export type answerAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type answerAppRequestResponseSuccess = (answerAppRequestResponse200) & {
+  headers: Headers;
+};
+export type answerAppRequestResponseError = (answerAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type answerAppRequestResponse = (answerAppRequestResponseSuccess | answerAppRequestResponseError)
+
+export const getAnswerAppRequestUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/request`
+}
+
+/**
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * @summary Answer an app that asks to sign in
+ */
+export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: RequestInit): Promise<answerAppRequestResponse> => {
+
+  const res = await fetch(getAnswerAppRequestUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', answerAppRequestInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerAppRequestResponse
 }
 
 

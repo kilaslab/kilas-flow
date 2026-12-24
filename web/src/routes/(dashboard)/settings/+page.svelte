@@ -18,6 +18,7 @@
 	} from '#lib/api/generated/auth/auth.js';
 	import { createGetHealth } from '#lib/api/generated/system/system.js';
 	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
+	import ConnectedAppsSection from '#lib/components/dashboard/connected-apps-section.svelte';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
@@ -357,6 +358,10 @@
 				</ListStates>
 			</div>
 		</section>
+
+		{#if health.data?.appSignIn}
+			<ConnectedAppsSection />
+		{/if}
 
 		<VariablesSection />
 

@@ -23,13 +23,18 @@ import type {
 
 import type {
   APIKeyResource,
+  AnswerAppRequestInputBody,
+  AppAnswerResource,
+  AppRequestResource,
   CreateAPIKeyInputBody,
   CreateOwnerInputBody,
   CreateStreamTicketInputBody,
   CreatedAPIKeyResource,
   ErrorModel,
+  GetAppRequestParams,
   ListAPIKeysOutputBody,
   ListApiKeysParams,
+  ListConnectedAppsOutputBody,
   LoginInputBody,
   PrincipalResource,
   SetupOutputBody,
@@ -691,7 +696,396 @@ export function createGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = 
 
 
 
-export type getSetupResponse200 = {
+export type listConnectedAppsResponse200 = {
+  data: ListConnectedAppsOutputBody
+  status: 200
+}
+
+export type listConnectedAppsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listConnectedAppsResponseSuccess = (listConnectedAppsResponse200) & {
+  headers: Headers;
+};
+export type listConnectedAppsResponseError = (listConnectedAppsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listConnectedAppsResponse = (listConnectedAppsResponseSuccess | listConnectedAppsResponseError)
+
+export const getListConnectedAppsUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/grants`
+}
+
+/**
+ * Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+ * @summary List connected apps
+ */
+export const listConnectedApps = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listConnectedAppsResponse> => {
+
+  return apiFetch<listConnectedAppsResponse>(getListConnectedAppsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConnectedAppsQueryKey = () => {
+    const queryKey = [
+    `/api/v1/oauth/grants`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listConnectedApps>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getListConnectedAppsQueryOptions = <TData = Awaited<ReturnType<typeof listConnectedApps>>, TError = ErrorType<ErrorModel>>( options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listConnectedApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConnectedAppsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConnectedApps>>> = ({ signal }) => listConnectedApps({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof listConnectedApps>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConnectedApps>>, TError> }
+}
+
+export type ListConnectedAppsQueryResult = NonNullable<Awaited<ReturnType<typeof listConnectedApps>>>
+export type ListConnectedAppsQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+ * @summary List connected apps
+ */
+export function createListConnectedApps<TData = Awaited<ReturnType<typeof listConnectedApps>>, TError = ErrorType<ErrorModel>>(
+  options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof listConnectedApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConnectedApps>>, TError> } {
+
+
+
+  const query = createQuery(() => getListConnectedAppsQueryOptions(options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listConnectedApps>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type disconnectAppResponse204 = {
+  data: void
+  status: 204
+}
+
+export type disconnectAppResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type disconnectAppResponseSuccess = (disconnectAppResponse204) & {
+  headers: Headers;
+};
+export type disconnectAppResponseError = (disconnectAppResponseDefault) & {
+  headers: Headers;
+};
+
+export type disconnectAppResponse = (disconnectAppResponseSuccess | disconnectAppResponseError)
+
+export const getDisconnectAppUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/oauth/grants/${id}`
+}
+
+/**
+ * Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+ * @summary Disconnect an app
+ */
+export const disconnectApp = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<disconnectAppResponse> => {
+
+  return apiFetch<disconnectAppResponse>(getDisconnectAppUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectAppMutationKey = () => ['disconnectApp'] as const;
+
+export const getDisconnectAppMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof disconnectApp>>, TError,DisconnectAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof disconnectApp>>, TError,DisconnectAppMutationVariables, TContext> => {
+
+const mutationKey = getDisconnectAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectApp>>, DisconnectAppMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  disconnectApp(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectAppMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectApp>>>
+
+    export type DisconnectAppMutationError = ErrorType<ErrorModel>
+    export type DisconnectAppMutationVariables = {id: string}
+
+    /**
+ * Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+ * @summary Disconnect an app
+ */
+export const createDisconnectApp = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof disconnectApp>>, TError,DisconnectAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof disconnectApp>>,
+        TError,
+        DisconnectAppMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getDisconnectAppMutationOptions(options?.()) }), queryClient);
+    }
+    export type getAppRequestResponse200 = {
+  data: AppRequestResource
+  status: 200
+}
+
+export type getAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getAppRequestResponseSuccess = (getAppRequestResponse200) & {
+  headers: Headers;
+};
+export type getAppRequestResponseError = (getAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type getAppRequestResponse = (getAppRequestResponseSuccess | getAppRequestResponseError)
+
+export const getGetAppRequestUrl = (params: GetAppRequestParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oauth/request?${stringifiedParams}` : `/api/v1/oauth/request`
+}
+
+/**
+ * What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+ * @summary Describe an app that asks to sign in
+ */
+export const getAppRequest = async (params: GetAppRequestParams, options?: Parameters<typeof apiFetch>[1]): Promise<getAppRequestResponse> => {
+
+  return apiFetch<getAppRequestResponse>(getGetAppRequestUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAppRequestQueryKey = (params?: GetAppRequestParams,) => {
+    const queryKey = [
+    `/api/v1/oauth/request`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAppRequest>>, ErrorType<ErrorModel>>;
+    }
+
+
+export const getGetAppRequestQueryOptions = <TData = Awaited<ReturnType<typeof getAppRequest>>, TError = ErrorType<ErrorModel>>(params: GetAppRequestParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getAppRequest>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAppRequestQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAppRequest>>> = ({ signal }) => getAppRequest(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as CreateQueryOptions<Awaited<ReturnType<typeof getAppRequest>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppRequest>>, TError> }
+}
+
+export type GetAppRequestQueryResult = NonNullable<Awaited<ReturnType<typeof getAppRequest>>>
+export type GetAppRequestQueryError = ErrorType<ErrorModel>
+
+
+/**
+ * What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+ * @summary Describe an app that asks to sign in
+ */
+export function createGetAppRequest<TData = Awaited<ReturnType<typeof getAppRequest>>, TError = ErrorType<ErrorModel>>(
+ params: () =>  GetAppRequestParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getAppRequest>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient
+ ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppRequest>>, TError> } {
+
+
+
+  const query = createQuery(() => getGetAppRequestQueryOptions(params(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAppRequest>>, TError> };
+
+  return query
+}
+
+
+
+
+
+
+export type answerAppRequestResponse200 = {
+  data: AppAnswerResource
+  status: 200
+}
+
+export type answerAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type answerAppRequestResponseSuccess = (answerAppRequestResponse200) & {
+  headers: Headers;
+};
+export type answerAppRequestResponseError = (answerAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type answerAppRequestResponse = (answerAppRequestResponseSuccess | answerAppRequestResponseError)
+
+export const getAnswerAppRequestUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/request`
+}
+
+/**
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * @summary Answer an app that asks to sign in
+ */
+export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: Parameters<typeof apiFetch>[1]): Promise<answerAppRequestResponse> => {
+
+  return apiFetch<answerAppRequestResponse>(getAnswerAppRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(answerAppRequestInputBody)
+  }
+);}
+
+
+
+
+
+export const getAnswerAppRequestMutationKey = () => ['answerAppRequest'] as const;
+
+export const getAnswerAppRequestMutationOptions = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof answerAppRequest>>, TError,AnswerAppRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): CreateMutationOptions<Awaited<ReturnType<typeof answerAppRequest>>, TError,AnswerAppRequestMutationVariables, TContext> => {
+
+const mutationKey = getAnswerAppRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof answerAppRequest>>, AnswerAppRequestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  answerAppRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AnswerAppRequestMutationResult = NonNullable<Awaited<ReturnType<typeof answerAppRequest>>>
+    export type AnswerAppRequestMutationBody = NonReadonly<AnswerAppRequestInputBody>
+    export type AnswerAppRequestMutationError = ErrorType<ErrorModel>
+    export type AnswerAppRequestMutationVariables = {data: NonReadonly<AnswerAppRequestInputBody>}
+
+    /**
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site.
+ * @summary Answer an app that asks to sign in
+ */
+export const createAnswerAppRequest = <TError = ErrorType<ErrorModel>,
+    TContext = unknown>(options?: () => { mutation?:CreateMutationOptions<Awaited<ReturnType<typeof answerAppRequest>>, TError,AnswerAppRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: () => QueryClient): CreateMutationResult<
+        Awaited<ReturnType<typeof answerAppRequest>>,
+        TError,
+        AnswerAppRequestMutationVariables,
+        TContext
+      > => {
+      return createMutation(() => ({ ...getAnswerAppRequestMutationOptions(options?.()) }), queryClient);
+    }
+    export type getSetupResponse200 = {
   data: SetupOutputBody
   status: 200
 }
