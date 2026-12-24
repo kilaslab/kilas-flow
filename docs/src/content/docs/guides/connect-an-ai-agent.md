@@ -55,8 +55,12 @@ It then gives you a link to the workflow. Two things are yours to do there:
 | It can | It can't |
 | --- | --- |
 | Read, make and change workflows in your workspace | Switch a workflow on or off, or delete one |
-| Run a workflow and read the results | See what is in a credential, or save one |
+| Run a workflow and read the results | Read a saved credential, or save one |
 | Use your saved credentials in a workflow | Use Execute Command or a coding agent node |
+
+What the agent reads goes to its model, and that includes the data in your runs, such as
+customers' messages. A workflow it builds can send a credential to the hosts you allow
+for it, and the agent sees what they answer.
 
 A run is real: a step that sends a message sends it. Leave `workflow:run` out of the key
 if you want to run things yourself. [All the scopes](/operate/tenants/#scoped-api-keys)

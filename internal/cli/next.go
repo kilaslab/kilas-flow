@@ -28,6 +28,7 @@ var nextActions = map[string]string{
 	"not_ready":           "wait, then run it again; `kilasflow ready` exits 0 once the instance can serve",
 	"server_error":        "report it with the server's log, and do not retry blindly; `kilasflow ready` says whether the instance still serves",
 	"http_error":          "check that the URL is a KilasFlow server with `kilasflow health`, then report the status",
+	"answer_too_large":    "do not repeat it: what you asked for was done; read less of it, or open it in the editor",
 	"network_error":       "check the server URL (--url, " + envURLVar + " or the configuration file) and that the server is up with `kilasflow ready`",
 	"timeout":             "raise --timeout, or run it again",
 	"stream_closed":       "run it again to keep watching",

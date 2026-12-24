@@ -39,9 +39,16 @@ const (
 	// minute, and an answer that says a run is still going is worth more than
 	// no answer.
 	callTimeout = 50 * time.Second
-	// callsPerKey is how many calls one key may have open. An agent makes one
-	// at a time, or a handful side by side.
-	callsPerKey = 8
+	// How many calls may be open: of one key, of one workspace, and of all.
+	// An agent makes one at a time, or a handful side by side. The other two
+	// are there because a workspace can make any number of keys, and because
+	// an answer is held in memory while it is cut to size.
+	callsPerKey    = 8
+	callsPerTenant = 16
+	callsInAll     = 64
+	// maxBody bounds a message: a workflow as large as the API takes, and what
+	// a tool call puts around it.
+	maxBody = 1<<20 + 64<<10
 	// retryAfter is what a caller past that is told to wait, in seconds.
 	retryAfter = 5
 )
@@ -67,17 +74,19 @@ func New(options Options) http.Handler {
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
-	endpoint := &endpoint{options: options, open: map[string]int{}}
+	endpoint := &endpoint{options: options, keys: map[string]int{}, tenants: map[string]int{}}
 
-	return mcp.NewHTTPHandler(endpoint.admit)
+	return mcp.NewHTTPHandler(endpoint.admit, maxBody)
 }
 
 type endpoint struct {
 	options Options
 
 	mutex sync.Mutex
-	// open counts the calls in progress by key.
-	open map[string]int
+	// The calls in progress: by key, by workspace, and all of them.
+	keys    map[string]int
+	tenants map[string]int
+	all     int
 }
 
 const challenge = `Bearer realm="kilasflow"`
@@ -87,28 +96,27 @@ func (e *endpoint) admit(r *http.Request) (*mcp.Server, func(), *mcp.Refusal) {
 	if refusal != nil {
 		return nil, nil, refusal
 	}
-	if !e.enter(principal.KeyID) {
-		return nil, nil, &mcp.Refusal{
-			Status: http.StatusTooManyRequests, RetryAfter: retryAfter,
-			Message: "this key has too many calls open: wait for one to finish",
-		}
+	if refusal := e.enter(principal); refusal != nil {
+		return nil, nil, refusal
 	}
 
 	server, err := cli.NewAgentMCPServer(cli.AgentMCP{
 		Version:   e.options.Version,
 		EditorURL: embed.SelfURL(e.options.PublicURL, r.Header.Get("X-Forwarded-Proto"), r.Host, r.TLS != nil),
-		Transport: inProcess{api: e.options.API, principal: principal, caller: r},
-		Context:   r.Context(),
-		Timeout:   callTimeout,
+		Transport: inProcess{api: e.options.API, caller: r, principal: func(ctx context.Context) (auth.Principal, error) {
+			return e.stillAdmitted(ctx, r)
+		}},
+		Context: r.Context(),
+		Timeout: callTimeout,
 	})
 	if err != nil {
-		e.leave(principal.KeyID)
+		e.leave(principal)
 		e.options.Logger.ErrorContext(r.Context(), "the tools for agents could not be built", "error", err)
 
 		return nil, nil, &mcp.Refusal{Status: http.StatusInternalServerError, Message: "the tools could not be built"}
 	}
 
-	return server, func() { e.leave(principal.KeyID) }, nil
+	return server, func() { e.leave(principal) }, nil
 }
 
 // caller is who a request is from, or why it is not answered.
@@ -149,6 +157,25 @@ func (e *endpoint) caller(r *http.Request) (auth.Principal, *mcp.Refusal) {
 	return principal, nil
 }
 
+// errRefused is a key that was good when the call began and isn't any more.
+var errRefused = errors.New("the key is no longer accepted")
+
+// stillAdmitted asks again who the caller is, before each request a call makes
+// of the API. A key that is revoked or runs out ends there, as it does for a
+// caller of the API itself, however long the call has been going.
+func (e *endpoint) stillAdmitted(ctx context.Context, r *http.Request) (auth.Principal, error) {
+	token, _ := mcp.BearerToken(r)
+	principal, err := middleware.KeyPrincipal(ctx, e.options.Keys, token)
+	switch {
+	case errors.Is(err, repository.ErrUnavailable):
+		return auth.Principal{}, err
+	case err != nil, !principal.Scoped():
+		return auth.Principal{}, errRefused
+	default:
+		return principal, nil
+	}
+}
+
 func (e *endpoint) signInRequired(ctx context.Context) (bool, error) {
 	if e.options.SignIn == nil {
 		return true, nil
@@ -168,21 +195,39 @@ func unavailable() *mcp.Refusal {
 	return &mcp.Refusal{Status: http.StatusServiceUnavailable, RetryAfter: retryAfter, Message: "the key could not be checked: try again"}
 }
 
-func (e *endpoint) enter(key string) bool {
+func (e *endpoint) enter(caller auth.Principal) *mcp.Refusal {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	if e.open[key] >= callsPerKey {
-		return false
-	}
-	e.open[key]++
 
-	return true
+	busy := func(status int, message string) *mcp.Refusal {
+		return &mcp.Refusal{Status: status, RetryAfter: retryAfter, Message: message}
+	}
+	switch {
+	case e.keys[caller.KeyID] >= callsPerKey:
+		return busy(http.StatusTooManyRequests, "this key has too many calls open: wait for one to finish")
+	case e.tenants[caller.TenantID] >= callsPerTenant:
+		return busy(http.StatusTooManyRequests, "this workspace has too many calls open: wait for one to finish")
+	case e.all >= callsInAll:
+		return busy(http.StatusServiceUnavailable, "the server has too many calls open: try again")
+	}
+	e.keys[caller.KeyID]++
+	e.tenants[caller.TenantID]++
+	e.all++
+
+	return nil
 }
 
-func (e *endpoint) leave(key string) {
+func (e *endpoint) leave(caller auth.Principal) {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	if e.open[key]--; e.open[key] <= 0 {
-		delete(e.open, key)
+
+	for _, open := range []struct {
+		calls map[string]int
+		of    string
+	}{{e.keys, caller.KeyID}, {e.tenants, caller.TenantID}} {
+		if open.calls[open.of]--; open.calls[open.of] <= 0 {
+			delete(open.calls, open.of)
+		}
 	}
+	e.all--
 }

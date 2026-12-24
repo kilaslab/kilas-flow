@@ -237,6 +237,29 @@ type executionPathInput struct {
 	ID string `path:"id" minLength:"1" doc:"Execution identifier"`
 }
 
+type getExecutionInput struct {
+	ID   string `path:"id" minLength:"1" doc:"Execution identifier"`
+	Data bool   `query:"data" default:"true" doc:"false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only"`
+}
+
+// executionOutliner reads a run without its data. It is optional: without it
+// the data is read and left out here.
+type executionOutliner interface {
+	GetOutline(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
+}
+
+func (handler *Executions) read(ctx context.Context, input *getExecutionInput) (execution.Record, error) {
+	tenant := handler.tenants.Resolve(ctx)
+	if input.Data {
+		return handler.controller.Get(ctx, tenant, input.ID)
+	}
+	if outliner, ok := handler.controller.(executionOutliner); ok {
+		return outliner.GetOutline(ctx, tenant, input.ID)
+	}
+	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	return record.Outline(), err
+}
+
 type listExecutionsInput struct {
 	WorkflowID string   `query:"workflowId" doc:"Only list executions of this workflow"`
 	Status     []string `query:"status" doc:"Only list executions in these statuses"`
@@ -976,11 +999,11 @@ type waitingLinker interface {
 }
 
 // Get returns a tenant-scoped execution record, including its persisted trace.
-func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (*executionOutput, error) {
+func (handler *Executions) Get(ctx context.Context, input *getExecutionInput) (*executionOutput, error) {
 	if handler.controller == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
-	record, err := handler.controller.Get(ctx, handler.tenants.Resolve(ctx), input.ID)
+	record, err := handler.read(ctx, input)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}

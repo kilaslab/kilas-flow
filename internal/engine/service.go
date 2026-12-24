@@ -404,6 +404,28 @@ func (service *Service) Get(ctx context.Context, tenant repository.TenantScope, 
 	return record, err
 }
 
+// outlineReader is the narrow read of a run without its data. The GORM store
+// implements it.
+type outlineReader interface {
+	GetOutline(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
+}
+
+// GetOutline is Get without what the run and its steps took in and gave out. A
+// store without the narrow read answers from the whole record.
+func (service *Service) GetOutline(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error) {
+	outliner, ok := service.executions.(outlineReader)
+	if !ok {
+		record, err := service.Get(ctx, tenant, executionID)
+		return record.Outline(), err
+	}
+	record, err := outliner.GetOutline(ctx, tenant, executionID)
+	if errors.Is(err, repository.ErrNotFound) {
+		service.CatchUp(ctx, tenant.ID)
+		return outliner.GetOutline(ctx, tenant, executionID)
+	}
+	return record, err
+}
+
 // ExecutionState reads one execution's status and nothing else: no node runs,
 // no payloads. It exists for the callers that poll a run they did not start —
 // a cancellation watcher, a webhook waiting to answer its trigger — because

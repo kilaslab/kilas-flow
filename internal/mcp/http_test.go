@@ -1,13 +1,16 @@
 package mcp
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const httpTestToken = "a-test-token-that-is-long-enough-to-mean-it"
@@ -190,4 +193,58 @@ func TestHTTPAnswersConcurrentRequestsSeparately(t *testing.T) {
 		}(index)
 	}
 	group.Wait()
+}
+
+func TestAMessageMustArriveInTime(t *testing.T) {
+	admitted, released := make(chan struct{}, 1), make(chan struct{}, 1)
+	handler := NewHTTPHandler(func(*http.Request) (*Server, func(), *Refusal) {
+		admitted <- struct{}{}
+
+		return NewServer(Info{Name: "test"}, nil), func() { released <- struct{}{} }, nil
+	}, 100).(*httpTransport)
+	handler.bodyTimeout = 50 * time.Millisecond
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	// Let in, and then the rest of the message is held back.
+	connection, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = connection.Close() }()
+	_, _ = io.WriteString(connection, "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 60\r\n\r\n{")
+	<-admitted
+	response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusRequestTimeout {
+		t.Errorf("= %d, want 408", response.StatusCode)
+	}
+	<-released
+
+	// And a call that takes longer than its message may is still answered on
+	// a connection that is used again.
+	for range 2 {
+		time.Sleep(60 * time.Millisecond)
+		response, err := http.Post(server.URL+HTTPPath, "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Errorf("= %d", response.StatusCode)
+		}
+	}
+
+	long, err := http.Post(server.URL+HTTPPath, "application/json", strings.NewReader(`{"pad":"`+strings.Repeat("x", 100)+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = long.Body.Close()
+	if long.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("too long = %d, want 413", long.StatusCode)
+	}
 }

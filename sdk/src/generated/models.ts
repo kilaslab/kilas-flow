@@ -3659,6 +3659,11 @@ export type ListExecutionsParams = {
   customData?: string[] | null;
 };
 
+export type GetExecutionParams = {
+  /** false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only */
+  data?: boolean;
+};
+
 export type GetExecutionBinaryParams = {
   /** Answer as an attachment to save, whatever the file's type */
   download?: boolean;
@@ -7379,21 +7384,30 @@ export type getExecutionResponseError = (getExecutionResponseDefault) & {
 
 export type getExecutionResponse = (getExecutionResponseSuccess | getExecutionResponseError)
 
-export const getGetExecutionUrl = (id: string,) => {
+export const getGetExecutionUrl = (id: string,
+    params?: GetExecutionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/executions/${id}`
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}?${stringifiedParams}` : `/api/v1/executions/${id}`
 }
 
 /**
  * Returns durable execution state and its ordered node-run trace.
  * @summary Get a workflow execution
  */
-export const getExecution = async (id: string, options?: RequestInit): Promise<getExecutionResponse> => {
+export const getExecution = async (id: string,
+    params?: GetExecutionParams, options?: RequestInit): Promise<getExecutionResponse> => {
 
-  const res = await fetch(getGetExecutionUrl(id),
+  const res = await fetch(getGetExecutionUrl(id,params),
   {
     ...options,
     method: 'GET'

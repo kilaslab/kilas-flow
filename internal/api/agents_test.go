@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -231,7 +232,7 @@ func TestAnAgentOfATenantKeepsTheTenantsLimits(t *testing.T) {
 	}
 }
 
-func TestOneKeyCannotHoldEveryCall(t *testing.T) {
+func TestNobodyCanHoldEveryCall(t *testing.T) {
 	release, entered := make(chan struct{}), make(chan struct{}, 64)
 	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		entered <- struct{}{}
@@ -239,9 +240,11 @@ func TestOneKeyCannotHoldEveryCall(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"items":[]}`))
 	})
-	server, keys := newAuthenticatedAPIWith(t, nil, "acme")
+	server, keys := newAuthenticatedAPIWith(t, nil, "acme", "globex")
 	agent := mintScopedKey(t, server, keys["acme"], "agent", map[string]any{"scopes": agentScopes})
 	second := mintScopedKey(t, server, keys["acme"], "second", map[string]any{"scopes": agentScopes})
+	third := mintScopedKey(t, server, keys["acme"], "third", map[string]any{"scopes": agentScopes})
+	other := mintScopedKey(t, server, keys["globex"], "other", map[string]any{"scopes": agentScopes})
 	handler := agentmcp.New(agentmcp.Options{API: slow, Keys: server.store, Version: "0.0.0-test"})
 
 	call := map[string]any{"name": "workflow_list", "arguments": map[string]any{}}
@@ -256,12 +259,60 @@ func TestOneKeyCannotHoldEveryCall(t *testing.T) {
 	if got.Code != http.StatusTooManyRequests || got.Header().Get("Retry-After") == "" {
 		t.Errorf("the ninth call = %d %s", got.Code, got.Body)
 	}
-	if got := ask(handler, second, "ping", nil); got.Code != http.StatusOK {
-		t.Errorf("another key = %d %s", got.Code, got.Body)
+	// Another key works meanwhile, though not as many as a workspace likes.
+	for range 8 {
+		waiting.Go(func() { ask(handler, second, "tools/call", call) })
+	}
+	for range 8 {
+		<-entered
+	}
+	if got := ask(handler, third, "ping", nil); got.Code != http.StatusTooManyRequests || !strings.Contains(got.Body.String(), "workspace") {
+		t.Errorf("the seventeenth call of a workspace = %d %s", got.Code, got.Body)
+	}
+	if got := ask(handler, other, "ping", nil); got.Code != http.StatusOK {
+		t.Errorf("another workspace = %d %s", got.Code, got.Body)
 	}
 	close(release)
 	waiting.Wait()
 	if got := ask(handler, agent, "ping", nil); got.Code != http.StatusOK {
 		t.Errorf("afterwards = %d %s", got.Code, got.Body)
+	}
+}
+
+func TestAKeyRevokedDuringACallEndsThere(t *testing.T) {
+	var requests atomic.Int32
+	var revoke func()
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		keys := deps.AuthStore
+		deps.Agents = func(router http.Handler) http.Handler {
+			counted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				router.ServeHTTP(w, r)
+				if requests.Add(1) == 1 {
+					revoke()
+				}
+			})
+
+			return agentmcp.New(agentmcp.Options{API: counted, Keys: keys, Version: "0.0.0-test"})
+		}
+	}, "acme")
+	agent := mintScopedKey(t, server, keys["acme"], "agent", map[string]any{"scopes": agentScopes})
+	revoke = func() {
+		listed, err := server.store.ListAPIKeys(t.Context(), repository.TenantScope{ID: "acme"})
+		if err != nil {
+			t.Error(err)
+		}
+		for _, key := range listed {
+			if key.Label == "agent" {
+				if _, err := server.store.RevokeAPIKey(t.Context(), repository.TenantScope{ID: "acme"}, key.ID); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+	}
+
+	// context reads several things, one request each.
+	got, _ := use(t, server.handler, agent, "context", nil)
+	if requests.Load() != 1 || !strings.Contains(got, "revoked or has expired") {
+		t.Errorf("after %d requests: %s", requests.Load(), got)
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 )
@@ -20,8 +22,10 @@ import (
 // end up in a trace, and a client cannot forge one: a context is not something
 // a request on the wire carries.
 type inProcess struct {
-	api       http.Handler
-	principal auth.Principal
+	api http.Handler
+	// principal says who the caller is, asked before every request, or why
+	// they are not let in any more.
+	principal func(context.Context) (auth.Principal, error)
 	// caller is the request that came in. The API is told its address and the
 	// name it reached this server by, which some answers are built from.
 	caller *http.Request
@@ -29,11 +33,22 @@ type inProcess struct {
 
 // RoundTrip implements http.RoundTripper.
 func (transport inProcess) RoundTrip(outgoing *http.Request) (*http.Response, error) {
+	principal, err := transport.principal(outgoing.Context())
+	if err != nil {
+		return refused(outgoing, err)
+	}
+
 	// A context of its own, not a child of the request that came in: the router
 	// keeps its state there, and a request that arrived with it would be
 	// routed as the rest of another path.
-	ctx, cancel := context.WithCancel(auth.WithAdmitted(context.Background(), transport.principal))
-	stop := context.AfterFunc(outgoing.Context(), cancel)
+	ctx, cancel := context.WithCancel(auth.WithAdmitted(context.Background(), principal))
+	reader, writer := io.Pipe()
+	// When the caller goes away the handler is told, and one that writes on
+	// regardless has nobody to write to.
+	stop := context.AfterFunc(outgoing.Context(), func() {
+		cancel()
+		_ = reader.CloseWithError(outgoing.Context().Err())
+	})
 
 	incoming := outgoing.Clone(ctx)
 	incoming.RequestURI = outgoing.URL.RequestURI()
@@ -43,11 +58,13 @@ func (transport inProcess) RoundTrip(outgoing *http.Request) (*http.Response, er
 	if proto := transport.caller.Header.Get("X-Forwarded-Proto"); proto != "" {
 		incoming.Header.Set("X-Forwarded-Proto", proto)
 	}
+	if id := middleware.RequestIDFrom(transport.caller.Context()); id != "" {
+		incoming.Header.Set(middleware.HeaderRequestID, id)
+	}
 	if incoming.Body == nil {
 		incoming.Body = http.NoBody
 	}
 
-	reader, writer := io.Pipe()
 	answer := &pipeWriter{header: http.Header{}, body: writer, started: make(chan struct{})}
 	go func() {
 		defer cancel()
@@ -84,6 +101,21 @@ func (transport inProcess) RoundTrip(outgoing *http.Request) (*http.Response, er
 		Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header: answer.sent, ContentLength: length, Request: outgoing,
 		Body: &pipeBody{PipeReader: reader, cancel: cancel},
+	}, nil
+}
+
+// refused is the answer the API would give a caller it doesn't know.
+func refused(outgoing *http.Request, cause error) (*http.Response, error) {
+	if !errors.Is(cause, errRefused) {
+		return nil, cause
+	}
+	const problem = `{"title":"Unauthorized","status":401,"detail":"This key was revoked or has expired."}`
+
+	return &http.Response{
+		Status: "401 Unauthorized", StatusCode: http.StatusUnauthorized,
+		Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header:        http.Header{"Content-Type": {"application/problem+json"}},
+		ContentLength: int64(len(problem)), Body: io.NopCloser(strings.NewReader(problem)), Request: outgoing,
 	}, nil
 }
 

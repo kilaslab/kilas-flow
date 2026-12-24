@@ -25,9 +25,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // HTTPPath is where the transport answers. One fixed path, the one the
@@ -52,7 +54,7 @@ func (s *Server) HTTPHandler(token string) (http.Handler, error) {
 	// mismatch.
 	want := sha256.Sum256([]byte(token))
 
-	return &httpTransport{serial: true, loopbackPagesOnly: true, admit: func(r *http.Request) (*Server, func(), *Refusal) {
+	return &httpTransport{maxBody: maxMessage, serial: true, loopbackPagesOnly: true, admit: func(r *http.Request) (*Server, func(), *Refusal) {
 		presented, found := BearerToken(r)
 		got := sha256.Sum256([]byte(presented))
 		if !found || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
@@ -89,13 +91,24 @@ type Admit func(r *http.Request) (server *Server, done func(), refusal *Refusal)
 // a bearer token, which a browser never adds by itself, no cookie is read, and
 // no CORS header lets another page read an answer. A page that holds a token is
 // a client like any other.
-func NewHTTPHandler(admit Admit) http.Handler { return &httpTransport{admit: admit} }
+//
+// maxBody bounds a message in bytes, and its sender has bodyReadTimeout to send
+// it: admit has let it in by then, and what it let in may not wait at the door.
+func NewHTTPHandler(admit Admit, maxBody int64) http.Handler {
+	return &httpTransport{admit: admit, maxBody: maxBody, bodyTimeout: bodyReadTimeout}
+}
+
+// bodyReadTimeout is what the API gives a request body too.
+const bodyReadTimeout = 5 * time.Second
 
 // httpTransport is the http.Handler both constructors return.
 type httpTransport struct {
 	admit Admit
 	// loopbackPagesOnly refuses a browser page of another origin.
 	loopbackPagesOnly bool
+	// maxBody bounds a message, and a zero bodyTimeout gives it any time.
+	maxBody     int64
+	bodyTimeout time.Duration
 	// serial answers one message at a time.
 	serial bool
 	// calls serialises dispatch. The stdio loop answers one message at a
@@ -158,11 +171,16 @@ func (t *httpTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := readBody(w, r)
+	body, err := t.readBody(w, r)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			httpFailure(w, http.StatusRequestEntityTooLarge, nil, CodeParseError, "message is too long")
+
+			return
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			httpFailure(w, http.StatusRequestTimeout, nil, CodeParseError, "the request body took too long to arrive")
 
 			return
 		}
@@ -209,14 +227,23 @@ func BearerToken(r *http.Request) (string, bool) {
 	return credential, found && credential != "" && strings.EqualFold(scheme, "Bearer")
 }
 
-// readBody reads one message, refusing more than the stdio transport accepts
-// in a line.
-func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	limited := http.MaxBytesReader(w, r.Body, maxMessage)
+// readBody reads one message, refusing one that is too long or too slow.
+func (t *httpTransport) readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	limited := http.MaxBytesReader(w, r.Body, t.maxBody)
+	controller := http.NewResponseController(w)
+	if t.bodyTimeout > 0 {
+		// A writer that can't keep time is one in a test: the server's own can.
+		_ = controller.SetReadDeadline(time.Now().Add(t.bodyTimeout))
+	}
 
 	var buffer bytes.Buffer
 	if _, err := buffer.ReadFrom(limited); err != nil {
+		// The deadline stays: the server reads what is left of the body before
+		// it closes the connection, and would wait for it.
 		return nil, err
+	}
+	if t.bodyTimeout > 0 {
+		_ = controller.SetReadDeadline(time.Time{})
 	}
 
 	return buffer.Bytes(), nil

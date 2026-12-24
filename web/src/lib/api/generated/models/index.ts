@@ -144,6 +144,7 @@ export * from './getEndpointsOpenapi200';
 export * from './getEndpointStatsParams';
 export * from './getEndpointStatsWindow';
 export * from './getExecutionBinaryParams';
+export * from './getExecutionParams';
 export * from './getNodeIconParams';
 export * from './getNodeIconTheme';
 export * from './getTenantUsageGranularity';

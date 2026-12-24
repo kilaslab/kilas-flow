@@ -306,6 +306,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Command line and MCP**
 
+- [ ] **The server answers [AI agents](/guides/connect-an-ai-agent/) at `/mcp`**, for keys with
+  scopes only, which can do there what they can do through the API. If a proxy or firewall
+  limits who reaches `/api`, do the same for `/mcp`, or set `KILASFLOW_MCP_ENABLED=false`.
 - [ ] **`kilasflow api` asks for `--yes` on more operations**, and the MCP `api` tool for
   `confirm: true`. Among them are publishing, deleting rows, and writing schedules, tenants, users,
   keys, variables and embed sessions. Add it to your scripts.

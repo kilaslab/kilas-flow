@@ -48,6 +48,8 @@ type Env struct {
 	ctx    context.Context
 	http   *http.Client
 	editor string
+	// maxAnswer is Client.MaxAnswer.
+	maxAnswer int64
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -266,6 +268,7 @@ func buildClient(ctx *Context) (*Client, error) {
 	client := newClient(ctx.Flags, "", settings.Token)
 	if ctx.Env.http != nil {
 		client.HTTP = ctx.Env.http
+		client.MaxAnswer = ctx.Env.maxAnswer
 	}
 	if ctx.Flags.Verbose {
 		client.Verbose = stderr(ctx.Env)

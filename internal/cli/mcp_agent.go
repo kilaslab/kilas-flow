@@ -19,8 +19,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -421,8 +423,11 @@ func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
 		files:   deniedFiles{},
 		agent:   true,
 		ctx:     caller.Context,
+		timeout: caller.Timeout,
 		http:    &http.Client{Transport: caller.Transport},
 		editor:  strings.TrimSuffix(caller.EditorURL, "/"),
+
+		maxAnswer: agentReadMax,
 	}
 
 	return mcp.NewServer(handler.info(), handler), nil
@@ -431,9 +436,14 @@ func NewAgentMCPServer(caller AgentMCP) (*mcp.Server, error) {
 // Limits on what an answer about a run carries. A run over ten thousand items
 // is megabytes, and what a model needs from it is the shape and the error.
 const (
-	agentItemsKept = 5
-	agentTextKept  = 1500
-	agentAnswerMax = 60_000
+	agentItemsKept  = 5
+	agentTextKept   = 1500
+	agentFieldsKept = 200
+	agentStepsKept  = 40
+	agentAnswerMax  = 60_000
+	// agentReadMax is how much of the API's answer to one call is read, before
+	// any of it is cut. A document or a list is far below it.
+	agentReadMax = 4 << 20
 )
 
 // agentAnswer cuts one envelope down to what the next step needs. What it does
@@ -486,9 +496,12 @@ func agentAnswer(path, answer string) string {
 		}
 	case "run", "workflow run-draft", "exec get", "exec retry", "exec cancel", "tool call", "debug eval":
 		dropRepeats(envelope)
-		cutRunData(envelope, agentItemsKept, agentTextKept)
+		cutRunData(envelope, runCut{items: agentItemsKept, text: agentTextKept, fields: agentFieldsKept})
 		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, 1, 200)
+			cutRunData(envelope, runCut{items: 1, text: 200, fields: 40, steps: agentStepsKept})
+		}
+		if encodedLength(envelope) > agentAnswerMax {
+			cutRunData(envelope, runCut{items: 1, text: 60, fields: 12, steps: 10})
 		}
 	}
 
@@ -537,44 +550,69 @@ func dropSchemaLinks(value any) {
 	}
 }
 
+// runCut is how much of a run is kept: the items of a list, the letters of a
+// text, the fields of an object, and the steps. Zero steps keeps them all.
+type runCut struct{ items, text, fields, steps int }
+
+// cutSteps keeps the first and the last steps. A run that failed says so in its
+// last ones, and a loop fills the middle.
+func cutSteps(steps []any, keep int) []any {
+	if keep == 0 || len(steps) <= keep {
+		return steps
+	}
+	first, last := keep/4, keep-keep/4
+	kept := append(make([]any, 0, keep+1), steps[:first]...)
+	kept = append(kept, fmt.Sprintf("… %d more steps not shown", len(steps)-keep))
+
+	return append(kept, steps[len(steps)-last:]...)
+}
+
 // cutRunData shortens the lists and texts of a run, saying what it left out,
 // and drops the lineage bookkeeping of each item. The list of steps is kept
-// whole at first; only an answer that is still too long cuts it by its caller's
-// second, tighter pass.
-func cutRunData(value any, items, text int) any {
+// whole at first; only an answer that is still too long loses the ones in the
+// middle.
+func cutRunData(value any, cut runCut) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		if _, isItem := typed["json"]; isItem {
 			delete(typed, "pairedItem")
 		}
+		if len(typed) > cut.fields {
+			names := slices.Sorted(maps.Keys(typed))
+			for _, name := range names[cut.fields:] {
+				delete(typed, name)
+			}
+			typed["…"] = fmt.Sprintf("%d more fields not shown", len(names)-cut.fields)
+		}
 		for key, inner := range typed {
 			if list, ok := inner.([]any); ok && key == "nodeRuns" {
 				for index, run := range list {
-					list[index] = cutRunData(run, items, text)
+					list[index] = cutRunData(run, cut)
 				}
+				typed[key] = cutSteps(list, cut.steps)
 				continue
 			}
-			typed[key] = cutRunData(inner, items, text)
+			typed[key] = cutRunData(inner, cut)
 		}
 
 		return typed
 	case []any:
 		kept := typed
-		if len(typed) > items {
-			kept = append(append(make([]any, 0, items+1), typed[:items]...), fmt.Sprintf("… %d more not shown", len(typed)-items))
+		if len(typed) > cut.items {
+			kept = append(append(make([]any, 0, cut.items+1), typed[:cut.items]...), fmt.Sprintf("… %d more not shown", len(typed)-cut.items))
 		}
 		for index, inner := range kept {
-			kept[index] = cutRunData(inner, items, text)
+			kept[index] = cutRunData(inner, cut)
 		}
 
 		return kept
 	case string:
-		if utf8.RuneCountInString(typed) <= text+100 {
+		if utf8.RuneCountInString(typed) <= cut.text+100 {
 			return typed
 		}
 		letters := []rune(typed)
 
-		return string(letters[:text]) + fmt.Sprintf("… %d more characters not shown", len(letters)-text)
+		return string(letters[:cut.text]) + fmt.Sprintf("… %d more characters not shown", len(letters)-cut.text)
 	default:
 		return value
 	}

@@ -643,6 +643,15 @@ func (store *GORMExecutionStore) Get(ctx context.Context, tenant TenantScope, ex
 	return store.read(ctx, tenant, executionID, nil, "*")
 }
 
+// outlineNodeRunColumns are a node run without what it took in and gave out.
+var outlineNodeRunColumns = append([]string{"error"}, settledNodeRunColumns...)
+
+// GetOutline is Get without the data: which steps ran, how each ended and what
+// went wrong. A run's data can be megabytes, and it is not read here.
+func (store *GORMExecutionStore) GetOutline(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
+	return store.read(ctx, tenant, executionID, []string{"Input", "Output"}, outlineNodeRunColumns...)
+}
+
 // settledNodeRunColumns are what a reader of a run that has just ended needs
 // of its trace: which node ended how. The payloads stay in the database; on a
 // run over many items they are megabytes, and the worker that wrote them a

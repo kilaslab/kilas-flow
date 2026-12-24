@@ -252,6 +252,7 @@ Code 3 is the important one, because it is not one condition. Three different re
 | `network_error` | 1 | No answer from the server. Check the address and that it runs. |
 | `config_error` | 1 | The configuration file could not be read or written. |
 | `output_error` | 1 | The output could not be written, for example on a full disk. |
+| `answer_too_large` | 1 | Only from the server's own `/mcp`: the answer is over 4 MB. What was asked for was done. |
 | `unexpected_response`, `unexpected_shape` | 1 | The answer, or the server's OpenAPI document, is not what this version of the CLI expects. |
 | `error` | 1 | Another local failure. |
 | `execution_failed` | 1 | The run you waited for failed or was cancelled. |

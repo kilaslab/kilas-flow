@@ -11549,6 +11549,17 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only",
+            "explode": false,
+            "in": "query",
+            "name": "data",
+            "schema": {
+              "default": true,
+              "description": "false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

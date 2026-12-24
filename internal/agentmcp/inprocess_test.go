@@ -2,6 +2,7 @@ package agentmcp
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,9 @@ func inProcessClient(api http.HandlerFunc) *http.Client {
 	caller.Header.Set("X-Forwarded-Proto", "https")
 	caller.Header.Set("Authorization", "Bearer the-agents-key")
 
-	return &http.Client{Transport: inProcess{api: api, principal: auth.Principal{TenantID: "acme", KeyID: "key_1"}, caller: caller}}
+	return &http.Client{Transport: inProcess{api: api, caller: caller, principal: func(context.Context) (auth.Principal, error) {
+		return auth.Principal{TenantID: "acme", KeyID: "key_1"}, nil
+	}}}
 }
 
 func TestACallReachesTheAPIAsItsCallerWithNoToken(t *testing.T) {
