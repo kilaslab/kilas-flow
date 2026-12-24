@@ -71,3 +71,35 @@ func TestAPlaceholderWithManyOutputsStaysWhereN8NDrawsIt(t *testing.T) {
 		t.Errorf("the router went back to n8n at %v, want 0", got)
 	}
 }
+
+// Of the nodes one output feeds, the topmost runs first. Moving the Switch down
+// must not put it after one its author drew below its corner.
+func TestATallTileKeepsItsTurn(t *testing.T) {
+	branch := `[{"node":"End","type":"main","index":0}]`
+	source := fmt.Sprintf(`{"name":"Turns","nodes":[
+		{"id":"t","name":"Start","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
+		{"id":"r","name":"Router","type":"n8n-nodes-somebody.router","typeVersion":1,"position":[220,0],"parameters":{}},
+		{"id":"f","name":"Far right","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[660,48],"parameters":{}},
+		{"id":"e","name":"End","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[440,10],"parameters":{}}
+	],"connections":{
+		"Start":{"main":[[{"node":"Router","type":"main","index":0},{"node":"Far right","type":"main","index":0}]]},
+		"Router":{"main":[%s]}}}`, strings.Join([]string{branch, branch, branch, branch, branch, branch, branch, branch}, ","))
+	imported, err := n8n.Import([]byte(source), registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if router, far := imported.Document.Nodes[1].Position.Y, imported.Document.Nodes[2].Position.Y; router != 47 || far != 48 {
+		t.Errorf("the router is at %v and the node after it at %v, want 47 and 48", router, far)
+	}
+
+	// Made here and taken to n8n: the way up stops below the node before it.
+	document := imported.Document
+	document.Nodes[1].Position.Y, document.Nodes[2].Position.Y = 100, 60
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if router, far := exported.Document.Nodes[1].Position[1], exported.Document.Nodes[2].Position[1]; router != 61 || far != 60 {
+		t.Errorf("the router went to n8n at %v after the node at %v, want 61 and 60", router, far)
+	}
+}

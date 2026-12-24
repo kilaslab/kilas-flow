@@ -1,6 +1,11 @@
 package n8n
 
-import "github.com/kilaslab/kilas-flow/internal/workflow"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
 
 // Both editors save the top left corner of an ordinary tile, and both draw a
 // taller tile for a node with many item ports. They grow it another way: n8n
@@ -52,4 +57,55 @@ func belowCorner(nodes []workflow.Node, connections []workflow.Connection, catal
 		below[index] = float64(max(0, ports[node.ID]-n8nPortsOnATile) * n8nMiddlePerPort)
 	}
 	return below
+}
+
+// moveToMiddle moves the nodes n8n draws taller to where KilasFlow puts their
+// middle, or with back set, from there to the corner n8n saves.
+func moveToMiddle(nodes []workflow.Node, connections []workflow.Connection, catalog workflow.Catalog, back bool) []workflow.Position {
+	moves := belowCorner(nodes, connections, catalog)
+	at := make(map[string]int, len(nodes))
+	for index, node := range nodes {
+		at[node.ID] = index
+	}
+	// The nodes whose places are compared to order a run: the targets of one
+	// output, and the ones nothing feeds.
+	together := map[workflow.Endpoint][]int{}
+	fed := make([]bool, len(nodes))
+	for _, connection := range connections {
+		if index, found := at[connection.Target.NodeID]; found && connection.Kind == workflow.ConnectionMain {
+			fed[index] = true
+			together[connection.Source] = append(together[connection.Source], index)
+		}
+	}
+	for index := range nodes {
+		if !fed[index] {
+			together[workflow.Endpoint{}] = append(together[workflow.Endpoint{}], index)
+		}
+	}
+	for _, siblings := range together {
+		slices.SortFunc(siblings, func(left, right int) int {
+			first, second := nodes[left], nodes[right]
+			return cmp.Or(cmp.Compare(first.Position.Y, second.Position.Y), cmp.Compare(first.Position.X, second.Position.X), cmp.Compare(first.ID, second.ID))
+		})
+		siblings = slices.Compact(siblings)
+		for order := 1; order < len(siblings); order++ {
+			upper, lower := siblings[order-1], siblings[order]
+			moving := upper
+			if back {
+				moving = lower
+			}
+			room := max(0, nodes[lower].Position.Y-nodes[upper].Position.Y-1)
+			moves[moving] = min(moves[moving], room)
+		}
+	}
+	places := make([]workflow.Position, len(nodes))
+	for index, node := range nodes {
+		places[index] = node.Position
+		if back {
+			places[index].Y -= moves[index]
+		} else {
+			places[index].Y += moves[index]
+		}
+	}
+	return places
 }
