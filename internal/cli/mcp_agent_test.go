@@ -1,0 +1,246 @@
+package cli
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/mcp"
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
+	"github.com/kilaslab/kilas-flow/internal/signin"
+	"github.com/kilaslab/kilas-flow/internal/skills"
+)
+
+func agentSet(t *testing.T) *mcpCatalogue {
+	t.Helper()
+	set, err := agentCatalogue()
+	if err != nil {
+		t.Fatalf("build the agent tools: %v", err)
+	}
+
+	return set
+}
+
+// The set exists to be small. Assistants read the list on every turn, and
+// OpenClaw passes on only the first 2,000 characters of the instructions.
+func TestTheAgentSetIsSmall(t *testing.T) {
+	set := agentSet(t)
+	if len(set.descriptors) != len(mcpAgentTools) || len(set.descriptors) > 24 {
+		t.Errorf("the agent set has %d tools of %d named, want all of them and at most 24", len(set.descriptors), len(mcpAgentTools))
+	}
+	encoded, err := json.Marshal(set.descriptors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) > 24_000 {
+		t.Errorf("the agent tools take %d bytes, want at most 24,000", len(encoded))
+	}
+	if len(mcpAgentInstructions) > 2000 {
+		t.Errorf("the instructions are %d bytes, want at most 2,000", len(mcpAgentInstructions))
+	}
+}
+
+// What the set leaves out is what an agent must not reach through it: the
+// escape hatch, keys, secrets, tenants, deletions and this machine.
+func TestTheAgentSetLeavesOutWhatIsNotAnAgents(t *testing.T) {
+	set := agentSet(t)
+	for _, tool := range set.descriptors {
+		path := set.byName[tool.Name].verb.Path
+		for _, kept := range []string{"api", "api-key", "auth", "tenant", "embed", "pack", "variable", "endpoint"} {
+			if path == kept || strings.HasPrefix(path, kept+" ") {
+				t.Errorf("%s is offered to agents", path)
+			}
+		}
+		if strings.HasSuffix(path, " delete") || path == "credential create" || path == "credential update" || path == "workflow publish" {
+			t.Errorf("%s is offered to agents", path)
+		}
+		properties, _ := tool.InputSchema["properties"].(map[string]any)
+		for _, name := range []string{"file", "input_file", "out", "all", "skills_used"} {
+			if _, offered := properties[name]; offered {
+				t.Errorf("%s offers %s", tool.Name, name)
+			}
+		}
+		if tool.Description == "" || tool.Title == "" || tool.Annotations == nil || tool.Annotations.ReadOnlyHint == nil || tool.Annotations.OpenWorldHint == nil {
+			t.Errorf("%s lacks a description, a title or its hints", tool.Name)
+		}
+	}
+	for _, name := range []string{"run", "exec_retry", "tool_call"} {
+		index := slices.IndexFunc(set.descriptors, func(tool mcp.Tool) bool { return tool.Name == name })
+		if hints := set.descriptors[index].Annotations; hints.DestructiveHint == nil || !*hints.DestructiveHint {
+			t.Errorf("%s runs whatever the workflow does and is not marked destructive", name)
+		}
+	}
+}
+
+// A property that is not offered is refused, whatever the verb would take.
+func TestTheAgentSetRefusesWhatItDoesNotOffer(t *testing.T) {
+	set := agentSet(t)
+	for name, arguments := range map[string]map[string]any{
+		"workflow_create":   {"file": "/etc/passwd"},
+		"workflow_activate": {"workflow_id": "wf_1", "all": true},
+		"run":               {"workflow_id": "wf_1", "input_file": "/etc/passwd"},
+	} {
+		if call, err := set.byName[name].argv(arguments, nil); err == nil {
+			t.Errorf("%s took %v and would run %v", name, arguments, call.argv)
+		}
+	}
+	if _, err := set.byName["run"].argv(map[string]any{"workflow_id": "wf_1", "wait": true, "input": map[string]any{"n": 1}, "confirm": true}, nil); err != nil {
+		t.Errorf("run refused its own arguments: %v", err)
+	}
+}
+
+func TestTheAgentSetNamesSkillsThatExist(t *testing.T) {
+	bundle, err := skills.LoadBundle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(mcpAgentTools, func(tool agentTool) bool { return tool.path == "skills show" })
+	for _, word := range strings.FieldsFunc(mcpAgentTools[index].description, func(letter rune) bool { return strings.ContainsRune(" ,.", letter) }) {
+		if strings.HasPrefix(word, "kilasflow-") && !slices.ContainsFunc(bundle, func(skill skills.Skill) bool { return skill.Name == word }) {
+			t.Errorf("the guide list names %s, which the bundle does not ship", word)
+		}
+	}
+}
+
+// bootCatalogueServer is bootContractServer with the nodes a server ships.
+func bootCatalogueServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	registry := node.NewRegistry()
+	if err := shippedcatalogue.Register(registry); err != nil {
+		t.Fatalf("register the shipped nodes: %v", err)
+	}
+	srv := httptest.NewServer(api.NewServer(api.Deps{
+		SignIn: signin.Fixed(config.AuthOff), Config: config.Default(), DB: stubPinger{}, Version: "0.0.0-test",
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), NodeRegistry: registry,
+		// Checking a document reads no stored workflow, but asks for a store.
+		Workflows: struct{ repository.WorkflowRepository }{},
+	}).Handler())
+	t.Cleanup(srv.Close)
+
+	return srv
+}
+
+func TestTheAgentExampleIsAValidWorkflow(t *testing.T) {
+	srv := bootCatalogueServer(t)
+	response, err := http.Post(srv.URL+"/api/v1/workflows/validate", "application/json", strings.NewReader(agentExampleDocument))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	var verdict struct {
+		Valid       bool  `json:"valid"`
+		Diagnostics []any `json:"diagnostics"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&verdict); err != nil || !verdict.Valid || len(verdict.Diagnostics) > 0 {
+		t.Errorf("the example in workflow_create = %d %+v (%v), want a valid workflow", response.StatusCode, verdict, err)
+	}
+}
+
+func TestAgentAnswersAreCutToWhatTheNextStepNeeds(t *testing.T) {
+	items := make([]any, 400)
+	for index := range items {
+		items[index] = map[string]any{"json": map[string]any{"n": index, "text": strings.Repeat("é", 4000)}, "pairedItem": map[string]any{"itemIndex": index}}
+	}
+	run, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{
+		"$schema": "http://localhost/api/schemas/Execution.json", "id": "exec_1",
+		"nodeRuns": []any{
+			map[string]any{"nodeId": "1", "output": []any{items}}, map[string]any{"nodeId": "2"}, map[string]any{"nodeId": "3"},
+			map[string]any{"nodeId": "4"}, map[string]any{"nodeId": "5"}, map[string]any{"nodeId": "6"}, map[string]any{"nodeId": "7"},
+		},
+	}})
+	cut := agentAnswer("exec get", run)
+	for _, want := range []string{"395 more not shown", "2500 more characters not shown", `"nodeId":"7"`} {
+		if !strings.Contains(cut, want) {
+			t.Errorf("the cut run lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"pairedItem", "$schema"} {
+		if strings.Contains(cut, gone) {
+			t.Errorf("the cut run still has %q", gone)
+		}
+	}
+
+	// A document is what the agent saves back, so it comes whole.
+	document, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{"latestVersion": map[string]any{"document": map[string]any{"nodes": items}}}})
+	if whole := agentAnswer("workflow get", document); !strings.Contains(whole, `"n":399`) || strings.Contains(whole, "not shown") {
+		t.Error("workflow get cut the document an agent would save back")
+	}
+	if saved := agentAnswer("workflow create", document); strings.Contains(saved, `"nodes"`) {
+		t.Error("workflow create sent back the document it was given")
+	}
+	if broken := agentAnswer("exec get", "not json"); broken != "not json" {
+		t.Errorf("an answer that is no envelope became %q", broken)
+	}
+}
+
+func TestAWideRunStillFitsAnAnswer(t *testing.T) {
+	runs := make([]any, 60)
+	for index := range runs {
+		item := map[string]any{"json": map[string]any{"text": strings.Repeat("x", 3000)}}
+		runs[index] = map[string]any{"nodeId": "n", "output": []any{[]any{item, item, item, item, item}}}
+	}
+	text, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{"nodeRuns": runs}})
+	if cut := agentAnswer("exec get", text); len(cut) > agentAnswerMax {
+		t.Errorf("a run of 60 steps answers with %d bytes, want at most %d", len(cut), agentAnswerMax)
+	}
+}
+
+func TestNodeSearchFindsNodesByWhatTheyDo(t *testing.T) {
+	srv := bootCatalogueServer(t)
+	client := &Client{BaseURL: srv.URL}
+	page, err := client.Do(t.Context(), http.MethodGet, apiPath("/node-types"), nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalogue []json.RawMessage
+	if err := json.Unmarshal(page.Body, &catalogue); err != nil {
+		t.Fatal(err)
+	}
+
+	for query, want := range map[string]string{
+		"schedule":                      "kilasflow.schedule",
+		"daily cron":                    "kilasflow.schedule",
+		"call an http API":              "kilasflow.httpRequest",
+		"run javascript code":           "kilasflow.jsCode",
+		"read RSS feeds":                "kilasflow.rssFeedRead",
+		"if":                            "kilasflow.if",
+		"wait for a person to approve":  "kilasflow.wait",
+		"add a row to a Google Sheet":   "kilasflow.googleSheets",
+		"send an email over smtp":       "kilasflow.emailSend",
+		"n8n-nodes-base.httpRequest":    "kilasflow.httpRequest",
+		"kilasflow.googleSheetsTrigger": "kilasflow.googleSheetsTrigger",
+	} {
+		matches := searchNodes(catalogue, query, "")
+		top := make([]string, 0, 3)
+		for _, match := range matches[:min(3, len(matches))] {
+			top = append(top, match.Type)
+		}
+		if !slices.Contains(top, want) {
+			t.Errorf("%q finds %v first, want %s among them", query, top, want)
+		}
+	}
+	if matches := searchNodes(catalogue, "zzqx", ""); len(matches) != 0 {
+		t.Errorf("a word no node has finds %d nodes", len(matches))
+	}
+	for _, match := range searchNodes(catalogue, "new row or email or message", "triggers") {
+		if match.Category != "Triggers" || !match.Trigger {
+			t.Errorf("--category triggers finds %s of %s", match.Type, match.Category)
+		}
+	}
+	seen := map[string]bool{}
+	for _, match := range searchNodes(catalogue, "imported node postgres", "") {
+		if seen[match.Type] || slices.Contains(nodeSearchHidden, match.Type) {
+			t.Errorf("%s is listed twice, or is not for a person to add", match.Type)
+		}
+		seen[match.Type] = true
+	}
+}

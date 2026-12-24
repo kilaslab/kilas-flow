@@ -26,6 +26,10 @@ type Meta struct {
 	// ship. They are also written to stderr, but an MCP client reads only the
 	// envelope, so the envelope has to carry them too.
 	Warnings []string `json:"warnings,omitempty"`
+	// Open is where a person sees what the call was about in the editor. Only a
+	// tool call carries it: an agent hands it to its user, who has no id to
+	// look for.
+	Open string `json:"open,omitempty"`
 }
 
 // ErrorEnvelope is the failure half of the envelope.

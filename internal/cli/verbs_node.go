@@ -13,8 +13,9 @@ import (
 
 // nodeVerbs are the read-only views of the server's node catalogue.
 //
-// Two of them drive one operation: `node list` prints the catalogue and
-// `node describe` picks one entry out of it. That is the reverse of design
+// Three of them drive one operation: `node list` prints the catalogue,
+// `node describe` picks one entry out of it and `node search` finds entries by
+// what they do (verbs_node_search.go). That is the reverse of design
 // §4.2's one-verb-per-operation rule, and it is deliberate — the catalogue
 // endpoint is the only source of a node's parameter shape, so a second
 // operation would have to be invented before a second verb could be written,
@@ -34,6 +35,7 @@ func nodeVerbs() []Verb {
 			Run:       runNodeList,
 			Human:     humanResourceList("type", "version", "displayName", "category"),
 		},
+		nodeSearchVerb(),
 		{
 			Path:      "node describe",
 			Example:   `kilasflow node describe kilasflow.httpRequest`,
