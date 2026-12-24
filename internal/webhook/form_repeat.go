@@ -96,7 +96,12 @@ func takeSendKey(delivery *Delivery) string {
 	if err != nil {
 		return ""
 	}
-	return formSendID(value, browserOf(delivery.Request), string(answers))
+	parts := []string{value, browserOf(delivery.Request), string(answers)}
+	for _, file := range delivery.Upload.Files() {
+		// The answers name a file and its size. Another one can have both.
+		parts = append(parts, file.Digest)
+	}
+	return formSendID(parts...)
 }
 
 func formSendID(parts ...string) string {

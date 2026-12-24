@@ -45,6 +45,7 @@ const KINDS: Record<string, FormSampleField['kind']> = {
 	radio: 'radio',
 	checkbox: 'checkbox',
 	hiddenField: 'hidden',
+	upload: 'file',
 	file: 'file'
 };
 

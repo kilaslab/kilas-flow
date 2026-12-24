@@ -9,7 +9,7 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | Field | What it tells you |
 | --- | --- |
 | `status` | where the run is: `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled` |
-| `trigger` | how it started: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow` |
+| `trigger` | how it started: `manual`, `webhook`, `schedule`, `poll`, `queue`, `hostEvent`, `tool` or `subworkflow` |
 | `triggerNodeId` | which root it started from, when the document declares several |
 | `parentExecutionId` | the execution that called this one, for a sub-workflow run |
 | `workflowVersionId` | the immutable revision this run is pinned to; the document that actually ran |
