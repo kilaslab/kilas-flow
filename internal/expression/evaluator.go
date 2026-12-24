@@ -763,15 +763,7 @@ func toNumber(value any) (float64, bool) {
 		}
 		return 0, true
 	case string:
-		text := strings.TrimSpace(typed)
-		if text == "" {
-			return 0, true
-		}
-		number, err := strconv.ParseFloat(text, 64)
-		if err != nil {
-			return math.NaN(), false
-		}
-		return number, true
+		return numberFromText(typed)
 	case nil:
 		return 0, true
 	case dateValue:

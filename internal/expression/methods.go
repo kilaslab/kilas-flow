@@ -902,8 +902,8 @@ func registerCommon() {
 			return true, nil
 		}
 		if text, ok := receiver.(string); ok {
-			_, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-			return err == nil, nil
+			_, numeric := numberFromText(text)
+			return numeric && strings.Trim(text, jsSpace) != "", nil
 		}
 		return false, nil
 	})
