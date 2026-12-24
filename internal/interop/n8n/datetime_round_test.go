@@ -173,6 +173,7 @@ func TestDateTimeFormatsKeepN8nsDefault(t *testing.T) {
 		"version 2, custom, not given": {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom"}`, nil, "customFormat"},
 		"version 2, the zone's name":   {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"dd ZZZZZ"}`, "dd ZZZZZ", "customFormat"},
 		"version 2, the letters":       {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"'ffff' dd"}`, "'ffff' dd", ""},
+		"version 1, two tokens as one": {1, `{"value":"={{ $json.at }}","toFormat":"HHH"}`, "HHH", "toFormat"},
 		"version 1, a token too many":  {1, `{"value":"={{ $json.at }}","toFormat":"Do MMMM"}`, "d MMMM", "toFormat"},
 		"version 1, read as":           {1, `{"value":"={{ $json.at }}","toFormat":"X","options":{"fromFormat":"MM/DD/YYYY"}}`, "X", "options.fromFormat"},
 		"version 2, read as":           {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","options":{"fromFormat":"MM/dd/yyyy"}}`, "X", "options.fromFormat"},

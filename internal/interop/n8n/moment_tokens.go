@@ -30,21 +30,26 @@ var momentTokens = []momentToken{
 	{from: "LLLL", to: "cccc, MMMM d, yyyy h:mm a"}, {from: "LLL", to: "MMMM d, yyyy h:mm a"}, {from: "LL", to: "MMMM d, yyyy"}, {from: "L", to: "MM/dd/yyyy"},
 	{from: "llll", to: "ccc, MMM d, yyyy h:mm a"}, {from: "lll", to: "MMM d, yyyy h:mm a"}, {from: "ll", to: "MMM d, yyyy"}, {from: "l", to: "M/d/yyyy"},
 
-	{from: "YYYY", to: "yyyy"}, {from: "YY", to: "yy"}, {from: "Y", to: "y"}, {from: "y", to: "y"},
+	// A year on five digits or more is a text and a token. Moment's small y is
+	// the year of the era, whole however many there are.
+	{from: "YYYYYY", to: "+00yyyy"}, {from: "YYYYY", to: "0yyyy"}, {from: "YYYY", to: "yyyy"}, {from: "YY", to: "yy"}, {from: "Y", to: "y"},
+	{from: "yyyy", to: "y"}, {from: "yyy", to: "y"}, {from: "yy", to: "y"}, {from: "yo", to: "y", differs: "2026, not 2026th"}, {from: "y", to: "y"},
+	{from: "NNNNN", to: "G"}, {from: "NNNN", to: "GG"}, {from: "NNN", to: "G"}, {from: "NN", to: "G"}, {from: "N", to: "G"},
 	{from: "Qo", to: "q", differs: "1, not 1st"}, {from: "Q", to: "q"},
 	{from: "MMMM", to: "MMMM"}, {from: "MMM", to: "MMM"}, {from: "MM", to: "MM"}, {from: "Mo", to: "M", differs: "1, not 1st"}, {from: "M", to: "M"},
 	{from: "DDDD", to: "ooo"}, {from: "DDDo", to: "o", differs: "1, not 1st"}, {from: "DDD", to: "o"},
 	{from: "DD", to: "dd"}, {from: "Do", to: "d", differs: "1, not 1st"}, {from: "D", to: "d"},
 	{from: "dddd", to: "cccc"}, {from: "ddd", to: "ccc"}, {from: "dd", to: "ccc", differs: "Sun, not Su"},
 	{from: "do", to: "c", differs: "7 for Sunday, not 0th"}, {from: "d", to: "c", differs: "7 for Sunday, not 0"}, {from: "e", to: "c", differs: "7 for Sunday, not 0"}, {from: "E", to: "c"},
-	{from: "GGGG", to: "kkkk"}, {from: "GG", to: "kk"}, {from: "WW", to: "WW"}, {from: "Wo", to: "W", differs: "1, not 1st"}, {from: "W", to: "W"},
-	{from: "gggg", to: "kkkk", differs: "the year of ISO's week, which starts on Monday"}, {from: "gg", to: "kk", differs: "the year of ISO's week, which starts on Monday"},
+	{from: "GGGGG", to: "0kkkk"}, {from: "GGGG", to: "kkkk"}, {from: "GG", to: "kk"}, {from: "WW", to: "WW"}, {from: "Wo", to: "W", differs: "1, not 1st"}, {from: "W", to: "W"},
+	{from: "ggggg", to: "0kkkk", differs: "the year of ISO's week, which starts on Monday"}, {from: "gggg", to: "kkkk", differs: "the year of ISO's week, which starts on Monday"}, {from: "gg", to: "kk", differs: "the year of ISO's week, which starts on Monday"},
 	{from: "ww", to: "WW", differs: "ISO's week, which starts on Monday"}, {from: "wo", to: "W", differs: "ISO's week, and 1, not 1st"}, {from: "w", to: "W", differs: "ISO's week, which starts on Monday"},
 
 	{from: "HH", to: "HH"}, {from: "H", to: "H"}, {from: "hh", to: "hh"}, {from: "h", to: "h"},
 	{from: "kk", to: "HH", differs: "00 at midnight, not 24"}, {from: "k", to: "H", differs: "0 at midnight, not 24"},
 	{from: "mm", to: "mm"}, {from: "m", to: "m"}, {from: "ss", to: "ss"}, {from: "s", to: "s"},
-	{from: "SSSSSS", to: "SSS000"}, {from: "SSSS", to: "SSS0"}, {from: "SSS", to: "SSS"}, {from: "SS", to: "uu"}, {from: "S", to: "uuu"},
+	{from: "SSSSSSSSS", to: "SSS000000"}, {from: "SSSSSSSS", to: "SSS00000"}, {from: "SSSSSSS", to: "SSS0000"},
+	{from: "SSSSSS", to: "SSS000"}, {from: "SSSSS", to: "SSS00"}, {from: "SSSS", to: "SSS0"}, {from: "SSS", to: "SSS"}, {from: "SS", to: "uu"}, {from: "S", to: "uuu"},
 	{from: "A", to: "a"}, {from: "a", to: "a", differs: "AM, not am"},
 	{from: "ZZ", to: "ZZZ"}, {from: "Z", to: "ZZ"},
 	{from: "zz", to: "ZZZZ", differs: "GMT+7, not WIB"}, {from: "z", to: "ZZZZ", differs: "GMT+7, not WIB"},
@@ -83,11 +88,18 @@ func momentToLuxon(layout string) (string, []string) {
 		words.Reset()
 	}
 	var differs []string
+	say := func(note string) {
+		if !slices.Contains(differs, note) {
+			differs = append(differs, note)
+		}
+	}
+	// The Moment token that was written last, if no text came after it.
+	before := ""
 	for index := 0; index < len(layout); {
 		rest := layout[index:]
-		if end := strings.IndexByte(rest, ']'); rest[0] == '[' && end > 0 {
-			words.WriteString(rest[1:end])
-			index += end + 1
+		if text, width := bracketedText(rest); width > 0 {
+			words.WriteString(text)
+			index += width
 			continue
 		}
 		if rest[0] == '\\' && len(rest) > 1 {
@@ -103,15 +115,61 @@ func momentToLuxon(layout string) (string, []string) {
 			index++
 			continue
 		}
-		flush()
-		translated.WriteString(token.to)
+		if words.Len() > 0 {
+			flush()
+			before = ""
+		}
+		luxon, apart := besideToken(translated.String(), token.to)
+		if !apart {
+			say(fmt.Sprintf("%s%s is read as one token, where it was %s and %s", before, token.from, before, token.from))
+		}
+		translated.WriteString(luxon)
+		before = token.from
 		index += len(token.from)
-		if note := fmt.Sprintf("%s writes %s", token.from, token.differs); token.differs != "" && !slices.Contains(differs, note) {
-			differs = append(differs, note)
+		if token.differs != "" {
+			say(fmt.Sprintf("%s writes %s", token.from, token.differs))
 		}
 	}
 	flush()
 	return translated.String(), differs
+}
+
+// bracketedText is the text a layout starts with in [brackets], and the bytes
+// it takes: up to the last ] before the next [, as Moment reads it. Only that
+// stretch is searched, so a layout of brackets costs no more than its length.
+func bracketedText(layout string) (string, int) {
+	if layout[0] != '[' {
+		return "", 0
+	}
+	stretch := layout[1:]
+	if next := strings.IndexByte(stretch, '['); next >= 0 {
+		stretch = stretch[:next]
+	}
+	end := strings.LastIndexByte(stretch, ']')
+	if end < 0 {
+		return "", 0
+	}
+	return stretch[:end], end + 2
+}
+
+// luxonTwins are the letters Luxon has two of: the month, and the weekday.
+var luxonTwins = map[byte]string{'M': "L", 'c': "E"}
+
+// besideToken is a Luxon token to write after a layout. Luxon reads a run of
+// one letter as one token and has nothing that parts two, so a token whose
+// letter the layout ends with is written with its twin. It is false when it has
+// none.
+func besideToken(layout, token string) (string, bool) {
+	letter := token[0]
+	if layout == "" || layout[len(layout)-1] != letter || !isLetterRune(rune(letter)) {
+		return token, true
+	}
+	twin, has := luxonTwins[letter]
+	if !has {
+		return token, false
+	}
+	rest := strings.TrimLeft(token, string(letter))
+	return strings.Repeat(twin, len(token)-len(rest)) + rest, true
 }
 
 // momentTokenAt is the token a layout starts with, and none for text.
