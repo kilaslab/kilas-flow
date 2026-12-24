@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,43 @@ func TestTheDateNodeReadsTheWorkflowsZoneFromAnExpression(t *testing.T) {
 		if got := output[0][0].JSON["currentDate"]; got != want {
 			t.Errorf("in %q: %v, want %s", zone, got, want)
 		}
+	}
+}
+
+// The day, the month and the distance are those of the node's zone, whatever
+// offset the date came with. A node in UTC, which is also one whose zone nobody
+// chose, counts in the date's own offset as it always did.
+func TestTheDateNodeCountsInItsZone(t *testing.T) {
+	t.Parallel()
+	const jakarta = "Asia/Jakarta"
+	for name, test := range map[string]struct {
+		zone       any
+		parameters map[string]any
+		want       any
+	}{
+		"the day":                    {jakarta, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-01T20:00:00Z"}, 2.0},
+		"the day, another offset":    {jakarta, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-01T20:00:00-02:00"}, 2.0},
+		"the day, no offset":         {jakarta, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-01T20:00:00"}, 1.0},
+		"the day, from Unix":         {jakarta, map[string]any{"operation": "extractDate", "part": "day", "date": float64(1772395200)}, 2.0},
+		"the day in UTC":             {"UTC", map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
+		"the day, no zone":           {nil, map[string]any{"operation": "extractDate", "part": "day", "date": "2026-03-02T03:00:00+07:00"}, 2.0},
+		"a month more":               {jakarta, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-01-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
+		"a month more, no zone":      {nil, map[string]any{"operation": "addToDate", "unit": "months", "duration": 1.0, "date": "2026-02-01T03:00:00+07:00"}, "2026-02-28T20:00:00Z"},
+		"a month less":               {jakarta, map[string]any{"operation": "subtractFromDate", "unit": "months", "duration": 1.0, "date": "2026-03-31T20:00:00Z"}, "2026-03-01T03:00:00+07:00"},
+		"a day more over the change": {"Europe/Berlin", map[string]any{"operation": "addToDate", "unit": "days", "duration": 1.0, "date": "2026-03-28T08:00:00Z"}, "2026-03-29T09:00:00+02:00"},
+		"months apart, no zone":      {nil, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 0.0}},
+		"months apart":               {jakarta, map[string]any{"operation": "getTimeBetweenDates", "unit": "months", "date": "2026-02-01T03:00:00+07:00", "endDate": "2026-02-28T20:00:00Z"}, map[string]any{"months": 1.0}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if test.zone != nil {
+				test.parameters["timezone"] = test.zone
+			}
+			got := runNode(t, nodes.DateTimeNodeType, test.parameters, []workflow.Item{{JSON: map[string]any{}}})[0][0].JSON["date"]
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("date = %#v, want %#v", got, test.want)
+			}
+		})
 	}
 }
 

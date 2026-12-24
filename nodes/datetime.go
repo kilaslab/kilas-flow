@@ -245,7 +245,16 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		return now.In(location).Format(time.RFC3339), nil
 	}
 
-	instant, err := datetime.Parse(parameters["date"], location)
+	read := func(key string) (time.Time, error) {
+		instant, err := datetime.Parse(parameters[key], location)
+		if err != nil || location == time.UTC {
+			// UTC is also what every node holds whose zone nobody chose, and such
+			// a node counts in the date's own offset.
+			return instant, err
+		}
+		return instant.In(location), nil
+	}
+	instant, err := read("date")
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +271,7 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	case dateOperationExtract:
 		return extract(instant, textValue(parameters["part"], "year")), nil
 	case dateOperationCompare:
-		other, err := datetime.Parse(parameters["endDate"], location)
+		other, err := read("endDate")
 		if err != nil {
 			return nil, err
 		}

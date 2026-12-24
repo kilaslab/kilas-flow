@@ -277,6 +277,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
   Put a word in single quotes: `dd MMMM 'at' HH:mm`. The `T` between a day and an hour
   still needs none, as in `yyyy-MM-ddTHH:mm` and `yyyy-MM-ddThh:mm`. Any other `T` does.
+- [ ] **A Date & Time step counts in its Timezone.** Extracting a part, adding, subtracting and
+  comparing used the offset written in the date. In Asia/Jakarta, the day of
+  `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it. A step in UTC
+  does as before.
 - [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
 - [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and
