@@ -122,6 +122,7 @@ default 60% of the container's memory.
   that is over, or sooner when all the large runs wait for each other. Run it again then.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
+  An error workflow that makes much data itself can be turned away too.
 - Runs with less than 1 MB of data are not counted and never wait.
 
 This much data, in MB, went through a single run, by the container's memory:
