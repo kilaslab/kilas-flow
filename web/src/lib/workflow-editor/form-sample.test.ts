@@ -11,7 +11,8 @@ const FIELDS = form([
 	{ fieldLabel: 'Seats', fieldType: 'number' },
 	{ fieldLabel: 'Topic', fieldType: 'dropdown', fieldOptions: { values: ['Price', { option: 'Help' }, { option: ' ' }] } },
 	{ fieldLabel: 'Extras', fieldType: 'checkbox', fieldOptions: { values: [{ option: 'Lunch' }, { option: 'Parking' }] } },
-	{ fieldLabel: 'CV', fieldType: 'file', requiredField: true },
+	{ fieldLabel: 'CV', fieldType: 'upload', requiredField: true },
+	{ fieldLabel: 'Scan', fieldType: 'file' },
 	{ fieldName: 'source', fieldType: 'hiddenField', fieldValue: 'site', requiredField: true },
 	{ fieldType: 'html', html: '<p>Hello</p>' },
 	{ fieldType: 'text' }
@@ -27,6 +28,7 @@ describe('trying a form', () => {
 			['Topic', 'dropdown', false],
 			['Extras', 'checkbox', false],
 			['CV', 'file', true],
+			['Scan', 'file', false],
 			['source', 'hidden', false]
 		]);
 		expect(formSampleFields({ parameters: {} })).toEqual([]);

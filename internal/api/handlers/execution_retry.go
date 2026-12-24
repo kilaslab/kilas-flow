@@ -127,6 +127,7 @@ var filesKeys = map[string]string{
 	nodes.ChatTriggerNodeType: chatfiles.Key,
 	nodes.WebhookNodeType:     chatfiles.RequestKey,
 	nodes.APIEndpointNodeType: chatfiles.RequestKey,
+	nodes.FormTriggerNodeType: chatfiles.RequestKey,
 }
 
 // queueRetry queues the retry, with copies of the files that a chat message or
