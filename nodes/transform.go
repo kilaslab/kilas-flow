@@ -816,17 +816,17 @@ func removeDuplicatesNode() node.Definition {
 			},
 			{
 				Key: "dedupeValue", Label: "Value to dedupe on", Kind: node.PropertyString, Required: true,
-				Description: "An expression giving each item's value, such as {{ $json.id }}. An item whose value an earlier run let through is dropped.",
+				Description: "What makes two items the same, such as an order number: use an expression to take it from the item. An item whose value an earlier run let through is dropped.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicKeys}},
 			},
 			{
 				Key: "incrementalDedupeValue", Label: "Value to dedupe on", Kind: node.PropertyNumber, Required: true,
-				Description: "An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept.",
+				Description: "The number to compare: use an expression to take it from the item. Only items with a number higher than any an earlier run let through are kept.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicIncremental}},
 			},
 			{
 				Key: "dateDedupeValue", Label: "Value to dedupe on", Kind: node.PropertyDateTime, Required: true,
-				Description: "An expression giving each item's date. Only items dated later than any an earlier run let through are kept.",
+				Description: "The date to compare: use an expression to take it from the item. Only items dated later than any an earlier run let through are kept.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicDate}},
 			},
 			{

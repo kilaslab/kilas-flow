@@ -641,8 +641,8 @@ func sameValue(left, right any) bool {
 }
 
 func unsupported(condition Condition) error {
-	return fmt.Errorf("condition operation %q is not supported for a %s value",
-		condition.Operator.Operation, condition.Operator.Type)
+	return fmt.Errorf("condition operation %q %w for a %s value",
+		condition.Operator.Operation, errUnsupported, condition.Operator.Type)
 }
 
 // --- conversions -------------------------------------------------------------

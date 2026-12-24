@@ -190,7 +190,7 @@ func TestAListenerHasRoomForEverythingSentAtOnce(t *testing.T) {
 
 func TestOpenStreamsAreLimited(t *testing.T) {
 	hub := NewHub()
-	hub.maxTenantStreams, hub.maxStreams = 2, 3
+	hub.Limit(2, 3)
 	first := listen(t, hub, "acme", "a")
 	listen(t, hub, "acme", "b")
 	if _, err := hub.Listen(t.Context(), "acme", "c"); !errors.Is(err, ErrTenantFull) {
@@ -374,5 +374,59 @@ func TestNothingIsMissedBetweenOpeningAndTheFirstEvent(t *testing.T) {
 	all.Wait()
 	if hubs[0].Open()+hubs[1].Open() != 0 {
 		t.Error("places were not given back")
+	}
+}
+
+// told is what an Observer heard, one line each.
+type told struct {
+	hub   *Hub
+	lines []string
+}
+
+func (told *told) note(format string, values ...any) {
+	// The hub's own lock is free: a scrape reads the hub from under the
+	// registry's lock, and the two must not wait for each other.
+	told.hub.Open()
+	told.lines = append(told.lines, fmt.Sprintf(format, values...))
+}
+func (told *told) StreamRefused(tenant string, reason Reason) {
+	told.note("refused %s %s", tenant, reason)
+}
+func (told *told) StreamsClosed(tenant string, reason Reason, count int) {
+	told.note("closed %s %s %d", tenant, reason, count)
+}
+func (told *told) StreamEvents(tenant string, count int) { told.note("events %s %d", tenant, count) }
+
+func TestTheObserverHearsWhatBecomesOfStreams(t *testing.T) {
+	hub := NewHub()
+	seen := &told{hub: hub}
+	hub.WatchedBy(seen)
+	hub.Limit(2, 3)
+	hub.RelayThrough(func([]string) error { return nil })
+	hub.Hearing(true)
+	left := listen(t, hub, "acme", "a")
+	listen(t, hub, "acme", "a")
+	listen(t, hub, "globex", "a")
+	if _, err := hub.Listen(t.Context(), "acme", "a"); !errors.Is(err, ErrTenantFull) {
+		t.Fatalf("Listen() = %v, want ErrTenantFull", err)
+	}
+	if _, err := hub.Listen(t.Context(), "initech", "a"); !errors.Is(err, ErrFull) {
+		t.Fatalf("Listen() = %v, want ErrFull", err)
+	}
+	if open := hub.OpenByTenant(); hub.Capacity() != 3 || len(open) != 2 || open["acme"] != 2 || open["globex"] != 1 {
+		t.Errorf("OpenByTenant() = %v of %d, want 2 for acme and 1 for globex of 3", open, hub.Capacity())
+	}
+	publish(t, hub, "acme", Event{Channel: "a", Data: "one"}, Event{Channel: "a", Data: "two"})
+	publish(t, hub, "acme")
+	hub.maxWaiting = 1
+	publish(t, hub, "acme", Event{Channel: "a", Data: "too much"})
+	left.Close()
+	hub.Hearing(false)
+	want := []string{
+		"refused acme tenant_full", "refused initech server_full", "events acme 2",
+		"closed acme slow 2", "events acme 1", "closed globex disconnected 1",
+	}
+	if !slices.Equal(seen.lines, want) {
+		t.Errorf("the observer heard\n%s\nwant\n%s", strings.Join(seen.lines, "\n"), strings.Join(want, "\n"))
 	}
 }

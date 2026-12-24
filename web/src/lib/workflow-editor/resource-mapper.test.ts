@@ -7,7 +7,10 @@ import {
 	columnControl,
 	columnText,
 	defaultMatchingColumns,
+	columnDraft,
 	editColumn,
+	flipColumnExpression,
+	typeIntoColumn,
 	flipColumnSource,
 	fromAIType,
 	isModelDefined,
@@ -348,35 +351,82 @@ describe('columnText and editColumn', () => {
 	});
 
 	it('turns typed braces into an expression, as an assignment row does', () => {
-		expect(editColumn('F', 'x {{ $json.unit }}', 'string', true)).toEqual({ mode: 'expression', value: 'x {{ $json.unit }}' });
+		expect(editColumn('F', 'x {{ $json.unit }}', 'string')).toEqual({ mode: 'expression', value: 'x {{ $json.unit }}' });
 	});
 
 	it('writes fixed text and numbers as themselves', () => {
-		expect(editColumn('', 'F', 'string', true)).toBe('F');
-		expect(editColumn('', '37', 'number', true)).toBe(37);
+		expect(editColumn('', 'F', 'string')).toBe('F');
+		expect(editColumn('', '37', 'number')).toBe(37);
 		// Clearing a number must not become zero: the author has said nothing yet.
-		expect(editColumn(37, '', 'number', true)).toBe('');
-		expect(editColumn('', '3x', 'number', true)).toBe('3x');
+		expect(editColumn(37, '', 'number')).toBe('');
+		expect(editColumn('', '3x', 'number')).toBe('3x');
+	});
+});
+
+describe('typeIntoColumn and flipColumnExpression', () => {
+	it('turns typed braces into an expression, where they used to be saved as that text', () => {
+		expect(typeIntoColumn('Hi ', 'Hi {{', 'string')).toEqual({ value: { mode: 'expression', value: 'Hi {{  }}' }, caret: 6 });
+		expect(typeIntoColumn(undefined, '{{ $json.total }}', 'number')).toEqual({ value: { mode: 'expression', value: '{{ $json.total }}' } });
 	});
 
-	// Every other mapper (a table's columns) keeps what it stored before the
-	// model switch existed: only an expression column editing as its template
-	// is shared, because the marker's JSON in a text box was destroyed by the
-	// first keystroke.
-	describe('for a mapper that did not opt into the model switch', () => {
-		it('still edits an existing expression column as its template', () => {
-			const previous = { mode: 'expression', value: '{{ $json.note }}' };
-			expect(editColumn(previous, '{{ $json.other }}', 'string')).toEqual({ mode: 'expression', value: '{{ $json.other }}' });
-		});
+	it('edits an expression as its template', () => {
+		const previous = { mode: 'expression', value: '{{ $json.note }}' };
+		expect(typeIntoColumn(previous, 'plain', 'string').value).toEqual({ mode: 'expression', value: 'plain' });
+	});
 
-		it('stores typed braces as the literal text they are', () => {
-			expect(editColumn('F', 'x {{ $json.unit }}', 'string')).toBe('x {{ $json.unit }}');
-		});
+	it('keeps text with braces that was saved as text', () => {
+		expect(typeIntoColumn('x {{ $json.a }}', 'xy {{ $json.a }}', 'string').value).toBe('xy {{ $json.a }}');
+	});
 
-		it('stores a cleared number as Number(text), which is zero', () => {
-			expect(editColumn(37, '', 'number')).toBe(0);
-			expect(editColumn('', '37', 'number')).toBe(37);
-			expect(editColumn('', '3x', 'number')).toBeNaN();
-		});
+	it('takes a cleared column out, except text, which may be empty', () => {
+		expect(typeIntoColumn(37, '', 'number').value).toBeUndefined();
+		expect(typeIntoColumn('2026-12-24', ' ', 'dateTime').value).toBeUndefined();
+		expect(typeIntoColumn('x', '', 'string').value).toBe('');
+	});
+
+	it('writes a number once it is one, and keeps what is typed until then', () => {
+		expect(typeIntoColumn('', '37', 'number').value).toBe(37);
+		expect(typeIntoColumn('', '3x', 'number').value).toBe('3x');
+	});
+
+	it('leaves a column nobody filled in alone when it is flipped twice', () => {
+		for (const control of ['string', 'number', 'boolean', 'dateTime', 'json'] as const) {
+			expect(flipColumnExpression(flipColumnExpression(undefined, control), control), control).toBeUndefined();
+		}
+	});
+
+	it('keeps a number too long to be exact as text, so that it is refused and not rounded', () => {
+		expect(typeIntoColumn('', '12345678901234567890', 'number').value).toBe('12345678901234567890');
+		expect(typeIntoColumn('', 'Infinity', 'number').value).toBe('Infinity');
+	});
+
+	// Each key is stored at once, and showing the stored number back turned
+	// -0.5 into 0.5 and 100.7 into 1007.
+	it.each([
+		['-0.5', -0.5],
+		['100.7', 100.7],
+		['1.07', 1.07],
+		['0.050', 0.05]
+	])('lets %s be typed key by key', (wanted, expected) => {
+		let stored: unknown;
+		let box = '';
+		for (const key of wanted) {
+			box += key;
+			stored = typeIntoColumn(stored, box, 'number').value;
+			box = columnDraft(box, stored);
+		}
+		expect(box).toBe(wanted);
+		expect(stored).toBe(expected);
+		expect(columnDraft(wanted, 7), 'a value that changed elsewhere is shown').toBe('7');
+	});
+
+	it('flips a column and keeps what it says', () => {
+		expect(flipColumnExpression(37, 'number')).toEqual({ mode: 'expression', value: '37' });
+		expect(flipColumnExpression({ mode: 'expression', value: '37' }, 'number')).toBe(37);
+		expect(flipColumnExpression(undefined, 'boolean')).toEqual({ mode: 'expression', value: '' });
+		expect(flipColumnExpression({ mode: 'expression', value: 'true' }, 'boolean')).toBe(true);
+		expect(flipColumnExpression({ mode: 'expression', value: '{{ $json.ok }}' }, 'boolean')).toBeUndefined();
+		expect(flipColumnExpression({ mode: 'expression', value: '' }, 'dateTime')).toBeUndefined();
+		expect(flipColumnExpression({ mode: 'expression', value: '{{ $json.a }}' }, 'string')).toBe('{{ $json.a }}');
 	});
 });

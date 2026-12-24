@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -53,6 +54,34 @@ type Manager struct {
 	// triggers is optional: without it a workflow still activates and routes,
 	// it simply never tells a remote service where to deliver.
 	triggers Triggers
+	advisor  Advisor
+}
+
+// Advisor reads the revision a workflow was just switched to and names the
+// steps in it that cannot work as they are set, such as a value its data table
+// refuses. It only speaks: the workflow runs either way, because the table can
+// be put right without touching the workflow, and an advisor that cannot tell
+// says nothing.
+type Advisor func(ctx context.Context, tenantID string, document workflow.Document) []webhook.Notice
+
+// advisorDeadline bounds what an activation waits for advice.
+const advisorDeadline = 5 * time.Second
+
+// WithAdvisor adds an advisor's notices to those of the triggers. It may be nil.
+func (manager *Manager) WithAdvisor(advisor Advisor) *Manager {
+	manager.advisor = advisor
+	return manager
+}
+
+// advised is the notices of a switch that worked: the triggers', then the
+// advisor's about the revision that now runs.
+func (manager *Manager) advised(ctx context.Context, tenant repository.TenantScope, stored workflow.StoredWorkflow, notices []webhook.Notice) []webhook.Notice {
+	if manager.advisor == nil || stored.ActiveVersion == nil {
+		return notices
+	}
+	ctx, cancel := context.WithTimeout(ctx, advisorDeadline)
+	defer cancel()
+	return append(notices, manager.advisor(ctx, tenant.ID, stored.ActiveVersion.Document)...)
 }
 
 // New composes a Manager. triggers may be nil.
@@ -79,14 +108,14 @@ func (manager *Manager) Activate(ctx context.Context, tenant repository.TenantSc
 		return workflow.StoredWorkflow{}, nil, err
 	}
 	if manager.triggers == nil {
-		return stored, nil, nil
+		return stored, manager.advised(ctx, tenant, stored, nil), nil
 	}
 	notices, err := manager.triggers.Activated(ctx, tenant.ID, stored.ID, manager.LifecycleIDs())
 	if err != nil {
 		_, rollbackErr := manager.workflows.Deactivate(ctx, tenant, stored.ID)
 		return workflow.StoredWorkflow{}, nil, &TriggerError{Err: err, RolledBack: rollbackErr == nil, RollbackErr: rollbackErr}
 	}
-	return stored, notices, nil
+	return stored, manager.advised(ctx, tenant, stored, notices), nil
 }
 
 // Publish pins a named revision, usually an older one, and registers its
@@ -97,26 +126,31 @@ func (manager *Manager) Activate(ctx context.Context, tenant repository.TenantSc
 // revision that was running is pinned again, so that a workflow in use is not
 // switched off by a publish that did not work out. A workflow that was not
 // running another revision is deactivated. Either way a *TriggerError says so.
-func (manager *Manager) Publish(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, reason string) (workflow.StoredWorkflow, error) {
+func (manager *Manager) Publish(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, reason string) (workflow.StoredWorkflow, []webhook.Notice, error) {
 	if manager == nil || manager.workflows == nil || manager.catalog == nil {
-		return workflow.StoredWorkflow{}, ErrUnavailable
+		return workflow.StoredWorkflow{}, nil, ErrUnavailable
 	}
 	if manager.triggers == nil {
-		return manager.workflows.PublishVersion(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID), reason)
+		stored, err := manager.workflows.PublishVersion(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID), reason)
+		if err != nil {
+			return workflow.StoredWorkflow{}, nil, err
+		}
+		return stored, manager.advised(ctx, tenant, stored, nil), nil
 	}
 	before, err := manager.workflows.Get(ctx, tenant, workflowID)
 	if err != nil {
-		return workflow.StoredWorkflow{}, err
+		return workflow.StoredWorkflow{}, nil, err
 	}
 	stored, err := manager.workflows.PublishVersion(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID), reason)
 	if err != nil {
-		return workflow.StoredWorkflow{}, err
+		return workflow.StoredWorkflow{}, nil, err
 	}
-	if _, err := manager.triggers.Activated(ctx, tenant.ID, stored.ID, manager.LifecycleIDs()); err != nil {
+	notices, err := manager.triggers.Activated(ctx, tenant.ID, stored.ID, manager.LifecycleIDs())
+	if err != nil {
 		rollbackErr := manager.unpublish(ctx, tenant, before, versionID)
-		return workflow.StoredWorkflow{}, &TriggerError{Err: err, RolledBack: rollbackErr == nil, RollbackErr: rollbackErr}
+		return workflow.StoredWorkflow{}, nil, &TriggerError{Err: err, RolledBack: rollbackErr == nil, RollbackErr: rollbackErr}
 	}
-	return stored, nil
+	return stored, manager.advised(ctx, tenant, stored, notices), nil
 }
 
 // unpublish takes back a revision whose triggers could not register: to the

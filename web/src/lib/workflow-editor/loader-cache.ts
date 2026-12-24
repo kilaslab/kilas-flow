@@ -22,7 +22,8 @@ const CACHE_LIMIT = 32;
  * produce a request, which is what happened when the effect tracked the node.
  * The loader's identity and the credential are in the key because two loaders
  * can share a dependency (a resource locator's modes) and the same list can
- * differ per credential.
+ * differ per credential. What the loader takes out of the answer is in it too:
+ * one service list can fill one field with ids and another with names.
  */
 export function loaderSignature(
 	loader: OptionsLoader | undefined,
@@ -31,7 +32,8 @@ export function loaderSignature(
 ): string {
 	if (!loader) return '';
 	const dependencies = (loader.dependsOn ?? []).map((key) => `${key}=${scalar(values[key])}`);
-	return [contextKey, loader.source, loader.name ?? '', loader.endpoint ?? '', ...dependencies].join('|');
+	const taken = [loader.itemsPath ?? '', loader.valueField ?? '', loader.labelTemplate ?? ''];
+	return [contextKey, loader.source, loader.name ?? '', loader.endpoint ?? '', ...taken, ...dependencies].join('|');
 }
 
 function scalar(value: unknown): string {
@@ -43,6 +45,26 @@ function scalar(value: unknown): string {
 	} catch {
 		return '';
 	}
+}
+
+/** The requests on their way, by the cache their answers go to. */
+const onTheWay = new WeakMap<object, Map<string, Promise<unknown>>>();
+
+/**
+ * The answer another field already asked for, or this one's own request. A node
+ * with ten rows has ten pickers of the same list, and opens as one request.
+ */
+function askOnce<T>(key: string, load: () => Promise<T>, cache: Map<string, T> | undefined): Promise<T> {
+	if (!cache) return load();
+	const remembered = cache.get(key);
+	if (remembered !== undefined) return Promise.resolve(remembered);
+	const pending = onTheWay.get(cache) ?? new Map<string, Promise<unknown>>();
+	onTheWay.set(cache, pending);
+	const asked = pending.get(key) as Promise<T> | undefined;
+	if (asked) return asked;
+	const request = load().finally(() => pending.delete(key));
+	pending.set(key, request);
+	return request;
 }
 
 /**
@@ -76,7 +98,7 @@ export function loadSoon<T>(options: {
 
 	let cancelled = false;
 	const timer = setTimeout(() => {
-		void load()
+		void askOnce(key, load, cache)
 			.then((result) => {
 				if (cancelled) return;
 				if (cache && keep(result)) {

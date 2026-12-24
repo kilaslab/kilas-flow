@@ -359,9 +359,12 @@ const NODE_PREFIX = /^(?:execute )?node "((?:[^"\\]|\\.)*)": (?=\S)/;
  * What it writes before a service's own explanation of a refused call
  * (internal/routing refusedCall): `POST /api/messages returned 409 (resource
  * conversation, operation send): `. Only when an explanation follows; a refusal
- * without one has nothing better to show than its status.
+ * without one has nothing better to show than its status. The path can hold what
+ * the author typed, with its spaces. The method and the path are read closely,
+ * because a Stop and Error step writes "HTTP call to the shop returned 500: ..."
+ * itself, and that is a sentence to leave whole.
  */
-const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
+const REFUSED_CALL_PREFIX = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (?:\/.*?)? ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
 
 /**
  * A recorded failure as a reader needs it: `sentence` is what went wrong, in
