@@ -8,6 +8,7 @@ import {
 	afterNextPaint,
 	afterNextPaintOrPress,
 	canvasDuration,
+	zoomUnderWay,
 	durationToken,
 	parseCssDuration,
 	prefersReducedMotion,
@@ -72,6 +73,26 @@ describe('revealDuration (FEAT-zhdxc4 AC2)', () => {
 
 	it('still jumps under prefers-reduced-motion on any canvas', () => {
 		expect(revealDuration(3, env({ '--kf-dur-canvas': '280ms' }, true))).toBe(0);
+	});
+});
+
+describe('zoomUnderWay', () => {
+	it('ends a zoom once, and only while it runs', () => {
+		let time = 0;
+		const ended: string[] = [];
+		const zoom = zoomUnderWay(() => time);
+		zoom.end();
+		zoom.started(200, () => ended.push('first'));
+		time = 199;
+		zoom.end();
+		zoom.end();
+		expect(ended).toEqual(['first']);
+		zoom.started(200, () => ended.push('second'));
+		time = 399;
+		zoom.end();
+		zoom.started(0, () => ended.push('without motion'));
+		zoom.end();
+		expect(ended).toEqual(['first']);
 	});
 });
 

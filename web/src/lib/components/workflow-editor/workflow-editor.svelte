@@ -169,7 +169,7 @@
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
-	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport, zoomUnderWay } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -1098,10 +1098,19 @@
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
 
+	const zooming = zoomUnderWay();
+	/** Zooms about the middle of the canvas, for the keyboard. */
+	function zoomTo(zoom: number) {
+		const duration = canvasDuration();
+		zooming.started(duration, () => void flow?.setZoom(zoom));
+		void flow?.setZoom(zoom, { duration });
+	}
+
 	/** Brings the step the keyboard goes to into view, off the minimap too. One that is not drawn yet is jumped to, so that it can take the focus. */
 	async function revealStop(id: string, drawn: boolean) {
 		const own = nodeBox(id);
 		if (!flow || !canvasRegion || !own) return;
+		zooming.end();
 		const view = flow.getViewport();
 		const { zoom } = view;
 		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
@@ -2649,15 +2658,15 @@
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
-				void flow.setZoom(1, { duration: canvasDuration() });
+				zoomTo(1);
 				return true;
 			case 'zoom-in':
 				if (!flow) return false;
-				void flow.zoomIn({ duration: canvasDuration() });
+				zoomTo(Math.min(MAX_ZOOM, flow.getViewport().zoom * 1.2));
 				return true;
 			case 'zoom-out':
 				if (!flow) return false;
-				void flow.zoomOut({ duration: canvasDuration() });
+				zoomTo(Math.max(MIN_ZOOM, flow.getViewport().zoom / 1.2));
 				return true;
 			case 'help':
 				shortcutsOpen = true;
