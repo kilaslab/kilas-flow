@@ -197,8 +197,10 @@ func (store *GORMExecutionStore) RenewRunning(ctx context.Context, owner string,
 		Where("id IN ? AND lease_owner = ? AND status IN ?", executionIDs, owner,
 			[]string{string(execution.StatusRunning), string(execution.StatusCancelling)}).
 		Update("lease_expires_at", leaseUntil.UTC()).Error; err != nil {
+		store.leases.failed(ctx, 0)
 		return nil, fmt.Errorf("extend execution leases: %w", err)
 	}
+	store.leases.wrote(0)
 	return store.HeldRunning(ctx, owner, executionIDs)
 }
 

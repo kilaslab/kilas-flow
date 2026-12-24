@@ -82,10 +82,10 @@ Two things break it:
   Multi-worker topologies require PostgreSQL.
 - **Clock skew.** Leases compare wall clocks across processes, so a worker whose
   clock runs ahead reclaims executions that are still running; persistence stays
-  at-most-once, but a graph's side effects happen twice. Run NTP everywhere and
-  give every worker the same `execution.default_timeout`, because the lease is
-  twice that (30 seconds at least). A lease is renewed for as long as its run
-  goes on, so a long run needs no longer timeout for the lease's sake.
+  at-most-once, but a graph's side effects happen twice. Run NTP everywhere.
+  A lease lasts a minute and is renewed every 20 seconds for as long as its run
+  goes on, so 40 seconds ahead is enough. A process logs a warning at the start
+  when its clock is 10 seconds away from the database's.
 
 ## Backup and restore: SQLite
 

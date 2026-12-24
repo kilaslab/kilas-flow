@@ -165,8 +165,8 @@ type ServiceDeps struct {
 	// timeout: the lease is renewed by a heartbeat while the worker holds it,
 	// so it only has to be longer than the interval between two renewals, and
 	// a run that takes its full timeout — or a trace that lands just after
-	// it — no longer outlives its own claim. Non-positive derives two run
-	// timeouts with a floor (see leaseDurationOrDefault).
+	// it — no longer outlives its own claim. Non-positive is one minute
+	// (defaultLeaseDuration).
 	LeaseDuration time.Duration
 	// SubworkflowTriggerType is the node type a called workflow starts from.
 	// Empty leaves a sub-workflow call starting from every root, which is what
@@ -278,7 +278,9 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
-	log          *slog.Logger
+	// claimFailures says which failed looks for work are logged as errors.
+	claimFailures seldom
+	log           *slog.Logger
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
@@ -491,9 +493,32 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err := service.renewOverdueLeases(claimCtx); err != nil {
 		return false, err
 	}
-	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
+	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
+	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
+	}
+	// A database that took most of the lease to answer the claim may have given
+	// the run to another worker since. The first step waits until that is known.
+	for lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3; {
+		until := time.Now().Add(lease)
+		held, err := service.renewClaim(ctx, record, until)
+		switch {
+		case err == nil && !held:
+			return true, nil
+		case err == nil:
+			leaseUntil = until
+		case ctx.Err() != nil:
+			return true, err
+		default:
+			// Nothing has run yet, and giving the run up would cost it one of its
+			// attempts. The database says in the end whose it is.
+			service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(lease / 12):
+			}
+		}
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -583,7 +608,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// fall outside the lease. Losing the fence cancels the run: the execution
 	// has been reclaimed, so it is somebody else's work now, and every node
 	// this one still executed would be a side effect performed twice.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, cancel)
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, cancel)
 	defer heartbeat.Stop()
 	// Cross-process cancellation floor. Cancel persists cancelling in the
 	// row; a holder in another process finds it here and interrupts the run
@@ -616,6 +641,14 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	service.activeMu.Unlock()
 	cancel()
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
+}
+
+// renewClaim renews the lease of a run that has not started. A drain does not
+// interrupt it.
+func (service *Service) renewClaim(ctx context.Context, record execution.Record, until time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, until.UTC())
 }
 
 // guarded runs an execution on a goroutine of its own, so that nothing its
@@ -768,28 +801,19 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	return true, nil
 }
 
-// defaultLeaseDuration is the shortest claim a worker takes when the
-// deployment names no lease: long enough that recovering a crashed worker is
-// not the first thing every restart does, short enough that an execution whose
-// worker died resumes without an operator.
-const defaultLeaseDuration = 30 * time.Second
+// defaultLeaseDuration is how long a claim lasts without a renewal, and so how
+// long the runs of a worker that died wait for another one. It is renewed every
+// third of it, which leaves a worker that is alive forty seconds of a database
+// that does not answer, or of a machine too busy to run it, before anyone else
+// may take its runs. How long a run may take has no part in it: twice the run
+// timeout, which it used to be, only made a crash cost four minutes.
+const defaultLeaseDuration = time.Minute
 
-// leaseDurationOrDefault decouples the worker lease from the run timeout.
-//
-// The two used to be the same number, which made the claim an assertion about
-// how long a run would take rather than a statement that a worker is alive.
-// Twice the run timeout, with a floor, so a claim covers a run that uses its
-// whole budget and the trace write after it even if no renewal lands; the
-// heartbeat under it is what makes the length almost irrelevant.
 func (service *Service) leaseDurationOrDefault() time.Duration {
 	if service.leaseDuration > 0 {
 		return service.leaseDuration
 	}
-	lease := 2 * service.defaultTimeout
-	if lease < defaultLeaseDuration {
-		lease = defaultLeaseDuration
-	}
-	return lease
+	return defaultLeaseDuration
 }
 
 // leaseHeartbeat renews one worker's claim for as long as the worker holds it.
@@ -819,12 +843,16 @@ type leaseHeartbeat struct {
 // a long run, a slow trace write, a database that paused — keeps its claim and
 // no second worker starts the same graph (BUG-1tj5wy).
 //
+// until is when the lease runs out that the claim wrote. A database that was
+// slow to answer the claim has used up some of it, and all of it may have to be
+// renewed at once.
+//
 // lostFence runs when the renewal finds the execution is no longer this
 // worker's: it has been reclaimed or settled, so stopping the run is what keeps
 // its side effects from happening twice. The last renewal is deliberately not
 // required to succeed — a lease is allowed to expire while the worker finishes
 // a write it has already started, and the writes themselves are fenced.
-func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant repository.TenantScope, record execution.Record, lostFence func()) *leaseHeartbeat {
+func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant repository.TenantScope, record execution.Record, until time.Time, lostFence func()) *leaseHeartbeat {
 	lease := service.leaseDurationOrDefault()
 	interval := lease / 3
 	if interval < 10*time.Millisecond {
@@ -832,7 +860,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	}
 	beat := &leaseHeartbeat{
 		service: service, tenant: tenant, executionID: record.ID, owner: record.LeaseOwner,
-		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease), lost: lostFence,
+		stop: make(chan struct{}), done: make(chan struct{}), until: until, lost: lostFence,
 	}
 	service.heartbeatsMu.Lock()
 	if service.heartbeats == nil {
@@ -847,26 +875,28 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	go func() {
 		defer close(beat.done)
 		defer stopHeartbeat()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		next := time.NewTimer(min(interval, time.Until(until)-(lease-interval)))
+		defer next.Stop()
 		for {
 			select {
 			case <-beat.stop:
 				return
-			case <-ticker.C:
+			case <-next.C:
 			}
 			held, err := beat.renew(heartbeatCtx, false)
 			if err != nil {
-				// A blip costs one renewal when there is still two thirds of
-				// the lease left to spend; the next tick retries. A database
-				// that is unreachable for longer than the lease has a louder
-				// problem than this line.
+				// Two thirds of the lease are left when the first renewal
+				// fails, so it is tried again well before the next one is due.
+				// A database that is unreachable for longer than the lease has
+				// a louder problem than this line.
 				service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
+				next.Reset(interval / 4)
 				continue
 			}
 			if !held {
 				return
 			}
+			next.Reset(interval)
 		}
 	}()
 	return beat
@@ -1446,6 +1476,9 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 	service.startOnce.Do(func() {
 		service.capacity = maxConcurrent
 		claimCtx, runCtx := service.lifecycle.start(ctx)
+		if store, ok := service.executions.(interface{ ServeWorkers(time.Duration) }); ok {
+			store.ServeWorkers(service.leaseDurationOrDefault())
+		}
 		for index := 1; index <= maxConcurrent; index++ {
 			workerID := fmt.Sprintf("%s-%d", service.workerID, index)
 			service.workers.Add(1)
@@ -1671,7 +1704,13 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		// too, where a settlement that failed is the line an operator needs.
 		// A claim the stop itself interrupted is not a failure and stays quiet.
 		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
-			service.log.Error("worker iteration failed", "worker", workerID, "error", err)
+			// A database that is away fails every look for work, many times a
+			// second.
+			level := slog.LevelError
+			if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
+				level = slog.LevelDebug
+			}
+			service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
 		}
 		if worked {
 			continue
@@ -2370,10 +2409,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
+	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	record, document, err := service.executions.StartChild(ctx, tenant, repository.ChildExecution{
 		WorkflowID: target, ParentExecutionID: parent.ID,
 		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-		LeaseOwner: service.workerID, LeaseUntil: time.Now().UTC().Add(service.leaseDurationOrDefault()),
+		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
 		Test: parent.Test,
 	})
 	if err != nil {
@@ -2388,7 +2428,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// call — the caller's context belongs to the parent — and the child's
 	// writes are fenced by the lease, so a stolen child cannot write over its
 	// successor's trace either way.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, nil)
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, nil)
 	defer heartbeat.Stop()
 	service.publish(events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,

@@ -66,8 +66,8 @@ func runUpgrade(ctx context.Context, options upgradeOptions) (*Report, error) {
 	defer deployment.Kill()
 	deployment.Split, deployment.Workers = options.Split, 2
 	reach(deployment, stub)
-	// A run whose worker is killed waits out its lease, which is as long as
-	// the longest a run may take.
+	// A run whose worker is killed waits out its lease, which in the old
+	// release is twice the longest a run may take.
 	deployment.Settings["execution"] = object{"default_timeout": "30s"}
 
 	// --- The old release, in use.

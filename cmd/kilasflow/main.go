@@ -262,6 +262,7 @@ func run(args []string) error {
 	case *resetPassword != "":
 		return resetAccountPassword(ctx, repository.NewAuthStore(db.DB), *resetPassword, os.Stdin, os.Stdout)
 	}
+	warnAboutTheClock(ctx, db, log)
 	// The row store behind data tables and the datastore node. Built here
 	// because this is the only place holding the database handle and the
 	// table prefix together; the API, the node executors and the option
@@ -1580,6 +1581,25 @@ func (role processRole) runsWorkers() bool {
 // so a due time still fires exactly once.
 func (role processRole) runsScheduler() bool {
 	return role == processRoleBoth || role == processRoleAPI
+}
+
+// clockTolerance is how far this machine's clock may be from the database's
+// before the log says so. A worker takes over runs that are still going once
+// it is two thirds of a lease, forty seconds, ahead of the others.
+const clockTolerance = 10 * time.Second
+
+func warnAboutTheClock(ctx context.Context, db *database.DB, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ahead, err := repository.ClockDifference(ctx, db.DB)
+	if err != nil {
+		log.Debug("the clock was not compared with the database's", "error", err)
+		return
+	}
+	if ahead.Abs() > clockTolerance {
+		log.Warn("this machine's clock and the database's differ. Run NTP on both: a worker whose clock is 40 seconds ahead of another's starts runs a second time while they are still going",
+			"ahead", ahead.Round(time.Millisecond).String())
+	}
 }
 
 // validateRoleForDriver refuses a multi-process configuration on a driver
