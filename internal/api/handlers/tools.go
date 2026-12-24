@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -123,8 +124,9 @@ type callToolInput struct {
 	Name           string `path:"name" minLength:"1" maxLength:"64" doc:"The tool's name, as listed."`
 	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request never runs the workflow again: it waits for the first call's answer, and is marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency."`
 	Body           *struct {
-		Input   map[string]any `json:"input,omitempty" doc:"What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input."`
-		Context map[string]any `json:"context,omitempty" doc:"What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context."`
+		Input      map[string]any    `json:"input,omitempty" doc:"What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input."`
+		Context    map[string]any    `json:"context,omitempty" doc:"What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context."`
+		CustomData map[string]string `json:"customData,omitempty" doc:"Labels for the run this call starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say."`
 	}
 }
 
@@ -157,11 +159,19 @@ func (handler *Tools) Call(ctx context.Context, input *callToolInput) (*callTool
 			return nil, rateLimitedProblem(retryAfter)
 		}
 	}
-	var call tools.Call
+	var (
+		call       tools.Call
+		customData map[string]string
+	)
 	if input.Body != nil {
 		call = tools.Call{Input: input.Body.Input, Context: input.Body.Context}
+		if problem := startCustomDataProblem(input.Body.CustomData); problem != nil {
+			return nil, problem
+		}
+		ctx = repository.WithStartCustomData(ctx, input.Body.CustomData)
+		customData = input.Body.CustomData
 	}
-	executionID, replayed, err := handler.start(ctx, tenant, input, call)
+	executionID, replayed, err := handler.start(ctx, tenant, input, call, customData)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +203,7 @@ type toolCallRecord struct {
 // start queues the call's run, or finds the one an earlier request with the
 // same key queued. Only the queueing is under the key: the wait after it is
 // repeatable, and holding the key through it would lose the run to a crash.
-func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, input *callToolInput, call tools.Call) (string, bool, error) {
+func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, input *callToolInput, call tools.Call, customData map[string]string) (string, bool, error) {
 	if input.IdempotencyKey == "" {
 		executionID, err := handler.caller.Start(ctx, tenant, input.Name, call)
 		if err != nil {
@@ -212,7 +222,10 @@ func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, 
 		Body: struct {
 			Input   map[string]any `json:"input"`
 			Context map[string]any `json:"context"`
-		}{call.Input, call.Context},
+			// Left out when absent, so that a key from before the field was
+			// there still names the same request.
+			CustomData map[string]string `json:"customData,omitempty"`
+		}{call.Input, call.Context, customData},
 		Outcome: func(made any) (idempotency.Response, bool) {
 			queued, ok := made.(execution.Record)
 			return respond(queued.ID), ok
@@ -235,6 +248,31 @@ func (handler *Tools) start(ctx context.Context, tenant repository.TenantScope, 
 		return "", false, serverProblem(ctx, "the recorded call could not be read", err)
 	}
 	return record.ExecutionID, result.Replayed, nil
+}
+
+// startCustomDataProblem refuses custom data no run can carry, naming each key
+// that is wrong, or answers nil.
+func startCustomDataProblem(values map[string]string) error {
+	problem := &huma.ErrorModel{
+		Status: http.StatusUnprocessableEntity, Title: "Unprocessable Entity",
+		Detail: "the customData cannot be saved on a run",
+	}
+	if len(values) > execution.MaxCustomDataEntries {
+		problem.Errors = append(problem.Errors, &huma.ErrorDetail{
+			Location: "body.customData",
+			Message:  fmt.Sprintf("%d keys, and a run holds at most %d", len(values), execution.MaxCustomDataEntries),
+		})
+	} else {
+		for _, key := range execution.SortedCustomDataKeys(values) {
+			if message := execution.CustomDataKeyProblem(key); message != "" {
+				problem.Errors = append(problem.Errors, &huma.ErrorDetail{Location: "body.customData", Message: message, Value: key})
+			}
+		}
+	}
+	if len(problem.Errors) == 0 {
+		return nil
+	}
+	return problem
 }
 
 func toolCallStatus(resource ToolCallResource) int {
