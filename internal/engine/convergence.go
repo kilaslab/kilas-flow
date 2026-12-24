@@ -225,15 +225,17 @@ func (graph preparedGraph) fed(nodeID string) bool {
 // Not when the loop begins. What a branch from outside brought to a node of its
 // scope by then is there for the first batch.
 func (state *runState) turnBatch(graph preparedGraph, loop string) {
-	scope := graph.scopes[loop]
-	turned := make(map[string]int, len(scope))
-	for nodeID := range scope {
+	if state.batches == nil {
+		state.batches = make(map[string]map[string]int, len(graph.joins))
+	}
+	turned := state.batches[loop]
+	if turned == nil {
+		turned = make(map[string]int, len(graph.scopes[loop]))
+		state.batches[loop] = turned
+	}
+	for nodeID := range graph.scopes[loop] {
 		turned[nodeID] = len(state.runs[nodeID])
 	}
-	if state.batches == nil {
-		state.batches = make(map[string]map[string]int, len(graph.scopes))
-	}
-	state.batches[loop] = turned
 }
 
 // beginBatch notes where the stack stands when a loop hands out a batch.
@@ -324,7 +326,7 @@ func (state *runState) supplied(graph preparedGraph, nodeID string, loops []stri
 // received is the inputs of the node that items have arrived on, none when
 // nothing of it is of a batch that one of the loops is on.
 func (state *runState) received(graph preparedGraph, nodeID string, loops []string) map[string]bool {
-	received := make(map[string]bool, 2)
+	var received map[string]bool
 	fresh := len(loops) == 0
 	for _, edge := range graph.incoming[nodeID] {
 		if !graph.delivers(edge) || !state.arrived(graph, edge) {
@@ -333,6 +335,9 @@ func (state *runState) received(graph preparedGraph, nodeID string, loops []stri
 		items, _, err := state.latest(graph, edge)
 		if err != nil || len(items) == 0 {
 			continue
+		}
+		if received == nil {
+			received = make(map[string]bool, 2)
 		}
 		received[edge.Target.Port] = true
 		fresh = fresh || slices.ContainsFunc(loops, func(loop string) bool {
@@ -397,7 +402,7 @@ func (state *runState) startable(graph preparedGraph, only func(nodeID string) b
 		if !slices.ContainsFunc(graph.incoming[nodeID], func(edge workflow.IREdge) bool {
 			return graph.delivers(edge) && !state.arrived(graph, edge)
 		}) {
-			if !state.supplied(graph, nodeID, loops) {
+			if starved != nil && !state.supplied(graph, nodeID, loops) {
 				continue
 			}
 			ready = append(ready, nodeID)
@@ -427,6 +432,9 @@ func (state *runState) startable(graph preparedGraph, only func(nodeID string) b
 // The way does not go through a loop that the node is in, except to what came
 // before the loop: a way back through it is a way into the next batch.
 func (graph preparedGraph) upstream(waiting []string, chosen string) string {
+	if len(waiting) == 0 || len(waiting) == 1 && waiting[0] == chosen {
+		return chosen
+	}
 	among := make(map[string]bool, len(waiting))
 	for _, nodeID := range waiting {
 		among[nodeID] = true

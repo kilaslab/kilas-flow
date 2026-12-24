@@ -96,6 +96,9 @@ with each batch. To check something for longer, use a Schedule trigger that chec
 each run.
 
 A Loop Over Items hands out the next batch when all branches that lead back to it are done.
+When a batch does not come back, because a Filter dropped its items for example, the loop stops
+there. `done` does not run, and neither does a Merge that waits for it. Turn on *Always output
+data* on that step to keep the loop going.
 
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
