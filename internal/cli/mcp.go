@@ -891,6 +891,7 @@ func mcpSummary(summary string, flags []mcpFlag) string {
 		return strings.Join(names, " with ")
 	}
 
+	summary = mcpPhrases.Replace(summary)
 	summary = summaryParenthetical.ReplaceAllStringFunc(summary, func(aside string) string {
 		inner := summaryParenthetical.FindStringSubmatch(aside)[1]
 		inner = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(inner), "guarded"))

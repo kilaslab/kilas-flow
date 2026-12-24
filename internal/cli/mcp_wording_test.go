@@ -11,8 +11,8 @@ import (
 )
 
 // shellWording is a sentence written for a terminal: a flag, a command to run,
-// standard input.
-var shellWording = regexp.MustCompile("--[a-z]|kilasflow [a-z]+|stdin")
+// a standard stream.
+var shellWording = regexp.MustCompile("--[a-z]|kilasflow [a-z]+|stdin|stdout|stderr")
 
 // What the tool list says is about tools: no property is described by a flag
 // or by a command line.

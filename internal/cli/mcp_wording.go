@@ -29,7 +29,8 @@ var mcpNextActions = map[string]string{
 }
 
 // mcpPhrases are the asides that say how a shell hands content over. Standard
-// input is the protocol's own here, and a document goes inline.
+// input is the protocol's own here, and a document goes inline; what a verb
+// would write to standard output is the tool's answer.
 var mcpPhrases = strings.NewReplacer(
 	"--file <path>, or --file - to read it from stdin", mcpDocumentProperty+" with the document itself",
 	"--file <path>, or --file - to read them from stdin", mcpDocumentProperty+" with the rows themselves",
@@ -40,6 +41,11 @@ var mcpPhrases = strings.NewReplacer(
 	", or - for stdin", "",
 	" (or - for stdin)", "",
 	", and json for stdin", ", and json for an inline "+mcpDocumentProperty,
+	"to a file; - writes it to stdout raw", "to a file; without it the answer carries the body",
+	"; - streams its bytes to stdout; without it the envelope carries", "; without it the answer carries",
+	"; - writes it to stdout, with the lossy report on stderr", "; - answers with that document alone, without the lossy report",
+	"; - (the default) streams it to stdout", "; - (the default) answers with it",
+	"the default streams to stdout", "the default answers with them",
 )
 
 var (
