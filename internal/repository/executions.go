@@ -1369,17 +1369,29 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		}
 		// After every row already stored: the wait's RunCount is where the
 		// resumed segment would have started, and the stored maximum covers a
-		// trace that outgrew it. The run index is the node's next free one, so
-		// a wait inside a loop does not collide with its earlier iterations.
+		// trace that outgrew it. The row is the next try of the run the wait
+		// interrupted, or of the node's next free one where the checkpoint does
+		// not say, so a wait inside a loop does not collide with its earlier
+		// iterations.
 		sequence := wait.RunCount
-		runIndex := 0
+		attempt, runIndex := 1, 0
+		suspended, known := suspendedRun(wait.Checkpoint)
 		for key, stored := range taken {
 			if stored > sequence {
 				sequence = stored
 			}
-			if key.nodeID == wait.NodeID && key.attempt == 1 && key.runIndex >= runIndex {
-				runIndex = key.runIndex + 1
+			if key.nodeID != wait.NodeID {
+				continue
 			}
+			if known && key.runIndex == suspended {
+				attempt = max(attempt, key.attempt+1)
+			}
+			if !known && key.attempt == 1 {
+				runIndex = max(runIndex, key.runIndex+1)
+			}
+		}
+		if known {
+			runIndex = suspended
 		}
 		id, err := workflow.NewID("run")
 		if err != nil {
@@ -1387,7 +1399,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		}
 		row := executionNodeRunModel{
 			ID: id, TenantID: tenant.ID, ExecutionID: executionID, NodeID: wait.NodeID,
-			Attempt: 1, RunIndex: runIndex, Sequence: sequence + 1,
+			Attempt: attempt, RunIndex: runIndex, Sequence: sequence + 1,
 			Status: string(execution.StatusCancelled),
 			Input:  []byte("null"), Output: []byte("null"),
 			Error:     append([]byte(nil), waitCancelledError...),
@@ -1401,6 +1413,18 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		}
 		return recordUsage(tx, tenant.ID, executionID)
 	})
+}
+
+// suspendedRun is which run of its node a wait interrupted, and whether the
+// checkpoint says so.
+func suspendedRun(checkpoint []byte) (int, bool) {
+	var kept struct {
+		SuspendRun *int `json:"suspendRun"`
+	}
+	if json.Unmarshal(checkpoint, &kept) != nil || kept.SuspendRun == nil || *kept.SuspendRun < 0 {
+		return 0, false
+	}
+	return *kept.SuspendRun, true
 }
 
 // suspendedCallLog is what a suspended node had logged of its model and tool
