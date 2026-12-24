@@ -1199,6 +1199,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	// The confinement check is about the document this call would execute, so
 	// it follows the document the call names: a draft is checked itself, a
 	// pinned run against its revision, an ordinary one against the latest.
+	var checked string
 	switch {
 	case run.Draft != nil:
 		if err := handler.confinedDocumentProblem(ctx, *run.Draft); err != nil {
@@ -1209,7 +1210,8 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 			return nil, draftProblem(err)
 		}
 	case run.VersionID == "":
-		if err := handler.confinedStoredProblem(ctx, run.WorkflowID); err != nil {
+		var err error
+		if checked, err = handler.confinedStoredProblem(ctx, run.WorkflowID); err != nil {
 			return nil, err
 		}
 	default:
@@ -1230,6 +1232,11 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	}
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
+		// Named here and not above, where the idempotency fingerprint would
+		// take it for something the caller asked for.
+		if checked != "" {
+			run.VersionID = checked
+		}
 		// The catalogue is narrowed at the call site rather than into a local
 		// first: the guardrail that holds every queue path to a tenant-scoped
 		// catalogue reads the argument, and a variable it cannot follow would

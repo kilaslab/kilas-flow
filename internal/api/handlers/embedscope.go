@@ -244,15 +244,19 @@ func (handler *Workflows) confinedVersionProblem(ctx context.Context, workflowID
 // otherwise execute with the tenant's authority. Checking here rather than in
 // the engine is deliberate: an embed session and a scoped key are HTTP-layer
 // identities, and this is the route by which one starts a run.
-func (handler *Workflows) confinedStoredProblem(ctx context.Context, workflowID string) error {
+//
+// It names the revision it checked, for the run to execute that one: a person
+// may save another before the run is queued. It names none for an unconfined
+// caller.
+func (handler *Workflows) confinedStoredProblem(ctx context.Context, workflowID string) (string, error) {
 	if _, _, _, confined := confinedCaller(ctx); !confined {
-		return nil
+		return "", nil
 	}
 	stored, err := handler.workflows.Get(ctx, handler.tenant(ctx), workflowID)
 	if err != nil {
-		return handler.problem(ctx, err)
+		return "", handler.problem(ctx, err)
 	}
-	return handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
+	return stored.LatestVersion.ID, handler.confinedDocumentProblem(ctx, stored.LatestVersion.Document)
 }
 
 // checkedActivationRevision checks the revision an activation would pin, the

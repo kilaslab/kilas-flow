@@ -3,10 +3,12 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -197,5 +199,66 @@ func TestAnActivationPinsOnlyTheRevisionThatWasChecked(t *testing.T) {
 				t.Errorf("after the owner's activate = %+v, want the latest live", state)
 			}
 		})
+	}
+}
+
+// saveBeforeQueueStore is a person saving between the check of a confined
+// caller's run, or retry, and its queueing.
+type saveBeforeQueueStore struct {
+	*repository.GORMExecutionStore
+	before func()
+}
+
+func (store *saveBeforeQueueStore) save() {
+	if before := store.before; before != nil {
+		store.before = nil
+		before()
+	}
+}
+
+func (store *saveBeforeQueueStore) QueueManualRun(ctx context.Context, tenant repository.TenantScope, catalog workflow.Catalog, run repository.ManualRun) (execution.Record, error) {
+	store.save()
+	return store.GORMExecutionStore.QueueManualRun(ctx, tenant, catalog, run)
+}
+
+func (store *saveBeforeQueueStore) QueueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions, catalog workflow.Catalog) (execution.Record, error) {
+	store.save()
+	return store.GORMExecutionStore.QueueRetry(ctx, tenant, original, options, catalog)
+}
+
+func TestARunExecutesOnlyTheRevisionThatWasChecked(t *testing.T) {
+	store := &saveBeforeQueueStore{}
+	server, keys := commandsAPI(t, node.AvailabilityRules{}, func(deps *api.Deps) {
+		store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+		deps.Executions = store
+	})
+	owner := keys["owner"]
+	agent := mintScopedKey(t, server, owner, "agent", map[string]any{"scopes": []string{"workflow:write", "workflow:run"}})
+	id := server.createWorkflowAs(t, agent, "The agent's")
+	path := "/api/v1/workflows/" + id
+	edits := 0
+	edit := func() {
+		edits++
+		server.callJSON(t, http.MethodPut, path, owner, workflowDraft(documentReferencing("Edited "+strconv.Itoa(edits), executeCommandNode())), http.StatusOK)
+	}
+
+	checked := activationStateOf(t, server, owner, id).latest
+	store.before = edit
+	run := server.callJSON(t, http.MethodPost, path+"/run", agent, nil, http.StatusAccepted)
+	if run["workflowVersionId"] != checked {
+		t.Errorf("the run executes %v, want the checked %s", run["workflowVersionId"], checked)
+	}
+
+	runID, _ := run["id"].(string)
+	server.callJSON(t, http.MethodPost, "/api/v1/executions/"+runID+"/cancel", agent, nil, http.StatusAccepted)
+	server.callJSON(t, http.MethodPut, path, agent, workflowDraft(documentReferencing("The agent's again")), http.StatusOK)
+	checked = activationStateOf(t, server, owner, id).latest
+	store.before = edit
+	retry := server.callJSON(t, http.MethodPost, "/api/v1/executions/"+runID+"/retry", agent, map[string]any{"useCurrentRevision": true}, http.StatusCreated)
+	if retry["workflowVersionId"] != checked {
+		t.Errorf("the retry executes %v, want the checked %s", retry["workflowVersionId"], checked)
+	}
+	if edits != 2 {
+		t.Errorf("%d edits came in between, want 2", edits)
 	}
 }
