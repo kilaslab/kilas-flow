@@ -106,6 +106,8 @@ type Account struct {
 	// waits is how many of the run's steps wait for data.
 	waits  int
 	closed bool
+	// busy is set once a step of the run was turned away (see TurnedAway).
+	busy bool
 }
 
 // Ask is what a run asks for.
@@ -247,6 +249,45 @@ func (account *Account) TryTake(ask Ask) error {
 	now, cancel := context.WithCancelCause(context.Background())
 	cancel(ErrBusy)
 	return account.Take(now, ask)
+}
+
+// Need is Take for what a run cannot go on without. A run that is turned away
+// because others hold the memory is over, whatever becomes of the error on its
+// way (see TurnedAway).
+func (account *Account) Need(ctx context.Context, ask Ask) error {
+	err := account.Take(ctx, ask)
+	if errors.Is(err, ErrBusy) {
+		account.pool.mu.Lock()
+		account.busy = true
+		account.pool.mu.Unlock()
+	}
+	return err
+}
+
+// TurnedAway is ErrBusy once a step of the run was refused what it needed, and
+// nil otherwise. The step may have made something else of the error: an item
+// that failed, or an answer to a model.
+func (account *Account) TurnedAway() error {
+	if account == nil {
+		return nil
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	if account.busy {
+		return ErrBusy
+	}
+	return nil
+}
+
+// Afresh forgets that the run was turned away, for its error workflow: that goes
+// on with the run's account.
+func (account *Account) Afresh() {
+	if account == nil {
+		return
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	account.busy = false
 }
 
 // Hold counts what the run has already, whatever there is.
@@ -657,7 +698,7 @@ func Gather(ctx context.Context, bytes int64) error {
 	if step == nil {
 		return nil
 	}
-	if err := step.account.Take(ctx, Ask{Data: bytes}); err != nil {
+	if err := step.account.Need(ctx, Ask{Data: bytes}); err != nil {
 		return err
 	}
 	step.mu.Lock()

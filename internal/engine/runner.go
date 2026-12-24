@@ -2,6 +2,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -2085,7 +2086,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 	if cause != nil {
 		// A whole-batch node that ran its items one at a time and says which
 		// failed continues past them, as n8n does inside its item loop.
-		if outcomes, ok := toleratedOutcomes(cause, policy, input); ok {
+		if outcomes, ok := toleratedOutcomes(cause, policy, input); ok && policy.goesOn(cause) {
 			// Stamped item by item as it is assembled, as runPerItem stamps.
 			sources := lineageSources(graph.incoming[node.ID], input)
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
@@ -2101,18 +2102,24 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			}
 			return nil, state.completeUnrun(ctx, graph, node, assembled, run, request)
 		}
-		if policy.onError == errorStop {
+		var kept error
+		if policy.goesOn(cause) {
+			// Tolerated: the node emits error items rather than aborting, and the
+			// run carries on. The items are not the input passed through — a
+			// downstream node has to be able to tell a tolerated failure from a
+			// success.
+			output, kept = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+				return toleratedOutput(node, input, cause, policy.onError, withInput)
+			})
+		}
+		if !policy.goesOn(cause) || kept != nil {
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
+			cause = cmp.Or(kept, cause)
 			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, RunIndex: len(state.runs[node.ID]), ErrorCode: code,
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
-		// Tolerated: the node emits error items rather than aborting, and the
-		// run carries on. The items are not the input passed through — a
-		// downstream node has to be able to tell a tolerated failure from a
-		// success.
-		output = toleratedOutput(node, input, cause, policy.onError)
 		// A failure routed to the error output leaves the first output empty,
 		// and Always Output Data treats that as it would a success that
 		// returned nothing there.
@@ -2234,6 +2241,9 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 		step.End()
 		err = secrets.scrub(err)
+		if refused := state.memory.turnedAway(); refused != nil {
+			output, err = nil, refused
+		}
 		if errors.Is(err, expression.ErrStopped) && errors.Is(ctx.Err(), context.Canceled) {
 			// The run was cancelled, or the server is shutting down: neither is
 			// a failure of the node.
@@ -2390,11 +2400,22 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			if firstCause == nil {
 				firstCause = cause
 			}
-			failedItem := errorItem(node, item, cause, policy.onError == errorBranch)
+			var failedItem workflow.NodeOutput
+			kept := cause
+			if policy.goesOn(cause) {
+				failedItem, kept = state.memory.keepFailed(ctx, itemInput, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+					return workflow.NodeOutput{{errorItem(node, item, cause, withInput && policy.onError == errorBranch)}}
+				})
+			}
+			if kept != nil {
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: kept, Attempt: capture.retried + 1, RunIndex: len(state.runs[node.ID]), ErrorCode: "node.failed",
+					Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: progress.started}, request)
+				return nil, nodeFailure(node, kept)
+			}
 			if errorPort >= 0 && policy.onError == errorBranch {
-				assembled[errorPort] = append(assembled[errorPort], failedItem)
+				assembled[errorPort] = append(assembled[errorPort], failedItem[0]...)
 			} else {
-				assembled[0] = append(assembled[0], failedItem)
+				assembled[0] = append(assembled[0], failedItem[0]...)
 			}
 		} else {
 			mergeOutput(assembled, output)
@@ -2802,7 +2823,8 @@ func itemMessageOf(node workflow.IRNode, cause error) string {
 // item, so downstream item counts and paired-item lineage survive, and a single
 // item when the node had no input to pair against or failed as a whole batch
 // (a BatchFailure), which no one input item did.
-func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error, mode errorMode) workflow.NodeOutput {
+func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error, mode errorMode, withInput bool) workflow.NodeOutput {
+	withInput = withInput && mode == errorBranch
 	output := make(workflow.NodeOutput, len(node.Definition.Outputs))
 	for index := range output {
 		output[index] = []workflow.Item{}
@@ -2811,11 +2833,11 @@ func toleratedOutput(node workflow.IRNode, input workflow.NodeInput, cause error
 	var batch *BatchFailure
 	if !errors.As(cause, &batch) {
 		for _, item := range input[mainPortName] {
-			items = append(items, errorItem(node, item, cause, mode == errorBranch))
+			items = append(items, errorItem(node, item, cause, withInput))
 		}
 	}
 	if len(items) == 0 {
-		items = []workflow.Item{errorItem(node, workflow.Item{JSON: map[string]any{}}, cause, mode == errorBranch)}
+		items = []workflow.Item{errorItem(node, workflow.Item{JSON: map[string]any{}}, cause, withInput)}
 	}
 	if index := errorPortIndex(node); index >= 0 && mode == errorBranch {
 		output[index] = items

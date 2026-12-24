@@ -132,8 +132,12 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 		},
 	}
 	definitions := make([]node.Definition, 0, len(steps))
+	// test.whole is test.pause for all of its items at once.
+	steps["test.whole"] = steps["test.pause"]
 	for typeID := range steps {
-		definitions = append(definitions, stepType(typeID, typeID))
+		definition := stepType(typeID, typeID)
+		definition.WholeBatch = typeID == "test.whole"
+		definitions = append(definitions, definition)
 	}
 	setup.catalog = testCatalog(t, definitions...)
 	executors := engine.NewRegistry()

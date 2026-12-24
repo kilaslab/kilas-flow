@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -12,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -223,5 +226,151 @@ func TestWhatSubWorkflowsHandBackCountsOneByOne(t *testing.T) {
 	setup.tooMuch(t, setup.runManual(t, setup.save(t, parent), `{"list":`+list+`}`), "call")
 	if ran := setup.fills["fill"].Load(); ran >= 20 {
 		t.Errorf("all %d sub-workflows ran before the run was told that it holds too much", ran)
+	}
+}
+
+// A run that is turned away because others hold the memory fails, also where
+// its steps go on past errors: it would end well with a part of its items
+// replaced by that message, and nobody would run it again.
+func TestARunThatIsTurnedAwayFailsPastContinueOnError(t *testing.T) {
+	for _, mode := range []string{"continueRegularOutput", "continueErrorOutput"} {
+		setup := newLimited(t, 64*megabyte)
+		alert := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Name: "Alert", Settings: map[string]any{},
+			Nodes: []workflow.Node{{ID: "error", Name: "error", Type: nodes.ErrorTriggerNodeType, TypeVersion: workflow.V(1)}}, Connections: []workflow.Connection{}}
+		alertID := setup.save(t, alert)
+		document := onError(chainOf("Turned away", "list test.fill 7", "each test.fill 1", "after test.little"), "each", mode)
+		document.Settings["errorWorkflow"] = alertID
+		id := setup.save(t, document)
+		queued := []string{setup.queue(t, id), setup.queue(t, id), setup.queue(t, id)}
+		setup.together(t, 3)
+		failed := 0
+		for _, run := range queued {
+			record := setup.read(t, run)
+			switch record.Status {
+			case execution.StatusSucceeded:
+				for _, step := range record.NodeRuns {
+					if strings.Contains(string(step.Output), runmemory.Setting) {
+						t.Errorf("%s: the run succeeded, and %s put out that there was no room", mode, step.NodeID)
+					}
+				}
+			case execution.StatusFailed:
+				if failed++; !strings.Contains(string(record.Error), runmemory.Setting) {
+					t.Errorf("%s: the run failed with %s", mode, record.Error)
+				}
+				if last := record.NodeRuns[len(record.NodeRuns)-1]; last.NodeID != "each" || last.Status != execution.StatusFailed {
+					t.Errorf("%s: its last step is %s, which %s", mode, last.NodeID, last.Status)
+				}
+			default:
+				t.Errorf("%s: the run is %s", mode, record.Status)
+			}
+		}
+		page, err := setup.executions.List(context.Background(), setup.tenant, repository.ExecutionFilter{WorkflowID: alertID})
+		if err != nil || len(page.Records) != failed {
+			t.Errorf("%s: %d runs failed, and the error workflow ran %d times (%v)", mode, failed, len(page.Records), err)
+		}
+		for _, alert := range page.Records {
+			if heard := setup.read(t, alert.ID); heard.Status != execution.StatusSucceeded || !strings.Contains(string(heard.Output), runmemory.Setting) {
+				t.Errorf("%s: the error workflow is %s with %s and heard %.300s", mode, heard.Status, heard.Error, heard.Output)
+			}
+		}
+		setup.idle(t)
+	}
+}
+
+// Whatever a step makes of being turned away, the run is over.
+func TestAStepCannotHideThatItsRunWasTurnedAway(t *testing.T) {
+	for name, answer := range map[string]error{"no error": nil, "another error": errors.New("the tool failed"), "a pause": &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(time.Hour)}} {
+		for _, mode := range []string{"stopWorkflow", "continueRegularOutput", "continueErrorOutput"} {
+			setup := newLimited(t, 64*megabyte)
+			run := setup.queue(t, setup.save(t, onError(chainOf("Hides it", "some test.fill 2", "step test.pause", "after test.little"), "step", mode)))
+			// Somebody who holds much and waits for more: the run and they would
+			// wait for each other.
+			other := setup.pool.Account()
+			other.Hold(40 * megabyte)
+			ctx, leave := context.WithCancel(context.Background())
+			left := make(chan error, 1)
+			setup.between = func(step context.Context) error {
+				go func() { left <- other.Take(ctx, runmemory.Ask{Data: 20 * megabyte}) }()
+				time.Sleep(50 * time.Millisecond)
+				if err := runmemory.Gather(step, 30*megabyte); !errors.Is(err, runmemory.ErrBusy) {
+					t.Errorf("%s: the step was told %v", name, err)
+				}
+				return answer
+			}
+			setup.together(t, 1)
+			leave()
+			<-left
+			other.Close()
+			record := setup.read(t, run)
+			if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), runmemory.Setting) || record.NodeRuns[len(record.NodeRuns)-1].NodeID != "step" {
+				t.Errorf("%s, %s: the run is %s with %s after %d steps", name, mode, record.Status, record.Error, len(record.NodeRuns))
+			}
+			setup.idle(t)
+		}
+	}
+}
+
+// A run whose sub-workflow was turned away is over too.
+func TestACallThatWasTurnedAwayEndsItsRun(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	child := chainOf("Child", "step test.pause")
+	child.Nodes[0].Type = "kilasflow.executeWorkflowTrigger"
+	childID := setup.save(t, child)
+	document := onError(chainOf("Parent", "some test.fill 2", "call kilasflow.executeWorkflow", "after test.little"), "call", "continueRegularOutput")
+	document.Nodes[2].Parameters = map[string]any{"workflowId": childID}
+	run := setup.queue(t, setup.save(t, document))
+	other := setup.pool.Account()
+	other.Hold(40 * megabyte)
+	ctx, leave := context.WithCancel(context.Background())
+	left := make(chan error, 1)
+	setup.between = func(step context.Context) error {
+		go func() { left <- other.Take(ctx, runmemory.Ask{Data: 20 * megabyte}) }()
+		time.Sleep(50 * time.Millisecond)
+		return runmemory.Gather(step, 30*megabyte)
+	}
+	setup.together(t, 1)
+	leave()
+	<-left
+	other.Close()
+	if record := setup.read(t, run); record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), runmemory.Setting) || record.NodeRuns[len(record.NodeRuns)-1].NodeID != "call" {
+		t.Errorf("the run is %s with %s after %d steps", record.Status, record.Error, len(record.NodeRuns))
+	}
+	setup.idle(t)
+}
+
+// Items that failed go on with what they were given, which is saved with their
+// step and is asked for like any other output. Where that never fits, they go on
+// without it.
+func TestFailedItemsAreAskedFor(t *testing.T) {
+	for _, step := range []string{"each", "once"} {
+		for count, whole := range map[int]bool{6: true, 14: false} {
+			setup := newLimited(t, 64*megabyte)
+			setup.between = func(context.Context) error { return errors.New("no luck") }
+			document := onError(chainOf("Fails item by item", fmt.Sprintf("list test.fill %d", count), "step test.pause", "after test.little"), "step", "continueErrorOutput")
+			if step == "once" {
+				document.Nodes[2].Type = "test.whole"
+			}
+			document.Connections[2].Source.Port = "error"
+			most := int64(0)
+			setup.store.saveRows = func(context.Context, []execution.NodeRun) error {
+				most = max(most, setup.pool.Taken())
+				return nil
+			}
+			run := setup.queue(t, setup.save(t, document))
+			began := time.Now()
+			setup.together(t, 1)
+			record := setup.read(t, run)
+			if took := time.Since(began); most > 64*megabyte || took > 4*time.Second {
+				t.Errorf("%s, %d items: %d MB were taken of 64, in %s", step, count, most>>20, took)
+			}
+			if record.Status != execution.StatusSucceeded || len(record.NodeRuns) != 4 {
+				t.Fatalf("%s, %d items: the run is %s with %s", step, count, record.Status, record.Error)
+			}
+			output := string(record.NodeRuns[2].Output)
+			if strings.Count(output, "no luck") != count || (len(output) > count*megabyte) != whole {
+				t.Errorf("%s, %d items: the step put out %d errors in %d bytes", step, count, strings.Count(output, "no luck"), len(output))
+			}
+			setup.idle(t)
+		}
 	}
 }

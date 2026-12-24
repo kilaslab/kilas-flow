@@ -1,15 +1,43 @@
 package jsworker
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 )
+
+// children are the processes this one started. The pool's commands do not say it
+// while one of them is being started.
+func children(t *testing.T) []int {
+	t.Helper()
+	stats, err := filepath.Glob("/proc/[0-9]*/stat")
+	if err != nil {
+		t.Error(err)
+	}
+	var pids []int
+	for _, stat := range stats {
+		text, err := os.ReadFile(stat)
+		if err != nil {
+			continue // It ended.
+		}
+		// The name before it may hold anything, a bracket too.
+		fields := strings.Fields(string(text[bytes.LastIndexByte(text, ')')+1:]))
+		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(stat))); err == nil && len(fields) > 1 && fields[1] == strconv.Itoa(os.Getpid()) {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
+}
 
 // Linux frees memory by killing a script, and not always the one that took it.
 // A small one that has done nothing others can see runs again, once.
@@ -28,24 +56,27 @@ func TestASmallScriptTheSystemKilledRunsAgain(t *testing.T) {
 		"with a lot of its own": {strings.Replace(hoard, "500", "1500", 1), 1, 1, true, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			others := children(t)
 			pool := newTestPool(t, Options{HeapCeiling: 1 << 30})
 			done := make(chan struct{})
 			killed := make(chan struct{})
 			go func() {
 				defer close(killed)
 				for count := 0; count < test.kills; {
-					pool.cmdsMu.Lock()
-					cmds := slices.Clone(pool.cmds)
-					pool.cmdsMu.Unlock()
-					if len(cmds) > count && cmds[count].Process != nil && residentMemory(cmds[count].Process.Pid) > 0 {
+					for _, pid := range children(t) {
+						if slices.Contains(others, pid) || residentMemory(pid) == 0 {
+							continue
+						}
 						if time.Sleep(400 * time.Millisecond); test.large {
-							for wait := time.Now(); residentMemory(cmds[count].Process.Pid) < bystanderMemory+8<<20 && time.Since(wait) < 5*time.Second; {
+							for wait := time.Now(); residentMemory(pid) < bystanderMemory+8<<20 && time.Since(wait) < 5*time.Second; {
 								time.Sleep(5 * time.Millisecond)
 							}
 							time.Sleep(4 * memoryInterval)
 						}
-						_ = cmds[count].Process.Kill()
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+						others = append(others, pid)
 						count++
+						break
 					}
 					select {
 					case <-done:

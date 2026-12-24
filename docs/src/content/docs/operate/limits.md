@@ -117,9 +117,11 @@ default 60% of the container's memory.
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
-  *Continue on error* and error workflows treat it like any other error.
+  With *Continue on error* it goes on without that data.
 - A run that would fit without the others waits for them, up to two minutes. It fails when
   that is over, or sooner when all the large runs wait for each other. Run it again then.
+  *Continue on error* does not apply to this one: a run never ends well with items missing
+  because the server was busy.
 - Runs with less than 1 MB of data are not counted and never wait.
 
 This much data, in MB, went through a single run, by the container's memory:

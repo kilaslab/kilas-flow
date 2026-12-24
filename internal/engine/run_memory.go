@@ -105,14 +105,21 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 		return nil
 	}
 	memory.texts = rowTexts{}
+	sofar := int64(0)
+	if memory.items != nil {
+		sofar = memory.items.out
+	}
 	fresh, whole := memory.data.Add(output)
 	ask := runmemory.Ask{Data: fresh, Back: step.Handed()}
 	if memory.account.Would(max(fresh, whole)) {
 		ask.Save = memory.rowSaving(input, output, others)
 	}
-	if err := memory.account.Take(ctx, ask); err != nil {
+	if err := memory.account.Need(ctx, ask); err != nil {
 		memory.data.Forget()
 		memory.account.Give(ask.Back)
+		if memory.items != nil {
+			memory.items.out = sofar
+		}
 		return err
 	}
 	memory.kept, memory.counted = memory.kept+fresh, true
@@ -215,6 +222,38 @@ func (memory *runMemory) release() {
 		memory.account.Give(memory.kept)
 		memory.kept = 0
 	}
+}
+
+// turnedAway is the error of a run that is over because others hold the memory
+// it needs. That is no failure of an item to go on past: run again later, the
+// same item would do. A run that is too large by itself never gets further, and
+// goes on without the data where its author wants that.
+func (memory *runMemory) turnedAway() error {
+	if memory == nil {
+		return nil
+	}
+	return memory.account.TurnedAway()
+}
+
+// goesOn reports whether a node goes on past an error, as its settings say.
+func (policy retry) goesOn(cause error) bool {
+	return policy.onError != errorStop && !errors.Is(cause, runmemory.ErrBusy)
+}
+
+// keepFailed is keep for the items that stand in for the ones that failed, which
+// may hold all that those had. Where there would never be room for that, they
+// say what went wrong and leave it out.
+func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInput, others func() int64, items func(withInput bool) workflow.NodeOutput) (workflow.NodeOutput, error) {
+	for _, withInput := range []bool{true, false} {
+		output := items(withInput)
+		switch err := memory.keep(ctx, input, output, others, nil); {
+		case err == nil:
+			return output, nil
+		case !refusedMemory(err) || errors.Is(err, runmemory.ErrBusy):
+			return nil, err
+		}
+	}
+	return items(false), nil
 }
 
 // refusedMemory reports whether err says that a run has no room for its data.
