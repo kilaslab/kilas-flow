@@ -7,6 +7,6 @@
  */
 
 /**
- * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved.
+ * Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved.
  */
 export type ExecutionSummaryCustomData = {[key: string]: string};
