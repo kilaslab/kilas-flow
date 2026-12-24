@@ -114,7 +114,7 @@ func registerStrings() {
 		separator := ""
 		if len(args) > 0 && !isNullish(args[0]) {
 			var err error
-			if separator, err = e.text(args[0]); err != nil {
+			if separator, err = e.argument(args[0]); err != nil {
 				return nil, err
 			}
 		}
@@ -134,11 +134,11 @@ func registerStrings() {
 	registerE("replace", fixed(2), replaceText("replace", 1))
 	registerE("replaceAll", fixed(2), replaceText("replaceAll", -1))
 	registerE("startsWith", oneOrTwo, stringMethod("startsWith", func(e *evaluator, text string, args []any) (any, error) {
-		start, err := e.text(args[0])
+		start, err := e.argument(args[0])
 		return strings.HasPrefix(text, start), err
 	}))
 	registerE("endsWith", oneOrTwo, stringMethod("endsWith", func(e *evaluator, text string, args []any) (any, error) {
-		end, err := e.text(args[0])
+		end, err := e.argument(args[0])
 		return strings.HasSuffix(text, end), err
 	}))
 	registerE("indexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
@@ -271,7 +271,7 @@ func registerStrings() {
 		}
 	})
 	registerE("match", fixed(1), stringMethod("match", func(e *evaluator, text string, args []any) (any, error) {
-		pattern, err := e.text(args[0])
+		pattern, err := e.argument(args[0])
 		if err != nil {
 			return nil, err
 		}
@@ -379,14 +379,14 @@ func (e *evaluator) splitText(text, separator string, limit int) ([]any, error) 
 // negative for all.
 func replaceText(name string, most int) func(*evaluator, any, []any) (any, error) {
 	return stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
-		search, err := e.text(args[0])
+		search, err := e.argument(args[0])
 		if err != nil {
 			return nil, err
 		}
 		if search == "" && most < 0 {
 			return text, nil
 		}
-		replacement, err := e.text(args[1])
+		replacement, err := e.argument(args[1])
 		if err != nil {
 			return nil, err
 		}
@@ -449,7 +449,7 @@ func padMethod(start bool) func(*evaluator, any, []any) (any, error) {
 		padding := " "
 		if len(args) > 1 && !isNullish(args[1]) {
 			var err error
-			if padding, err = e.text(args[1]); err != nil {
+			if padding, err = e.argument(args[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -495,7 +495,7 @@ func registerLists() {
 		separator := ","
 		if len(args) > 0 && !isNullish(args[0]) {
 			var err error
-			if separator, err = e.text(args[0]); err != nil {
+			if separator, err = e.argument(args[0]); err != nil {
 				return nil, err
 			}
 		}
@@ -848,7 +848,7 @@ func removeDuplicates(e *evaluator, receiver any, _ []any) (any, error) {
 	}
 	type notANumber struct{}
 	type instant float64
-	seen, length := make(map[any]struct{}, len(list)), 0
+	seen := make(map[any]struct{}, len(list))
 	unique := make([]any, 0, len(list))
 	for _, entry := range list {
 		var key any
@@ -856,8 +856,11 @@ func removeDuplicates(e *evaluator, receiver any, _ []any) (any, error) {
 		case nil, undefinedValue, bool:
 			key = typed
 		case string:
+			// Counted first: to look it up is to read it.
+			if err := e.scan(len(typed), copyRate); err != nil {
+				return nil, err
+			}
 			key = typed
-			length += len(typed)
 		case float64, int, int64:
 			number, _ := numberValue(typed)
 			if key = number; number != number {
@@ -876,7 +879,7 @@ func removeDuplicates(e *evaluator, receiver any, _ []any) (any, error) {
 			unique = append(unique, entry)
 		}
 	}
-	return unique, e.scan(length, copyRate)
+	return unique, nil
 }
 
 func listPredicate(want bool) func(*evaluator, any, []any) (any, error) {
@@ -953,7 +956,7 @@ func registerDates() {
 			if err != nil {
 				return nil, err
 			}
-			pattern, err := e.text(args[0])
+			pattern, err := e.argument(args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -1094,7 +1097,7 @@ func registerDates() {
 		}
 		unit := "milliseconds"
 		if len(args) > 1 {
-			if unit, err = e.text(args[1]); err != nil {
+			if unit, err = e.argument(args[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -1276,7 +1279,7 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 			amount, _ := toNumber(args[0])
 			unit := "milliseconds"
 			if len(args) > 1 {
-				if unit, err = e.text(args[1]); err != nil {
+				if unit, err = e.argument(args[1]); err != nil {
 					return nil, err
 				}
 			}
@@ -1289,6 +1292,9 @@ func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
 		for unit, value := range duration {
 			amount, err := e.number(value)
 			if err != nil {
+				return nil, err
+			}
+			if err := e.scan(len(unit), convertRate); err != nil {
 				return nil, err
 			}
 			shifted = shiftBy(shifted, float64(sign)*amount, unit)
@@ -1349,7 +1355,7 @@ func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) 
 		}
 		unit := "millisecond"
 		if len(args) > 0 && !isNullish(args[0]) {
-			if unit, err = e.text(args[0]); err != nil {
+			if unit, err = e.argument(args[0]); err != nil {
 				return nil, err
 			}
 		}

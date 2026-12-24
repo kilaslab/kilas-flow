@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +76,7 @@ func registerBuiltins() {
 	// onText defines a function that reads its argument as text.
 	onText := func(name string, bounds arity, call func(e *evaluator, text string, rest []any) (any, error)) {
 		define(name, bounds, func(e *evaluator, args []any) (any, error) {
-			text, err := e.text(args[0])
+			text, err := e.argument(args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -138,7 +139,7 @@ func registerBuiltins() {
 	// $items() is n8n's way to read the items flowing into the current node.
 	define("$items", arity{min: 0, max: 3}, func(e *evaluator, args []any) (any, error) {
 		if len(args) > 0 && !isNullish(args[0]) {
-			name, err := e.text(args[0])
+			name, err := e.argument(args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -165,7 +166,7 @@ func registerBuiltins() {
 				if isNullish(args[index]) {
 					continue
 				}
-				text, err := e.text(args[index])
+				text, err := e.argument(args[index])
 				if err != nil {
 					return nil, err
 				}
@@ -354,6 +355,9 @@ func registerNamespaces() {
 			}
 			key, err := e.text(pair[0])
 			if err != nil {
+				return nil, err
+			}
+			if err := e.scan(len(key), copyRate); err != nil {
 				return nil, err
 			}
 			object[key] = pair[1]
@@ -569,11 +573,11 @@ func registerNamespaces() {
 		if err != nil {
 			return dateValue{}, fmt.Errorf("DateTime.fromFormat(): %w", err)
 		}
-		text, err := e.text(args[0])
+		text, err := e.argument(args[0])
 		if err != nil {
 			return dateValue{}, err
 		}
-		pattern, err := e.text(args[1])
+		pattern, err := e.argument(args[1])
 		if err != nil {
 			return dateValue{}, err
 		}
@@ -628,6 +632,14 @@ func (e *evaluator) fieldsOf(value any, name string) (keys []string, at func(int
 		object = members(typed)
 	case envSource:
 		object = fieldsOfEnv(typed)
+	}
+	// To sort them is to compare each about as often as their number has digits.
+	length := 0
+	for key := range object {
+		length += len(key)
+	}
+	if err := e.scan(times(length, 1+bits.Len(uint(count))), copyRate); err != nil {
+		return nil, nil, err
 	}
 	keys = sortedMapKeys(object)
 	return keys, func(index int) any { return object[keys[index]] }, nil

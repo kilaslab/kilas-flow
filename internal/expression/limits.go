@@ -150,7 +150,11 @@ func (e *evaluator) holdView(value any) error {
 	if !ok {
 		return nil
 	}
-	if err := e.charge(len(view) / 2); err != nil {
+	names := 0
+	for name := range view {
+		names += len(name)
+	}
+	if err := e.charge(len(view)/2 + names/copyRate); err != nil {
 		return err
 	}
 	return e.holdFields(len(view))
