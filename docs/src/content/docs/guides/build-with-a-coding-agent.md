@@ -28,24 +28,20 @@ sudo mv kilasflow /usr/local/bin/
 
 ### 2. Give it a key
 
-Make a key under **Settings**, **API keys**. That key can do everything in your
-workspace, so use it once, to make a smaller one for the agent:
+In **Settings**, under **API keys**, press **New API key** and choose **Only what I
+choose**. Tick making, changing and running workflows, and data tables if it needs them.
+Then hand the key over:
 
 ```sh
 export KILASFLOW_URL=http://localhost:8080
 kilasflow auth login --url "$KILASFLOW_URL" --token -   # paste the key, Enter, Ctrl-D
-kilasflow api-key create --label "coding agent" --yes --quiet \
-  --scope workflow:read --scope workflow:write --scope workflow:run \
-  | kilasflow auth login --url "$KILASFLOW_URL" --token -
-kilasflow auth whoami   # the label and the three scopes
+kilasflow auth whoami   # the label and the scopes
 ```
 
-Then revoke the first key in **Settings**. The agent's key is now in
-`~/.config/kilasflow/config.toml`, readable only by you. There are [other ways to pass
-it](/reference/cli/#configuration-and-token-handling).
-
-Add `--scope datastore:read` or `datastore:write` for data tables, or `--workflow <id>`
-to limit the key to one workflow.
+The key is now in `~/.config/kilasflow/config.toml`, readable only by you. There are [other
+ways to pass it](/reference/cli/#configuration-and-token-handling). To limit a key to one
+workflow, make it with [`kilasflow api-key create`](/reference/cli/#kilasflow-api-key) and
+`--workflow <id>`.
 
 Skip this step on a server that asks nobody to sign in. It takes every call, so no scope
 holds the agent back. The commands look for it at `http://127.0.0.1:8080`, or at

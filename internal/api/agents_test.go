@@ -343,3 +343,27 @@ func TestAKeyRevokedDuringACallEndsThere(t *testing.T) {
 		t.Errorf("after %d requests: %s", requests.Load(), got)
 	}
 }
+
+func TestHealthSaysWhetherAgentsAreAnswered(t *testing.T) {
+	open := func(deps *api.Deps) { deps.SignIn = signin.Fixed(config.AuthOff) }
+	off := func(deps *api.Deps) { deps.Config.MCP.Enabled = false }
+	for name, try := range map[string]struct {
+		adjust func(*api.Deps)
+		want   bool
+	}{
+		"on":                 {func(*api.Deps) {}, true},
+		"turned off":         {off, false},
+		"nobody signs in":    {open, false},
+		"neither of the two": {func(deps *api.Deps) { open(deps); off(deps) }, false},
+	} {
+		server, _ := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+			try.adjust(deps)
+			answersAgents(deps)
+		}, "acme")
+		got := server.call(t, http.MethodGet, "/api/v1/health", "", nil)
+		var health struct{ AnswersAgents *bool }
+		if err := json.Unmarshal(got.Body.Bytes(), &health); err != nil || health.AnswersAgents == nil || *health.AnswersAgents != try.want {
+			t.Errorf("%s = %d %s, want answersAgents %v", name, got.Code, got.Body, try.want)
+		}
+	}
+}

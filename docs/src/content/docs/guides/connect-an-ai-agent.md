@@ -15,26 +15,21 @@ Claude, ChatGPT and OpenAI Dots take no key: [they sign in](#claude-chatgpt-and-
 
 ## 1. Make a key for the agent
 
-Make a key under **Settings**, **API keys**. It can do everything in your workspace, so
-use it once, to make a smaller one:
+In **Settings**, under **API keys**, press **Connect an AI agent**. Leave ticked what the
+agent may do, and create the key. It is shown this once, with your server's address and the
+command for Claude Code, Hermes, OpenClaw, Codex or Grok.
 
-```sh
-curl https://flows.example.com/api/v1/api-keys \
-  -H "Authorization: Bearer $YOUR_KEY" -H "Content-Type: application/json" \
-  -d '{"label": "My agent", "scopes": ["workflow:read", "workflow:write", "workflow:run"]}'
-```
-
-The answer's `token` is the agent's key, shown this once. Revoke the first key in
-**Settings**.
+The button is there on a server that asks people to sign in. A script can make the same key
+with [the API](/operate/tenants/#scoped-api-keys).
 
 ## 2. Give the agent the address
 
 It is your server's address with `/mcp` after it, and the key goes in the
-`Authorization` header. For Claude Code:
+`Authorization` header. For Claude Code, put the key in `KILASFLOW_KEY` where it starts:
 
 ```sh
-claude mcp add --transport http kilasflow https://flows.example.com/mcp \
-  --header "Authorization: Bearer $AGENT_KEY"
+claude mcp add --scope user --transport http kilasflow https://flows.example.com/mcp \
+  --header 'Authorization: Bearer ${KILASFLOW_KEY}'
 ```
 
 Another agent takes the same two things as a remote MCP server with the *streamable
@@ -51,8 +46,8 @@ It then gives you a link to the workflow. Two things are yours to do there:
 - **Add the credentials.** The agent can use the ones you have saved, but can't read or
   add any.
 - **Switch it on.** Until then its schedule doesn't start it. To let the agent do this
-  for the workflows it makes itself, add `workflow:activate` to the scopes of its key.
-  Yours stay out of its reach.
+  for the workflows it makes itself, tick **Switch on the workflows it makes itself** when
+  you make its key. Yours stay out of its reach.
 
 ## Claude, ChatGPT and OpenAI Dots
 
@@ -89,8 +84,8 @@ What the agent reads goes to its model, and that includes the data in your runs,
 customers' messages. A workflow it builds can send a credential to the hosts you allow
 for it, and the agent sees what they answer.
 
-A run is real: a step that sends a message sends it. Leave `workflow:run` out of the key,
-or untick it when an app asks, if you want to run things yourself. [All the scopes](/operate/tenants/#scoped-api-keys)
+A run is real: a step that sends a message sends it. Untick **Run workflows** for the key,
+or when an app asks, if you want to run things yourself. [All the scopes](/operate/tenants/#scoped-api-keys)
 has the rest.
 
 `/mcp` answers only a key with scopes or an app that signed in, and only on a server that asks

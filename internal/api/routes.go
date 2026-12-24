@@ -29,7 +29,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	// document stays at a stable /api/openapi.json across API versions.
 	v1 := huma.NewGroup(api, APIPrefix)
 
-	system := handlers.NewSystem(deps.Version, deps.DB).WithSignIn(deps.SignIn).WithApps(deps.Apps != nil)
+	answersAgents := deps.Config.MCP.Enabled && deps.Agents != nil
+	system := handlers.NewSystem(deps.Version, deps.DB).WithSignIn(deps.SignIn).WithAgents(answersAgents).WithApps(deps.Apps != nil)
 	// The guard is the point: a nil *datastore.Engine stored in the reporter
 	// interface would be a non-nil interface, so an unconditional WithFleet
 	// would call FleetStatus through a nil pointer and answer 503 on every
@@ -160,7 +161,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	// AI agents. Answered explicitly when it is off too, so an agent's client
 	// reads why rather than the SPA's HTML.
 	agents := notImplemented("This server does not answer agents: mcp.enabled is off.")
-	if deps.Config.MCP.Enabled && deps.Agents != nil {
+	if answersAgents {
 		agents = deps.Agents(router)
 	}
 	router.Handle(mcp.HTTPPath, agents)

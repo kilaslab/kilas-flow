@@ -4441,6 +4441,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "answersAgents": {
+            "description": "Whether AI agents are answered at /mcp, with a key that has scopes. Only on a server that requires a credential, and not with mcp.enabled off",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "appSignIn": {
             "description": "Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth)",
             "examples": [
@@ -4474,6 +4481,7 @@
           "status",
           "version",
           "authEnabled",
+          "answersAgents",
           "appSignIn"
         ],
         "type": "object"

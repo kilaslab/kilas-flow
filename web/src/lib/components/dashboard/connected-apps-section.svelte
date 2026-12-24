@@ -10,6 +10,8 @@
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { agentAddress } from '#lib/dashboard/agent-setup.js';
+	import { describeScopes } from '#lib/dashboard/key-scopes.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { whenInline } from '#lib/dashboard/when.js';
@@ -29,14 +31,7 @@
 	let endingBusy = $state(false);
 	let endError = $state<string | null>(null);
 
-	const address = `${window.location.origin}/mcp`;
-
-	const MAY: Record<string, () => string> = {
-		'workflow:read': m.settings_apps_may_read,
-		'workflow:write': m.settings_apps_may_write,
-		'workflow:run': m.settings_apps_may_run,
-		'workflow:activate': m.settings_apps_may_activate
-	};
+	const address = agentAddress();
 
 	async function load() {
 		const token = listGuard.start();
@@ -56,10 +51,6 @@
 	}
 
 	onMount(() => void load());
-
-	function may(app: ConnectedAppResource): string {
-		return (app.scopes ?? []).map((scope) => MAY[scope]?.() ?? scope).join(', ');
-	}
 
 	/** Who let it in and when it was last here, in the row and in its hover text. */
 	function facts(app: ConnectedAppResource, when: (at: string) => string): string {
@@ -111,11 +102,12 @@
 		>
 			<ul bind:this={rowFocus.list} aria-label={m.settings_apps()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as app (app.id)}
+					{@const may = describeScopes(app.scopes ?? [])}
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium">{app.name}</p>
 							<p class="truncate text-xs text-muted-foreground" title={facts(app, (at) => at)}>{facts(app, whenInline)}</p>
-							<p class="truncate text-xs text-muted-foreground" title={may(app)}>{may(app)}</p>
+							<p class="truncate text-xs text-muted-foreground" title={may}>{may}</p>
 						</div>
 						<RowActions
 							label={m.common_actions_for({ name: app.name })}

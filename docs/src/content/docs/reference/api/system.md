@@ -21,6 +21,7 @@ curl "$KILASFLOW_HOST/api/v1/health"
 
 ```json
 {
+  "answersAgents": true,
   "appSignIn": false,
   "authEnabled": true,
   "status": "ok",
@@ -30,6 +31,7 @@ curl "$KILASFLOW_HOST/api/v1/health"
 
 | Field | Description |
 | --- | --- |
+| `answersAgents` | Whether AI agents are answered at /mcp, with a key that has scopes. Only on a server that requires a credential, and not with mcp.enabled off. |
 | `appSignIn` | Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth). |
 | `authEnabled` | Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created. |
 | `status` | Always "ok" when the process is serving traffic. |

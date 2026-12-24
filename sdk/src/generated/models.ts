@@ -2207,6 +2207,8 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Whether AI agents are answered at /mcp, with a key that has scopes. Only on a server that requires a credential, and not with mcp.enabled off */
+  answersAgents: boolean;
   /** Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth) */
   appSignIn: boolean;
   /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
