@@ -359,6 +359,12 @@ type listWorkflowsInput struct {
 	Metadata []string `query:"metadata,explode" maxItems:"32" doc:"Keep only workflows whose host metadata matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
 }
 
+// Resolve completes the request once its parameters are read.
+func (input *listWorkflowsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.Metadata, problems = repeatedFilter(ctx, "metadata", input.Metadata, 32)
+	return problems
+}
+
 type workflowListOutput struct {
 	// NextCursor is empty on the last page. It is a header rather than a body
 	// field because the body is the bare array the dashboard has always read.

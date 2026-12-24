@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 
@@ -44,4 +45,22 @@ func repeatedQuery(ctx huma.Context, names ...string) (map[string][]string, []er
 	}
 
 	return found, problems
+}
+
+// repeatedFilter reads a list whose every entry narrows a listing, at most
+// limit of them. An entry that was lost would answer with more than was asked
+// for. read is what the framework made of the list, and has checked already.
+func repeatedFilter(ctx huma.Context, name string, read []string, limit int) ([]string, []error) {
+	found, problems := repeatedQuery(ctx, name)
+	values := found[name]
+	if allBlank(values) {
+		return nil, problems
+	}
+	if len(values) > limit && len(read) <= limit {
+		problems = append(problems, &huma.ErrorDetail{
+			Location: "query." + name, Message: fmt.Sprintf("expected at most %d values, got %d", limit, len(values)),
+		})
+	}
+
+	return values, problems
 }

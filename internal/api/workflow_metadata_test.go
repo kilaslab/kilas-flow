@@ -113,10 +113,19 @@ func TestTheTenantKeySetsHostMetadataAndTheListFiltersByIt(t *testing.T) {
 		// A value may hold "=" and ","; the key ends at the first "=".
 		{"?metadata=" + url.QueryEscape("externalRef=rule=1,2"), "Sales reply"},
 		{"?metadata=folder=Sales", ""},
+		// What the framework would lose still filters.
+		{"?metadata=folder=sales&metadata=externalRef=rule;2", ""},
+		{"?metadata=", "Plain,Sales digest,Sales reply,Support"},
 		{"", "Plain,Sales digest,Sales reply,Support"},
 	} {
 		if got := strings.Join(listedNames(t, server, acme, test.query), ","); got != test.want {
 			t.Errorf("GET /workflows%s listed %q, want %q", test.query, got, test.want)
+		}
+	}
+
+	for _, query := range []string{"?metadata=folder=%zz", "?metadata=&metadata=folder=sales"} {
+		if recorder := server.call(t, http.MethodGet, "/api/v1/workflows"+query, acme, nil); recorder.Code != http.StatusUnprocessableEntity {
+			t.Errorf("GET /workflows%s = %d (%s), want 422", query, recorder.Code, recorder.Body)
 		}
 	}
 
