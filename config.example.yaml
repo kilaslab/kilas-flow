@@ -320,6 +320,17 @@ webhook:
   # there. Zero means the default; a negative value turns the limit off.
   # Env: KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE
   chat_caller_per_minute: 30
+  # MaxStreams is how many event streams one server process holds open, for
+  # every workspace together. An event stream is a browser that waits for
+  # live updates: a Respond to Webhook node opened it, and Send Event nodes
+  # write to it. Each one is a connection and an open file, so raise the
+  # process's limit of open files with this. One more is answered 503.
+  # Env: KILASFLOW_WEBHOOK_MAX_STREAMS
+  max_streams: 5000
+  # MaxStreamsPerTenant is how many of them one workspace may have in one
+  # server process. One more is answered 429.
+  # Env: KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT
+  max_streams_per_tenant: 2000
 
 metrics:
   # Enabled turns the endpoint on: a second listener serving the text

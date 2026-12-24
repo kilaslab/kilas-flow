@@ -120,7 +120,7 @@ func begin(t *testing.T, settings Settings, subscription Subscription, store fun
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	running := &consuming{t: t, cancel: cancel, connected: make(chan struct{}), done: make(chan struct{})}
-	subscription.Connected = sync.OnceFunc(func() { close(running.connected) })
+	subscription.Connected = func() { close(running.connected) } // a second call panics
 	pace := defaultTiming
 	if len(times) > 0 {
 		pace = times[0]

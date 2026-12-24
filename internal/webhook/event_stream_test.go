@@ -564,7 +564,7 @@ func TestASlowListenerIsLetGo(t *testing.T) {
 func TestWithoutAPlaceTheCallerIsAskedToComeBack(t *testing.T) {
 	l := newLive(t)
 	l.activate(t, endpointDocument("Listen", automaticEndpoint("/events", nil), opensStream("news", nil)))
-	for range eventstream.MaxTenantStreams {
+	for range eventstream.DefaultTenantStreams {
 		listener, err := l.hub.Listen(t.Context(), l.tenant.ID, "other")
 		if err != nil {
 			t.Fatal(err)
