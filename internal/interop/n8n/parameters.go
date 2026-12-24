@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"reflect"
@@ -5249,7 +5250,8 @@ func queryReplacementToN8N(value any) (string, []Lossy) {
 		// A number keeps the digits it was typed with.
 		decoder := json.NewDecoder(strings.NewReader(typed))
 		decoder.UseNumber()
-		if err := decoder.Decode(&bound); err != nil {
+		err := decoder.Decode(&bound)
+		if _, after := decoder.Token(); err != nil || after != io.EOF {
 			return "", []Lossy{{Field: "queryParameters", Severity: SeverityDropped, Reason: "the query " +
 				"parameters are not a JSON array, so they could not be written as n8n query replacements"}}
 		}
