@@ -50,7 +50,7 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 		links: engine.ResumeLinks{ResumeURL: "/resume/tok", ResumeAt: &resumeAt},
 	}
 	handler := NewExecutions(controller, nil, nil, nil, nil)
-	output, err := handler.Get(context.Background(), &executionPathInput{ID: "exec-timer"})
+	output, err := handler.Get(context.Background(), &getExecutionInput{Data: true, ID: "exec-timer"})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
@@ -74,7 +74,7 @@ func TestAWaitingTimerExecutionAnswersWithItsResumeTimeAndNoApprovalPage(t *test
 
 	// An approval wait links its page and has no resume time of its own.
 	controller.links = engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok"}
-	output, err = handler.Get(context.Background(), &executionPathInput{ID: "exec-timer"})
+	output, err = handler.Get(context.Background(), &getExecutionInput{Data: true, ID: "exec-timer"})
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
 	}
@@ -110,7 +110,7 @@ func TestAConfinedCallerReadsAWaitWithoutItsLinks(t *testing.T) {
 				record: execution.Record{ID: "exec-1", WorkflowID: "wf-1", Status: execution.StatusWaiting, Trigger: execution.TriggerManual},
 				links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?", Question: "Refund 40?"},
 			}
-			output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(test.ctx, &executionPathInput{ID: "exec-1"})
+			output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(test.ctx, &getExecutionInput{Data: true, ID: "exec-1"})
 			if err != nil {
 				t.Fatalf("Get() error = %v", err)
 			}

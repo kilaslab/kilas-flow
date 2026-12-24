@@ -144,7 +144,11 @@ func waitForRun(ctx *Context, flags *runFlags, executionID string) error {
 	defer ticker.Stop()
 
 	for {
-		record, status, err := readExecution(ctx, executionID)
+		record, status, err := readExecution(ctx, executionID, false)
+		if err == nil && runTerminalStatuses[status] {
+			// It has ended, so its data is read now, once.
+			record, status, err = readExecution(ctx, executionID, true)
+		}
 		switch {
 		case err == nil && status == "succeeded":
 			ctx.Data = jsonOrText(record)
@@ -166,10 +170,20 @@ func waitForRun(ctx *Context, flags *runFlags, executionID string) error {
 	}
 }
 
-// readExecution reads one execution record back.
-func readExecution(ctx *Context, executionID string) (json.RawMessage, string, error) {
-	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet,
-		apiPath("/executions/"+url.PathEscape(executionID)), nil, nil, nil)
+// readExecution reads one execution record back, with what the run and its
+// steps took in and gave out, or without. Data that is too much to read here is
+// left out, with a warning that says so.
+func readExecution(ctx *Context, executionID string, withData bool) (json.RawMessage, string, error) {
+	var query url.Values
+	if !withData {
+		query = url.Values{"data": {"false"}}
+	}
+	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodGet, apiPath("/executions/"+url.PathEscape(executionID)), query, nil, nil)
+	if withData && tooLarge(err) {
+		ctx.Warnings = append(ctx.Warnings, "the data of this run is too much to read here, so only its steps are shown")
+
+		return readExecution(ctx, executionID, false)
+	}
 	if err != nil {
 		return nil, "", err
 	}

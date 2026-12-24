@@ -555,6 +555,72 @@ export interface Actor {
   id: string;
 }
 
+export type AnswerAppRequestInputBodyScopesItem = typeof AnswerAppRequestInputBodyScopesItem[keyof typeof AnswerAppRequestInputBodyScopesItem];
+
+
+export const AnswerAppRequestInputBodyScopesItem = {
+  'workflow:read': 'workflow:read',
+  'workflow:write': 'workflow:write',
+  'workflow:run': 'workflow:run',
+  'workflow:activate': 'workflow:activate',
+} as const;
+
+export interface AnswerAppRequestInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether to let the app in */
+  allow: boolean;
+  /**
+     * The request, from the address of the page
+     * @minLength 1
+     * @maxLength 128
+     */
+  request: string;
+  /**
+     * What the app may do. Reading is always part of it
+     * @maxItems 4
+     * @nullable
+     */
+  scopes?: AnswerAppRequestInputBodyScopesItem[] | null;
+  /**
+     * The viewer of the request that was shown
+     * @minLength 1
+     * @maxLength 64
+     */
+  viewer: string;
+}
+
+export interface AppAnswerResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The app's own address, with the answer in it. Good for one minute and one use */
+  redirectTo: string;
+}
+
+export interface AppRequestResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The account that would let it in */
+  email: string;
+  /** When the request runs out */
+  expiresAt: string;
+  /** Where the answer goes. This is what tells one app from another that uses its name */
+  host: string;
+  /** What the app calls itself. Nobody has checked it */
+  name: string;
+  /** Whether that is a program on the computer the browser runs on */
+  onThisComputer: boolean;
+  /**
+     * What the app asked for
+     * @nullable
+     */
+  scopes: string[] | null;
+  /** Stands for the account and the workspace shown here. Send it back with the answer */
+  viewer: string;
+  /** The workspace it would get into */
+  workspace: string;
+}
+
 export interface Assignment {
   id?: string;
   name: string;
@@ -705,6 +771,25 @@ export interface Condition {
   values?: unknown[] | null;
 }
 
+export interface ConnectedAppResource {
+  createdAt: string;
+  /** The account that let it in */
+  email: string;
+  /** Where the app was answered when it was let in */
+  host: string;
+  /** Also the actorKeyId of what the app does */
+  id: string;
+  /** Accurate to about a minute */
+  lastUsedAt?: string;
+  /** What the app calls itself */
+  name: string;
+  /**
+     * What it may do
+     * @nullable
+     */
+  scopes: string[] | null;
+}
+
 /**
  * Maps an n8n workflow ID to the KilasFlow workflow ID that replaces it. An Execute Workflow node or workflow tool calling a mapped ID imports calling the KilasFlow workflow, which must exist in this tenant
  */
@@ -798,7 +883,7 @@ export interface CreateAPIKeyInputBody {
      */
   label: string;
   /**
-     * workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key.
+     * workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key.
      * @maxItems 8
      * @nullable
      */
@@ -2165,6 +2250,10 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Whether AI agents are answered at /mcp, with a key that has scopes. Only on a server that requires a credential, and not with mcp.enabled off */
+  answersAgents: boolean;
+  /** Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth) */
+  appSignIn: boolean;
   /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
@@ -2268,6 +2357,13 @@ export interface ListAPIKeysOutputBody {
   readonly $schema?: string;
   /** @nullable */
   items: APIKeyResource[] | null;
+}
+
+export interface ListConnectedAppsOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** @nullable */
+  items: ConnectedAppResource[] | null;
 }
 
 export interface UserResource {
@@ -2810,7 +2906,7 @@ export interface RunWorkflowDraftInputBody {
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
-  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  /** Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. */
   triggerNodeId?: string;
 }
 
@@ -2830,13 +2926,13 @@ export interface RunWorkflowInputBody {
   readonly $schema?: string;
   /** With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. */
   destinationMode?: RunWorkflowInputBodyDestinationMode;
-  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. */
+  /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
   destinationNodeId?: string;
   /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
-  /** Trigger node this manual run starts from. Omit to run every trigger. */
+  /** Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. */
   triggerNodeId?: string;
   /** Revision to run. Omit to run the workflow's latest revision. */
   workflowVersionId?: string;
@@ -3428,6 +3524,8 @@ export type WorkflowSummaryMetadata = {[key: string]: string};
 
 export interface WorkflowSummary {
   active: boolean;
+  /** How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. */
+  failingTriggers?: number;
   id: string;
   latestRevision: number;
   /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */
@@ -3436,6 +3534,74 @@ export interface WorkflowSummary {
   /** The latest revision's tags, in the order they were written; empty when it has none */
   tags: string[];
   updatedAt: string;
+}
+
+/**
+ * poll asks the service at intervals; connection holds a subscription open
+ */
+export type WorkflowTriggerResourceKind = typeof WorkflowTriggerResourceKind[keyof typeof WorkflowTriggerResourceKind];
+
+
+export const WorkflowTriggerResourceKind = {
+  poll: 'poll',
+  connection: 'connection',
+} as const;
+
+/**
+ * What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log.
+ */
+export type WorkflowTriggerResourceProblem = typeof WorkflowTriggerResourceProblem[keyof typeof WorkflowTriggerResourceProblem];
+
+
+export const WorkflowTriggerResourceProblem = {
+  unreachable: 'unreachable',
+  timeout: 'timeout',
+  tls: 'tls',
+  address_not_allowed: 'address_not_allowed',
+  login_refused: 'login_refused',
+  no_access: 'no_access',
+  not_found: 'not_found',
+  credential_missing: 'credential_missing',
+  credential_unusable: 'credential_unusable',
+  too_large: 'too_large',
+  rate_limited: 'rate_limited',
+  service_error: 'service_error',
+  unexpected_answer: 'unexpected_answer',
+  queue_full: 'queue_full',
+  partition_offline: 'partition_offline',
+  over_limit: 'over_limit',
+  other: 'other',
+} as const;
+
+/**
+ * starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again.
+ */
+export type WorkflowTriggerResourceState = typeof WorkflowTriggerResourceState[keyof typeof WorkflowTriggerResourceState];
+
+
+export const WorkflowTriggerResourceState = {
+  starting: 'starting',
+  ok: 'ok',
+  waiting: 'waiting',
+  failing: 'failing',
+} as const;
+
+export interface WorkflowTriggerResource {
+  /** poll asks the service at intervals; connection holds a subscription open */
+  kind: WorkflowTriggerResourceKind;
+  /** When the last poll that succeeded ended. Absent for a connection. */
+  lastCheckAt?: string;
+  /** When the next poll is due. Absent for a connection, which is tried again by itself: within a minute, or within half an hour for a problem somebody has to solve. */
+  nextCheckAt?: string;
+  /** The trigger node */
+  nodeId: string;
+  nodeType: string;
+  /** What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. */
+  problem?: WorkflowTriggerResourceProblem;
+  /** When the problem began or, without one, when the connection was opened */
+  since?: string;
+  /** starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. */
+  state: WorkflowTriggerResourceState;
 }
 
 /**
@@ -3722,6 +3888,11 @@ export type ListExecutionsParams = {
   customData?: string[] | null;
 };
 
+export type GetExecutionParams = {
+  /** false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only */
+  data?: boolean;
+};
+
 export type GetExecutionBinaryParams = {
   /** Answer as an attachment to save, whatever the file's type */
   download?: boolean;
@@ -3963,6 +4134,15 @@ export const ListNotificationDeliveriesStatus = {
   delivered: 'delivered',
   dead: 'dead',
 } as const;
+
+export type GetAppRequestParams = {
+  /**
+   * The request, from the address of the page
+   * @minLength 1
+   * @maxLength 128
+   */
+  request: string;
+};
 
 export type ListSchedulesParams = {
   /**
@@ -7442,21 +7622,30 @@ export type getExecutionResponseError = (getExecutionResponseDefault) & {
 
 export type getExecutionResponse = (getExecutionResponseSuccess | getExecutionResponseError)
 
-export const getGetExecutionUrl = (id: string,) => {
+export const getGetExecutionUrl = (id: string,
+    params?: GetExecutionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/executions/${id}`
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}?${stringifiedParams}` : `/api/v1/executions/${id}`
 }
 
 /**
  * Returns durable execution state and its ordered node-run trace.
  * @summary Get a workflow execution
  */
-export const getExecution = async (id: string, options?: RequestInit): Promise<getExecutionResponse> => {
+export const getExecution = async (id: string,
+    params?: GetExecutionParams, options?: RequestInit): Promise<getExecutionResponse> => {
 
-  const res = await fetch(getGetExecutionUrl(id),
+  const res = await fetch(getGetExecutionUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -8230,6 +8419,215 @@ export const listNotificationDeliveries = async (params?: ListNotificationDelive
 
   const data: listNotificationDeliveriesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listNotificationDeliveriesResponse
+}
+
+
+
+export type listConnectedAppsResponse200 = {
+  data: ListConnectedAppsOutputBody
+  status: 200
+}
+
+export type listConnectedAppsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listConnectedAppsResponseSuccess = (listConnectedAppsResponse200) & {
+  headers: Headers;
+};
+export type listConnectedAppsResponseError = (listConnectedAppsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listConnectedAppsResponse = (listConnectedAppsResponseSuccess | listConnectedAppsResponseError)
+
+export const getListConnectedAppsUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/grants`
+}
+
+/**
+ * Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.
+ * @summary List connected apps
+ */
+export const listConnectedApps = async ( options?: RequestInit): Promise<listConnectedAppsResponse> => {
+
+  const res = await fetch(getListConnectedAppsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listConnectedAppsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listConnectedAppsResponse
+}
+
+
+
+export type disconnectAppResponse204 = {
+  data: void
+  status: 204
+}
+
+export type disconnectAppResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type disconnectAppResponseSuccess = (disconnectAppResponse204) & {
+  headers: Headers;
+};
+export type disconnectAppResponseError = (disconnectAppResponseDefault) & {
+  headers: Headers;
+};
+
+export type disconnectAppResponse = (disconnectAppResponseSuccess | disconnectAppResponseError)
+
+export const getDisconnectAppUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/oauth/grants/${id}`
+}
+
+/**
+ * Ends the app's access at once, also for a call that is under way. The workflows it made stay.
+ * @summary Disconnect an app
+ */
+export const disconnectApp = async (id: string, options?: RequestInit): Promise<disconnectAppResponse> => {
+
+  const res = await fetch(getDisconnectAppUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: disconnectAppResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as disconnectAppResponse
+}
+
+
+
+export type getAppRequestResponse200 = {
+  data: AppRequestResource
+  status: 200
+}
+
+export type getAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getAppRequestResponseSuccess = (getAppRequestResponse200) & {
+  headers: Headers;
+};
+export type getAppRequestResponseError = (getAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type getAppRequestResponse = (getAppRequestResponseSuccess | getAppRequestResponseError)
+
+export const getGetAppRequestUrl = (params: GetAppRequestParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oauth/request?${stringifiedParams}` : `/api/v1/oauth/request`
+}
+
+/**
+ * What the page shows that asks a person whether an app may use `/mcp` in their workspace. Only a browser signed in to the dashboard gets it.
+ * @summary Describe an app that asks to sign in
+ */
+export const getAppRequest = async (params: GetAppRequestParams, options?: RequestInit): Promise<getAppRequestResponse> => {
+
+  const res = await fetch(getGetAppRequestUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAppRequestResponse
+}
+
+
+
+export type answerAppRequestResponse200 = {
+  data: AppAnswerResource
+  status: 200
+}
+
+export type answerAppRequestResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type answerAppRequestResponseSuccess = (answerAppRequestResponse200) & {
+  headers: Headers;
+};
+export type answerAppRequestResponseError = (answerAppRequestResponseDefault) & {
+  headers: Headers;
+};
+
+export type answerAppRequestResponse = (answerAppRequestResponseSuccess | answerAppRequestResponseError)
+
+export const getAnswerAppRequestUrl = () => {
+
+
+
+
+  return `/api/v1/oauth/request`
+}
+
+/**
+ * Lets the app in or turns it away, once. It takes the browser of a signed-in person, on a page of this server: a key can't, nor another site. It answers 409 when another account is signed in by now than the one that was shown the request.
+ * @summary Answer an app that asks to sign in
+ */
+export const answerAppRequest = async (answerAppRequestInputBody: NonReadonly<AnswerAppRequestInputBody>, options?: RequestInit): Promise<answerAppRequestResponse> => {
+
+  const res = await fetch(getAnswerAppRequestUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', answerAppRequestInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: answerAppRequestResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as answerAppRequestResponse
 }
 
 
@@ -10712,6 +11110,57 @@ export const runWorkflowDraft = async (id: string,
 
   const data: runWorkflowDraftResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as runWorkflowDraftResponse
+}
+
+
+
+export type listWorkflowTriggersResponse200 = {
+  data: WorkflowTriggerResource[]
+  status: 200
+}
+
+export type listWorkflowTriggersResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWorkflowTriggersResponseSuccess = (listWorkflowTriggersResponse200) & {
+  headers: Headers;
+};
+export type listWorkflowTriggersResponseError = (listWorkflowTriggersResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWorkflowTriggersResponse = (listWorkflowTriggersResponseSuccess | listWorkflowTriggersResponseError)
+
+export const getListWorkflowTriggersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/workflows/${id}/triggers`
+}
+
+/**
+ * Returns the state of each trigger of an active workflow that polls a service or holds a connection open: Gmail, IMAP, RabbitMQ, Kafka and the like. A trigger that cannot log in or reach its server says so here. Webhooks, schedules and forms wait to be called and are not listed. The list is empty while the workflow is inactive.
+ * @summary List how a workflow's triggers are doing
+ */
+export const listWorkflowTriggers = async (id: string, options?: RequestInit): Promise<listWorkflowTriggersResponse> => {
+
+  const res = await fetch(getListWorkflowTriggersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listWorkflowTriggersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listWorkflowTriggersResponse
 }
 
 

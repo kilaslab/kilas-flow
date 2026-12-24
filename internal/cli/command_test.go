@@ -265,6 +265,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"workflow restore":             "restore-workflow-version",
 		"workflow publish":             "publish-workflow-version",
 		"workflow webhooks":            "list-workflow-webhooks",
+		"workflow triggers":            "list-workflow-triggers",
 		"datastore rows get":           "get-datastore-row",
 		"datastore rows count":         "count-datastore-rows",
 		"datastore rows insert":        "insert-datastore-row",

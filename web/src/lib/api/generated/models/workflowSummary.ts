@@ -9,6 +9,8 @@ import type { WorkflowSummaryMetadata } from './workflowSummaryMetadata';
 
 export interface WorkflowSummary {
   active: boolean;
+  /** How many triggers of the active workflow do not work now, because a service refuses them or cannot be reached. Absent when there are none. GET /workflows/{id}/triggers says which and why. */
+  failingTriggers?: number;
   id: string;
   latestRevision: number;
   /** The host's own key/value labels, as set with the tenant key. Absent when the workflow carries none, and always absent to an embed session. */

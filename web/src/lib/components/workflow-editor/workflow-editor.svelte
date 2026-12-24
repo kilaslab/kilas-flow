@@ -95,6 +95,7 @@
 	import Activity from '@lucide/svelte/icons/activity';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Play from '@lucide/svelte/icons/play';
+	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Save from '@lucide/svelte/icons/save';
 	import Settings from '@lucide/svelte/icons/settings';
@@ -107,7 +108,7 @@
 	import Square from '@lucide/svelte/icons/square';
 	import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
 
-	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput, WorkflowTriggerResource } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
@@ -129,6 +130,7 @@
 		resolveDefinition,
 		toggleNodesDisabled,
 		setPinnedData,
+		startLeadsTo,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -150,6 +152,7 @@
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import RunWarnings from './run-warnings.svelte';
+	import TriggerNotes from './trigger-notes.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
 	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isCharacterKey, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
@@ -165,6 +168,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
 	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
@@ -190,6 +194,7 @@
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
 	import { debugPins } from '#lib/workflow-editor/debug-execution.js';
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
+	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { toast } from 'svelte-sonner';
@@ -215,6 +220,7 @@
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
@@ -2222,8 +2228,46 @@
 		projectDocument();
 		const duration = revealDuration(displayed.nodes?.length ?? 0);
 		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
+		drawInSlices(duration > 0 ? null : to);
 		void flow.setViewport(to, { duration });
 	}
+
+	/**
+	 * Holds back most of the tiles that a view brings, and lets them follow frame
+	 * by frame, or all with the next press. Without a view, all are let in now.
+	 */
+	function drawInSlices(to: Viewport | null) {
+		stopSlices?.();
+		const drawn = new Set(Array.from(canvasRegion?.querySelectorAll<HTMLElement>('.svelte-flow__node') ?? [], (tile) => tile.dataset.id ?? ''));
+		let left = to ? tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight }) : [];
+		const show = () => {
+			const next = leaveOut({ nodes, edges }, new Set(left));
+			nodes = next.nodes;
+			edges = next.edges;
+		};
+		// Also with nothing to hold back: one that was cut short may have left some out.
+		show();
+		if (left.length === 0) return;
+		const all = () => drawInSlices(null);
+		const follow = () => {
+			left = left.slice(TILES_PER_FRAME);
+			if (left.length === 0) return all();
+			show();
+			frame = requestAnimationFrame(follow);
+		};
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
+		addEventListener('keydown', all, true);
+		addEventListener('pointerdown', all, true);
+		stopSlices = () => {
+			stopSlices = null;
+			cancelAnimationFrame(frame);
+			removeEventListener('keydown', all, true);
+			removeEventListener('pointerdown', all, true);
+		};
+	}
+	/** Ends the drawing in slices, and leaves out what still is. */
+	let stopSlices: (() => void) | null = null;
+	$effect(() => () => stopSlices?.());
 	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
 	let cancelTidy: (() => void) | null = null;
 	$effect(() => () => cancelTidy?.());
@@ -2771,6 +2815,42 @@
 	const runOverlay = createRunOverlay();
 	setRunOverlay(runOverlay);
 	let lastRun = $state.raw<ExecutionResource | null>(null);
+
+	// How the triggers of the active workflow are doing. A trigger that cannot
+	// log in or reach its server starts no runs, so there is none to say so.
+	const triggerQuery = createListWorkflowTriggers<WorkflowTriggerResource[]>(
+		() => document.id,
+		() => ({
+			query: {
+				enabled: active && Boolean(document.id),
+				// This is a note beside the work: a server that cannot answer it
+				// shows none, and is asked again as usual.
+				retry: false,
+				refetchInterval: (query) => {
+					const response = query.state.data;
+					return response ? triggerRefetchInterval(response.status === 200 ? response.data : []) : 10_000;
+				},
+				select: (response) => (response.status === 200 ? response.data : [])
+			}
+		})
+	);
+	// Turning the workflow on, and publishing over an active one, here or from the
+	// history, change which triggers there are to ask about.
+	let wasActivating = false;
+	$effect(() => {
+		const settled = wasActivating && !activating;
+		wasActivating = activating;
+		if (settled && active) untrack(() => void triggerQuery.refetch());
+	});
+	const triggers = $derived(active && !previewing ? (triggerQuery.data ?? []) : []);
+	const triggerStatuses = createTriggerStatuses();
+	$effect(() => {
+		const next = triggers;
+		untrack(() => syncTriggerStatuses(triggerStatuses, next));
+	});
+	const triggerFails = $derived(triggers.some((trigger) => triggerTone(trigger) === 'failing'));
+	let dismissedTriggerNotes = $state<string[]>([]);
+	const shownTriggerNotes = $derived(triggerNotes(triggers, draft.nodes ?? []).filter((note) => !dismissedTriggerNotes.includes(note.key)));
 	// Plain, not state: nothing renders from these, the overlay does.
 	let runSession = 0;
 	let runFeed: ExecutionEvent[] = [];
@@ -2953,11 +3033,15 @@
 	/**
 	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
 	 * It starts the way the last run did, so the server can feed that run's
-	 * outputs where they still hold and execute only what changed.
+	 * outputs where they still hold and execute only what changed. After a reload
+	 * the editor knows of no run, and that run's trigger may be gone or lead
+	 * elsewhere: then no trigger is named, and the server picks where to start. It
+	 * names no input either way, and gets that run's.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
-		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		const started = lastRun?.triggerNodeId;
+		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
 			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
@@ -3237,7 +3321,9 @@
 				<!-- One switch turns the workflow on and off; the word beside it
 				     is the state, so nothing has to be read off an icon. -->
 				<label class="inline-flex items-center gap-2" title={activating ? (active ? m.workflows_deactivating() : m.workflows_activating()) : active ? m.workflows_deactivate() : m.workflows_activate()}>
-					<span class="whitespace-nowrap {active ? 'text-success' : ''}">{active ? m.workflows_state_active() : m.editor_state_inactive()}</span>
+					<span class="inline-flex items-center gap-1 whitespace-nowrap {triggerFails ? 'text-destructive' : active ? 'text-success' : ''}" title={triggerFails ? m.trigger_active_failing() : undefined}>
+						{#if triggerFails}<PlugZap aria-hidden="true" class="size-3.5" />{/if}{active ? m.workflows_state_active() : m.editor_state_inactive()}
+					</span>
 					<Switch
 						size="sm"
 						bind:checked={() => active, () => void toggleActivation()}
@@ -3292,6 +3378,7 @@
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.workflows_activation_failed({ message: activationError })}</p>
 	{/if}
 	<ActivationNotices {notices} onDismiss={(key) => onDismissNotice?.(key)} />
+	<TriggerNotes notes={shownTriggerNotes} canShow={hasNode} onShow={(nodeID) => void focusNode(nodeID)} onDismiss={(key) => (dismissedTriggerNotes = [...dismissedTriggerNotes, key])} />
 
 	<!-- A preview looks exactly like the editor, so it has to say that it is one
 	     and offer the way back in the same breath. Without this strip the only
@@ -3639,7 +3726,7 @@
 				<div class="flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
-							<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 						</div>
 						{@render lastRunSection(false)}
 						{#if shown.definition.version !== shown.node.typeVersion}
@@ -3686,7 +3773,7 @@
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
 				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
@@ -3701,7 +3788,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -3796,7 +3883,10 @@
 			canPublish={history.canPublish}
 			canUnpublish={history.canUnpublish}
 			onRestored={history.onRestored}
-			onPublished={history.onPublished}
+			onPublished={(...published) => {
+				history.onPublished(...published);
+				void triggerQuery.refetch();
+			}}
 			onUnpublished={history.onUnpublished}
 			onIssues={(next) => (historyIssues = next)}
 		/>

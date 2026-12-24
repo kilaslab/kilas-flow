@@ -4,9 +4,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"reflect"
@@ -23,6 +25,7 @@ import (
 	"github.com/knadh/koanf/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -71,6 +74,73 @@ type Config struct {
 	AI            AI            `koanf:"ai"`
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
+	MCP           MCP           `koanf:"mcp"`
+}
+
+// MCP configures the address AI agents connect to, /mcp on this server.
+type MCP struct {
+	// Enabled says whether the server answers agents at /mcp.
+	//
+	// An agent reaches nothing there without an API key that has scopes, and
+	// then only what the same key may do through the API. A server that asks
+	// nobody to sign in does not answer agents, whatever this says.
+	Enabled bool `koanf:"enabled"`
+	// OAuth lets an app sign in to /mcp instead of bringing a key, which is the
+	// only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+	// account here opens the app's request in the browser, sees where the answer
+	// goes and chooses what the app may do. Settings lists the connected apps.
+	//
+	// Any app may ask, so the page to do it on is open to whoever can reach this
+	// server. It needs server.public_url with https, or http on localhost.
+	//
+	// Turning it off takes the access of the connected apps away until it is on
+	// again. Settings goes on listing them, so that you can disconnect them.
+	OAuth bool `koanf:"oauth"`
+}
+
+// validateMCPOAuth refuses a sign-in for apps that could not work. All its
+// addresses are made from server.public_url, and what goes through them opens a
+// workspace, so nobody on the way may read it.
+func (c Config) validateMCPOAuth() error {
+	if !c.MCP.OAuth {
+		return nil
+	}
+	if !c.MCP.Enabled {
+		return errors.New("mcp.oauth lets apps sign in to /mcp, which mcp.enabled turns off: turn mcp.enabled on, or mcp.oauth off")
+	}
+	address := strings.TrimSpace(c.Server.PublicURL)
+	if address == "" {
+		return errors.New("mcp.oauth needs server.public_url, the https address apps reach this server at, such as https://flows.example.com")
+	}
+	parsed, err := url.Parse(address)
+	switch {
+	case err != nil:
+		return fmt.Errorf("server.public_url: %w", err)
+	case parsed.Scheme != "https" && !isLoopbackHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url to start with https (http only on localhost), and it is %q", address)
+	// A bare ? or # is no part of what url.Parse returns, and would end up in
+	// the middle of every address made from this one.
+	case strings.Trim(parsed.Path, "/") != "", strings.ContainsAny(address, "?#"):
+		return fmt.Errorf("mcp.oauth needs server.public_url without a path, ? or #, and it is %q", address)
+	case !embed.IsPlainHost(parsed.Host) || isUnspecifiedHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url with the host name apps reach this server at, such as https://flows.example.com, and it is %q", address)
+	}
+	return nil
+}
+
+// isUnspecifiedHost says whether a host is an address a server listens on and
+// nobody can go to.
+func isUnspecifiedHost(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Server holds HTTP listener settings.
@@ -1301,7 +1371,8 @@ type Code struct {
 	// a worker, never the server; on Linux a worker that outgrows this in one
 	// step is stopped by an address-space limit of four times it plus 3 GiB,
 	// or by the kernel, which is asked to choose workers first. Budget up to
-	// javascript_max_concurrent workers of this size. Zero means 1024.
+	// javascript_max_concurrent workers of this size. Zero means 1024, or half
+	// the container's memory limit where that is less.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_HEAP_CEILING_MB. Default: 0.
 	JavaScriptHeapCeilingMB int `koanf:"javascript_heap_ceiling_mb"`
 
@@ -1776,6 +1847,7 @@ func Default() Config {
 			MaxProcesses:   16,
 			MaxOutputBytes: 4 << 20,
 		},
+		MCP: MCP{Enabled: true},
 		Commands: Commands{
 			Mode:           CommandsAuto,
 			Root:           "./data/commands",
@@ -2246,6 +2318,9 @@ func (c Config) Validate() error {
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
 		return err
 	}
+	if err := c.validateMCPOAuth(); err != nil {
+		return err
+	}
 
 	// Zero is the default. A negative limit is a mistake, and taken for the
 	// default it would let in what somebody meant to keep out.
@@ -2381,7 +2456,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("code.javascript_max_concurrent %d must not be negative; zero means one per CPU", c.Code.JavaScriptMaxConcurrent)
 	}
 	if c.Code.JavaScriptHeapCeilingMB < 0 {
-		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means 1024", c.Code.JavaScriptHeapCeilingMB)
+		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means the default", c.Code.JavaScriptHeapCeilingMB)
 	}
 	if err := validateJavaScriptWorkerUser(c.Code); err != nil {
 		return err

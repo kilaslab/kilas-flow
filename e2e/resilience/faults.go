@@ -69,8 +69,11 @@ type bench struct {
 	runsOfLong map[string]string
 }
 
-// scenarios is the matrix. Leases are 30 seconds, the shortest the server
-// takes, so a run whose worker died waits that long.
+// lease is how long the server's leases last, and so how long a run whose
+// worker died waits.
+const lease = time.Minute
+
+// scenarios is the matrix.
 func scenarios() []scenario {
 	return []scenario{
 		{
@@ -175,7 +178,7 @@ func scenarios() []scenario {
 						return err
 					}
 					if held > 0 {
-						pause(ctx, 42*time.Second)
+						pause(ctx, lease+15*time.Second)
 						bench.lines[0].thaw()
 						return nil
 					}

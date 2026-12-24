@@ -16,6 +16,8 @@ import (
 	"github.com/twmb/franz-go/pkg/kbin"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kmsg"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // Budget is memory this client shares with others. It waits until there is room
@@ -207,8 +209,18 @@ type RecordError struct {
 	Record bool
 	// Raise says that a higher webhook.max_body_bytes helps.
 	Raise bool
+	// Unreadable says that its format is the trouble, and not its size.
+	Unreadable bool
 	// Reason completes "the batch at offset 5 ...".
 	Reason string
+}
+
+// TriggerProblem implements the interface of package triggerproblem.
+func (err *RecordError) TriggerProblem() triggerproblem.Code {
+	if err.Unreadable {
+		return triggerproblem.Other
+	}
+	return triggerproblem.TooLarge
 }
 
 func (err *RecordError) Error() string {
@@ -526,7 +538,7 @@ func (l limits) batchCost(raw []byte) (int64, *RecordError) {
 	magic, attributes := raw[16], raw[17]
 	if magic < 2 {
 		if attributes&7 != 0 {
-			return 0, &RecordError{Offset: offset, Next: offset + 1, Reason: "is compressed in the format Kafka used before version 0.11, which this server does not read"}
+			return 0, &RecordError{Offset: offset, Next: offset + 1, Unreadable: true, Reason: "is compressed in the format Kafka used before version 0.11, which this server does not read"}
 		}
 		return recordOverhead + oldMessageOverhead, nil
 	}

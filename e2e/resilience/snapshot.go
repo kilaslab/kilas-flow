@@ -182,6 +182,12 @@ func compare(where string, before, after any) []Difference {
 			if slices.Contains(notData, key) || key == "updatedAt" && strings.HasPrefix(where, "schedules") {
 				continue
 			}
+			// Where an export puts a node is worked out for n8n's tiles, and a
+			// release may work it out better. The stored place is compared in the
+			// workflow itself.
+			if key == "position" && strings.Contains(where, "/export.workflow.nodes[") {
+				continue
+			}
 			value, there := current[key]
 			if key == "lastRunAt" && strings.HasPrefix(where, "schedules") && firedSince(old[key], value) {
 				continue

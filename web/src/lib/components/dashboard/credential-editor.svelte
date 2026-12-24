@@ -3,7 +3,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 
-	import { message } from '#lib/api/http.js';
+	import { holdPage, message } from '#lib/api/http.js';
 	import {
 		createCredential,
 		getCredential,
@@ -80,6 +80,9 @@
 	}
 
 	let open = $state(false);
+	// A background request that finds the session gone must not take a half-filled
+	// form with it.
+	$effect(() => (open ? holdPage() : undefined));
 	let typeLocked = $state(false);
 	let editing = $state<CredentialResource | null>(null);
 	let name = $state('');

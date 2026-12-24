@@ -9,6 +9,9 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## 0.2.0
 
+- **Additive**: `listWorkflowTriggers` says how the triggers of an active workflow
+  that poll or hold a connection open are doing, and what is wrong with one that
+  starts nothing. `listWorkflows` counts those as `failingTriggers`.
 - **Additive**: `listEventSubscriptions` lists the host event types at least one
   active workflow listens for, so a host can publish only those.
 - **Additive**: `createEmbedSession` takes `testRuns`, which makes every run the

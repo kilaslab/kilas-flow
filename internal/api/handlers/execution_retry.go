@@ -103,7 +103,7 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 		}
 	}
 
-	if err := handler.confinedRetryProblem(ctx, record, options); err != nil {
+	if err := handler.confinedRetryProblem(ctx, record, &options); err != nil {
 		return nil, err
 	}
 
@@ -336,8 +336,8 @@ func (handler *Executions) WithCredentials(store repository.CredentialRepository
 //
 // The check follows the revision the retry would execute, as a run's does: a
 // retry on the current revision is checked against the workflow's latest
-// document, the one `run` checks.
-func (handler *Executions) confinedRetryProblem(ctx context.Context, record execution.Record, options repository.RetryOptions) error {
+// document, the one `run` checks, and options then name that revision.
+func (handler *Executions) confinedRetryProblem(ctx context.Context, record execution.Record, options *repository.RetryOptions) error {
 	if _, _, caller, confined := confinedCaller(ctx); !confined {
 		return nil
 	} else if handler.workflows == nil {
@@ -352,6 +352,7 @@ func (handler *Executions) confinedRetryProblem(ctx context.Context, record exec
 		if err != nil {
 			return serverProblem(ctx, "workflow lookup failed", err)
 		}
+		options.CheckedRevision = stored.LatestVersion.ID
 		return confinedDocumentProblem(ctx, handler.credentials, tenant, stored.LatestVersion.Document)
 	}
 	document, err := handler.documentRan(ctx, tenant, record)

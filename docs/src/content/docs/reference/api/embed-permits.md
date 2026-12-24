@@ -20,6 +20,7 @@ An allowed operation can still be refused. A run of another workflow and another
 | [`POST /api/v1/workflows/validate`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}/webhooks`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
+| [`GET /api/v1/workflows/{id}/triggers`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`GET /api/v1/workflows/{id}/contract`](/reference/api/workflows/) | yes | yes | yes | yes | yes | no | no |
 | [`PUT /api/v1/workflows/{id}`](/reference/api/workflows/) | no | yes | no | no | no | no | no |
 | [`POST /api/v1/workflows/{id}/run`](/reference/api/workflows/) | no | no | yes | no | no | no | no |
@@ -94,6 +95,10 @@ No scope opens these.
 | [`GET /api/v1/api-keys`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`POST /api/v1/api-keys`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`DELETE /api/v1/api-keys/{id}`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`GET /api/v1/oauth/request`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`POST /api/v1/oauth/request`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`GET /api/v1/oauth/grants`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`DELETE /api/v1/oauth/grants/{id}`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`POST /api/v1/stream-tickets`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`GET /api/v1/schedules`](/reference/api/schedules/) | `403` This embed session cannot manage schedules. |
 | [`POST /api/v1/schedules`](/reference/api/schedules/) | `403` This embed session cannot manage schedules. |

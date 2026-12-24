@@ -3,15 +3,18 @@ package poller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -192,22 +195,18 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	}
 	next := now.Add(interval)
 	if !found {
-		_ = service.postpone(ctx, due, next)
-		return 0, fmt.Errorf("no poll handler for %s", due.Cursor.NodeType)
+		return 0, service.postpone(ctx, due, next, fmt.Errorf("no poll handler for %s", due.Cursor.NodeType))
 	}
 	if due.WorkflowVersionID == "" {
-		_ = service.postpone(ctx, due, next)
-		return 0, fmt.Errorf("workflow has no active revision")
+		return 0, service.postpone(ctx, due, next, fmt.Errorf("workflow has no active revision"))
 	}
 	version, err := service.versions.GetVersionByID(ctx, repository.TenantScope{ID: due.Cursor.TenantID}, due.Cursor.WorkflowID, due.WorkflowVersionID)
 	if err != nil {
-		_ = service.postpone(ctx, due, next)
-		return 0, err
+		return 0, service.postpone(ctx, due, next, err)
 	}
 	node, ok := findNode(version.Document, due.Cursor.NodeID)
 	if !ok {
-		_ = service.postpone(ctx, due, next)
-		return 0, fmt.Errorf("poll node %s is no longer in the document", due.Cursor.NodeID)
+		return 0, service.postpone(ctx, due, next, fmt.Errorf("poll node %s is no longer in the document", due.Cursor.NodeID))
 	}
 	// The rules are read from the version that polls, not from the cursor row,
 	// so the next time always belongs to what is published. Only that time is
@@ -228,8 +227,7 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 		return err
 	}, "poll", due.Cursor.ID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID)
 	if err != nil {
-		_ = service.postpone(ctx, due, service.retryAt(due, now, next))
-		return 0, err
+		return 0, service.postpone(ctx, due, service.retryAt(due, now, next), err)
 	}
 	if cursor == "" {
 		cursor = due.Cursor.Cursor
@@ -238,14 +236,12 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	for _, payloadItem := range items {
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
-			_ = service.postpone(ctx, due, service.retryAt(due, now, next))
-			return queued, fmt.Errorf("encode poll item: %w", marshalErr)
+			return queued, service.postpone(ctx, due, service.retryAt(due, now, next), fmt.Errorf("encode poll item: %w", marshalErr))
 		}
 		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
-			_ = service.postpone(ctx, due, service.retryAt(due, now, next))
-			return queued, fmt.Errorf("queue polled execution: %w", err)
+			return queued, service.postpone(ctx, due, service.retryAt(due, now, next), queueProblem(err))
 		}
 		queued++
 	}
@@ -315,10 +311,22 @@ func (service *Service) complete(ctx context.Context, due repository.DuePoll, cu
 	return service.cursors.Complete(ctx, due, cursor, next, service.workerID)
 }
 
-// postpone ends a poll that failed: its cursor and its last poll stay as they
-// are, and the next one tries again from there.
-func (service *Service) postpone(ctx context.Context, due repository.DuePoll, next time.Time) error {
-	return service.cursors.Postpone(ctx, due, next, service.workerID)
+// postpone ends a poll that failed with failure, and returns it: its cursor and
+// its last poll stay as they are, and the next one tries again from there. What
+// kind of failure it was is kept for the editor; the log has the rest.
+func (service *Service) postpone(ctx context.Context, due repository.DuePoll, next time.Time, failure error) error {
+	_ = service.cursors.Postpone(ctx, due, next, service.workerID, triggerproblem.Of(failure))
+	return failure
+}
+
+// queueProblem names a run that could not be queued. Whatever else went wrong is
+// this server's own trouble, and not of the service the trigger asks.
+func queueProblem(err error) error {
+	problem := triggerproblem.Other
+	if errors.Is(err, execution.ErrTenantQueueFull) {
+		problem = triggerproblem.QueueFull
+	}
+	return triggerproblem.As(problem, fmt.Errorf("queue polled execution: %w", err))
 }
 
 // Start runs Tick on an interval until the context is cancelled.

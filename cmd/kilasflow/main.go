@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/agentmcp"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -50,6 +51,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/jsworker"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -260,6 +262,7 @@ func run(args []string) error {
 	case *resetPassword != "":
 		return resetAccountPassword(ctx, repository.NewAuthStore(db.DB), *resetPassword, os.Stdin, os.Stdout)
 	}
+	warnAboutTheClock(ctx, db, log)
 	// The row store behind data tables and the datastore node. Built here
 	// because this is the only place holding the database handle and the
 	// table prefix together; the API, the node executors and the option
@@ -1299,23 +1302,38 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
+	// Off, both stay nil, and nil has to reach the endpoint as no interface at
+	// all.
+	var apps *mcpoauth.Server
+	var signedInApps agentmcp.SignedInApps
+	appGrants := repository.NewOAuthStore(db.DB)
+	if cfg.MCP.Enabled && cfg.MCP.OAuth {
+		apps = mcpoauth.New(mcpoauth.Options{
+			Store: appGrants, SignIn: signIn, Sessions: dashboardSessions(cfg, signIn, authIssuer, authStore),
+			PublicURL: cfg.Server.PublicURL, HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
+		})
+		signedInApps = apps
+	}
+	go mcpoauth.Sweep(ctx, appGrants, log)
 	server := api.NewServer(api.Deps{
-		Config:           cfg,
-		Logger:           log,
-		DB:               handlers.Pinger(db),
-		NodeRegistry:     nodeRegistry,
-		Workflows:        workflows,
-		Executions:       executions,
-		Binaries:         binaries,
-		Datastores:       datastoreEngine,
-		Schedules:        schedules,
-		Variables:        variables,
-		EndpointKeys:     endpointKeys,
-		EndpointRequests: endpointRequests,
-		Overview:         repository.NewOverviewStore(db.DB),
-		Usage:            repository.NewUsageStore(db.DB),
-		NotificationLog:  outbox,
-		Webhook:          webhookHandler,
+		Config:            cfg,
+		Logger:            log,
+		DB:                handlers.Pinger(db),
+		NodeRegistry:      nodeRegistry,
+		Workflows:         workflows,
+		Executions:        executions,
+		Binaries:          binaries,
+		Datastores:        datastoreEngine,
+		Schedules:         schedules,
+		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		CredentialRepairs: repository.NewPollCursorStore(db.DB),
+		Variables:         variables,
+		EndpointKeys:      endpointKeys,
+		EndpointRequests:  endpointRequests,
+		Overview:          repository.NewOverviewStore(db.DB),
+		Usage:             repository.NewUsageStore(db.DB),
+		NotificationLog:   outbox,
+		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
@@ -1323,12 +1341,20 @@ func run(args []string) error {
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
-		TriggerCoordinator:  triggerCoordinator,
-		ActivationAdvisor:   nodes.DatastoreAdvice(datastoreEngine),
-		Events:              eventBroker,
-		EmbedIssuer:         embedIssuer,
-		Tenants:             handlers.NewSignInTenants(signIn),
-		SignIn:              signIn,
+		TriggerCoordinator: triggerCoordinator,
+		ActivationAdvisor:  nodes.DatastoreAdvice(datastoreEngine),
+		Events:             eventBroker,
+		EmbedIssuer:        embedIssuer,
+		Tenants:            handlers.NewSignInTenants(signIn),
+		SignIn:             signIn,
+		Agents: func(router http.Handler) http.Handler {
+			return agentmcp.New(agentmcp.Options{
+				API: router, SignIn: signIn, Keys: authStore, Apps: signedInApps, Version: version,
+				PublicURL: cfg.Server.PublicURL, Logger: log,
+			})
+		},
+		Apps:                apps,
+		AppGrants:           appGrants,
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,
@@ -1479,6 +1505,17 @@ type chatWiring struct {
 	workflows   middleware.WorkflowReader
 }
 
+// dashboardSessions knows who is signed in to the dashboard, for a request
+// outside the API: the same cookie and the same check of the account.
+func dashboardSessions(cfg config.Config, signIn middleware.SignIn, issuer *auth.Issuer, accounts repository.AuthRepository) *middleware.SessionGate {
+	return middleware.NewSessionGate(middleware.AuthOptions{
+		SignIn:   signIn,
+		Sessions: issuer,
+		Users:    accounts,
+		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
+	})
+}
+
 // wireChat gives the webhook boundary what a public chat needs beyond a
 // webhook's.
 //
@@ -1495,12 +1532,7 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 		func(tenant repository.TenantScope) engine.CredentialResolver {
 			return engine.NewTenantCredentials(wiring.credentials, tenant)
 		}))
-	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		SignIn:   wiring.signIn,
-		Sessions: wiring.authIssuer,
-		Users:    wiring.authStore,
-		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
-	})
+	sessions := dashboardSessions(cfg, wiring.signIn, wiring.authIssuer, wiring.authStore)
 	// A nil issuer must reach the check as a nil interface, not a typed nil:
 	// see the same care in api.NewServer.
 	var embeds middleware.EmbedVerifier
@@ -1552,6 +1584,25 @@ func (role processRole) runsWorkers() bool {
 // so a due time still fires exactly once.
 func (role processRole) runsScheduler() bool {
 	return role == processRoleBoth || role == processRoleAPI
+}
+
+// clockTolerance is how far this machine's clock may be from the database's
+// before the log says so. A worker takes over runs that are still going once
+// it is two thirds of a lease, forty seconds, ahead of the others.
+const clockTolerance = 10 * time.Second
+
+func warnAboutTheClock(ctx context.Context, db *database.DB, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ahead, err := repository.ClockDifference(ctx, db.DB)
+	if err != nil {
+		log.Debug("the clock was not compared with the database's", "error", err)
+		return
+	}
+	if ahead.Abs() > clockTolerance {
+		log.Warn("this machine's clock and the database's differ. Run NTP on both: a worker whose clock is 40 seconds ahead of another's starts runs a second time while they are still going",
+			"ahead", ahead.Round(time.Millisecond).String())
+	}
 }
 
 // validateRoleForDriver refuses a multi-process configuration on a driver
@@ -2012,6 +2063,12 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			return nil, nil, fmt.Errorf("code.javascript_engine node, code.javascript_node_path %q: %w", cfg.JavaScriptNodePath, err)
 		}
 	}
+	container := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, container)
+	if cfg.JavaScriptHeapCeilingMB == 0 && heapCeiling < jsrun.DefaultHeapCeiling {
+		log.Info("each JavaScript Code node is held to half the container's memory",
+			"limitMiB", heapCeiling>>20, "containerMiB", container>>20, "key", "code.javascript_heap_ceiling_mb")
+	}
 	pool := jsworker.New(jsworker.Options{
 		Node: node,
 		Limits: jsrun.Limits{
@@ -2022,7 +2079,7 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			MaxHostCalls:    cfg.JavaScriptMaxHostCalls,
 		},
 		MaxConcurrent: cfg.JavaScriptMaxConcurrent,
-		HeapCeiling:   javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB),
+		HeapCeiling:   heapCeiling,
 		Logger:        log.With("component", "javascript-workers"),
 		UID:           cfg.JavaScriptWorkerUID,
 		GID:           cfg.JavaScriptWorkerGID,
@@ -2041,17 +2098,6 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 		log.Info("JavaScript Code nodes run on Node.js", "version", node.Version, "path", node.Path)
 	}
 	return nodes.WithJSRunner(pool), pool.Close, nil
-}
-
-// javaScriptHeapCeiling is the live heap at which one worker's script is
-// stopped: the configured size, else the runtime's default. Each worker is
-// its own process, so the ceiling is per worker, and a worker that exceeds
-// it in one step is stopped by its address-space limit or the kernel instead.
-func javaScriptHeapCeiling(configuredMB int) uint64 {
-	if configuredMB > 0 {
-		return uint64(configuredMB) << 20
-	}
-	return jsrun.DefaultHeapCeiling
 }
 
 // javaScriptAvailability reports the JavaScript Code node unavailable only

@@ -44,6 +44,7 @@ const OPERATION_COVERAGE = {
 	'restore-workflow-version': 'restoreWorkflowVersion',
 	'list-workflow-publish-events': 'listWorkflowPublishEvents',
 	'list-workflow-webhooks': 'listWorkflowWebhooks',
+	'list-workflow-triggers': 'listWorkflowTriggers',
 	'get-workflow-contract': 'getWorkflowContract',
 	'list-variables': 'listVariables',
 	'create-variable': 'createVariable',
@@ -166,6 +167,15 @@ const OPERATION_COVERAGE = {
  * on an exclusion without one.
  */
 const EXCLUSIONS = {
+	// handlers/connected_apps.go: the apps a person let in to /mcp.
+	'list-connected-apps':
+		'It lists the apps people signed in to /mcp, for the Settings page. A host manages its tenants, not the ' +
+		'assistants of the people in them.',
+	'disconnect-app': 'It is the button beside that list.',
+	'get-app-request':
+		'It is what the page that asks "let this app in?" reads. It takes only the session of a signed-in person, ' +
+		'which a KilasFlowClient, holding a key, never has.',
+	'answer-app-request': 'It is the answer to that page, and takes only the same session.',
 	// handlers/setup.go: the page a new server opens with.
 	'get-setup':
 		'It says whether the server still waits for its owner account, which is over before a host has a key to ' +

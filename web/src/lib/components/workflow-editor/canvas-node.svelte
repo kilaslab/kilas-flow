@@ -8,6 +8,7 @@
 	import Pin from '@lucide/svelte/icons/pin';
 	import PinOff from '@lucide/svelte/icons/pin-off';
 	import Play from '@lucide/svelte/icons/play';
+	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Power from '@lucide/svelte/icons/power';
 	import PowerOff from '@lucide/svelte/icons/power-off';
@@ -55,6 +56,7 @@
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
 	import { getRunOverlay } from '#lib/workflow-editor/run-overlay.svelte.js';
+	import { getTriggerStatuses, triggerStatusText, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { markdownRuns, stickyPalette } from '#lib/workflow-editor/sticky.js';
 
 	import NodeToolbarFrame from './node-toolbar-frame.svelte';
@@ -124,6 +126,11 @@
 	const stale = $derived(Boolean(run) && (overlay?.stale.has(id) ?? false));
 	const runVisual = $derived(runState(run));
 	const runNote = $derived(runCaption(run));
+	// How the trigger of the active workflow is doing, for one that polls or
+	// holds a connection open. Read by key, as the run is.
+	const triggerStatuses = getTriggerStatuses();
+	const trigger = $derived(triggerStatuses?.get(id) ?? null);
+	const tone = $derived(trigger ? triggerTone(trigger) : null);
 	const annotation = $derived(isAnnotation(data.definition));
 	// The tile says these with an icon, a badge and a colour. The node's name
 	// belongs to Svelte Flow, so they go in its description (document.ts).
@@ -132,6 +139,7 @@
 			data.definition.displayName,
 			node.disabled ? m.canvas_node_disabled() : '',
 			data.pinned ? m.canvas_node_pinned() : '',
+			trigger ? triggerStatusText(trigger) : '',
 			run ? runStateLabel(run) : '',
 			run && stale ? m.canvas_run_stale() : ''
 		]
@@ -461,6 +469,24 @@
 				title={data.validationMessage}
 			>
 				!
+			</span>
+		{/if}
+
+		{#if trigger && tone}
+			<!-- On the left edge, which a trigger has free: no input is there. The
+			     words are in the node's description, the panel and the note above
+			     the canvas; one that works is a dot. -->
+			<span
+				aria-hidden="true"
+				data-trigger-state={tone}
+				title={triggerStatusText(trigger)}
+				class="absolute top-1/2 left-0 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-(--kf-canvas) {tone === 'failing'
+					? 'size-6 bg-(--kf-danger-fill) text-(--kf-danger-fill-fg)'
+					: tone === 'warning'
+						? 'size-6 bg-card text-warning'
+						: `size-3 ${tone === 'ok' ? 'bg-success' : 'bg-muted-foreground'}`}"
+			>
+				{#if tone === 'failing'}<PlugZap class="size-3.5" />{:else if tone === 'warning'}<TriangleAlert class="size-3.5" />{/if}
 			</span>
 		{/if}
 

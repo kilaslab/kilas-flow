@@ -112,6 +112,7 @@ import type {
 	WorkflowPublishEventResource,
 	WorkflowResource,
 	WorkflowSummary,
+	WorkflowTriggerResource,
 	WorkflowVersionListResource,
 	WorkflowVersionResource,
 } from './generated/models.js';
@@ -128,8 +129,8 @@ export { KilasFlowError } from './http.js';
  * Publishing and activation are each opted into on their own:
  * `workflow:publish` pins a revision as the version production traffic runs,
  * and `workflow:activate` turns the workflow on and off. `workflow:write` grants
- * neither, and neither grants the other. Both are for embed sessions only; an
- * API key cannot be minted with them.
+ * neither, and neither grants the other. An API key can hold
+ * `workflow:activate`, but not `workflow:publish`.
  */
 export type EmbedScope =
 	| 'workflow:read'
@@ -885,6 +886,15 @@ export class KilasFlowClient {
 	 */
 	listWorkflowWebhooks(workflowId: string, signal?: AbortSignal): Promise<WebhookRouteResource[]> {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/webhooks`, { signal });
+	}
+
+	/**
+	 * Lists how the triggers that poll a service or hold a connection open are
+	 * doing. One whose `state` is `failing` starts no runs, and `problem` says
+	 * why. Empty while the workflow is inactive.
+	 */
+	listWorkflowTriggers(workflowId: string, signal?: AbortSignal): Promise<WorkflowTriggerResource[]> {
+		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/triggers`, { signal });
 	}
 
 	/**

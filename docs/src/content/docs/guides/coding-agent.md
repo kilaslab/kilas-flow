@@ -294,6 +294,9 @@ start which subscriptions it found.
   proxy. Whoever controls the prompt and a server that listens on every port can carry
   the folder's contents out. A firewall around the container closes this.
 - **Linux before 6.7**, in such a container, cannot limit TCP at all.
+- **What it says over `https`** is its own. The outbound rules check which address a
+  command connects to, and cannot see the `Host` header or anything else inside. An
+  internal service on port 443 that you opened to workflows must guard itself.
 - **Names, sizes and dates** of any file the server's user can reach are visible to the
   agent, but not what is in them.
 - **Disk and memory** have no limit of their own. Put the workspace on a volume with a

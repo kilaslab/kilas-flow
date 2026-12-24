@@ -124,6 +124,11 @@ func (fake *fakeGoogle) saw(challenge string) {
 // fake token endpoint.
 func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *repository.GORMCredentialStore) {
 	t.Helper()
+	return oauthAPIWith(t, publicURL, fake, nil)
+}
+
+func oauthAPIWith(t *testing.T, publicURL string, fake *fakeGoogle, repairs repository.CredentialRepairs) (http.Handler, *repository.GORMCredentialStore) {
+	t.Helper()
 	cfg := config.Default()
 	cfg.Server.PublicURL = publicURL
 	cfg.Google.ClientID = "platform-client"
@@ -132,10 +137,11 @@ func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *
 		signingKey[index] = byte(index + 3)
 	}
 	return credentialAPI(t, api.Deps{
-		Config:          cfg,
-		OAuthSigningKey: signingKey,
-		OAuthTokenURL:   fake.server.URL,
-		OAuthHTTP:       fake.server.Client(),
+		Config:            cfg,
+		CredentialRepairs: repairs,
+		OAuthSigningKey:   signingKey,
+		OAuthTokenURL:     fake.server.URL,
+		OAuthHTTP:         fake.server.Client(),
 		// Without this the account call would go to Google itself.
 		OAuthIdentityURL: fake.identityURL(),
 		// Microsoft's token endpoint is the same fake, under the tenant.

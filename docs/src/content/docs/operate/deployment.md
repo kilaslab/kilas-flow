@@ -95,11 +95,10 @@ connections each process takes.
 ### What every process needs
 
 - **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
-- **The same clock.** Run NTP on every machine. A worker whose clock is two thirds of a
-  [lease](#stopping-a-process) ahead takes over runs that are still going, and their HTTP
-  calls and messages happen twice.
-- **The same [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout).**
-  A worker judges the others by its own setting.
+- **The same clock.** Run NTP on every machine. A worker whose clock is 40 seconds ahead of
+  the others takes over runs that are still going, and their HTTP calls and messages
+  happen twice. The log warns at the start when a clock is 10 seconds away from the
+  database's.
 - **The same keys and the same files.** Give them the same `KILASFLOW_` variables, and one
   [shared volume](/operate/deploy-for-saas/#shared-files) for `binary.root`.
 - **`ai.memory_store: database`**, which is the default. With `memory`, each process
@@ -120,9 +119,13 @@ writes the [request log](/concepts/api-endpoints/#monitoring) for up to 4 second
 is too short, so `compose.yaml` sets `stop_grace_period: 20s`. Kubernetes waits 30
 seconds.
 
-If a process is killed, another worker starts its runs again from the first step once
-their lease has run out. A lease is twice `execution.default_timeout`, so four minutes
-by default.
+If a process is killed, another worker starts its runs again from the first step, or
+from the wait they had come through, within about a minute. That is how long a lease
+lasts: a worker renews it every 20 seconds while its run goes on.
+
+Runs that were cut off twice make their third and last attempt one after another, so that
+the one that brings the server down is found out and the others get through. The next
+one starts when the last has ended, or after five minutes.
 
 ## Sharing a database with your app
 
@@ -142,8 +145,16 @@ are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 (one per CPU by default). Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
-(1 GiB) while it runs. When memory runs out on Linux, the kernel stops a script before
-it stops the server.
+while it runs: 1 GiB, or half the container's limit where that is less.
+
+The limit is for one script. Two hungry ones at once can still fill a small container,
+because only `code.javascript_max_concurrent` bounds how many run. Set it so that this many
+scripts, at a quarter more than the limit each, fit beside the server. With
+`code.javascript_engine: node`, count 192 MiB more than the limit for each.
+
+When memory runs out on Linux, the kernel stops a script before it stops the server.
+Kubernetes from 1.28 ends the whole container instead (on cgroup v2, unless the kubelet
+has `singleProcessOOMKill`), so leave more room there.
 
 ## Logs and stored runs
 

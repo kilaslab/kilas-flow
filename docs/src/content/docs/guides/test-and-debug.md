@@ -18,9 +18,9 @@ not have to be active.
 | Chat | A message in the chat below the canvas. Sending one saves your changes. |
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
-previous nodes**, in the right-click menu, stops just before it. Both use the outputs of
-your last run where nothing changed, so press **Execute** once first, also after you
-reload the editor. **Stop run** ends a run.
+previous nodes**, in the right-click menu, stops just before it. Both start with the data
+of your last run and use its outputs where nothing changed, so press **Execute** once
+first. **Stop run** ends a run.
 
 These are real runs: a node that sends a message sends it. The **Test run** button with
 the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
@@ -79,6 +79,18 @@ builds one.
 
 A node's **Settings** tab lets it [try again or go on after a
 failure](/concepts/execution-model/#failure-retries-and-tolerance).
+
+### A trigger that starts nothing
+
+Mail, Google, RSS, RabbitMQ and Kafka triggers ask another service for work. When that
+fails there is no run to look at, so the editor tells you, above the canvas, on the
+trigger and in its panel, with what is wrong and when it tries again. The list of
+workflows shows **Trigger failing**. Once you change a credential or publish the
+workflow, it tries again at once.
+
+The message never holds an address or a login. The error itself is in the server's log.
+Your backend can read the same from
+[`GET /api/v1/workflows/{id}/triggers`](/reference/api/workflows/#list-how-a-workflows-triggers-are-doing).
 
 ## What you see, and what to do
 

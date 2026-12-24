@@ -70,10 +70,11 @@ func timedOut(limit time.Duration) error {
 	return named(ErrTimeLimit, fmt.Sprintf("code exceeded its %s time limit", limit))
 }
 
-// outOfMemory is the one memory-limit failure.
+// outOfMemory is the one memory-limit failure. It names the setting, since the
+// default follows the container and so can shrink with it.
 func outOfMemory(ceiling uint64) error {
 	return named(ErrMemoryLimit, fmt.Sprintf(
-		"code was stopped because the server's memory for scripts reached its %s ceiling", byteSize(int64(ceiling))))
+		"code was stopped because the server's memory for scripts reached its %s ceiling, which an operator raises with code.javascript_heap_ceiling_mb", byteSize(int64(ceiling))))
 }
 
 // callsTooDeep, neverSettles and tooManyHostCalls are the runtime's own

@@ -179,13 +179,11 @@ func (state *runState) countTransaction(node workflow.IRNode, invocation pending
 
 // leaveTransaction drops what a transaction that failed had left to do.
 func (state *runState) leaveTransaction(nodeID string) {
-	kept := state.pending[:0]
-	for _, invocation := range state.pending {
-		if invocation.within != nodeID {
-			kept = append(kept, invocation)
+	for index := len(state.pending) - 1; index >= 0; index-- {
+		if state.pending[index].within == nodeID {
+			state.unstack(index)
 		}
 	}
-	state.pending = kept
 }
 
 // failTransaction ends a transaction's node with a failure, which stops the run

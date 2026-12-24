@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -837,6 +838,7 @@ type preparedGraph struct {
 	// attached is steps with the models and tools they use, which may start
 	// while the transaction is open.
 	attached map[string]map[string]bool
+	roundsOf
 }
 
 // delivers reports whether an edge hands its target the items that start it, as
@@ -961,6 +963,7 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			graph.attached[nodeID] = workflow.WithAttachments(ir, steps)
 		}
 	}
+	graph.roundsOf = graph.rounds()
 	return graph, nil
 }
 
@@ -1003,6 +1006,8 @@ type pendingInvocation struct {
 	skipped bool
 	// within is the transaction this delivery is part of, empty for none.
 	within string
+	// back marks what a batch hands back to the loop it came from.
+	back bool
 }
 
 // runState is the live scheduling state of one pass: what has run, what the run
@@ -1017,7 +1022,18 @@ type runState struct {
 	// passes counts how often each poll's Wait has been reached since its poll
 	// was last entered afresh (see countPass).
 	passes map[string]int
-	result *Result
+	// lastRun is which of its runs a node last executed, the one completed
+	// holds. A delivery a branch skipped adds to runs and not to it.
+	lastRun map[string]int
+	// batches is, for each Loop Over Items, how many runs each node of its
+	// scope had when the batch it is on began.
+	batches map[string]map[string]int
+	// floors is where the stack stood when the batch each loop is on began. What
+	// is below it is not of the batch.
+	floors map[string]int
+	// asked and finishing are the loops that stalled and finishBatch are at.
+	asked, finishing map[string]bool
+	result           *Result
 	// pending is the execution stack, newest first. The branch the run is
 	// already on sits on top, which is what makes the order depth-first.
 	pending []pendingInvocation
@@ -1056,6 +1072,7 @@ func emptyRunState(graph preparedGraph) *runState {
 		runs:       make(map[string][]workflow.NodeOutput, len(graph.nodes)),
 		executions: make(map[string]int, len(graph.nodes)),
 		passes:     make(map[string]int),
+		lastRun:    make(map[string]int, len(graph.nodes)),
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
 }
@@ -1135,102 +1152,91 @@ func annotation(node workflow.IRNode) bool {
 //
 // The stack is what gives the run n8n's v1 order: a node pushes the branches it
 // feeds, and the topmost of those runs to its end before the next one starts.
-// The fallback below covers the nodes a stack cannot carry — a Merge, whose
-// several item inputs have to be collected from every upstream run before it
-// can run at all — and it only ever picks a node that has never run, so a
-// branch the stack is holding is never overtaken.
+// The nodes a stack cannot carry are started when it has nothing to offer; see
+// startable.
+//
+// A Loop Over Items that a batch came back to waits for the rest of that batch;
+// see holds.
 func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error) {
-	steps := graph.attached[state.transaction]
-	for index := len(state.pending) - 1; index >= 0; index-- {
+	if invocation, found, err := state.topmost(graph, ""); found || err != nil {
+		return invocation, found, err
+	}
+	nodeID, short := state.startable(graph, nil, nil)
+	if nodeID == "" || short {
+		nodeID = state.beforeIt(graph, "", nodeID)
+	}
+	return state.start(graph, nodeID)
+}
+
+// topmost is the first of the stack that may run, among what is of the batch
+// that the loop given is on, or among all of it when none is.
+func (state *runState) topmost(graph preparedGraph, loop string) (pendingInvocation, bool, error) {
+	steps, scope, floor := graph.attached[state.transaction], graph.scopes[loop], 0
+	if loop != "" {
+		floor = state.floors[loop]
+	}
+	for index := len(state.pending) - 1; index >= floor; index-- {
 		candidate := state.pending[index]
 		// An open transaction runs to its end first: what is left of it, and
 		// the model or the tool one of its steps still needs.
 		if state.transaction != "" && candidate.within != state.transaction && !steps[candidate.nodeID] {
 			continue
 		}
-		if !state.configReady(graph, candidate.nodeID) {
+		if loop != "" && (candidate.nodeID == loop || !scope[candidate.nodeID]) {
 			continue
 		}
-		// The invocation carries the items one branch delivered. Everything
-		// else the node reads — its chat model, its memory, its tools — arrives
-		// on typed ports from nodes that have already run, exactly as the
-		// fallback below builds it.
-		if err := state.mergeConfigInputs(graph, &candidate); err != nil {
-			return pendingInvocation{}, false, err
+		if invocation, found, err := state.offer(graph, index); found || err != nil {
+			return invocation, found, err
 		}
-		state.pending = append(state.pending[:index], state.pending[index+1:]...)
-		return candidate, true, nil
 	}
-	ready := make([]string, 0, len(graph.nodes))
-	for nodeID := range graph.nodes {
-		if _, done := state.completed[nodeID]; done {
-			continue
-		}
-		// A step runs in its transaction or not at all: what one that failed
-		// left undone is not caught up with after it.
-		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
-			continue
-		}
-		if graph.nodes[nodeID].Disabled || annotation(graph.nodes[nodeID]) {
-			continue
-		}
-		if !dependenciesComplete(graph.incoming[nodeID], state.completed) {
-			continue
-		}
-		// A node nothing delivered items to is not run: that is what keeps the
-		// untaken arm of an IF from firing. Its inputs are read from what its
-		// upstream runs produced, and an empty stream is not work.
-		if !delivered(graph, nodeID, state.completed) {
-			continue
-		}
-		ready = append(ready, nodeID)
-	}
-	if len(ready) == 0 {
-		ready = state.late(graph)
-	}
-	if len(ready) == 0 {
+	return pendingInvocation{}, false, nil
+}
+
+// offer takes one of the stack if it may run, or what has to run before it.
+func (state *runState) offer(graph preparedGraph, index int) (pendingInvocation, bool, error) {
+	candidate := state.pending[index]
+	if !state.configReady(graph, candidate.nodeID) {
 		return pendingInvocation{}, false, nil
 	}
-	sort.Strings(ready)
-	nodeID := ready[0]
-	input, err := nodeInput(completedEdges(graph.incoming[nodeID], state.completed), state.completed, state.runs)
+	if state.holds(graph, candidate) {
+		return state.finishBatch(graph, candidate.nodeID)
+	}
+	return state.take(graph, index)
+}
+
+// start is a node that is not on the stack, with what has arrived for it. None
+// is found for an empty nodeID.
+func (state *runState) start(graph preparedGraph, nodeID string) (pendingInvocation, bool, error) {
+	if nodeID == "" {
+		return pendingInvocation{}, false, nil
+	}
+	// One the graph starts may be waiting for its turn on the stack.
+	if !graph.fed(nodeID) {
+		for index := range state.pending {
+			if state.pending[index].nodeID == nodeID {
+				return state.take(graph, index)
+			}
+		}
+	}
+	input, err := state.gather(graph, nodeID)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
 	}
 	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
 }
 
-// late is the nodes still waiting for one of several loaders when nothing else
-// in the run can go on. A loader that has not run by then never will: it sits on
-// the arm an IF did not take, or behind a node that is switched off. What the
-// others read is handed over without it, rather than left out of the store by a
-// run that reads succeeded.
-func (state *runState) late(graph preparedGraph) []string {
-	var waiting []string
-	for nodeID, node := range graph.nodes {
-		if _, done := state.completed[nodeID]; done || node.Disabled || !graph.collects(nodeID) {
-			continue
-		}
-		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) {
-			waiting = append(waiting, nodeID)
-		}
+// take removes one invocation from the stack to run it.
+//
+// It carries the items one branch delivered. Everything else the node reads,
+// its chat model, its memory, its tools, arrives on typed ports from nodes that
+// have already run.
+func (state *runState) take(graph preparedGraph, index int) (pendingInvocation, bool, error) {
+	invocation := state.pending[index]
+	if err := state.mergeConfigInputs(graph, &invocation); err != nil {
+		return pendingInvocation{}, false, err
 	}
-	return waiting
-}
-
-// completedEdges is the edges whose source has run or been skipped. For every
-// node but one that is late, that is all of them.
-func completedEdges(edges []workflow.IREdge, completed map[string]workflow.NodeOutput) []workflow.IREdge {
-	if dependenciesComplete(edges, completed) {
-		return edges
-	}
-	ended := make([]workflow.IREdge, 0, len(edges))
-	for _, edge := range edges {
-		if _, done := completed[edge.Source.NodeID]; done {
-			ended = append(ended, edge)
-		}
-	}
-	return ended
+	state.unstack(index)
+	return invocation, true, nil
 }
 
 // delivered reports whether anything reached a node's item inputs.
@@ -1359,8 +1365,18 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	// Every path a finished invocation takes comes through here, whoever
 	// stamped its lineage, so a fan-out is recognised once, for all of them.
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
+	if _, loops := graph.scopes[node.ID]; loops {
+		again := state.onBatch(graph, node.ID)
+		if again && graph.joins[node.ID] {
+			state.turnBatch(graph, node.ID)
+		}
+		if portHasItems(node, output, loopPortName) {
+			state.beginBatch(graph, node.ID, !again)
+		}
+	}
 	state.completed[node.ID] = output
 	state.runs[node.ID] = append(state.runs[node.ID], output)
+	state.lastRun[node.ID] = len(state.runs[node.ID]) - 1
 	state.executions[node.ID]++
 	run.RunIndex = len(state.runs[node.ID]) - 1
 	run.Output = output
@@ -1421,14 +1437,14 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		if !graph.delivers(edge) {
 			continue
 		}
-		if dispatched && (edge.Source.Port == donePortName || (node.Definition.Transaction && edge.Source.Port == errorPortName)) {
+		if dispatched && unfinished(node, output, edge.Source.Port) {
 			continue
 		}
 		target := graph.nodes[edge.Target.NodeID]
 		// A node with several item inputs is a convergence point: it needs
-		// every branch's items at once, so it is left to the fallback rather
-		// than started with one side of its input.
-		if itemInputPorts(target) > 1 || graph.collects(target.ID) {
+		// every branch's items at once, so it is left to startable rather than
+		// started with one side of its input.
+		if graph.meets[target.ID] {
 			continue
 		}
 		items := []workflow.Item{}
@@ -1451,7 +1467,8 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		empty := len(items) == 0
 		entry, found := byTarget[edge.Target.NodeID]
 		if !found {
-			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty, within: state.transaction}
+			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty, within: state.transaction,
+				back: state.comesBack(graph, edge)}
 			byTarget[edge.Target.NodeID] = entry
 			ordered = append(ordered, entry)
 		}
@@ -1526,6 +1543,19 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 			checkpoint.Passes[id] = count
 		}
 	}
+	for id, last := range state.lastRun {
+		if len(state.batches) > 0 || last != len(state.runs[id])-1 {
+			checkpoint.LastRun = maps.Clone(state.lastRun)
+			break
+		}
+	}
+	if len(state.batches) > 0 {
+		checkpoint.Batches = make(map[string]map[string]int, len(state.batches))
+		for loop, began := range state.batches {
+			checkpoint.Batches[loop] = maps.Clone(began)
+		}
+	}
+	checkpoint.Floors = maps.Clone(state.floors)
 	for id, outputs := range state.runs {
 		restored := make([]workflow.NodeOutput, 0, len(outputs))
 		for _, output := range outputs {
@@ -1551,7 +1581,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 	// branch that continues would look like the whole graph.
 	for _, invocation := range state.pending {
 		checkpoint.Pending = append(checkpoint.Pending, PendingNode{
-			NodeID: invocation.nodeID, Input: cloneInput(invocation.input),
+			NodeID: invocation.nodeID, Input: cloneInput(invocation.input), Back: invocation.back,
 		})
 	}
 	return checkpoint
@@ -1626,6 +1656,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		runs:       make(map[string][]workflow.NodeOutput, len(graph.nodes)),
 		executions: make(map[string]int, len(graph.nodes)),
 		passes:     make(map[string]int),
+		lastRun:    make(map[string]int, len(graph.nodes)),
 		result:     &Result{NodeRuns: make([]NodeRun, 0, len(graph.nodes)), Output: make(map[string]workflow.NodeOutput)},
 	}
 	ensureRequestMaps(&request, graph)
@@ -1647,6 +1678,19 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	}
 	for id, count := range checkpoint.Passes {
 		state.passes[id] = count
+	}
+	maps.Copy(state.lastRun, checkpoint.LastRun)
+	if checkpoint.LastRun == nil {
+		for id := range checkpoint.Completed {
+			state.lastRun[id] = len(checkpoint.Runs[id]) - 1
+		}
+	}
+	state.floors = maps.Clone(checkpoint.Floors)
+	for loop, began := range checkpoint.Batches {
+		if state.batches == nil {
+			state.batches = make(map[string]map[string]int, len(checkpoint.Batches))
+		}
+		state.batches[loop] = maps.Clone(began)
 	}
 	for name, fields := range checkpoint.NodeOutputs {
 		request.NodeOutputs[name] = fields
@@ -1674,7 +1718,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	for _, invocation := range checkpoint.Pending {
 		state.pending = append(state.pending, pendingInvocation{
 			nodeID: invocation.NodeID, input: cloneInput(invocation.Input),
-			skipped: deliveredNothing(graph, invocation.NodeID, invocation.Input),
+			skipped: deliveredNothing(graph, invocation.NodeID, invocation.Input), back: invocation.Back,
 		})
 	}
 	// The suspending node completes here, mirroring a normal completion:
@@ -2802,22 +2846,6 @@ func dependenciesComplete(edges []workflow.IREdge, completed map[string]workflow
 		}
 	}
 	return true
-}
-
-// nodeInput collects a convergence node's input from what each source last
-// produced. A source's completed output is always its latest recorded run, so
-// that is the run each delivered item names.
-func nodeInput(edges []workflow.IREdge, completed map[string]workflow.NodeOutput, runs map[string][]workflow.NodeOutput) (workflow.NodeInput, error) {
-	input := make(workflow.NodeInput)
-	for _, edge := range edges {
-		output := completed[edge.Source.NodeID]
-		if edge.SourceOutputIndex < 0 || edge.SourceOutputIndex >= len(output) {
-			return nil, fmt.Errorf("source node %q did not return output port %q", edge.Source.NodeID, edge.Source.Port)
-		}
-		input[edge.Target.Port] = append(input[edge.Target.Port],
-			deliveredItems(edge, len(runs[edge.Source.NodeID])-1, output[edge.SourceOutputIndex])...)
-	}
-	return input, nil
 }
 
 // deliveredItems is items as one edge delivers them from run run of its

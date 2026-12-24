@@ -36,6 +36,10 @@ type Client struct {
 	// Verbose receives the request trace when --verbose is passed. It is
 	// always stderr: stdout carries the envelope and nothing else.
 	Verbose io.Writer
+	// MaxAnswer is the longest answer Do reads, in bytes. Zero reads all of it,
+	// which is right on the caller's own machine and not inside a server that
+	// answers many.
+	MaxAnswer int64
 	// Now is injectable so the envelope's duration is testable.
 	Now func() time.Time
 	// SkillsUsed names the skills an agent consulted to make a write. It is
@@ -96,7 +100,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	}
 
 	c.trace(c.redactText(fmt.Sprintf("> %s %s", method, target)))
-	if body != nil {
+	if body != nil && c.Verbose != nil {
 		if carriesPassword(path) {
 			c.trace("> body not shown: it carries a password")
 		} else {
@@ -110,9 +114,9 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := c.readAnswer(resp)
 	if err != nil {
-		return nil, networkError(c.redactText(err.Error()), err)
+		return nil, err
 	}
 	c.trace(fmt.Sprintf("< %d %d bytes", resp.StatusCode, len(raw)))
 
@@ -126,6 +130,39 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 		Body:        raw,
 		ContentType: resp.Header.Get("Content-Type"),
 	}, nil
+}
+
+// errCodeTooLarge is the failure of an answer past Client.MaxAnswer.
+const errCodeTooLarge = "answer_too_large"
+
+func (c *Client) readAnswer(resp *http.Response) ([]byte, error) {
+	if c.MaxAnswer <= 0 {
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return nil, networkError(c.redactText(err.Error()), err)
+		}
+
+		return raw, nil
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, c.MaxAnswer+1))
+	switch {
+	case err != nil:
+		return nil, networkError(c.redactText(err.Error()), err)
+	case int64(len(raw)) > c.MaxAnswer:
+		return nil, &ExitError{
+			Code: ExitFailure, ErrCode: errCodeTooLarge,
+			Message: fmt.Sprintf("the server answered, but with over %d MB, which is too much to read here", c.MaxAnswer>>20),
+		}
+	default:
+		return raw, nil
+	}
+}
+
+func tooLarge(err error) bool {
+	var failure *ExitError
+
+	return errors.As(err, &failure) && failure.ErrCode == errCodeTooLarge
 }
 
 // Stream performs one request whose response body the caller reads as it

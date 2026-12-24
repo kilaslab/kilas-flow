@@ -40,6 +40,8 @@ var commandInWords = regexp.MustCompile("`kilasflow ([^`]+)`")
 // agentWords turns the commands an error suggests into the tools they are here.
 // One that is no tool for agents stays: it is still what a person runs.
 func agentWords(message string) string {
+	message = strings.ReplaceAll(message, nextActions[confirmationCode], "pass confirm: true if the user asked for this")
+
 	return commandInWords.ReplaceAllStringFunc(message, func(command string) string {
 		line := commandInWords.FindStringSubmatch(command)[1]
 		best := ""

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"fmt"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -35,6 +36,8 @@ const (
 	// quotaLockEndpointKeys guards the per-workspace endpoint key cap.
 	// 0x4b460003 and 0x4b460004 are taken by chat memory.
 	quotaLockEndpointKeys int32 = 0x4b460005
+	// lockLastAttempt is no tenant's: it is the deployment's (mayTryOnceMore).
+	lockLastAttempt int32 = 0x4b460006
 )
 
 // tenantLimitsIn reads the tenant's limits section through tx, so the value
@@ -84,19 +87,22 @@ func lockTenantQuota(tx *gorm.DB, class int32, tenantID string, wait bool) (bool
 // cancelling, and started by a claim. A sub-workflow run inline in its
 // parent's goroutine (parent_execution_id set, created already running by
 // StartChild) holds no worker of its own and is not counted; a run whose
-// worker died still holds its slot until it is reclaimed, which is why a
-// reclaim is never held back by the quota.
+// worker died still holds its slot until it is reclaimed, which is why such a
+// reclaim is never held back by the quota. The exception is one with a single
+// attempt left, which may have to wait for the last attempt of a run of another
+// tenant: it holds no slot, and takes one like a queued run.
 //
 // The tenant and the parent are compared as expressions on purpose: the bare
 // columns would let a planner choose the tenant or the parent index, which
 // walk the tenant's (or everybody's) whole execution history on every claim.
 // As written the only index that applies is (status, started_at, id), which
 // reads just the deployment's running rows: at most every process's pool.
-func runningSlots(tx *gorm.DB, tenantID string) (int64, error) {
+func runningSlots(tx *gorm.DB, tenantID string, expired time.Time) (int64, error) {
 	var running int64
 	err := tx.Model(&executionModel{}).
 		Where("status IN ? AND (tenant_id || '') = ? AND COALESCE(parent_execution_id, '') = ''",
 			[]string{string(execution.StatusRunning), string(execution.StatusCancelling)}, tenantID).
+		Where("NOT ("+oneAttemptLeft+" AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)", expired).
 		Count(&running).Error
 	if err != nil {
 		return 0, fmt.Errorf("count the tenant's running executions: %w", err)
@@ -118,7 +124,7 @@ type quotaAdmission struct {
 // admitted after one read of its settings and takes no lock. A tenant whose
 // quota lock another claim holds is not admitted when wait is false: the run
 // stays queued for a later claim, which is never wrong, only later.
-func admitUnderConcurrencyQuota(tx *gorm.DB, tenantID string, wait bool) (quotaAdmission, error) {
+func admitUnderConcurrencyQuota(tx *gorm.DB, tenantID string, wait bool, expired time.Time) (quotaAdmission, error) {
 	limits, err := tenantLimitsIn(tx, tenantID)
 	if err != nil {
 		return quotaAdmission{}, err
@@ -131,7 +137,7 @@ func admitUnderConcurrencyQuota(tx *gorm.DB, tenantID string, wait bool) (quotaA
 	if err != nil || !taken {
 		return quotaAdmission{}, err
 	}
-	running, err := runningSlots(tx, tenantID)
+	running, err := runningSlots(tx, tenantID, expired)
 	if err != nil {
 		return quotaAdmission{locked: true}, err
 	}

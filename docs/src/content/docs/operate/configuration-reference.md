@@ -1380,7 +1380,8 @@ Scripts run in workers apart from the server, so a runaway script costs
 a worker, never the server; on Linux a worker that outgrows this in one
 step is stopped by an address-space limit of four times it plus 3 GiB,
 or by the kernel, which is asked to choose workers first. Budget up to
-javascript_max_concurrent workers of this size. Zero means 1024.
+javascript_max_concurrent workers of this size. Zero means 1024, or half
+the container's memory limit where that is less.
 
 ### code.javascript_max_input_bytes
 
@@ -1757,3 +1758,32 @@ with the memory.
 How many commands of the server's own workspace run at
 once in this process, and how many of all other tenants together, of which
 one tenant gets half at most. The next one waits.
+
+## mcp
+
+This section configures the address AI agents connect to, /mcp on this server.
+
+### mcp.enabled
+
+`KILASFLOW_MCP_ENABLED` (bool). Default: `true`.
+
+Says whether the server answers agents at /mcp.
+
+An agent reaches nothing there without an API key that has scopes, and
+then only what the same key may do through the API. A server that asks
+nobody to sign in does not answer agents, whatever this says.
+
+### mcp.oauth
+
+`KILASFLOW_MCP_OAUTH` (bool). Default: `false`.
+
+Lets an app sign in to /mcp instead of bringing a key, which is the
+only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+account here opens the app's request in the browser, sees where the answer
+goes and chooses what the app may do. Settings lists the connected apps.
+
+Any app may ask, so the page to do it on is open to whoever can reach this
+server. It needs server.public_url with https, or http on localhost.
+
+Turning it off takes the access of the connected apps away until it is on
+again. Settings goes on listing them, so that you can disconnect them.

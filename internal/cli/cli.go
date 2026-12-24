@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -42,12 +44,16 @@ type Env struct {
 	// overMCP marks a tool call, whose output is JSON text rather than a
 	// terminal's or a pipe's bytes.
 	overMCP bool
+	// agent marks a call of one of the tools for agents (mcp_agent.go).
+	agent bool
 	// ctx, http and editor are set for a call the server answers itself at
 	// /mcp (mcp_agent.go): what ends it, what carries its requests, and the
 	// address a person opens this server at. Nil and empty otherwise.
 	ctx    context.Context
 	http   *http.Client
 	editor string
+	// maxAnswer is Client.MaxAnswer.
+	maxAnswer int64
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -232,6 +238,9 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 	if runErr == nil {
 		runErr = verb.Run(ctx, positional)
 	}
+	if runErr == nil {
+		addAgentNotes(ctx)
+	}
 	duration := client.now().Sub(started)
 
 	if errors.Is(runErr, errServeRequested) {
@@ -266,6 +275,7 @@ func buildClient(ctx *Context) (*Client, error) {
 	client := newClient(ctx.Flags, "", settings.Token)
 	if ctx.Env.http != nil {
 		client.HTTP = ctx.Env.http
+		client.MaxAnswer = ctx.Env.maxAnswer
 	}
 	if ctx.Flags.Verbose {
 		client.Verbose = stderr(ctx.Env)
@@ -343,7 +353,7 @@ func requireAuthority(ctx *Context, verb Verb) error {
 
 		return err
 	}
-	if !who.Scoped() {
+	if !who.Scoped() || verb.Scope != "" && slices.Contains(who.Scopes, verb.Scope) {
 		return nil
 	}
 
@@ -389,6 +399,9 @@ func renderResult(env Env, ctx *Context, err error) int {
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
 	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings, Open: editorLink(ctx)}
+	if strings.Contains(meta.Open, "/executions/") && strings.HasPrefix(ctx.subject, "wf_") {
+		meta.OpenWorkflow = editorBase(ctx) + "/app/workflows/" + url.PathEscape(ctx.subject)
+	}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {
