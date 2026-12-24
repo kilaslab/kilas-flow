@@ -289,7 +289,7 @@ func scenarios() []scenario {
 			name: "panic-on-workers", breaks: "a node panics, in five runs a second", postgres: true, workers: 2, bug: true, act: panicForAWhile,
 		},
 		{
-			name: "long-expressions", breaks: "expressions of 800 kB, and nested 200,000 levels deep, are checked, stored and run", act: writeLongExpressions,
+			name: "long-expressions", breaks: "expressions of 800 kB, nested 200,000 levels deep, or that ask for more memory or calls than there is, are checked, stored and run", act: writeLongExpressions,
 		},
 	}
 }
