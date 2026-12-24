@@ -327,8 +327,8 @@ func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 			fieldIssues++
 		}
 	}
-	if fieldIssues != 1 {
-		t.Errorf("field issues = %d (%v), want only the uncarried setting", fieldIssues, seen)
+	if fieldIssues != 2 {
+		t.Errorf("field issues = %d (%v), want the uncarried setting and what a file's details are called", fieldIssues, seen)
 	}
 	trigger := nodeByName(result.Document, "Trigger")
 	fields := trigger.Parameters["formFields"].(map[string]any)["values"].([]any)
@@ -338,8 +338,8 @@ func TestAFormFieldsUncarriedSettingsAreNamed(t *testing.T) {
 	}
 }
 
-// n8n's file field hands its files over, and takes several unless it says
-// otherwise. Both ways, whether the fields are listed or written as JSON.
+// n8n's file field hands its files over. A listed one takes several unless it
+// says otherwise, and one written as JSON takes one.
 func TestAFormsFileFieldComesAndGoesWhole(t *testing.T) {
 	t.Parallel()
 
@@ -349,7 +349,7 @@ func TestAFormsFileFieldComesAndGoesWhole(t *testing.T) {
 	    {"id":"a","name":"Trigger","type":"n8n-nodes-base.formTrigger","typeVersion":2.2,"position":[0,0],
 	     "parameters":{"formTitle":"T","formFields":{"values":[{"fieldLabel":"Photos","fieldType":"file"}]}}},
 	    {"id":"b","name":"Page","type":"n8n-nodes-base.form","typeVersion":1,"position":[200,0],
-	     "parameters":{"defineForm":"json","jsonOutput":"[{\"fieldLabel\":\"CV\",\"fieldType\":\"file\",\"multipleFiles\":false},{\"fieldLabel\":\"Age\"}]"}},
+	     "parameters":{"defineForm":"json","jsonOutput":"[{\"fieldLabel\":\"CV\",\"fieldType\":\"file\"},{\"fieldLabel\":\"Age\"}]"}},
 	    {"id":"c","name":"Last","type":"n8n-nodes-base.form","typeVersion":1,"position":[400,0],
 	     "parameters":{"defineForm":"json","jsonOutput":"={{ [{\"fieldLabel\": $json.CV, \"fieldType\": \"file\"}] }}"}}
 	  ],
@@ -363,20 +363,20 @@ func TestAFormsFileFieldComesAndGoesWhole(t *testing.T) {
 		t.Errorf("the listed field = %v", field)
 	}
 	page, _ := nodeByName(result.Document, "Page").Parameters["jsonOutput"].(string)
-	if !strings.Contains(page, `"fieldType": "upload"`) || !strings.Contains(page, `"multipleFiles": false`) || !strings.Contains(page, `"Age"`) {
+	if !strings.Contains(page, `"fieldType": "upload"`) || strings.Contains(page, "multipleFiles") || !strings.Contains(page, `"Age"`) {
 		t.Errorf("the field written as JSON = %s", page)
 	}
 	named := 0
 	for _, issue := range result.Unsupported {
 		if issue.Field == "jsonOutput" {
 			named++
-			if issue.NodeName != "Last" || issue.Severity != n8n.SeverityLossy {
-				t.Errorf("issue = %+v, want one on the expression alone", issue)
+			if issue.Severity != n8n.SeverityLossy || strings.Contains(issue.Reason, "base64") != (issue.NodeName == "Last") {
+				t.Errorf("issue = %+v", issue)
 			}
 		}
 	}
-	if named != 1 {
-		t.Errorf("%d issues on a form's JSON, want the expression's", named)
+	if named != 2 {
+		t.Errorf("%d issues on the forms' JSON, want what a file's details are called and the expression's", named)
 	}
 
 	raw, err := json.Marshal(exportFixture(t, result.Document))

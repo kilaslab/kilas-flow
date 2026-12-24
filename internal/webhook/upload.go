@@ -192,7 +192,8 @@ func (handler *Handler) readUpload(r *http.Request, binding repository.WebhookBi
 	limit := handler.limits.MaxUploadBytes
 	if naming.Fields != nil {
 		defer func() {
-			if err != nil {
+			var refusal *bodyRefusal
+			if err != nil && !(errors.As(err, &refusal) && refusal.status == http.StatusServiceUnavailable) {
 				drainForm(r, limit)
 			}
 		}()
@@ -282,6 +283,9 @@ func (handler *Handler) readForm(form *multipart.Reader, upload *chatfiles.Uploa
 			// that has none.
 			if name == "" {
 				continue
+			}
+			if left -= int64(len(fileName) + len(part.Header.Get("Content-Type"))); left < 0 {
+				return nil, handler.fieldsTooLarge()
 			}
 			contents, err := io.ReadAll(io.LimitReader(part, left+1))
 			if err != nil {

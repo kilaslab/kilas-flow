@@ -842,8 +842,14 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				} else if ownerID != run.executionID {
 					// This one's files are under another ID.
 					claimed = handler.takeOver(accept, r, binding, deliveryID, ownerID, run.executionID)
-					if !claimed && attempt < claimAttempts && accept.Err() == nil {
-						continue
+					if !claimed {
+						if attempt < claimAttempts && accept.Err() == nil {
+							continue
+						}
+						// Neither queued nor this one's to queue. It must not
+						// be answered as received: nothing may ever run.
+						handler.stillPending(w, r, binding)
+						return execution.Record{}, false
 					}
 				}
 			}
@@ -967,6 +973,13 @@ func (handler *Handler) takeOver(ctx context.Context, r *http.Request, binding r
 		handler.logger.Warn("a delivery's claim could not be taken over", "route", binding.Route, "error", err)
 	}
 	return taken
+}
+
+// stillPending has whoever sent a delivery send it again in a moment.
+func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) {
+	handler.logger.Warn("a delivery with files was turned away: its claim waits for a run that is not there",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
+	handler.refuseUnread(w, r, binding, &bodyRefusal{status: http.StatusServiceUnavailable, detail: "The request could not be accepted just now. Try again shortly."})
 }
 
 // refuseUnqueued answers a request whose run could not be queued.

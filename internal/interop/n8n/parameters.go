@@ -2593,6 +2593,7 @@ func formFieldsToKilas(raw any, at string) ([]any, []Unsupported) {
 			if types := row["acceptFileTypes"]; types != nil && textOf(types) != "" {
 				field["acceptFileTypes"] = fromN8NValue(types)
 			}
+			issues = append(issues, fileDetails(fmt.Sprintf("%s.values[%d]", at, index)))
 		case "html":
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: fmt.Sprintf("%s.values[%d].html", at, index),
@@ -2640,7 +2641,8 @@ func droppedFormFieldSettings(row map[string]any, at string) []Unsupported {
 }
 
 // jsonFormFilesToKilas is what formFieldsToKilas does to a file field, for a
-// form that is defined using JSON. An expression is left as it is: what it gives
+// form that is defined using JSON. There n8n takes one file unless the field says
+// otherwise, as this server does. An expression is left as it is: what it gives
 // is known only when the form is shown, and the page then reads n8n's `file` as
 // this server's.
 func jsonFormFilesToKilas(value any) (any, []Unsupported) {
@@ -2663,18 +2665,24 @@ func jsonFormFilesToKilas(value any) (any, []Unsupported) {
 		}
 		row = maps.Clone(row)
 		row["fieldType"], changed = nodes.FormFieldUpload, true
-		if row["multipleFiles"] == nil {
-			row["multipleFiles"] = true
-		}
 		rows[index] = row
 	}
 	if !changed {
 		return value, nil
 	}
-	return gmailJSONOutput(value, rows), nil
+	return gmailJSONOutput(value, rows), []Unsupported{fileDetails("jsonOutput")}
 }
 
 var formFileInText = regexp.MustCompile(`fieldType["']?\s*:\s*["']file`)
+
+// fileDetails says how a form's file reads differently here.
+func fileDetails(at string) Unsupported {
+	return Unsupported{
+		Severity: SeverityLossy, Field: at,
+		Reason: "what this form's item says of a file is under fileName, mimeType and fileSize here, where n8n has filename, mimetype and size; " +
+			"change the expressions that read those. The files themselves are in the binary fields n8n puts them in",
+	}
+}
 
 // jsonFormFilesToN8N undoes jsonFormFilesToKilas.
 func jsonFormFilesToN8N(value any) any {
@@ -2683,9 +2691,6 @@ func jsonFormFilesToN8N(value any) any {
 		if row, _ := entry.(map[string]any); row["fieldType"] == nodes.FormFieldUpload {
 			row = maps.Clone(row)
 			row["fieldType"], changed = "file", true
-			if row["multipleFiles"] == nil {
-				row["multipleFiles"] = false
-			}
 			rows[index] = row
 		}
 	}
@@ -8971,6 +8976,9 @@ func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	if _, present := parameters["formFields"]; present {
 		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+	}
+	if value, present := parameters["jsonOutput"]; present {
+		parameters["jsonOutput"] = jsonFormFilesToN8N(value)
 	}
 	if gmailMinimumExportVersion(node) > 0 {
 		issues = append(issues, Lossy{

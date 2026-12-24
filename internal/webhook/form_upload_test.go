@@ -192,6 +192,10 @@ func TestARefusedFormLeavesNoFile(t *testing.T) {
 		for range webhook.MaxUploadFiles + 1 {
 			many = append(many, small)
 		}
+		named := []formPart{small, name}
+		for range 3 {
+			named = append(named, formPart{"Else", strings.Repeat("n", 40<<10), "text/plain", "x"})
+		}
 
 		for page, address := range map[string]string{"the first page": trigger, "a later page": later} {
 			for what, test := range map[string]struct {
@@ -204,6 +208,7 @@ func TestARefusedFormLeavesNoFile(t *testing.T) {
 				"text instead of a file": {[]formPart{name, {field: "CV", contents: `{"binaryKey":"CV"}`}}, http.StatusBadRequest, "Choose a file."},
 				"a file that is large":   {[]formPart{name, {"CV", "cv.txt", "", strings.Repeat("x", 5<<10)}}, http.StatusRequestEntityTooLarge, "One of the files is larger than this form accepts."},
 				"text that is large":     {[]formPart{small, {field: "Name", contents: strings.Repeat("x", 1<<20+1)}}, http.StatusRequestEntityTooLarge, "larger than this form accepts."},
+				"names that are large":   {named, http.StatusRequestEntityTooLarge, "larger than this form accepts."},
 				"too many files":         {many, http.StatusBadRequest, "could not be read."},
 			} {
 				answer := site.post(address, test.parts...)
@@ -318,6 +323,37 @@ func TestAFormWithFilesIsOneAcrossACrash(t *testing.T) {
 			t.Errorf("the run's files = %q", contents)
 		}
 	})
+}
+
+// stuckClaims is a store whose claims cannot be taken over.
+type stuckClaims struct{ *repository.GORMWorkflowStore }
+
+func (stuckClaims) TakeOverDelivery(context.Context, string, string, string, string, string) (bool, error) {
+	return false, errors.New("the database is locked")
+}
+
+// Nobody is thanked for a submission that no run has. The first try's file stays,
+// marked for the sweep, because its run may have been queued after all.
+func TestAFormThatCannotBeTakenIsNotThankedFor(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{}, 1<<20).forms(t)
+	address := site.url(t, site.activate(t, formOf("stuck", []any{fileField("CV", nil)})))
+	key := sendKeyPattern.FindStringSubmatch(site.open(t, address))[1]
+	triggers := webhook.NewRegistry()
+	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
+		t.Fatal(err)
+	}
+	site.boundary = webhook.NewHandler(stuckClaims{site.workflows}, site.runner, site.credentials, site.broker, webhook.Limits{}).
+		WithTriggers(triggers).WithBinaries(site.files)
+	cv, sendKey := formPart{"CV", "cv.txt", "text/plain", "one"}, formPart{field: sendKeyField, contents: key}
+	site.runner.fails = errors.New("the server is gone")
+	site.post(address, sendKey, cv)
+	if answer := site.post(address, sendKey, cv); answer.Code != http.StatusServiceUnavailable || answer.Header().Get("Retry-After") == "" ||
+		!strings.Contains(answer.Body.String(), "Please try again in a moment.") {
+		t.Errorf("the answer = %d %s", answer.Code, answer.Body)
+	}
+	if left := site.storedFiles(t); countRows(t, site.harness, "executions") != 0 || len(left) != 2 {
+		t.Errorf("storage holds %v", left)
+	}
 }
 
 // refusingWaits answers a resume with an error.

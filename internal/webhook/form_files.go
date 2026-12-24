@@ -89,9 +89,11 @@ func settleFileFields(form Form, body any, upload *chatfiles.Upload) {
 }
 
 // drainForm reads on in a form that is refused, so that the person who sent it
-// gets to see why.
+// gets to see why. It takes a place among the uploads for that, or does not
+// read on.
 func drainForm(r *http.Request, limit int64) {
-	if r.ContentLength <= drainedForms*limit {
+	arriving := arrivalOf(r)
+	if r.ContentLength <= drainedForms*limit && (arriving == nil || arriving.begin(r.Context()) == nil) {
 		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, drainedForms*limit))
 	}
 }
