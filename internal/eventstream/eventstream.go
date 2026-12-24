@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,10 +33,10 @@ const (
 	MaxNameLength = 200
 	// DefaultEvent is what a browser calls an event that carries no name.
 	DefaultEvent = "message"
-	// MaxTenantStreams and MaxStreams bound the connections one process holds
-	// open, for one tenant and in all.
-	MaxTenantStreams = 2000
-	MaxStreams       = 5000
+	// DefaultTenantStreams and DefaultStreams bound the connections one process
+	// holds open, for one tenant and in all, unless Limit says otherwise.
+	DefaultTenantStreams = 2000
+	DefaultStreams       = 5000
 	// maxWaitingBytes is what one listener may have waiting. One that falls
 	// further behind is let go: its connection has stopped taking what it is
 	// sent. It is also the most that one Publish sends to a channel, which a
@@ -128,6 +129,31 @@ func Frame(name, data string) string {
 	return frame.String()
 }
 
+// Reason is why a connection was refused or let go.
+type Reason string
+
+const (
+	// ReasonTenantFull and ReasonServerFull refuse a connection past a limit.
+	ReasonTenantFull Reason = "tenant_full"
+	ReasonServerFull Reason = "server_full"
+	// ReasonDisconnected is a process that does not hear the others: it refuses
+	// connections, and lets those it has go.
+	ReasonDisconnected Reason = "disconnected"
+	// ReasonSlow lets a connection go that stopped taking what it was sent.
+	ReasonSlow Reason = "slow"
+)
+
+// Observer is told what happens to connections and events. The hub never calls
+// it while it holds its lock, so it may ask the hub in turn.
+type Observer interface {
+	StreamRefused(tenantID string, reason Reason)
+	// StreamsClosed counts connections the hub let go. One whose caller left,
+	// or whose time was up, is none of them.
+	StreamsClosed(tenantID string, reason Reason, count int)
+	// StreamEvents counts the events a workflow of this process sent.
+	StreamEvents(tenantID string, count int)
+}
+
 type channelKey struct{ tenant, channel string }
 
 // Hub holds the open connections of one process.
@@ -139,6 +165,7 @@ type Hub struct {
 	sent  atomic.Uint64
 
 	maxTenantStreams, maxStreams, maxWaiting int
+	observer                                 Observer
 
 	mu        sync.Mutex
 	listeners map[channelKey]map[*Listener]struct{}
@@ -155,10 +182,17 @@ func NewHub() *Hub {
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
 	return &Hub{
-		origin: hex.EncodeToString(id), maxTenantStreams: MaxTenantStreams, maxStreams: MaxStreams, maxWaiting: maxWaitingBytes,
+		origin: hex.EncodeToString(id), maxTenantStreams: DefaultTenantStreams, maxStreams: DefaultStreams, maxWaiting: maxWaitingBytes,
 		listeners: map[channelKey]map[*Listener]struct{}{}, perTenant: map[string]int{},
 	}
 }
+
+// Limit sets how many connections this process holds open, for one tenant and in
+// all. Call it before the hub is used, as WatchedBy.
+func (hub *Hub) Limit(perTenant, all int) { hub.maxTenantStreams, hub.maxStreams = perTenant, all }
+
+// WatchedBy has observer told what happens. Nil tells nobody.
+func (hub *Hub) WatchedBy(observer Observer) { hub.observer = observer }
 
 // RelayThrough makes the hub one of several. Every event also goes out through
 // send, and nothing can be listened to here until Hearing says that what the
@@ -172,21 +206,36 @@ func (hub *Hub) RelayThrough(send func(payloads []string) error) {
 // no longer do, every connection is let go: it may miss one from now on, and a
 // browser that has to reconnect knows to load the state again.
 func (hub *Hub) Hearing(now bool) {
+	for tenantID, count := range hub.hear(now) {
+		hub.closed(tenantID, ReasonDisconnected, count)
+	}
+}
+
+// hear is Hearing, and says how many connections of each tenant it let go.
+func (hub *Hub) hear(now bool) map[string]int {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	if hub.hearing == nil || hub.hears == now {
-		return
+		return nil
 	}
 	hub.hears = now
 	if now {
 		close(hub.hearing)
-		return
+		return nil
 	}
 	hub.hearing = make(chan struct{})
+	let := maps.Clone(hub.perTenant)
 	for _, listeners := range hub.listeners {
 		for listener := range listeners {
 			hub.drop(listener)
 		}
+	}
+	return let
+}
+
+func (hub *Hub) closed(tenantID string, reason Reason, count int) {
+	if hub.observer != nil && count > 0 {
+		hub.observer.StreamsClosed(tenantID, reason, count)
 	}
 }
 
@@ -210,6 +259,9 @@ func (hub *Hub) Publish(tenantID string, events []Event) error {
 	for _, event := range events {
 		hub.deliver(tenantID, event)
 	}
+	if hub.observer != nil && len(events) > 0 {
+		hub.observer.StreamEvents(tenantID, len(events))
+	}
 	return nil
 }
 
@@ -230,24 +282,47 @@ func checkBatch(events []Event) error {
 }
 
 func (hub *Hub) deliver(tenantID string, event Event) {
+	hub.closed(tenantID, ReasonSlow, hub.hand(tenantID, event))
+}
+
+// hand gives an event to everyone on its channel, and says how many of them it
+// let go because they had no room for it.
+func (hub *Hub) hand(tenantID string, event Event) (slow int) {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	listeners := hub.listeners[channelKey{tenantID, event.Channel}]
 	if len(listeners) == 0 {
-		return
+		return 0
 	}
 	// Written once, and shared by everyone it goes to.
 	frame := Frame(event.Name, event.Data)
 	for listener := range listeners {
 		if !listener.push(frame) {
 			hub.drop(listener)
+			slow++
 		}
 	}
+	return slow
 }
 
 // Listen opens a connection's place on a channel. Every event published after it
 // returns reaches the listener, from this process or another.
 func (hub *Hub) Listen(ctx context.Context, tenantID, channel string) (*Listener, error) {
+	listener, err := hub.listen(ctx, tenantID, channel)
+	if hub.observer != nil {
+		switch {
+		case errors.Is(err, ErrTenantFull):
+			hub.observer.StreamRefused(tenantID, ReasonTenantFull)
+		case errors.Is(err, ErrFull):
+			hub.observer.StreamRefused(tenantID, ReasonServerFull)
+		case errors.Is(err, ErrDeaf):
+			hub.observer.StreamRefused(tenantID, ReasonDisconnected)
+		}
+	}
+	return listener, err
+}
+
+func (hub *Hub) listen(ctx context.Context, tenantID, channel string) (*Listener, error) {
 	if err := CheckChannel(channel); err != nil {
 		return nil, err
 	}
@@ -324,6 +399,17 @@ func (hub *Hub) Open() int {
 	defer hub.mu.Unlock()
 	return hub.open
 }
+
+// OpenByTenant is how many connections this process holds for each tenant that
+// has any.
+func (hub *Hub) OpenByTenant() map[string]int {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return maps.Clone(hub.perTenant)
+}
+
+// Capacity is how many connections this process holds at most.
+func (hub *Hub) Capacity() int { return hub.maxStreams }
 
 // Listener is one connection's place on a channel. The hub's lock guards it.
 type Listener struct {
