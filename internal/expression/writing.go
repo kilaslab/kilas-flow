@@ -168,16 +168,31 @@ func (output *outputSize) addOther(value reflect.Value, depth int, asJSON bool) 
 	return nil
 }
 
+// escapeLength is how much longer each byte is in JSON, and notASCII for one that
+// takes a look at its neighbours.
+var escapeLength = func() (longer [256]uint8) {
+	for char := range longer {
+		switch {
+		case char < ' ' || char == '<' || char == '>' || char == '&':
+			longer[char] = 5
+		case char == '"' || char == '\\':
+			longer[char] = 1
+		case char >= utf8.RuneSelf:
+			longer[char] = notASCII
+		}
+	}
+	return longer
+}()
+
+const notASCII = 255
+
 // escapesInJSON is how much longer a text is in JSON, at most.
 func escapesInJSON(text string) int {
 	longer := 0
 	for index := 0; index < len(text); index++ {
-		switch char := text[index]; {
-		case char < ' ' || char == '<' || char == '>' || char == '&':
-			longer += 5
-		case char == '"' || char == '\\':
-			longer++
-		case char >= utf8.RuneSelf:
+		switch more := escapeLength[text[index]]; more {
+		case 0:
+		case notASCII:
 			// Two separators of Unicode are escaped, and a byte that is no
 			// character at all.
 			decoded, size := utf8.DecodeRuneInString(text[index:])
@@ -185,6 +200,8 @@ func escapesInJSON(text string) int {
 				longer += 5
 			}
 			index += size - 1
+		default:
+			longer += int(more)
 		}
 	}
 	return longer

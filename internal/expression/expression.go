@@ -321,7 +321,11 @@ func Evaluate(template string, ctx Context) (any, error) {
 		return plainValue(value)
 	}
 
-	return newEvaluation(&ctx).render(segments, nil)
+	text, err := newEvaluation(&ctx).render(segments, nil)
+	if err != nil {
+		return nil, err
+	}
+	return text, nil
 }
 
 // render is a template as text: its literal text, through literal where that is
