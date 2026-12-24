@@ -141,12 +141,11 @@ func TestAnEmbedActivationIsHeldToTheSessionsConfinement(t *testing.T) {
 	}
 }
 
-// The two scopes are embed-only: a scoped API key keeps the vocabulary it had,
-// so minting one with either is refused by name rather than stored as a scope
-// its arm would never honour.
-func TestAnAPIKeyCannotBeMintedWithTheEmbedOnlyScopes(t *testing.T) {
+// Publishing is embed-only: minting a key with it is refused by name rather
+// than stored as a scope its arm would never honour.
+func TestAnAPIKeyCannotBeMintedWithTheEmbedOnlyScope(t *testing.T) {
 	server, keys := newAuthenticatedAPI(t, "tenant-a")
-	for _, scope := range []string{"workflow:publish", "workflow:activate"} {
+	for _, scope := range []string{"workflow:publish"} {
 		recorder := server.call(t, http.MethodPost, "/api/v1/api-keys", keys["tenant-a"], map[string]any{
 			"label": "agent", "scopes": []string{"workflow:read", scope},
 		})

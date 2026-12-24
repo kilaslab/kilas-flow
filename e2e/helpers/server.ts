@@ -32,6 +32,9 @@ export interface E2EServerOptions {
 	codingAgent?: string;
 	// Lets Execute Command run though nobody signs in, with a folder for files.
 	commands?: boolean;
+	// Lets an app connect to /mcp with a sign-in, which needs the address that
+	// people type. Goes with signIn: such a server has accounts.
+	connectedApps?: boolean;
 	// Chooses each attempt's port. Tests of the harness itself override it;
 	// everything else takes freePort.
 	pickPort?: () => Promise<number>;
@@ -133,6 +136,9 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 						KILASFLOW_COMMANDS_ROOT: join(dataDir, 'commands'),
 						KILASFLOW_FILES_ROOT: join(dataDir, 'files')
 					}
+				: {}),
+			...(options.connectedApps
+				? { KILASFLOW_MCP_OAUTH: 'true', KILASFLOW_SERVER_PUBLIC_URL: baseURL }
 				: {}),
 			...(options.operatorKey
 				? {

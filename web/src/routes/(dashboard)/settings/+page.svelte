@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Copy from '@lucide/svelte/icons/copy';
+	import Bot from '@lucide/svelte/icons/bot';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
 
 	import { message } from '#lib/api/http.js';
 	import {
-		createApiKey,
 		createGetMe,
 		createGetSetup,
 		listApiKeys,
@@ -17,24 +15,23 @@
 		revokeApiKey
 	} from '#lib/api/generated/auth/auth.js';
 	import { createGetHealth } from '#lib/api/generated/system/system.js';
-	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
-	import FieldError from '#lib/components/dashboard/field-error.svelte';
+	import type { APIKeyResource, HealthOutputBody, PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
+	import ConnectedAppsSection from '#lib/components/dashboard/connected-apps-section.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
+	import NewApiKey from '#lib/components/dashboard/new-api-key.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
 	import LocaleSwitcher from '#lib/components/dashboard/locale-switcher.svelte';
 	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage, type CursorPage } from '#lib/dashboard/cursor-page.js';
-	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { instanceConfigLinks } from '#lib/dashboard/help-links.js';
+	import { describeKey } from '#lib/dashboard/key-scopes.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { toast } from 'svelte-sonner';
-	import { copyToClipboard } from '#lib/clipboard.js';
 	import { whenInline } from '#lib/dashboard/when.js';
 
 	/**
@@ -114,52 +111,16 @@
 	}));
 
 	let createOpen = $state(false);
-	let label = $state('');
-	let creating = $state(false);
-	const createErrors = new FormErrors(['label'] as const);
-	let createForm = $state<HTMLFormElement | null>(null);
-	let minted = $state<CreatedAPIKeyResource | null>(null);
-	let copied = $state(false);
+	let createForAgent = $state(false);
 	let revoking = $state<APIKeyResource | null>(null);
 	let revokingBusy = $state(false);
 	let revokeError = $state<string | null>(null);
 
 	const authOff = $derived(health.data?.authEnabled === false);
 
-	async function submitCreate() {
-		const trimmed = label.trim();
-		createErrors.reset();
-		if (!trimmed) {
-			createErrors.set('label', m.settings_label_required());
-			void focusFirstInvalid(createForm);
-			return;
-		}
-		creating = true;
-		try {
-			const response = await createApiKey({ label: trimmed });
-			if (response.status !== 201) throw new Error(m.settings_error_unexpected_key());
-			minted = response.data;
-			label = '';
-			await loadKeys();
-		} catch (error) {
-			createErrors.fail(error);
-		} finally {
-			creating = false;
-		}
-		// After `creating` is cleared: a disabled control cannot take focus.
-		if (createErrors.blocked) void focusFirstInvalid(createForm);
-	}
-
-	function closeCreate() {
-		createOpen = false;
-		createErrors.reset();
-		minted = null;
-		copied = false;
-	}
-
-	async function copyToken() {
-		if (!minted) return;
-		copied = await copyToClipboard(minted.token);
+	function openCreate(forAgent: boolean) {
+		createForAgent = forAgent;
+		createOpen = true;
 	}
 
 	async function confirmRevoke() {
@@ -262,60 +223,21 @@
 						<p role="note" class="mt-1 text-xs leading-5 text-muted-foreground">{m.settings_keys_auth_off()}</p>
 					{/if}
 				</div>
-				<Dialog.Root bind:open={createOpen} onOpenChange={(open) => !open && closeCreate()}>
-					<Dialog.Trigger>
-						{#snippet child({ props })}
-							<Button {...props}>
-								<KeyRound aria-hidden="true" />
-								{m.settings_new_key()}
-							</Button>
-						{/snippet}
-					</Dialog.Trigger>
-					<Dialog.Content aria-describedby="new-api-key-description">
-						<Dialog.Header>
-							<Dialog.Title>{m.settings_create_key()}</Dialog.Title>
-							<Dialog.Description id="new-api-key-description">
-								{m.settings_create_key_description()}
-							</Dialog.Description>
-						</Dialog.Header>
-						{#if minted}
-							<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
-								<label for="minted-key" class="text-sm font-medium">{m.settings_copy_now()}</label>
-								<div class="flex items-center gap-2">
-									<code id="minted-key" class="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs select-all">{minted.token}</code>
-									<Button variant="outline" onclick={() => void copyToken()}>
-										{#if copied}<Check aria-hidden="true" />{m.settings_copied()}{:else}<Copy aria-hidden="true" />{m.settings_copy()}{/if}
-									</Button>
-								</div>
-								{#if !copied}
-									<p class="text-xs text-muted-foreground">{m.settings_copy_by_hand()}</p>
-								{/if}
-							</div>
-							<Dialog.Footer>
-								<Button onclick={closeCreate}>{m.settings_done()}</Button>
-							</Dialog.Footer>
-						{:else}
-							<form bind:this={createForm} novalidate class="grid gap-4" onsubmit={(event) => { event.preventDefault(); void submitCreate(); }}>
-								<div class="grid gap-2">
-									<label for="api-key-label" class="text-sm font-medium">{m.settings_label()}</label>
-									<Input
-										id="api-key-label"
-										bind:value={label}
-										maxlength={255}
-										placeholder={m.settings_label_placeholder()}
-										aria-invalid={createErrors.of('label') ? 'true' : undefined}
-										aria-describedby={describedBy(createErrors.of('label') && 'api-key-label-error')}
-										oninput={() => createErrors.clear('label')}
-									/>
-									<FieldError id="api-key-label-error" text={createErrors.of('label')} />
-								</div>
-								{#if createErrors.form}<p role="alert" class="text-sm text-destructive">{createErrors.form}</p>{/if}
-								<Dialog.Footer>
-									<Button type="button" variant="outline" onclick={closeCreate} disabled={creating}>{m.settings_cancel()}</Button>
-									<Button type="submit" disabled={creating}>{creating ? m.settings_creating() : m.settings_create_key_action()}</Button>
-								</Dialog.Footer>
-							</form>
-						{/if}
+				<div class="flex flex-wrap gap-2 sm:shrink-0">
+					{#if health.data?.answersAgents}
+						<Button variant="outline" onclick={() => openCreate(true)}>
+							<Bot aria-hidden="true" />
+							{m.settings_agent_connect()}
+						</Button>
+					{/if}
+					<Button onclick={() => openCreate(false)}>
+						<KeyRound aria-hidden="true" />
+						{m.settings_new_key()}
+					</Button>
+				</div>
+				<Dialog.Root bind:open={createOpen}>
+					<Dialog.Content size={createForAgent ? 'md' : 'sm'} aria-describedby="new-api-key-description">
+						<NewApiKey forAgent={createForAgent} appSignIn={health.data?.appSignIn} onmade={loadKeys} onclose={() => (createOpen = false)} />
 					</Dialog.Content>
 				</Dialog.Root>
 			</div>
@@ -344,6 +266,7 @@
 										{#if key.lastUsedAt}{m.settings_key_last_used({ at: whenInline(key.lastUsedAt) })}{/if}
 										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-2xs">{m.settings_key_revoked()}</span>{/if}
 									</p>
+									<p class="text-xs text-muted-foreground">{describeKey(key)}</p>
 								</div>
 								{#if !key.revokedAt}
 									<RowActions
@@ -357,6 +280,10 @@
 				</ListStates>
 			</div>
 		</section>
+
+		{#if health.data}
+			<ConnectedAppsSection signIn={health.data.appSignIn} />
+		{/if}
 
 		<VariablesSection />
 

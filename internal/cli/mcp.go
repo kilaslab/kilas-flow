@@ -224,6 +224,9 @@ type mcpHandler struct {
 	ctx    context.Context
 	http   *http.Client
 	editor string
+	// timeout bounds a call of an agent, and maxAnswer is Client.MaxAnswer.
+	timeout   time.Duration
+	maxAnswer int64
 }
 
 // newMCPHandler generates the tool list and the dispatch index for one run of
@@ -346,9 +349,19 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		Version: h.version,
 		files:   h.files,
 		overMCP: true,
+		agent:   h.agent,
 		ctx:     h.ctx,
 		http:    h.http,
 		editor:  h.editor,
+
+		maxAnswer: h.maxAnswer,
+	}
+	if h.agent && h.ctx != nil && h.timeout > 0 {
+		// A run that is waited for ends by itself at h.timeout and says how to
+		// go on. This is for every other call.
+		bounded, cancel := context.WithTimeout(h.ctx, h.timeout+2*time.Second)
+		defer cancel()
+		env.ctx = bounded
 	}
 
 	code, _ := run(registry(), env)
@@ -370,7 +383,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		text = errOut.String()
 	}
 	if h.agent {
-		text = agentAnswer(tool.verb.Path, text)
+		text = h.cutAnswer(tool.verb.Path, text)
 	}
 
 	return mcp.Text(text, code != ExitOK), nil

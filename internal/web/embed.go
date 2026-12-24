@@ -80,6 +80,10 @@ const (
 	// policy below is chosen by prefix rather than sent uniformly.
 	embedPrefix = "/embed/"
 
+	// consentPath is the page where somebody lets an app in to /mcp. A click on
+	// it hands out access to the workspace, so no page at all may frame it.
+	consentPath = "/connect-app"
+
 	// referrerPolicy keeps the workspace's own paths out of the Referer a
 	// third-party asset receives, while still sending the origin to the API's
 	// own hosts (strict-origin-when-cross-origin).
@@ -166,9 +170,12 @@ func newHandler(sub fs.FS, placeholder []byte, options ...HandlerOption) http.Ha
 	files := &assetCache{sub: sub}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		security.apply(w.Header(), isEmbedPath(r.URL.Path))
-
 		name := requestName(r.URL.Path)
+		security.apply(w.Header(), isEmbedPath(r.URL.Path))
+		if "/"+name == consentPath {
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+			w.Header().Set("X-Frame-Options", "DENY")
+		}
 
 		// Ahead of the method check as well as the fallback: a POST to an unknown
 		// API path is the same mistake as a GET, and "405, allow GET" would send

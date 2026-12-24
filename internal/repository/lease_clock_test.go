@@ -2,11 +2,15 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -125,5 +129,106 @@ func leaseDocument() workflow.Document {
 	return workflow.Document{
 		SchemaVersion: workflow.CurrentSchemaVersion, Name: "Leases", Settings: map[string]any{}, Connections: []workflow.Connection{},
 		Nodes: []workflow.Node{{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+	}
+}
+
+// While the database is away nobody can renew. Whoever finds it back first must
+// not take the runs of those who are still about to.
+func TestNoLeaseHasRunOutRightAfterTheDatabaseWasAway(t *testing.T) {
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "away.db")}, quiet)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	var away atomic.Bool
+	if err := db.DB.Callback().Row().Before("*").Register("test:away", func(tx *gorm.DB) {
+		if away.Load() {
+			_ = tx.AddError(errors.New("connection refused"))
+		}
+	}); err != nil {
+		t.Fatalf("register the outage: %v", err)
+	}
+	const lease = 2 * time.Second
+	ctx := context.Background()
+	store := NewExecutionStore(db.DB)
+	tenant := TenantScope{ID: "away"}
+	saved, err := NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "away_wf", Name: "Away",
+		Nodes:       []workflow.Node{{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+		Connections: []workflow.Connection{}, Settings: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	if err := db.DB.Exec(`INSERT INTO executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger,
+		trigger_node_id, parent_execution_id, input, output, error, started_at, lease_owner, lease_expires_at)
+		VALUES ('held', 'away', 'away_wf', ?, 'running', 'manual', 'manual', '', X'7b7d', X'7b7d', X'7b7d', ?, 'other', ?)`,
+		saved.LatestVersion.ID, time.Now().UTC(), time.Now().UTC().Add(-time.Minute)).Error; err != nil {
+		t.Fatalf("seed the run: %v", err)
+	}
+	claim := func() (bool, error) {
+		_, _, found, err := store.ClaimNext(ctx, "worker", time.Now().Add(lease))
+		return found, err
+	}
+	away.Store(true)
+	if _, err := claim(); err == nil {
+		t.Fatal("ClaimNext() without a database gave no error")
+	}
+	away.Store(false)
+	if found, err := claim(); err != nil || found {
+		t.Fatalf("ClaimNext() right after the outage = %v, %v, want the run left to its worker", found, err)
+	}
+	time.Sleep(lease/4 + 50*time.Millisecond)
+	if found, err := claim(); err != nil || !found {
+		t.Fatalf("ClaimNext() a quarter of a lease later = %v, %v, want the run taken over", found, err)
+	}
+}
+
+// A database that always needs long for the first question still has its queued
+// runs run. What it is not trusted with is a takeover.
+func TestASlowDatabaseStillGivesQueuedRuns(t *testing.T) {
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "slow.db")}, quiet)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	ctx, tenant := context.Background(), TenantScope{ID: "slow"}
+	saved, err := NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "slow_wf", Name: "Slow",
+		Nodes:       []workflow.Node{{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}},
+		Connections: []workflow.Connection{}, Settings: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	ago := time.Now().UTC().Add(-time.Minute)
+	for id, status := range map[string]string{"dead": "running", "queued": "queued"} {
+		if err := db.DB.Exec(`INSERT INTO executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger,
+			trigger_node_id, parent_execution_id, input, output, error, started_at, lease_owner, lease_expires_at)
+			VALUES (?, 'slow', 'slow_wf', ?, ?, 'manual', 'manual', '', X'7b7d', X'7b7d', X'7b7d', ?, 'other', ?)`,
+			id, saved.LatestVersion.ID, status, ago, ago).Error; err != nil {
+			t.Fatalf("seed the run: %v", err)
+		}
+	}
+	var asked atomic.Int32
+	if err := db.DB.Callback().Row().Before("*").Register("test:slow", func(tx *gorm.DB) {
+		if asked.Add(1) == 1 {
+			<-tx.Statement.Context.Done()
+			_ = tx.AddError(tx.Statement.Context.Err())
+		}
+	}); err != nil {
+		t.Fatalf("register the delay: %v", err)
+	}
+	record, _, found, err := NewExecutionStore(db.DB).ClaimNext(ctx, "worker", time.Now().Add(time.Minute))
+	if err != nil || !found || record.ID != "queued" {
+		t.Errorf("ClaimNext() = %q, %v, %v, want the queued run", record.ID, found, err)
 	}
 }

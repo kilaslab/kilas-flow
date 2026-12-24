@@ -82,10 +82,10 @@ Two things break it:
   Multi-worker topologies require PostgreSQL.
 - **Clock skew.** Leases compare wall clocks across processes, so a worker whose
   clock runs ahead reclaims executions that are still running; persistence stays
-  at-most-once, but a graph's side effects happen twice. Run NTP everywhere and
-  give every worker the same `execution.default_timeout`, because the lease is
-  twice that (30 seconds at least). A lease is renewed for as long as its run
-  goes on, so a long run needs no longer timeout for the lease's sake.
+  at-most-once, but a graph's side effects happen twice. Run NTP everywhere.
+  A lease lasts a minute and is renewed every 20 seconds for as long as its run
+  goes on, so 40 seconds ahead is enough. A process logs a warning at the start
+  when its clock is 10 seconds away from the database's.
 
 ## Backup and restore: SQLite
 
@@ -186,7 +186,7 @@ triggers and by the fact that a filesystem has no transaction to join:
 | `sessions` | — | the process's in-memory agent sessions, best effort; only with `ai.memory_store: memory` |
 | `datastores` | `datastore_import_jobs`, `datastore_columns`, `datastores` | catalogue rows and their physical tables together |
 | `vectors` | the four `vector_documents_*` tables, `vector_store_documents`, `vector_collections` | each is guarded: SQLite, or PostgreSQL without the `vector` extension, has no `vector_documents_*` table; `vector_store_documents` holds a SQLite install's vector documents |
-| `identity` | `api_keys`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
+| `identity` | `api_keys`, `oauth_tokens`, `oauth_grants`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
 
 One transaction **per step**, not one for the whole deletion, because
 `DROP TABLE` takes exclusive locks and a single transaction would hold them

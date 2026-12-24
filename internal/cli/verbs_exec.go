@@ -223,7 +223,13 @@ func runExecGet(ctx *Context, args []string) error {
 		return err
 	}
 
-	return ctx.readResource(http.MethodGet, "/executions/"+url.PathEscape(id), nil, id)
+	record, _, err := readExecution(ctx, id, true)
+	if err != nil {
+		return err
+	}
+	ctx.Data, ctx.Primary = jsonOrText(record), id
+
+	return nil
 }
 
 // runExecCancel asks the server to stop a run.

@@ -49,7 +49,7 @@ func apiKeyVerbs() []Verb {
 
 // apiKeyScopes are the scopes a key can be minted with; a test holds them to
 // the server's own list.
-var apiKeyScopes = []string{"workflow:read", "workflow:write", "workflow:run", "datastore:read", "datastore:write"}
+var apiKeyScopes = []string{"workflow:read", "workflow:write", "workflow:run", "workflow:activate", "datastore:read", "datastore:write"}
 
 // apiKeyCreateFlags describe the key to mint.
 type apiKeyCreateFlags struct {

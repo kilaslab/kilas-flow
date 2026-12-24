@@ -83,7 +83,7 @@ func (stubRows) PurgeVectors(context.Context, repository.TenantScope) (map[strin
 }
 
 func (stubRows) PurgeIdentity(context.Context, repository.TenantScope) (map[string]int64, error) {
-	return map[string]int64{"api_keys": 1, "users": 1, "tenants": 1}, nil
+	return map[string]int64{"api_keys": 1, "oauth_tokens": 2, "oauth_grants": 1, "users": 1, "tenants": 1}, nil
 }
 
 type stubDatastores struct{}

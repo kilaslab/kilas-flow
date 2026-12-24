@@ -95,6 +95,10 @@ No scope opens these.
 | [`GET /api/v1/api-keys`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`POST /api/v1/api-keys`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`DELETE /api/v1/api-keys/{id}`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`GET /api/v1/oauth/request`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`POST /api/v1/oauth/request`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`GET /api/v1/oauth/grants`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
+| [`DELETE /api/v1/oauth/grants/{id}`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`POST /api/v1/stream-tickets`](/reference/api/auth/) | `403` This embed session cannot use this endpoint. |
 | [`GET /api/v1/schedules`](/reference/api/schedules/) | `403` This embed session cannot manage schedules. |
 | [`POST /api/v1/schedules`](/reference/api/schedules/) | `403` This embed session cannot manage schedules. |
