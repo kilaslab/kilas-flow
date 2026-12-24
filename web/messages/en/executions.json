@@ -74,8 +74,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "After 1 failed attempt",
-				"countPlural=other": "After {count} failed attempts"
+				"countPlural=one": "1 earlier attempt failed",
+				"countPlural=other": "{count} earlier attempts failed"
 			}
 		}
 	],
