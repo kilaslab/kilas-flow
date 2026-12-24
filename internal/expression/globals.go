@@ -69,38 +69,24 @@ func registerBuiltins() {
 		builtins[name] = builtinFunc{bounds: bounds, call: call}
 	}
 	define("parseInt", oneOrTwo, func(_ *evaluator, args []any) (any, error) {
-		text := strings.TrimSpace(jsString(args[0]))
-		radix := 10
+		radix := 0
 		if len(args) > 1 {
-			radix, _ = indexOf(args[1])
+			radix = toInt32(args[1])
 		}
-		if radix == 0 {
-			radix = 10
-		}
-		// parseInt stops at the first character that is not a digit, which is
-		// why `parseInt('12px')` is 12 rather than an error.
-		end := 0
-		for end < len(text) && isDigitInRadix(text[end], radix) {
-			end++
-		}
-		if end == 0 {
-			return math.NaN(), nil
-		}
-		parsed, err := strconv.ParseInt(text[:end], radix, 64)
-		if err != nil {
-			return math.NaN(), nil
-		}
-		return float64(parsed), nil
+		return parseIntText(jsString(args[0]), radix), nil
 	})
 	define("parseFloat", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		text := strings.TrimSpace(jsString(args[0]))
-		number, ok := toNumber(text)
-		if !ok {
-			return math.NaN(), nil
-		}
-		return number, nil
+		return parseFloatText(jsString(args[0])), nil
 	})
 	define("Number", fixed(1), func(_ *evaluator, args []any) (any, error) {
+		// A list is read as its text: none is 0, and a single entry is itself.
+		if list, ok := args[0].([]any); ok && len(list) < 2 {
+			if len(list) == 0 || isNullish(list[0]) {
+				return 0.0, nil
+			}
+			number, _ := numberFromText(jsString(list[0]))
+			return number, nil
+		}
 		number, _ := toNumber(args[0])
 		return number, nil
 	})
@@ -270,7 +256,7 @@ func registerNamespaces() {
 	})
 	namespace("Number", "isInteger", fixed(1), func(_ *evaluator, args []any) (any, error) {
 		number, ok := args[0].(float64)
-		return ok && number == math.Trunc(number), nil
+		return ok && number == math.Trunc(number) && !math.IsInf(number, 0), nil
 	})
 	namespace("Number", "isFinite", fixed(1), func(_ *evaluator, args []any) (any, error) {
 		number, ok := args[0].(float64)
