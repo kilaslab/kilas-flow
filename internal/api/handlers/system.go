@@ -36,6 +36,7 @@ type System struct {
 	db      Pinger
 	fleet   FleetReporter
 	signIn  SignInGate
+	apps    bool
 }
 
 // NewSystem builds the system handler.
@@ -59,12 +60,21 @@ func (s *System) WithSignIn(signIn SignInGate) *System {
 	return s
 }
 
+// WithApps reports from the health probe whether apps can sign in to /mcp, so
+// the dashboard asks for the connected ones only where there can be any.
+func (s *System) WithApps(on bool) *System {
+	s.apps = on
+
+	return s
+}
+
 // HealthOutput is the liveness response.
 type HealthOutput struct {
 	Body struct {
 		Status      string `json:"status" example:"ok" doc:"Always \"ok\" when the process is serving traffic"`
 		Version     string `json:"version" example:"0.1.0" doc:"KilasFlow version"`
 		AuthEnabled bool   `json:"authEnabled" example:"true" doc:"Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created"`
+		AppSignIn   bool   `json:"appSignIn" example:"false" doc:"Whether an app such as Claude or ChatGPT can sign in to /mcp (mcp.oauth)"`
 	}
 }
 
@@ -168,6 +178,7 @@ func (s *System) Health(ctx context.Context, _ *struct{}) (*HealthOutput, error)
 	out.Body.Status = "ok"
 	out.Body.Version = s.version
 	out.Body.AuthEnabled = s.signIn != nil && s.signIn.On(ctx)
+	out.Body.AppSignIn = s.apps && out.Body.AuthEnabled
 
 	return out, nil
 }

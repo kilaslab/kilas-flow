@@ -30,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -135,6 +136,9 @@ type Deps struct {
 	// are the command line's, and the command line is tested against this
 	// package.
 	Agents func(router http.Handler) http.Handler
+	// Apps lets apps sign in to that endpoint (mcp.oauth). Nil is off: every
+	// address of it answers 404.
+	Apps *mcpoauth.Server
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key

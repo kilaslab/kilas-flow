@@ -1,7 +1,9 @@
 // Package agentmcp serves the Model Context Protocol on the server itself, at
 // /mcp, for AI agents.
 //
-// An agent needs an address and a key, and nothing installed beside it. The
+// An agent needs an address and a key, and nothing installed beside it. An app
+// that takes no key signs in instead (internal/mcpoauth), and is a caller like
+// one with a key from there on. The
 // tools are the agent set of the command line (internal/cli), and a call runs
 // the same command it would there. What differs is how the command reaches the
 // API: the request is handed to the server's own router in this process, as the
@@ -61,12 +63,24 @@ type Options struct {
 	SignIn middleware.SignIn
 	// Keys resolves the API key a request carries.
 	Keys middleware.KeyAuthenticator
+	// Apps resolves the token of an app that signed in. Nil takes keys alone.
+	Apps SignedInApps
 	// Version is the server's version.
 	Version string
 	// PublicURL is where the server is reached, for links to the editor. Empty
 	// takes it from the request.
 	PublicURL string
 	Logger    *slog.Logger
+}
+
+// SignedInApps knows the apps somebody let in (internal/mcpoauth).
+type SignedInApps interface {
+	// Principal is the caller an access token stands for. Its error is a
+	// refusal, except repository.ErrUnavailable.
+	Principal(ctx context.Context, token string) (auth.Principal, error)
+	// Challenge is the WWW-Authenticate header that tells a client how to sign
+	// in. refused says that it sent a token.
+	Challenge(refused bool) string
 }
 
 // New returns the handler for mcp.HTTPPath.
@@ -133,10 +147,7 @@ func (e *endpoint) caller(r *http.Request) (auth.Principal, *mcp.Refusal) {
 	}
 
 	token, found := mcp.BearerToken(r)
-	if !found || !auth.LooksLikeKey(token) || e.options.Keys == nil {
-		return auth.Principal{}, unauthorized()
-	}
-	principal, err := middleware.KeyPrincipal(r.Context(), e.options.Keys, token)
+	principal, err := e.resolve(r.Context(), token)
 	switch {
 	case errors.Is(err, repository.ErrUnavailable):
 		if r.Context().Err() == nil {
@@ -145,7 +156,7 @@ func (e *endpoint) caller(r *http.Request) (auth.Principal, *mcp.Refusal) {
 
 		return auth.Principal{}, unavailable()
 	case err != nil:
-		return auth.Principal{}, unauthorized()
+		return auth.Principal{}, e.unauthorized(found)
 	case !principal.Scoped():
 		return auth.Principal{}, &mcp.Refusal{
 			Status: http.StatusForbidden,
@@ -157,15 +168,29 @@ func (e *endpoint) caller(r *http.Request) (auth.Principal, *mcp.Refusal) {
 	return principal, nil
 }
 
+// resolve is who a token stands for: a key, or an app that signed in. Its error
+// is a refusal, except repository.ErrUnavailable.
+func (e *endpoint) resolve(ctx context.Context, token string) (auth.Principal, error) {
+	switch {
+	case auth.LooksLikeKey(token) && e.options.Keys != nil:
+		return middleware.KeyPrincipal(ctx, e.options.Keys, token)
+	case auth.LooksLikeOAuthAccess(token) && e.options.Apps != nil:
+		return e.options.Apps.Principal(ctx, token)
+	default:
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+}
+
 // errRefused is a key that was good when the call began and isn't any more.
 var errRefused = errors.New("the key is no longer accepted")
 
 // stillAdmitted asks again who the caller is, before each request a call makes
 // of the API. A key that is revoked or runs out ends there, as it does for a
-// caller of the API itself, however long the call has been going.
+// caller of the API itself, however long the call has been going. So does the
+// access of an app that is disconnected.
 func (e *endpoint) stillAdmitted(ctx context.Context, r *http.Request) (auth.Principal, error) {
 	token, _ := mcp.BearerToken(r)
-	principal, err := middleware.KeyPrincipal(ctx, e.options.Keys, token)
+	principal, err := e.resolve(ctx, token)
 	switch {
 	case errors.Is(err, repository.ErrUnavailable):
 		return auth.Principal{}, err
@@ -184,11 +209,16 @@ func (e *endpoint) signInRequired(ctx context.Context) (bool, error) {
 	return e.options.SignIn.Check(ctx)
 }
 
-func unauthorized() *mcp.Refusal {
-	return &mcp.Refusal{
+func (e *endpoint) unauthorized(sent bool) *mcp.Refusal {
+	refusal := &mcp.Refusal{
 		Status: http.StatusUnauthorized, Challenge: challenge,
 		Message: "send a KilasFlow API key as Authorization: Bearer <key>",
 	}
+	if e.options.Apps != nil {
+		refusal.Challenge = e.options.Apps.Challenge(sent)
+		refusal.Message += ", or sign in as the WWW-Authenticate header says"
+	}
+	return refusal
 }
 
 func unavailable() *mcp.Refusal {

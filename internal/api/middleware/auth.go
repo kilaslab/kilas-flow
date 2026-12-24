@@ -295,7 +295,7 @@ func (opts AuthOptions) revalidate(ctx context.Context, token string, accounts *
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	return auth.Principal{
-		TenantID: session.TenantID, UserID: session.UserID,
+		TenantID: session.TenantID, UserID: session.UserID, UserVersion: session.UserVersion,
 		Kind: auth.KindSession, Label: session.Email,
 	}, nil
 }

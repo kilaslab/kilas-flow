@@ -1754,3 +1754,15 @@ Says whether the server answers agents at /mcp.
 An agent reaches nothing there without an API key that has scopes, and
 then only what the same key may do through the API. A server that asks
 nobody to sign in does not answer agents, whatever this says.
+
+### mcp.oauth
+
+`KILASFLOW_MCP_OAUTH` (bool). Default: `false`.
+
+Lets an app sign in to /mcp instead of bringing a key, which is the
+only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+account here opens the app's request in the browser, sees where the answer
+goes and chooses what the app may do. Settings lists the connected apps.
+
+Any app may ask, so the page to do it on is open to whoever can reach this
+server. It needs server.public_url with https, or http on localhost.

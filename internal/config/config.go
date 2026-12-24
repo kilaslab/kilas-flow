@@ -4,9 +4,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"reflect"
@@ -82,6 +84,48 @@ type MCP struct {
 	// then only what the same key may do through the API. A server that asks
 	// nobody to sign in does not answer agents, whatever this says.
 	Enabled bool `koanf:"enabled"`
+	// OAuth lets an app sign in to /mcp instead of bringing a key, which is the
+	// only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+	// account here opens the app's request in the browser, sees where the answer
+	// goes and chooses what the app may do. Settings lists the connected apps.
+	//
+	// Any app may ask, so the page to do it on is open to whoever can reach this
+	// server. It needs server.public_url with https, or http on localhost.
+	OAuth bool `koanf:"oauth"`
+}
+
+// validateMCPOAuth refuses a sign-in for apps that could not work. All its
+// addresses are made from server.public_url, and what goes through them opens a
+// workspace, so nobody on the way may read it.
+func (c Config) validateMCPOAuth() error {
+	if !c.MCP.OAuth {
+		return nil
+	}
+	if !c.MCP.Enabled {
+		return errors.New("mcp.oauth lets apps sign in to /mcp, which mcp.enabled turns off: turn mcp.enabled on, or mcp.oauth off")
+	}
+	address := strings.TrimSpace(c.Server.PublicURL)
+	if address == "" {
+		return errors.New("mcp.oauth needs server.public_url, the https address apps reach this server at, such as https://flows.example.com")
+	}
+	parsed, err := url.Parse(address)
+	switch {
+	case err != nil:
+		return fmt.Errorf("server.public_url: %w", err)
+	case parsed.Scheme != "https" && !isLoopbackHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url to start with https (http only on localhost), and it is %q", address)
+	case strings.Trim(parsed.Path, "/") != "", parsed.RawQuery != "", parsed.Fragment != "":
+		return fmt.Errorf("mcp.oauth needs server.public_url without a path, and it is %q", address)
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Server holds HTTP listener settings.
@@ -2235,6 +2279,9 @@ func (c Config) Validate() error {
 	}
 
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
+		return err
+	}
+	if err := c.validateMCPOAuth(); err != nil {
 		return err
 	}
 

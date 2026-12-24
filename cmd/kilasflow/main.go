@@ -51,6 +51,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/jsworker"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -1293,6 +1294,18 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
+	// Off, both stay nil, and nil has to reach the endpoint as no interface at
+	// all.
+	var apps *mcpoauth.Server
+	var signedInApps agentmcp.SignedInApps
+	if cfg.MCP.Enabled && cfg.MCP.OAuth {
+		apps = mcpoauth.New(mcpoauth.Options{
+			Store: repository.NewOAuthStore(db.DB), SignIn: signIn, PublicURL: cfg.Server.PublicURL,
+			HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
+		})
+		signedInApps = apps
+		go apps.Sweep(ctx)
+	}
 	server := api.NewServer(api.Deps{
 		Config:           cfg,
 		Logger:           log,
@@ -1324,10 +1337,11 @@ func run(args []string) error {
 		SignIn:             signIn,
 		Agents: func(router http.Handler) http.Handler {
 			return agentmcp.New(agentmcp.Options{
-				API: router, SignIn: signIn, Keys: authStore, Version: version,
+				API: router, SignIn: signIn, Keys: authStore, Apps: signedInApps, Version: version,
 				PublicURL: cfg.Server.PublicURL, Logger: log,
 			})
 		},
+		Apps:                apps,
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,

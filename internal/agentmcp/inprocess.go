@@ -109,7 +109,7 @@ func refused(outgoing *http.Request, cause error) (*http.Response, error) {
 	if !errors.Is(cause, errRefused) {
 		return nil, cause
 	}
-	const problem = `{"title":"Unauthorized","status":401,"detail":"This key was revoked or has expired."}`
+	const problem = `{"title":"Unauthorized","status":401,"detail":"This access was revoked or has expired."}`
 
 	return &http.Response{
 		Status: "401 Unauthorized", StatusCode: http.StatusUnauthorized,
