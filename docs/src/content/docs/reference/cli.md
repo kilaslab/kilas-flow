@@ -999,7 +999,7 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
-- **`--tools agent`** offers 22 tools instead of all of them, for an agent that hands work
+- **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26`, with tools only:

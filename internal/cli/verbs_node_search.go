@@ -166,6 +166,14 @@ func searchNodes(items []json.RawMessage, query, category string) []nodeMatch {
 		return matches[left].Type < matches[right].Type
 	})
 
+	// A match far behind the best one is there for a word that came along, not
+	// for what was asked.
+	for index, match := range matches {
+		if match.score*3 < matches[0].score {
+			return matches[:index]
+		}
+	}
+
 	return matches
 }
 

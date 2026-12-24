@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -242,5 +244,122 @@ func TestNodeSearchFindsNodesByWhatTheyDo(t *testing.T) {
 			t.Errorf("%s is listed twice, or is not for a person to add", match.Type)
 		}
 		seen[match.Type] = true
+	}
+}
+
+func TestTheParameterExamplesAreStoredShapes(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := shippedcatalogue.Register(registry); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(registry.List())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var definitions []map[string]any
+	if err := json.Unmarshal(encoded, &definitions); err != nil {
+		t.Fatal(err)
+	}
+
+	seen := map[string]int{}
+	var check func(where string, parameters []any)
+	check = func(where string, parameters []any) {
+		for _, entry := range parameters {
+			parameter := entry.(map[string]any)
+			kind, example := text(parameter["kind"]), parameter["example"]
+			where := where + " " + text(parameter["key"])
+			for _, dropped := range []string{"label", "icon", "displayOptions", "typeOptions", "loadOptions"} {
+				if _, has := parameter[dropped]; has {
+					t.Errorf("%s still carries %s", where, dropped)
+				}
+			}
+			if nested, ok := parameter["fields"].([]any); ok {
+				check(where, nested)
+			}
+			if groups, ok := parameter["groups"].(map[string]any); ok {
+				for name, group := range groups {
+					check(where+" "+name, group.([]any))
+				}
+			}
+			if example == nil {
+				continue
+			}
+			seen[kind]++
+			switch kind {
+			case "conditions":
+				filter, err := conditions.Parse(example.(map[string]any))
+				if err != nil || len(filter.Conditions) != 1 || !conditions.Supported(filter.Conditions[0].Operator) {
+					t.Errorf("%s: the example does not parse as conditions: %v", where, err)
+				}
+			case "resourceLocator":
+				if locator, ok := property.ReadLocator(example); !ok || locator.Mode == "" || locator.Value == "" {
+					t.Errorf("%s: %v is no locator", where, example)
+				}
+			case "resourceMapper":
+				if _, ok := property.ReadMapping(example); !ok {
+					t.Errorf("%s: %v is no mapping", where, example)
+				}
+			case "fixedCollection":
+				for name := range example.(map[string]any) {
+					if _, declared := parameter["groups"].(map[string]any)[name]; !declared {
+						t.Errorf("%s: the example fills the group %q, which it does not have", where, name)
+					}
+				}
+			}
+		}
+	}
+	for _, definition := range definitions {
+		slim := agentNode(definition)
+		check(text(definition["type"]), slim["parameters"].([]any))
+		if length := encodedLength(slim); length > 24_000 {
+			t.Errorf("%s takes %d bytes, want at most 24,000", definition["type"], length)
+		}
+	}
+	for _, kind := range []string{"conditions", "assignmentCollection", "keyValue", "resourceLocator", "resourceMapper", "fixedCollection", "multiOptions"} {
+		if seen[kind] == 0 {
+			t.Errorf("no node shows an example of %s", kind)
+		}
+	}
+}
+
+func TestAgentWordsNameTheToolsOfTheSet(t *testing.T) {
+	got := agentWords("failed; read it with `kilasflow exec get exec_1`; run `kilasflow auth login` first, or `kilasflow workflow run-draft wf_1 --file x`")
+	want := "failed; read it with exec_get; run `kilasflow auth login` first, or workflow_run_draft"
+	if got != want {
+		t.Errorf("agentWords = %q, want %q", got, want)
+	}
+}
+
+func TestAKeysPowersAreSaidInWords(t *testing.T) {
+	for _, scopes := range [][]any{{"workflow:read"}, {"workflow:write", "workflow:run"}} {
+		powers := strings.Join(agentPowers(map[string]any{"scopes": scopes}), "; ")
+		if !strings.Contains(powers, "NOT switch a workflow on") || strings.Contains(powers, "run workflows") != (len(scopes) == 2) {
+			t.Errorf("%v may %s", scopes, powers)
+		}
+	}
+	if powers := strings.Join(agentPowers(map[string]any{"scopes": []any{"workflow:write", "workflow:activate"}}), "; "); !strings.Contains(powers, "switch on and off the workflows made with this key") {
+		t.Errorf("a key that may activate is told %s", powers)
+	}
+}
+
+func TestOnlyAPageThatExistsIsLinked(t *testing.T) {
+	context := func(path, primary, subject string, overMCP bool) *Context {
+		return &Context{Env: Env{overMCP: overMCP, editor: "https://flow.example.test"}, Verb: Verb{Path: path}, Primary: primary, subject: subject}
+	}
+	for _, test := range []struct {
+		context *Context
+		want    string
+	}{
+		{context("workflow create", "wf_1", "", true), "https://flow.example.test/app/workflows/wf_1"},
+		{context("workflow update", "wfv_1", "wf_1", true), "https://flow.example.test/app/workflows/wf_1"},
+		{context("run", "exec_1", "wf_1", true), "https://flow.example.test/executions/exec_1"},
+		{context("credential list", "", "", true), "https://flow.example.test/credentials"},
+		{context("workflow list", "wf_1\nwf_2", "", true), ""},
+		{context("node search", "kilasflow.set", "set fields", true), ""},
+		{context("workflow create", "wf_1", "", false), ""},
+	} {
+		if got := editorLink(test.context); got != test.want {
+			t.Errorf("%s links %q, want %q", test.context.Verb.Path, got, test.want)
+		}
 	}
 }
