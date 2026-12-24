@@ -78,7 +78,7 @@ var mcpAgentTools = []agentTool{
 	},
 	{
 		path:        "workflow get",
-		description: "Read one workflow with its whole document, for example before you change it.",
+		description: "Read one workflow with its whole latest document, for example before you change it.",
 		properties:  []string{"workflow_id"},
 	},
 	{
@@ -138,7 +138,8 @@ var mcpAgentTools = []agentTool{
 	{
 		path: "workflow activate",
 		description: "Switch a workflow on, so its schedule or other trigger starts it from now on. Only when the user asked for that, " +
-			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it.",
+			"with confirm: true, and only if key.may in context has it. Otherwise give the user meta.open to do it. " +
+			"The answer has nextRuns, and warnings about what would stop a run.",
 		properties: []string{"workflow_id"},
 	},
 	{
@@ -342,7 +343,7 @@ func mcpWorkflowDocumentSchema() map[string]any {
 		"properties": map[string]any{
 			"schemaVersion": map[string]any{"type": "integer", "enum": []int{1}},
 			"name":          text,
-			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta"}; times are UTC without one`},
+			"settings":      map[string]any{"type": "object", "description": `{} or {"timezone":"Asia/Jakarta","errorWorkflow":"wf_…"}; times are UTC without a zone, and errorWorkflow is a workflow with an Error Trigger that runs when this one fails`},
 			"nodes": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object", "required": []string{"id", "name", "type", "typeVersion", "position"},
 				"properties": map[string]any{
@@ -480,6 +481,16 @@ func agentAnswer(path, answer string) string {
 					delete(held, "document")
 				}
 			}
+		}
+	case "workflow get":
+		// The version that runs is sent only as far as it says which one that
+		// is: an agent changes the latest, and twice the document is twice the
+		// reading.
+		running, _ := data["activeVersion"].(map[string]any)
+		if data["active"] != true {
+			delete(data, "activeVersion")
+		} else if running != nil {
+			delete(running, "document")
 		}
 	case "context":
 		// About the machine a command line runs on, which is not the agent's.

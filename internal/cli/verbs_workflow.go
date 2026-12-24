@@ -153,7 +153,7 @@ func workflowVerbs() []Verb {
 			Args:      []Arg{optionalArg("workflow id")},
 			Flags:     registerLifecycleFlags,
 			Guarded:   true,
-			Refusal:   "publishes a public endpoint",
+			Refusal:   "puts the workflow live: its triggers start it, and an endpoint it has answers anyone who knows the address",
 			Scope:     "workflow:activate",
 			Run:       runWorkflowActivate,
 			Human:     humanWorkflowLifecycle,

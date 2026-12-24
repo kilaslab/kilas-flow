@@ -44,15 +44,29 @@ don't work around it with a browser or a script.
 6. Give the user the workflow's link: `meta.openWorkflow` from `run`, or `meta.open` from
    `workflow_create` and `workflow_update`. Say what it does, when, and what it will send
    where. They look at it and switch it on. Use `workflow_activate` only
-   if they tell you to, and only if `context` says the key may.
+   if they tell you to, and only if `context` says the key may. Its answer has `nextRuns`:
+   tell them the first one.
+
+Read `meta.warnings` after every save and switch. It names what would stop a run, such as
+a step without its credential. Don't call the workflow ready while there is one.
 
 ## When a step needs an account
 
 A step that signs in somewhere uses a credential the user saved on the server's
 **Credentials** page. `credential_list` shows the names and ids, never what is in them.
-If it isn't there, tell the user which type to add and which host to put under **Allowed
-hosts**, then go on when they say it is saved. Never take a password, key or token from
+If it isn't there, tell the user which type to add, what to fill in, and which host to
+put under **Allowed hosts**: the name only, such as `api.example.com`, without `https://`
+or a path. Then go on when they say it is saved. Never take a password, key or token from
 them, and never put one in a workflow.
+
+## "Tell me when it fails"
+
+Offer this for every workflow that runs by itself. It is a second workflow: an **Error
+Trigger** (`kilasflow.errorTrigger`), then a step that sends the message, such as Telegram
+or Send Email. The trigger gives `{{ $json.workflow.name }}`,
+`{{ $json.execution.error.message }}` and `{{ $json.execution.url }}`. Put its id in
+`settings.errorWorkflow` of the first one, and save that. The message needs an account of
+theirs, so ask which one they want to be told by.
 
 ## When a run failed
 
