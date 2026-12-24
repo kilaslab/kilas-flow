@@ -65,6 +65,27 @@ export function parseHostCommand(data: unknown): ParsedCommand | null {
 }
 
 /**
+ * Why the editor will not start the run a host asked for, or null when it will.
+ *
+ * The editor drops a run it was told not to offer, or one asked for while
+ * another goes on, without a word. Passed on as `ok` with no execution, that
+ * read as a run that started, so a host is told instead.
+ */
+export function refuseRun(requestId: string, state: { canRun: boolean; hideRun: boolean; running: boolean }): CommandReply | null {
+	if (!state.canRun) return { requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:run scope.' };
+	if (state.hideRun) {
+		return {
+			requestId,
+			ok: false,
+			code: 'unavailable',
+			message: "This session was minted with branding.hideRun, so its editor starts no run. Start it from your server, or mint the session without hideRun."
+		};
+	}
+	if (state.running) return { requestId, ok: false, code: 'not-ready', message: 'The editor is still following another run of this workflow.' };
+	return null;
+}
+
+/**
  * The answer a frame that is not the editor gives every command.
  *
  * A trace and a run list carry no canvas, so `save`, `run` and `focusNode`

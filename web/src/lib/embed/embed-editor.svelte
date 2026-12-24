@@ -18,7 +18,7 @@
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { runFailure } from './run-failure';
-	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
+	import { parseHostCommand, refuseRun, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
@@ -244,8 +244,9 @@
 				return;
 			}
 			case 'run': {
-				if (!canRun) {
-					replyHostCommand({ requestId: command.requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:run scope.' });
+				const refusal = refuseRun(command.requestId, { canRun, hideRun: branding.hideRun === true, running });
+				if (refusal) {
+					replyHostCommand(refusal);
 					return;
 				}
 				// Exactly the toolbar's Execute: a dirty canvas is saved first,

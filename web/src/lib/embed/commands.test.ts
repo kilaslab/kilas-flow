@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand, refuseOutsideEditor } from './commands';
+import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand, refuseOutsideEditor, refuseRun } from './commands';
 
 describe('parseHostCommand', () => {
 	it('reads each command the frame carries', () => {
@@ -40,6 +40,29 @@ describe('parseHostCommand', () => {
 		// The host's promise resolves on exactly this type; a typo here is a
 		// command that times out on every host.
 		expect(COMMAND_RESULT_TYPE).toBe('kilasflow:command-result');
+	});
+});
+
+describe('refuseRun', () => {
+	const open = { canRun: true, hideRun: false, running: false };
+
+	it('lets a run through that the editor will start', () => {
+		expect(refuseRun('r1', open)).toBeNull();
+	});
+
+	it('refuses each run the editor would drop, instead of answering ok with no execution', () => {
+		const refusals = [
+			refuseRun('r1', { ...open, canRun: false }),
+			refuseRun('r1', { ...open, hideRun: true }),
+			refuseRun('r1', { ...open, running: true })
+		];
+		expect(refusals.map((refusal) => (refusal?.ok === false ? refusal.code : refusal))).toEqual(['forbidden', 'unavailable', 'not-ready']);
+		for (const refusal of refusals) expect(refusal).toMatchObject({ requestId: 'r1', ok: false, message: expect.stringMatching(/\.$/) });
+	});
+
+	it('names what hides the run, so a host can find it', () => {
+		const refusal = refuseRun('r2', { ...open, hideRun: true });
+		expect(refusal && !refusal.ok ? refusal.message : '').toContain('branding.hideRun');
 	});
 });
 
