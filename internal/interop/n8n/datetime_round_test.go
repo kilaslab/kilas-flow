@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // n8n's Date & Time v2 rounds down to the start of `toNearest` and up to the
@@ -152,5 +153,89 @@ func TestADateTimeToolsModelUnitRoundTrips(t *testing.T) {
 	round := exportedTool(t, result).Parameters
 	if got, _ := round["toNearest"].(string); got != "={{ $fromAI('unit', 'day or hour', 'string') }}" || round["mode"] != "roundDown" {
 		t.Errorf("toNearest = %#v, mode = %#v, want the model's expression and roundDown", round["toNearest"], round["mode"])
+	}
+}
+
+// n8n leaves a setting at its default out of the file, and the default format
+// of either version is not this node's.
+func TestDateTimeFormatsKeepN8nsDefault(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		version    float64
+		parameters string
+		want       any
+		field      string
+	}{
+		"version 1":                    {1, `{"value":"={{ $json.at }}","options":{}}`, "MM/dd/yyyy", ""},
+		"version 2":                    {2, `{"operation":"formatDate","date":"={{ $json.at }}"}`, "MM/dd/yyyy", ""},
+		"version 2, Unix seconds":      {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","customFormat":"yyyy"}`, "X", ""},
+		"version 2, custom":            {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom","customFormat":"yyyy ZZZ"}`, "yyyy ZZZ", ""},
+		"version 2, custom, not given": {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"custom"}`, nil, "customFormat"},
+		"version 1, a token too many":  {1, `{"value":"={{ $json.at }}","toFormat":"Do MMMM"}`, "d MMMM", "toFormat"},
+		"version 1, read as":           {1, `{"value":"={{ $json.at }}","toFormat":"X","options":{"fromFormat":"MM/DD/YYYY"}}`, "X", "options.fromFormat"},
+		"version 2, read as":           {2, `{"operation":"formatDate","date":"={{ $json.at }}","format":"X","options":{"fromFormat":"MM/dd/yyyy"}}`, "X", "options.fromFormat"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, legacyNodeFixture("n8n-nodes-base.dateTime", test.version, test.parameters))
+			if got := nodeByName(result.Document, "Legacy").Parameters["format"]; !reflect.DeepEqual(got, test.want) {
+				t.Errorf("format = %#v, want %#v", got, test.want)
+			}
+			var fields []string
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy {
+					fields = append(fields, issue.Field)
+				}
+			}
+			if strings.Join(fields, ",") != test.field {
+				t.Errorf("issues on %v, want %q: %+v", fields, test.field, result.Unsupported)
+			}
+		})
+	}
+}
+
+// Version 1 reads a date in one zone and writes it in another, and this node
+// has one.
+func TestDateTimeVersionOneKeepsItsZone(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		options, zone, says string
+	}{
+		"both the same": {`{"fromTimezone":"Asia/Jakarta","toTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", ""},
+		"to":            {`{"toTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in the workflow's zone and wrote it in "Asia/Jakarta"`},
+		"from":          {`{"fromTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in "Asia/Jakarta" and wrote it in the workflow's zone`},
+		"two":           {`{"fromTimezone":"UTC","toTimezone":"Asia/Jakarta"}`, "Asia/Jakarta", `in "UTC" and wrote it in "Asia/Jakarta"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, legacyNodeFixture("n8n-nodes-base.dateTime", 1, `{"value":"={{ $json.at }}","toFormat":"X","options":`+test.options+`}`))
+			if got := nodeByName(result.Document, "Legacy").Parameters["timezone"]; got != test.zone {
+				t.Errorf("timezone = %#v, want %q", got, test.zone)
+			}
+			said := ""
+			for _, issue := range result.Unsupported {
+				if issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy {
+					said += issue.Reason
+				}
+			}
+			if (test.says == "") != (said == "") || !strings.Contains(said, test.says) {
+				t.Errorf("issues say %q, want %q", said, test.says)
+			}
+		})
+	}
+}
+
+// The T of an ISO date needs no quotes in this node, and is the time in n8n.
+func TestAnExportedDateFormatQuotesItsT(t *testing.T) {
+	t.Parallel()
+	node := workflow.Node{ID: "a", Name: "Stamp", Type: "kilasflow.dateTime", TypeVersion: workflow.V(1), Parameters: map[string]any{
+		"operation": "formatDate", "date": "2026-03-01", "format": "yyyy-MM-ddTHH:mm:ssZZ",
+	}}
+	exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{node}}, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := exportedNode(t, exported.Document, "Stamp").Parameters["customFormat"]; got != "yyyy-MM-dd'T'HH:mm:ssZZ" {
+		t.Errorf("customFormat = %q", got)
 	}
 }

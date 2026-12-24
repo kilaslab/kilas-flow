@@ -239,6 +239,15 @@ the report:
   `return a.json.x - b.json.x`, not `return a.json.x > b.json.x`.
 - A change it makes to `a` or `b` is not kept. It decides the order and nothing else.
 
+### Date & Time
+
+- Version 1 formats with Moment. Its tokens become Luxon's: `YYYY-MM-DD[T]HH:mm` is
+  `yyyy-MM-dd'T'HH:mm` here. Luxon has nothing for `Do`, `dd` or a small `am`, so the
+  report says what they write instead.
+- An input format stays behind. The node reads `01/02/2026` as the first of February.
+- Version 1 reads a date in one zone and writes it in another. Here a step has one
+  **Timezone**.
+
 ### Remove Duplicates
 
 Not in the report: what n8n remembered from earlier executions stays in n8n. The first

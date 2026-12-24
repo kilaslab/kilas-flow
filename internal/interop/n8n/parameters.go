@@ -3668,9 +3668,20 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		case "", "format":
 			parameters["operation"] = "formatDate"
 			parameters["date"] = fromN8NValue(node.Parameters["value"])
+			// The first choice of n8n's list, which an export leaves out.
 			layout := constantOrMarker(node.Parameters["toFormat"])
-			if text, fixed := layout.(string); fixed || layout == nil {
-				parameters["format"] = luxonFormat(momentToLuxon(text))
+			if layout == nil {
+				layout = "MM/DD/YYYY"
+			}
+			if text, fixed := layout.(string); fixed {
+				translated, differs := momentToLuxon(text)
+				parameters["format"] = translated
+				if len(differs) > 0 {
+					issues = append(issues, Unsupported{
+						Severity: SeverityLossy, Field: "toFormat",
+						Reason: "this node has no token that writes the same as these of the format's: " + strings.Join(differs, "; "),
+					})
+				}
 			} else {
 				parameters["format"] = layout
 				issues = append(issues, Unsupported{
@@ -3693,11 +3704,8 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 				"the n8n Date & Time action %q has no equivalent; choose the operation this node should run before activating", action)})
 			parameters["operation"] = action
 		}
-		if from := stringParameter(node.Parameters, "fromFormat"); from != "" {
-			issues = append(issues, Unsupported{Field: "fromFormat", Reason: fmt.Sprintf(
-				"the input format %q was not carried; this node reads ISO 8601, Unix timestamps and the "+
-					"common human forms without being told which one to expect", from)})
-		}
+		issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
+		issues = append(issues, dateTimezonesToKilas(options, parameters)...)
 		// v1 writes its result to `data`, not `date`.
 		name := defaultString(stringParameter(node.Parameters, "dataPropertyName"), stringParameter(options, "outputFieldName"))
 		parameters["outputField"] = fromN8NValue(defaultString(name, "data"))
@@ -3756,9 +3764,24 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		parameters["roundTo"] = dateUnitValue(defaultString(stringParameter(node.Parameters, key), "month"))
 	}
-	if layout := defaultString(stringParameter(node.Parameters, "customFormat"), stringParameter(node.Parameters, "format")); layout != "" {
-		parameters["format"] = fromN8NValue(luxonFormat(layout))
+	if operation == "formatDate" {
+		// n8n's own default, which an export leaves out and which is not this
+		// node's. The custom format is read only when it is chosen.
+		layout := defaultString(stringParameter(node.Parameters, "format"), "MM/dd/yyyy")
+		if layout == "custom" {
+			layout = stringParameter(node.Parameters, "customFormat")
+		}
+		if layout != "" {
+			parameters["format"] = fromN8NValue(layout)
+		} else {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "customFormat",
+				Reason: "this node's custom format is empty, which writes an empty text in n8n; here the date is written as ISO 8601 " +
+					"until you fill in Format",
+			})
+		}
 	}
+	issues = append(issues, dateFromFormatIssue(node.Parameters, options)...)
 	if zone := stringParameter(options, "timezone"); zone != "" {
 		// Settled, because the node checks a fixed zone's name before a run.
 		parameters["timezone"] = constantOrMarker(zone)
@@ -3770,6 +3793,48 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["includeInputFields"] = true
 	}
 	return withDateOutputField(parameters, options, node, defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")), issues
+}
+
+// dateFromFormatIssue is about a node told how to read its date, which this one
+// works out itself. Version 1 has kept the setting in both places.
+func dateFromFormatIssue(parameters, options map[string]any) []Unsupported {
+	field, from := "options.fromFormat", stringParameter(options, "fromFormat")
+	if from == "" {
+		field, from = "fromFormat", stringParameter(parameters, "fromFormat")
+	}
+	if from == "" {
+		return nil
+	}
+	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
+		"the input format %s was not carried; this node reads ISO 8601, Unix timestamps and the common human forms without being "+
+			"told which one to expect, and 01/02/2026 as the first of February", shownText(from))}}
+}
+
+// dateTimezonesToKilas carries version 1's two zones, the one a date is read
+// in and the one it is written in, onto this node's one.
+func dateTimezonesToKilas(options, parameters map[string]any) []Unsupported {
+	from, to := stringParameter(options, "fromTimezone"), stringParameter(options, "toTimezone")
+	if from == "" && to == "" {
+		return nil
+	}
+	zone, field := to, "options.toTimezone"
+	if to == "" {
+		zone, field = from, "options.fromTimezone"
+	}
+	// Settled, because the node checks a fixed zone's name before a run.
+	parameters["timezone"] = constantOrMarker(zone)
+	if from == to {
+		return nil
+	}
+	shown := func(zone string) string {
+		if zone == "" {
+			return "the workflow's zone"
+		}
+		return shownText(zone)
+	}
+	return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: fmt.Sprintf(
+		"n8n read a date without an offset in %s and wrote it in %s; this node does both in one zone, set to %s. Give the date its "+
+			"offset, or shift it with a node before this one", shown(from), shown(to), shown(zone))}}
 }
 
 // dateDuration is the amount of a date calculation. The node counts anything
@@ -3882,70 +3947,6 @@ func dateDefaultOutputField(operation string) string {
 	}
 }
 
-// luxonFormat carries a format string across unchanged.
-//
-// It is a named function rather than a bare assignment because the tokens are
-// the one place these two products are already speaking the same language, and
-// a future need to translate should have somewhere obvious to go rather than
-// being scattered over the call sites.
-func luxonFormat(layout string) string {
-	return layout
-}
-
-// momentTokens maps an n8n v1 moment token to the Luxon token this node's
-// `format` speaks.
-//
-// Longest first, so a four-letter token is never read as two two-letter ones,
-// and the list is read in one pass — see momentToLuxon for why that matters.
-//
-// The offset rows are the ones worth stating: moment's `Z` is `+07:00` and its
-// `ZZ` is `+0700`, while Luxon's `Z` is the narrow `+7`, `ZZ` is `+07:00` and
-// `ZZZ` is `+0700`. So moment's `Z` lands on Luxon's `ZZ` and moment's `ZZ` on
-// Luxon's `ZZZ` — one row further along, not on the token of the same name.
-//
-// `X` (Unix seconds) is Luxon's `X` as well, and `x` (Unix milliseconds) is not
-// listed because Luxon spells it the same way.
-var momentTokens = []struct{ from, to string }{
-	{"YYYY", "yyyy"}, {"MMMM", "MMMM"}, {"DDDD", "ooo"}, {"dddd", "cccc"},
-	{"MMM", "MMM"}, {"DDD", "o"}, {"ddd", "ccc"},
-	{"YY", "yy"}, {"MM", "MM"}, {"DD", "dd"}, {"dd", "cc"},
-	{"HH", "HH"}, {"hh", "hh"}, {"mm", "mm"}, {"ss", "ss"}, {"ZZ", "ZZZ"},
-	{"M", "M"}, {"D", "d"}, {"d", "c"}, {"H", "H"}, {"h", "h"},
-	{"m", "m"}, {"s", "s"}, {"A", "a"}, {"a", "a"}, {"Z", "ZZ"}, {"X", "X"},
-}
-
-// momentToLuxon translates n8n v1's moment tokens to the Luxon tokens this
-// node's `format` speaks. Only the tokens templates actually use are mapped;
-// anything else crosses unchanged and renders literally on both sides.
-//
-// One pass over the layout, longest token first, and a replacement is never
-// rescanned. It used to run the tokens as a sequence of ReplaceAll passes, and
-// the output of one pass stayed matchable by the next: `DD` became `dd` and
-// then `cc` — the ISO weekday — and `ZZ` became `ZZZZ`. A format was therefore
-// silently translated into a different one, and `YYYY-MM-DD` rendered the
-// weekday where the day of the month belongs: a wrong date rather than an
-// error, which is the worst thing an import can produce.
-func momentToLuxon(layout string) string {
-	var translated strings.Builder
-	translated.Grow(len(layout))
-	for index := 0; index < len(layout); {
-		matched := false
-		for _, token := range momentTokens {
-			if strings.HasPrefix(layout[index:], token.from) {
-				translated.WriteString(token.to)
-				index += len(token.from)
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			translated.WriteByte(layout[index])
-			index++
-		}
-	}
-	return translated.String()
-}
-
 func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	operation := defaultString(stringParameter(node.Parameters, "operation"), "getCurrentDate")
 	parameters := map[string]any{
@@ -4027,6 +4028,10 @@ func dateTimeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	}
 	// n8n reads Custom Format only when Format is set to custom.
 	if value, present := node.Parameters["format"]; present && value != nil && value != "" {
+		if layout, isText := value.(string); isText {
+			// The T that needs no quotes here is the time in n8n.
+			value = strings.ReplaceAll(layout, "ddTHH", "dd'T'HH")
+		}
 		parameters["format"] = "custom"
 		parameters["customFormat"] = toN8NValue(value)
 	}
