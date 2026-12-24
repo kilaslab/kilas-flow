@@ -34,9 +34,9 @@ type evaluator struct {
 	depth int
 	// mapped counts the texts that map() put into lists, against maxResultSize.
 	mapped int
-	// repeats is whether an arrow function ran, which is what it takes for a
-	// value to be much larger than the item and the expression.
-	repeats bool
+	// builds is whether the expression made a list or an object, or gave a call
+	// arguments: only then can its result be larger than what it read.
+	builds bool
 }
 
 // maxEvaluationSteps is how many tree nodes one `{{ }}` body may run.
@@ -71,7 +71,7 @@ func evaluate(body string, ctx Context) (any, error) {
 	}
 	engine := &evaluator{ctx: ctx}
 	value, err := engine.eval(tree)
-	if err == nil && engine.repeats {
+	if err == nil && engine.builds {
 		fitValue(value, maxResultSize, errResultSize)
 	}
 	return value, err
@@ -126,6 +126,7 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		}
 		return e.eval(typed.otherwise)
 	case arrayNode:
+		e.builds = true
 		values := make([]any, 0, len(typed.elements))
 		for _, element := range typed.elements {
 			value, err := e.eval(element)
@@ -136,6 +137,7 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		}
 		return values, nil
 	case objectNode:
+		e.builds = true
 		object := make(map[string]any, len(typed.keys))
 		for index, key := range typed.keys {
 			value, err := e.eval(typed.values[index])
@@ -404,6 +406,7 @@ func (e *evaluator) call(expression callNode) (any, error) {
 }
 
 func (e *evaluator) arguments(args []node) ([]any, error) {
+	e.builds = e.builds || len(args) > 0
 	values := make([]any, 0, len(args))
 	for _, argument := range args {
 		if spread, ok := argument.(spreadNode); ok {
@@ -429,7 +432,7 @@ func (e *evaluator) arguments(args []node) ([]any, error) {
 }
 
 func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
-	e.repeats = true
+	e.builds = true
 	if e.depth > maxEvaluationDepth {
 		return nil, errEvaluationDepth
 	}
@@ -970,7 +973,7 @@ func describeValue(value any) string {
 // jsonEncode is the JSON half of stringification, with the sentinels this
 // package uses normalised to what JSON can carry.
 func jsonEncode(value any) (string, error) {
-	fitValue(value, maxTextSize, errTextSize)
+	fitJSON(value, 0)
 	encoded, err := json.Marshal(normalizeJSON(value))
 	if err != nil {
 		return "", err
@@ -979,7 +982,7 @@ func jsonEncode(value any) (string, error) {
 }
 
 func jsonEncodeIndent(value any, indent string) (string, error) {
-	fitValue(value, maxTextSize, errTextSize)
+	fitJSON(value, len(indent))
 	encoded, err := json.MarshalIndent(normalizeJSON(value), "", indent)
 	if err != nil {
 		return "", err

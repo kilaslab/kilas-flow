@@ -43,6 +43,7 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 	defer catchLimit(&err)
 	pairs := make([]string, 0, 2*len(slots))
 	for name, value := range slots {
+		fitRepeated(strings.Count(template, name), len(value), len(template))
 		pairs = append(pairs, name, value)
 	}
 	replacer := strings.NewReplacer(pairs...)

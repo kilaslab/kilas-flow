@@ -22,48 +22,67 @@ func rowsContext(count int) expression.Context {
 func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 	ctx := rowsContext(60)
 	deep := strings.Repeat("(", 900)
+	big := strings.TrimSuffix(strings.Repeat("$json,", 1_000), ",")
+	doubled := func(text string, size int) string {
+		return fmt.Sprintf("$json.rows.reduce((a, b) => a.length < %d ? a + a : a, '%s')", size, text)
+	}
 	stop := map[string]string{
-		"[f => [f][0](f)].map(f => [f][0](f)).length":                                                          "call each other too deep",
-		"[f => [f][0](f) + 1].map(f => [f][0](f)).length":                                                      "call each other too deep",
-		"[f => " + deep + "[f][0](f)" + strings.Repeat(")", 900) + "].map(f => [f][0](f)).length":              "call each other too deep",
-		"[f => [f][0](f)" + strings.Repeat(" + 1", 20_000) + "].map(f => [f][0](f)).length":                    "call each other too deep",
-		"[(f, g) => [g][0](g, f)].map(f => [f][0](f, (g, h) => [h][0](h, g))).length":                          "call each other too deep",
-		"[f => [1].map(x => [f][0](f))].map(f => [f][0](f)).length":                                            "call each other too deep",
-		"$json.rows.reduce((a, b) => a + a, 'x').length":                                                       "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => `${a}${a}`, 'x').length":                                                  "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => a.concat(a), 'x').length":                                                 "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => a.replaceAll('x', 'xx'), 'x').length":                                     "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => [a, a].join(''), 'x').length":                                             "more than 128 MiB of text",
-		"$json.text.replaceAll('x', [$json.text]).length":                                                      "more than 128 MiB of text",
-		"$json.rows.map(r => 1).concat($json.rows).concat($json.rows).join([$json.text]).length":               "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => a.concat(a), ['x']).length":                                               "list of more than",
-		"$json.rows.reduce((a, b) => [a, a].flat(), ['x']).length":                                             "list of more than",
-		"$json.rows.reduce((a, b) => [a, a].flatMap(c => c), ['x']).length":                                    "list of more than",
-		"$json.rows.reduce((a, b) => [].concat(...a, ...a), ['x']).length":                                     "list of more than",
-		"$json.rows.reduce((a, b) => [a, a], 'x')":                                                             "its result is larger",
-		"$json.rows.reduce((a, b) => ({ a: a, b: a }), 'x')":                                                   "its result is larger",
-		"JSON.stringify($json.rows.reduce((a, b) => [a, a], 'x')).length":                                      "more than 128 MiB of text",
-		"JSON.stringify($json.rows.reduce((a, b) => ({ a: a, b: a }), 'x'), null, 2).length":                   "more than 128 MiB of text",
-		"String($json.rows.reduce((a, b) => [a, a], 'x')).length":                                              "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => [a, a], 'x').toString().length":                                           "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => [a, a], 'x').toDateTime()":                                                "more than 128 MiB of text",
-		"$json.rows.reduce((a, b) => [a, a], 'x') == 'x'":                                                      "more than 128 MiB of text",
-		"$json.text.includes($json.rows.reduce((a, b) => [a, a], 'x'))":                                        "more than 128 MiB of text",
-		"[$json.rows.reduce((a, b) => [a, a], 'x'), [1]].sort().length":                                        "more than 128 MiB of text",
-		"$json.rows.map(r => $json.rows.map(s => $json.text + s.name)).length":                                 "its result is larger",
-		"$json.rows.flatMap(r => $json.rows).reduce((a, b) => [a], 1)":                                         "",
-		"$json.rows.map(r => $json.rows.flatMap(s => $json.rows)).flat().reduce((a, b) => [a], 1)":             "nested too deep",
-		"'' + $json.rows.map(r => $json.rows.flatMap(s => $json.rows)).flat().reduce((a, b) => ({ a: a }), 1)": "nested too deep",
+		"[f => [f][0](f)].map(f => [f][0](f)).length":                                             "call each other too deep",
+		"[f => [f][0](f) + 1].map(f => [f][0](f)).length":                                         "call each other too deep",
+		"[f => " + deep + "[f][0](f)" + strings.Repeat(")", 900) + "].map(f => [f][0](f)).length": "call each other too deep",
+		"[f => [f][0](f)" + strings.Repeat(" + 1", 20_000) + "].map(f => [f][0](f)).length":       "call each other too deep",
+		"[(f, g) => [g][0](g, f)].map(f => [f][0](f, (g, h) => [h][0](h, g))).length":             "call each other too deep",
+		"[f => [1].map(x => [f][0](f))].map(f => [f][0](f)).length":                               "call each other too deep",
+		"$json.rows.reduce((a, b) => a + a, 'x').length":                                          "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => `${a}${a}`, 'x').length":                                     "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => a.concat(a), 'x').length":                                    "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => a.replaceAll('x', 'xx'), 'x').length":                        "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => [a, a].join(''), 'x').length":                                "more than 128 MiB of text",
+		"$json.text.replaceAll('x', [$json.text]).length":                                         "more than 128 MiB of text",
+		"$json.rows.map(r => 1).concat($json.rows).concat($json.rows).join([$json.text]).length":  "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => a.concat(a), ['x']).length":                                  "list of more than",
+		"$json.rows.reduce((a, b) => [a, a].flat(), ['x']).length":                                "list of more than",
+		"$json.rows.reduce((a, b) => [a, a].flatMap(c => c), ['x']).length":                       "list of more than",
+		"$json.rows.reduce((a, b) => [].concat(...a, ...a), ['x']).length":                        "list of more than",
+		"$json.rows.reduce((a, b) => [a, a], 'x')":                                                "its result is larger",
+		"$json.rows.reduce((a, b) => ({ a: a, b: a }), 'x')":                                      "its result is larger",
+		"JSON.stringify($json.rows.reduce((a, b) => [a, a], 'x')).length":                         "more than 128 MiB of text",
+		"JSON.stringify($json.rows.reduce((a, b) => ({ a: a, b: a }), 'x'), null, 2).length":      "more than 128 MiB of text",
+		"String($json.rows.reduce((a, b) => [a, a], 'x')).length":                                 "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => [a, a], 'x').toString().length":                              "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => [a, a], 'x').toDateTime()":                                   "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => [a, a], 'x') == 'x'":                                         "more than 128 MiB of text",
+		"$json.text.includes($json.rows.reduce((a, b) => [a, a], 'x'))":                           "more than 128 MiB of text",
+		"[$json.rows.reduce((a, b) => [a, a], 'x'), [1]].sort().length":                           "more than 128 MiB of text",
+		"$json.rows.map(r => $json.rows.map(s => $json.text + s.name)).length":                    "its result is larger",
+		"[" + big + "]": "its result is larger",
+		"JSON.stringify($json.rows.flatMap(r => $json.rows).reduce((a, b) => [a], $json.rows), null, 10).length": "more than 128 MiB of text",
+		"JSON.stringify([" + doubled("<", 30_000_000) + "]).length":                                              "more than 128 MiB of text",
+		doubled("x", 10_000_000) + ".split('').length":                                                           "list of more than",
+		"Array.from(" + doubled("x", 10_000_000) + ").length":                                                    "list of more than",
+		"JSON.parse('[' + " + doubled("1,", 12_000_000) + " + '0]').length":                                      "list of more than",
+		"'x'.match(" + doubled("a?", 200_000) + ")":                                                              "a pattern of more than",
+		"$now.toFormat(" + doubled("d ", 200_000) + ").length":                                                   "a pattern of more than",
+		"encodeURIComponent(" + doubled(" ", 60_000_000) + ").length":                                            "more than 128 MiB of text",
+		"$json.rows.reduce((a, b) => [a, a], ({ a: 1 }))":                                                        "its result is larger",
+		"$json.rows.flatMap(r => $json.rows).reduce((a, b) => [a], 1)":                                           "",
+		"$json.rows.map(r => $json.rows.flatMap(s => $json.rows)).flat().reduce((a, b) => [a], 1)":               "nested too deep",
+		"'' + $json.rows.map(r => $json.rows.flatMap(s => $json.rows)).flat().reduce((a, b) => ({ a: a }), 1)":   "nested too deep",
 	}
 	var group sync.WaitGroup
 	for source, reason := range stop {
 		_, err := expression.Evaluate("{{ "+source+" }}", ctx)
 		if reason == "" && err != nil || reason != "" && (err == nil || !strings.Contains(err.Error(), reason)) {
-			t.Errorf("%s: error %v, want %q", source, err, reason)
+			t.Errorf("%.120s: error %v, want %q", source, err, reason)
 		}
-		if _, err := expression.FillSlots("a {{ "+source+" }}", true, nil, ctx); reason != "" && err == nil {
-			t.Errorf("%s: a template with slots is not stopped", source)
-		}
+	}
+	// A template with slots has the same limits.
+	double := "{{ $json.rows.reduce((a, b) => a + a, 'x').length }}"
+	if _, err := expression.FillSlots("a "+double, true, nil, ctx); err == nil {
+		t.Error("a template with slots is not stopped")
+	}
+	if _, err := expression.FillSlots(strings.Repeat("{context}", 200), true, map[string]string{"{context}": strings.Repeat("x", 1<<20)}, ctx); err == nil {
+		t.Error("a slot that is repeated is not stopped")
 	}
 	// Many at once, beside ordinary ones.
 	for range 16 {

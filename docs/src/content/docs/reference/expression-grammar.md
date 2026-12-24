@@ -42,6 +42,8 @@ branch of `? :` that is not taken.
 | Arrow functions that call each other | 10,000 levels |
 | One text that an expression makes | 128 MiB |
 | The result | 256 MiB |
+| A list made by joining, splitting or `JSON.parse` | 5 million entries |
+| A pattern for `match()` or a date format | 128 KiB |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
 
 ## Names

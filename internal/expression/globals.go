@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // namespaceValue is a JavaScript global object whose members are functions:
@@ -196,6 +197,7 @@ func registerNamespaces() {
 		if !ok {
 			return nil, fmt.Errorf("JSON.parse() needs text")
 		}
+		fitList(strings.Count(text, ",") + strings.Count(text, "[") + strings.Count(text, "{"))
 		value, err := decodeJSON(text)
 		if err != nil {
 			return nil, fmt.Errorf("JSON.parse() could not read the text: %w", err)
@@ -259,6 +261,7 @@ func registerNamespaces() {
 			return append([]any{}, list...), nil
 		}
 		if text, ok := args[0].(string); ok {
+			fitList(utf8.RuneCountInString(text))
 			runes := []rune(text)
 			values := make([]any, len(runes))
 			for index, char := range runes {
@@ -543,6 +546,13 @@ func callName(callee node) string {
 // encodeComponent is JavaScript's encodeURIComponent: unreserved characters
 // pass through, everything else becomes UTF-8 percent escapes.
 func encodeComponent(text, unreserved string) string {
+	size := len(text)
+	for index := 0; index < len(text); index++ {
+		if !isUnreservedByte(text[index], unreserved) {
+			size += 2
+		}
+	}
+	fitText(size)
 	var builder strings.Builder
 	for index := 0; index < len(text); index++ {
 		char := text[index]

@@ -23,8 +23,13 @@ const (
 	maxResultSize = 256 << 20
 	// maxListLength is how long a list made of other lists may be.
 	maxListLength = 5_000_000
-	// valueOverhead stands for what a value takes besides its text.
-	valueOverhead = 8
+	// maxPatternBytes is how long the pattern of match() or of a date format may
+	// be; both turn into something many times their length.
+	maxPatternBytes = maxExpressionBytes
+	// valueOverhead and objectOverhead stand for what a value takes besides its
+	// text.
+	valueOverhead  = 8
+	objectOverhead = 100
 )
 
 // limitError ends an evaluation from wherever a text or a list is made. It is
@@ -37,6 +42,7 @@ var (
 	errValueDepth      = limitError{errors.New("expression stopped at a value that is nested too deep to write out")}
 	errTextSize        = limitError{fmt.Errorf("expression stopped before it made more than %d MiB of text; split the work across items or nodes", maxTextSize>>20)}
 	errResultSize      = limitError{fmt.Errorf("expression stopped because its result is larger than %d MiB; split the work across items or nodes", maxResultSize>>20)}
+	errPatternSize     = fmt.Errorf("expression stopped at a pattern of more than %d KiB", maxPatternBytes>>10)
 	errListLength      = limitError{fmt.Errorf("expression stopped before it made a list of more than %d entries; split the work across items or nodes", maxListLength)}
 )
 
@@ -92,6 +98,7 @@ func fitValue(value any, limit int, tooLarge limitError) {
 				add(entry, depth+1)
 			}
 		case map[string]any:
+			size += objectOverhead
 			for key, entry := range members(typed) {
 				size += len(key)
 				add(entry, depth+1)
@@ -104,4 +111,51 @@ func fitValue(value any, limit int, tooLarge limitError) {
 		}
 	}
 	add(value, 0)
+}
+
+// fitJSON stops a value from being written as JSON that is too large: with the
+// indent that each line repeats for every level it is nested in, and with the
+// characters that take six bytes there.
+func fitJSON(value any, indent int) {
+	size := 0
+	var add func(any, int)
+	add = func(value any, depth int) {
+		if depth > maxValueDepth {
+			panic(errValueDepth)
+		}
+		size += valueOverhead + depth*indent
+		switch typed := value.(type) {
+		case string:
+			size += escapedLength(typed)
+		case []any:
+			size += depth * indent
+			for _, entry := range typed {
+				add(entry, depth+1)
+			}
+		case map[string]any:
+			size += objectOverhead + depth*indent
+			for key, entry := range members(typed) {
+				size += escapedLength(key)
+				add(entry, depth+1)
+			}
+		case inputSource:
+			add(typed.plain(), depth+1)
+		}
+		fitText(size)
+	}
+	add(value, 0)
+}
+
+// escapedLength is how many bytes a text takes in JSON, or a little more.
+func escapedLength(text string) int {
+	size := len(text)
+	for index := 0; index < len(text); index++ {
+		switch char := text[index]; {
+		case char < ' ', char == '<', char == '>', char == '&':
+			size += 5
+		case char == '"', char == '\\':
+			size++
+		}
+	}
+	return size
 }

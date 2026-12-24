@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // arity is how many arguments a callable accepts. max of -1 means any number,
@@ -117,6 +118,11 @@ func registerStrings() {
 			separator := ""
 			if len(args) > 0 && !isNullish(args[0]) {
 				separator = jsString(args[0])
+			}
+			if separator == "" {
+				fitList(utf8.RuneCountInString(text))
+			} else {
+				fitList(strings.Count(text, separator) + 1)
 			}
 			parts := strings.Split(text, separator)
 			values := make([]any, 0, len(parts))
@@ -265,7 +271,11 @@ func registerStrings() {
 		}
 	})
 	register("match", fixed(1), stringMethod("match", func(text string, args []any) (any, error) {
-		pattern, err := regexp.Compile(jsString(args[0]))
+		source := jsString(args[0])
+		if len(source) > maxPatternBytes {
+			return nil, errPatternSize
+		}
+		pattern, err := regexp.Compile(source)
 		if err != nil {
 			return nil, fmt.Errorf("match() pattern is not a valid regular expression")
 		}
@@ -670,7 +680,11 @@ func registerDates() {
 		if err != nil {
 			return nil, err
 		}
-		return luxonFormat(date.at, jsString(args[0])), nil
+		pattern := jsString(args[0])
+		if len(pattern) > maxPatternBytes {
+			return nil, errPatternSize
+		}
+		return luxonFormat(date.at, pattern), nil
 	}
 	register("format", fixed(1), func(receiver any, args []any) (any, error) {
 		return format(receiver, args, "format")
