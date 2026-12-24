@@ -178,7 +178,7 @@
 				<dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
-						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
+						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{runActor}{/if}</dd>
 					</div>
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>

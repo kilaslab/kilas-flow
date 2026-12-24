@@ -415,11 +415,32 @@ func TestALateClaimSpendsTheSuccessorOnlyUnderItsOwnLease(t *testing.T) {
 
 // interruptedLeases answers as SQLite does when a run's deadline passes in the
 // middle of a statement: with its own error, not the context's.
-type interruptedLeases struct{ repository.RenewalLeases }
+type interruptedLeases struct {
+	repository.RenewalLeases
+	deadline *passingDeadline
+}
 
-func (interruptedLeases) Claim(ctx context.Context, _ repository.IdempotencyClaim) (repository.IdempotencyClaimResult, error) {
-	<-ctx.Done()
+func (leases interruptedLeases) Claim(context.Context, repository.IdempotencyClaim) (repository.IdempotencyClaimResult, error) {
+	close(leases.deadline.passed)
 	return repository.IdempotencyClaimResult{}, errors.New("clear expired idempotency key: interrupted (9)")
+}
+
+// passingDeadline is a context whose deadline passes when passed is closed. A
+// short time could pass in the queries before the one that matters.
+type passingDeadline struct {
+	context.Context
+	passed chan struct{}
+}
+
+func (deadline *passingDeadline) Done() <-chan struct{} { return deadline.passed }
+
+func (deadline *passingDeadline) Err() error {
+	select {
+	case <-deadline.passed:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
 }
 
 // A run that ran out of time says so, wherever in the wait that was.
@@ -427,11 +448,10 @@ func TestADeadlineWhileClaimingIsToldAsOne(t *testing.T) {
 	t.Parallel()
 	provider := newRotatingProvider(t, 0)
 	inner, _ := leasedStore(t)
-	store := repository.NewRefreshingCredentialStore(inner, provider.server.Client(), "", "", "", repository.WithRenewalLease(interruptedLeases{}))
+	ctx := &passingDeadline{Context: context.Background(), passed: make(chan struct{})}
+	store := repository.NewRefreshingCredentialStore(inner, provider.server.Client(), "", "", "", repository.WithRenewalLease(interruptedLeases{deadline: ctx}))
 	tenant := repository.TenantScope{ID: "default"}
 	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
 	if _, _, err := store.Resolve(ctx, tenant, created.ID); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Resolve() error = %v, want the deadline", err)
 	}
