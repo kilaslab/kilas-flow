@@ -88,7 +88,8 @@ This is `pack.json`:
 }
 ```
 
-- **Resources and operations** become two pickers in the node, one after the other.
+- **Resources and operations** become two pickers in the node, one after the other. A
+  picker with a single choice, like both of this example's, isn't shown.
 - **A parameter** is a field of the node. `resources` and `operations` say when it is
   shown.
 - **`sends`** puts each parameter into the request.
@@ -449,7 +450,8 @@ node "Send": POST /sendMessage returned 422 (resource message, operation sendMes
 ```
 
 The text comes from `description`, `error_description`, `message`, `detail` or `error` in
-the JSON body, or in an object under `error`. The first one found is used.
+the JSON body, or in an object under `error`. The first one found is used. The run
+history shows only that text, and the rest under Technical detail.
 
 ## An operation that waits for the answer
 

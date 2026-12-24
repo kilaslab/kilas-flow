@@ -18,10 +18,11 @@ import {
 } from '../fixtures/pack-install';
 
 // FEAT-ykyfbd boxes 2-3 (editor remainder): the pack's nodes are picked from
-// the editor's node picker, configured through the resource/operation
-// cascade, saved, and executed against the stub — and the pack's credential
-// type is offered by the credential picker with the created credential
-// authenticating the outbound call. The API half (catalogue tag, cascade
+// the editor's node picker, configured through the panel (the
+// resource/operation cascade where there is a choice), saved, and executed
+// against the stub — and the pack's credential type is offered by the
+// credential picker with the created credential authenticating the outbound
+// call. The API half (catalogue tag, cascade
 // load-options, credential-types listing) is proven in pack-install; this is
 // the operator driving the real SPA.
 
@@ -73,7 +74,7 @@ test('a pack node is picked from the node picker and saved', async ({ page, stub
 	}
 });
 
-test('a pack node is configured through the cascade and credential picker, saved, and run', async ({ page, stub }) => {
+test('a pack node is configured through its fields and the credential picker, saved, and run', async ({ page, stub }) => {
 	const packsDir = await helloPacksDir();
 	const server = await startPackServer(stub, packsDir);
 	try {
@@ -117,17 +118,14 @@ test('a pack node is configured through the cascade and credential picker, saved
 		await expectSelectValue(credentialSelect, credential.id);
 		await expect(panel).not.toContainText('This node needs a credential before it can run.');
 
-		// The generated cascade, driven through the panel: resource first,
-		// then the operation it narrows to. Property controls are addressed by
-		// role and accessible name because their ids are per-instance now
-		// (`property-${id}`), so a fixed `#property-resource` no longer exists.
-		const resource = panel.getByRole('combobox', { name: 'Resource', exact: true });
-		const operation = panel.getByRole('combobox', { name: 'Operation', exact: true });
-		await pickOption(page, resource, 'message');
-		await expectSelectValue(resource, 'message');
-		await expect(async () => expect(await listedOptions(page, operation)).toContain('sendMessage')).toPass();
-		await pickOption(page, operation, 'sendMessage');
-		await expectSelectValue(operation, 'sendMessage');
+		// The scaffolded pack has one resource with one operation, so there is
+		// nothing to pick: the panel opens on the operation's own fields. The
+		// cascade itself is driven in the next test. Property controls are
+		// addressed by role and accessible name because their ids are
+		// per-instance (`property-${id}`).
+		await expect(panel.getByRole('textbox', { name: 'Chat ID', exact: true })).toBeVisible();
+		await expect(panel.getByRole('combobox', { name: 'Resource', exact: true })).toHaveCount(0);
+		await expect(panel.getByRole('combobox', { name: 'Operation', exact: true })).toHaveCount(0);
 		await panel.getByRole('textbox', { name: 'Chat ID', exact: true }).fill('e2e-chat');
 		await panel.getByRole('textbox', { name: 'Text', exact: true }).fill('hello packs');
 
