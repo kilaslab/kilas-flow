@@ -116,7 +116,7 @@ Lists one workflow's revisions, newest first.
 #### `publishWorkflowVersion`
 
 ```ts
-publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<WorkflowResource>
+publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<ActivationResource>
 ```
 
 Publishes a revision so production traffic runs it.
@@ -164,7 +164,7 @@ Describes the workflow as something to call: the JSON Schema of the input its su
 #### `activateWorkflow`
 
 ```ts
-activateWorkflow(workflowId: string): Promise<WorkflowResource>
+activateWorkflow(workflowId: string): Promise<ActivationResource>
 ```
 
 #### `deactivateWorkflow`

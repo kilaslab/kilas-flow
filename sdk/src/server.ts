@@ -9,6 +9,7 @@
 
 import { Transport, type TransportOptions } from './http.js';
 import type {
+	ActivationResource,
 	APIKeyResource,
 	ClearedDatastoreOutputBody,
 	ConvertedFragmentResource,
@@ -812,14 +813,15 @@ export class KilasFlowClient {
 
 	/**
 	 * Publishes a revision so production traffic runs it. The reason is
-	 * optional and lands in the publish audit trail when given.
+	 * optional and lands in the publish audit trail when given. The answer's
+	 * `notices` say what the workflow still needs, as an activation's do.
 	 */
 	publishWorkflowVersion(
 		workflowId: string,
 		versionId: string,
 		reason?: string,
 		signal?: AbortSignal
-	): Promise<WorkflowResource> {
+	): Promise<ActivationResource> {
 		return this.#transport.request(
 			'POST',
 			`/workflows/${encodeURIComponent(workflowId)}/versions/${encodeURIComponent(versionId)}/publish`,
@@ -884,7 +886,7 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/contract`, { signal });
 	}
 
-	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource> {
+	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<ActivationResource> {
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/activate`, { signal });
 	}
 

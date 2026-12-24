@@ -287,13 +287,22 @@ describe('a resource mapper that lets the model fill a column', () => {
 
 	// Track-neutral guard: a mapper that never asked for the switch (a table's
 	// columns) has no business offering a column to a model.
-	it('renders no switch at all for a mapper that did not opt in', () => {
+	it('offers no column of a table to the model, and lets each hold an expression', () => {
 		const markup = html(mapperProperty(false), stored);
 
-		expect(markup).not.toContain('role="switch"');
 		expect(markup).not.toContain('defined by the model');
 		expect(hasControl(markup, 'tempC')).toBe(true);
 		expect(hasControl(markup, 'roundTo')).toBe(true);
+		const mode = (column: string) => markup.match(new RegExp(`<button[^>]*aria-checked="(true|false)"[^>]*aria-label="[^"]*${column}[^"]*"[^>]*data-mode-toggle`))?.[1];
+		expect(mode('note')).toBe('true');
+		expect(mode('unit')).toBe('false');
+		expect(mode('verbose')).toBe('false');
+	});
+
+	it('names what is wrong with the expression in a column', () => {
+		const markup = html(mapperProperty(false), { ...stored, value: { note: { mode: 'expression', value: '{{ 1 + }}' } } });
+		expect(markup).toMatch(/aria-invalid="true"/);
+		expect(markup).toMatch(/id="property-[^"]*-column-note-problem"/);
 	});
 
 	// A workflow that declares no columns (it takes anything, it is inactive, it

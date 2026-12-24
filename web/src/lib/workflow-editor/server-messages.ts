@@ -42,6 +42,16 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 		'none of the incoming fields can be saved in this data table, because it has no column with this name: {*}. Rename the fields to match the columns, or map each column instead',
 		(fields) => m.server_no_field_matches({ fields })
 	],
+	['the data table this step uses no longer exists: choose another one, or this step fails each time it runs', () => m.server_table_gone()],
+	['the data table has no column {q}: open this step and choose its columns again, or it fails each time it runs', (column) => m.server_column_gone({ column })],
+	['the column {q} cannot be filled in by this step: remove it, or this step fails each time it runs', (column) => m.server_column_not_writable({ column })],
+	['the data table needs a value in the column {q}, and this step gives it none: fill it in, or no new row is saved', (column) => m.server_column_required({ column })],
+	['the column {q} takes {*} and is empty: fill it in, or this step fails each time it runs', (column, takes) => m.server_column_empty({ column, takes: columnTakes(takes) })],
+	['the column {q} takes {*}, and {q} is not one: change the value, or this step fails each time it runs', (column, takes, value) => m.server_column_value({ column, takes: columnTakes(takes), value })],
+	['the column {q} is filled with {q} as plain text, so that text is saved and not the value: switch the column to Expression', (column, value) => m.server_column_plain_text({ column, value })],
+	['the condition on the column {q} compares with {q} as plain text, not with the value: switch the condition to Expression', (column, value) => m.server_condition_plain_text({ column, value })],
+	['the condition on the column {q} does not fit it, because it takes {*}: change the condition, or this step fails each time it runs', (column, takes) => m.server_condition_misfit({ column, takes: columnTakes(takes) })],
+	['the column {q} cannot be counted up, because it takes {*}: choose a number column, or this step fails each time it runs', (column, takes) => m.server_column_not_counter({ column, takes: columnTakes(takes) })],
 	['this editor was not given access to a data table; the app it is part of decides which ones it can use', () => m.server_no_table_granted()],
 	['email address or password is incorrect', () => m.server_sign_in_wrong()],
 	['too many sign-in attempts; wait and try again', () => m.server_sign_in_too_many()],
@@ -53,6 +63,25 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	['there is nothing to set up here: this server already has an owner or keys in use, or runs with sign-in switched off', () => m.server_setup_done()],
 	['this server already has an account with that address: use its password, or another address', () => m.server_setup_email_taken()]
 ];
+
+/** What a data table column of each type takes, by the server's words for it. */
+const COLUMN_TAKES: Record<string, () => string> = {
+	text: m.server_takes_text,
+	'a number': m.server_takes_number,
+	'true or false': m.server_takes_boolean,
+	'a date and time': m.server_takes_date,
+	'a whole number': m.server_takes_integer,
+	'a decimal number': m.server_takes_decimal,
+	'a date': m.server_takes_dateonly,
+	'one of its options': m.server_takes_options,
+	'a JSON value': m.server_takes_json,
+	'the id of a row': m.server_takes_reference,
+	'a file': m.server_takes_file
+};
+
+function columnTakes(words: string): string {
+	return COLUMN_TAKES[words]?.() ?? words;
+}
 
 /** What the server puts in front of a sentence to say which step or item it is about. */
 const WRAPPERS: readonly [sentence: string, say: (part: string, message: string) => string][] = [

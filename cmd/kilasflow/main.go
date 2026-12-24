@@ -926,7 +926,7 @@ func run(args []string) error {
 		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
-		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
+		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator).WithAdvisor(nodes.DatastoreAdvice(datastoreEngine)),
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
@@ -1317,6 +1317,7 @@ func run(args []string) error {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
 		TriggerCoordinator:  triggerCoordinator,
+		ActivationAdvisor:   nodes.DatastoreAdvice(datastoreEngine),
 		Events:              eventBroker,
 		EmbedIssuer:         embedIssuer,
 		Tenants:             handlers.NewSignInTenants(signIn),
