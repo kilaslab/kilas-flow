@@ -167,7 +167,7 @@ Keep the key out of your shell history:
 
 With `--json`, or when stdout is not a terminal, a command prints one JSON envelope and
 nothing else. On a terminal it prints text. A failure there is the reason, then what to do next, then
-the problems the server listed, each with its place:
+the first 20 problems the server listed, each with its place:
 
 ```text
 kilasflow: workflow validation failed; fix what the message names and run it again; …

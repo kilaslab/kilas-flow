@@ -357,6 +357,11 @@ func newClient(flags *GlobalFlags, base, token string) *Client {
 	}
 }
 
+// maxReasonLines is how many of a server's problems a terminal gets. A document
+// that is wrong throughout has hundreds, and they would push the headline and
+// the first of them, which often causes the rest, off the screen.
+const maxReasonLines = 20
+
 // renderResult renders a failure that happened before a verb ran.
 func renderResult(env Env, ctx *Context, err error) int {
 	return renderResultWithDuration(env, ctx, err, 0)
@@ -410,7 +415,13 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
 		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
-		for _, reason := range problemReasons(failure.Problem) {
+		reasons := problemReasons(failure.Problem)
+		for index, reason := range reasons {
+			if index == maxReasonLines {
+				fmt.Fprintf(stderr(env), "  … and %d more; --json lists all\n", len(reasons)-index)
+
+				break
+			}
 			fmt.Fprintf(stderr(env), "  %s\n", reason)
 		}
 	}

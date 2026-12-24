@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -62,6 +63,22 @@ const brokenDocument = `{
 // The list is every problem but those the headline has already said, on one
 // line each whatever they hold; an envelope carries the document instead.
 func TestAFailureListsTheServersReasons(t *testing.T) {
+	// long is a document with that many problems, and how the first lines of
+	// it are printed.
+	long := func(count, printed int) (string, string) {
+		issues, lines := make([]string, count), ""
+		for index := range issues {
+			issues[index] = fmt.Sprintf(`{"message":"required","location":"body.f%d"}`, index)
+			if index < printed {
+				lines += fmt.Sprintf("  body.f%d: required\n", index)
+			}
+		}
+
+		return `{"status":422,"detail":"validation failed","errors":[` + strings.Join(issues, ",") + `]}`, lines
+	}
+	twenty, twentyLines := long(20, 20)
+	many, manyLines := long(400, 20)
+
 	for _, row := range []struct{ name, problem, want string }{
 		{"a schema failure", `{"status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.name","value":5},{"message":"unexpected property","location":"body.nmae"}]}`,
 			"  body.name: expected string\n  body.nmae: unexpected property\n"},
@@ -71,6 +88,8 @@ func TestAFailureListsTheServersReasons(t *testing.T) {
 		{"the headline holds a message", `{"status":422,"detail":"the field is required","errors":[{"message":"required","location":"body.name"}]}`, "  body.name: required\n"},
 		{"the headline is the first of two", `{"status":422,"detail":"required","errors":[{"message":"required","location":"body.name"},{"message":"required","location":"body.type"}]}`,
 			"  body.name: required\n  body.type: required\n"},
+		{"as many as fit", twenty, twentyLines},
+		{"more than fit", many, manyLines + "  … and 380 more; --json lists all\n"},
 		{"no list", `{"status":422,"detail":"no"}`, ""},
 	} {
 		t.Run(row.name, func(t *testing.T) {
