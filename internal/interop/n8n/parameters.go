@@ -3668,10 +3668,14 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		case "", "format":
 			parameters["operation"] = "formatDate"
 			parameters["date"] = fromN8NValue(node.Parameters["value"])
-			// The first choice of n8n's list, which an export leaves out.
+			// The first choice of n8n's list, which an export leaves out. A
+			// custom format left empty is Moment's own ISO text.
 			layout := constantOrMarker(node.Parameters["toFormat"])
-			if layout == nil {
+			if layout == nil || layout == "" {
 				layout = "MM/DD/YYYY"
+				if node.Parameters["custom"] == true {
+					layout = "YYYY-MM-DDTHH:mm:ssZ"
+				}
 			}
 			if text, fixed := layout.(string); fixed {
 				translated, differs := momentToLuxon(text)
