@@ -1362,7 +1362,7 @@ func (state *runState) complete(graph preparedGraph, node workflow.IRNode, input
 	anchorFanOuts(node, output, len(state.runs[node.ID]))
 	if _, loops := graph.scopes[node.ID]; loops {
 		again := state.onBatch(graph, node.ID)
-		if again {
+		if again && graph.joins[node.ID] {
 			state.turnBatch(graph, node.ID)
 		}
 		if portHasItems(node, output, loopPortName) {
