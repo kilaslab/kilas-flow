@@ -33,9 +33,9 @@ func capturingManifest(lifecycle, signature string) []byte {
 // signing secret, and checks and removes it by that id.
 const subscriptionLifecycleJSON = `{
 	"id": "subscription.webhook",
-	"check": {"method": "GET", "url": "{{ .baseUrl }}/subscriptions/{{ .Captured.id }}"},
-	"set": {"method": "POST", "url": "{{ .baseUrl }}/subscriptions", "capture": {"id": "data.id", "secret": "data.secret"}},
-	"remove": {"method": "DELETE", "url": "{{ .baseUrl }}/subscriptions/{{ .Captured.id }}"}
+	"check": {"method": "GET", "url": "https://subscriptions.example/subscriptions/{{ .Captured.id }}"},
+	"set": {"method": "POST", "url": "https://subscriptions.example/subscriptions", "capture": {"id": "data.id", "secret": "data.secret"}},
+	"remove": {"method": "DELETE", "url": "https://subscriptions.example/subscriptions/{{ .Captured.id }}"}
 }`
 
 const capturedSecretJSON = `{"header": "X-Signature", "algorithm": "sha512", "secretCapture": "secret"}`

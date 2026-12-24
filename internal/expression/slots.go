@@ -52,20 +52,7 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 	if err != nil {
 		return "", err
 	}
-	ctx = ctx.clockStopped()
-	var builder strings.Builder
-	for _, segment := range segments {
-		if !segment.isExpression {
-			builder.WriteString(replacer.Replace(segment.text))
-			continue
-		}
-		value, err := evaluate(segment.text, ctx)
-		if err != nil {
-			return "", err
-		}
-		builder.WriteString(stringify(value))
-	}
-	return builder.String(), nil
+	return newEvaluation(&ctx).render(segments, replacer.Replace)
 }
 
 // RewriteLiterals rewrites a template's literal text and keeps each `{{ … }}`

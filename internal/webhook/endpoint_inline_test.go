@@ -271,12 +271,24 @@ func TestAnInlineRunIsStoredBeforeAnAnswerThatLeavesWork(t *testing.T) {
 	})
 }
 
+// servingStore is that of a process that has served for a while. One that has just
+// started takes no run over at first.
+type servingStore struct {
+	*repository.GORMExecutionStore
+}
+
+func (servingStore) ServeWorkers(time.Duration) {}
+
+func serving(deps *engine.ServiceDeps) {
+	deps.Executions = servingStore{deps.Executions.(*repository.GORMExecutionStore)}
+}
+
 // A crash, seen from the database: the lease runs out, a worker takes the run
 // over and executes it again. The process that had it, should it still be
 // there, stops, and what it did does not overwrite what the worker wrote.
 func TestAnInlineRunWhoseLeaseIsLostIsTakenOver(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, h harness) {
-		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, serving), engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 		stopped := make(chan struct{})
 		acts.do = func(ctx context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
 			if acts.calls.Load() == 1 {
@@ -322,7 +334,10 @@ func TestWhatALostInlineRunEndsWithDoesNotCount(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		for _, fails := range []bool{false, true} {
 			t.Run(fmt.Sprintf("the lost run fails=%v", fails), func(t *testing.T) {
-				h := newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) { deps.PollInterval = time.Minute })
+				h := newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+					deps.PollInterval = time.Minute
+					serving(deps)
+				})
 				h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 				alert, err := h.workflows.SaveDraft(context.Background(), h.tenant, workflow.Document{
 					SchemaVersion: workflow.CurrentSchemaVersion, Name: "Alert", Settings: map[string]any{}, Connections: []workflow.Connection{},

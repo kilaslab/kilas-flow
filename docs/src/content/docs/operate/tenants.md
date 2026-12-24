@@ -99,6 +99,7 @@ curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $ACME_KEY" \
 | `workflow:read` | Read workflows, their versions, webhooks and exports. Validate and convert documents. Read runs and their files, the node list, and the names of credentials. |
 | `workflow:write` | Create, save, duplicate and restore workflows. Write schedules and variables. Includes `workflow:read`. |
 | `workflow:run` | Run workflows, retry and cancel runs, call published tools. Includes `workflow:read`. Running an unsaved draft also needs `workflow:write`. |
+| `workflow:activate` | Switch workflows on and off: the one in `workflowId`, or else only the ones made with this key. Includes `workflow:read`. |
 | `datastore:read` | List and export data tables, read their rows and files. |
 | `datastore:write` | Insert, update and delete rows, import CSV, upload and clear files. Includes `datastore:read`. |
 
@@ -106,12 +107,15 @@ curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $ACME_KEY" \
   workspace answer `403`.
 - Without `workflowId`, `workflow:read` also covers schedules, variables, published endpoints
   and tools, usage, the overview and the notification log.
+- When a person adds something the key may not use, such as an Execute Command node or a
+  credential without **Allowed hosts**, a person has to switch that version on. The version
+  that was running keeps running.
 - **`expiresAt`** (RFC 3339) ends the key at that time.
 - A scoped key reads a waiting run without its `resumeUrl` and `approvalUrl`.
 
 Everything else needs the tenant's full key:
 
-- publishing, activating, importing and deleting workflows, and deleting runs
+- publishing a revision, importing and deleting workflows, and deleting runs
 - saving and testing credentials
 - changing a data table's columns
 - creating keys and embed sessions

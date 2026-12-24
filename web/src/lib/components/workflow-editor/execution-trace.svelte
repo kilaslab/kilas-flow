@@ -219,7 +219,7 @@
 				<p class="mt-2">
 					<StatusBadge status={selectedStatus} />
 					{#if selectedRun && selectedRun.attempt > 1}
-							<span class="ml-2 text-xs text-muted-foreground">{m.executions_attempt({ count: selectedRun.attempt })}</span>
+							<span class="ml-2 text-xs text-muted-foreground">{m.executions_failed_attempts({ count: selectedRun.attempt - 1 })}</span>
 						{/if}
 					</p>
 				</div>

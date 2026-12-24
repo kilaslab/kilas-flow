@@ -18,7 +18,7 @@
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { runFailure } from './run-failure';
-	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
+	import { parseHostCommand, refuseRun, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
@@ -245,7 +245,7 @@
 			}
 			case 'run': {
 				if (!canRun) {
-					replyHostCommand({ requestId: command.requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:run scope.' });
+					replyHostCommand(refuseRun(command.requestId, 'forbidden'));
 					return;
 				}
 				// Exactly the toolbar's Execute: a dirty canvas is saved first,
@@ -253,8 +253,12 @@
 				// want progress while it runs already have execution-started
 				// and execution-finished.
 				const execution = await editorInstance.runDraft();
-				if (editorDirty) {
+				if (execution === 'unsaved') {
 					replyHostCommand({ requestId: command.requestId, ok: false, code: 'save-failed', message: saveError ?? undefined, dirty: true });
+					return;
+				}
+				if (typeof execution === 'string') {
+					replyHostCommand(refuseRun(command.requestId, execution));
 					return;
 				}
 				if (runError) {

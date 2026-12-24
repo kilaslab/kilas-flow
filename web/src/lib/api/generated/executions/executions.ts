@@ -31,6 +31,7 @@ import type {
   ExecutionRequestResource,
   ExecutionResource,
   GetExecutionBinaryParams,
+  GetExecutionParams,
   ListExecutionsParams,
   RetryExecutionInputBody,
   StreamExecutionEvents200Item,
@@ -896,21 +897,30 @@ export type getExecutionResponseError = (getExecutionResponseDefault) & {
 
 export type getExecutionResponse = (getExecutionResponseSuccess | getExecutionResponseError)
 
-export const getGetExecutionUrl = (id: string,) => {
+export const getGetExecutionUrl = (id: string,
+    params?: GetExecutionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/executions/${id}`
+  return stringifiedParams.length > 0 ? `/api/v1/executions/${id}?${stringifiedParams}` : `/api/v1/executions/${id}`
 }
 
 /**
  * Returns durable execution state and its ordered node-run trace.
  * @summary Get a workflow execution
  */
-export const getExecution = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<getExecutionResponse> => {
+export const getExecution = async (id: string,
+    params?: GetExecutionParams, options?: Parameters<typeof apiFetch>[1]): Promise<getExecutionResponse> => {
 
-  return apiFetch<getExecutionResponse>(getGetExecutionUrl(id),
+  return apiFetch<getExecutionResponse>(getGetExecutionUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -923,24 +933,26 @@ export const getExecution = async (id: string, options?: Parameters<typeof apiFe
 
 
 
-export const getGetExecutionQueryKey = (id: string,) => {
+export const getGetExecutionQueryKey = (id: string,
+    params?: GetExecutionParams,) => {
     const queryKey = [
-    `/api/v1/executions/${id}`
+    `/api/v1/executions/${id}`, ...(params ? [params] : [])
     ] as const;
     return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getExecution>>, ErrorType<ErrorModel>>;
     }
 
 
-export const getGetExecutionQueryOptions = <TData = Awaited<ReturnType<typeof getExecution>>, TError = ErrorType<ErrorModel>>(id: string, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecution>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetExecutionQueryOptions = <TData = Awaited<ReturnType<typeof getExecution>>, TError = ErrorType<ErrorModel>>(id: string,
+    params?: GetExecutionParams, options?: { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecution>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetExecutionQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetExecutionQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecution>>> = ({ signal }) => getExecution(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExecution>>> = ({ signal }) => getExecution(id,params, { signal, ...requestOptions });
 
 
 
@@ -958,13 +970,15 @@ export type GetExecutionQueryError = ErrorType<ErrorModel>
  * @summary Get a workflow execution
  */
 export function createGetExecution<TData = Awaited<ReturnType<typeof getExecution>>, TError = ErrorType<ErrorModel>>(
- id: () =>  string, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecution>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ id: () =>  string,
+    params?: () =>  GetExecutionParams, options?: () => { query?:Partial<CreateQueryOptions<Awaited<ReturnType<typeof getExecution>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: () => QueryClient
  ): CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecution>>, TError> } {
 
 
 
-  const query = createQuery(() => getGetExecutionQueryOptions(id(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecution>>, TError> };
+  const query = createQuery(() => getGetExecutionQueryOptions(id(),
+    params?.(),options?.()), queryClient) as CreateQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getExecution>>, TError> };
 
   return query
 }

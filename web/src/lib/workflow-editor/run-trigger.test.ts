@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Document, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 
-import { executeIntent, isTriggerNode, runRequest, runTriggerNodeID } from './run-trigger';
+import { executeIntent, isTriggerNode, runRequest, runSkip, runTriggerNodeID } from './run-trigger';
 
 const trigger: Definition = {
 	type: 'pack.webhook',
@@ -139,5 +139,17 @@ describe('runRequest', () => {
 				document: { schemaVersion: 1, name: 'Unsaved', nodes: [], connections: [], settings: {}, tags: [], pinData: { work: [{ json: { pinned: true } }] } }
 			}
 		});
+	});
+});
+
+describe('runSkip', () => {
+	const open = { hideRun: false, running: false, previewing: false };
+
+	it('names what keeps the editor from starting a run', () => {
+		expect(runSkip(open)).toBeNull();
+		expect(runSkip({ ...open, previewing: true })).toBe('previewing');
+		expect(runSkip({ ...open, running: true })).toBe('running');
+		// Hidden for good comes before what passes.
+		expect(runSkip({ hideRun: true, running: true, previewing: true })).toBe('hidden');
 	});
 });

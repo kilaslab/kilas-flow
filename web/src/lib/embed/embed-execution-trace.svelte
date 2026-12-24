@@ -56,7 +56,7 @@
 	let back = $state<HTMLElement | null>(null);
 	onMount(() => back?.focus());
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', undefined, () => ({
 		query: {
 			enabled: executionId !== null,
 			// The embed cannot follow a run over its event stream (an

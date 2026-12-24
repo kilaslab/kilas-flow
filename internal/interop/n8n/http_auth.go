@@ -143,6 +143,11 @@ func httpAuthToN8N(node workflow.Node, parameters map[string]any) {
 			}
 		}
 	}
+	if authentication == "" && generic != "" {
+		// The node reads its mode as generic when it names none, and n8n's as
+		// no authentication.
+		authentication = nodes.HTTPAuthGeneric
+	}
 	if authentication == nodes.HTTPAuthGeneric && generic == "" {
 		// Nothing is attached, so nothing signs the request: in n8n's terms
 		// that is no authentication, not a generic mode naming no type.

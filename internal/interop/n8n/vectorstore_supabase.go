@@ -201,7 +201,7 @@ func vectorStoreSupabaseToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if queryName, present := node.Parameters["queryName"]; present && queryName != nil && queryName != "" {
 		options["queryName"] = toN8NValue(queryName)
 	}
-	if raw := node.Parameters["metadataFilter"]; raw != nil && raw != "" {
+	if raw := node.Parameters["metadataFilter"]; !unsetSetting(jsonField, raw) {
 		rows, filterIssues := supabaseFilterToN8N(raw)
 		issues = append(issues, filterIssues...)
 		if len(rows) > 0 {

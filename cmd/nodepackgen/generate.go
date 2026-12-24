@@ -137,9 +137,13 @@ func generateTrigger(doc *document, m manifest, generated *report) (*nodepack.Pa
 // It is an output, not a log. A construct that is absent from the pack has to
 // be findable, or the pack looks complete and is not.
 type report struct {
-	Source       string
-	Manifest     string
-	Out          string
+	Source   string
+	Manifest string
+	Out      string
+	// TriggerOut and Report are the other two files the run wrote, empty for
+	// one it did not.
+	TriggerOut   string
+	Report       string
 	SourceDigest string
 	Title        string
 	APIVersion   string

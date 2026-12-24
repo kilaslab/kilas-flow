@@ -38,6 +38,10 @@ const (
 	corsMaxAge = "600"
 )
 
+// consentOperation is where a person answers an app that asks to sign in
+// (handlers.ConnectedApps), below the API prefix.
+const consentOperation = "/oauth/request"
+
 // CORS answers the browser's cross-origin checks for an allowlisted origin.
 //
 // Why it exists at all: a host page embeds the editor in an iframe and opens an
@@ -92,7 +96,9 @@ func CORS(allowedOrigins []string, prefix string) func(http.Handler) http.Handle
 				return
 			}
 			origin := r.Header.Get("Origin")
-			if origin == "" {
+			// The page that lets an app in to a workspace is this server's own, and
+			// no other origin has business with what it reads and answers.
+			if origin == "" || r.URL.Path == prefix+consentOperation {
 				next.ServeHTTP(w, r)
 				return
 			}

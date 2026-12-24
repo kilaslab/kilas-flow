@@ -155,6 +155,31 @@ func TestALoginLimiterRefusesNewKeysAtItsCeiling(t *testing.T) {
 	}
 }
 
+func TestAnEvictingLimiterForgetsTheOldestKeysAtItsCeiling(t *testing.T) {
+	t.Parallel()
+
+	limiter, moment := clockedLimiter(1)
+	limiter.EvictingOldest()
+	for key := range maxTrackedLoginKeys {
+		if allowed, _ := limiter.Allow("address:" + strconv.Itoa(key)); !allowed {
+			t.Fatalf("key %d was refused", key)
+		}
+		*moment = moment.Add(time.Millisecond)
+	}
+	// Somebody new gets in though a flood has filled the table, and it grows no
+	// further.
+	if allowed, _ := limiter.Allow("address:203.0.113.250"); !allowed {
+		t.Error("a new key was refused at the ceiling")
+	}
+	if tracked := len(limiter.buckets); tracked > maxTrackedLoginKeys {
+		t.Errorf("tracked keys = %d, more than the ceiling", tracked)
+	}
+	// Who was counted a moment ago still is.
+	if allowed, _ := limiter.Allow("address:" + strconv.Itoa(maxTrackedLoginKeys-1)); allowed {
+		t.Error("a key used a moment ago was forgotten")
+	}
+}
+
 func TestANilLoginLimiterAdmitsEverything(t *testing.T) {
 	t.Parallel()
 

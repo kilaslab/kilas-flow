@@ -232,6 +232,11 @@ type responseCapture struct {
 	// the capture moves them to the item's place in the run, or every item's
 	// calls would read as the first item's.
 	item int
+	// retried is how many failed tries at the items before this one have rows.
+	// Every try of a per-item run is an attempt of that one run, so its rows
+	// count on from there: counted afresh for each item, two rows of one run
+	// had one number, and the store told them apart by calling them two runs.
+	retried int
 	// secrets are the credentials each attempt of the node resolved, so a
 	// logged call can be scrubbed of their values. Key-based redaction cannot
 	// see a key pasted into a prompt.
@@ -528,6 +533,12 @@ type Request struct {
 	// inputs is what $input reads, made once for each invocation. A request
 	// built anywhere else has none and makes it for every item.
 	inputs *inputView
+	// results counts what the expressions of the run made, its sub-workflows'
+	// too.
+	results *expression.Results
+	// done is when the node's time is up or its run is cancelled, which ends an
+	// expression that is still being worked out.
+	done <-chan struct{}
 	// NodeBranches is, by name, the output of each earlier node that the node
 	// being executed is connected to, which `$('Name').all()`, `.first()` and
 	// `.last()` read when not told another: n8n's default. A node missing
@@ -979,6 +990,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	request.Workflow = workflowContextFor(ir, request.Workflow)
 	state := newRunState(graph, &request)
 	request.lineage = state.lineageView(graph)
+	ctx, request.results = withResults(ctx)
 	suspended, err := runner.runLoop(ctx, graph, &request, state)
 	if err != nil {
 		return *state.result, err
@@ -1656,6 +1668,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if err := request.StaticData.carry(checkpoint.StaticData); err != nil {
 		return failedResume(checkpoint, err)
 	}
+	ctx, request.results = withResults(ctx)
 	state.result.StaticData = request.StaticData
 	for id, output := range checkpoint.Completed {
 		state.completed[id] = output
@@ -1791,6 +1804,7 @@ func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request 
 			assembled: withErrorPort(node, cloneOutput(partial.Output)),
 			capture:   restoredCapture(partial.Response, partial.Console, partial.AILog),
 		}
+		progress.capture.retried = partial.Retried
 		if partial.Error != "" {
 			progress.firstCause = errors.New(partial.Error)
 		}
@@ -1838,6 +1852,7 @@ func restoredCapture(response, console, aiLog json.RawMessage) *responseCapture 
 func resumedProgress(state *runState, graph preparedGraph, node workflow.IRNode, checkpoint Checkpoint, partial *PartialOutput, resumed workflow.NodeOutput) perItemProgress {
 	// What the items before the suspension printed stays on the run's row.
 	progress := perItemProgress{next: partial.Position + 1, failed: partial.Failed, capture: restoredCapture(partial.Response, partial.Console, partial.AILog)}
+	progress.capture.retried = partial.Retried + max(checkpoint.SuspendAttempt, 1) - 1
 	if partial.Error != "" {
 		progress.firstCause = errors.New(partial.Error)
 	}
@@ -1878,6 +1893,9 @@ func failedResume(checkpoint Checkpoint, cause error) (Result, error) {
 	attempt := checkpoint.SuspendAttempt
 	if attempt < 1 {
 		attempt = 1
+	}
+	if checkpoint.Partial != nil {
+		attempt += checkpoint.Partial.Retried
 	}
 	run := NodeRun{
 		NodeID: checkpoint.SuspendNode, Input: cloneInput(checkpoint.Input), Error: cause,
@@ -2029,7 +2047,11 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			sources := lineageSources(graph.incoming[node.ID], input)
 			assembled := state.assembleOutcomes(node, sources, input, outcomes, policy.onError)
 			state.withEmptyItem(node, sources, input, assembled)
-			run := NodeRun{NodeID: node.ID, Input: input, Error: outcomes.first(), Attempt: attempt, ErrorCode: "node.partial",
+			first := outcomes.first()
+			if errors.Is(cause, context.Canceled) && !errors.Is(first, context.Canceled) {
+				first = fmt.Errorf("%w (%w)", first, context.Canceled)
+			}
+			run := NodeRun{NodeID: node.ID, Input: input, Error: first, Attempt: attempt, ErrorCode: "node.partial",
 				Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
@@ -2040,7 +2062,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		if policy.onError == errorStop {
 			// The console is kept on a failure too: what the code printed
 			// before it failed is usually how its author finds out why.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: cause, Attempt: attempt, RunIndex: len(state.runs[node.ID]), ErrorCode: code,
 				Console: capture.consoleOutput(), AILog: capture.aiLogOutput(), StartedAt: started}, request)
 			return nil, nodeFailure(node, cause)
 		}
@@ -2102,6 +2124,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 	// one try: retried, a payment a person allowed once could be made twice.
 	resumed := state.resumed
 	state.resumed = nil
+	// The rows recorded here are of the run that complete will number so.
+	run, retried := len(state.runs[node.ID]), 0
+	if capture != nil {
+		retried = capture.retried
+	}
 	first := 1
 	if resumed != nil {
 		first, policy.attempts = resumed.attempt, resumed.attempt
@@ -2117,7 +2144,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// remaining time.
 		nodeCtx, cancel, timeout, err := nodeContext(ctx, node)
 		if err != nil {
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: "config.invalid", StartedAt: attemptStarted}, request)
 			return nil, nil, "", attempt, nil, err
 		}
 		execution := cloneRequest(*request)
@@ -2149,10 +2176,16 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
+		execution.done = nodeCtx.Done()
 		output, err = executeNode(nodeCtx, executor, node, cloneInput(input), execution, request.Log)
 		cancel()
 		jsonNumbers(output)
 		err = secrets.scrub(err)
+		if errors.Is(err, expression.ErrStopped) && errors.Is(ctx.Err(), context.Canceled) {
+			// The run was cancelled, or the server is shutting down: neither is
+			// a failure of the node.
+			err = fmt.Errorf("%w (%w)", err, ctx.Err())
+		}
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
 			return nil, nil, "", attempt, suspended, nil
@@ -2189,12 +2222,12 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// succeeded on its third try rather than only that it succeeded.
 		if attempt < policy.attempts {
 			// Each attempt's row keeps what that attempt printed.
-			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: code,
+			state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: retried + attempt, RunIndex: run, ErrorCode: code,
 				Console: capture.takeConsole(), AILog: capture.takeAILog(), StartedAt: attemptStarted}, request)
 			if !sleepBetweenAttempts(ctx, policy.wait) {
 				// The execution was cancelled while waiting; stop here rather
 				// than burning the remaining attempts.
-				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: attempt + 1, ErrorCode: "execution.cancelled"}, request)
+				state.record(NodeRun{NodeID: node.ID, Input: input, Error: ctx.Err(), Attempt: retried + attempt + 1, RunIndex: run, ErrorCode: "execution.cancelled"}, request)
 				return nil, nil, "", attempt, nil, nodeFailure(node, ctx.Err())
 			}
 		}
@@ -2285,7 +2318,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			var partial *PartialOutput
 			if len(items) > 1 {
 				partial = &PartialOutput{
-					Output: shareOutput(assembled), Failed: failed,
+					Output: shareOutput(assembled), Failed: failed, Retried: capture.retried,
 					Input: shareInput(input), Position: position,
 					Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 				}
@@ -2295,6 +2328,8 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 			}
 			return suspendWithCheckpoint(suspended, node.ID, itemInput, attempt, state, request, partial, capture)
 		}
+		// Every try but the last left a row of its own.
+		capture.retried += max(attempt, 1) - 1
 		if cause != nil {
 			failed++
 			if firstCause == nil {
@@ -2315,7 +2350,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	// whose every item went to its error output still ran, and its first
 	// output is empty.
 	state.withEmptyItem(node, sources, input, assembled)
-	run := NodeRun{NodeID: node.ID, Input: input, Error: firstCause, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
+	run := NodeRun{NodeID: node.ID, Input: input, Error: firstCause, Attempt: capture.retried + 1, Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput(),
 		StartedAt: progress.started}
 	if firstCause != nil {
 		run.ErrorCode = "node.partial"
@@ -2915,6 +2950,7 @@ func cloneRequest(request Request) Request {
 		// invocations, and a walk reads runs that are already recorded.
 		lineage: request.lineage,
 		inputs:  &inputView{},
+		results: request.results,
 	}
 	for key, value := range request.Env {
 		cloned.Env[key] = value
@@ -3609,14 +3645,15 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 			item.ItemOrigins = append(item.ItemOrigins, originKeyOf(entry.Paired))
 		}
 	}
+	item.Files = outputFiles(output, len(item.Items))
 	if len(item.Items) > 0 {
-		item.JSON = item.Items[0]
+		item.JSON, item.Binary = item.Items[0], item.FilesAt(0)
 		// A single item is unambiguous on its own, and every caller that
 		// evaluates an expression without a per-item context — a webhook
 		// response, an agent's tool parameters — still reads `.item` from here.
 		// PairNodeItems overrides this the moment a current item is known.
 		if len(item.Items) == 1 {
-			item.Paired = item.Items[0]
+			item.Paired, item.PairedFiles = item.Items[0], item.FilesAt(0)
 			return item
 		}
 		item.LineageReason = fmt.Sprintf("node %q produced %d items; use .all(), .first() or .last() to choose one", node.Name, len(item.Items))
@@ -3624,6 +3661,23 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 	}
 	item.LineageReason = fmt.Sprintf("node %q produced no items", node.Name)
 	return item
+}
+
+// outputFiles is what `.binary` reads of every item a node produced, in the
+// order NodeItem.Items has them, or nil when none has a file.
+func outputFiles(output workflow.NodeOutput, total int) []map[string]any {
+	var files []map[string]any
+	start := 0
+	for _, port := range output {
+		if metadata := workflow.FilesOf(port); metadata != nil {
+			if files == nil {
+				files = make([]map[string]any, total)
+			}
+			copy(files[start:], metadata)
+		}
+		start += len(port)
+	}
+	return files
 }
 
 // PairNodeItems resolves `.item` for the item being evaluated.
@@ -3681,13 +3735,13 @@ func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, curr
 }
 
 func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
-	item.Paired, item.LineageReason = nil, ""
+	item.Paired, item.PairedFiles, item.LineageReason = nil, nil, ""
 	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
 	}
-	item.Paired = item.Items[index]
+	item.Paired, item.PairedFiles = item.Items[index], item.FilesAt(index)
 	return item
 }
 

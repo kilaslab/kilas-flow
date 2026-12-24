@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -245,6 +246,32 @@ func TestATransactionThatIsSwitchedOffPassesItsItemsOn(t *testing.T) {
 		}
 		if got := bench.balances(); got != "1:100 2:0" || len(lastOutput(result, "after", 0)) != 1 {
 			t.Errorf("the balances are %s, and the node after it got %v", got, lastOutput(result, "after", 0))
+		}
+	})
+}
+
+// The row of a transaction that ends the run says which of the node's runs it
+// was, as every other node's does. It was always the first.
+func TestATransactionThatFailsTheRunNamesItsRun(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, bench *transactionBench) {
+		orders := plainNode("orders", "kilasflow.splitOut", map[string]any{"fieldToSplitOut": "orders"})
+		each := plainNode("each", nodes.LoopNodeType, nil)
+		write := bench.execute("write", "INSERT INTO tx_accounts VALUES ("+bench.bind(1)+", 7)", fieldValue("orders"))
+		result, err := bench.run(context.Background(), wired([]workflow.Node{trigger, orders, each, bench.transaction(nil), write},
+			"start>orders", "orders>each", "each.loop>tx", "tx.loop>write", "write>tx", "tx.done>each"),
+			map[string]any{"orders": []any{10.0, 11.0, 2.0}}) // 2 is taken
+		if err == nil {
+			t.Fatal("Run() succeeded, want the third order refused")
+		}
+		var runs []int
+		for _, row := range result.NodeRuns {
+			if row.NodeID == "tx" {
+				runs = append(runs, row.RunIndex)
+			}
+		}
+		// Two for each order: it starts its steps, and it saves or fails.
+		if !slices.Equal(runs, []int{0, 1, 2, 3, 4, 5}) {
+			t.Errorf("the transaction's rows are of runs %v, want 0 to 5", runs)
 		}
 	})
 }

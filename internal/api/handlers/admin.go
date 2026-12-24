@@ -267,7 +267,7 @@ type createTenantAPIKeyOutput struct {
 // credentials are worth stealing and what to look for once they had one.
 func operatorOnly(ctx context.Context) error {
 	if principal, found := auth.PrincipalFrom(ctx); found &&
-		principal.Kind == auth.KindAPIKey && principal.TenantID == repository.OperatorTenantID {
+		principal.Kind == auth.KindAPIKey && !principal.Scoped() && principal.TenantID == repository.OperatorTenantID {
 		return nil
 	}
 	return huma.Error403Forbidden("this endpoint is reserved for the operator")

@@ -17,13 +17,15 @@ runs one node after another and records what went into and came out of each.
 | `succeeded`, `failed`, `cancelled` | It has ended. |
 
 :::caution[A crash starts a run again from the first step]
-If the server dies during a run, another worker repeats the whole run. A node that sent
+If the server dies during a run, another worker repeats the whole run [within about a
+minute](/operate/deployment/#stopping-a-process). A node that sent
 a mail or charged a card can do it twice. Where the service takes an idempotency key,
 build one from `{{ $execution.id }}`, which stays the same. After two such restarts the run
 fails with `execution.crashed`.
 :::
 
-A run that was `waiting` during a crash is not repeated. It goes on where it stopped.
+A run that was `waiting` during a crash is not repeated. It goes on where it stopped. If the
+server dies after the wait, the run repeats from the wait, with two restarts of its own.
 
 ## Which version runs
 

@@ -87,7 +87,7 @@ func (subject keySubject) Allows(scope embed.Scope) bool {
 		if held == scope {
 			return true
 		}
-		if scope == embed.ScopeRead && (held == embed.ScopeWrite || held == embed.ScopeRun) {
+		if scope == embed.ScopeRead && (held == embed.ScopeWrite || held == embed.ScopeRun || held == embed.ScopeActivate) {
 			return true
 		}
 		if scope == embed.ScopeDatastoreRead && held == embed.ScopeDatastoreWrite {
@@ -302,11 +302,9 @@ func permits(subject subject, r *http.Request) (int, string) {
 			// default. A host may hand it to its own customers by minting
 			// workflow:activate; the request then reaches the same Activate
 			// handler the dashboard does, compiler and catalogue checks
-			// included, so this arm only decides who may ask. A scoped key may
-			// not, whatever it holds: activation stays with the tenant-wide key.
-			if subject.Kind() == kindKey {
-				return http.StatusForbidden, subject.Denial("cannot change activation")
-			}
+			// included, so this arm only decides who may ask. A scoped key
+			// minted with it is held to the workflows it made; the handler
+			// asks that, because it takes the workflow's history to know.
 			return refused(subject, subject.Allows(embed.ScopeActivate), "cannot change activation")
 		case action == "metadata":
 			// Host metadata is the host's own labelling of its workflows, and

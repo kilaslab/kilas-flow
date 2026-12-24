@@ -869,7 +869,7 @@ func (service *Service) publishTraceEvent(record execution.Record, run NodeRun, 
 	output, _ := json.Marshal(run.Output)
 	service.publish(events.Event{
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-		NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequence,
+		NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequence, RunIndex: run.RunIndex,
 		Data: output,
 	})
 }

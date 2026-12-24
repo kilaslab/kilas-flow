@@ -109,6 +109,12 @@ One tenant sent 600 a second for 20 seconds beside another at 5 a second, with 1
 Deliveries that arrive together can pass the limit by a few. Lower the default if many tenants
 share few workers.
 
+## Runs with much data
+
+A run keeps the output of its nodes until it ends, and storing it takes several times as much memory for a
+moment: 100 items of 1 MB took about 800 MB here. A few such runs at once can fill a small server, whatever
+its nodes do. Split the data into smaller runs, or lower `execution.max_concurrent`.
+
 ## Measure your own
 
 You need the repository and a PostgreSQL server:

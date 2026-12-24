@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -42,12 +44,16 @@ type Env struct {
 	// overMCP marks a tool call, whose output is JSON text rather than a
 	// terminal's or a pipe's bytes.
 	overMCP bool
+	// agent marks a call of one of the tools for agents (mcp_agent.go).
+	agent bool
 	// ctx, http and editor are set for a call the server answers itself at
 	// /mcp (mcp_agent.go): what ends it, what carries its requests, and the
 	// address a person opens this server at. Nil and empty otherwise.
 	ctx    context.Context
 	http   *http.Client
 	editor string
+	// maxAnswer is Client.MaxAnswer.
+	maxAnswer int64
 }
 
 // Context is one CLI invocation: the environment, the verb being run, the
@@ -232,6 +238,9 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 	if runErr == nil {
 		runErr = verb.Run(ctx, positional)
 	}
+	if runErr == nil {
+		addAgentNotes(ctx)
+	}
 	duration := client.now().Sub(started)
 
 	if errors.Is(runErr, errServeRequested) {
@@ -266,6 +275,7 @@ func buildClient(ctx *Context) (*Client, error) {
 	client := newClient(ctx.Flags, "", settings.Token)
 	if ctx.Env.http != nil {
 		client.HTTP = ctx.Env.http
+		client.MaxAnswer = ctx.Env.maxAnswer
 	}
 	if ctx.Flags.Verbose {
 		client.Verbose = stderr(ctx.Env)
@@ -343,15 +353,18 @@ func requireAuthority(ctx *Context, verb Verb) error {
 
 		return err
 	}
-	if !who.Scoped() {
+	if !who.Scoped() || verb.Scope != "" && slices.Contains(who.Scopes, verb.Scope) {
 		return nil
 	}
+
+	message := verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
+		"a scoped agent token may not do it, and --yes is consent, not authority"
 
 	return &ExitError{
 		Code:    ExitRefused,
 		ErrCode: scopeDeniedCode,
-		Message: verb.Path + " " + verb.Refusal + "; this needs a tenant-wide key: " +
-			"a scoped agent token may not do it, and --yes is consent, not authority",
+		Message: message,
+		phrase:  phrase{"%s", []any{ownWords(message)}},
 	}
 }
 
@@ -372,6 +385,11 @@ func newClient(flags *GlobalFlags, base, token string) *Client {
 	}
 }
 
+// maxReasonLines is how many of a server's problems a terminal gets. A document
+// that is wrong throughout has hundreds, and they would push the headline and
+// the first of them, which often causes the rest, off the screen.
+const maxReasonLines = 20
+
 // renderResult renders a failure that happened before a verb ran.
 func renderResult(env Env, ctx *Context, err error) int {
 	return renderResultWithDuration(env, ctx, err, 0)
@@ -381,6 +399,9 @@ func renderResult(env Env, ctx *Context, err error) int {
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
 	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings, Open: editorLink(ctx)}
+	if strings.Contains(meta.Open, "/executions/") && strings.HasPrefix(ctx.subject, "wf_") {
+		meta.OpenWorkflow = editorBase(ctx) + "/app/workflows/" + url.PathEscape(ctx.subject)
+	}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {
@@ -411,6 +432,9 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	failure := asExitError(runErr)
 	// Every reported failure ends with what to do about it; see nextActions.
 	message := messageWithNext(failure, ctx.Verb)
+	if env.overMCP {
+		message = mcpFailureMessage(failure, ctx.Verb)
+	}
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
 			OK:    false,
@@ -421,7 +445,16 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 		// A streamed invocation's stdout is its payload, so a failure is
 		// reported on stderr: an envelope appended to a byte stream would
 		// corrupt the thing the caller is reading.
-		fmt.Fprintf(stderr(env), "kilasflow: %s\n", message)
+		fmt.Fprintf(stderr(env), "kilasflow: %s\n", plainText(message))
+		reasons := problemReasons(failure.Problem)
+		for index, reason := range reasons {
+			if index == maxReasonLines {
+				fmt.Fprintf(stderr(env), "  … and %d more; --json lists all\n", len(reasons)-index)
+
+				break
+			}
+			fmt.Fprintf(stderr(env), "  %s\n", reason)
+		}
 	}
 
 	return failure.Code

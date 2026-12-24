@@ -115,7 +115,7 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	// The rest of the run spends the tenant's credentials on this caller's
 	// word, so a confined one is held to what its token grants now, as for a
 	// retry: a host that minted the next token with less has taken it back.
-	if err := handler.confinedRetryProblem(ctx, record, repository.RetryOptions{}); err != nil {
+	if err := handler.confinedRetryProblem(ctx, record, &repository.RetryOptions{}); err != nil {
 		return nil, err
 	}
 	output := webhook.ChatReplyOutput(pause.Items, input.Body.SessionID, input.Body.ChatInput)
