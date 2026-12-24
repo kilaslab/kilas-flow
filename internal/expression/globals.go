@@ -169,6 +169,58 @@ func (namespace namespaceValue) function(name string) (builtinFunc, error) {
 	return function, nil
 }
 
+// callbackMethods are the list methods whose first argument is a function.
+var callbackMethods = map[string]bool{
+	"map": true, "filter": true, "find": true, "findIndex": true, "some": true,
+	"every": true, "sort": true, "reduce": true, "flatMap": true,
+}
+
+// namedCallback is the function an argument names where a list method takes
+// one: `.map(String)`, `.filter(Boolean)`, `.map(Math.round)`. Anywhere else a
+// function is no value and has to be called. name is "" when the argument is
+// something else, an arrow function mostly, and the error is why the named
+// member cannot be used. bound says which names are an arrow function's
+// parameters, and so not the global.
+//
+// The evaluator and the check of an expression that has not run (Inspect)
+// both ask here.
+func namedCallback(call callNode, index int, bound func(string) bool) (name string, function builtinFunc, err error) {
+	method, ok := call.callee.(memberNode)
+	if !ok || index != 0 || !callbackMethods[method.name] {
+		return "", builtinFunc{}, nil
+	}
+	switch named := call.args[index].(type) {
+	case identNode:
+		// $items and $fromAI read the run they are in, not an entry.
+		if strings.HasPrefix(named.name, "$") || bound(named.name) {
+			return "", builtinFunc{}, nil
+		}
+		if function, err = globalFunction(named.name); err != nil {
+			return "", builtinFunc{}, nil
+		}
+		return named.name, function, nil
+	case memberNode:
+		owner, ok := named.object.(identNode)
+		if !ok || bound(owner.name) {
+			return "", builtinFunc{}, nil
+		}
+		namespace, ok := globals[owner.name].(namespaceValue)
+		if !ok {
+			return "", builtinFunc{}, nil
+		}
+		name = owner.name + "." + named.name
+		function, err = namespace.function(named.name)
+		if err == nil && function.bounds.max < 0 {
+			// Math.max reads whatever it is given, and a list method gives it
+			// the index and the whole list too: JavaScript answers NaN.
+			err = fmt.Errorf("%s would also read the index and the list that %s() hands over; write %s instead",
+				name, method.name, "(…) => "+name+"(…)")
+		}
+		return name, function, err
+	}
+	return "", builtinFunc{}, nil
+}
+
 func registerNamespaces() {
 	namespace := func(owner, name string, bounds arity, call func(*evaluator, []any) (any, error)) {
 		if namespaceFuncs[owner] == nil {

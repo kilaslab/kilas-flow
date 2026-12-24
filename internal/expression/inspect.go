@@ -205,6 +205,9 @@ func (walker nameWalker) readsNodeRoot(tree node) bool {
 	return ok && root.name == "$node" && walker.bound["$node"] == 0
 }
 
+// binds reports whether an enclosing arrow has a parameter of that name.
+func (walker nameWalker) binds(name string) bool { return walker.bound[name] > 0 }
+
 // report lists a name that has no value, for the reason given; none is none.
 func (walker nameWalker) report(name, reason string) {
 	if reason != "" && walker.bound[name] == 0 {
@@ -257,8 +260,18 @@ func (walker nameWalker) walk(tree node) {
 			}
 		}
 		walker.walkCallee(typed.callee)
-		for _, argument := range typed.args {
-			walker.walk(argument)
+		for index, argument := range typed.args {
+			name, _, err := namedCallback(typed, index, walker.binds)
+			switch {
+			case name == "":
+				walker.walk(argument)
+			case err != nil:
+				reached := walker
+				if method, ok := typed.callee.(memberNode); ok && method.optional {
+					reached.always = false
+				}
+				reached.report(name, err.Error())
+			}
 		}
 	case indexNode:
 		if walker.readsNodeRoot(typed.object) {
