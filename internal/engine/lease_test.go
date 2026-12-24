@@ -2,11 +2,13 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -421,6 +423,89 @@ func TestAProcessThatLostItsRunWhileSuspendedStopsIt(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the run went on although another worker holds it")
+	}
+}
+
+// How long a run may take says nothing about how long its worker may be gone.
+func TestTheLeaseDoesNotFollowTheRunTimeout(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-lease-length"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_lease_length")
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "long", DefaultTimeout: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining > time.Minute || remaining < 20*time.Second {
+		t.Errorf("the lease has %v left, want about a minute", remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+}
+
+// busyStore refuses the first renewals, as a database does that is too busy to
+// answer in time.
+type busyStore struct {
+	*repository.GORMExecutionStore
+	refuse atomic.Int32
+}
+
+func (store *busyStore) ExtendLease(ctx context.Context, tenant repository.TenantScope, id, owner string, until time.Time) (bool, error) {
+	if store.refuse.Add(-1) >= 0 {
+		return false, errors.New("the database is busy")
+	}
+	return store.GORMExecutionStore.ExtendLease(ctx, tenant, id, owner, until)
+}
+
+// Three renewals that fail would take the whole lease if each waited for its
+// turn.
+func TestARefusedRenewalIsTriedAgainBeforeTheLeaseEnds(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-busy"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_busy")
+	const lease = 3 * time.Second
+	store := &busyStore{GORMExecutionStore: sandbox.store}
+	store.refuse.Store(3)
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "busy", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunOnce(sandbox.ctx)
+		done <- err
+	}()
+	blocker.awaitStart(t)
+	time.Sleep(lease + lease/6)
+	if remaining := sandbox.leaseRemaining(t, tenant, queued.ID); remaining <= 0 {
+		t.Errorf("the lease ran out %v ago while its worker was running", -remaining)
+	}
+	blocker.unblock()
+	if err := <-done; err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
 	}
 }
 

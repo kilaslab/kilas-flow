@@ -22,8 +22,8 @@ import (
 // lease of a worker that had died still runs out on time.
 //
 // What it cannot do is judge another machine: a worker whose clock is simply
-// wrong still reads the others' leases by it (operate/deployment, "Clock
-// skew"). A clock stepped back only makes the leases written before it last
+// wrong still reads the others' leases by it (operate/deployment, "What
+// every process needs"). A clock stepped back only makes the leases written before it last
 // longer.
 type leaseClock struct {
 	mu sync.Mutex
@@ -35,6 +35,24 @@ type leaseClock struct {
 	// reading up to which they are.
 	ahead time.Duration
 	until time.Duration
+	// quietUntil is the monotonic reading up to which no lease counts as run
+	// out, because the database was away (disturbed).
+	quietUntil time.Duration
+}
+
+// slowClaim is how long the first question of a claim may take before it counts
+// as a database that was away: a connection that hangs until the network is back
+// gives no error.
+const slowClaim = 5 * time.Second
+
+// disturbed notes that the database did not answer. No worker could renew while
+// it was away, so when it is back the leases of the living have run out with
+// those of the dead, and a claim must not be quicker than the renewals: they are
+// tried every twelfth of a lease and give up on a try after five seconds.
+func (clock *leaseClock) disturbed(elapsed, lease time.Duration) {
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	clock.quietUntil = max(clock.quietUntil, elapsed+lease/4)
 }
 
 // monotonicStart is what the monotonic readings are counted from.
@@ -46,6 +64,15 @@ var monotonicStart = time.Now()
 func (clock *leaseClock) expiry(wall time.Time, elapsed, lease time.Duration) time.Time {
 	clock.mu.Lock()
 	defer clock.mu.Unlock()
+	judged := clock.judge(wall, elapsed, lease)
+	if elapsed < clock.quietUntil {
+		return time.Time{}
+	}
+	return judged
+}
+
+// judge is expiry for a database that answers. The caller holds the lock.
+func (clock *leaseClock) judge(wall time.Time, elapsed, lease time.Duration) time.Time {
 	// Two workers claim at once, and the one that read the clocks first may
 	// get here second. Its reading is older news than what is known already.
 	if elapsed < clock.elapsed {
