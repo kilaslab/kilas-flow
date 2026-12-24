@@ -3,6 +3,7 @@ package consumer
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"testing"
 	"time"
 
@@ -13,17 +14,24 @@ import (
 type changedStore struct {
 	repository.ConsumerStore
 	at map[string]time.Time
+	// asked, when set, is called once the answer is made up.
+	asked *func()
 }
 
 func (store changedStore) CredentialsChangedAt(context.Context, []string) (map[string]time.Time, error) {
-	return store.at, nil
+	answer := maps.Clone(store.at)
+	if store.asked != nil && *store.asked != nil {
+		(*store.asked)()
+	}
+	return answer, nil
 }
 
 // The service can look again before the consumer it told has read the credential.
 func TestOneEditOfACredentialReconnectsOnce(t *testing.T) {
 	t.Parallel()
 	first := time.Now()
-	store := changedStore{at: map[string]time.Time{"cred": first}}
+	var meanwhile func()
+	store := changedStore{at: map[string]time.Time{"cred": first}, asked: &meanwhile}
 	service := &Service{log: slog.New(slog.DiscardHandler), options: Options{Store: store}, held: map[string]*consumer{}}
 	held := newConsumer(service, repository.ConsumerRow{ID: "row"})
 	defer held.stop()
@@ -45,6 +53,18 @@ func TestOneEditOfACredentialReconnectsOnce(t *testing.T) {
 	look(1)
 	look(1)
 	store.at["cred"] = first.Add(2 * time.Second)
+	look(2)
+	// A consumer that reads its credentials while the service asks: one that
+	// has just begun, and one that tries again after another edit.
+	held.credentials = nil
+	meanwhile = func() { held.credentials = map[string]time.Time{"cred": store.at["cred"]} }
+	look(2)
+	meanwhile = func() {
+		store.at["cred"] = first.Add(3 * time.Second)
+		held.credentials = map[string]time.Time{"cred": store.at["cred"]}
+	}
+	look(2)
+	meanwhile = nil
 	look(2)
 	// Deleted, which has no time.
 	delete(store.at, "cred")

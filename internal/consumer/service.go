@@ -298,8 +298,10 @@ func (service *Service) may(tenantID, nodeType string) bool {
 // deleted since they connected.
 func (service *Service) followCredentials(ctx context.Context) error {
 	ids := map[string]struct{}{}
+	used := make(map[*consumer]map[string]time.Time, len(service.held))
 	for _, held := range service.held {
-		for id := range held.credentialsUsed() {
+		used[held] = held.credentialsUsed()
+		for id := range used[held] {
 			ids[id] = struct{}{}
 		}
 	}
@@ -312,13 +314,8 @@ func (service *Service) followCredentials(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, held := range service.held {
-		for id, at := range held.credentialsUsed() {
-			if !changed[id].Equal(at) {
-				held.reconnect(changed)
-				break
-			}
-		}
+	for held, noted := range used {
+		held.follow(noted, changed)
 	}
 	return nil
 }
