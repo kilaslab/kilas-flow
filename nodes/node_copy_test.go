@@ -98,6 +98,41 @@ func TestNodeCopyCoversTheTypesItNames(t *testing.T) {
 	}
 }
 
+// The steps a person meets first explain themselves without the code of an
+// expression: most readers never write one, and pick a field instead. The
+// JavaScript of a Code step is the exception, since its reader writes code.
+func TestTheFirstStepsExplainThemselvesInWords(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, definition := range registry.List() {
+		switch definition.Type {
+		case "kilasflow.httpRequest", nodes.JSCodeNodeType, nodes.RemoveDuplicatesNodeType, nodes.ExecutionDataNodeType:
+		default:
+			continue
+		}
+		seen++
+		served, err := json.Marshal(definition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(served, &fields); err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range copyOf(fields) {
+			if (strings.Contains(text, "{{") || strings.Contains(text, "$json")) && !strings.HasPrefix(text, "The body of an async function") {
+				t.Errorf("%s explains itself with an expression: %q", definition.Type, text)
+			}
+		}
+	}
+	if seen < 4 {
+		t.Errorf("only %d of the four steps are registered", seen)
+	}
+}
+
 // copyOf is what localizeDefinitions translates of a definition.
 func copyOf(definition map[string]any) []string {
 	var texts []string
