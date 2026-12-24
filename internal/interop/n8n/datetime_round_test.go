@@ -258,7 +258,7 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 		"quarters":             {2, `{"operation":"subtractFromDate","magnitude":"x","duration":2,"timeUnit":"quarters"}`, map[string]any{"duration": 6.0, "unit": "months"}, ""},
 		"version 1, quarters":  {1, `{"action":"calculate","value":"x","duration":1,"timeUnit":"quarters"}`, map[string]any{"duration": 3.0, "unit": "months"}, ""},
 		"quarters, computed":   {2, `{"operation":"addToDate","magnitude":"x","duration":"={{ $json.n }}","timeUnit":"quarters"}`, map[string]any{"unit": "months"}, "duration"},
-		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference"}, "options.isoString"},
+		"difference as text":   {2, `{"operation":"getTimeBetweenDates","startDate":"x","endDate":"y","options":{"isoString":true}}`, map[string]any{"outputField": "timeDifference"}, ""},
 		"version 1, no format": {1, `{"value":"x","custom":true}`, map[string]any{"format": "yyyy-MM-dd'T'HH:mm:ssZZ"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -269,6 +269,9 @@ func TestDateTimeKeepsN8nsNamesAndDefaults(t *testing.T) {
 				if got := imported.Parameters[key]; !reflect.DeepEqual(got, want) {
 					t.Errorf("%s = %#v, want %#v", key, got, want)
 				}
+			}
+			if issue, found := issueOn(result, "options.isoString"); found != strings.Contains(test.parameters, "isoString") || found && issue.Severity != n8n.SeverityLossy {
+				t.Errorf("issues = %+v, want a lossy one on isoString where it is on", result.Unsupported)
 			}
 			field := ""
 			for _, issue := range blockingFor(result, "Legacy") {

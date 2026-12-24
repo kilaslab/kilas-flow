@@ -3829,9 +3829,9 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 		if options["isoString"] == true {
 			issues = append(issues, Unsupported{
-				Severity: SeverityBlocking, Field: "options.isoString",
+				Severity: SeverityLossy, Field: "options.isoString",
 				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
-					"steps that read it before activating",
+					"steps that read it",
 			})
 		}
 	case "extractDate":
