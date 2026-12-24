@@ -95,3 +95,22 @@ func TestTheSkillIsNamedAsItsFolder(t *testing.T) {
 		}
 	}
 }
+
+// Hermes scans a skill before it installs it, and refuses one that names the
+// files it keeps its own settings and keys in.
+func TestTheSkillPassesTheScanOfHermes(t *testing.T) {
+	err := filepath.WalkDir(plugin+"/skills", func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err == nil && strings.Contains(string(raw), ".hermes/") {
+			t.Errorf("%s names a file of Hermes: its scan would block the skill", path)
+		}
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

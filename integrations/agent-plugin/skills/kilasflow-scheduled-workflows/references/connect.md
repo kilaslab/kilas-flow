@@ -28,15 +28,11 @@ claude mcp add --scope user --transport http kilasflow https://flows.example.com
 
 ## Hermes
 
-Put `KILASFLOW_KEY=…` in `~/.hermes/.env`, and this in `~/.hermes/config.yaml`:
-
-```yaml
-mcp_servers:
-  kilasflow:
-    url: https://flows.example.com/mcp
-    headers:
-      Authorization: "Bearer ${KILASFLOW_KEY}"
+```sh
+hermes mcp add kilasflow --url https://flows.example.com/mcp --auth header
 ```
+
+Hermes asks for the key and keeps it out of its settings file.
 
 ## OpenClaw
 
