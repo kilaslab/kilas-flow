@@ -30,7 +30,8 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		showProblem(w, http.StatusMethodNotAllowed, "This page is opened by an app, in a browser.", "")
 		return
 	}
-	if !allow(w, r, s.authorizes) {
+	visitor := s.visitor(r)
+	if !allow(w, s.authorizes, visitor) {
 		showProblem(w, http.StatusTooManyRequests, "Too many tries. Wait a minute, then connect again from the app.", "")
 		return
 	}
@@ -59,6 +60,11 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		s.options.Logger.InfoContext(r.Context(), "an app that can't be placed was refused", "client_id", printable(asks["client_id"]), "reason", err)
 		showProblem(w, http.StatusBadRequest, "This server doesn't know the app that sent you here. Remove the connection in the app, then add it again.", "")
 		return
+	case errors.Is(err, errUnreadable):
+		s.options.Logger.InfoContext(r.Context(), "an app's document could not be read", "client_id", printable(asks["client_id"]), "reason", err)
+		w.Header().Set("Retry-After", "5")
+		showProblem(w, http.StatusServiceUnavailable, "This server can't read the page where the app says who it is right now. Reload this page in a moment.", "")
+		return
 	case err != nil:
 		s.unavailable(r.Context(), err)
 		showProblem(w, http.StatusServiceUnavailable, "The server could not look the app up. Try again in a moment.", "")
@@ -84,7 +90,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.options.Store.SaveRequest(r.Context(), repository.OAuthRequest{
 			IDHash: hash, ClientID: client.ID, ClientName: client.Name, RedirectURI: redirect, State: state,
-			Challenge: asks["code_challenge"], Resource: s.resource, Scopes: requestedScopes(asks["scope"]),
+			Challenge: asks["code_challenge"], Resource: s.resource, Scopes: requestedScopes(asks["scope"]), AskedBy: visitor,
 			ExpiresAt: s.options.Now().UTC().Add(requestLife),
 		})
 	}
@@ -138,7 +144,7 @@ func requestedScopes(text string) []embed.Scope {
 		}
 	}
 	if len(scopes) == 0 {
-		return asked
+		return Offered
 	}
 	return offeredOf(scopes)
 }
@@ -199,8 +205,9 @@ func (s *Server) Deny(ctx context.Context, id string) (string, error) {
 //
 // What is stored of the person is the state of the account their session began
 // with, not the one it has now. A session of somebody whose password changed a
-// moment ago may still get this far; the grant it makes is then for an account
-// that no longer is, and admits nobody.
+// moment ago may still get this far, and is refused by the store, which compares
+// the two (auth.ErrUnauthenticated). A workspace with as many apps as it can have
+// is repository.ErrOAuthGrantsFull.
 func (s *Server) Allow(ctx context.Context, person auth.Principal, id string, scopes []embed.Scope) (string, error) {
 	if person.Kind != auth.KindSession || person.UserID == "" || person.TenantID == "" || person.UserVersion == "" {
 		return "", auth.ErrUnauthenticated
@@ -264,7 +271,7 @@ func sentence(text string) string {
 // printable shortens what a stranger sent for the log.
 func printable(text string) string {
 	if len(text) > 200 {
-		text = text[:200]
+		text = strings.ToValidUTF8(text[:200], "")
 	}
 	return text
 }

@@ -430,9 +430,19 @@ func (store *GORMAuthStore) SetUserDisabled(ctx context.Context, tenant TenantSc
 	// Written unconditionally: disabling an account that already is, or
 	// enabling one that is not, is the caller stating the state they want, and
 	// making that a no-op would need a read-back decision for no gain.
-	if err := store.db.WithContext(ctx).Model(&userModel{}).
-		Where("tenant_id = ? AND id = ?", tenant.ID, userID).
-		Update("disabled_at", disabledAt).Error; err != nil {
+	if err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&userModel{}).
+			Where("tenant_id = ? AND id = ?", tenant.ID, userID).
+			Update("disabled_at", disabledAt).Error; err != nil {
+			return err
+		}
+		if !disabled {
+			return nil
+		}
+		// For good: nobody who enables the account again would think of the
+		// apps it had let in.
+		return endUserGrants(tx, tenant, userID, *disabledAt)
+	}); err != nil {
 		return User{}, fmt.Errorf("update user: %w", err)
 	}
 	model.DisabledAt = disabledAt
@@ -458,9 +468,15 @@ func (store *GORMAuthStore) SetUserPassword(ctx context.Context, tenant TenantSc
 		}
 		return User{}, fmt.Errorf("read user: %w", err)
 	}
-	if err := store.db.WithContext(ctx).Model(&userModel{}).
-		Where("tenant_id = ? AND id = ?", tenant.ID, userID).
-		Update("password_hash", passwordHash).Error; err != nil {
+	if err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&userModel{}).
+			Where("tenant_id = ? AND id = ?", tenant.ID, userID).
+			Update("password_hash", passwordHash).Error; err != nil {
+			return err
+		}
+		// They admit nobody any more, and would count as connected apps.
+		return endUserGrants(tx, tenant, userID, store.now())
+	}); err != nil {
 		return User{}, fmt.Errorf("update user: %w", err)
 	}
 	// The model's own hash is not carried out of here: the returned User comes

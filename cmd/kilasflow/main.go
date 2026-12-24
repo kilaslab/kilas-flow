@@ -1298,14 +1298,15 @@ func run(args []string) error {
 	// all.
 	var apps *mcpoauth.Server
 	var signedInApps agentmcp.SignedInApps
+	appGrants := repository.NewOAuthStore(db.DB)
 	if cfg.MCP.Enabled && cfg.MCP.OAuth {
 		apps = mcpoauth.New(mcpoauth.Options{
-			Store: repository.NewOAuthStore(db.DB), SignIn: signIn, PublicURL: cfg.Server.PublicURL,
-			HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
+			Store: appGrants, SignIn: signIn, Sessions: dashboardSessions(cfg, signIn, authIssuer, authStore),
+			PublicURL: cfg.Server.PublicURL, HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
 		})
 		signedInApps = apps
-		go apps.Sweep(ctx)
 	}
+	go mcpoauth.Sweep(ctx, appGrants, log)
 	server := api.NewServer(api.Deps{
 		Config:           cfg,
 		Logger:           log,
@@ -1342,6 +1343,7 @@ func run(args []string) error {
 			})
 		},
 		Apps:                apps,
+		AppGrants:           appGrants,
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,
@@ -1492,6 +1494,17 @@ type chatWiring struct {
 	workflows   middleware.WorkflowReader
 }
 
+// dashboardSessions knows who is signed in to the dashboard, for a request
+// outside the API: the same cookie and the same check of the account.
+func dashboardSessions(cfg config.Config, signIn middleware.SignIn, issuer *auth.Issuer, accounts repository.AuthRepository) *middleware.SessionGate {
+	return middleware.NewSessionGate(middleware.AuthOptions{
+		SignIn:   signIn,
+		Sessions: issuer,
+		Users:    accounts,
+		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
+	})
+}
+
 // wireChat gives the webhook boundary what a public chat needs beyond a
 // webhook's.
 //
@@ -1508,12 +1521,7 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 		func(tenant repository.TenantScope) engine.CredentialResolver {
 			return engine.NewTenantCredentials(wiring.credentials, tenant)
 		}))
-	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		SignIn:   wiring.signIn,
-		Sessions: wiring.authIssuer,
-		Users:    wiring.authStore,
-		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
-	})
+	sessions := dashboardSessions(cfg, wiring.signIn, wiring.authIssuer, wiring.authStore)
 	// A nil issuer must reach the check as a nil interface, not a typed nil:
 	// see the same care in api.NewServer.
 	var embeds middleware.EmbedVerifier

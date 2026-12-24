@@ -44,6 +44,8 @@ type Env struct {
 	// overMCP marks a tool call, whose output is JSON text rather than a
 	// terminal's or a pipe's bytes.
 	overMCP bool
+	// agent marks a call of one of the tools for agents (mcp_agent.go).
+	agent bool
 	// ctx, http and editor are set for a call the server answers itself at
 	// /mcp (mcp_agent.go): what ends it, what carries its requests, and the
 	// address a person opens this server at. Nil and empty otherwise.
@@ -235,6 +237,9 @@ func run(verbs []Verb, env Env) (code int, handled bool) {
 	}
 	if runErr == nil {
 		runErr = verb.Run(ctx, positional)
+	}
+	if runErr == nil {
+		addAgentNotes(ctx)
 	}
 	duration := client.now().Sub(started)
 

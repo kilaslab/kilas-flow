@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,9 +20,9 @@ import (
 // next tokens.
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Pragma", "no-cache")
-	sent, problem := s.form(w, r)
-	if problem != nil {
-		problem.write(w)
+	sent, refused := s.form(w, r)
+	if refused != nil {
+		s.fail(w, r, refused)
 		return
 	}
 	switch sent["grant_type"] {
@@ -30,16 +31,24 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	case "refresh_token":
 		s.refresh(w, r, sent)
 	default:
-		refuse(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type has to be authorization_code or refresh_token")
+		s.fail(w, r, &problem{http.StatusBadRequest, "unsupported_grant_type", "grant_type has to be authorization_code or refresh_token"})
 	}
 }
 
-// form reads a form post, against the address's allowance. Nothing is taken
-// from the query of the address: a secret there would be in every log.
-func (s *Server) form(w http.ResponseWriter, r *http.Request) (map[string]string, *problem) {
-	if !allow(w, r, s.tokens) {
-		return nil, &problem{http.StatusTooManyRequests, "temporarily_unavailable", "too many requests: wait and try again"}
+// fail refuses a request that brought no code and no token of anybody's, against
+// the allowance of its address. One that did is never held up by what strangers
+// at the same address do: behind a proxy that is everybody.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, refusal *problem) {
+	if !allow(w, s.failures, network(r)) {
+		tooMany(w)
+		return
 	}
+	refusal.write(w)
+}
+
+// form reads a form post. Nothing is taken from the query of the address: a
+// secret there would be in every log.
+func (s *Server) form(w http.ResponseWriter, r *http.Request) (map[string]string, *problem) {
 	body, refused := readBody(w, r, "application/x-www-form-urlencoded")
 	if refused != nil {
 		return nil, refused
@@ -48,24 +57,39 @@ func (s *Server) form(w http.ResponseWriter, r *http.Request) (map[string]string
 	if err != nil {
 		return nil, &problem{http.StatusBadRequest, "invalid_request", "the body is not a form"}
 	}
+	sent, refused := single(values)
+	if refused != nil {
+		return nil, refused
+	}
 	for _, resource := range values["resource"] {
 		if !s.isResource(resource) {
 			return nil, &problem{http.StatusBadRequest, "invalid_target", "resource has to be " + s.resource}
 		}
 	}
-	return single(values)
+	return sent, nil
 }
 
 // invalid is the one answer for a code or refresh token that gets nothing. It
 // does not say why: whoever holds one that isn't theirs learns nothing from it.
-func invalid(w http.ResponseWriter) {
-	refuse(w, http.StatusBadRequest, "invalid_grant", "it is not valid, was used before or has run out: sign in again")
+//
+// But an app whose registration is gone is told so, because it has to register
+// again: signing in again with what it has would only end on an error page.
+func (s *Server) invalid(ctx context.Context, clientID string) *problem {
+	if !strings.HasPrefix(clientID, "https://") {
+		switch _, err := s.options.Store.GetClient(ctx, clientID); {
+		case errors.Is(err, repository.ErrNotFound):
+			return &problem{http.StatusUnauthorized, "invalid_client", "this app is not registered here any more: register again"}
+		case err != nil:
+			return s.unavailable(ctx, err)
+		}
+	}
+	return &problem{http.StatusBadRequest, "invalid_grant", "it is not valid, was used before or has run out: sign in again"}
 }
 
 func (s *Server) useCode(w http.ResponseWriter, r *http.Request, sent map[string]string) {
-	for _, name := range []string{"code", "client_id", "redirect_uri", "code_verifier"} {
+	for _, name := range []string{"code", "client_id", "code_verifier"} {
 		if sent[name] == "" {
-			refuse(w, http.StatusBadRequest, "invalid_request", name+" is missing")
+			s.fail(w, r, &problem{http.StatusBadRequest, "invalid_request", name + " is missing"})
 			return
 		}
 	}
@@ -73,18 +97,24 @@ func (s *Server) useCode(w http.ResponseWriter, r *http.Request, sent map[string
 	grant, err := s.options.Store.GrantByCode(ctx, auth.HashKeySecret(sent["code"]))
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
-		invalid(w)
+		s.fail(w, r, s.invalid(ctx, sent["client_id"]))
 		return
 	case err != nil:
 		s.unavailable(ctx, err).write(w)
 		return
 	}
+	if !allow(w, s.grants, grant.ID) {
+		tooMany(w)
+		return
+	}
 	// A code that was used is reported by UseCode, whoever sends it and with
 	// whatever: it is known to somebody it was not for, and that is enough.
 	if grant.CodeUsedAt == nil {
-		if grant.ClientID != sent["client_id"] || grant.RedirectURI != sent["redirect_uri"] ||
+		// OAuth 2.1 has no redirect_uri here any more: PKCE does what it was for.
+		elsewhere := sent["redirect_uri"] != "" && sent["redirect_uri"] != grant.RedirectURI
+		if grant.ClientID != sent["client_id"] || elsewhere ||
 			!verifies(sent["code_verifier"], grant.Challenge) || !grant.CodeExpiresAt.After(s.options.Now()) {
-			invalid(w)
+			s.invalid(ctx, sent["client_id"]).write(w)
 			return
 		}
 		if !s.stands(w, r, grant) {
@@ -106,7 +136,7 @@ func verifies(verifier, challenge string) bool {
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request, sent map[string]string) {
 	for _, name := range []string{"refresh_token", "client_id"} {
 		if sent[name] == "" {
-			refuse(w, http.StatusBadRequest, "invalid_request", name+" is missing")
+			s.fail(w, r, &problem{http.StatusBadRequest, "invalid_request", name + " is missing"})
 			return
 		}
 	}
@@ -114,14 +144,17 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request, sent map[string
 	token, grant, err := s.options.Store.FindToken(ctx, auth.HashKeySecret(sent["refresh_token"]))
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
-		invalid(w)
+		s.fail(w, r, s.invalid(ctx, sent["client_id"]))
 		return
 	case err != nil:
 		s.unavailable(ctx, err).write(w)
 		return
+	case !allow(w, s.grants, grant.ID):
+		tooMany(w)
+		return
 	case token.Kind != repository.OAuthRefresh, grant.ClientID != sent["client_id"],
 		grant.Resource != s.resource, !token.ExpiresAt.After(s.options.Now()):
-		invalid(w)
+		s.invalid(ctx, sent["client_id"]).write(w)
 		return
 	}
 	if !s.stands(w, r, grant) {
@@ -141,7 +174,7 @@ func (s *Server) stands(w http.ResponseWriter, r *http.Request, grant repository
 		s.unavailable(r.Context(), err).write(w)
 		return false
 	case err != nil:
-		invalid(w)
+		s.invalid(r.Context(), grant.ClientID).write(w)
 		return false
 	}
 	return true
@@ -167,7 +200,7 @@ func (s *Server) handOut(w http.ResponseWriter, r *http.Request, grant repositor
 	case errors.Is(err, repository.ErrOAuthReused):
 		s.options.Logger.WarnContext(r.Context(), "an app was signed out: its code or refresh token was used twice",
 			"tenant", grant.TenantID, "grant", grant.ID, "app", grant.ClientName)
-		invalid(w)
+		s.invalid(r.Context(), grant.ClientID).write(w)
 		return
 	case err != nil:
 		s.unavailable(r.Context(), err).write(w)
@@ -183,23 +216,29 @@ func (s *Server) handOut(w http.ResponseWriter, r *http.Request, grant repositor
 // was given with it, an access token only itself. The answer is the same for a
 // token there never was.
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
-	sent, problem := s.form(w, r)
-	if problem != nil {
-		problem.write(w)
-		return
+	sent, refused := s.form(w, r)
+	if refused == nil && sent["token"] == "" {
+		refused = &problem{http.StatusBadRequest, "invalid_request", "token is missing"}
 	}
-	if sent["token"] == "" {
-		refuse(w, http.StatusBadRequest, "invalid_request", "token is missing")
+	if refused != nil {
+		s.fail(w, r, refused)
 		return
 	}
 	ctx := r.Context()
 	token, grant, err := s.options.Store.FindToken(ctx, auth.HashKeySecret(sent["token"]))
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
+		if !allow(w, s.failures, network(r)) {
+			tooMany(w)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		return
 	case err != nil:
 		s.unavailable(ctx, err).write(w)
+		return
+	case !allow(w, s.grants, grant.ID):
+		tooMany(w)
 		return
 	case sent["client_id"] != "" && sent["client_id"] != grant.ClientID:
 		refuse(w, http.StatusBadRequest, "invalid_client", "the token is not this client's")
@@ -248,37 +287,17 @@ func (s *Server) Principal(ctx context.Context, token string) (auth.Principal, e
 	}, nil
 }
 
-// Grants returns the apps that can use /mcp in a workspace now.
-func (s *Server) Grants(ctx context.Context, tenant repository.TenantScope) ([]repository.OAuthGrant, error) {
-	stored, err := s.options.Store.ListGrants(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	grants := stored[:0]
-	for _, grant := range stored {
-		if grant.Resource == s.resource {
-			grant.Scopes = offeredOf(grant.Scopes)
-			grants = append(grants, grant)
-		}
-	}
-	return grants, nil
-}
-
-// Disconnect ends what a workspace allowed an app, at once.
-func (s *Server) Disconnect(ctx context.Context, tenant repository.TenantScope, id string) error {
-	return s.options.Store.EndGrant(ctx, tenant, id)
-}
-
 // pruneInterval is how often Sweep comes by.
 const pruneInterval = time.Hour
 
-// Sweep deletes what has run out until ctx ends. The first pass is at once.
-func (s *Server) Sweep(ctx context.Context) {
+// Sweep deletes what has run out until ctx ends. The first pass is at once. It
+// runs with mcp.oauth off too: what was allowed before that still ends.
+func Sweep(ctx context.Context, store *repository.GORMOAuthStore, logger *slog.Logger) {
 	ticker := time.NewTicker(pruneInterval)
 	defer ticker.Stop()
 	for {
-		if _, err := s.options.Store.Prune(ctx); err != nil && ctx.Err() == nil {
-			s.options.Logger.WarnContext(ctx, "what is left of ended app sign-ins could not be deleted", "error", err)
+		if _, err := store.Prune(ctx); err != nil && ctx.Err() == nil {
+			logger.WarnContext(ctx, "what is left of ended app sign-ins could not be deleted", "error", err)
 		}
 		select {
 		case <-ctx.Done():

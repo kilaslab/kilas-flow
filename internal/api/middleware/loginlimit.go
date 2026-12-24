@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"slices"
 	"sync"
 	"time"
 )
@@ -49,6 +50,9 @@ type LoginLimiter struct {
 	// now is the clock, replaceable so a test can advance time without sleeping.
 	now func() time.Time
 
+	// evicts drops the oldest keys at the ceiling instead of refusing new ones.
+	evicts bool
+
 	mu      sync.Mutex
 	buckets map[string]*loginBucket
 	pruned  time.Time
@@ -89,6 +93,18 @@ func (limiter *LoginLimiter) WithClock(now func() time.Time) *LoginLimiter {
 	if now != nil {
 		limiter.now = now
 	}
+	return limiter
+}
+
+// EvictingOldest has the limiter forget the keys used longest ago when it is at
+// its ceiling, where it would refuse a new one.
+//
+// Not for passwords. There the ceiling would become a way to reset the count of
+// an account: invent keys until it is forgotten, and guess on. It is for a door
+// whose keys are addresses and where being counted anew wins a flood nothing it
+// had not already, while refusing new addresses would close it to everybody.
+func (limiter *LoginLimiter) EvictingOldest() *LoginLimiter {
+	limiter.evicts = true
 	return limiter
 }
 
@@ -166,7 +182,10 @@ func (limiter *LoginLimiter) bucketLocked(key string, now time.Time) (*loginBuck
 	bucket, found := limiter.buckets[key]
 	if !found {
 		if len(limiter.buckets) >= maxTrackedLoginKeys {
-			return nil, false
+			if !limiter.evicts {
+				return nil, false
+			}
+			limiter.evictLocked()
 		}
 		bucket = &loginBucket{tokens: limiter.capacity}
 		limiter.buckets[key] = bucket
@@ -178,6 +197,21 @@ func (limiter *LoginLimiter) bucketLocked(key string, now time.Time) (*loginBuck
 	}
 	bucket.updated = now
 	return bucket, true
+}
+
+// evictLocked drops the tenth of the keys used longest ago: one at a time would
+// go through all of them for every address of a flood.
+func (limiter *LoginLimiter) evictLocked() {
+	keys := make([]string, 0, len(limiter.buckets))
+	for key := range limiter.buckets {
+		keys = append(keys, key)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		return limiter.buckets[a].updated.Compare(limiter.buckets[b].updated)
+	})
+	for _, key := range keys[:len(keys)/10] {
+		delete(limiter.buckets, key)
+	}
 }
 
 // pruneLocked drops buckets that have gone unused for long enough to refill.

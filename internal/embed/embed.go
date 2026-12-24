@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -406,6 +408,31 @@ func CanonicalOrigin(raw string) string {
 		return strings.TrimSuffix(origin, ":80")
 	}
 	return origin
+}
+
+// IsPlainHost reports whether host, with or without a port, is one that every
+// program reads the same way: names of letters, digits and hyphens (another
+// alphabet in its xn-- form) with a dot between them, an IPv4 address, or an
+// IPv6 address in brackets.
+func IsPlainHost(host string) bool {
+	name, port := host, ""
+	if colon := strings.LastIndexByte(host, ':'); colon >= 0 && !strings.HasSuffix(host, "]") {
+		name, port = host[:colon], host[colon+1:]
+		if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+			return false
+		}
+	}
+	if inner, bracketed := strings.CutPrefix(name, "["); bracketed {
+		inner, bracketed = strings.CutSuffix(inner, "]")
+		address, err := netip.ParseAddr(inner)
+		return bracketed && err == nil && address.Is6() && address.Zone() == ""
+	}
+	for label := range strings.SplitSeq(name, ".") {
+		if label == "" || strings.Trim(label, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // RequestScheme is the scheme a browser used to reach this instance, as far

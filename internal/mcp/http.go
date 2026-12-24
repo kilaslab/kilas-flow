@@ -88,9 +88,8 @@ type Admit func(r *http.Request) (server *Server, done func(), refusal *Refusal)
 //
 // Unlike HTTPHandler it does not look at Origin. That check protects a listener
 // a browser can reach without a credential of its own; here every request needs
-// a bearer token, which a browser never adds by itself, no cookie is read, and
-// no CORS header lets another page read an answer. A page that holds a token is
-// a client like any other.
+// a bearer token, which a browser never adds by itself, and no cookie is read. A
+// page that holds a token is a client like any other.
 //
 // maxBody bounds a message in bytes, and its sender has bodyReadTimeout to send
 // it: admit has let it in by then, and what it let in may not wait at the door.

@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -154,7 +155,10 @@ func TestAgentsCanBeTurnedOff(t *testing.T) {
 }
 
 func TestAnAgentWorksInItsOwnWorkspaceOnly(t *testing.T) {
-	server, keys := newAuthenticatedAPIWith(t, answersAgents, "acme", "globex")
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		answersAgents(deps)
+		deps.Workflows = deps.Workflows.(*repository.GORMWorkflowStore).WithSchedules(scheduler.Extract(nodes.ScheduleType), scheduler.Next)
+	}, "acme", "globex")
 	acme := mintScopedKey(t, server, keys["acme"], "agent", map[string]any{"scopes": agentScopes})
 	globex := mintScopedKey(t, server, keys["globex"], "agent", map[string]any{"scopes": agentScopes})
 	reader := mintScopedKey(t, server, keys["acme"], "reader", map[string]any{"scopes": []string{"workflow:read"}})
@@ -203,6 +207,30 @@ func TestAnAgentWorksInItsOwnWorkspaceOnly(t *testing.T) {
 	}
 	if got, failed := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": answer.Data.ID, "confirm": true}); failed || !strings.Contains(got, `"active":true`) {
 		t.Errorf("a key that may switch its own workflow on = %s", got)
+	}
+	// The answer says when it runs, and what would stop it.
+	scheduled := map[string]any{
+		"schemaVersion": 1, "name": "Every morning", "settings": map[string]any{"timezone": "Asia/Jakarta"},
+		"nodes": []any{
+			map[string]any{"id": "start", "name": "At nine", "type": "kilasflow.schedule", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0},
+				"parameters": map[string]any{"rule": map[string]any{"interval": []any{map[string]any{"field": "cronExpression", "expression": "0 9 * * *"}}}}},
+			map[string]any{"id": "post", "name": "Post it", "type": "kilasflow.httpRequest", "typeVersion": 1, "position": map[string]any{"x": 240, "y": 0},
+				"parameters": map[string]any{"method": "POST", "url": "https://example.com/posts", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth"}},
+		},
+		"connections": []any{map[string]any{"id": "c1", "kind": "main", "source": map[string]any{"nodeId": "start", "port": "main"}, "target": map[string]any{"nodeId": "post", "port": "main"}}},
+	}
+	created, _ = use(t, server.handler, trusted, "workflow_create", map[string]any{"document": scheduled})
+	if err := json.Unmarshal([]byte(created), &answer); err != nil || !strings.Contains(created, "has none, so a run stops there") {
+		t.Fatalf("a save says nothing of the missing credential: %s", created)
+	}
+	live, _ := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": answer.Data.ID, "confirm": true})
+	for _, want := range []string{`"nextRuns":[{"at":"`, "T09:00:00+07:00", "has none, so a run stops there"} {
+		if !strings.Contains(live, want) {
+			t.Errorf("switching it on doesn't say %q: %s", want, live)
+		}
+	}
+	if got, _ := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": answer.Data.ID}); !strings.Contains(got, "confirm: true") || strings.Contains(got, "--yes") {
+		t.Errorf("without consent = %s", got)
 	}
 	if got, failed := use(t, server.handler, trusted, "workflow_activate", map[string]any{"workflow_id": id, "confirm": true}); !failed || !strings.Contains(got, "made itself") {
 		t.Errorf("it switched on a workflow it did not make: %s", got)

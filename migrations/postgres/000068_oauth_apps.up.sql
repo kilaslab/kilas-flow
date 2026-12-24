@@ -9,6 +9,10 @@
 -- No secret is stored: an authorization code, a token and the name of a request
 -- are 32 random bytes each, and what is kept is their SHA-256.
 --
+-- "asked_by" is the account or the network a request came from. It decides whose
+-- requests give way when too many wait, and goes with the request, after ten
+-- minutes at most.
+--
 -- A grant is one row from the moment somebody allows it. "code_used_at" is null
 -- until the app has come for its first token; the hash of the code stays, so a
 -- code that turns up twice is known and ends the grant. "generation" counts the
@@ -42,6 +46,7 @@ CREATE TABLE "oauth_requests" (
   "challenge" varchar(64) NOT NULL,
   "resource" varchar(1024) NOT NULL,
   "scopes" varchar(255) NOT NULL,
+  "asked_by" varchar(128) NOT NULL,
   "created_at" timestamptz NOT NULL,
   "expires_at" timestamptz NOT NULL,
   PRIMARY KEY ("id_hash")

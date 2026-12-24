@@ -22,6 +22,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/agentmcp"
 	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -69,8 +70,12 @@ func newConnectable(t *testing.T, adjust func(*api.Deps, *mcpoauth.Options), ten
 		if deps.SignIn == nil {
 			deps.SignIn = signin.Fixed(config.AuthOn)
 		}
+		deps.AppGrants = server.apps
 		options := mcpoauth.Options{
 			Store: server.apps, SignIn: deps.SignIn, PublicURL: flowsURL, Now: server.now,
+			Sessions: middleware.NewSessionGate(middleware.AuthOptions{
+				SignIn: deps.SignIn, Sessions: deps.AuthIssuer, Users: deps.AuthStore,
+			}),
 			Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
 		if adjust != nil {
@@ -121,9 +126,14 @@ func (server *connectable) register(redirects ...string) string {
 }
 
 func (server *connectable) registers(body any) *httptest.ResponseRecorder {
+	return server.registersFrom("192.0.2.1:1234", body)
+}
+
+func (server *connectable) registersFrom(address string, body any) *httptest.ResponseRecorder {
 	encoded, _ := json.Marshal(body)
 	request := httptest.NewRequest(http.MethodPost, "/oauth/register", strings.NewReader(string(encoded)))
 	request.Header.Set("Content-Type", "application/json")
+	request.RemoteAddr = address
 	return server.do(request)
 }
 
@@ -251,11 +261,11 @@ func TestAnAppSignsInAndWorksWithWhatItWasAllowed(t *testing.T) {
 	challenge := refusal.Header().Get("WWW-Authenticate")
 	if refusal.Code != http.StatusUnauthorized ||
 		!strings.Contains(challenge, `resource_metadata="`+flowsURL+`/.well-known/oauth-protected-resource/mcp"`) ||
-		!strings.Contains(challenge, `scope="workflow:read workflow:write workflow:run"`) || strings.Contains(challenge, "error=") {
+		!strings.Contains(challenge, `scope="workflow:read workflow:write workflow:run workflow:activate"`) || strings.Contains(challenge, "error=") {
 		t.Fatalf("/mcp = %d %q", refusal.Code, challenge)
 	}
 	for path, want := range map[string]string{
-		"/.well-known/oauth-protected-resource":     `"resource":"` + flowsURL + `/mcp"`,
+		"/.well-known/oauth-protected-resource":     `"scopes_supported":["workflow:read","workflow:write","workflow:run","workflow:activate"]`,
 		"/.well-known/oauth-protected-resource/mcp": `"authorization_servers":["` + flowsURL + `"]`,
 		"/.well-known/oauth-authorization-server":   `"authorization_endpoint":"` + flowsURL + `/oauth/authorize"`,
 	} {
@@ -531,7 +541,7 @@ func TestACodeIsGoodOnceForItsOwnApp(t *testing.T) {
 	server.wantInvalid("the challenge as the verifier", server.form("/oauth/token", with(url.Values{"code_verifier": {challengeOf(verifier)}})))
 	server.wantInvalid("a code nobody made", server.form("/oauth/token", with(url.Values{"code": {code + "x"}})))
 	for name, change := range map[string]url.Values{
-		"no verifier": {"code_verifier": nil}, "no address": {"redirect_uri": nil}, "no app": {"client_id": nil},
+		"no verifier": {"code_verifier": nil}, "no app": {"client_id": nil},
 		"a parameter twice": {"code": {code, code}},
 	} {
 		if got := server.form("/oauth/token", with(change)); got.Code != http.StatusBadRequest || field(t, got, "error") != "invalid_request" {
@@ -672,7 +682,10 @@ func TestAnAppIsOutTheMomentItsAccountOrItsWorkspaceIs(t *testing.T) {
 	if _, err := server.store.SetUserDisabled(t.Context(), acme, user.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	server.wantIn("enabled again, like a session", tokens.access)
+	server.wantOut("an account that was enabled again", tokens.access)
+	server.wantInvalid("its refresh token after that", server.form("/oauth/token", renewing(tokens.client, tokens.refresh)))
+	tokens = server.connect(owner)
+	server.wantIn("an app that the enabled account let in", tokens.access)
 
 	// The browser still holds the session it had, and the cache of sessions
 	// still takes it for good. What it allows now is for nobody.
@@ -841,7 +854,7 @@ func TestAServerThatReachesOnlyListedHostsHasAppsRegister(t *testing.T) {
 
 func TestWhatAnAppRegistersIsBounded(t *testing.T) {
 	server := newConnectable(t, nil, "acme")
-	many := make([]string, 21)
+	from, many := 0, make([]string, 21)
 	for index := range many {
 		many[index] = fmt.Sprintf("https://claude.example/%d", index)
 	}
@@ -852,13 +865,13 @@ func TestWhatAnAppRegistersIsBounded(t *testing.T) {
 		"a dot that only looks like one": {"https://claude.example%E3%80%82evil.example/"}, "letters turned around": {"https://claude.example%E2%80%AE/"},
 		"a backslash": {`https://evil.example\@claude.example/`}, "a line break": {"https://claude.example/\r\nx"},
 		"a relative one": {"/callback"}, "one that is long": {"https://claude.example/" + strings.Repeat("x", 1100)},
-		"one bad among good": {claudeURL, "http://claude.example/"},
+		"a user name without a name": {"https://@claude.example/"}, "a host with a comma": {"https://claude.example,evil.example/"},
+		"a host with a semicolon": {"https://claude.example;evil.example/"}, "a host without its port": {"https://claude.example:/"},
+		"a port that is a word": {"https://claude.example:https/"}, "an IPv6 address with a zone": {"https://[fe80::1%25eth0]/"},
 	} {
 		// Each from an address of its own, or the allowance would answer.
-		got := server.registers(map[string]any{"client_name": "x", "redirect_uris": redirects})
-		if got.Code == http.StatusTooManyRequests {
-			t.Fatal("the allowance ran out")
-		}
+		from++
+		got := server.registersFrom(fmt.Sprintf("198.51.100.%d:1", from), map[string]any{"client_name": "x", "redirect_uris": redirects})
 		if got.Code != http.StatusBadRequest || field(t, got, "error") != "invalid_redirect_uri" {
 			t.Errorf("%s = %d %s", name, got.Code, got.Body)
 		}
@@ -932,8 +945,11 @@ func TestWithoutTheSettingThereIsNoAppSignIn(t *testing.T) {
 			t.Errorf("%s %s = %d %s", try[0], try[1], got.Code, got.Header())
 		}
 	}
-	if got := server.call(t, http.MethodGet, "/api/v1/oauth/grants", keys["acme"], nil); got.Code != http.StatusNotFound {
-		t.Errorf("the list = %d %s", got.Code, got.Body)
+	if got := server.call(t, http.MethodGet, "/api/v1/oauth/request?request=x", keys["acme"], nil); got.Code != http.StatusNotFound {
+		t.Errorf("a request = %d %s", got.Code, got.Body)
+	}
+	if got := ask(server.handler, "", "tools/list", nil); got.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("/mcp is open to other sites: %v", got.Header())
 	}
 	if got := ask(server.handler, "", "tools/list", nil); got.Header().Get("WWW-Authenticate") != `Bearer realm="kilasflow"` {
 		t.Errorf("the challenge changed: %q", got.Header().Get("WWW-Authenticate"))

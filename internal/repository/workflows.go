@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -519,17 +520,18 @@ func (store *GORMWorkflowStore) MakerKeyID(ctx context.Context, tenant TenantSco
 	if err := tenant.validate(); err != nil {
 		return "", err
 	}
-	var makers []*string
+	var makers []sql.NullString
 	if err := store.db.WithContext(ctx).Model(&workflowVersionModel{}).
 		Where("tenant_id = ? AND workflow_id = ? AND revision = ?", tenant.ID, workflowID, 1).
 		Limit(1).Pluck("actor_key_id", &makers).Error; err != nil {
 		return "", fmt.Errorf("read who made a workflow: %w", err)
 	}
-	if len(makers) == 0 || makers[0] == nil {
+	if len(makers) == 0 {
 		return "", nil
 	}
 
-	return *makers[0], nil
+	// A revision saved in the editor names no key.
+	return makers[0].String, nil
 }
 
 // GetVersion returns one immutable revision owned by the requested workflow.

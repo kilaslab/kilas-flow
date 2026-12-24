@@ -724,7 +724,7 @@ export const getListConnectedAppsUrl = () => {
 }
 
 /**
- * Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+ * Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.
  * @summary List connected apps
  */
 export const listConnectedApps = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listConnectedAppsResponse> => {
@@ -773,7 +773,7 @@ export type ListConnectedAppsQueryError = ErrorType<ErrorModel>
 
 
 /**
- * Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.
+ * Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.
  * @summary List connected apps
  */
 export function createListConnectedApps<TData = Awaited<ReturnType<typeof listConnectedApps>>, TError = ErrorType<ErrorModel>>(

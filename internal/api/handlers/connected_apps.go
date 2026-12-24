@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -19,18 +20,20 @@ import (
 // The app's own half is internal/mcpoauth.
 type ConnectedApps struct {
 	apps      *mcpoauth.Server
+	grants    *repository.GORMOAuthStore
 	store     repository.AuthRepository
 	tenants   TenantResolver
 	publicURL string
 }
 
 // NewConnectedApps builds the handler. Without apps, which is mcp.oauth off,
-// every operation answers 404.
-func NewConnectedApps(apps *mcpoauth.Server, store repository.AuthRepository, tenants TenantResolver, publicURL string) *ConnectedApps {
+// nobody can let one in. Those of before are still listed from grants, and can
+// be disconnected: they would be back when it is turned on again.
+func NewConnectedApps(apps *mcpoauth.Server, grants *repository.GORMOAuthStore, store repository.AuthRepository, tenants TenantResolver, publicURL string) *ConnectedApps {
 	if tenants == nil {
 		tenants = defaultTenantResolver{}
 	}
-	return &ConnectedApps{apps: apps, store: store, tenants: tenants, publicURL: publicURL}
+	return &ConnectedApps{apps: apps, grants: grants, store: store, tenants: tenants, publicURL: publicURL}
 }
 
 // AppRequestResource is an app waiting for the signed-in person's answer.
@@ -117,9 +120,10 @@ func (handler *ConnectedApps) Register(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-connected-apps", Method: http.MethodGet, Path: "/oauth/grants",
-		Summary:     "List connected apps",
-		Description: "Lists the apps that signed in to `/mcp` and can use it now, newest first, 500 at most. 404 while `mcp.oauth` is off.",
-		Tags:        []string{"Auth"},
+		Summary: "List connected apps",
+		Description: "Lists the apps that were let in to `/mcp` and whose access has not ended, newest first. " +
+			"While `mcp.oauth` is off they can't use it, and are listed so that they can be disconnected.",
+		Tags: []string{"Auth"},
 	}, handler.List)
 
 	huma.Register(api, huma.Operation{
@@ -211,6 +215,9 @@ func appRequestProblem(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, mcpoauth.ErrNoRequest):
 		return huma.Error404NotFound("this request was answered already or has run out: connect again from the app")
+	case errors.Is(err, repository.ErrOAuthGrantsFull):
+		return huma.Error409Conflict(fmt.Sprintf("this workspace has %d connected apps and can't have more: disconnect one in Settings first",
+			repository.MaxOAuthGrantsPerTenant))
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return huma.Error403Forbidden("only somebody signed in to the dashboard can answer an app")
 	default:
@@ -220,15 +227,15 @@ func appRequestProblem(ctx context.Context, err error) error {
 
 // List returns the connected apps of the caller's workspace.
 func (handler *ConnectedApps) List(ctx context.Context, _ *struct{}) (*listConnectedAppsOutput, error) {
-	if err := handler.off(); err != nil {
-		return nil, err
-	}
 	if err := fullAuthority(ctx); err != nil {
 		return nil, err
 	}
-	grants, err := handler.apps.Grants(ctx, handler.tenants.Resolve(ctx))
-	if err != nil {
-		return nil, serverProblem(ctx, "could not list the connected apps", err)
+	var grants []repository.OAuthGrant
+	if handler.grants != nil {
+		var err error
+		if grants, err = handler.grants.ListGrants(ctx, handler.tenants.Resolve(ctx)); err != nil {
+			return nil, serverProblem(ctx, "could not list the connected apps", err)
+		}
 	}
 	out := &listConnectedAppsOutput{}
 	out.Body.Items = make([]ConnectedAppResource, 0, len(grants))
@@ -243,13 +250,13 @@ func (handler *ConnectedApps) List(ctx context.Context, _ *struct{}) (*listConne
 
 // Disconnect ends an app's access.
 func (handler *ConnectedApps) Disconnect(ctx context.Context, input *disconnectAppInput) (*struct{}, error) {
-	if err := handler.off(); err != nil {
-		return nil, err
-	}
 	if err := fullAuthority(ctx); err != nil {
 		return nil, err
 	}
-	err := handler.apps.Disconnect(ctx, handler.tenants.Resolve(ctx), input.ID)
+	err := repository.ErrNotFound
+	if handler.grants != nil && mcpoauth.IsText(input.ID) {
+		err = handler.grants.EndGrant(ctx, handler.tenants.Resolve(ctx), input.ID)
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("connected app not found")
 	}

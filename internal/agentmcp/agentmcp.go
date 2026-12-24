@@ -90,7 +90,37 @@ func New(options Options) http.Handler {
 	}
 	endpoint := &endpoint{options: options, keys: map[string]int{}, tenants: map[string]int{}}
 
-	return mcp.NewHTTPHandler(endpoint.admit, maxBody)
+	handler := mcp.NewHTTPHandler(endpoint.admit, maxBody)
+	if options.Apps != nil {
+		return forBrowsers(handler)
+	}
+	return handler
+}
+
+// forBrowsers lets an app that runs in a browser call from its own page, once it
+// can sign in like any other.
+//
+// It is safe for every origin. What another site could borrow from a person's
+// browser is their cookie, and none is read here nor allowed along: each request
+// needs a bearer token, which a page only has if the app behind it was let in.
+func forBrowsers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Access-Control-Allow-Origin", "*")
+		// Where the refusal says how to sign in, and how long to wait.
+		header.Set("Access-Control-Expose-Headers", "WWW-Authenticate, Retry-After")
+		if r.Method == http.MethodOptions {
+			// A browser asks this before it sends the token, so it comes without.
+			header.Set("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+			header.Set("Access-Control-Allow-Headers",
+				"Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID")
+			header.Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type endpoint struct {

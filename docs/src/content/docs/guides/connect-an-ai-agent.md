@@ -24,16 +24,63 @@ with [the API](/operate/tenants/#scoped-api-keys).
 
 ## 2. Give the agent the address
 
-It is your server's address with `/mcp` after it, and the key goes in the
-`Authorization` header. For Claude Code, put the key in `KILASFLOW_KEY` where it starts:
+Set `KILASFLOW_KEY` to that key where the agent runs. Then add your server's address with
+`/mcp` after it. Keep the single quotes: the agent saves the name and not the key.
+
+**Claude Code**
 
 ```sh
 claude mcp add --scope user --transport http kilasflow https://flows.example.com/mcp \
   --header 'Authorization: Bearer ${KILASFLOW_KEY}'
 ```
 
-Another agent takes the same two things as a remote MCP server with the *streamable
-HTTP* transport.
+**OpenClaw**, with the key in `~/.openclaw/.env`
+
+```sh
+openclaw mcp add kilasflow --url https://flows.example.com/mcp \
+  --transport streamable-http --header 'Authorization=Bearer ${KILASFLOW_KEY}' --no-probe
+```
+
+**Codex**
+
+```sh
+codex mcp add kilasflow --url https://flows.example.com/mcp \
+  --bearer-token-env-var KILASFLOW_KEY
+```
+
+**Grok**
+
+```sh
+grok mcp add --transport http kilasflow https://flows.example.com/mcp \
+  --header 'Authorization: Bearer ${KILASFLOW_KEY}'
+```
+
+**Hermes**, in `~/.hermes/config.yaml`, with the key in `~/.hermes/.env`
+
+```yaml
+mcp_servers:
+  kilasflow:
+    url: https://flows.example.com/mcp
+    headers:
+      Authorization: "Bearer ${KILASFLOW_KEY}"
+```
+
+Another agent takes the same two things as a remote MCP server with the *streamable HTTP*
+transport and an `Authorization: Bearer` header.
+
+### Add the plugin
+
+It teaches the agent which jobs to hand to KilasFlow and how to build them.
+
+```sh
+claude plugin install kilas-flow --marketplace kilaslab/kilas-flow
+openclaw plugins install kilas-flow --marketplace kilaslab/kilas-flow
+codex plugin marketplace add kilaslab/kilas-flow && codex plugin add kilas-flow@kilaslab
+grok plugin install kilaslab/kilas-flow#integrations/agent-plugin --trust
+```
+
+In Claude Code the plugin also connects: skip the command above, type
+`/plugin configure kilas-flow@kilaslab` and fill in the address and the key.
 
 ## 3. Ask for something
 
@@ -67,10 +114,26 @@ KILASFLOW_MCP_OAUTH=true
 4. Choose what the app may do, then **Allow**.
 
 **Settings**, **Connected apps** lists what is connected, and **Disconnect** ends its access at
-once. So does changing the password of the account that allowed it. An app that you connect
-again counts as a new one, and can't switch on what it made before.
+once. So does disabling the account that allowed it, or changing its password. An app that you
+connect again counts as a new one, and can't switch on what it made before.
 
 If a proxy in front forwards only some paths, let `/oauth/` and `/.well-known/` through too.
+
+KilasFlow limits how often a stranger may ask to connect. Behind a proxy it sees all of them
+at one address, so one who asks without end can hold up others who aren't signed in yet. Let
+the proxy count each address too. In nginx, with the `proxy_` lines of your `location /`:
+
+```nginx title="nginx"
+limit_req_zone $binary_remote_addr zone=connect:10m rate=10r/m;
+
+server {
+	location ~ ^/oauth/(authorize|register)$ {
+		limit_req zone=connect burst=10 nodelay;
+		limit_req_status 429;
+		proxy_pass http://127.0.0.1:8080;
+	}
+}
+```
 
 ## What the agent can and can't do
 

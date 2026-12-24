@@ -24,6 +24,7 @@ CREATE TABLE `oauth_requests` (
   `challenge` text NOT NULL,
   `resource` text NOT NULL,
   `scopes` text NOT NULL,
+  `asked_by` text NOT NULL,
   `created_at` datetime NOT NULL,
   `expires_at` datetime NOT NULL,
   PRIMARY KEY (`id_hash`)

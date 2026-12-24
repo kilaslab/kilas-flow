@@ -83,6 +83,7 @@
 	"settings_agent_apps_turn_on": "How to turn it on",
 	"settings_apps": "Connected apps",
 	"settings_apps_description": "Apps such as Claude and ChatGPT that work in this workspace. To add one, give the app this address:",
+	"settings_apps_off": "No app can sign in to this server now, so these have no access. They get it back when that is turned on again, unless you disconnect them.",
 	"settings_apps_empty_title": "No connected apps yet",
 	"settings_apps_empty_body": "An app shows up here once you have let it in.",
 	"settings_apps_may_read": "reads workflows",

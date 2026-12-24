@@ -464,7 +464,8 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if err != nil {
 		env.t.Fatalf("HashPassword() error = %v", err)
 	}
-	if _, err := env.auth.CreateUser(ctx, tenant, "owner@"+id+".example", "Owner", hash); err != nil {
+	owner, err := env.auth.CreateUser(ctx, tenant, "owner@"+id+".example", "Owner", hash)
+	if err != nil {
 		env.t.Fatalf("CreateUser(%s) error = %v", id, err)
 	}
 	if _, _, err := env.auth.CreateAPIKey(ctx, tenant, "seed key"); err != nil {
@@ -512,7 +513,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("SaveRequest(%s) error = %v", id, err)
 	}
 	if err := apps.AnswerRequest(ctx, "request-"+id, &repository.OAuthGrant{
-		TenantID: id, CodeHash: "code-" + id, Scopes: []embed.Scope{embed.ScopeRead}, CodeExpiresAt: time.Now().Add(time.Hour),
+		TenantID: id, UserID: owner.ID, UserVersion: auth.UserVersion(hash, false), CodeHash: "code-" + id, Scopes: []embed.Scope{embed.ScopeRead}, CodeExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		env.t.Fatalf("AnswerRequest(%s) error = %v", id, err)
 	}
