@@ -334,6 +334,13 @@ func (player player) script(ctx context.Context) error {
 		}
 		player.work()
 	}
+	if player.IntN(3) == 0 {
+		// It downloads something.
+		if err := Gather(ctx, player.Int64N(player.most/2)); err != nil {
+			return err
+		}
+		player.work()
+	}
 	if player.careless {
 		defer Holds(ctx, player.Int64N(player.most/2))()
 	}
@@ -804,6 +811,62 @@ func TestALoanWaitsForOthersAndNeverForItself(t *testing.T) {
 		otherStep.End()
 		run.Close()
 		other.Close()
+		pool.idle(t)
+	})
+}
+
+// What a run needs for sure comes before what it borrowed. Alone it is never
+// refused for its own estimate, and beside others it waits for them.
+func TestALoanGivesWayToWhatTheRunNeeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		run, other := pool.Account(), pool.Account()
+		ctx, step := Begin(t.Context(), run)
+		if err := run.Take(ctx, Ask{Data: 30 * mb, Save: 20 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		back, err := Borrow(ctx, 400*mb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Gather(ctx, 35*mb); err != nil {
+			t.Fatalf("alone, with room for it but for the loan: %v", err)
+		}
+		if run.Data() != 80*mb {
+			t.Errorf("it holds %d MB, want 80 with a loan of 15", run.Data()/mb)
+		}
+		var tooMuch *TooMuch
+		if err := Gather(ctx, 16*mb); !errors.As(err, &tooMuch) {
+			t.Errorf("more than there is without the loan: %v, want too much", err)
+		}
+		back()
+		if run.Data() != 65*mb {
+			t.Errorf("without the loan it holds %d MB, want 65", run.Data()/mb)
+		}
+
+		// One step waits for the others with what it needs, and another step of
+		// the run borrows all there is meanwhile.
+		if err := other.Take(t.Context(), Ask{Data: 10 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		needed := make(chan error)
+		go func() { needed <- Gather(ctx, 14*mb) }()
+		synctest.Wait()
+		if back, err = Borrow(ctx, 5*mb); err != nil {
+			t.Fatal(err)
+		}
+		other.Close()
+		if err := <-needed; err != nil {
+			t.Errorf("beside a loan of another step: %v", err)
+		}
+		if taken := step.Handed(); taken != 49*mb || run.Data() != 79*mb {
+			t.Errorf("the step hands %d MB over and the run holds %d, want 49 and 79", taken/mb, run.Data()/mb)
+		}
+		back()
+		if run.Data() != 79*mb {
+			t.Errorf("the loan was given back twice: %d MB", run.Data()/mb)
+		}
+		run.Close()
 		pool.idle(t)
 	})
 }

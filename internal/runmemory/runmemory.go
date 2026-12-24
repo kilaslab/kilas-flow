@@ -107,6 +107,8 @@ func New(limit int64, apart bool) *Pool {
 type Account struct {
 	pool *Pool
 	data int64
+	// loan is the part of data that is borrowed (see Borrow).
+	loan int64
 	// save is the most that one of its saves takes, as far as it said.
 	save int64
 	// waits is how many of the run's steps wait for data.
@@ -247,11 +249,14 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 	}
 	if account.closed || !counted || ask.Data <= ask.Back && ask.Save <= account.save {
 		account.set(after, ask.Save)
+		if ask.loan {
+			account.loan += ask.Data
+		}
 		pool.settle()
 		pool.mu.Unlock()
 		return ask.Data, nil
 	}
-	if need := after + ask.Save; need > pool.limit && !ask.loan {
+	if need := after - account.loan + ask.Save; need > pool.limit && !ask.loan {
 		pool.mu.Unlock()
 		return 0, &TooMuch{Need: need, Limit: pool.limit}
 	}
@@ -501,6 +506,7 @@ func (pool *Pool) settle() {
 	}
 	give := func(waiting *waiter) bool {
 		account, ask := waiting.account, waiting.asks(max(saves, pool.saving))
+		account.giveWay(ask, saves)
 		data := pool.data + ask.Data - ask.Back
 		if !account.counted() {
 			data += account.data
@@ -509,6 +515,9 @@ func (pool *Pool) settle() {
 			return false
 		}
 		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
+		if ask.loan {
+			account.loan += ask.Data
+		}
 		saves = max(saves, ask.Save)
 		account.wait(-1)
 		waiting.given = ask.Data
@@ -538,6 +547,30 @@ func (pool *Pool) settle() {
 			}
 		}
 	}
+}
+
+// giveWay takes back of the run's loans what a firm ask of the run itself would
+// miss even without the other runs. A loan is an estimate, and the run cannot go
+// on without the other. The caller holds the lock.
+func (account *Account) giveWay(ask Ask, saves int64) {
+	if ask.loan || account.loan == 0 {
+		return
+	}
+	missing := account.holds() + ask.Data - ask.Back + max(saves, ask.Save) - account.pool.limit
+	if missing = min(missing, account.loan); missing > 0 {
+		account.loan -= missing
+		account.set(account.data-missing, account.save)
+	}
+}
+
+// repay gives back a loan, or what is left of it.
+func (account *Account) repay(bytes int64) {
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	bytes = min(bytes, account.loan)
+	account.loan -= bytes
+	account.set(account.data-bytes, account.save)
+	account.pool.settle()
 }
 
 // asks is what is waited for, with saves to be left beside it. The caller holds
@@ -746,7 +779,9 @@ func From(ctx context.Context) *Account {
 type Step struct {
 	account *Account
 	mu      sync.Mutex
-	taken   int64
+	// taken is what the step gathered, and loaned what it borrowed and has not
+	// given back.
+	taken, loaned int64
 }
 
 type (
@@ -777,9 +812,12 @@ func (step *Step) Handed() int64 {
 		return 0
 	}
 	step.mu.Lock()
-	defer step.mu.Unlock()
-	taken := step.taken
-	step.taken = 0
+	taken, loaned := step.taken, step.loaned
+	step.taken, step.loaned = 0, 0
+	step.mu.Unlock()
+	if loaned > 0 {
+		step.account.repay(loaned)
+	}
 	return taken
 }
 
@@ -842,7 +880,8 @@ func Gather(ctx context.Context, bytes int64) error {
 // Borrow is Gather for an estimate of what the step needs for a while, such as
 // the memory of a script. back gives it back; the end of the step does so too.
 // It waits for other runs, and can be refused because of them. A run that is
-// alone is not: the estimate may be far too high.
+// alone is not, since the estimate may be far too high: it gets what is left. And
+// what the run asks for otherwise comes first: the loan is less then.
 func Borrow(ctx context.Context, bytes int64) (back func(), err error) {
 	step, _ := ctx.Value(stepKey{}).(*Step)
 	if step == nil || bytes <= 0 {
@@ -852,7 +891,17 @@ func Borrow(ctx context.Context, bytes int64) (back func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	return step.keeps(given), nil
+	step.mu.Lock()
+	defer step.mu.Unlock()
+	step.loaned += given
+	return sync.OnceFunc(func() {
+		step.mu.Lock()
+		// The end of the step may have been before.
+		given := min(given, step.loaned)
+		step.loaned -= given
+		step.mu.Unlock()
+		step.account.repay(given)
+	}), nil
 }
 
 // Holds counts what the step has already, whatever there is, until done or the
@@ -863,17 +912,6 @@ func Holds(ctx context.Context, bytes int64) (done func()) {
 		return func() {}
 	}
 	step.account.Hold(bytes)
-	return step.keeps(bytes)
-}
-
-func (step *Step) add(bytes int64) {
-	step.mu.Lock()
-	defer step.mu.Unlock()
-	step.taken += bytes
-}
-
-// keeps adds what the step was given, and gives it back unless Handed did.
-func (step *Step) keeps(bytes int64) (back func()) {
 	step.add(bytes)
 	return sync.OnceFunc(func() {
 		step.mu.Lock()
@@ -882,6 +920,12 @@ func (step *Step) keeps(bytes int64) (back func()) {
 		step.mu.Unlock()
 		step.account.Give(bytes)
 	})
+}
+
+func (step *Step) add(bytes int64) {
+	step.mu.Lock()
+	defer step.mu.Unlock()
+	step.taken += bytes
 }
 
 // InPlace is ctx for somebody who has one of a few places, such as one of the

@@ -662,6 +662,7 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 	headerLimit := 2*job.Limits.MaxOutputBytes + 16*job.Limits.MaxConsoleBytes + 16*jsrun.MaxStaticDataBytes + 1<<20
 	blobLimit := max(job.Limits.MaxOutputBytes, jsrun.MaxFileBytes)
 	views := map[string]answer{}
+	var borrowed []func()
 	// The runtime gives each item the whole budget in per-item mode, so the
 	// most a job may make is one budget per item there.
 	maxHelperCalls := job.Limits.MaxHostCalls
@@ -717,10 +718,13 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				return failed(protocolViolation("a %s question carrying data", m.Method))
 			}
 			if _, asked := views[m.Name]; m.Method == methodNode && !asked {
-				if err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline); err != nil {
+				giveBack, err := borrowView(calls, host, m.Name, job.Limits.Timeout, deadline)
+				if err != nil {
 					w.healthy = false
 					return jsrun.Result{}, err
 				}
+				defer giveBack()
+				borrowed = append(borrowed, giveBack)
 			}
 			reply, view, err := pool.answer(host, m, views)
 			if err == nil {
@@ -755,7 +759,9 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			// texts are still here, and what the answer is read into is asked
 			// for by Finish.
 			defer runmemory.Holds(ctx, large(int64(len(job.Input))+textOf(executed.Outputs)))()
-			handBack()
+			for _, giveBack := range append(borrowed, handBack) {
+				giveBack()
+			}
 			runErr := m.Error.Decode()
 			result, err := job.Finish(ctx, executed, runErr)
 			// A heap that hit its ceiling, an engine that faulted or a result

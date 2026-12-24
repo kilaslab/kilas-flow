@@ -3,6 +3,7 @@ package jsworker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ import (
 const mb = 1 << 20
 
 // manyRows are a few MB as text and thirty once they are read.
-const manyRows = `return Array.from({ length: 80000 }, () => ({ json: { a: 1 } }))`
+var manyRows = "return " + rowsOf(80000)
 
 // texts are items of 1 MB each.
 func texts(count int) []workflow.Item {
@@ -119,7 +120,7 @@ func TestAScriptLeavesItsPlaceWhileItsResultWaits(t *testing.T) {
 }
 
 // The items of another node come to a script when it asks for them, and count
-// as well. It cannot wait for long, because its own time runs on.
+// until it is over. It cannot wait for long, because its own time runs on.
 func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
 	pool := newTestPool(t, Options{MaxConcurrent: 1})
 	memory := runmemory.New(100*mb, true)
@@ -144,9 +145,35 @@ func TestAScriptAsksForTheItemsOfAnotherNode(t *testing.T) {
 	if err != nil || result.Items[0].JSON["count"] != float64(8) {
 		t.Fatalf("with room: %v, %v", result.Items, err)
 	}
-	if left := taken(memory); left < 4+16 || left > 4+30 {
-		t.Errorf("%d MB are taken, want what the node's items take, counted once and until the step ends", left)
+	if left := taken(memory); left != 4 {
+		t.Errorf("%d MB are taken after the script, want the 4 of the run", left)
 	}
+}
+
+// The estimate for its input fills all there is for a run that is alone. What it
+// needs for its result has room all the same.
+func TestTheEstimateRefusesNothingToARunThatIsAlone(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	host := func(string) (jsrun.NodeView, bool) {
+		var view jsrun.NodeView
+		for _, item := range texts(8) {
+			view.Items = append(view.Items, item.JSON)
+		}
+		return view, true
+	}
+	for name, task := range map[string]jsrun.Task{
+		"many rows of its input":      {Source: `return items.map((item) => ({ json: { length: item.json.text.length } })).concat(` + rowsOf(20000) + `)`, Items: texts(8)},
+		"many rows of another node's": {Source: `return $("big").all().slice(0, 1).map(() => ({ json: { a: 1 } })).concat(` + rowsOf(20000) + `)`, Roots: jsrun.Roots{Node: host}},
+	} {
+		ctx, _ := largeRun(t, runmemory.New(60*mb, true), 16*mb)
+		if _, err := pool.Run(ctx, task); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func rowsOf(count int) string {
+	return fmt.Sprintf(`Array.from({ length: %d }, () => ({ json: { a: 1 } }))`, count)
 }
 
 // A run that is cancelled while it waits gives nothing back twice.
