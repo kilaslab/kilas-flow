@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+	import type { ActivationResource, Document, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
 	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
 
 	/**
@@ -77,7 +77,7 @@
 		 */
 		canUnpublish: boolean;
 		onRestored: (workflow: WorkflowResource) => void;
-		onPublished: (workflow: WorkflowResource, version: WorkflowVersionSummaryResource) => void;
+		onPublished: (workflow: ActivationResource, version: WorkflowVersionSummaryResource) => void;
 		onUnpublished: (workflow: WorkflowResource) => void;
 	};
 </script>

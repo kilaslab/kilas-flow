@@ -65,7 +65,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { toast } from 'svelte-sonner';
 	import type { Snapshot } from './$types';
-	import { formatDuration, statusLabel } from '#lib/workflow-editor/run-words.js';
+	import { formatDuration, statusLabel, triggerLabel } from '#lib/workflow-editor/run-words.js';
 
 	// Names, the filter's options and the "deleted" badge all come from the
 	// workflow listing, which the server pages: reading one page would put every
@@ -685,7 +685,7 @@
 								</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums" title={exactly(item.startedAt)}>{when(item.startedAt)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground">{statusLabel(item.trigger)}</Table.Cell>
+								<Table.Cell class="px-3 py-0 text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when
 								     the table is narrower than its columns. The fill is
 								     opaque and follows the row's own hover and selection:

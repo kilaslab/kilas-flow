@@ -614,6 +614,11 @@ export interface CSVImportReport {
 export type CallToolInputBodyContext = {[key: string]: unknown};
 
 /**
+ * Labels for the run this call starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say.
+ */
+export type CallToolInputBodyCustomData = {[key: string]: string};
+
+/**
  * What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input.
  */
 export type CallToolInputBodyInput = {[key: string]: unknown};
@@ -623,6 +628,8 @@ export interface CallToolInputBody {
   readonly $schema?: string;
   /** What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context. */
   context?: CallToolInputBodyContext;
+  /** Labels for the run this call starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. */
+  customData?: CallToolInputBodyCustomData;
   /** What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input. */
   input?: CallToolInputBodyInput;
 }
@@ -1869,7 +1876,7 @@ export const ExecutionSummaryActorKind = {
 } as const;
 
 /**
- * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved.
+ * Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved.
  */
 export type ExecutionSummaryCustomData = {[key: string]: string};
 
@@ -1882,7 +1889,7 @@ export interface ExecutionSummary {
   actorKind?: ExecutionSummaryActorKind;
   /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
-  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
+  /** Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved. */
   customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;
@@ -1977,7 +1984,7 @@ export const ExecutionResourceActorKind = {
 } as const;
 
 /**
- * Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.
+ * Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved.
  */
 export type ExecutionResourceCustomData = {[key: string]: string};
 
@@ -2006,7 +2013,7 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
-  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
+  /** Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
   customData?: ExecutionResourceCustomData;
   /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
   destinationMode?: ExecutionResourceDestinationMode;
@@ -2611,9 +2618,16 @@ export interface PublishEventFilter {
   workflowId: string;
 }
 
+/**
+ * Labels for each run this event starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say.
+ */
+export type PublishEventInputBodyCustomData = {[key: string]: string};
+
 export interface PublishEventInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Labels for each run this event starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. */
+  customData?: PublishEventInputBodyCustomData;
   /**
      * The host's own identifier for this event. When Idempotency-Key is absent it is the idempotency key, and it deduplicates per workflow either way: publishing the same eventId again reaches each workflow once within a five-minute window.
      * @maxLength 128
@@ -3722,7 +3736,7 @@ export type ListExecutionsParams = {
   /** Opaque cursor from a previous listing's nextCursor */
   cursor?: string;
   /**
-   * Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+   * Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
    * @maxItems 10
    * @nullable
    */
@@ -10227,7 +10241,7 @@ export const getActivateWorkflowUrl = (id: string,) => {
 }
 
 /**
- * Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Activate latest workflow revision
  */
 export const activateWorkflow = async (id: string, options?: RequestInit): Promise<activateWorkflowResponse> => {
@@ -10888,7 +10902,7 @@ export const getWorkflowVersion = async (id: string,
 
 
 export type publishWorkflowVersionResponse200 = {
-  data: WorkflowResource
+  data: ActivationResource
   status: 200
 }
 
@@ -10916,7 +10930,7 @@ export const getPublishWorkflowVersionUrl = (id: string,
 }
 
 /**
- * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Publish one workflow revision
  */
 export const publishWorkflowVersion = async (id: string,

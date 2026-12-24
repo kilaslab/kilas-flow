@@ -90,6 +90,7 @@
 	"properties_mapper_use_fields_confirm": "Ini menghapus expression dan menyerahkan setiap field kepada model. Expression tidak bisa dipulihkan setelahnya kecuali dengan membatalkan perubahan atau tidak menyimpan.",
 	"properties_mapper_use_fields_confirm_action": "Hapus expression",
 	"properties_mapper_undeclared": "Ikut dikirim, meski otomasi tidak mendeklarasikannya:",
+	"properties_mapper_gone": "Tabel ini tidak menerima kolom berikut. Hapus:",
 	"properties_conditions_match": "Cocok kalau",
 	"properties_all_and": "Semua kondisi terpenuhi",
 	"properties_any_or": "Salah satu kondisi terpenuhi",

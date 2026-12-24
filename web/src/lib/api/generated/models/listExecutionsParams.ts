@@ -26,7 +26,7 @@ export type ListExecutionsParams = {
   /** Opaque cursor from a previous listing's nextCursor */
   cursor?: string;
   /**
-   * Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
+   * Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included.
    * @maxItems 10
    */
   customData?: string[];

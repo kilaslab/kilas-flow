@@ -743,7 +743,7 @@ A [workspace session](/guides/embed-sessions/#workspace-sessions) needs `workflo
 
 Compiles the latest revision before pinning it as active.
 
-Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/activate" \
@@ -1008,7 +1008,7 @@ curl "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}" \
 
 Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back.
 
-A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}/publish" \
@@ -1025,7 +1025,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/versions/{versionId}/publish
 | --- | --- | --- |
 | `reason` | string | Why this revision was published or restored, recorded in the audit trail. |
 
-**Answers** `200` with the same body as [Create a workflow draft](#create-a-workflow-draft).
+**Answers** `200` with the same body as [Activate latest workflow revision](#activate-latest-workflow-revision).
 
 **Embed sessions** need `workflow:publish`, and reach only their own workflow. The version is checked against the session’s [confinement](/guides/embed-sessions/#confinement) first.
 

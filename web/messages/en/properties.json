@@ -90,6 +90,7 @@
 	"properties_mapper_use_fields_confirm": "This deletes the expression and leaves every field to the model. The expression cannot be recovered afterwards except by undoing or not saving.",
 	"properties_mapper_use_fields_confirm_action": "Delete the expression",
 	"properties_mapper_undeclared": "Also sent, though the workflow does not declare them:",
+	"properties_mapper_gone": "This table does not take these. Remove them:",
 	"properties_conditions_match": "Match",
 	"properties_all_and": "All (AND)",
 	"properties_any_or": "Any (OR)",

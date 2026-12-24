@@ -9,6 +9,7 @@
 
 import { Transport, type TransportOptions } from './http.js';
 import type {
+	ActivationResource,
 	APIKeyResource,
 	ClearedDatastoreOutputBody,
 	ConvertedFragmentResource,
@@ -267,8 +268,8 @@ export interface ExecutionListQuery {
 	limit?: number;
 	cursor?: string;
 	/**
-	 * Keep only executions whose custom data, saved by an Execution Data
-	 * node, matches: a string value keeps runs whose key holds exactly that
+	 * Keep only executions whose custom data, sent when the run was
+	 * started or saved by an Execution Data node, matches: a string value keeps runs whose key holds exactly that
 	 * value, `true` keeps any run that saved the key at all, and every key
 	 * must match. At most 10 keys; keys and values compare exactly.
 	 */
@@ -644,6 +645,12 @@ export interface ToolCall {
 	 * input.
 	 */
 	context?: Record<string, unknown>;
+	/**
+	 * Labels for the run this call starts, such as the customer it is about. The run
+	 * history shows them and `listExecutions` filters by them; the workflow
+	 * does not see them. At most 10, with keys of letters, digits and `_`.
+	 */
+	customData?: Record<string, string>;
 }
 
 /**
@@ -669,6 +676,12 @@ export interface PublishEvent {
 	 * Absent means the server stamps the publish time.
 	 */
 	occurredAt?: string;
+	/**
+	 * Labels for each run this event starts, such as the customer it is about. The run
+	 * history shows them and `listExecutions` filters by them; the workflow
+	 * does not see them. At most 10, with keys of letters, digits and `_`.
+	 */
+	customData?: Record<string, string>;
 }
 
 /** What the server accepts as a key: 1-255 printable ASCII, no spaces. */
@@ -813,14 +826,15 @@ export class KilasFlowClient {
 
 	/**
 	 * Publishes a revision so production traffic runs it. The reason is
-	 * optional and lands in the publish audit trail when given.
+	 * optional and lands in the publish audit trail when given. The answer's
+	 * `notices` say what the workflow still needs, as an activation's do.
 	 */
 	publishWorkflowVersion(
 		workflowId: string,
 		versionId: string,
 		reason?: string,
 		signal?: AbortSignal
-	): Promise<WorkflowResource> {
+	): Promise<ActivationResource> {
 		return this.#transport.request(
 			'POST',
 			`/workflows/${encodeURIComponent(workflowId)}/versions/${encodeURIComponent(versionId)}/publish`,
@@ -894,7 +908,7 @@ export class KilasFlowClient {
 		return this.#transport.request('GET', `/workflows/${encodeURIComponent(workflowId)}/contract`, { signal });
 	}
 
-	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource> {
+	activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<ActivationResource> {
 		return this.#transport.request('POST', `/workflows/${encodeURIComponent(workflowId)}/activate`, { signal });
 	}
 
@@ -1023,6 +1037,7 @@ export class KilasFlowClient {
 		if (event.eventId !== undefined) body.eventId = event.eventId;
 		if (event.payload !== undefined) body.payload = event.payload;
 		if (event.occurredAt !== undefined) body.occurredAt = event.occurredAt;
+		if (event.customData !== undefined) body.customData = event.customData;
 		return this.#transport.request('POST', '/events', { body, signal, headers });
 	}
 
@@ -1067,6 +1082,7 @@ export class KilasFlowClient {
 		const body: Record<string, unknown> = {};
 		if (call.input !== undefined) body.input = call.input;
 		if (call.context !== undefined) body.context = call.context;
+		if (call.customData !== undefined) body.customData = call.customData;
 		return this.#transport.request('POST', `/tools/${encodeURIComponent(name)}/call`, { body, signal, headers });
 	}
 
