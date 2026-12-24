@@ -252,7 +252,7 @@ type listExecutionsInput struct {
 	Cursor        string    `query:"cursor" doc:"Opaque cursor from a previous listing's nextCursor"`
 	// CustomData matches what an Execution Data node saved on the run, the
 	// way the workflow list's metadata filter matches host metadata.
-	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
 }
 
 // Resolve completes the request once its parameters are read.
@@ -284,7 +284,7 @@ type ExecutionSummary struct {
 	ActorLabel        string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID        string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
 	ActorID           string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
-	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved."`
+	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved."`
 }
 
 // ExecutionListResource is one page of execution history, newest first.
@@ -881,7 +881,7 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
 	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
-		execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
+		execution.TriggerQueue, execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false

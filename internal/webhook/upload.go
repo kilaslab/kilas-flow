@@ -29,6 +29,8 @@ import (
 // The files of a request to a trigger that takes files, which is an API
 // endpoint and a webhook whose author asked for it.
 //
+// form_files.go has what is different for a hosted form.
+//
 // They go from the connection to binary storage, under the ID of the run the
 // request may start, and the run's input names them. Everything that can turn a
 // caller away without the body has done so by then: the address, the rate
@@ -67,6 +69,11 @@ type FileNaming struct {
 	// body that is a file is `data`. Both are what n8n's Webhook does, whose
 	// workflows read their files by these names.
 	Prefix string
+	// Fields, when set, is the file fields of a hosted form, each with the name
+	// its files have. One that came with others is numbered from 0, after an
+	// underscore, as in n8n's forms. Only these fields take files: what comes in
+	// any other is part of the body, and so is a body that is no form.
+	Fields map[string]string
 }
 
 func (kind TriggerKind) takesFiles(binding repository.WebhookBinding) (FileNaming, bool) {
@@ -74,6 +81,16 @@ func (kind TriggerKind) takesFiles(binding repository.WebhookBinding) (FileNamin
 		return FileNaming{}, false
 	}
 	return kind.Files(binding)
+}
+
+// takesUpload is takesFiles for a request whose body has this type: whether it
+// is stored as it arrives.
+func (kind TriggerKind) takesUpload(binding repository.WebhookBinding, contentType string) (FileNaming, bool) {
+	naming, takesFiles := kind.takesFiles(binding)
+	if naming.Fields != nil {
+		return naming, takesFiles && isForm(contentType)
+	}
+	return naming, takesFiles && isUpload(binding, contentType)
 }
 
 // isUpload reports whether a body of this type is stored as it arrives.
@@ -126,6 +143,8 @@ func isFileType(media string) bool {
 type bodyRefusal struct {
 	status int
 	detail string
+	// tooLarge says that one file is too large, and not the whole.
+	tooLarge bool
 	// cause is for the server's log, when it is the server's fault.
 	cause error
 }
@@ -157,13 +176,31 @@ func (handler *Handler) refuseUnread(w http.ResponseWriter, released *http.Reque
 				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", refusal.cause)
 		}
 	}
+	if page := handler.triggers.Lookup(binding.NodeType).Page; page != nil && wantsPage(released) {
+		// Somebody pressed the button of a form, and reads a page.
+		_, title, message := unreadForm(err)
+		writeMessage(w, released, status, title, message, page.Form(Delivery{Request: released, Binding: binding}).Attribution)
+		return
+	}
 	problem(w, status, err.Error())
 }
 
 // readUpload stores the files of an upload and returns the body the workflow
 // sees, which describes them. Nothing is left stored when it fails.
-func (handler *Handler) readUpload(r *http.Request, binding repository.WebhookBinding, naming FileNaming, contentType string) (any, *chatfiles.Upload, error) {
+func (handler *Handler) readUpload(r *http.Request, binding repository.WebhookBinding, naming FileNaming, contentType string) (body any, upload *chatfiles.Upload, err error) {
 	limit := handler.limits.MaxUploadBytes
+	if naming.Fields != nil {
+		defer func() {
+			var refusal *bodyRefusal
+			if err != nil && !(errors.As(err, &refusal) && refusal.status == http.StatusServiceUnavailable) {
+				drainForm(r, limit)
+			}
+		}()
+	}
+	return handler.storeUpload(r, binding, naming, contentType, limit)
+}
+
+func (handler *Handler) storeUpload(r *http.Request, binding repository.WebhookBinding, naming FileNaming, contentType string, limit int64) (any, *chatfiles.Upload, error) {
 	if r.ContentLength > limit {
 		return nil, nil, uploadTooLarge(limit)
 	}
@@ -240,6 +277,25 @@ func (handler *Handler) readForm(form *multipart.Reader, upload *chatfiles.Uploa
 			addFormField(decoded, name, string(contents))
 			continue
 		}
+		if _, stored := naming.Fields[name]; naming.Fields != nil && !stored {
+			// Not a field that hands files over: part of the item, as in a form
+			// that has none.
+			if name == "" {
+				continue
+			}
+			if left -= int64(len(fileName) + len(part.Header.Get("Content-Type"))); left < 0 {
+				return nil, handler.fieldsTooLarge()
+			}
+			contents, err := io.ReadAll(io.LimitReader(part, left+1))
+			if err != nil {
+				return nil, unreadable(err)
+			}
+			if left -= int64(len(contents)); left < 0 {
+				return nil, handler.fieldsTooLarge()
+			}
+			addFormField(decoded, name, inlineFile(fileName, part.Header.Get("Content-Type"), contents))
+			continue
+		}
 		if len(described) == MaxUploadFiles {
 			return nil, &bodyRefusal{status: http.StatusBadRequest, detail: fmt.Sprintf("A request may bring at most %d files.", MaxUploadFiles)}
 		}
@@ -311,7 +367,7 @@ func (handler *Handler) storeFile(upload *chatfiles.Upload, binding repository.W
 	received, err := upload.Add(name, media, contents)
 	switch {
 	case errors.Is(err, binary.ErrTooLarge):
-		return nil, &bodyRefusal{status: http.StatusRequestEntityTooLarge, detail: "A file in this request is larger than this server keeps."}
+		return nil, &bodyRefusal{status: http.StatusRequestEntityTooLarge, detail: "A file in this request is larger than this server keeps.", tooLarge: true}
 	case errors.Is(err, chatfiles.ErrStorage):
 		return nil, &bodyRefusal{status: http.StatusInternalServerError, detail: "The file could not be stored.", cause: err}
 	case err != nil:
@@ -324,7 +380,14 @@ func (handler *Handler) storeFile(upload *chatfiles.Upload, binding repository.W
 
 // properties names the files that came in these form fields.
 func (naming FileNaming) properties(fields []string) []string {
+	numbered := ""
+	if naming.Fields != nil {
+		numbered = "_"
+	}
 	base := func(field string) string {
+		if name := naming.Fields[field]; name != "" {
+			return name
+		}
 		// PHP and jQuery write a field that takes several files as photos[].
 		if name := strings.TrimSuffix(field, "[]"); name != "" {
 			return name
@@ -344,7 +407,7 @@ func (naming FileNaming) properties(fields []string) []string {
 			name = naming.Prefix + strconv.Itoa(index)
 		case times[name] > 1:
 			seen[name]++
-			name += strconv.Itoa(seen[name] - 1)
+			name += numbered + strconv.Itoa(seen[name]-1)
 		}
 		// photo twice and a field that is itself called photo0.
 		for taken[name] {
@@ -449,19 +512,26 @@ func (handler *Handler) queueUpload(w http.ResponseWriter, r, released *http.Req
 	if !handler.admitDelivery(w, r, released, binding) {
 		return execution.Record{}, false
 	}
-	return handler.acceptRun(w, r, binding, nil, false, func(ctx context.Context) (record execution.Record, err error) {
+	queue := func(ctx context.Context, claim repository.QueuedClaim) (record execution.Record, err error) {
 		runner, ok := handler.runner.(claimedRunner)
 		if !ok {
 			return record, errors.New("this runner cannot queue a request with files")
 		}
 		err = upload.Queue(ctx, payload, func(ctx context.Context, executionID string, input json.RawMessage) error {
-			record, err = runner.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, input)
+			record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
 			return err
 		})
 		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
 			err = fmt.Errorf("%w: %w", errRouteChanged, err)
 		}
 		return record, err
+	}
+	return handler.acceptRun(w, r, binding, acceptance{
+		executionID: upload.ExecutionID(),
+		resume: func(ctx context.Context, _ string, claim repository.QueuedClaim) (execution.Record, error) {
+			return queue(ctx, claim)
+		},
+		start: func(ctx context.Context) (execution.Record, error) { return queue(ctx, repository.QueuedClaim{}) },
 	})
 }
 

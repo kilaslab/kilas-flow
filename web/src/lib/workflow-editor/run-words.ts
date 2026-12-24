@@ -170,7 +170,7 @@ export function statusLabel(status: string): string {
  * internal/execution/records.go and the filter `parseExecutionTrigger`
  * accepts, in the order a filter offers them.
  */
-export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'hostEvent', 'tool', 'subworkflow'] as const;
+export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'queue', 'hostEvent', 'tool', 'subworkflow'] as const;
 
 export type ExecutionTrigger = (typeof EXECUTION_TRIGGERS)[number];
 
@@ -179,6 +179,7 @@ const TRIGGER_LABELS: Record<ExecutionTrigger, () => string> = {
 	webhook: m.executions_trigger_webhook,
 	schedule: m.executions_trigger_schedule,
 	poll: m.executions_trigger_poll,
+	queue: m.executions_trigger_queue,
 	hostEvent: m.executions_trigger_host_event,
 	tool: m.executions_trigger_tool,
 	subworkflow: m.executions_trigger_subworkflow
@@ -187,10 +188,8 @@ const TRIGGER_LABELS: Record<ExecutionTrigger, () => string> = {
 /**
  * Human label for a run's trigger, in the reader's language.
  *
- * The dashboard still prints triggers through `statusLabel`'s capitalised
- * fallback; the embedded run list and trace use this, because a host that
- * asked for Indonesian must not get "HostEvent". A token this build does not
- * know (a trigger added server-side later) falls back the same way.
+ * A token this build does not know (a trigger added server-side later) falls
+ * back to the token itself, capitalised.
  */
 export function triggerLabel(trigger: string): string {
 	return (TRIGGER_LABELS as Partial<Record<string, () => string>>)[trigger]?.() ?? statusLabel(trigger);

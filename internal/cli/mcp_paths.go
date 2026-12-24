@@ -133,10 +133,14 @@ var mcpPathArguments = map[string]map[string]mcpPathArgument{
 	},
 	"workflow set-metadata": {"metadata": {mcpPathAtFile, "pass the metadata inline as a JSON object"}},
 	"exec binary":           {"out": {mcpPathValue, "leave out out and the file comes back in the result"}},
-	"event publish":         {"payload": {mcpPathAtFile, "pass the payload inline as JSON"}},
+	"event publish": {
+		"payload":     {mcpPathAtFile, "pass the payload inline as JSON"},
+		"custom_data": {mcpPathAtFile, "pass the labels inline as a JSON object"},
+	},
 	"tool call": {
-		"input":   {mcpPathAtFile, "pass the input inline as a JSON object"},
-		"context": {mcpPathAtFile, "pass the context inline as a JSON object"},
+		"input":       {mcpPathAtFile, "pass the input inline as a JSON object"},
+		"context":     {mcpPathAtFile, "pass the context inline as a JSON object"},
+		"custom_data": {mcpPathAtFile, "pass the labels inline as a JSON object"},
 	},
 	"node schema":             {"parameters": {mcpPathAtFile, "pass the parameters inline as a JSON object"}},
 	"node icon":               {"out": {mcpPathValue, "leave out out and the icon comes back in the result"}},

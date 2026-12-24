@@ -251,7 +251,7 @@ const run = mountWorkflowEditor({
 
 - `status`: `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed` or
   `cancelled`.
-- `trigger`: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or
+- `trigger`: `manual`, `webhook`, `schedule`, `poll`, `queue`, `hostEvent`, `tool` or
   `subworkflow`.
 
 A click on a run opens it in the same frame, with each node's input and output. Neither

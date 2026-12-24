@@ -64,11 +64,6 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
 - **A wait ends.** A Form page, and a Wait for a webhook or a form, fail the run after 24
   hours, unless the Wait has a limit of its own. No wait lasts longer than 7 days, and a
   workflow that another one waits for can't wait.
-- **A file sent to a form is in the JSON.** A Form Trigger gives
-  `{fileName, mimeType, fileSize, data}` with the file in base64, where n8n uses binary
-  data. [Convert to File](/guides/files/#a-file-from-a-form) turns it into a file. A
-  Webhook gives files as n8n does, because the import turns on [**Receive
-  files**](/concepts/webhooks/#files-in-a-request).
 - **A Wait until a date uses UTC** unless **Timezone** is set on the node. The workflow's
   own time zone does not count there. A Date & Time step you add yourself is the same. An
   imported one has the zone it needs [written on it](/reference/n8n-nodes/#date--time).

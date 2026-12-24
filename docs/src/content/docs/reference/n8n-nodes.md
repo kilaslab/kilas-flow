@@ -167,7 +167,8 @@ passed on the last one only, so check the nodes after it.
 ### Form
 
 - A Custom HTML field shows its text only, and custom CSS is dropped.
-- A file field takes one file of any type. Check the type in the workflow.
+- What the item says of a file is `fileName`, `mimeType`, `fileSize` and `binaryKey`,
+  where n8n has `filename`, `mimetype` and `size`. The binary fields have n8n's names.
 - An ending that returns a file is `blocking`. Show a completion screen.
 
 Not in the report:
@@ -561,8 +562,7 @@ Not in the report:
   answer, so a mail scanner can't answer.
 - Without a limit the run fails after 7 days. n8n waits forever. With a limit the run
   goes on, as in n8n.
-- In the answer of a custom form, a file is base64 text inside the JSON. An empty number
-  is `null`, where n8n gives `0`.
+- In the answer of a custom form, an empty number is `null`, where n8n gives `0`.
 - On Telegram, `\n` and `<br>` typed in the message stay as they are. A message that
   Telegram can't read as Markdown goes out as plain text. If Telegram's answer gets
   lost, a retry asks the question twice.

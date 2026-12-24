@@ -240,7 +240,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
-| Request with files, with *Receive files* on | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
+| Request with files, with *Receive files* on, or to a form with a File field | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |
@@ -293,7 +293,7 @@ The item has each value under its field's label:
   "Name": "Ada",
   "Age": "33",
   "Tags": ["a", "b"],
-  "CV": { "fileName": "cv.txt", "mimeType": "text/plain", "fileSize": 5, "data": "aGVsbG8=" },
+  "CV": { "fileName": "cv.pdf", "mimeType": "application/pdf", "fileSize": 48213, "binaryKey": "CV" },
   "submittedAt": "2026-12-23T04:49:07Z",
   "formMode": "production"
 }
@@ -302,9 +302,12 @@ The item has each value under its field's label:
 - **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
 - **Several choices** give a list, one choice gives plain text.
   `{{ [$json.Tags ?? []].flat() }}` is a list either way.
-- **A file** is inside the item in base64, and counts toward `webhook.max_body_bytes`.
-  Convert to File, *Operation* **Move Base64 string to file**, makes a file of the
-  field `CV.data`.
+- **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
+  label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
+  files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
+- **Accepted file types** only sets what the browser offers first. Check the type in the
+  workflow where it matters.
+- **Limits:** 16 MiB for one file, 32 MiB for the page. The form shows the first one.
 - *Authentication* is None, Basic auth or Header auth, for the page and for the
   submission.
 
@@ -360,7 +363,8 @@ wait](/guides/ask-a-person/) builds one, and says how the ways of asking differ.
 | `customForm`, not on Telegram | A link to a form of your fields, in `formFields.values` or as JSON in `jsonOutput` | `{data: {<field>: value, …, respondedAt}}` |
 
 In a custom form's answer an empty field is `null`, a number is a number, and
-checkboxes and a multiple-choice dropdown are lists.
+checkboxes and a multiple-choice dropdown are lists. The files of a **File** field are in
+the item's binary fields, as in [any form](#form).
 
 - **The first answer counts.** A later one gets `409`, and one after the deadline `410`.
 - **Without a limit** the run fails after seven days with `wait.expired`. At a limit you

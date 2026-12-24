@@ -121,10 +121,11 @@ func (handler *Events) Subscriptions(ctx context.Context, _ *struct{}) (*eventSu
 type publishEventInput struct {
 	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255" pattern:"^[!-~]+$" doc:"1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means the body's eventId is used, when there is one."`
 	Body           *struct {
-		EventID    string          `json:"eventId,omitempty" maxLength:"128" doc:"The host's own identifier for this event. When Idempotency-Key is absent it is the idempotency key, and it deduplicates per workflow either way: publishing the same eventId again reaches each workflow once within a five-minute window."`
-		Type       string          `json:"type" required:"true" minLength:"1" maxLength:"255" doc:"The event type, exactly as triggers subscribe to it."`
-		Payload    json.RawMessage `json:"payload,omitempty" doc:"The event's body, carried through to each workflow as the trigger item's payload."`
-		OccurredAt *time.Time      `json:"occurredAt,omitempty" doc:"When the event happened on the host's clock. Absent means the server stamps the publish time."`
+		EventID    string            `json:"eventId,omitempty" maxLength:"128" doc:"The host's own identifier for this event. When Idempotency-Key is absent it is the idempotency key, and it deduplicates per workflow either way: publishing the same eventId again reaches each workflow once within a five-minute window."`
+		Type       string            `json:"type" required:"true" minLength:"1" maxLength:"255" doc:"The event type, exactly as triggers subscribe to it."`
+		Payload    json.RawMessage   `json:"payload,omitempty" doc:"The event's body, carried through to each workflow as the trigger item's payload."`
+		OccurredAt *time.Time        `json:"occurredAt,omitempty" doc:"When the event happened on the host's clock. Absent means the server stamps the publish time."`
+		CustomData map[string]string `json:"customData,omitempty" doc:"Labels for each run this event starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say."`
 	} `required:"true"`
 }
 
@@ -183,6 +184,10 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		}
 	}
 	body := input.Body
+	if problem := startCustomDataProblem(body.CustomData); problem != nil {
+		return nil, problem
+	}
+	ctx = repository.WithStartCustomData(ctx, body.CustomData)
 	event := hostevents.Event{
 		ID:      body.EventID,
 		Type:    body.Type,
@@ -207,7 +212,10 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 			Type       string          `json:"type"`
 			Payload    json.RawMessage `json:"payload"`
 			OccurredAt *time.Time      `json:"occurredAt"`
-		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt},
+			// Left out when absent, so that a key from before the field was
+			// there still names the same request.
+			CustomData map[string]string `json:"customData,omitempty"`
+		}{EventID: body.EventID, Type: body.Type, Payload: body.Payload, OccurredAt: body.OccurredAt, CustomData: body.CustomData},
 	}
 	tenantID := handler.tenants.Resolve(ctx).ID
 	if key != "" {

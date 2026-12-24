@@ -566,6 +566,12 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	// is the trigger item.
 	if kind.Page != nil {
 		page := kind.Page.Form(delivery)
+		page.FileLimit = handler.fileLimit()
+		if fields, ok := delivery.Body.(map[string]any); ok {
+			// The answers are the item itself, where only the server names files.
+			delete(fields, chatfiles.RequestKey)
+		}
+		settleFileFields(page, delivery.Body, delivery.Upload)
 		// Taken off before anything reads the answers: it is the page's own
 		// and no field of the form.
 		repeat := takeSendKey(&delivery)
@@ -782,23 +788,36 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 			return runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 		}
 	}
-	return handler.acceptRun(w, r, binding, resume, false, func(ctx context.Context) (execution.Record, error) {
+	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
 		record, err := handler.queueRun(ctx, binding, payload, files)
 		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
 			err = fmt.Errorf("%w: %w", errRouteChanged, err)
 		}
 		return record, err
-	})
+	}})
 }
 
 // resumeFunc queues a delivery's run under the ID its claim names, which a
 // retry can do as well as the request that took the claim.
 type resumeFunc func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error)
 
-// acceptRun claims a delivery and starts its run, by queueing it or, for a
-// fast endpoint, in this process. resume queues it under the ID its claim
-// names; without it the claim names nothing until start has run.
-func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, resume resumeFunc, fast bool, start func(context.Context) (execution.Record, error)) (execution.Record, bool) {
+// acceptance is how an accepted delivery's run is started: by queueing it or,
+// for a fast endpoint, in this process.
+type acceptance struct {
+	// start starts a run that no claim names.
+	start func(context.Context) (execution.Record, error)
+	// resume queues it under the ID its claim names; without it the claim names
+	// nothing until start has run.
+	resume resumeFunc
+	// executionID is the only ID the run can have, because its files are stored
+	// under it. Empty mints one, and lets a retry have the first try's.
+	executionID string
+	fast        bool
+}
+
+// acceptRun claims a delivery and starts its run.
+func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run acceptance) (execution.Record, bool) {
+	resume, start, fast := run.resume, run.start, run.fast
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -825,16 +844,19 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	}
 	// The claim names the execution before it exists, so a server that dies
 	// between the two leaves a claim the retry can finish: it queues under the
-	// same ID, and only one of any number of requests can. Files are stored
-	// under an ID of their own, so a message with files keeps the plain claim,
-	// and so does a fast run, which is stored only after it answered.
+	// same ID, and only one of any number of requests can. The files of a chat
+	// message are stored while it is queued, so it keeps the plain claim, and so
+	// does a fast run, which is stored only after it answered.
 	executionID, pending := "", ""
 	if resume != nil && deliveryID != "" {
-		minted, err := workflow.NewID("exec")
-		if err != nil {
-			handler.count(binding.TenantID, metrics.WebhookRefused)
-			problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
-			return execution.Record{}, false
+		minted := run.executionID
+		if minted == "" {
+			var err error
+			if minted, err = workflow.NewID("exec"); err != nil {
+				handler.count(binding.TenantID, metrics.WebhookRefused)
+				problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+				return execution.Record{}, false
+			}
 		}
 		executionID, pending = minted, repository.PendingDelivery(minted)
 	}
@@ -858,7 +880,22 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 			if claimErr == nil && !claimed && unfinished && resume != nil {
 				// The request that claimed this delivery never queued its run,
 				// or is about to: whoever stores the execution first has it.
-				claimed, executionID = true, ownerID
+				claimed = true
+				if run.executionID == "" {
+					executionID = ownerID
+				} else if ownerID != run.executionID {
+					// This one's files are under another ID.
+					claimed = handler.takeOver(accept, r, binding, deliveryID, ownerID, run.executionID)
+					if !claimed {
+						if attempt < claimAttempts && accept.Err() == nil {
+							continue
+						}
+						// Neither queued nor this one's to queue. It must not
+						// be answered as received: nothing may ever run.
+						handler.stillPending(w, r, binding)
+						return execution.Record{}, false
+					}
+				}
 			}
 			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
 				// Claimed by the run that failed as well, so of two that
@@ -938,6 +975,55 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// claimTaker is a store in which a claim can change the run it waits for.
+type claimTaker interface {
+	TakeOverDelivery(ctx context.Context, tenantID, route, deliveryID, fromExecutionID, executionID string) (bool, error)
+}
+
+var _ claimTaker = (*repository.GORMWorkflowStore)(nil)
+
+const (
+	// claimPatience is how long the request that holds a claim is given to queue
+	// its run, before another one with files of its own takes the claim: it
+	// takes milliseconds, unless its server is gone.
+	claimPatience = 1500 * time.Millisecond
+	claimLook     = 50 * time.Millisecond
+)
+
+// takeOver has a claim wait for the run named executionID instead of the one it
+// was taken for, ownerID, and reports whether it does. It does not once that one
+// is queued, which is what the claim says when it is read again.
+func (handler *Handler) takeOver(ctx context.Context, r *http.Request, binding repository.WebhookBinding, deliveryID, ownerID, executionID string) bool {
+	taker, ok := handler.bindings.(claimTaker)
+	if !ok {
+		return false
+	}
+	look := time.NewTicker(claimLook)
+	defer look.Stop()
+	for patience := time.Now().Add(claimPatience); time.Now().Before(patience); {
+		if _, err := handler.storedRun(r, binding, ownerID); err == nil {
+			return false
+		}
+		select {
+		case <-look.C:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	taken, err := taker.TakeOverDelivery(ctx, binding.TenantID, binding.Route, deliveryID, ownerID, executionID)
+	if err != nil {
+		handler.logger.Warn("a delivery's claim could not be taken over", "route", binding.Route, "error", err)
+	}
+	return taken
+}
+
+// stillPending has whoever sent a delivery send it again in a moment.
+func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) {
+	handler.logger.Warn("a delivery with files was turned away: its claim waits for a run that is not there",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
+	handler.refuseUnread(w, r, binding, &bodyRefusal{status: http.StatusServiceUnavailable, detail: "The request could not be accepted just now. Try again shortly."})
 }
 
 // refuseUnqueued answers a request whose run could not be queued.
@@ -1097,7 +1183,7 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
-			form.SendKey = newSendKey()
+			form.SendKey, form.FileLimit = newSendKey(), handler.fileLimit()
 			return binding, renderForm(pageLanguage(r), form, requestURL(r), nil, nil), true, nil
 		}
 	}
@@ -1710,8 +1796,8 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 // files is.
 func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBinding, contentType string) (raw []byte, body any, upload *chatfiles.Upload, err error) {
 	kind := handler.triggers.Lookup(binding.NodeType)
-	naming, takesFiles := kind.takesFiles(binding)
-	if takesFiles && isUpload(binding, contentType) {
+	naming, uploading := kind.takesUpload(binding, contentType)
+	if uploading {
 		body, upload, err = handler.readUpload(r, binding, naming, contentType)
 		return nil, body, upload, err
 	}
@@ -1729,7 +1815,7 @@ func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBind
 	if kind.Chat || kind.MCP {
 		return raw, nil, nil, nil
 	}
-	if !takesFiles {
+	if _, takesFiles := kind.takesFiles(binding); !takesFiles || naming.Fields != nil {
 		return raw, decodeBody(raw, contentType), nil, nil
 	}
 	decoded, isText := decodeText(raw, contentType)
