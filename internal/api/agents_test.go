@@ -106,6 +106,16 @@ func TestAnAgentIsAnsweredOnlyWithAKeyThatSaysWhatItMayDo(t *testing.T) {
 		}
 	}
 
+	// People type a slash at the end.
+	slash := httptest.NewRequest(http.MethodPost, mcp.HTTPPath+"/", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	slash.Header.Set("Content-Type", "application/json")
+	slash.Header.Set("Authorization", "Bearer "+limited)
+	answered := httptest.NewRecorder()
+	server.handler.ServeHTTP(answered, slash)
+	if answered.Code != http.StatusOK {
+		t.Errorf("/mcp/ = %d %s", answered.Code, answered.Body)
+	}
+
 	// The browser's own sign-in opens nothing here, so a page can't borrow it.
 	request := httptest.NewRequest(http.MethodPost, mcp.HTTPPath, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	request.Header.Set("Content-Type", "application/json")
@@ -171,6 +181,10 @@ func TestAnAgentWorksInItsOwnWorkspaceOnly(t *testing.T) {
 	}
 	if got, _ := use(t, server.handler, globex, "workflow_list", nil); strings.Contains(got, id) {
 		t.Errorf("another workspace lists it: %s", got)
+	}
+	// A run links the run, and the workflow a person switches on.
+	if got, _ := use(t, server.handler, acme, "run", map[string]any{"workflow_id": id}); !strings.Contains(got, "/app/workflows/"+id) || !strings.Contains(got, "/executions/exec_") {
+		t.Errorf("run links %s", got)
 	}
 	// Reading is all a reader does, whatever tools it is offered.
 	if got, failed := use(t, server.handler, reader, "workflow_create", map[string]any{"document": document}); !failed {

@@ -454,18 +454,23 @@ func parseMultipart(raw []byte, contentType string) (map[string]any, error) {
 		}
 		var value any
 		if fileName := part.FileName(); fileName != "" {
-			value = map[string]any{
-				"fileName": fileName,
-				"mimeType": part.Header.Get("Content-Type"),
-				"fileSize": float64(len(contents)),
-				"data":     base64.StdEncoding.EncodeToString(contents),
-			}
+			value = inlineFile(fileName, part.Header.Get("Content-Type"), contents)
 		} else {
 			value = string(contents)
 		}
 		addFormField(decoded, name, value)
 	}
 	return decoded, nil
+}
+
+// inlineFile is a file that is part of the item.
+func inlineFile(name, mediaType string, contents []byte) map[string]any {
+	return map[string]any{
+		"fileName": name,
+		"mimeType": mediaType,
+		"fileSize": float64(len(contents)),
+		"data":     base64.StdEncoding.EncodeToString(contents),
+	}
 }
 
 // addFormField puts one field of a form on its body. A repeated field becomes a

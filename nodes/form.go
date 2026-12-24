@@ -86,7 +86,8 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 						{Label: "Radio buttons", Value: FormFieldRadio},
 						{Label: "Textarea", Value: FormFieldTextarea},
 						{Label: "Password", Value: FormFieldPassword},
-						{Label: "File", Value: FormFieldFile},
+						{Label: "File", Value: FormFieldUpload},
+						{Label: "File as base64 text", Value: FormFieldFile},
 						{Label: "Hidden field", Value: FormFieldHidden},
 						{Label: "Custom HTML (shown as text)", Value: FormFieldHTML},
 					},
@@ -112,6 +113,17 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 					Key: "multiselect", Label: "Multiple choice", Kind: node.PropertyBoolean, Default: false,
 					Description: "Let the person pick several options; the value then arrives as a list.",
 					VisibleWhen: shownForKinds(FormFieldDropdown),
+				},
+				{
+					Key: "multipleFiles", Label: "Several files", Kind: node.PropertyBoolean, Default: false,
+					Description: "Let the person choose more than one file. The field is then a list, also of one file.",
+					VisibleWhen: shownForKinds(FormFieldUpload),
+				},
+				{
+					Key: "acceptFileTypes", Label: "Accepted file types", Kind: node.PropertyString,
+					Description: "What the browser offers to choose from: endings or media types with commas between them, such as .pdf, image/*. " +
+						"It is a help and no check, so test the file's type in the workflow where it matters.",
+					VisibleWhen: shownForKinds(FormFieldUpload),
 				},
 				{
 					Key: "fieldValue", Label: "Field value", Kind: node.PropertyString,

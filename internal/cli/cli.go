@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -385,6 +386,9 @@ func renderResult(env Env, ctx *Context, err error) int {
 // identifier, and returns the exit code.
 func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time.Duration) int {
 	meta := Meta{Operation: operationOf(ctx), DurationMs: duration.Milliseconds(), Warnings: ctx.Warnings, Open: editorLink(ctx)}
+	if strings.Contains(meta.Open, "/executions/") && strings.HasPrefix(ctx.subject, "wf_") {
+		meta.OpenWorkflow = editorBase(ctx) + "/app/workflows/" + url.PathEscape(ctx.subject)
+	}
 	mode := resolveMode(ctx.Flags, env.TTY)
 
 	if runErr == nil {

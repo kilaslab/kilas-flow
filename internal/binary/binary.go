@@ -42,6 +42,9 @@ type Store interface {
 	// Get reads a payload back. A reference from another tenant or another
 	// execution does not resolve.
 	Get(scope Scope, id string) (io.ReadCloser, workflow.BinaryRef, error)
+	// Move hands a payload over to another execution of the same tenant, under
+	// the ID it has.
+	Move(from Scope, id string, to Scope) error
 	// DeleteExecution removes everything one execution wrote.
 	DeleteExecution(scope Scope) error
 	// DeleteTenant removes every payload one tenant owns, and only those.
@@ -188,6 +191,30 @@ func (store *FileStore) Get(scope Scope, id string) (io.ReadCloser, workflow.Bin
 		return nil, workflow.BinaryRef{}, ErrNotFound
 	}
 	return file, workflow.BinaryRef{ID: id, Size: info.Size()}, nil
+}
+
+// Move hands a payload over to another execution of the same tenant.
+func (store *FileStore) Move(from Scope, id string, to Scope) error {
+	if err := errors.Join(from.validate(), to.validate()); err != nil {
+		return err
+	}
+	if from.TenantID != to.TenantID {
+		return errors.New("binary: a payload does not change its tenant")
+	}
+	if !safeSegment.MatchString(id) {
+		return ErrNotFound
+	}
+	directory := store.directory(to)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return fmt.Errorf("create binary directory: %w", err)
+	}
+	if err := os.Rename(filepath.Join(store.directory(from), id), filepath.Join(directory, id)); err != nil {
+		if os.IsNotExist(err) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("move binary payload: %w", err)
+	}
+	return nil
 }
 
 // DeleteExecution removes everything one execution wrote.
