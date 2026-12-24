@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -88,6 +89,29 @@ func (server *cluster) start(ctx context.Context) error {
 // checkpoint, no goodbye, and recovery from the WAL at the next start.
 func (server *cluster) crash(ctx context.Context) error {
 	return server.control(ctx, "pg_ctl", "-D", server.data(), "-m", "immediate", "-w", "stop")
+}
+
+// readOnly has the server refuse every write, as a standby does and as some
+// providers do when the disk is full, or take them again.
+func (server *cluster) readOnly(ctx context.Context, on bool) error {
+	db, err := sql.Open("pgx", server.url("postgres"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	value := "off"
+	if on {
+		value = "on"
+	}
+	for _, statement := range []string{
+		"ALTER SYSTEM SET default_transaction_read_only = " + value,
+		"SELECT pg_reload_conf()",
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("%s: %w", statement, err)
+		}
+	}
+	return nil
 }
 
 func (server *cluster) close() {
@@ -273,6 +297,7 @@ func (offset *clock) set(jump time.Duration) error {
 const clockSource = `package time
 
 import (
+	"database/sql"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
