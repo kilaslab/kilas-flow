@@ -147,8 +147,10 @@ mistake only the author can fix.
 
 A save does not read expressions. `kilasflow workflow validate` does, without
 running them: it reports a body that does not parse, a function that is not
-served and a node name the workflow does not have. A refused root surfaces only as
-a failed node run, `node.failed` with a `{code, message}` payload.
+served, a node name the workflow does not have, and a name that never has a value
+(`{{ $foo.x }}`, `{{ foo }}`, `$jmespath()`). Behind `||`, `&&`, `??`, a side of
+`?:` or inside an arrow function that name is in `warnings`, and `valid` stays
+true: the node fails only for an item that gets there.
 
 ## Further reading
 

@@ -111,7 +111,7 @@ what should the parameter read?
 - "`$json.total / 2` gave a concatenated or rounded answer" → arithmetic on a field that is not a number, which is ordinary in JSON that came from somewhere else → convert explicitly with the value methods (`toNumber`, `toFixed`) before computing.
 - "`format('YYYY-MM-DD')` did not render the date" → that is a Go reference layout, and this dialect reads Luxon tokens, where only `yyyy` is the four-digit year and a token outside the supported subset is emitted as written → use `yyyy-MM-dd` and check the token table (docs: reference/expression-grammar).
 - "I'll rewrite every field with an expression in each node" → the same reads repeated and drifting apart → one `kilasflow.set` with an assignment collection.
-- "It saves, so the expression is valid" → a save does not read expressions → `kilasflow workflow validate --file wf.json` names one that does not parse, calls an unknown function or reads a node the workflow does not have; an unknown root shows only in a run, so run it and read the trace.
+- "It saves, so the expression is valid" → a save does not read expressions → `kilasflow workflow validate --file wf.json` names one that does not parse, calls an unknown function, or reads an unknown root or a node the workflow does not have; what an item holds shows only in a run, so run it and read the trace.
 
 ## Reference files
 

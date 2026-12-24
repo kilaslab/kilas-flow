@@ -301,10 +301,12 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
 	return expression.Context{
-		JSON:  item.JSON,
-		Input: request.inputs.of(input),
-		Lists: request.inputs.shared(),
-		Nodes: request.NodeOutputs,
+		JSON:    item.JSON,
+		Input:   request.inputs.of(input),
+		Lists:   request.inputs.shared(),
+		Results: request.results,
+		Done:    request.done,
+		Nodes:   request.NodeOutputs,
 		// Pairing is done here rather than left to each node, because this is
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy

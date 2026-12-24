@@ -9,6 +9,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -489,5 +491,30 @@ func TestDrainCancelsAnErrorWorkflowStartedInTheWindow(t *testing.T) {
 	alert := page.Records[0]
 	if alert.Status != execution.StatusCancelled || alert.LeaseOwner != "" {
 		t.Errorf("error workflow at Drain() return = (%q, lease %q), want cancelled with no lease", alert.Status, alert.LeaseOwner)
+	}
+}
+
+// A run that is cancelled while an expression is being worked out is cancelled,
+// not failed.
+func TestAnExpressionEndsWithItsRunAsCancelled(t *testing.T) {
+	gate := newGate()
+	fixture := newDrainFixture(t, func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+		rows := make([]any, 3_000)
+		item := workflow.Item{JSON: map[string]any{"rows": rows}}
+		gate.entered <- ctx
+		for index := range 1_000 {
+			if _, err := expression.Evaluate("{{ $json.rows.map(a => $json.rows.filter(b => a > 5).length).length }}", request.ExpressionContext(item, input, index)); err != nil && errors.Is(err, expression.ErrStopped) {
+				return nil, fmt.Errorf("item %d: %w", index, err)
+			}
+		}
+		return workflow.NodeOutput{input["main"]}, nil
+	})
+	service := fixture.start("worker-expression", 1)
+	record := fixture.queue()
+	service.Wake()
+	gate.awaitEntry(t)
+	_ = awaitDrain(t, drainAsync(t, service, 2*time.Second))
+	if settled := fixture.get(record.ID); settled.Status != execution.StatusCancelled {
+		t.Errorf("the run is %s, want cancelled", settled.Status)
 	}
 }

@@ -115,12 +115,9 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 		value any
 		err   error
 	}
-	// The evaluator takes no context — it is called from the runner with the
-	// run's own deadline already in hand, and it is bounded by the data it
-	// walks — so the deadline releases the *request* rather than the walk: the
-	// caller is answered at the budget instead of being held open by a
-	// pathological expression. The goroutine finishes on its own and is
-	// discarded.
+	// The evaluator looks at the deadline only now and then, so the caller is
+	// answered at the deadline and the goroutine ends a little later.
+	roots.Done = deadline.Done()
 	answered := make(chan outcome, 1)
 	go func() {
 		var result outcome

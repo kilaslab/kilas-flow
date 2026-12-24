@@ -39,7 +39,25 @@ branch of `? :` that is not taken.
 | Length of one expression | 128 KiB |
 | Nesting | 1,000 levels |
 | Work in one evaluation | 10 million steps |
+| Texts, lists and objects it makes and still holds | 128 MiB |
+| The value it hands back | 256 MiB |
+| Arrow functions that call each other | 10,000 operations deep |
+| Depth of a value written as text or handed back | 10,000 levels |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
+| Pattern of `match` | 64 KiB, or 100,000 parts with every `{n}` written out |
+| Pattern that a date is written in, or read with | 10,000 bytes, or 200 characters |
+
+An expression that reaches a limit fails the node, and the error names the limit. The 128 MiB are what the
+expression makes, not what it reads from the item. A step is one operation or a stretch of text: 2,000
+bytes to copy, 100 to change case, 8 to match against a pattern. A report over 40,000 rows stays within 128 MiB
+and 10 million steps. For more, split the work across items or nodes.
+
+The 128 MiB are the default of
+[`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb), and the
+result may take twice as much. A server with less than 2 GiB of memory allows about a sixteenth of its memory.
+
+An expression also ends when its node's or run's time is up. Large ones take turns, so a busy server makes
+them wait. When a server is nearly out of memory, it stops the runs whose expressions made the most.
 
 ## Names
 
@@ -105,7 +123,9 @@ Set them under **Settings → Variables**, or with `GET`, `POST`, `PUT` and `DEL
 
 The editor marks an unclosed `{{`, text that is not a JavaScript expression, an unknown `$name` and an
 unknown node name. `kilasflow workflow validate` (`POST /workflows/validate`) reports expressions that
-do not parse, unknown functions and unknown node names.
+do not parse, unknown functions, unknown node names, and names that never have a value, such as
+`{{ $foo.x }}`, `{{ foo }}` or `{{ $jmespath($json, 'a') }}`. A name like that in a part only some items
+reach, such as `{{ $json.a || foo }}`, is a warning, and the workflow stays valid.
 
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
 
@@ -166,7 +186,10 @@ In text, an object appears as JSON and a list as its entries with commas. Count 
 | `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate` |
 
 `parseInt`, `parseFloat`, `Number`, `String`, `Boolean`, `isNaN`, `encodeURIComponent`, `encodeURI`,
-`decodeURIComponent` and `decodeURI` work as in JavaScript.
+`decodeURIComponent` and `decodeURI` work as in JavaScript. A list method takes them, and the members
+above, by name: `.map(String)`, `.filter(Boolean)`, `.map(Math.round)`. It does not take `Math.min`,
+`Math.max` and `Math.hypot`, which would read the index and the list as well. As in JavaScript,
+`.map(parseInt)` reads the index as the radix, so write `.map(x => parseInt(x))`.
 
 ### Dates
 
