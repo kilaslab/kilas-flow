@@ -2060,6 +2060,12 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			return nil, nil, fmt.Errorf("code.javascript_engine node, code.javascript_node_path %q: %w", cfg.JavaScriptNodePath, err)
 		}
 	}
+	container := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, container)
+	if cfg.JavaScriptHeapCeilingMB == 0 && heapCeiling < jsrun.DefaultHeapCeiling {
+		log.Info("each JavaScript Code node is held to half the container's memory",
+			"limitMiB", heapCeiling>>20, "containerMiB", container>>20, "key", "code.javascript_heap_ceiling_mb")
+	}
 	pool := jsworker.New(jsworker.Options{
 		Node: node,
 		Limits: jsrun.Limits{
@@ -2070,7 +2076,7 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			MaxHostCalls:    cfg.JavaScriptMaxHostCalls,
 		},
 		MaxConcurrent: cfg.JavaScriptMaxConcurrent,
-		HeapCeiling:   javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB),
+		HeapCeiling:   heapCeiling,
 		Logger:        log.With("component", "javascript-workers"),
 		UID:           cfg.JavaScriptWorkerUID,
 		GID:           cfg.JavaScriptWorkerGID,
@@ -2089,17 +2095,6 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 		log.Info("JavaScript Code nodes run on Node.js", "version", node.Version, "path", node.Path)
 	}
 	return nodes.WithJSRunner(pool), pool.Close, nil
-}
-
-// javaScriptHeapCeiling is the live heap at which one worker's script is
-// stopped: the configured size, else the runtime's default. Each worker is
-// its own process, so the ceiling is per worker, and a worker that exceeds
-// it in one step is stopped by its address-space limit or the kernel instead.
-func javaScriptHeapCeiling(configuredMB int) uint64 {
-	if configuredMB > 0 {
-		return uint64(configuredMB) << 20
-	}
-	return jsrun.DefaultHeapCeiling
 }
 
 // javaScriptAvailability reports the JavaScript Code node unavailable only

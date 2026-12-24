@@ -1380,7 +1380,8 @@ Scripts run in workers apart from the server, so a runaway script costs
 a worker, never the server; on Linux a worker that outgrows this in one
 step is stopped by an address-space limit of four times it plus 3 GiB,
 or by the kernel, which is asked to choose workers first. Budget up to
-javascript_max_concurrent workers of this size. Zero means 1024.
+javascript_max_concurrent workers of this size. Zero means 1024, or half
+the container's memory limit where that is less.
 
 ### code.javascript_max_input_bytes
 
