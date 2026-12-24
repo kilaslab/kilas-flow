@@ -198,7 +198,7 @@ const mcpAgentInstructions = `KilasFlow runs workflows on a server: a trigger, s
 3. workflow_create.
 4. run with wait: true. Read the output of every step, not only the status: an expression that points at nothing gives an empty value in a ` +
 	`run that succeeded. Correct it with workflow_update and run it again. If a step sends or posts something, ask the user before you test it.
-5. Give the user the link in meta.open, say what the workflow does and when, and ask them to look at it and switch it on. ` +
+5. Give the user the workflow's link (meta.openWorkflow of a run, meta.open of a save), say what the workflow does and when, and ask them to look at it and switch it on. ` +
 	`Use workflow_activate only if they tell you to.
 
 Ask whether they want a message when a run fails; settings.errorWorkflow names the workflow that sends it.
@@ -618,6 +618,18 @@ func cutRunData(value any, cut runCut) any {
 	}
 }
 
+func editorBase(ctx *Context) string {
+	base := ctx.Env.editor
+	if base == "" && ctx.Client != nil {
+		base = ctx.Client.BaseURL
+	}
+	if base == agentBaseURL {
+		return ""
+	}
+
+	return base
+}
+
 // editorLink is the page of the editor that shows what a tool call was about:
 // the workflow it named or saved, or the run it read or started. Empty for a
 // command line, and for a call about neither.
@@ -625,11 +637,8 @@ func editorLink(ctx *Context) string {
 	if !ctx.Env.overMCP {
 		return ""
 	}
-	base := ctx.Env.editor
-	if base == "" && ctx.Client != nil {
-		base = ctx.Client.BaseURL
-	}
-	if base == "" || base == agentBaseURL {
+	base := editorBase(ctx)
+	if base == "" {
 		return ""
 	}
 	subject := ctx.Primary

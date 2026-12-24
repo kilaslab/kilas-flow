@@ -196,7 +196,7 @@ func TestHTTPAnswersConcurrentRequestsSeparately(t *testing.T) {
 }
 
 func TestAMessageMustArriveInTime(t *testing.T) {
-	admitted, released := make(chan struct{}, 1), make(chan struct{}, 1)
+	admitted, released := make(chan struct{}, 4), make(chan struct{}, 4)
 	handler := NewHTTPHandler(func(*http.Request) (*Server, func(), *Refusal) {
 		admitted <- struct{}{}
 

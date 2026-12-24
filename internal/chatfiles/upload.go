@@ -10,6 +10,7 @@ import (
 	"io"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -129,11 +130,52 @@ func (upload *Upload) hold() error {
 	return nil
 }
 
+// HandOver gives the files to an execution that exists already, which is what
+// the page of a waiting run does with them, and returns them by property.
+//
+// accept is what makes that run use them. When it answers that the run did not
+// take them, by an error refused reports, they are the upload's again, to be
+// discarded. After any other error the run may have them, so they stay with it
+// and go when it does.
+func (upload *Upload) HandOver(executionID string, refused func(error) bool, accept func(files map[string]workflow.BinaryRef) error) error {
+	if len(upload.Files()) == 0 {
+		return accept(nil)
+	}
+	to := binary.Scope{TenantID: upload.scope.TenantID, ExecutionID: executionID}
+	files := make(map[string]workflow.BinaryRef, len(upload.files))
+	takeBack := func(err error) error {
+		for _, file := range files {
+			err = errors.Join(err, upload.store.Move(to, file.ID, upload.scope))
+		}
+		return err
+	}
+	for _, file := range upload.files {
+		if err := upload.store.Move(upload.scope, file.Stored.ID, to); err != nil {
+			return fmt.Errorf("%w: %w", ErrStorage, takeBack(err))
+		}
+		files[file.Property] = file.Stored
+	}
+	if err := accept(files); err != nil {
+		if refused(err) {
+			return takeBack(err)
+		}
+		return errors.Join(err, upload.Discard())
+	}
+	// Nothing is left here but the mark and an empty directory.
+	_ = upload.Discard()
+	return nil
+}
+
 // settle queues the execution and leaves the files to it. From here on they
 // are not the upload's to discard, unless the execution was refused.
 func (upload *Upload) settle(queue func() error) error {
 	upload.held = false
 	if err := queue(); err != nil {
+		if errors.Is(err, repository.ErrClaimLost) {
+			// Nothing was written, and the caller may queue it once more.
+			upload.held = true
+			return err
+		}
 		if refused(err) {
 			return errors.Join(err, discard(upload.store, upload.scope))
 		}

@@ -44,8 +44,12 @@ const outcome = await client.publishEvent(
 );
 ```
 
-Only `type` is required. `eventId`, `occurredAt` and `payload` are optional. Publishing
-takes the tenant's full API key: embed sessions and scoped keys are refused.
+Only `type` is required. `eventId`, `occurredAt`, `payload` and `customData` are optional.
+`customData` labels the runs the event starts, such as `{"customer":"Sari"}`, so that the
+[run history](/concepts/execution-model/#custom-execution-data) says who each one was about.
+The workflow does not see it.
+
+Publishing takes the tenant's full API key: embed sessions and scoped keys are refused.
 
 The answer is `202`, also when no workflow listens for the event:
 
