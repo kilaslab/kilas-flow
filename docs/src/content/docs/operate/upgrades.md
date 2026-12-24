@@ -272,6 +272,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   a model gateway of your own.
 - [ ] **Embeddings Cohere needs a v3 model.** An n8n step with a v2 model, such as
   `embed-english-v2.0`, imports blocked. Choose a v3 model and embed your documents again.
+- [ ] **A file that comes without a type gets [a real one](/guides/files/).** Files from Telegram,
+  for example, were `application/octet-stream`. Look at conditions on `mimeType` or `mediaType`.
+  An AI Agent or Basic LLM Chain now also sends such a photo to its model.
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on.
@@ -280,6 +283,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
+- [ ] **Text is read as a number the way JavaScript does it.** `'0x10' == 16` is true now. Text such
+  as `1_000`, `inf` and `0x1p4` is no number any more: `'1_000' * 1` was 1000.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
   `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. The changelog has [every expression that answers
   differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
