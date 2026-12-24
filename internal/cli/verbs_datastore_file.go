@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/base64"
 	"flag"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/binary"
 )
 
 // datastoreFileVerbs are the data table verbs for the cells that hold files,
@@ -243,7 +246,7 @@ func runDatastoreFileUpload(ctx *Context, args []string) error {
 	if name != "" {
 		query.Set("name", name)
 	}
-	contentType := mime.TypeByExtension(filepath.Ext(name))
+	contentType := cmp.Or(mime.TypeByExtension(filepath.Ext(name)), binary.TypeByName(name))
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}

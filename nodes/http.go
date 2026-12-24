@@ -644,7 +644,8 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		// made — the root was set wrong at boot.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, binary.ErrNotConfigured)
 	}
-	reference, err := request.Binaries.Put(responseFileName(response, target), mediaType(responseType), bytes.NewReader(contents))
+	fileName := responseFileName(response, target)
+	reference, err := request.Binaries.Put(fileName, binary.MediaType(mediaType(responseType), fileName, contents), bytes.NewReader(contents))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}

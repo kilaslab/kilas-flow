@@ -3,6 +3,7 @@ package nodes
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -384,7 +386,7 @@ func mediaTypeByName(name string) string {
 	if found := mime.TypeByExtension(strings.ToLower(path.Ext(name))); found != "" {
 		return found
 	}
-	return "application/octet-stream"
+	return cmp.Or(binary.TypeByName(name), "application/octet-stream")
 }
 
 func isLatin1(text string) bool {

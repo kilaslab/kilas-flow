@@ -308,7 +308,8 @@ func (handler *Handler) storeFile(upload *chatfiles.Upload, binding repository.W
 		return nil, &bodyRefusal{status: http.StatusUnsupportedMediaType, detail: "This server cannot take files."}
 	}
 	name = datastore.SanitizeFileName(name)
-	received, err := upload.Add(name, declaredFileType(declared, name), contents)
+	media, contents := binary.Identify(declaredFileType(declared, name), name, contents)
+	received, err := upload.Add(name, media, contents)
 	switch {
 	case errors.Is(err, binary.ErrTooLarge):
 		return nil, &bodyRefusal{status: http.StatusRequestEntityTooLarge, detail: "A file in this request is larger than this server keeps."}

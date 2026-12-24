@@ -956,6 +956,18 @@ func TestAMediaBearingDeliveryAttachesAReferenceRatherThanBytes(t *testing.T) {
 	if !bytes.Equal(stored, payload) {
 		t.Fatalf("stored = %#v, want the downloaded bytes", stored)
 	}
+
+	// A delivery that names no type: the address does.
+	delivery["payload"].(map[string]any)["media"] = map[string]any{"url": server.URL + "/api/files/note.oga"}
+	output, err = executor.Execute(context.Background(),
+		triggerNode(t, set, latest.Version, map[string]any{"path": "waha", "downloadMedia": true}),
+		workflow.NodeInput{}, request)
+	if err != nil {
+		t.Fatalf("Execute() without a type error = %v", err)
+	}
+	if untyped := output[latest.Trigger.PortIndex("message")][0].Binary["data"]; untyped.MediaType != "audio/ogg" {
+		t.Errorf("reference = %#v, want the type its name says", untyped)
+	}
 }
 
 // A webhook URL that names an internal address would turn this trigger into an

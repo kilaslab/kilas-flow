@@ -301,6 +301,7 @@ func TestAFilesNameAndTypeAreMadeSafe(t *testing.T) {
 		"no type":               {"a.pdf", "", "a.pdf", "application/pdf"},
 		"a type without an end": {"a.bin1", "image/" + strings.Repeat("a", 255), "a.bin1", "application/octet-stream"},
 		"a type in capitals":    {"a.png", "IMAGE/PNG", "a.png", "image/png"},
+		"a voice note":          {"note.oga", "application/octet-stream", "note.oga", "audio/ogg"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var body bytes.Buffer

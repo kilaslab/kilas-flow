@@ -37,6 +37,10 @@ field* or *Binary property*.
 | Gmail, and its trigger | `"options": {"downloadAttachments": true}` in the workflow's JSON. The editor has no field for it. | `attachment_0`, … |
 | The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder. | `data` |
 
+A file that comes without a type, as from Telegram, gets the one its name says, or its
+first bytes. A page, an SVG or a script never does: it stays
+`application/octet-stream`.
+
 ### A file from a form
 
 A file sent to a form, or to a webhook without **Receive files**, arrives under the name of its form field, as

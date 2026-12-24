@@ -18,11 +18,13 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -1091,20 +1093,29 @@ func appErrorSnippet(body []byte) string {
 }
 
 // appAudioFilename names the uploaded file after the binary's own file name,
-// or after its media type when the item carried none — the transcription
-// endpoint reads the format from the file name's extension.
-func appAudioFilename(reference workflow.BinaryRef, mediaType string) string {
-	if name := strings.TrimSpace(reference.FileName); name != "" {
+// with the extension of its media type when the name has none — the
+// transcription endpoint reads the format from the file name's extension.
+func appAudioFilename(reference workflow.BinaryRef, media string) string {
+	name := strings.TrimSpace(reference.FileName)
+	switch extension := strings.ToLower(path.Ext(name)); extension {
+	case "":
+	case ".oga", ".opus":
+		// Voice notes from Telegram and WhatsApp. They are Ogg files, and .ogg
+		// is the one of the three names every provider knows.
+		return name[:len(name)-len(extension)] + ".ogg"
+	default:
 		return name
 	}
 	extensions := map[string]string{
 		"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "mp4", "audio/m4a": "m4a",
 		"audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "webm", "audio/ogg": "ogg",
+		"audio/flac": "flac",
 	}
-	if extension, known := extensions[strings.ToLower(mediaType)]; known {
-		return "audio." + extension
+	name = cmp.Or(name, "audio")
+	if extension, known := extensions[strings.ToLower(mediaType(media))]; known {
+		return name + "." + extension
 	}
-	return "audio"
+	return name
 }
 
 // appProviderArtwork is the small monochrome mark each provider app node ships
