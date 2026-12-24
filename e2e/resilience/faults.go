@@ -613,7 +613,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	stopLoad()
 	unanswered := ledger.wait()
 	report.check("every request is answered in the end", unanswered)
-	alive, want := len(bench.Processes()), max(1, scenario.workers+min(1, scenario.workers))
+	alive, want := len(bench.Processes()), max(1, bench.Workers+min(1, bench.Workers))
 	var lost error
 	if alive != want {
 		lost = fmt.Errorf("%d processes of %d are running; see %s", alive, want, bench.Dir)
