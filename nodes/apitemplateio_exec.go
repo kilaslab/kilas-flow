@@ -269,7 +269,8 @@ func (executor *APITemplateIoExecutor) download(ctx context.Context, ir workflow
 	} else {
 		media = parsed
 	}
-	reference, err := request.Binaries.Put(name, media, response.Body)
+	media, body := binary.Identify(media, name, response.Body)
+	reference, err := request.Binaries.Put(name, media, body)
 	if errors.Is(err, binary.ErrTooLarge) {
 		return workflow.BinaryRef{}, fmt.Errorf("node %q: the created file is larger than one stored file may be (binary.max_bytes, KILASFLOW_BINARY_MAX_BYTES)", ir.Name)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -235,6 +236,9 @@ type tenantQueueCounter interface {
 // Service claims queued execution records and persists their deterministic
 // runtime results. It is deliberately transport-independent.
 type Service struct {
+	// timezones is the zone of each workflow version a trigger asked about.
+	timezones *freshcache.Cache[string]
+
 	executions             ExecutionStore
 	binaries               binary.Store
 	catalog                workflow.Catalog
@@ -355,6 +359,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		sweepInterval:          sweepInterval,
 		maxTimeout:             deps.MaxTimeout,
 		defaultTimezone:        strings.TrimSpace(deps.DefaultTimezone),
+		timezones:              freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
 		relayPrefix:            deps.RelayPrefix,
 		relaySend:              deps.RelaySend,
 		publicBaseURL:          strings.TrimSuffix(deps.PublicBaseURL, "/"),
@@ -1053,7 +1058,7 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 			run: stored,
 			event: events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber,
+				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber, RunIndex: run.RunIndex,
 				Data: stored.Output, Redacted: redactedOutput,
 			},
 		})
@@ -2147,7 +2152,7 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 			}
 			service.publish(events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence,
+				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence, RunIndex: run.RunIndex,
 			})
 		}
 		// Queued work is cancelled without ever being claimed, so no worker
@@ -2164,13 +2169,25 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 	return record, nil
 }
 
+// CheckRunInput refuses a run input that no run could start from, so the
+// request that carries it is told rather than the run it would have queued.
+func CheckRunInput(payload json.RawMessage) error {
+	_, err := inputItem(payload)
+	return err
+}
+
+// inputItem reads a run's input as the item its trigger emits. An item is a
+// JSON object, so nothing else can be one; no input at all is an empty item.
 func inputItem(payload json.RawMessage) (workflow.Item, error) {
 	if len(payload) == 0 || string(payload) == "null" {
 		return workflow.Item{JSON: map[string]any{}}, nil
 	}
 	var input map[string]any
 	if err := decodeItems(payload, &input); err != nil {
-		return workflow.Item{}, fmt.Errorf("manual input must be a JSON object: %w", err)
+		if kind := jsonKind(payload); json.Valid(payload) && kind != "object" {
+			return workflow.Item{}, fmt.Errorf(`the run input must be a JSON object, such as {"name": "Ada"}, but it is a JSON %s`, kind)
+		}
+		return workflow.Item{}, fmt.Errorf("the run input could not be read as a JSON object: %w", err)
 	}
 	if input == nil {
 		input = map[string]any{}

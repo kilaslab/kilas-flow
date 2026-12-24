@@ -50,6 +50,13 @@ func patternParts(pattern string) []patternPart {
 // compiled, so its length is work.
 const maxReadPattern = 200
 
+// maxReadText is longer than any text such a pattern matches.
+const maxReadText = 4096
+
+// maxWrittenPattern is how long a pattern may be that a date is written in. It
+// can have whole sentences in quotes around the date.
+const maxWrittenPattern = 10_000
+
 var (
 	monthNames = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
 
@@ -88,6 +95,9 @@ var errDateRead = errors.New("could not read the date")
 func readDate(text, pattern string, now time.Time) (at time.Time, ownOffset bool, err error) {
 	if len(pattern) > maxReadPattern {
 		return time.Time{}, false, fmt.Errorf("the pattern is longer than %d characters", maxReadPattern)
+	}
+	if len(text) > maxReadText {
+		return time.Time{}, false, errDateRead
 	}
 	var (
 		expression strings.Builder

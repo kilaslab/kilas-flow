@@ -59,6 +59,8 @@ export interface AIAgentCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -76,6 +78,8 @@ export interface AIAgentFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -227,6 +231,8 @@ export interface AIModelCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -244,6 +250,8 @@ export interface AIModelDeltaEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -261,6 +269,8 @@ export interface AIModelFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -278,6 +288,8 @@ export interface AIModelStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -295,6 +307,8 @@ export interface AIToolCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -312,6 +326,8 @@ export interface AIToolFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -329,6 +345,8 @@ export interface AIToolProgressEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -346,6 +364,8 @@ export interface AIToolStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -363,6 +383,8 @@ export interface AIToolWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -734,6 +756,8 @@ export interface CodeConsoleEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1898,6 +1922,8 @@ export interface ExecutionCancelledEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1915,6 +1941,8 @@ export interface ExecutionCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1941,6 +1969,8 @@ export interface ExecutionFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2005,6 +2035,7 @@ export interface ExecutionListResource {
 export interface ExecutionNodeRunResource {
   /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
   aiLog?: AICallLog;
+  /** Which try of this run the row is, counting from one: a try that failed and was made again has a row of its own. A node that continues on failure is tried for each item, and the count goes on over all items of the run, so it can be higher than the node's maxTries. */
   attempt: number;
   /** What a Code node's code printed: {lines: [{level, text, at}], truncated}. level is log, info, warn, error or debug; truncated is true when output past the node's console limit was dropped. Absent when the node printed nothing. */
   console?: unknown;
@@ -2149,6 +2180,8 @@ export interface ExecutionStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2166,6 +2199,8 @@ export interface ExecutionWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2455,6 +2490,8 @@ export interface NodeCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2472,6 +2509,8 @@ export interface NodeFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2489,6 +2528,8 @@ export interface NodeOutputEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2506,6 +2547,8 @@ export interface NodeStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2606,6 +2649,8 @@ export interface OtherEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2857,7 +2902,7 @@ export interface RunWorkflowDraftInputBody {
   destinationNodeId?: string;
   /** The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored. */
   document: WorkflowDocumentInput;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run, as in the run of a saved revision. */
   test?: boolean;
@@ -2883,7 +2928,7 @@ export interface RunWorkflowInputBody {
   destinationMode?: RunWorkflowInputBodyDestinationMode;
   /** Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. */
   destinationNodeId?: string;
-  /** Optional manual-run input JSON */
+  /** The item the run starts with: a JSON object. Omit it, or send null, for an empty item. */
   input?: unknown;
   /** Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. */
   test?: boolean;
@@ -3264,14 +3309,14 @@ export interface ValidateWorkflowResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
   /**
-     * What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
+     * What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label
      * @nullable
      */
   diagnostics: ImportIssue[] | null;
   /** True when the document compiles and would run */
   valid: boolean;
   /**
-     * What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid
+     * What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid
      * @nullable
      */
   warnings?: ValidationWarning[] | null;
@@ -3317,6 +3362,8 @@ export interface WebhookResponseEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3462,6 +3509,8 @@ export interface WorkflowSavedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3690,7 +3739,7 @@ export type ListDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;
@@ -3724,7 +3773,7 @@ export type CountDatastoreRowsParams = {
    */
   condition?: string[] | null;
   /**
-   * Filter value as JSON, repeated; unquoted text stays a string
+   * Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two
    * @nullable
    */
   value?: string[] | null;

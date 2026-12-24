@@ -150,6 +150,41 @@ func TestPackValidateReportsEveryProblemAtOnce(t *testing.T) {
 	}
 }
 
+// A credential type another pack may declare is a warning: it is printed, and
+// the pack is valid. Beside a real problem it is listed with it and not
+// counted.
+func TestPackValidateWarnsOfWhatItCannotTell(t *testing.T) {
+	validate := func(shape string, extra ...string) (int, string, string) {
+		path := filepath.Join(t.TempDir(), "pack.json")
+		manifest := `{"type": "pack.t", "version": 1, "displayName": "T", "category": "Triggers", "credentialType": "siblingApi",
+			"trigger": {"events": ["message"], "catchAll": "other", "eventPath": "event", "shape": "` + shape + `",
+				"webhook": {"name": "default", "staticPath": "t", "method": "POST"}}}`
+		if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, _, stdout, stderr := runCLI(t, Env{Args: append([]string{"pack", "validate", path}, extra...), TTY: true, Getenv: homeEnv(t.TempDir(), nil)})
+
+		return code, stdout, stderr
+	}
+
+	code, stdout, stderr := validate("bodyAsItem")
+	if code != ExitOK || !strings.Contains(stdout, `$.credentialType: credential type "siblingApi"`) || !strings.Contains(stdout, "\nwarning: ") {
+		t.Errorf("validate = %d %q %q, want valid with a warning", code, stdout, stderr)
+	}
+	if code, stdout, _ := validate("bodyAsItem", "--quiet"); code != ExitOK || strings.TrimSpace(stdout) != "true" {
+		t.Errorf("validate --quiet = %d %q, want true", code, stdout)
+	}
+
+	code, stdout, _ = validate("nope", "--json")
+	failure, _ := envelope(t, stdout)["error"].(map[string]any)
+	message, _ := failure["message"].(string)
+	detail, _ := failure["detail"].(map[string]any)
+	issues, _ := detail["issues"].([]any)
+	if code != ExitFailure || !strings.Contains(message, "1 problem(s), the first is") || !strings.Contains(message, `unknown shape "nope"`) || len(issues) != 2 {
+		t.Errorf("validate = %d %s, want one problem counted and two issues listed", code, stdout)
+	}
+}
+
 func TestPackValidateRefusesAMissingPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent")
 

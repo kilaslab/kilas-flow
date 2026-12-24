@@ -364,7 +364,7 @@ func expressionSites(source Node) []textSite {
 	hidden := hiddenParameters(source)
 	var sites []textSite
 	for _, site := range textSites(source.Parameters) {
-		if !isMarkedExpression(site.text) || hidden[site.top] {
+		if !isMarkedExpression(site.text) || hidden[site.top] || hidden[site.field] {
 			continue
 		}
 		// n8n fills some rows with an expression of its own that reads the row
@@ -373,15 +373,21 @@ func expressionSites(source Node) []textSite {
 		if strings.Contains(site.text, `$parameter["&`) {
 			continue
 		}
+		// The two zones of a date are one here, so an expression that is both
+		// arrives once.
+		if options, _ := source.Parameters["options"].(map[string]any); site.field == "options.fromTimezone" && site.text == stringParameter(options, "toTimezone") {
+			continue
+		}
 		sites = append(sites, site)
 	}
 	return sites
 }
 
-// hiddenParameters are the top-level parameters a node still holds from
-// another setting, which n8n hides and does not read. Its editor drops them
-// when it saves, so this covers the nodes whose files are most often written
-// by hand or by a program; the net would call them lost.
+// hiddenParameters are the parameters, by their top-level key or their whole
+// path, that a node still holds from another setting, which n8n hides and does
+// not read. Its editor drops them when it saves, so this covers the nodes whose
+// files are most often written by hand or by a program; the net would call them
+// lost.
 func hiddenParameters(source Node) map[string]bool {
 	hidden := map[string]bool{}
 	hide := func(keys ...string) {
@@ -475,6 +481,13 @@ func hiddenParameters(source Node) map[string]bool {
 		}
 		if operation != nodes.PostgresOperationSelect || source.Parameters["returnAll"] == true {
 			hide("limit")
+		}
+	case "n8n-nodes-base.dateTime", "n8n-nodes-base.dateTimeTool":
+		if is("action", "", "calculate") {
+			hide("options.fromTimezone", "options.toTimezone")
+		} else if is("operation", "", "formatDate") {
+			// A switch here, which formatDateZone answers for.
+			hide("options.timezone")
 		}
 	case "n8n-nodes-base.wait":
 		resume := defaultString(stringParameter(source.Parameters, "resume"), "timeInterval")

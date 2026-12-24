@@ -173,7 +173,7 @@
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
-	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
+	import { executableTriggerNodes, executeIntent, isTriggerNode, runSkip, type RunSkip } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
 	import { FORM_TRIGGER_TYPE, formSampleFields, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
@@ -2721,15 +2721,18 @@
 	 * unsaved edits as a draft, this saves them first: that is the contract
 	 * hosts were given (`save-failed` is one of its answers). The returned
 	 * execution is the run's terminal state (undefined when the button would
-	 * have opened Chat instead, or the save it needed did not take).
+	 * have opened Chat instead). A run that is not started answers why, asked
+	 * again after the save: another call may have waited for the same one.
 	 */
-	export async function runDraft(): Promise<ExecutionResource | void> {
+	export async function runDraft(): Promise<ExecutionResource | RunSkip | void> {
+		const skip = runSkip({ hideRun, running, previewing });
+		if (skip) return skip;
 		if (dirty) {
 			await save();
 			await tick();
-			if (dirty || gone) return;
+			if (dirty || gone) return 'unsaved';
 		}
-		return await run();
+		return runSkip({ hideRun, running, previewing }) ?? (await run());
 	}
 
 	/**

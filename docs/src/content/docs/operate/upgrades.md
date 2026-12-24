@@ -202,9 +202,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   or give the container more.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
-- [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
-  literals, 10 million steps, 16 MiB from `repeat`, `padStart` and `padEnd`, and a `JSON.stringify`
-  indent of 10. A step past the steps or the size fails, and the message says so.
+- [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
+  256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
+  [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
+  workflow needs more. There are also bounds on length, nesting, steps and patterns: [all
+  limits](/reference/expression-grammar/#limits).
 
 **Credentials**
 
@@ -265,6 +267,28 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   offset or `Z` where you mean UTC.
 - [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
+- [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
+  Asia/Jakarta:
+
+  | Token | 0.1.0 | 0.2.0 |
+  | --- | --- | --- |
+  | `Z` | `+0700` | `+7`. Write `ZZZ` to keep `+0700` |
+  | `ZZZ` | `WIB` | `+0700` |
+  | `ZZZZ` | `Asia/Jakarta` | `GMT+7`. Write `z` to keep the zone |
+  | `X`, `x`, `z` | the letter | Unix seconds, Unix milliseconds, `Asia/Jakarta` |
+  | `D`, `t`, `T`, `f`, `F`, repeated up to `DDDD` and three of the others | the letters | a whole date, a time, or both |
+  | `L`, repeated up to `LLLLL`, and `MMMMM`, `ccccc`, `EEEEE` | the letters | the month, and the first letter of a month or weekday |
+  | `G`, `GG`, `GGGGG`, `u`, `uu`, `uuu`, `kk`, `kkkk`, `qq`, `yyyyyy` | the letters | the era, the fraction of the second, the ISO week's year, the quarter, the year |
+
+  Put a word in single quotes: `dd MMMM 'at' HH:mm`. The `T` between a day and an hour
+  still needs none, as in `yyyy-MM-ddTHH:mm` and `yyyy-MM-ddThh:mm`. Any other `T` does.
+- [ ] **A Date & Time step counts in its Timezone.** Extracting a part, adding, subtracting and
+  comparing used the offset written in the date. In Asia/Jakarta, the day of
+  `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it. A step in UTC
+  does as before.
+- [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
+  `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
+  February 29 is February 28.
 - [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
 - [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and
@@ -275,6 +299,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   a model gateway of your own.
 - [ ] **Embeddings Cohere needs a v3 model.** An n8n step with a v2 model, such as
   `embed-english-v2.0`, imports blocked. Choose a v3 model and embed your documents again.
+- [ ] **A file that comes without a type gets [a real one](/guides/files/).** Files from Telegram,
+  for example, were `application/octet-stream`. Look at conditions on `mimeType` or `mediaType`.
+  An AI Agent or Basic LLM Chain now also sends such a photo to its model.
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on.
@@ -283,14 +310,19 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
+- [ ] **Text is read as a number the way JavaScript does it.** `'0x10' == 16` is true now. Text such
+  as `1_000`, `inf` and `0x1p4` is no number any more: `'1_000' * 1` was 1000.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
-  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. The changelog has [every expression that answers
-  differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
+  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. Put words in single quotes, because more letters are
+  [tokens](/reference/expression-grammar/#format-tokens) now. The changelog has [every expression that
+  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
 - [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
   workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
   a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
   correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
   PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
+- [ ] **A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone.** It read
+  UTC. Remove a `.plus({hours: 7})` you added there to make up for that.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write

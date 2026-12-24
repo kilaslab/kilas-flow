@@ -130,6 +130,15 @@ export function nodeRunsByNode(
 }
 
 /**
+ * How many times a node ran: its rows without the pruned ones, where the tries
+ * of a node that retries on failure are one run. Each has a row and a sequence
+ * of its own, and they share the run's index.
+ */
+export function countNodeRuns(group: ExecutionNodeRunResource[]): number {
+	return new Set(group.filter((run) => run.status !== 'skipped').map((run) => run.runIndex)).size;
+}
+
+/**
  * The runs a user can step through for one node: every run and retry, without
  * the bookkeeping row the runner leaves when it prunes a loop body's tail
  * (status `skipped`). Counting it put "Run 3 of 4" beside a badge that said
@@ -561,7 +570,7 @@ export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Defi
 			const current = latestBySequence.get(run.sequence);
 			if (!current || run.attempt >= current.attempt) latestBySequence.set(run.sequence, run);
 		}
-		if (latestBySequence.size > 0) view.runs = latestBySequence.size;
+		if (latestBySequence.size > 0) view.runs = countNodeRuns(group);
 
 		const node = nodeByID.get(nodeId);
 		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;

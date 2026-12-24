@@ -1,15 +1,20 @@
 package expression
 
 import (
+	"errors"
+	"fmt"
 	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // This file reads expressions without running them, for a caller that checks
 // a workflow before it runs: `POST /workflows/validate`, and through it
 // `kilasflow workflow validate`. What it reports is what evaluation would
-// fail on no matter which item arrives — a template that does not parse — and
-// the node names a template reads, which only the caller can check against
-// the workflow.
+// fail on no matter which item arrives — a template that does not parse, a
+// name that means nothing — and the node names a template reads, which only
+// the caller can check against the workflow.
 
 // Inspection is what one template reads, found by parsing it.
 type Inspection struct {
@@ -18,6 +23,23 @@ type Inspection struct {
 	// written and each once. A name built at run time — `$('Row ' + n)`, a
 	// template literal with a `${…}` — is not a literal and is not listed.
 	NodeNames []string
+	// Unresolved are the names the template reads, and the functions it
+	// calls, that fail whatever item and node they are evaluated for, in the
+	// order written and each once.
+	Unresolved []UnresolvedName
+}
+
+// UnresolvedName is a name no evaluation can give a value to.
+type UnresolvedName struct {
+	Name string
+	// Reason is the error evaluation returns for it, and what to write
+	// instead when the name means nothing at all.
+	Reason string
+	// Always is whether every evaluation of the template reads the name. It
+	// is false for one behind `&&`, `||`, `??`, `?.[…]`, a side of a `?:` or
+	// in the body of an arrow function: a template such as
+	// `{{ $json.a || foo }}` works for as long as nothing gets that far.
+	Always bool
 }
 
 // Inspect parses every `{{ … }}` segment of a template without evaluating it.
@@ -26,7 +48,8 @@ type Inspection struct {
 // does not parse, which every item reaching the parameter would hit: a
 // missing `}}`, broken syntax, or a call to a function that is not on the
 // allowlist (calls resolve at parse time). A template that parses can still
-// fail on a particular item; that is not decidable here.
+// read a name that means nothing (Unresolved), or fail on a particular item;
+// the second is not decidable here.
 func Inspect(template string) (Inspection, error) {
 	segments, err := split(template)
 	if err != nil {
@@ -34,6 +57,7 @@ func Inspect(template string) (Inspection, error) {
 	}
 	var inspection Inspection
 	seen := map[string]bool{}
+	unresolved := map[string]int{}
 	for _, segment := range segments {
 		if !segment.isExpression {
 			continue
@@ -42,12 +66,22 @@ func Inspect(template string) (Inspection, error) {
 		if err != nil {
 			return Inspection{}, err
 		}
-		walkNodeNames(parsed, func(name string) {
+		walker := nameWalker{bound: map[string]int{}, always: true}
+		walker.found = func(name string) {
 			if !seen[name] {
 				seen[name] = true
 				inspection.NodeNames = append(inspection.NodeNames, name)
 			}
-		})
+		}
+		walker.unresolved = func(found UnresolvedName) {
+			if at, listed := unresolved[found.Name]; listed {
+				inspection.Unresolved[at].Always = inspection.Unresolved[at].Always || found.Always
+				return
+			}
+			unresolved[found.Name] = len(inspection.Unresolved)
+			inspection.Unresolved = append(inspection.Unresolved, found)
+		}
+		walker.walk(parsed)
 	}
 	return inspection, nil
 }
@@ -107,10 +141,45 @@ func sortedKeys(values map[string]any) []string {
 	return keys
 }
 
-// walkNodeNames calls found for every literal node name a tree reads.
-func walkNodeNames(tree node, found func(string)) {
-	walker := nameWalker{found: found, bound: map[string]int{}}
-	walker.walk(tree)
+// anywhere is an evaluation in the most permissive place a workflow has: a
+// Human Review node, asked about a tool call, in a parameter an agent fills.
+// What fails even here fails in every node. The roots of a node pack's own
+// templates (AllowRouting) are left out, because an author's parameters are
+// never evaluated with them, not even a pack node's.
+//
+// Asking the evaluator itself is the point: a root, a global or a function
+// added there is known here with no second list to keep.
+var anywhere = Context{AllowFromAI: true, Tool: map[string]any{}}
+
+// unresolvable is why a name that is read never has a value, or "".
+func unresolvable(name string) string {
+	place := anywhere
+	asked := evaluator{ctx: &place}
+	_, err := asked.identifier(name)
+	if err == nil {
+		return ""
+	}
+	var unknown unknownNameError
+	if !errors.As(err, &unknown) {
+		return err.Error()
+	}
+	if first, _ := utf8.DecodeRuneInString(name); first != '$' && !unicode.IsUpper(first) {
+		return fmt.Sprintf("%s; to read a field of the item, write $json.%s", err, name)
+	}
+	var known []string
+	if strings.HasPrefix(name, "$") {
+		for _, root := range Roots() {
+			if !IsCallableRoot(root) {
+				known = append(known, root)
+			}
+		}
+	} else {
+		for global := range globals {
+			known = append(known, global)
+		}
+		sort.Strings(known)
+	}
+	return fmt.Sprintf("%s; an expression can read %s", err, strings.Join(known, ", "))
 }
 
 // nameWalker carries the arrow parameters in scope through a walk, because a
@@ -123,7 +192,10 @@ func walkNodeNames(tree node, found func(string)) {
 // are reported even inside an arrow whose parameter is spelled `$` or
 // `$items`.
 type nameWalker struct {
-	found func(string)
+	found      func(string)
+	unresolved func(UnresolvedName)
+	// always is whether every evaluation reaches the part being walked.
+	always bool
 	// bound counts the enclosing arrows binding each parameter name.
 	bound map[string]int
 }
@@ -135,8 +207,49 @@ func (walker nameWalker) readsNodeRoot(tree node) bool {
 	return ok && root.name == "$node" && walker.bound["$node"] == 0
 }
 
+// binds reports whether an enclosing arrow has a parameter of that name.
+func (walker nameWalker) binds(name string) bool { return walker.bound[name] > 0 }
+
+// report lists a name that has no value, for the reason given; none is none.
+func (walker nameWalker) report(name, reason string) {
+	if reason != "" && walker.bound[name] == 0 {
+		walker.unresolved(UnresolvedName{Name: name, Reason: reason, Always: walker.always})
+	}
+}
+
+// maybe walks a part that only some evaluations reach.
+func (walker nameWalker) maybe(tree node) {
+	walker.always = false
+	walker.walk(tree)
+}
+
+// walkCallee reads what a call calls. A bare name is a function rather than a
+// value, and so is a member of a namespace such as Math; anything else is an
+// ordinary value whose method is looked up when it runs.
+func (walker nameWalker) walkCallee(callee node) {
+	switch typed := callee.(type) {
+	case identNode:
+		if _, err := globalFunction(typed.name); err != nil {
+			walker.report(typed.name, err.Error())
+		}
+		return
+	case memberNode:
+		if owner, ok := typed.object.(identNode); ok && walker.bound[owner.name] == 0 {
+			if namespace, ok := globals[owner.name].(namespaceValue); ok {
+				if _, err := namespace.function(typed.name); err != nil {
+					walker.report(owner.name+"."+typed.name, err.Error())
+				}
+				return
+			}
+		}
+	}
+	walker.walk(callee)
+}
+
 func (walker nameWalker) walk(tree node) {
 	switch typed := tree.(type) {
+	case identNode:
+		walker.report(typed.name, unresolvable(typed.name))
 	case nodeRefNode:
 		if name, ok := literalText(typed.name); ok {
 			walker.found(name)
@@ -148,9 +261,19 @@ func (walker nameWalker) walk(tree node) {
 				walker.found(name)
 			}
 		}
-		walker.walk(typed.callee)
-		for _, argument := range typed.args {
-			walker.walk(argument)
+		walker.walkCallee(typed.callee)
+		for index, argument := range typed.args {
+			name, _, err := namedCallback(typed, index, walker.binds)
+			switch {
+			case name == "":
+				walker.walk(argument)
+			case err != nil:
+				reached := walker
+				if method, ok := typed.callee.(memberNode); ok && method.optional {
+					reached.always = false
+				}
+				reached.report(name, err.Error())
+			}
 		}
 	case indexNode:
 		if walker.readsNodeRoot(typed.object) {
@@ -159,6 +282,10 @@ func (walker nameWalker) walk(tree node) {
 			}
 		}
 		walker.walk(typed.object)
+		if typed.optional {
+			walker.maybe(typed.index)
+			return
+		}
 		walker.walk(typed.index)
 	case memberNode:
 		if walker.readsNodeRoot(typed.object) {
@@ -169,11 +296,16 @@ func (walker nameWalker) walk(tree node) {
 		walker.walk(typed.operand)
 	case binaryNode:
 		walker.walk(typed.left)
-		walker.walk(typed.right)
+		switch typed.op {
+		case "&&", "||", "??":
+			walker.maybe(typed.right)
+		default:
+			walker.walk(typed.right)
+		}
 	case conditionalNode:
 		walker.walk(typed.test)
-		walker.walk(typed.then)
-		walker.walk(typed.otherwise)
+		walker.maybe(typed.then)
+		walker.maybe(typed.otherwise)
 	case arrayNode:
 		for _, element := range typed.elements {
 			walker.walk(element)
@@ -190,7 +322,7 @@ func (walker nameWalker) walk(tree node) {
 		for _, param := range typed.params {
 			walker.bound[param]++
 		}
-		walker.walk(typed.body)
+		walker.maybe(typed.body)
 		for _, param := range typed.params {
 			walker.bound[param]--
 		}

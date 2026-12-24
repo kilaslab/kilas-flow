@@ -83,3 +83,24 @@ func TestAnInstallationsPortsAreItsOwn(t *testing.T) {
 		seen[port] = true
 	}
 }
+
+// An export may leave out what 0.1.0 wrote wrongly, and nothing beside it.
+func TestCompareKnowsWhatAnExportCorrects(t *testing.T) {
+	stop := func(setting string) object {
+		return object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock", "errorObject": setting}}}}}
+	}
+	after := object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock"}}}}}
+	for name, test := range map[string]struct {
+		where       string
+		before      object
+		differences int
+	}{
+		"our own setting": {"workflow Stop/export", stop("message"), 0},
+		"n8n's JSON":      {"workflow Stop/export", stop(`{"message":"no stock"}`), 1},
+		"not an export":   {"workflow Stop", stop("message"), 1},
+	} {
+		if found := compare(test.where, test.before, after); len(found) != test.differences {
+			t.Errorf("%s: differences = %v, want %d", name, found, test.differences)
+		}
+	}
+}

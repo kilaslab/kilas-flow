@@ -184,6 +184,50 @@ func TestTheSecretVariablesTheProductDocumentsAreNotReportedAsUnknown(t *testing
 	}
 }
 
+// The CLI and `make dev` read variables of their own, and a shell that has them
+// starts the server too: `mcp serve --http` needs KILASFLOW_MCP_TOKEN, and the
+// Makefile exports the editor's port. The CLI's are read from its source, so
+// that one added there and forgotten here fails.
+func TestTheVariablesTheCLIAndTheMakefileReadAreNotReportedAsUnknown(t *testing.T) {
+	files, err := filepath.Glob("../cli/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern := regexp.MustCompile(`= "(KILASFLOW_[A-Z0-9_]+)"`)
+	read := map[string]bool{}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range pattern.FindAllStringSubmatch(string(content), -1) {
+			read[match[1]] = true
+			t.Setenv(match[1], "a-value")
+		}
+	}
+	if !maps.Equal(read, cliVariables) {
+		t.Errorf("the CLI reads %v, cliVariables has %v", read, cliVariables)
+	}
+	makefile, err := os.ReadFile("../../Makefile")
+	if err != nil || !strings.Contains(string(makefile), "export "+makeDevVariable+"\n") {
+		t.Errorf("the Makefile does not export %s (%v)", makeDevVariable, err)
+	}
+	t.Setenv("KILASFLOW_WEB_PORT", "5180")
+	t.Setenv("KILASFLOW_MCP_TOKENS", "a-value")
+
+	warnings := captureWarnings(t, func() {
+		if _, err := Load(filepath.Join(t.TempDir(), "absent.yaml")); err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+	})
+	if warningLine(warnings, "mcp.tokens") == "" || strings.Count(warnings, "matches nothing") != 1 {
+		t.Errorf("warnings = %s\nwant one, about KILASFLOW_MCP_TOKENS, which nothing reads", warnings)
+	}
+}
+
 // The Compose files hand the whole .env to the server, so every variable they
 // read for themselves reaches it. Read from the files, so that one added there
 // and forgotten here fails.
@@ -490,6 +534,7 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	t.Setenv("KILASFLOW_EXECUTION_MAX_TIMEOUT", "45m")
 	t.Setenv("KILASFLOW_EXECUTION_DEFAULT_TIMEZONE", "Asia/Jakarta")
 	t.Setenv("KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT", "0")
+	t.Setenv("KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB", "300")
 	cfg, err = Load(path)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -502,6 +547,16 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	}
 	if cfg.Execution.MaxQueuedPerTenant != 0 {
 		t.Errorf("MaxQueuedPerTenant = %d, want 0 from the environment (the bound off)", cfg.Execution.MaxQueuedPerTenant)
+	}
+	if cfg.Execution.ExpressionMemoryMB != 300 {
+		t.Errorf("ExpressionMemoryMB = %d, want 300 from the environment", cfg.Execution.ExpressionMemoryMB)
+	}
+	for _, size := range []int{-1, 5000} {
+		wrong := Default()
+		wrong.Execution.ExpressionMemoryMB = size
+		if err := wrong.Validate(); err == nil {
+			t.Errorf("expression_memory_mb %d was accepted", size)
+		}
 	}
 	negative := Default()
 	negative.Execution.MaxQueuedPerTenant = -1

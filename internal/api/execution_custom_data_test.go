@@ -98,6 +98,9 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 		{"?customData=customer=c42&customData=orderId=A-2", sortedIDs(second)},
 		{"?customData=orderId=a-1", ""},
 		{"?customData=" + url.QueryEscape("orderId=' OR 1=1 --"), ""},
+		// What the framework would lose still filters.
+		{"?customData=customer=c42&customData=orderId=A;2", ""},
+		{"?customData=", sortedIDs(first, second, untagged)},
 		{"", sortedIDs(first, second, untagged)},
 	} {
 		recorder := server.call(t, http.MethodGet, "/api/v1/executions"+test.query, keys["acme"], nil)
@@ -120,6 +123,7 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 	for _, query := range []string{
 		"?customData=" + url.QueryEscape("order id=1"),
 		"?customData==A-1",
+		"?customData=&customData=customer",
 		"?customData=" + strings.Repeat("k", 51),
 		"?customData=note=" + strings.Repeat("v", 256),
 	} {
@@ -128,9 +132,15 @@ func TestExecutionsAreFilteredByCustomData(t *testing.T) {
 			t.Errorf("GET %s = %d (%s), want 422 located at query.customData[0]", query[:min(len(query), 40)], recorder.Code, recorder.Body)
 		}
 	}
-	eleven := "?" + strings.TrimSuffix(strings.Repeat("customData=k&", 11), "&")
-	if recorder := server.call(t, http.MethodGet, "/api/v1/executions"+eleven, keys["acme"], nil); recorder.Code != http.StatusUnprocessableEntity {
-		t.Errorf("eleven conditions = %d, want 422", recorder.Code)
+	for _, query := range []string{
+		"?" + strings.TrimSuffix(strings.Repeat("customData=k&", 11), "&"),
+		"?" + strings.TrimSuffix(strings.Repeat("customData=k=;&", 11), "&"),
+		"?customData=customer&customData=orderId=%zz",
+	} {
+		recorder := server.call(t, http.MethodGet, "/api/v1/executions"+query, keys["acme"], nil)
+		if recorder.Code != http.StatusUnprocessableEntity || strings.Count(recorder.Body.String(), `"query.customData"`) != 1 {
+			t.Errorf("GET %s = %d (%s), want 422 with one problem at query.customData", query, recorder.Code, recorder.Body)
+		}
 	}
 
 	// Another tenant's key sees only its own run, however the filter reads.

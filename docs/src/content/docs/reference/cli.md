@@ -166,7 +166,14 @@ Keep the key out of your shell history:
 ## Output
 
 With `--json`, or when stdout is not a terminal, a command prints one JSON envelope and
-nothing else. On a terminal it prints text.
+nothing else. On a terminal it prints text. A failure there is the reason, then what to do next, then
+the first 20 problems the server listed, each with its place:
+
+```text
+kilasflow: workflow validation failed; fix what the message names and run it again; …
+  connection c1 (body/connections/0): connection must reference declared source and target ports
+  node call (body/nodes/1/parameters/url): node "call": url is required
+```
 
 ```json
 {"ok":true,"data":{"status":"ok","version":"0.1.0-dev"},"meta":{"operation":"get-health","durationMs":2}}
@@ -449,7 +456,8 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 ```
 
 - `run` uses the latest **saved** revision, also when an older one is active.
-- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`.
+- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`. The JSON is one object, the
+  item the run starts with: a list, a text or a number exits 2.
 - Without `--wait` the command returns as soon as the server accepts the run.
 - With `--wait`, a run that succeeded exits 0 with its record in `data`. One that failed or
   was cancelled exits 1 with `execution_failed`, and `error.message` names the first node
@@ -904,7 +912,9 @@ kilasflow pack validate ./no-such-pack     # exit 2: nothing was checked
 
 A directory needs `pack.json` and `pack.sha256`, which holds the manifest's SHA-256 in hex.
 A pack with problems exits 1 with `invalid_pack`, and `error.detail.issues` lists all of
-them with the file, the path in it and a message.
+them with the file, the path in it and a message. What one pack alone can't settle is a
+`warning`, such as a credential type that another pack may declare. A pack with only
+warnings is valid and exits 0.
 
 ## `kilasflow pack install`, `uninstall` and `list`
 
@@ -970,7 +980,7 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 | --- | --- |
 | `agents` (default) | `.agents/skills` |
 | `claude` | `.claude/skills` |
-| `codex` | `.codex/skills` |
+| `codex` | `.agents/skills`, the directory [Codex documents](https://developers.openai.com/codex/skills) |
 | `dir:<path>` | The one you name. |
 
 - `--scope project`, the default, starts at the root of the git checkout, or at the working
@@ -978,6 +988,9 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 - Install again after each upgrade. If you edited an installed file, the install stops with
   `install_conflict` and keeps your edit. `--force` overwrites it, and `--dry-run` only
   shows where the files would go.
+- `v0.1.0` installed `--target codex` into `.codex/skills`. Codex still reads that directory, so
+  `check --target codex` looks there when `.agents/skills` has no copy. To move, install again
+  and delete the old copy, or Codex lists each skill twice.
 - `check` exits 1 with `skills_drift` and lists each difference in `error.detail.issues`. It
   repairs nothing, and it ignores skills that are not KilasFlow's.
 

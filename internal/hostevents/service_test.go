@@ -123,6 +123,12 @@ type fakeRunner struct {
 	counter  int
 	stored   map[string]bool // the IDs the caller minted
 	claims   *fakeClaims     // settled with the run, as the store does
+	zones    map[string]string
+	zoneErr  error
+}
+
+func (runner *fakeRunner) WorkflowTimezone(_ context.Context, _ repository.TenantScope, workflowID, _ string) (string, error) {
+	return runner.zones[workflowID], runner.zoneErr
 }
 
 func (runner *fakeRunner) Get(_ context.Context, _ repository.TenantScope, executionID string) (execution.Record, error) {

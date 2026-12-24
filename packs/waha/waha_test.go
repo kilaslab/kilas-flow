@@ -879,6 +879,10 @@ func TestAMediaBearingDeliveryAttachesAReferenceRatherThanBytes(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		apiKey = r.Header.Get("X-Api-Key")
 		w.Header().Set("Content-Type", "image/jpeg")
+		if strings.HasSuffix(r.URL.Path, ".oga") {
+			_, _ = io.WriteString(w, "sound")
+			return
+		}
 		_, _ = w.Write(payload)
 	}))
 	defer server.Close()
@@ -955,6 +959,18 @@ func TestAMediaBearingDeliveryAttachesAReferenceRatherThanBytes(t *testing.T) {
 	stored, _ := io.ReadAll(body)
 	if !bytes.Equal(stored, payload) {
 		t.Fatalf("stored = %#v, want the downloaded bytes", stored)
+	}
+
+	// A delivery that names no type: the address does.
+	delivery["payload"].(map[string]any)["media"] = map[string]any{"url": server.URL + "/api/files/note.oga"}
+	output, err = executor.Execute(context.Background(),
+		triggerNode(t, set, latest.Version, map[string]any{"path": "waha", "downloadMedia": true}),
+		workflow.NodeInput{}, request)
+	if err != nil {
+		t.Fatalf("Execute() without a type error = %v", err)
+	}
+	if untyped := output[latest.Trigger.PortIndex("message")][0].Binary["data"]; untyped.MediaType != "audio/ogg" {
+		t.Errorf("reference = %#v, want the type its name says", untyped)
 	}
 }
 

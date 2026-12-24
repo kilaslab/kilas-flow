@@ -109,7 +109,14 @@ const (
 	ShapeFormSubmission Shape = "formSubmission"
 )
 
-// Apply builds the item for one delivery.
+// Shapes lists the shapes a trigger may name.
+func Shapes() []Shape {
+	return []Shape{ShapeEnvelope, ShapeN8NCore, ShapeBodyAsItem, ShapeFormSubmission}
+}
+
+// Apply builds the item for one delivery. A shape it does not know, such as a
+// misspelt one in a pack, gets the envelope, so whoever takes a shape by name
+// checks it against Shapes first.
 func (shape Shape) Apply(delivery Delivery) map[string]any {
 	switch shape {
 	case ShapeN8NCore:

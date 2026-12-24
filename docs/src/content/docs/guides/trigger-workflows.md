@@ -123,6 +123,9 @@ and the `eventId`. Never make a new one for each attempt.
   key.
 - The same `eventId` reaches each workflow once within five minutes, even under
   different keys.
+- A `503` with `Retry-After` means that the server's database was away. Some workflows may
+  have started. Send the same request again after that many seconds, and the others start too.
+  Without an `eventId` or an `Idempotency-Key`, those that had started run a second time.
 
 ## Call a webhook
 

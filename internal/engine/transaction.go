@@ -191,6 +191,7 @@ func (state *runState) leaveTransaction(nodeID string) {
 func (state *runState) failTransaction(graph preparedGraph, request *Request, node workflow.IRNode, input workflow.NodeInput, cause error, code string, attempt int, policy retry, started time.Time) error {
 	run := NodeRun{NodeID: node.ID, Input: input, Error: cause, ErrorCode: code, Attempt: attempt, StartedAt: started}
 	if policy.onError == errorStop {
+		run.RunIndex = len(state.runs[node.ID])
 		state.record(run, request)
 		return nodeFailure(node, cause)
 	}

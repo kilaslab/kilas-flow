@@ -1,7 +1,7 @@
 import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 
 import type { ExecutionEvent } from './event-stream.svelte';
-import { nodeRunsByNode, preferredNodeRun } from './execution';
+import { countNodeRuns, nodeRunsByNode, preferredNodeRun } from './execution';
 
 /**
  * One line of the Logs column's overview: a node the run reached, in the
@@ -38,14 +38,12 @@ function elapsed(from: string | undefined, to: string | undefined): number | nul
 function recordRow(nodeId: string, group: ExecutionNodeRunResource[]): RunRow {
 	const decided = preferredNodeRun(group);
 	let durationMs: number | null = null;
-	const sequences = new Set<number>();
 	for (const run of group) {
 		if (run.status === 'skipped') continue;
-		sequences.add(run.sequence);
 		const spent = elapsed(run.startedAt, run.finishedAt);
 		if (spent !== null) durationMs = (durationMs ?? 0) + spent;
 	}
-	return { nodeId, status: decided?.status ?? 'skipped', durationMs, runs: sequences.size };
+	return { nodeId, status: decided?.status ?? 'skipped', durationMs, runs: countNodeRuns(group) };
 }
 
 /**
@@ -60,10 +58,10 @@ export class LiveRunFold {
 	readonly rows = new Map<string, RunRow>();
 	#startedAt = new Map<string, string>();
 	/**
-	 * The sequences each node ended, and those of them that count as a run
-	 * (all but a skip): the record counts runs by distinct sequence, so the
-	 * feed does too, and a run announced twice — a wait that is then
-	 * cancelled, a retry — is one run in both.
+	 * The sequences each node ended, and the runs it made, a skip aside. Both
+	 * the record and the feed count a node's runs by their index, so a run
+	 * announced twice — a wait that is then cancelled, a retry — is one run
+	 * in both.
 	 */
 	#ended = new Map<string, Set<number>>();
 	#ran = new Map<string, Set<number>>();
@@ -98,17 +96,10 @@ export class LiveRunFold {
 				const status = event.status ?? (event.type === 'node.failed' ? 'failed' : 'succeeded');
 				const spent = elapsed(this.#startedAt.get(nodeId), event.at);
 				this.#startedAt.delete(nodeId);
-				let runs = row.runs;
-				if (event.sequence === undefined) {
-					if (status !== 'skipped') runs += 1;
-				} else {
-					setOf(this.#ended, nodeId).add(event.sequence);
-					const ran = setOf(this.#ran, nodeId);
-					if (status !== 'skipped' && !ran.has(event.sequence)) {
-						ran.add(event.sequence);
-						runs += 1;
-					}
-				}
+				if (event.sequence !== undefined) setOf(this.#ended, nodeId).add(event.sequence);
+				const ran = setOf(this.#ran, nodeId);
+				if (status !== 'skipped') ran.add(event.runIndex ?? 0);
+				const runs = ran.size;
 				this.rows.set(nodeId, { ...row, status, runs, durationMs: spent === null ? row.durationMs : (row.durationMs ?? 0) + spent });
 				return true;
 			}

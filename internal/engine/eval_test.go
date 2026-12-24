@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -320,6 +321,11 @@ func TestEvaluateExpressionAtANodeAnswersWhatItsParametersSaw(t *testing.T) {
 		"{{ $itemIndex }}",
 		"{{ $input.all().map(i => i.json.u).join() }}",
 		"{{ $('Start').item.json.u }}",
+		"{{ $binary }}",
+		"{{ $input.item.binary?.data.mimeType }}",
+		"{{ $('Start').item.binary?.data.fileName }}",
+		"{{ $('Start').all().map(i => i.binary?.data.fileSize ?? 0).join() }}",
+		"{{ $node['Start'].binary }}",
 	}
 	type position struct{ run, item int }
 	saw := map[position][]string{}
@@ -330,7 +336,9 @@ func TestEvaluateExpressionAtANodeAnswersWhatItsParametersSaw(t *testing.T) {
 		}
 	}
 	register("test.start", func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
-		return workflow.NodeOutput{{{JSON: map[string]any{"u": "a"}}, {JSON: map[string]any{"u": "b"}}, {JSON: map[string]any{"u": "c"}}}}, nil
+		return workflow.NodeOutput{{{JSON: map[string]any{"u": "a"}}, {JSON: map[string]any{"u": "b"}}, {
+			JSON: map[string]any{"u": "c"}, Binary: map[string]workflow.BinaryRef{"data": {ID: "bin_1", FileName: "note.oga", MediaType: "audio/ogg", Size: 42}},
+		}}}, nil
 	})
 	register("test.step", func(_ context.Context, node workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 		items := input["main"]
@@ -363,6 +371,13 @@ func TestEvaluateExpressionAtANodeAnswersWhatItsParametersSaw(t *testing.T) {
 	}
 	if len(saw) != 4 {
 		t.Fatalf("the run evaluated Tag at %d run/item positions, want 4 (three items in run 0, one in run 1)", len(saw))
+	}
+	const file = `{"data":{"fileExtension":"oga","fileName":"note.oga","fileSize":42,"mimeType":"audio/ogg"}}`
+	if got, want := saw[position{0, 2}][5:], []string{file, `"audio/ogg"`, `"note.oga"`, `"0,0,42"`, file}; !slices.Equal(got, want) {
+		t.Errorf("the item with a file saw %v, want %v", got, want)
+	}
+	if got, want := saw[position{0, 0}][5:], []string{`{}`, `null`, `null`, `"0,0,42"`, `{}`}; !slices.Equal(got, want) {
+		t.Errorf("the item without one saw %v, want %v", got, want)
 	}
 	record := storedTrace(t, "exec_runs", result.NodeRuns)
 	if last := record.NodeRuns[len(record.NodeRuns)-1]; last.NodeID != "tag" || last.Status != execution.StatusSkipped {

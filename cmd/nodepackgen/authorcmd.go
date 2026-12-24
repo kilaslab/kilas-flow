@@ -58,7 +58,7 @@ func runScaffold(args []string) error {
 		Type: *nodeType, DisplayName: *displayName, Description: *description,
 		Category: *category, CredentialType: *credentialType, BaseURL: *baseURL,
 	})
-	if issues := nodepack.Validate(pack, nodepack.ManifestName); len(issues) != 0 {
+	if issues := nodepack.Validate(pack, nodepack.ManifestName); nodepack.Invalid(issues) {
 		return fmt.Errorf("scaffold produced an invalid pack: %v", issues)
 	}
 	if err := nodepack.WritePackDir(*dir, pack); err != nil {
@@ -81,11 +81,7 @@ func runValidate(args []string) error {
 	}
 	failed := false
 	for _, path := range flags.Args() {
-		issues := validatePath(path)
-		for _, issue := range issues {
-			fmt.Fprintln(os.Stderr, "nodepackgen:", issue.Error())
-		}
-		if len(issues) > 0 {
+		if issues := validatePath(path); printIssues(issues) {
 			failed = true
 		}
 	}
@@ -94,6 +90,18 @@ func runValidate(args []string) error {
 	}
 	fmt.Fprintln(os.Stderr, "nodepackgen: packs are valid")
 	return nil
+}
+
+// printIssues reports what the validator found and whether it refuses the pack.
+func printIssues(issues []nodepack.Issue) bool {
+	for _, issue := range issues {
+		prefix := "nodepackgen:"
+		if issue.Warning {
+			prefix = "nodepackgen: warning:"
+		}
+		fmt.Fprintln(os.Stderr, prefix, issue.Error())
+	}
+	return nodepack.Invalid(issues)
 }
 
 func validatePath(path string) []nodepack.Issue {
@@ -120,10 +128,7 @@ func runPack(args []string) error {
 	if *dir == "" {
 		return fmt.Errorf("pack -dir is required")
 	}
-	if issues := nodepack.ValidateFile(filepath.Join(*dir, nodepack.ManifestName)); len(issues) != 0 {
-		for _, issue := range issues {
-			fmt.Fprintln(os.Stderr, "nodepackgen:", issue.Error())
-		}
+	if printIssues(nodepack.ValidateFile(filepath.Join(*dir, nodepack.ManifestName))) {
 		return fmt.Errorf("pack refuses to seal an invalid pack")
 	}
 	if err := nodepack.WriteChecksum(*dir); err != nil {

@@ -23,6 +23,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -66,6 +71,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -348,6 +358,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -391,6 +406,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -436,6 +456,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -479,6 +504,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -524,6 +554,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -567,6 +602,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -612,6 +652,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -656,6 +701,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -699,6 +749,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -1314,6 +1369,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -3607,6 +3667,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -3650,6 +3715,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -3722,6 +3792,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -3783,6 +3858,7 @@
             "description": "The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded."
           },
           "attempt": {
+            "description": "Which try of this run the row is, counting from one: a try that failed and was made again has a row of its own. A node that continues on failure is tried for each item, and the count goes on over all items of the run, so it can be higher than the node's maxTries.",
             "format": "int64",
             "type": "integer"
           },
@@ -4068,6 +4144,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -4194,6 +4275,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -5193,6 +5279,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -5236,6 +5327,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -5293,6 +5389,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -5336,6 +5437,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -5612,6 +5718,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -6554,7 +6665,7 @@
             "description": "The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."
           },
           "input": {
-            "description": "Optional manual-run input JSON"
+            "description": "The item the run starts with: a JSON object. Omit it, or send null, for an empty item."
           },
           "test": {
             "description": "Mark the run as a test run, as in the run of a saved revision.",
@@ -6595,7 +6706,7 @@
             "type": "string"
           },
           "input": {
-            "description": "Optional manual-run input JSON"
+            "description": "The item the run starts with: a JSON object. Omit it, or send null, for an empty item."
           },
           "test": {
             "description": "Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects.",
@@ -7665,7 +7776,7 @@
             "type": "string"
           },
           "diagnostics": {
-            "description": "What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label",
+            "description": "What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label",
             "items": {
               "$ref": "#/components/schemas/ImportIssue"
             },
@@ -7679,7 +7790,7 @@
             "type": "boolean"
           },
           "warnings": {
-            "description": "What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid",
+            "description": "What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid",
             "items": {
               "$ref": "#/components/schemas/ValidationWarning"
             },
@@ -7868,6 +7979,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -8405,6 +8521,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -10243,12 +10364,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },
@@ -10520,12 +10641,12 @@
             }
           },
           {
-            "description": "Filter value as JSON, repeated; unquoted text stays a string",
+            "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
             "explode": true,
             "in": "query",
             "name": "value",
             "schema": {
-              "description": "Filter value as JSON, repeated; unquoted text stays a string",
+              "description": "Filter value as JSON, repeated; unquoted text stays a string. Send one for every condition, empty for isEmpty and isNotEmpty; leave it out only when every condition is one of those two",
               "items": {
                 "type": "string"
               },

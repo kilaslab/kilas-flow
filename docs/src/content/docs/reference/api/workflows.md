@@ -264,9 +264,9 @@ Can be missing: `warnings`.
 
 | Field | Description |
 | --- | --- |
-| `diagnostics` | What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
+| `diagnostics` | What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label. |
 | `valid` | True when the document compiles and would run. |
-| `warnings` | What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid. |
+| `warnings` | What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid. |
 
 **Embed sessions** need `workflow:read`.
 
@@ -598,7 +598,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 | --- | --- | --- |
 | `destinationMode` | string | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. One of `inclusive` or `exclusive`. |
 | `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. |
-| `input` | any | Optional manual-run input JSON. |
+| `input` | any | The item the run starts with: a JSON object. Omit it, or send null, for an empty item. |
 | `test` | boolean | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
 | `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 | `workflowVersionId` | string | Revision to run. Omit to run the workflow's latest revision. |
@@ -705,7 +705,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run-draft" \
 | `document.schemaVersion` | integer, required |  |
 | `document.settings` | object, required |  |
 | `document.tags` | array of string | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=. |
-| `input` | any | Optional manual-run input JSON. |
+| `input` | any | The item the run starts with: a JSON object. Omit it, or send null, for an empty item. |
 | `test` | boolean | Mark the run as a test run, as in the run of a saved revision. |
 | `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 
