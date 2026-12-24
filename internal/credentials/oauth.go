@@ -306,7 +306,9 @@ type OAuthState struct {
 	CredentialID string `json:"credentialId"`
 	Origin       string `json:"origin,omitempty"`
 	NonceHash    string `json:"nonce,omitempty"`
-	Expiry       int64  `json:"exp"`
+	// Target is OAuthTarget of the credential as Connect was pressed.
+	Target string `json:"target,omitempty"`
+	Expiry int64  `json:"exp"`
 }
 
 // OAuthStateKeyInfo is the HKDF purpose the OAuth signing key is derived from
