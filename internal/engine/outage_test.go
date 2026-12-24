@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,18 +22,29 @@ import (
 // is registered on.
 type outage struct {
 	away atomic.Bool
-	// stalls makes a statement wait for the end of the outage and then succeed,
-	// as on a server that was paused. Otherwise it is refused.
-	stalls bool
+	kind string
 }
+
+const (
+	// refuses answers every statement with an error.
+	refuses = "refused"
+	// stalls keeps a statement waiting until the outage is over, as a server
+	// does that was paused.
+	stalls = "stalled"
+	// readOnly refuses only what changes or locks a row, as a standby does.
+	readOnly = "read-only"
+)
 
 func (cut *outage) register(t *testing.T, db *database.DB) {
 	t.Helper()
-	before := func(tx *gorm.DB) {
+	statement := func(tx *gorm.DB, writes bool) {
 		if !cut.away.Load() {
 			return
 		}
-		if !cut.stalls {
+		if _, locks := tx.Statement.Clauses["FOR"]; cut.kind == readOnly && !writes && !locks {
+			return
+		}
+		if cut.kind != stalls {
 			_ = tx.AddError(errors.New("connection refused"))
 			return
 		}
@@ -45,13 +57,15 @@ func (cut *outage) register(t *testing.T, db *database.DB) {
 			}
 		}
 	}
+	before := func(tx *gorm.DB) { statement(tx, false) }
+	change := func(tx *gorm.DB) { statement(tx, true) }
 	callbacks := db.Callback()
 	for name, err := range map[string]error{
 		"row":    callbacks.Row().Before("*").Register("test:outage", before),
 		"query":  callbacks.Query().Before("*").Register("test:outage", before),
 		"raw":    callbacks.Raw().Before("*").Register("test:outage", before),
-		"update": callbacks.Update().Before("*").Register("test:outage", before),
-		"create": callbacks.Create().Before("*").Register("test:outage", before),
+		"update": callbacks.Update().Before("*").Register("test:outage", change),
+		"create": callbacks.Create().Before("*").Register("test:outage", change),
 	} {
 		if err != nil {
 			t.Fatalf("register the outage on %s: %v", name, err)
@@ -60,29 +74,36 @@ func (cut *outage) register(t *testing.T, db *database.DB) {
 }
 
 // Two processes each run a workflow when the database goes away for longer than
-// a lease. Both runs go on, and neither process may take the other's when it is
-// back, whichever of them hears from it first.
+// a lease. Both runs go on, and no process may take another's when it is back,
+// whichever of them hears from it first. The run of a third, which died before,
+// is still taken over.
 func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 	for _, mode := range []struct {
-		name   string
-		stalls bool
-		// busy has no worker look for work until the outage is over.
-		busy bool
+		kind string
+		// others is what else looks for work: a "spare" worker of each process,
+		// one that comes "free" when the outage is over, a process with nothing
+		// of its own that is "idle" throughout, or one "started" when it is over.
+		others string
 	}{
-		{"refused, with a worker to spare", false, false},
-		{"refused, with every worker busy", false, true},
-		{"stalled, with every worker busy", true, true},
+		{refuses, "spare"},
+		{refuses, "free"},
+		{refuses, "started"},
+		{stalls, "free"},
+		{readOnly, "idle"},
 	} {
-		t.Run(mode.name, func(t *testing.T) {
+		t.Run(mode.kind+", "+mode.others, func(t *testing.T) {
 			tenant := repository.TenantScope{ID: "drv-outage"}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			const lease = 3 * time.Second
 
 			release := make(chan struct{})
-			var starts atomic.Int32
-			hold := func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
-				starts.Add(1)
+			var mu sync.Mutex
+			started := map[string]int{}
+			hold := func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+				mu.Lock()
+				started[request.Execution.ID]++
+				mu.Unlock()
 				select {
 				case <-release:
 				case <-ctx.Done():
@@ -114,23 +135,24 @@ func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 				t.Fatalf("SaveDraft() error = %v", err)
 			}
 			store := repository.NewExecutionStore(db.DB)
-			awaitStarts := func(want int32) {
-				t.Helper()
-				for deadline := time.Now().Add(15 * time.Second); starts.Load() < want; time.Sleep(10 * time.Millisecond) {
-					if time.Now().After(deadline) {
-						t.Fatalf("%d runs started, want %d", starts.Load(), want)
-					}
-				}
+			startsOf := func(id string) int {
+				mu.Lock()
+				defer mu.Unlock()
+				return started[id]
 			}
-
-			var cuts []*outage
-			var ids []string
-			var services []*engine.Service
-			for index, worker := range []string{"outage-a", "outage-b"} {
+			queue := func() string {
+				t.Helper()
+				record, err := store.QueueManualLatest(ctx, tenant, "drv_wf_outage", catalog, "", json.RawMessage(`{"n":1}`))
+				if err != nil {
+					t.Fatalf("QueueManualLatest() error = %v", err)
+				}
+				return record.ID
+			}
+			process := func(worker string) (*engine.Service, *outage) {
+				t.Helper()
 				own, _ := multiprocessPostgres(t, tenant)
-				cut := &outage{stalls: mode.stalls}
+				cut := &outage{kind: mode.kind}
 				cut.register(t, own)
-				cuts = append(cuts, cut)
 				service, err := engine.NewService(engine.ServiceDeps{
 					Executions: repository.NewExecutionStore(own.DB), Catalog: catalog, Runner: engine.NewRunner(executors),
 					WorkerID: worker, DefaultTimeout: time.Minute, LeaseDuration: lease,
@@ -138,29 +160,52 @@ func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 				if err != nil {
 					t.Fatalf("NewService(%s) error = %v", worker, err)
 				}
-				services = append(services, service)
-				// One run at a time, so that each process holds one of them.
-				record, err := store.QueueManualLatest(ctx, tenant, "drv_wf_outage", catalog, "", json.RawMessage(`{"n":1}`))
-				if err != nil {
-					t.Fatalf("QueueManualLatest() error = %v", err)
-				}
-				ids = append(ids, record.ID)
-				go func() { _, _ = service.RunOnce(ctx) }()
-				awaitStarts(int32(index + 1))
+				return service, cut
 			}
-			spare := func(service *engine.Service) {
+			pool := func(service *engine.Service) {
 				t.Helper()
 				if err := service.Start(ctx, 1); err != nil {
 					t.Fatalf("Start() error = %v", err)
 				}
 			}
-			if !mode.busy {
-				spare(services[0])
-				spare(services[1])
+
+			var cuts []*outage
+			var live []string
+			var services []*engine.Service
+			if mode.others == "idle" {
+				service, cut := process("outage-idle")
+				pool(service)
+				cuts = append(cuts, cut)
+				// Nothing is queued yet, and a run queued now would be its own.
+				time.Sleep(lease / 2)
+			}
+			for _, worker := range []string{"outage-a", "outage-b"} {
+				service, cut := process(worker)
+				services, cuts = append(services, service), append(cuts, cut)
+				if mode.others == "idle" {
+					cuts[0].away.Store(true)
+				}
+				// One run at a time, so that each process holds one of them.
+				id := queue()
+				go func() { _, _ = service.RunOnce(ctx) }()
+				for deadline := time.Now().Add(15 * time.Second); startsOf(id) == 0; time.Sleep(10 * time.Millisecond) {
+					if time.Now().After(deadline) {
+						t.Fatalf("the run of %s did not start", worker)
+					}
+				}
+				live = append(live, id)
+			}
+			dead := queue()
+			if record, _, found, err := store.ClaimNext(ctx, "outage-dead", time.Now().Add(lease)); err != nil || !found || record.ID != dead {
+				t.Fatalf("ClaimNext() = %q, %v, %v, want %q", record.ID, found, err, dead)
+			}
+			if mode.others == "spare" {
+				pool(services[0])
+				pool(services[1])
 			}
 			owners := func() map[string]string {
 				held := map[string]string{}
-				for _, id := range ids {
+				for _, id := range live {
 					var owner string
 					if err := db.Raw("SELECT lease_owner FROM executions WHERE id = ?", id).Scan(&owner).Error; err != nil {
 						t.Fatalf("read the lease owner: %v", err)
@@ -177,10 +222,20 @@ func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 			time.Sleep(lease + lease/2)
 			// The first process hears from the database a little before the
 			// second does.
+			if mode.others == "started" {
+				service, _ := process("outage-started")
+				pool(service)
+				time.Sleep(lease / 16)
+			}
 			for index, cut := range cuts {
 				cut.away.Store(false)
-				if mode.busy {
-					spare(services[index])
+				if mode.others == "free" {
+					go func() {
+						for ctx.Err() == nil {
+							_, _ = services[index].RunOnce(ctx)
+							time.Sleep(20 * time.Millisecond)
+						}
+					}()
 				}
 				time.Sleep(lease / 16)
 			}
@@ -191,11 +246,8 @@ func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 					t.Errorf("run %s went from %q to %q", id, before[id], owner)
 				}
 			}
-			if got := starts.Load(); got != 2 {
-				t.Errorf("the node started %d times for 2 runs", got)
-			}
 			close(release)
-			for _, id := range ids {
+			for _, id := range append(live, dead) {
 				for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 					record, err := store.Get(ctx, tenant, id)
 					if err != nil {
@@ -207,6 +259,9 @@ func TestProcessesKeepTheirRunsThroughADatabaseOutageOnPostgres(t *testing.T) {
 					if time.Now().After(deadline) {
 						t.Fatalf("run %s is %q, want it succeeded", id, record.Status)
 					}
+				}
+				if got := startsOf(id); got != 1 {
+					t.Errorf("the node of run %s started %d times", id, got)
 				}
 			}
 		})

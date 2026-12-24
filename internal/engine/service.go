@@ -473,6 +473,15 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err != nil || !claimed {
 		return claimed, err
 	}
+	// A database that took most of the lease to answer the claim may have given
+	// the run to another worker since. The first step waits until that is known.
+	if lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3 {
+		leaseUntil = time.Now().Add(lease)
+		held, err := service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, leaseUntil.UTC())
+		if err != nil || !held {
+			return true, err
+		}
+	}
 	defer func() {
 		if value := recover(); value != nil {
 			// Outside the graph, which guarded covers. Left running, the
@@ -1421,6 +1430,9 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 	service.startOnce.Do(func() {
 		service.capacity = maxConcurrent
 		claimCtx, runCtx := service.lifecycle.start(ctx)
+		if store, ok := service.executions.(interface{ ServeWorkers(time.Duration) }); ok {
+			store.ServeWorkers(service.leaseDurationOrDefault())
+		}
 		for index := 1; index <= maxConcurrent; index++ {
 			workerID := fmt.Sprintf("%s-%d", service.workerID, index)
 			service.workers.Add(1)
