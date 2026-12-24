@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -138,8 +139,12 @@ func itemListParserToN8N(node workflow.Node) (map[string]any, []Lossy) {
 }
 
 // itemListSchema is the schema a list parser holds an answer to, as text, or
-// nil when the parser does not say what an item is.
+// nil when the parser does not say what an item is. An expression says so only
+// when it runs, and the list around it cannot be written then.
 func itemListSchema(node workflow.Node) any {
+	if expression.IsExpression(node.Parameters["jsonSchema"]) {
+		return nil
+	}
 	schema, _, err := ai.ParseOutputSchema(node.Parameters)
 	if err != nil {
 		return nil

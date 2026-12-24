@@ -48,6 +48,8 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 		"parser, a list of objects": {parser, map[string]any{"schemaType": "itemList", "jsonSchema": `{"type":"object"}`, "maxRetries": 0.0},
 			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "manual", "autoFix": false,
 				"inputSchema": "{\n  \"items\": {\n    \"type\": \"object\"\n  },\n  \"type\": \"array\"\n}"}, nil},
+		"parser, a list of what an expression says": {parser, map[string]any{"schemaType": "itemList", "jsonSchema": map[string]any{"mode": "expression", "value": "{{ $json.schema }}"}, "maxRetries": 0.0},
+			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "manual", "autoFix": false}, []string{"jsonSchema"}},
 		"parser, the schema alone": {parser, map[string]any{"jsonSchema": map[string]any{"type": "object"}, "maxRetries": 0.0},
 			langchain + "outputParserStructured", 1.3, map[string]any{"schemaType": "manual", "autoFix": false, "inputSchema": "{\n  \"type\": \"object\"\n}"}, nil},
 		"parser, nothing": {parser, map[string]any{"schemaType": "exampleJson", "maxRetries": 0.0},
