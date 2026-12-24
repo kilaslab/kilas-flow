@@ -799,6 +799,7 @@ func run(args []string) error {
 	eventBroker := events.NewBroker(events.BrokerOptions{})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
+	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -926,7 +927,7 @@ func run(args []string) error {
 		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
-		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
+		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator).WithAdvisor(nodes.DatastoreAdvice(datastoreEngine)),
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
@@ -995,6 +996,9 @@ func run(args []string) error {
 			return fmt.Errorf("register the capacity gauge: %w", err)
 		}
 		if err := registerTenantLoadGauges(metricsRegistry, executions); err != nil {
+			return err
+		}
+		if err := watchEventStreams(metricsRegistry, eventStreams); err != nil {
 			return err
 		}
 	}
@@ -1317,6 +1321,7 @@ func run(args []string) error {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
 		TriggerCoordinator:  triggerCoordinator,
+		ActivationAdvisor:   nodes.DatastoreAdvice(datastoreEngine),
 		Events:              eventBroker,
 		EmbedIssuer:         embedIssuer,
 		Tenants:             handlers.NewSignInTenants(signIn),
@@ -2596,6 +2601,34 @@ func registerTenantLoadGauges(registry *metrics.Registry, load tenantLoad) error
 		}); err != nil {
 			return fmt.Errorf("register the %s gauge: %w", gauge.name, err)
 		}
+	}
+	return nil
+}
+
+// watchEventStreams has the registry report the event streams this process
+// holds, those it turns away and lets go, and the events sent to them.
+func watchEventStreams(registry *metrics.Registry, streams *eventstream.Hub) error {
+	streams.WatchedBy(registry)
+	if err := registry.RegisterGauge("kilasflow_event_streams_open",
+		"Event streams this process holds open right now.",
+		func(context.Context) (float64, error) { return float64(streams.Open()), nil }); err != nil {
+		return fmt.Errorf("register the open event streams gauge: %w", err)
+	}
+	if err := registry.RegisterGauge("kilasflow_event_stream_capacity",
+		"The webhook.max_streams this process was started with.",
+		func(context.Context) (float64, error) { return float64(streams.Capacity()), nil }); err != nil {
+		return fmt.Errorf("register the event stream capacity gauge: %w", err)
+	}
+	if err := registry.RegisterTenantGauge("kilasflow_tenant_event_streams_open",
+		"Event streams this process holds open right now, per tenant.",
+		func(context.Context) (map[string]float64, error) {
+			open := map[string]float64{}
+			for tenant, count := range streams.OpenByTenant() {
+				open[tenant] = float64(count)
+			}
+			return open, nil
+		}); err != nil {
+		return fmt.Errorf("register the tenants' event streams gauge: %w", err)
 	}
 	return nil
 }

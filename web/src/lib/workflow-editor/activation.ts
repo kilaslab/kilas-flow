@@ -63,8 +63,10 @@ export function activationNotices(
 		nodeID: notice.nodeId,
 		nodeName: namesByID.get(notice.nodeId) || notice.nodeId || notice.nodeType,
 		nodeType: notice.nodeType,
-		message: notice.message,
-		url: copyableURL(notice.message)
+		message: localizeServerMessage(notice.message),
+		// A data table notice may quote a value that is a URL, which is nothing
+		// to paste anywhere.
+		url: notice.nodeType.startsWith('kilasflow.datastore') ? null : copyableURL(notice.message)
 	}));
 }
 

@@ -28,6 +28,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/events" \
 
 | Body field | Type | Description |
 | --- | --- | --- |
+| `customData` | object | Labels for each run this event starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. |
 | `eventId` | string | The host's own identifier for this event. When Idempotency-Key is absent it is the idempotency key, and it deduplicates per workflow either way: publishing the same eventId again reaches each workflow once within a five-minute window. |
 | `occurredAt` | string | When the event happened on the host's clock. Absent means the server stamps the publish time. |
 | `payload` | any | The event's body, carried through to each workflow as the trigger item's payload. |

@@ -42,8 +42,11 @@ type Workflows struct {
 	// it a workflow still activates and routes, it simply never tells a remote
 	// service where to deliver.
 	triggers TriggerCoordinator
-	tenants  TenantResolver
-	waker    ExecutionWaker
+	// advisor names the steps of a switched-on revision that cannot work.
+	// Optional: without it an activation carries only its triggers' notices.
+	advisor activation.Advisor
+	tenants TenantResolver
+	waker   ExecutionWaker
 	// sessions drops a workflow's retained agent conversations on delete.
 	// Optional: without it deletion still removes the workflow, and the
 	// conversations age out under retention instead.
@@ -521,7 +524,7 @@ type ExecutionResource struct {
 	WaitingChatMessage *string                    `json:"waitingChatMessage,omitempty" doc:"The question a Respond to Chat node asked, for a run waiting on the chat's reply only"`
 	WaitingQuestion    string                     `json:"waitingQuestion,omitempty" doc:"What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens"`
 	NodeRuns           []ExecutionNodeRunResource `json:"nodeRuns"`
-	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
+	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
 }
 
 type executionOutput struct {
@@ -571,7 +574,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.ListVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "publish-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/publish",
-		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.PublishVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "restore-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/restore",
@@ -591,7 +594,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.Delete)
 	huma.Register(api, huma.Operation{
 		OperationID: "activate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/activate",
-		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Activate latest workflow revision", Description: "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.Activate)
 	huma.Register(api, huma.Operation{
 		OperationID: "deactivate-workflow", Method: http.MethodPost, Path: "/workflows/{id}/deactivate",
@@ -844,7 +847,7 @@ func (handler *Workflows) ListVersions(ctx context.Context, input *listWorkflowV
 
 // PublishVersion pins one named revision as the version production traffic
 // runs.
-func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVersionInput) (*workflowOutput, error) {
+func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVersionInput) (*activationOutput, error) {
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
@@ -857,14 +860,14 @@ func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVers
 	tenant := handler.tenant(ctx)
 	// Through the lifecycle, so that a trigger only this revision has is
 	// registered with its service, as an activation registers it.
-	stored, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
+	stored, notices, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
 	if problem := triggerProblem(err); problem != nil {
 		return nil, problem
 	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
+	return &activationOutput{Body: activationResource(ctx, stored, notices)}, nil
 }
 
 // triggerProblem answers an activation or a publish whose trigger could not
@@ -1089,7 +1092,7 @@ func (handler *Workflows) lifecycle() *activation.Manager {
 	if handler.triggers != nil {
 		triggers = handler.triggers
 	}
-	return activation.New(handler.workflows, handler.catalog, triggers)
+	return activation.New(handler.workflows, handler.catalog, triggers).WithAdvisor(handler.advisor)
 }
 
 // Run validates the latest draft and records a queued manual request. The
@@ -1528,6 +1531,13 @@ func (handler *Workflows) WithSessionMemory(sessions SessionForgetter) *Workflow
 // WithTriggers attaches the lifecycle coordinator.
 func (handler *Workflows) WithTriggers(coordinator TriggerCoordinator) *Workflows {
 	handler.triggers = coordinator
+	return handler
+}
+
+// WithActivationAdvisor adds what an advisor says about a revision to the
+// notices of its activation.
+func (handler *Workflows) WithActivationAdvisor(advisor activation.Advisor) *Workflows {
+	handler.advisor = advisor
 	return handler
 }
 

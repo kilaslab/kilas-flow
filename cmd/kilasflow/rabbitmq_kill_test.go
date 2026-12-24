@@ -145,7 +145,7 @@ func TestAKilledServerLosesNoRabbitMQMessage(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close() })
 			runs := func() (contents map[string]int, total int) {
 				var inputs [][]byte
-				if err := db.DB.Table("executions").Where("\"trigger\" = 'poll'").Pluck("input", &inputs).Error; err != nil {
+				if err := db.DB.Table("executions").Where("\"trigger\" = 'queue'").Pluck("input", &inputs).Error; err != nil {
 					t.Fatal(err)
 				}
 				contents = map[string]int{}
