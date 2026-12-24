@@ -17,9 +17,8 @@ import { propertyVisible, withDefaults } from './visibility';
  * The one group of a repeatable fixedCollection, or null when the property is
  * not one.
  *
- * Only the single-group form is recognised. n8n's multi-group fixedCollection
- * lets the user choose which kind of entry to add, and a control that guessed at
- * that would look finished while quietly being unable to express half the shape.
+ * Only the single-group form is recognised. One with several kinds of entry is
+ * read by `kindsOfEntry`, as a list of these.
  */
 export function repeatedGroup(property: PropertyDefinition): PropertyGroup | null {
 	if (property.kind !== 'fixedCollection') return null;
@@ -119,6 +118,59 @@ export function rowsShow(property: PropertyDefinition, value: unknown): boolean 
 	if (list === undefined || list === null) return true;
 	const whole = property.typeOptions?.jsonValue ?? false;
 	return Array.isArray(list) && list.every((entry) => typeof entry === 'object' && entry !== null && !Array.isArray(entry) && !isExpression(entry) && !(whole && holdsMore(group, entry)));
+}
+
+/** One kind of entry of a collection that has several, with its own share of what is stored. */
+export interface KindOfEntry {
+	property: PropertyDefinition;
+	value: Record<string, unknown> | undefined;
+}
+
+/**
+ * A repeatable collection with several groups as one repeatable collection for
+ * each: Google Analytics' conditions, which are string, list or number filters,
+ * each with fields of its own. Every group is stored as a list under its own key,
+ * so the parts share nothing. Null for any other property, and for a value that
+ * rows would leave something out of, which is shown as JSON. A part is no
+ * `jsonValue`: the whole is what an expression can take the place of.
+ */
+export function kindsOfEntry(property: PropertyDefinition, value: unknown): KindOfEntry[] | null {
+	const groups = property.groups ?? [];
+	if (property.kind !== 'fixedCollection' || !(property.typeOptions?.multipleValues ?? false) || groups.length < 2) return null;
+	const stored = storedKinds(property, value);
+	if (!stored || Object.keys(stored).some((key) => !groups.some((group) => group.key === key))) return null;
+	const kinds = groups.map((group) => ({
+		property: {
+			...property,
+			label: group.label,
+			description: undefined,
+			required: false,
+			groups: [group],
+			typeOptions: { ...property.typeOptions, multipleValueButtonText: undefined, jsonValue: undefined }
+		},
+		value: Object.hasOwn(stored, group.key) ? { [group.key]: stored[group.key] } : undefined
+	}));
+	return kinds.every((kind) => rowsShow({ ...property, groups: kind.property.groups }, kind.value)) ? kinds : null;
+}
+
+/** The whole collection with the rows of one kind replaced. A kind without rows leaves nothing behind. */
+export function writeKindOfEntry(property: PropertyDefinition, value: unknown, kind: KindOfEntry, next: unknown): Record<string, unknown> {
+	const whole = { ...storedKinds(property, value), ...(next as Record<string, unknown>) };
+	for (const group of kind.property.groups ?? []) {
+		const rows = whole[group.key];
+		if (Array.isArray(rows) && rows.length === 0) delete whole[group.key];
+	}
+	return whole;
+}
+
+/** The lists of a collection with several groups by their key, as its form reads them. Null for anything else. */
+function storedKinds(property: PropertyDefinition, value: unknown): Record<string, unknown> | null {
+	const read = formValue(property, value);
+	if (Array.isArray(read) && read.length === 0) return {};
+	const object = groupValue(read);
+	if (!object) return null;
+	const reads = property.typeOptions?.jsonValue ? parsedText : (list: unknown) => list;
+	return Object.fromEntries(Object.entries(object.value ?? {}).map(([key, list]) => [key, reads(list)]));
 }
 
 /** A row and the id the editor knows it by, which is never written into the document. */
