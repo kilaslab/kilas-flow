@@ -323,6 +323,10 @@ func (c *client) explain(err error) error {
 	if refused := c.guard.refused(); refused != nil {
 		return refused
 	}
+	var leaderless *leaderlessError
+	if errors.As(err, &leaderless) {
+		return err
+	}
 	// Without the cluster's own words, which could repeat what it was sent.
 	for _, refusal := range []error{kerr.SaslAuthenticationFailed, kerr.UnsupportedSaslMechanism, kerr.IllegalSaslState} {
 		if errors.Is(err, refusal) {
@@ -599,13 +603,15 @@ func (g *guard) lastFailure() error {
 }
 
 // unreachable is a broker the client still wants and has not reached for longer
-// than patience. One it stopped asking for left the cluster.
-func (g *guard) unreachable(patience time.Duration) error {
+// than patience. One it stopped asking for left the cluster, and so has one that
+// is not among brokers, the addresses the cluster gave last: it is down, and the
+// library may go on trying it because the credential names it.
+func (g *guard) unreachable(patience time.Duration, brokers map[string]bool) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := time.Now()
-	for _, failure := range g.failing {
-		if now.Sub(failure.since) > patience && now.Sub(failure.latest) < patience/2 {
+	for address, failure := range g.failing {
+		if brokers[address] && now.Sub(failure.since) > patience && now.Sub(failure.latest) < patience/2 {
 			return failure.err
 		}
 	}

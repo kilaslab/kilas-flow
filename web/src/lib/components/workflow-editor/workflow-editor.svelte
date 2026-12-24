@@ -129,6 +129,7 @@
 		resolveDefinition,
 		toggleNodesDisabled,
 		setPinnedData,
+		startLeadsTo,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -165,6 +166,7 @@
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
+	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
 	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
@@ -2222,8 +2224,46 @@
 		projectDocument();
 		const duration = revealDuration(displayed.nodes?.length ?? 0);
 		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
+		drawInSlices(duration > 0 ? null : to);
 		void flow.setViewport(to, { duration });
 	}
+
+	/**
+	 * Holds back most of the tiles that a view brings, and lets them follow frame
+	 * by frame, or all with the next press. Without a view, all are let in now.
+	 */
+	function drawInSlices(to: Viewport | null) {
+		stopSlices?.();
+		const drawn = new Set(Array.from(canvasRegion?.querySelectorAll<HTMLElement>('.svelte-flow__node') ?? [], (tile) => tile.dataset.id ?? ''));
+		let left = to ? tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight }) : [];
+		const show = () => {
+			const next = leaveOut({ nodes, edges }, new Set(left));
+			nodes = next.nodes;
+			edges = next.edges;
+		};
+		// Also with nothing to hold back: one that was cut short may have left some out.
+		show();
+		if (left.length === 0) return;
+		const all = () => drawInSlices(null);
+		const follow = () => {
+			left = left.slice(TILES_PER_FRAME);
+			if (left.length === 0) return all();
+			show();
+			frame = requestAnimationFrame(follow);
+		};
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
+		addEventListener('keydown', all, true);
+		addEventListener('pointerdown', all, true);
+		stopSlices = () => {
+			stopSlices = null;
+			cancelAnimationFrame(frame);
+			removeEventListener('keydown', all, true);
+			removeEventListener('pointerdown', all, true);
+		};
+	}
+	/** Ends the drawing in slices, and leaves out what still is. */
+	let stopSlices: (() => void) | null = null;
+	$effect(() => () => stopSlices?.());
 	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
 	let cancelTidy: (() => void) | null = null;
 	$effect(() => () => cancelTidy?.());
@@ -2950,11 +2990,15 @@
 	/**
 	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
 	 * It starts the way the last run did, so the server can feed that run's
-	 * outputs where they still hold and execute only what changed.
+	 * outputs where they still hold and execute only what changed. After a reload
+	 * the editor knows of no run, and that run's trigger may be gone or lead
+	 * elsewhere: then no trigger is named, and the server picks where to start. It
+	 * names no input either way, and gets that run's.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
-		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		const started = lastRun?.triggerNodeId;
+		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
 			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {

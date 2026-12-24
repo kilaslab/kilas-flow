@@ -18,9 +18,9 @@ not have to be active.
 | Chat | A message in the chat below the canvas. Sending one saves your changes. |
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
-previous nodes**, in the right-click menu, stops just before it. Both use the outputs of
-your last run where nothing changed, so press **Execute** once first, also after you
-reload the editor. **Stop run** ends a run.
+previous nodes**, in the right-click menu, stops just before it. Both start with the data
+of your last run and use its outputs where nothing changed, so press **Execute** once
+first. **Stop run** ends a run.
 
 These are real runs: a node that sends a message sends it. The **Test run** button with
 the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your

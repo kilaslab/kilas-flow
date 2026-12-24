@@ -8,13 +8,15 @@ import {
 	formValue,
 	groupEntries,
 	groupFields,
+	kindsOfEntry,
 	newGroupEntry,
 	repeatedGroup,
 	rowsShow,
 	singleGroup,
 	visibleGroupFields,
 	writeGroupEntries,
-	writeGroupField
+	writeGroupField,
+	writeKindOfEntry
 } from './fixed-collection';
 
 /** The Schedule Trigger's rule, cut down to the fields this test needs. */
@@ -60,9 +62,6 @@ describe('repeatedGroup', () => {
 		expect(repeatedGroup({ ...rule, typeOptions: {} })).toBeNull();
 	});
 
-	// n8n's multi-group form lets the user choose which kind of entry to add.
-	// A control that guessed at that would look finished while being unable to
-	// express half the shape, so it stays on the JSON fallback instead.
 	it('declines a collection with more than one group', () => {
 		expect(
 			repeatedGroup({
@@ -267,5 +266,62 @@ describe('the rows the editor follows', () => {
 		expect(ids(typed)).toEqual(ids(rows));
 		expect(ids(follow(typed, { text: 'ab' }, { text: 'abc' }))).toEqual(ids(rows));
 		expect(new Set(ids(follow(typed, { text: 'ab' }, { text: 'ab' }, { text: 'ab' }))).size).toBe(3);
+	});
+});
+
+describe('a collection with several kinds of entry', () => {
+	const text = (key: string): PropertyDefinition => ({ key, label: key, kind: 'string', required: false, default: 'x' });
+	const order: PropertyDefinition = {
+		key: 'order',
+		label: 'Order by',
+		description: 'What comes first.',
+		kind: 'fixedCollection',
+		required: true,
+		typeOptions: { multipleValues: true, multipleValueButtonText: 'Add order' },
+		groups: [
+			{ key: 'metric', label: 'By metric', fields: [text('metricName')] },
+			{ key: 'dimension', label: 'By dimension', fields: [text('dimensionName')] }
+		]
+	};
+
+	it('is one repeatable collection for each kind, named after it', () => {
+		const stored = { dimension: [{ dimensionName: 'city' }] };
+		const kinds = kindsOfEntry(order, stored)!;
+		expect(kinds.map((kind) => [kind.property.label, repeatedGroup(kind.property)?.key, kind.value])).toEqual([
+			['By metric', 'metric', undefined],
+			['By dimension', 'dimension', { dimension: [{ dimensionName: 'city' }] }]
+		]);
+		// The button would say the same for each, and the heading above has the rest.
+		expect(kinds[0].property.typeOptions?.multipleValueButtonText).toBeUndefined();
+		expect(kinds[0].property.description).toBeUndefined();
+
+		const rows = writeGroupEntries(kinds[0].property.groups![0], kinds[0].value, [{ metricName: 'users' }]);
+		const both = writeKindOfEntry(order, stored, kinds[0], rows);
+		expect(both).toEqual({ metric: [{ metricName: 'users' }], dimension: [{ dimensionName: 'city' }] });
+		expect(writeKindOfEntry(order, both, kinds[0], { metric: [] })).toEqual(stored);
+		expect(kindsOfEntry(order, undefined)).toHaveLength(2);
+		expect(kindsOfEntry(order, [])).toHaveLength(2);
+	});
+
+	it('reads lists kept as text where the node does, and leaves the expression to the whole', () => {
+		const sent = { ...order, typeOptions: { ...order.typeOptions, jsonValue: true } };
+		const stored = { metric: '[{"metricName":"users"}]', dimension: [{ dimensionName: 'city' }] };
+		for (const value of [stored, JSON.stringify(stored)]) {
+			const kinds = kindsOfEntry(sent, value)!;
+			expect(kinds[0].value).toEqual({ metric: [{ metricName: 'users' }] });
+			expect(kinds.every((kind) => kind.property.typeOptions?.jsonValue === undefined)).toBe(true);
+			expect(writeKindOfEntry(sent, value, kinds[1], { dimension: [] })).toEqual({ metric: [{ metricName: 'users' }] });
+		}
+		expect(kindsOfEntry(order, stored)).toBeNull();
+		expect(kindsOfEntry(sent, { metric: [{ metricName: { mode: 'expression', value: 'x' }, order: { by: 'name' } }] })).toBeNull();
+	});
+
+	it('leaves to JSON what its rows would not show, and any other property to its own control', () => {
+		expect(kindsOfEntry(order, { metric: [{ metricName: 'users' }], other: [] })).toBeNull();
+		expect(kindsOfEntry(order, { metric: 'users' })).toBeNull();
+		expect(kindsOfEntry(order, [{ metricName: 'users' }])).toBeNull();
+		expect(kindsOfEntry(order, { mode: 'expression', value: '{{ $json.order }}' })).toBeNull();
+		expect(kindsOfEntry(rule, undefined)).toBeNull();
+		expect(kindsOfEntry({ ...order, typeOptions: {} }, undefined)).toBeNull();
 	});
 });

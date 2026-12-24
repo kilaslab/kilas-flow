@@ -52,18 +52,8 @@ func (service *Service) partialFor(ctx context.Context, record execution.Record,
 	if err != nil {
 		return nil, err
 	}
-	partial.Reused = reusableOutputs(document, ran, previous.NodeRuns, noInput(record.Input) || bytes.Equal(record.Input, previous.Input))
+	partial.Reused = reusableOutputs(document, ran, previous.NodeRuns, execution.NoInput(record.Input) || bytes.Equal(record.Input, previous.Input))
 	return partial, nil
-}
-
-// noInput reports a run queued without an input of its own. Such a run asks
-// for the step, not for a new start, so what the trigger produced last time
-// still holds for it: "Execute step" after a chat message or a test webhook
-// call works on that message, as it does in n8n's editor. A run that names an
-// input is a new start, and its trigger runs unless the input is the same.
-func noInput(input json.RawMessage) bool {
-	trimmed := bytes.TrimSpace(input)
-	return len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte("{}"))
 }
 
 // reusableOutputs decides which node outputs of an earlier run still hold for
