@@ -1,13 +1,17 @@
 package expression
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
@@ -99,128 +103,131 @@ func init() {
 }
 
 func registerStrings() {
-	register("toUpperCase", fixed(0), stringMethod("toUpperCase", func(text string, _ []any) (any, error) {
-		return strings.ToUpper(text), nil
+	registerE("toUpperCase", fixed(0), changeCase("toUpperCase", strings.ToUpper))
+	registerE("toLowerCase", fixed(0), changeCase("toLowerCase", strings.ToLower))
+	registerE("trim", fixed(0), trimText("trim", strings.TrimSpace))
+	registerE("trimStart", fixed(0), trimText("trimStart", func(text string) string {
+		return strings.TrimLeft(text, " \t\n\r\v\f")
 	}))
-	register("toLowerCase", fixed(0), stringMethod("toLowerCase", func(text string, _ []any) (any, error) {
-		return strings.ToLower(text), nil
+	registerE("trimEnd", fixed(0), trimText("trimEnd", func(text string) string {
+		return strings.TrimRight(text, " \t\n\r\v\f")
 	}))
-	register("trim", fixed(0), stringMethod("trim", func(text string, _ []any) (any, error) {
-		return strings.TrimSpace(text), nil
-	}))
-	register("trimStart", fixed(0), stringMethod("trimStart", func(text string, _ []any) (any, error) {
-		return strings.TrimLeft(text, " \t\n\r\v\f"), nil
-	}))
-	register("trimEnd", fixed(0), stringMethod("trimEnd", func(text string, _ []any) (any, error) {
-		return strings.TrimRight(text, " \t\n\r\v\f"), nil
-	}))
-	register("split", spaces, func(receiver any, args []any) (any, error) {
-		if text, ok := receiver.(string); ok {
-			separator := ""
-			if len(args) > 0 && !isNullish(args[0]) {
-				separator = jsString(args[0])
+	registerE("split", spaces, stringMethod("split", func(e *evaluator, text string, args []any) (any, error) {
+		separator := ""
+		if len(args) > 0 && !isNullish(args[0]) {
+			var err error
+			if separator, err = e.argument(args[0]); err != nil {
+				return nil, err
 			}
-			parts := strings.Split(text, separator)
-			values := make([]any, 0, len(parts))
-			for _, part := range parts {
-				values = append(values, part)
-			}
-			if len(args) > 1 {
-				if limit, ok := indexOf(args[1]); ok && limit >= 0 && limit < len(values) {
-					values = values[:limit]
-				}
-			}
-			return values, nil
 		}
-		return nil, fmt.Errorf("split() needs a string")
-	})
+		limit := math.MaxInt
+		if len(args) > 1 {
+			if count, ok := indexOf(args[1]); ok && count >= 0 {
+				limit = count
+			}
+		}
+		if separator == "" {
+			return e.characters(text, limit)
+		}
+		return e.splitText(text, separator, limit)
+	}))
 	// replace replaces the FIRST occurrence, which is what JavaScript does and
 	// what the imported expressions assume; replaceAll replaces every one.
-	register("replace", fixed(2), stringMethod("replace", func(text string, args []any) (any, error) {
-		return strings.Replace(text, jsString(args[0]), jsString(args[1]), 1), nil
+	registerE("replace", fixed(2), replaceText("replace", 1))
+	registerE("replaceAll", fixed(2), replaceText("replaceAll", -1))
+	registerE("startsWith", oneOrTwo, stringMethod("startsWith", func(e *evaluator, text string, args []any) (any, error) {
+		start, err := e.argument(args[0])
+		return strings.HasPrefix(text, start), err
 	}))
-	register("replaceAll", fixed(2), stringMethod("replaceAll", func(text string, args []any) (any, error) {
-		search := jsString(args[0])
-		if search == "" {
-			return text, nil
-		}
-		return strings.ReplaceAll(text, search, jsString(args[1])), nil
+	registerE("endsWith", oneOrTwo, stringMethod("endsWith", func(e *evaluator, text string, args []any) (any, error) {
+		end, err := e.argument(args[0])
+		return strings.HasSuffix(text, end), err
 	}))
-	register("startsWith", oneOrTwo, stringMethod("startsWith", func(text string, args []any) (any, error) {
-		return strings.HasPrefix(text, jsString(args[0])), nil
-	}))
-	register("endsWith", oneOrTwo, stringMethod("endsWith", func(text string, args []any) (any, error) {
-		return strings.HasSuffix(text, jsString(args[0])), nil
-	}))
-	register("indexOf", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("indexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		switch typed := receiver.(type) {
 		case string:
-			return float64(strings.Index(typed, jsString(args[0]))), nil
+			position, err := e.search(typed, args[0], strings.Index)
+			return float64(position), err
 		case []any:
-			return float64(indexInList(typed, args[0])), nil
+			position, err := e.indexInList(typed, args[0])
+			return float64(position), err
 		default:
 			return nil, fmt.Errorf("indexOf() needs a string or a list")
 		}
 	})
-	register("lastIndexOf", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("lastIndexOf", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		switch typed := receiver.(type) {
 		case string:
-			return float64(strings.LastIndex(typed, jsString(args[0]))), nil
+			position, err := e.search(typed, args[0], strings.LastIndex)
+			return float64(position), err
 		case []any:
-			return float64(lastIndexInList(typed, args[0])), nil
+			position, err := e.lastIndexInList(typed, args[0])
+			return float64(position), err
 		default:
 			return nil, fmt.Errorf("lastIndexOf() needs a string or a list")
 		}
 	})
-	register("slice", spaces, func(receiver any, args []any) (any, error) {
+	registerE("slice", spaces, func(e *evaluator, receiver any, args []any) (any, error) {
 		switch typed := receiver.(type) {
 		case string:
-			start, end := sliceBounds(args, len([]rune(typed)))
-			return string([]rune(typed)[start:end]), nil
+			_, length, err := e.walk(typed, math.MaxInt)
+			if err != nil {
+				return nil, err
+			}
+			start, end := sliceBounds(args, length)
+			return e.between(typed, start, end)
 		case []any:
 			start, end := sliceBounds(args, len(typed))
+			if err := e.charge((end - start) / entryRate); err != nil {
+				return nil, err
+			}
+			if err := e.holdList(end - start); err != nil {
+				return nil, err
+			}
 			return append([]any{}, typed[start:end]...), nil
 		default:
 			return nil, fmt.Errorf("slice() needs a string or a list")
 		}
 	})
-	register("substring", spaces, stringMethod("substring", func(text string, args []any) (any, error) {
-		runes := []rune(text)
-		start := clampIndex(numberOr(args, 0, 0), len(runes))
-		end := clampIndex(numberOr(args, 1, len(runes)), len(runes))
-		if start > end {
-			start, end = end, start
+	registerE("substring", spaces, stringMethod("substring", func(e *evaluator, text string, args []any) (any, error) {
+		_, length, err := e.walk(text, math.MaxInt)
+		if err != nil {
+			return nil, err
 		}
-		return string(runes[start:end]), nil
+		start := clampIndex(numberOr(args, 0, 0), length)
+		end := clampIndex(numberOr(args, 1, length), length)
+		return e.between(text, min(start, end), max(start, end))
 	}))
-	register("charAt", fixed(1), stringMethod("charAt", func(text string, args []any) (any, error) {
-		runes := []rune(text)
+	registerE("charAt", fixed(1), stringMethod("charAt", func(e *evaluator, text string, args []any) (any, error) {
 		position, _ := indexOf(args[0])
-		if position < 0 || position >= len(runes) {
+		if position < 0 {
 			return "", nil
 		}
-		return string(runes[position]), nil
+		char, _, err := e.charAt(text, position)
+		return char, err
 	}))
-	register("at", fixed(1), func(receiver any, args []any) (any, error) {
+	registerE("at", fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+		position, ok := indexOf(args[0])
+		if !ok {
+			return Undefined, nil
+		}
 		switch typed := receiver.(type) {
 		case string:
-			runes := []rune(typed)
-			position, ok := indexOf(args[0])
-			if !ok {
-				return Undefined, nil
-			}
 			if position < 0 {
-				position += len(runes)
+				_, length, err := e.walk(typed, math.MaxInt)
+				if err != nil {
+					return nil, err
+				}
+				if position += length; position < 0 {
+					return Undefined, nil
+				}
 			}
-			if position < 0 || position >= len(runes) {
-				return Undefined, nil
+			char, found, err := e.charAt(typed, position)
+			if err != nil || !found {
+				return Undefined, err
 			}
-			return string(runes[position]), nil
+			return char, nil
 		case []any:
-			position, ok := indexOf(args[0])
-			if !ok {
-				return Undefined, nil
-			}
 			if position < 0 {
 				position += len(typed)
 			}
@@ -232,9 +239,9 @@ func registerStrings() {
 			return Undefined, nil
 		}
 	})
-	register("padStart", oneOrTwo, padMethod(true))
-	register("padEnd", oneOrTwo, padMethod(false))
-	register("repeat", fixed(1), stringMethod("repeat", func(text string, args []any) (any, error) {
+	registerE("padStart", oneOrTwo, padMethod(true))
+	registerE("padEnd", oneOrTwo, padMethod(false))
+	registerE("repeat", fixed(1), stringMethod("repeat", func(e *evaluator, text string, args []any) (any, error) {
 		count, _ := indexOf(args[0])
 		if count <= 0 || text == "" {
 			return "", nil
@@ -242,41 +249,184 @@ func registerStrings() {
 		if count > maxBuiltString/len(text) {
 			return nil, fmt.Errorf("repeat() would build a string longer than %d bytes", maxBuiltString)
 		}
+		if err := e.scan(count*len(text), copyRate); err != nil {
+			return nil, err
+		}
+		if err := e.holdText(count * len(text)); err != nil {
+			return nil, err
+		}
 		return strings.Repeat(text, count), nil
 	}))
-	register("includes", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("includes", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		switch typed := receiver.(type) {
 		case string:
-			return strings.Contains(typed, jsString(args[0])), nil
+			position, err := e.search(typed, args[0], strings.Index)
+			return position >= 0, err
 		case []any:
 			// SameValueZero, like JavaScript: `[3,1,2,2].includes(2)` is true and
 			// `includes('2')` is false. Comparing every entry as text made both
 			// answers the opposite of n8n's.
-			for _, entry := range typed {
-				if sameValueZero(entry, args[0]) {
-					return true, nil
-				}
-			}
-			return false, nil
+			position, err := e.indexInList(typed, args[0])
+			return position >= 0, err
 		default:
 			return nil, fmt.Errorf("includes() needs a string or a list")
 		}
 	})
-	register("match", fixed(1), stringMethod("match", func(text string, args []any) (any, error) {
-		pattern, err := regexp.Compile(jsString(args[0]))
+	registerE("match", fixed(1), stringMethod("match", func(e *evaluator, text string, args []any) (any, error) {
+		pattern, err := e.argument(args[0])
 		if err != nil {
-			return nil, fmt.Errorf("match() pattern is not a valid regular expression")
+			return nil, err
 		}
-		found := pattern.FindStringSubmatch(text)
-		if found == nil {
-			return nil, nil
+		compiled, err := e.compile(pattern)
+		if err != nil {
+			return nil, err
+		}
+		found, err := e.find(compiled, text)
+		if err != nil || found == nil {
+			return nil, err
+		}
+		if err := e.holdList(len(found)); err != nil {
+			return nil, err
 		}
 		values := make([]any, len(found))
 		for index, entry := range found {
-			values[index] = entry
+			if values[index], err = e.part(entry, text); err != nil {
+				return nil, err
+			}
 		}
 		return values, nil
 	}))
+}
+
+// changeCase is toUpperCase or toLowerCase. A few letters are longer in the
+// other case.
+func changeCase(name string, change func(string) string) func(*evaluator, any, []any) (any, error) {
+	return stringMethod(name, func(e *evaluator, text string, _ []any) (any, error) {
+		if err := e.scan(len(text), convertRate); err != nil {
+			return nil, err
+		}
+		if err := e.holdText(len(text)); err != nil {
+			return nil, err
+		}
+		changed := change(text)
+		return changed, e.hold(len(changed) - len(text))
+	})
+}
+
+func trimText(name string, trim func(string) string) func(*evaluator, any, []any) (any, error) {
+	return stringMethod(name, func(e *evaluator, text string, _ []any) (any, error) {
+		trimmed := trim(text)
+		if err := e.scan(len(text)-len(trimmed), convertRate); err != nil {
+			return nil, err
+		}
+		return e.part(trimmed, text)
+	})
+}
+
+// characters is a text as a list of its characters, limit at most.
+func (e *evaluator) characters(text string, limit int) ([]any, error) {
+	_, count, err := e.walk(text, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.charge(count / entryRate); err != nil {
+		return nil, err
+	}
+	if err := e.holdList(count); err != nil {
+		return nil, err
+	}
+	values := make([]any, count)
+	rest := text
+	for index := range values {
+		_, size := utf8.DecodeRuneInString(rest)
+		if values[index], err = e.part(rest[:size], text); err != nil {
+			return nil, err
+		}
+		rest = rest[size:]
+	}
+	return values, nil
+}
+
+// splitText is a text cut at every separator, limit parts at most.
+func (e *evaluator) splitText(text, separator string, limit int) ([]any, error) {
+	if err := e.scanSearch(len(text), separator); err != nil {
+		return nil, err
+	}
+	count := min(strings.Count(text, separator)+1, limit)
+	if err := e.charge(count / entryRate); err != nil {
+		return nil, err
+	}
+	if err := e.holdList(count); err != nil {
+		return nil, err
+	}
+	values := make([]any, count)
+	rest, more := text, true
+	for index := range values {
+		piece := rest
+		if at := strings.Index(rest, separator); more && at >= 0 {
+			piece, rest = rest[:at], rest[at+len(separator):]
+		} else {
+			more = false
+		}
+		part, err := e.part(piece, text)
+		if err != nil {
+			return nil, err
+		}
+		values[index] = part
+	}
+	return values, nil
+}
+
+// replaceText is replace or replaceAll: most is how many it replaces, or
+// negative for all.
+func replaceText(name string, most int) func(*evaluator, any, []any) (any, error) {
+	return stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
+		search, err := e.argument(args[0])
+		if err != nil {
+			return nil, err
+		}
+		if search == "" && most < 0 {
+			return text, nil
+		}
+		replacement, err := e.argument(args[1])
+		if err != nil {
+			return nil, err
+		}
+		if err := e.scanSearch(len(text), search); err != nil {
+			return nil, err
+		}
+		count := 1
+		if most < 0 {
+			if count = strings.Count(text, search); count == 0 {
+				return text, nil
+			}
+			if err := e.charge(count / 10); err != nil {
+				return nil, err
+			}
+		}
+		if err := e.holdText(len(text) + times(count, len(replacement))); err != nil {
+			return nil, err
+		}
+		return strings.Replace(text, search, replacement, most), nil
+	})
+}
+
+// scanSearch counts looking for a text in another one of that length.
+func (e *evaluator) scanSearch(length int, wanted string) error {
+	if len(wanted) < 2 {
+		// The text as a whole was counted at this rate already.
+		return nil
+	}
+	return e.scan(length, searchRate)
+}
+
+// search is where a text is found, or -1.
+func (e *evaluator) search(text string, wanted any, find func(text, wanted string) int) (int, error) {
+	written, err := e.text(wanted)
+	if err != nil {
+		return 0, err
+	}
+	return find(text, written), e.scanSearch(len(text), written)
 }
 
 // maxBuiltString is the longest string, in bytes, that repeat, padStart and
@@ -292,22 +442,43 @@ func registerStrings() {
 // padding or separator a parameter is built from.
 const maxBuiltString = 16 << 20
 
-func padMethod(start bool) func(any, []any) (any, error) {
-	return stringMethod("pad", func(text string, args []any) (any, error) {
+func padMethod(start bool) func(*evaluator, any, []any) (any, error) {
+	return stringMethod("pad", func(e *evaluator, text string, args []any) (any, error) {
 		length, _ := indexOf(args[0])
 		if length > maxBuiltString {
 			return nil, fmt.Errorf("padStart() and padEnd() build at most %d characters", maxBuiltString)
 		}
 		padding := " "
 		if len(args) > 1 && !isNullish(args[1]) {
-			padding = jsString(args[1])
+			var err error
+			if padding, err = e.argument(args[1]); err != nil {
+				return nil, err
+			}
 		}
-		if padding == "" || len([]rune(text)) >= length {
+		_, present, err := e.walk(text, math.MaxInt)
+		if err != nil {
+			return nil, err
+		}
+		if padding == "" || present >= length {
 			return text, nil
 		}
-		needed := length - len([]rune(text))
-		pad := strings.Repeat(padding, needed/len([]rune(padding))+1)
-		pad = string([]rune(pad)[:needed])
+		needed := length - present
+		_, width, err := e.walk(padding, needed+1)
+		if err != nil {
+			return nil, err
+		}
+		repeats := needed/width + 1
+		if err := e.scan(repeats*len(padding), copyRate); err != nil {
+			return nil, err
+		}
+		// Once for the padding, and once for the text with it.
+		if err := e.holdText(len(text) + 2*repeats*len(padding)); err != nil {
+			return nil, err
+		}
+		pad, err := e.between(strings.Repeat(padding, repeats), 0, needed)
+		if err != nil {
+			return nil, err
+		}
 		if start {
 			return pad + text, nil
 		}
@@ -316,14 +487,21 @@ func padMethod(start bool) func(any, []any) (any, error) {
 }
 
 func registerLists() {
-	register("join", noneOrOne, func(receiver any, args []any) (any, error) {
+	registerE("join", noneOrOne, func(e *evaluator, receiver any, args []any) (any, error) {
 		list, ok := receiver.([]any)
 		if !ok {
 			return nil, fmt.Errorf("join() needs a list")
 		}
 		// JavaScript's default separator is a comma. n8n's `join()` — no
 		// argument — is the same, and KilasFlow refused it as an arity error.
-		return joinList(list, jsString(firstOr(args, ","))), nil
+		separator := ","
+		if len(args) > 0 && !isNullish(args[0]) {
+			var err error
+			if separator, err = e.argument(args[0]); err != nil {
+				return nil, err
+			}
+		}
+		return e.joinedList(list, separator)
 	})
 	registerE("map", listMethod, func(e *evaluator, receiver any, args []any) (any, error) {
 		list, err := needList(receiver, "map")
@@ -334,13 +512,16 @@ func registerLists() {
 		if err != nil {
 			return nil, err
 		}
-		values := make([]any, 0, len(list))
+		if err := e.holdList(len(list)); err != nil {
+			return nil, err
+		}
+		values := make([]any, len(list))
 		for index, entry := range list {
-			value, err := e.callClosure(fn, []any{entry, float64(index), list})
+			value, err := e.callClosure(fn, entryArgs(fn, entry, index, receiver))
 			if err != nil {
 				return nil, err
 			}
-			values = append(values, value)
+			values[index] = value
 		}
 		return values, nil
 	})
@@ -353,9 +534,13 @@ func registerLists() {
 		if err != nil {
 			return nil, err
 		}
+		before := e.live
+		if err := e.holdList(len(list)); err != nil {
+			return nil, err
+		}
 		values := make([]any, 0, len(list))
 		for index, entry := range list {
-			keep, err := e.callClosure(fn, []any{entry, float64(index), list})
+			keep, err := e.ask(fn, entryArgs(fn, entry, index, receiver))
 			if err != nil {
 				return nil, err
 			}
@@ -363,6 +548,11 @@ func registerLists() {
 				values = append(values, entry)
 			}
 		}
+		if len(values) < len(list)/2 {
+			// A few of many: without the room the others would have taken.
+			values = append(make([]any, 0, len(values)), values...)
+		}
+		e.live = before + collectionSize + len(values)*entrySize
 		return values, nil
 	})
 	registerE("find", listMethod, func(e *evaluator, receiver any, args []any) (any, error) {
@@ -375,7 +565,7 @@ func registerLists() {
 			return nil, err
 		}
 		for index, entry := range list {
-			found, err := e.callClosure(fn, []any{entry, float64(index), list})
+			found, err := e.ask(fn, entryArgs(fn, entry, index, receiver))
 			if err != nil {
 				return nil, err
 			}
@@ -395,7 +585,7 @@ func registerLists() {
 			return nil, err
 		}
 		for index, entry := range list {
-			found, err := e.callClosure(fn, []any{entry, float64(index), list})
+			found, err := e.ask(fn, entryArgs(fn, entry, index, receiver))
 			if err != nil {
 				return nil, err
 			}
@@ -424,21 +614,31 @@ func registerLists() {
 			accumulator = list[0]
 			start = 1
 		}
+		// Each accumulator replaces the one before, which is garbage unless it is
+		// part of the new one. To know that takes a walk through it, so it is
+		// looked at only when what the calls made has doubled.
+		before, look := e.live, e.live+lookAfter
 		for index := start; index < len(list); index++ {
-			value, err := e.callClosure(fn, []any{accumulator, list[index], float64(index), list})
+			value, err := e.callClosure(fn, foldArgs(fn, accumulator, list[index], index, receiver))
 			if err != nil {
 				return nil, err
 			}
 			accumulator = value
+			if e.live > look {
+				if err := e.settle(before, accumulator); err != nil {
+					return nil, err
+				}
+				look = e.live + max(e.live-before, lookAfter)
+			}
 		}
 		return accumulator, nil
 	})
-	register("flat", noneOrOne, func(receiver any, args []any) (any, error) {
+	registerE("flat", noneOrOne, func(e *evaluator, receiver any, args []any) (any, error) {
 		list, err := needList(receiver, "flat")
 		if err != nil {
 			return nil, err
 		}
-		return flatten(list, 1), nil
+		return e.flatten(list)
 	})
 	registerE("flatMap", listMethod, func(e *evaluator, receiver any, args []any) (any, error) {
 		mapped, err := methods["map"].apply(e, receiver, args)
@@ -446,11 +646,14 @@ func registerLists() {
 			return nil, err
 		}
 		list, _ := mapped.([]any)
-		return flatten(list, 1), nil
+		return e.flatten(list)
 	})
-	register("reverse", fixed(0), func(receiver any, _ []any) (any, error) {
+	registerE("reverse", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
 		list, err := needList(receiver, "reverse")
 		if err != nil {
+			return nil, err
+		}
+		if err := e.holdList(len(list)); err != nil {
 			return nil, err
 		}
 		reversed := make([]any, len(list))
@@ -459,20 +662,38 @@ func registerLists() {
 		}
 		return reversed, nil
 	})
-	register("concat", anyArguments, func(receiver any, args []any) (any, error) {
+	registerE("concat", anyArguments, func(e *evaluator, receiver any, args []any) (any, error) {
 		if text, ok := receiver.(string); ok {
-			var builder strings.Builder
-			builder.WriteString(text)
+			pieces := append(make([]string, 0, 1+len(args)), text)
 			for _, argument := range args {
-				builder.WriteString(jsString(argument))
+				piece, err := e.text(argument)
+				if err != nil {
+					return nil, err
+				}
+				pieces = append(pieces, piece)
 			}
-			return builder.String(), nil
+			return e.joined(pieces)
 		}
 		list, err := needList(receiver, "concat")
 		if err != nil {
 			return nil, err
 		}
-		joined := append([]any{}, list...)
+		count := len(list)
+		for _, argument := range args {
+			if nested, ok := argument.([]any); ok {
+				count += len(nested)
+			} else {
+				count++
+			}
+		}
+		// The receiver's own entries are counted for every method.
+		if err := e.charge((count - len(list)) / entryRate); err != nil {
+			return nil, err
+		}
+		if err := e.holdList(count); err != nil {
+			return nil, err
+		}
+		joined := append(make([]any, 0, count), list...)
 		for _, argument := range args {
 			if nested, ok := argument.([]any); ok {
 				joined = append(joined, nested...)
@@ -487,15 +708,15 @@ func registerLists() {
 		if err != nil {
 			return nil, err
 		}
-		sorted := append([]any{}, list...)
 		if len(args) == 0 || isNullish(args[0]) {
 			// With no comparator the order is JavaScript's default: by the text
 			// of each element, which is what an imported workflow expects.
-			sort.SliceStable(sorted, func(left, right int) bool {
-				return jsString(sorted[left]) < jsString(sorted[right])
-			})
-			return sorted, nil
+			return e.sortByText(list)
 		}
+		if err := e.holdList(len(list)); err != nil {
+			return nil, err
+		}
+		sorted := append([]any{}, list...)
 		// A comparator is a caller-supplied function, so it runs through the
 		// evaluator and the sign of its result decides the order. Accepting the
 		// argument and then sorting by the default order returned a differently
@@ -509,7 +730,7 @@ func registerLists() {
 			if failure != nil {
 				return false
 			}
-			result, err := e.callClosure(compare, []any{sorted[left], sorted[right]})
+			result, err := e.ask(compare, []any{sorted[left], sorted[right]})
 			if err != nil {
 				failure = err
 				return false
@@ -530,56 +751,39 @@ func registerLists() {
 	// them. On a plain list, `$json.tags.first()` and `$input.all()`, they
 	// still take no arguments, which the method itself enforces with the same
 	// words the parse-time check refused by.
-	register("first", nodeReadArity, nodeReadMethod("first", func(list []any) any {
+	registerE("first", nodeReadArity, nodeReadMethod("first", func(list []any) any {
 		if len(list) == 0 {
 			return Undefined
 		}
 		return list[0]
 	}))
-	register("last", nodeReadArity, nodeReadMethod("last", func(list []any) any {
+	registerE("last", nodeReadArity, nodeReadMethod("last", func(list []any) any {
 		if len(list) == 0 {
 			return Undefined
 		}
 		return list[len(list)-1]
 	}))
-	register("all", nodeReadArity, nodeReadMethod("all", func(list []any) any {
+	registerE("all", nodeReadArity, nodeReadMethod("all", func(list []any) any {
 		return list
 	}))
-	register("sum", fixed(0), func(receiver any, _ []any) (any, error) {
+	registerE("sum", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
 		list, err := needList(receiver, "sum")
 		if err != nil {
 			return nil, err
 		}
 		total := 0.0
 		for _, entry := range list {
-			number, _ := toNumber(entry)
+			number, err := e.number(entry)
+			if err != nil {
+				return nil, err
+			}
 			total += number
 		}
 		return total, nil
 	})
 	// removeDuplicates and unique are n8n's names for the same idea.
-	removeDuplicates := func(receiver any, _ []any) (any, error) {
-		list, err := needList(receiver, "removeDuplicates")
-		if err != nil {
-			return nil, err
-		}
-		unique := make([]any, 0, len(list))
-		for _, entry := range list {
-			duplicate := false
-			for _, seen := range unique {
-				if sameValueZero(seen, entry) {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
-				unique = append(unique, entry)
-			}
-		}
-		return unique, nil
-	}
-	register("removeDuplicates", fixed(0), removeDuplicates)
-	register("unique", fixed(0), removeDuplicates)
+	registerE("removeDuplicates", fixed(0), removeDuplicates)
+	registerE("unique", fixed(0), removeDuplicates)
 	register("count", fixed(0), func(receiver any, _ []any) (any, error) {
 		list, err := needList(receiver, "count")
 		if err != nil {
@@ -587,6 +791,97 @@ func registerLists() {
 		}
 		return float64(len(list)), nil
 	})
+}
+
+// lookAfter is how much the calls of a reduce make before the first look at what
+// is left of it.
+const lookAfter = 1 << 20
+
+// foldArgs is what reduce hands its function, as entryArgs has it for the others.
+func foldArgs(fn closure, accumulator, entry any, index int, list any) []any {
+	if fn.builtin == nil && len(fn.params) <= 2 {
+		return []any{accumulator, entry}
+	}
+	return []any{accumulator, entry, float64(index), list}
+}
+
+// sortByText is a list in the order of its entries' texts, which are made once
+// and not for every comparison.
+func (e *evaluator) sortByText(list []any) (any, error) {
+	type row struct {
+		text  string
+		entry any
+	}
+	if err := e.hold(collectionSize + times(len(list), textHeader+2*entrySize)); err != nil {
+		return nil, err
+	}
+	rows, length := make([]row, len(list)), 0
+	for index, entry := range list {
+		text, err := e.text(entry)
+		if err != nil {
+			return nil, err
+		}
+		rows[index] = row{text, entry}
+		length += len(text)
+	}
+	// Every entry is compared about as often as its number has binary digits.
+	rounds := bits.Len(uint(len(list)))
+	if err := e.charge(rounds * (len(list)/entryRate + length/copyRate)); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(rows, func(left, right row) int { return strings.Compare(left.text, right.text) })
+	sorted := make([]any, len(rows))
+	for index, row := range rows {
+		sorted[index] = row.entry
+	}
+	return sorted, nil
+}
+
+// removeDuplicates keeps the first of the entries that are the same by
+// sameValueZero, which no two lists or objects ever are.
+func removeDuplicates(e *evaluator, receiver any, _ []any) (any, error) {
+	list, err := needList(receiver, "removeDuplicates")
+	if err != nil {
+		return nil, err
+	}
+	// The entries, and as much again for what was seen.
+	if err := e.hold(collectionSize + times(len(list), entrySize+fieldSize)); err != nil {
+		return nil, err
+	}
+	type notANumber struct{}
+	type instant float64
+	seen := make(map[any]struct{}, len(list))
+	unique := make([]any, 0, len(list))
+	for _, entry := range list {
+		var key any
+		switch typed := entry.(type) {
+		case nil, undefinedValue, bool:
+			key = typed
+		case string:
+			// Counted first: to look it up is to read it.
+			if err := e.scan(len(typed), copyRate); err != nil {
+				return nil, err
+			}
+			key = typed
+		case float64, int, int64:
+			number, _ := numberValue(typed)
+			if key = number; number != number {
+				// NaN is the same as itself here, but not as a key.
+				key = notANumber{}
+			}
+		case dateValue, time.Time:
+			millis, _ := toNumber(typed)
+			key = instant(millis)
+		default:
+			unique = append(unique, entry)
+			continue
+		}
+		if _, found := seen[key]; !found {
+			seen[key] = struct{}{}
+			unique = append(unique, entry)
+		}
+	}
+	return unique, nil
 }
 
 func listPredicate(want bool) func(*evaluator, any, []any) (any, error) {
@@ -600,7 +895,7 @@ func listPredicate(want bool) func(*evaluator, any, []any) (any, error) {
 			return nil, err
 		}
 		for index, entry := range list {
-			value, err := e.callClosure(fn, []any{entry, float64(index), list})
+			value, err := e.ask(fn, entryArgs(fn, entry, index, receiver))
 			if err != nil {
 				return nil, err
 			}
@@ -617,20 +912,22 @@ func listPredicate(want bool) func(*evaluator, any, []any) (any, error) {
 // node, read as the Code node reads them (nodeRead.list); on a plain list —
 // `$json.tags.first()`, `$input.all()` — there are no arguments to give, so
 // the first one is refused exactly as the fixed zero-arity check refused it.
-func nodeReadMethod(name string, pick func([]any) any) func(any, []any) (any, error) {
-	return func(receiver any, args []any) (any, error) {
+func nodeReadMethod(name string, pick func([]any) any) func(*evaluator, any, []any) (any, error) {
+	return func(e *evaluator, receiver any, args []any) (any, error) {
 		if read, ok := nodeReadOf(receiver); ok {
 			list, err := read.list(fmt.Sprintf(`$("%s").%s()`, read.name, name), args)
 			if err != nil {
 				return nil, err
 			}
-			return pick(read.lists.of(needed(name, list))), nil
+			value := pick(read.lists.of(needed(name, list)))
+			return value, e.holdView(value)
 		}
 		if len(args) > 0 {
 			return nil, fixed(0).check(name, len(args))
 		}
 		if source, ok := receiver.(inputSource); ok {
-			return pick(source.lists.of(needed(name, source.items()))), nil
+			value := pick(source.lists.of(needed(name, source.items())))
+			return value, e.holdView(value)
 		}
 		list, ok := listFrom(receiver)
 		if !ok {
@@ -655,45 +952,32 @@ func needed(name string, items itemList) itemList {
 }
 
 func registerDates() {
-	format := func(receiver any, args []any, name string) (any, error) {
-		date, err := needDate(receiver, name)
-		if err != nil {
-			return nil, err
-		}
-		return luxonFormat(date.at, jsString(args[0])), nil
+	for _, name := range []string{"format", "toFormat"} {
+		registerE(name, fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+			date, err := needDate(receiver, name)
+			if err != nil {
+				return nil, err
+			}
+			pattern, err := e.argument(args[0])
+			if err != nil {
+				return nil, err
+			}
+			if len(pattern) > maxWrittenPattern {
+				return nil, fmt.Errorf("%s(): the pattern is longer than %d bytes", name, maxWrittenPattern)
+			}
+			if err := e.charge(len(pattern) / 2); err != nil {
+				return nil, err
+			}
+			written := luxonFormat(date.at, pattern)
+			return written, e.holdText(len(written))
+		})
 	}
-	register("format", fixed(1), func(receiver any, args []any) (any, error) {
-		return format(receiver, args, "format")
-	})
-	register("toFormat", fixed(1), func(receiver any, args []any) (any, error) {
-		return format(receiver, args, "toFormat")
-	})
-	register("plus", oneOrTwo, dateShift(+1))
-	register("minus", oneOrTwo, dateShift(-1))
+	registerE("plus", oneOrTwo, dateShift(+1))
+	registerE("minus", oneOrTwo, dateShift(-1))
 	register("plusDays", fixed(1), dayShift(+1))
 	register("minusDays", fixed(1), dayShift(-1))
-	register("startOf", noneOrOne, func(receiver any, args []any) (any, error) {
-		date, err := needDate(receiver, "startOf")
-		if err != nil {
-			return nil, err
-		}
-		unit := "millisecond"
-		if len(args) > 0 && !isNullish(args[0]) {
-			unit = jsString(args[0])
-		}
-		return dateValue{at: boundOf(date.at, unit, false)}, nil
-	})
-	register("endOf", noneOrOne, func(receiver any, args []any) (any, error) {
-		date, err := needDate(receiver, "endOf")
-		if err != nil {
-			return nil, err
-		}
-		unit := "millisecond"
-		if len(args) > 0 && !isNullish(args[0]) {
-			unit = jsString(args[0])
-		}
-		return dateValue{at: boundOf(date.at, unit, true)}, nil
-	})
+	registerE("startOf", noneOrOne, dateBound("startOf", false))
+	registerE("endOf", noneOrOne, dateBound("endOf", true))
 	register("toISO", fixed(0), func(receiver any, _ []any) (any, error) {
 		date, err := needDate(receiver, "toISO")
 		if err != nil {
@@ -815,7 +1099,9 @@ func registerDates() {
 		}
 		unit := "milliseconds"
 		if len(args) > 1 {
-			unit = jsString(args[1])
+			if unit, err = e.argument(args[1]); err != nil {
+				return nil, err
+			}
 		}
 		return float64(unitDuration(date.at.Sub(other.at), unit)), nil
 	})
@@ -825,20 +1111,19 @@ func registerDates() {
 }
 
 func registerCommon() {
-	register("toString", fixed(0), func(receiver any, _ []any) (any, error) {
-		return jsString(receiver), nil
+	registerE("toString", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
+		return e.text(receiver)
 	})
-	register("toNumber", fixed(0), func(receiver any, _ []any) (any, error) {
-		number, ok := toNumber(receiver)
-		if !ok {
-			return math.NaN(), nil
-		}
-		return number, nil
+	registerE("toNumber", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
+		return e.number(receiver)
 	})
 	register("toBoolean", fixed(0), func(receiver any, _ []any) (any, error) {
 		return truthy(receiver), nil
 	})
-	register("toFixed", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("toFixed", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
+		if err := e.scanNumbers(receiver); err != nil {
+			return nil, err
+		}
 		number, ok := toCount(receiver)
 		if !ok {
 			return nil, fmt.Errorf("toFixed() needs a number")
@@ -847,27 +1132,20 @@ func registerCommon() {
 		if digits < 0 || digits > 100 {
 			return nil, fmt.Errorf("toFixed() needs a digit count between 0 and 100")
 		}
-		return fixedDecimal(number, digits), nil
+		return fixedDecimal(number, digits), e.charge(5)
 	})
 	// toJsonString is n8n's extension: the object as JSON text, which is how a
 	// workflow builds an LLM prompt or an API body out of a value.
-	register("toJsonString", noneOrOne, func(receiver any, args []any) (any, error) {
-		indent := false
-		if len(args) > 0 {
-			indent = truthy(args[0])
+	registerE("toJsonString", noneOrOne, func(e *evaluator, receiver any, args []any) (any, error) {
+		indent := ""
+		if len(args) > 0 && truthy(args[0]) {
+			indent = "  "
 		}
-		if indent {
-			encoded, err := jsonEncodeIndent(receiver, "  ")
-			if err != nil {
-				return nil, fmt.Errorf("toJsonString() cannot encode this value")
-			}
-			return encoded, nil
-		}
-		encoded, err := jsonEncode(receiver)
-		if err != nil {
+		encoded, err := e.json(receiver, indent)
+		if errors.Is(err, errNotJSON) {
 			return nil, fmt.Errorf("toJsonString() cannot encode this value")
 		}
-		return encoded, nil
+		return encoded, err
 	})
 	// toDateTime takes the format its receiver is in: a unit for a number
 	// ('s', 'us', 'excel'), Luxon tokens for text.
@@ -875,6 +1153,9 @@ func registerCommon() {
 		format := ""
 		if len(args) > 0 {
 			format, _ = args[0].(string)
+		}
+		if err := e.charge(dateSteps); err != nil {
+			return nil, err
 		}
 		if format != "" && !isDate(receiver) {
 			return dateInFormat(e, receiver, format)
@@ -899,27 +1180,25 @@ func registerCommon() {
 			return false, nil
 		}
 	})
-	register("isNumeric", fixed(0), func(receiver any, _ []any) (any, error) {
+	registerE("isNumeric", fixed(0), func(e *evaluator, receiver any, _ []any) (any, error) {
 		if _, ok := receiver.(float64); ok {
 			return true, nil
 		}
 		if text, ok := receiver.(string); ok {
+			if err := e.scanNumbers(text); err != nil {
+				return nil, err
+			}
 			_, numeric := numberFromText(text)
-			return numeric && strings.Trim(text, jsSpace) != "", nil
+			return numeric && strings.TrimLeftFunc(text, isJSSpace) != "", nil
 		}
 		return false, nil
 	})
-	register("extractEmail", fixed(0), func(receiver any, _ []any) (any, error) {
-		return firstMatch(emailPattern, receiver, "extractEmail")
-	})
-	register("extractDomain", fixed(0), func(receiver any, _ []any) (any, error) {
-		return firstMatch(domainPattern, receiver, "extractDomain")
-	})
-	register("extractUrl", fixed(0), func(receiver any, _ []any) (any, error) {
-		return firstMatch(urlPattern, receiver, "extractUrl")
-	})
-	register("extractNumber", fixed(0), func(receiver any, _ []any) (any, error) {
-		found, err := firstMatch(numberPattern, receiver, "extractNumber")
+	registerE("extractEmail", fixed(0), firstMatch(emailPattern, "extractEmail"))
+	registerE("extractDomain", fixed(0), firstMatch(domainPattern, "extractDomain"))
+	registerE("extractUrl", fixed(0), firstMatch(urlPattern, "extractUrl"))
+	extractNumber := firstMatch(numberPattern, "extractNumber")
+	registerE("extractNumber", fixed(0), func(e *evaluator, receiver any, args []any) (any, error) {
+		found, err := extractNumber(e, receiver, args)
 		if err != nil || found == nil {
 			return found, err
 		}
@@ -931,28 +1210,27 @@ func registerCommon() {
 	})
 }
 
-func firstMatch(pattern *regexp.Regexp, receiver any, name string) (any, error) {
-	text, ok := receiver.(string)
-	if !ok {
-		return nil, fmt.Errorf("%s() needs a string", name)
-	}
-	found := pattern.FindStringSubmatch(text)
-	if found == nil {
-		return nil, nil
-	}
-	if len(found) > 1 {
-		return found[1], nil
-	}
-	return found[0], nil
+func firstMatch(pattern *regexp.Regexp, name string) func(*evaluator, any, []any) (any, error) {
+	return stringMethod(name, func(e *evaluator, text string, _ []any) (any, error) {
+		if err := e.scan(len(text), patternRate); err != nil {
+			return nil, err
+		}
+		found := pattern.FindStringSubmatch(text)
+		if found == nil {
+			return nil, nil
+		}
+		// The group, where the pattern has one.
+		return e.part(found[len(found)-1], text)
+	})
 }
 
-func stringMethod(name string, apply func(string, []any) (any, error)) func(any, []any) (any, error) {
-	return func(receiver any, args []any) (any, error) {
+func stringMethod(name string, apply func(*evaluator, string, []any) (any, error)) func(*evaluator, any, []any) (any, error) {
+	return func(e *evaluator, receiver any, args []any) (any, error) {
 		text, ok := receiver.(string)
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a string", name)
 		}
-		return apply(text, args)
+		return apply(e, text, args)
 	}
 }
 
@@ -988,8 +1266,8 @@ func needDate(receiver any, name string) (dateValue, error) {
 
 // dateShift is Luxon's plus/minus: a duration object (`{days: 1}`) or a number
 // with a unit (`plus(1, 'day')`). Both spellings are in imported workflows.
-func dateShift(sign int) func(any, []any) (any, error) {
-	return func(receiver any, args []any) (any, error) {
+func dateShift(sign int) func(*evaluator, any, []any) (any, error) {
+	return func(e *evaluator, receiver any, args []any) (any, error) {
 		name := "plus"
 		if sign < 0 {
 			name = "minus"
@@ -1003,7 +1281,9 @@ func dateShift(sign int) func(any, []any) (any, error) {
 			amount, _ := toNumber(args[0])
 			unit := "milliseconds"
 			if len(args) > 1 {
-				unit = jsString(args[1])
+				if unit, err = e.argument(args[1]); err != nil {
+					return nil, err
+				}
 			}
 			var total dateDuration
 			total.add(float64(sign)*amount, unit)
@@ -1011,9 +1291,18 @@ func dateShift(sign int) func(any, []any) (any, error) {
 		}
 		// The largest units go first whatever order they are written in, as in
 		// Luxon: a month and a day after 31 January is 1 March.
+		if err := e.charge(len(duration)); err != nil {
+			return nil, err
+		}
 		var total dateDuration
 		for unit, value := range duration {
-			amount, _ := toNumber(value)
+			amount, err := e.number(value)
+			if err != nil {
+				return nil, err
+			}
+			if err := e.scan(len(unit), convertRate); err != nil {
+				return nil, err
+			}
 			total.add(float64(sign)*amount, unit)
 		}
 		return dateValue{at: total.from(date.at)}, nil
@@ -1078,6 +1367,23 @@ func (total *dateDuration) from(at time.Time) time.Time {
 		at = at.AddDate(0, 0, total.days)
 	}
 	return at.Add(total.clock)
+}
+
+// dateBound is startOf or endOf, whose unit is a millisecond unless one is given.
+func dateBound(name string, end bool) func(*evaluator, any, []any) (any, error) {
+	return func(e *evaluator, receiver any, args []any) (any, error) {
+		date, err := needDate(receiver, name)
+		if err != nil {
+			return nil, err
+		}
+		unit := "millisecond"
+		if len(args) > 0 && !isNullish(args[0]) {
+			if unit, err = e.argument(args[0]); err != nil {
+				return nil, err
+			}
+		}
+		return dateValue{at: boundOf(date.at, unit, end)}, nil
+	}
 }
 
 // boundOf is Luxon's startOf/endOf. Weeks start on Monday, as Luxon's do.
@@ -1186,42 +1492,99 @@ func sameInstant(left, right any) bool {
 	return leftNumber == rightNumber
 }
 
-func indexInList(list []any, value any) int {
+// indexInList is where a list first has a value, or -1.
+func (e *evaluator) indexInList(list []any, value any) (int, error) {
 	for index, entry := range list {
-		if sameValueZero(entry, value) {
-			return index
+		same, err := e.sameEntry(entry, value)
+		if err != nil {
+			return 0, err
+		}
+		if same {
+			return index, nil
 		}
 	}
-	return -1
+	return -1, nil
 }
 
-func lastIndexInList(list []any, value any) int {
+func (e *evaluator) lastIndexInList(list []any, value any) (int, error) {
 	for index := len(list) - 1; index >= 0; index-- {
-		if sameValueZero(list[index], value) {
-			return index
+		same, err := e.sameEntry(list[index], value)
+		if err != nil {
+			return 0, err
+		}
+		if same {
+			return index, nil
 		}
 	}
-	return -1
+	return -1, nil
 }
 
-func joinList(list []any, separator string) string {
-	parts := make([]string, len(list))
-	for index, entry := range list {
-		parts[index] = jsString(entry)
+// sameEntry is sameValueZero with the comparison of two long texts counted. The
+// entries themselves are counted by the method that walks them.
+func (e *evaluator) sameEntry(left, right any) (bool, error) {
+	if text, ok := left.(string); ok && len(text) >= copyRate {
+		if other, ok := right.(string); ok && len(other) == len(text) {
+			if err := e.scan(len(text), copyRate); err != nil {
+				return false, err
+			}
+		}
 	}
-	return strings.Join(parts, separator)
+	return sameValueZero(left, right), nil
 }
 
-func flatten(list []any, depth int) []any {
-	values := []any{}
+// joinList is the entries of a list as one text. They go into it one by one: a
+// text for each list inside the list would copy the innermost once a level.
+func joinList(list []any, separator string) string {
+	var text strings.Builder
+	length := 0
 	for _, entry := range list {
-		if nested, ok := entry.([]any); ok && depth > 0 {
-			values = append(values, flatten(nested, depth-1)...)
+		if entry, ok := entry.(string); ok {
+			length += len(entry)
+		}
+	}
+	text.Grow(length + max(len(list)-1, 0)*len(separator))
+	writeList(&text, list, separator)
+	return text.String()
+}
+
+func writeList(text *strings.Builder, list []any, separator string) {
+	for index, entry := range list {
+		if index > 0 {
+			text.WriteString(separator)
+		}
+		if nested, ok := entry.([]any); ok {
+			writeList(text, nested, ",")
+			continue
+		}
+		text.WriteString(jsString(entry))
+	}
+}
+
+// flatten is a list with the entries of the lists in it in their place.
+func (e *evaluator) flatten(list []any) (any, error) {
+	count := 0
+	for _, entry := range list {
+		if nested, ok := entry.([]any); ok {
+			count += len(nested)
+		} else {
+			count++
+		}
+	}
+	if err := e.charge(count / entryRate); err != nil {
+		return nil, err
+	}
+	if err := e.holdList(count); err != nil {
+		return nil, err
+	}
+	values := make([]any, 0, count)
+	for _, entry := range list {
+		if nested, ok := entry.([]any); ok {
+			values = append(values, nested...)
 			continue
 		}
 		values = append(values, entry)
 	}
-	return values
+	return values, nil
 }
 
 func sliceBounds(args []any, length int) (int, int) {
@@ -1257,13 +1620,6 @@ func numberOr(args []any, position, fallback int) int {
 		return fallback
 	}
 	return int(value)
-}
-
-func firstOr(args []any, fallback string) string {
-	if len(args) == 0 || isNullish(args[0]) {
-		return fallback
-	}
-	return jsString(args[0])
 }
 
 // FunctionNames is the callable surface, served to the editor so the client

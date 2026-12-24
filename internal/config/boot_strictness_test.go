@@ -534,6 +534,7 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	t.Setenv("KILASFLOW_EXECUTION_MAX_TIMEOUT", "45m")
 	t.Setenv("KILASFLOW_EXECUTION_DEFAULT_TIMEZONE", "Asia/Jakarta")
 	t.Setenv("KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT", "0")
+	t.Setenv("KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB", "300")
 	cfg, err = Load(path)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -546,6 +547,16 @@ func TestExecutionSchedulingKeysAreReachableAndValidated(t *testing.T) {
 	}
 	if cfg.Execution.MaxQueuedPerTenant != 0 {
 		t.Errorf("MaxQueuedPerTenant = %d, want 0 from the environment (the bound off)", cfg.Execution.MaxQueuedPerTenant)
+	}
+	if cfg.Execution.ExpressionMemoryMB != 300 {
+		t.Errorf("ExpressionMemoryMB = %d, want 300 from the environment", cfg.Execution.ExpressionMemoryMB)
+	}
+	for _, size := range []int{-1, 5000} {
+		wrong := Default()
+		wrong.Execution.ExpressionMemoryMB = size
+		if err := wrong.Validate(); err == nil {
+			t.Errorf("expression_memory_mb %d was accepted", size)
+		}
 	}
 	negative := Default()
 	negative.Execution.MaxQueuedPerTenant = -1

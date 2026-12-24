@@ -324,6 +324,8 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		Input:      ports,
 		InputFiles: files,
 		Lists:      request.inputs.shared(),
+		Results:    request.results,
+		Done:       request.done,
 		Nodes:      request.NodeOutputs,
 		// Pairing is done here rather than left to each node, because this is
 		// the one place every executor's expression context is built: an

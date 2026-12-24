@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Text as a number, by JavaScript's rules. Go's own parsers read another
@@ -15,6 +16,13 @@ import (
 // the byte order mark a CSV file can begin with, and without the C1 control
 // Go counts as a space.
 const jsSpace = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+func isJSSpace(char rune) bool {
+	if char < utf8.RuneSelf {
+		return char == ' ' || char >= '\t' && char <= '\r'
+	}
+	return strings.ContainsRune(jsSpace, char)
+}
 
 // decimalLength is how much of a text, from its start, is a decimal number:
 // '5.', '.5', '1e3' and '-Infinity' whole, one byte of '1e' and '1_000', and
@@ -52,7 +60,7 @@ func decimalLength(text string) int {
 // numberFromText is `Number(text)`: the whole text has to be a number, and an
 // empty one is 0.
 func numberFromText(text string) (float64, bool) {
-	text = strings.Trim(text, jsSpace)
+	text = strings.TrimFunc(text, isJSSpace)
 	if text == "" {
 		return 0, true
 	}
@@ -83,7 +91,7 @@ func numberFromText(text string) (float64, bool) {
 // parseFloatText is `parseFloat(text)`: the number a text starts with, so
 // '12px' is 12.
 func parseFloatText(text string) float64 {
-	text = strings.TrimLeft(text, jsSpace)
+	text = strings.TrimLeftFunc(text, isJSSpace)
 	end := decimalLength(text)
 	if end == 0 {
 		return math.NaN()
@@ -101,7 +109,7 @@ func decimalNumber(text string) float64 {
 // parseIntText is `parseInt(text, radix)`: the whole number a text starts
 // with. Radix 0 is none given: 16 after 0x, else 10.
 func parseIntText(text string, radix int) float64 {
-	text = strings.TrimLeft(text, jsSpace)
+	text = strings.TrimLeftFunc(text, isJSSpace)
 	sign := 1.0
 	if text != "" && (text[0] == '-' || text[0] == '+') {
 		if text[0] == '-' {

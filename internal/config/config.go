@@ -861,6 +861,14 @@ type Execution struct {
 	// for a place or for another process that runs the scheduler.
 	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
 	MaxConsumers int `koanf:"max_consumers"`
+	// ExpressionMemoryMB is how much the texts, lists and objects may take that
+	// one `{{ }}` makes and still holds. An expression past it fails its node.
+	// Its result may take twice as much, because most of that can be the item's
+	// own data. The process takes a few times as much for a moment, so few large
+	// expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+	// memory where that is less.
+	// Env: KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB. Default: 0.
+	ExpressionMemoryMB int `koanf:"expression_memory_mb"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
 	// MaxConcurrent runs of its workers. A request past it waits up to a
@@ -2392,6 +2400,9 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
+	}
+	if c.Execution.ExpressionMemoryMB < 0 || c.Execution.ExpressionMemoryMB > 4096 {
+		return fmt.Errorf("execution.expression_memory_mb %d must be between 0 and 4096; zero follows the server's memory", c.Execution.ExpressionMemoryMB)
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
