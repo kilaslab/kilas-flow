@@ -61,7 +61,14 @@ func (state *runState) mayStillAct(graph preparedGraph, current string, anyNode 
 	// What is not on the stack: a node several branches meet in, and one the
 	// graph starts by itself.
 	for nodeID, node := range graph.nodes {
-		if _, done := state.completed[nodeID]; !done && nodeID != current && !annotation(node) && delivered(graph, nodeID, state.completed) {
+		if nodeID == current || annotation(node) {
+			continue
+		}
+		if graph.meets[nodeID] {
+			if !state.converged(graph, nodeID) && state.supplied(graph, nodeID, nil) {
+				reach(nodeID)
+			}
+		} else if _, done := state.completed[nodeID]; !done && delivered(graph, nodeID, state.completed) {
 			reach(nodeID)
 		}
 	}
