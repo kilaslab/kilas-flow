@@ -216,6 +216,34 @@ func TestThereIsAlwaysRoomToSave(t *testing.T) {
 	})
 }
 
+// A save that finds no room, because of data that was there without being asked
+// for, has nothing to wait for when all the others wait.
+func TestASaveDoesNotWaitForRunsThatWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		saver, other := pool.Account(), pool.Account()
+		if err := errors.Join(take(t, saver, 30*mb, 20*mb), take(t, other, 40*mb, 0)); err != nil {
+			t.Fatal(err)
+		}
+		saver.Hold(20 * mb)
+		waited := make(chan error)
+		go func() { waited <- other.Take(t.Context(), Ask{Data: 20 * mb}) }()
+		synctest.Wait()
+		began := time.Now()
+		done := saver.Save(20 * mb)
+		if took := time.Since(began); took != 0 {
+			t.Errorf("it waited %s, though nobody would have given anything back", took)
+		}
+		done()
+		saver.Close()
+		if err := <-waited; err != nil {
+			t.Error(err)
+		}
+		other.Close()
+		pool.idle(t)
+	})
+}
+
 // player does what a run of the engine does with its account, in a random order.
 type player struct {
 	*testing.T

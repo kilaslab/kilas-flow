@@ -20,7 +20,8 @@
 //  2. A run says how much its saves will take when it asks for the data that is
 //     saved (Ask.Save), and data is only given while the largest of these still
 //     fits beside it. So a save waits for other saves, and never for data. One
-//     that nobody foresaw goes ahead after a moment, when no other is under way.
+//     that nobody foresaw goes ahead when no other is under way, after a moment
+//     in which somebody may give data back.
 //  3. A run waits for data while a save or another large run goes on. When all
 //     that hold data wait for more, nobody would give any back: the last to
 //     come is refused, fails, and gives back what it holds.
@@ -610,7 +611,21 @@ func (pool *Pool) stuck() bool {
 
 // maySave reports whether a save may go ahead now.
 func (pool *Pool) maySave(waiting *waiter) bool {
-	return pool.data+pool.saving+waiting.bytes <= pool.limit || pool.saving == 0 && time.Since(waiting.since) >= saveWait
+	if pool.data+pool.saving+waiting.bytes <= pool.limit {
+		return true
+	}
+	return pool.saving == 0 && (time.Since(waiting.since) >= saveWait || pool.nobodyGives())
+}
+
+// nobodyGives reports whether everybody who holds data waits, for more or for a
+// save. Then it is of no use to wait until some is given back.
+func (pool *Pool) nobodyGives() bool {
+	for account := range pool.large {
+		if account.waits == 0 && !slices.ContainsFunc(pool.savers, func(saver *waiter) bool { return saver.account == account }) {
+			return false
+		}
+	}
+	return true
 }
 
 // largestSave is the most that a save may take that a run said it will make.
