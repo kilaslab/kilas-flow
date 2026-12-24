@@ -38,9 +38,19 @@ branch of `? :` that is not taken.
 | --- | --- |
 | Length of one expression | 128 KiB |
 | Nesting | 1,000 levels |
-| Text that one expression makes | 128 MiB |
 | Work in one evaluation | 10 million steps |
+| Texts, lists and objects it makes and still holds | 128 MiB |
+| The value it hands back | 256 MiB |
+| Arrow functions that call each other | 10,000 operations deep |
+| Depth of a value written as text or handed back | 10,000 levels |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
+| Pattern of `match` | 64 KiB, or 100,000 parts with every `{n}` written out |
+| Pattern that a date is written in, or read with | 10,000 characters, or 200 |
+
+An expression that reaches a limit fails the node, and the error names the limit. The 128 MiB are what the
+expression makes, not what it reads from the item. A step is one operation or a stretch of text: 2,000
+bytes to copy, 100 to change case, 8 to match against a pattern. A report over 40,000 rows stays within all
+of this. For more, split the work across items or nodes.
 
 ## Names
 

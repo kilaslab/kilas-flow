@@ -200,8 +200,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
 - [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
-  literals, 10 million steps, 16 MiB from `repeat`, `padStart` and `padEnd`, and a `JSON.stringify`
-  indent of 10. A step past the steps or the size fails, and the message says so.
+  literals, 10 million steps, 128 MiB of texts and lists of its own, a result of 256 MiB, 16 MiB from
+  `repeat`, `padStart` and `padEnd`, and a `JSON.stringify` indent of 10. An expression past one of
+  them fails its node, and the message says which. [All limits](/reference/expression-grammar/#limits).
 
 **Credentials**
 

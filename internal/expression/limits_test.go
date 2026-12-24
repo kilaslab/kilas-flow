@@ -1,0 +1,352 @@
+package expression_test
+
+import (
+	"fmt"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/kilaslab/kilas-flow/internal/expression"
+)
+
+func rowsContext(rows int, row func(int) any) expression.Context {
+	list := make([]any, rows)
+	for index := range list {
+		list[index] = row(index)
+	}
+	return expression.Context{JSON: map[string]any{
+		"rows": list, "text": strings.Repeat("x", 1<<20),
+	}}
+}
+
+// itemsContext has count items with a field of size bytes, as the node's input
+// and as the output of the node X.
+func itemsContext(count, size int) expression.Context {
+	ctx := rowsContext(count, func(index int) any { return float64(index) })
+	items := make([]map[string]any, count)
+	for index := range items {
+		items[index] = map[string]any{"id": float64(index), "data": strings.Repeat("d", size)}
+	}
+	ctx.Input = map[string][]map[string]any{"main": items}
+	ctx.NodeItems = map[string]expression.NodeItem{"X": {JSON: items[0], Items: items}}
+	return ctx
+}
+
+func number(index int) any { return float64(index) }
+
+func customer(index int) any {
+	return map[string]any{
+		"id": float64(index), "name": fmt.Sprintf("Customer %d", index), "url": fmt.Sprintf("https://shop.example/%d", index),
+		"note": strings.Repeat("n", 100), "city": "Bandung", "tags": []any{"a", "b"},
+	}
+}
+
+// inside is body as the innermost of many maps.
+func inside(levels int, body string) string {
+	return strings.Repeat("[1].map(a => ", levels) + body + strings.Repeat(")", levels)
+}
+
+// Whatever way an expression grows, it stops with an error before it takes the
+// memory or the processor from everybody else. The bounds are far above what it
+// takes, so that a busy machine doesn't fail the test.
+func TestAnExpressionStopsAtItsLimits(t *testing.T) {
+	const (
+		stopped = "expression stopped"
+		steps   = "evaluation steps"
+		memory  = "took more than 128 MiB"
+		// One list held twice, sixty times over: small until it is written.
+		doubled = "$json.rows.slice(0, 60).reduce((a, b) => [a, a], 'x')"
+	)
+	small := rowsContext(60, number)
+	many := rowsContext(10_000, number)
+	lists := rowsContext(10_000, func(int) any { return make([]any, 10_000) })
+	items := itemsContext(10_000, 100)
+	large := func(text string) expression.Context {
+		return expression.Context{JSON: map[string]any{"text": strings.Repeat(text, 112<<20/len(text))}}
+	}
+	cases := []struct {
+		name string
+		ctx  expression.Context
+		body string
+		want string
+	}{
+		// A text that grows with every entry.
+		{"+", small, "$json.rows.reduce((a, b) => a + a, 'x').length", stopped},
+		{"a template", small, "$json.rows.reduce((a, b) => `${a}${a}`, 'x').length", stopped},
+		{"concat", small, "$json.rows.reduce((a, b) => a.concat(a), 'x').length", stopped},
+		{"replaceAll", small, "$json.rows.reduce((a, b) => a.replaceAll('x', 'xx'), 'x').length", stopped},
+		{"join", small, "$json.rows.reduce((a, b) => [a, a].join(''), 'x').length", stopped},
+		{"JSON in JSON", small, "$json.rows.reduce((a, b) => JSON.stringify(a), '\"').length", stopped},
+		{"JSON in JSON by name", small, "$json.rows.reduce(JSON.stringify).length", stopped},
+		{"a separator", small, "$json.rows.map(c => $json.text).join($json.text + $json.text).length", stopped},
+		{"a separator in a list", many, "$json.rows.join([$json.text]).length", stopped},
+		{"a replacement in a list", small, "$json.text.replaceAll('x', [$json.text]).length", stopped},
+		// Lists that grow, or are kept.
+		{"concat of lists", small, "$json.rows.reduce((a, b) => a.concat(a), ['x']).length", stopped},
+		{"flat", small, "$json.rows.reduce((a, b) => [a, a].flat(), ['x']).length", stopped},
+		{"flatMap", small, "$json.rows.reduce((a, b) => [a, a].flatMap(c => c), ['x']).length", stopped},
+		{"spread", lists, "$json.rows.map(r => [].concat(...$json.rows)).length", stopped},
+		{"kept texts", many, "$json.rows.map(c => $json.text + c).length", stopped},
+		{"kept texts inside", small, "$json.rows.map(c => $json.rows.map(d => $json.text.toUpperCase())).length", stopped},
+		{"kept JSON", many, "$json.rows.map(r => JSON.parse('[' + '1,'.repeat(100000) + '1]')).length", stopped},
+		{"kept objects", many, "$json.rows.map(r => $json.rows.map(s => ({ a: 1 }))).length", stopped},
+		{"kept by a function", many, "$json.rows.map(r => [1].reduce((t, x) => (u => t), $json.text + r)).length", stopped},
+		{"characters", large("x"), "$json.text.split('').length", stopped},
+		{"parts", large(","), "$json.text.split(',').length", stopped},
+		// Written out larger than it is held.
+		{"characters JSON escapes", large("<"), "JSON.stringify($json.text).length", memory},
+		{"characters a URL escapes", large("%"), "encodeURIComponent($json.text).length", memory},
+		{"the input for every entry", items, "JSON.stringify($json.rows.map(r => $input)).length", memory},
+		{"a node for every entry", items, "JSON.stringify($json.rows.map(r => $('X'))).length", memory},
+		{"doubled, handed back", small, doubled, "its result is larger"},
+		{"doubled object, handed back", small, "$json.rows.reduce((a, b) => ({ a: a, b: a }), 'x')", "its result is larger"},
+		{"doubled in JSON", small, "JSON.stringify(" + doubled + ").length", memory},
+		{"doubled in String", small, "String(" + doubled + ").length", memory},
+		{"doubled in toString", small, doubled + ".toString().length", memory},
+		{"doubled in toJsonString", small, doubled + ".toJsonString().length", memory},
+		{"doubled beside ==", small, doubled + " == 'x'", memory},
+		{"doubled in a sort", small, "[" + doubled + ", 1].sort().length", memory},
+		{"doubled as an argument", small, "$json.text.includes(" + doubled + ")", memory},
+		{"doubled as a replacement", small, "$json.text.replace('x', " + doubled + ").length", memory},
+		{"doubled as a unit", small, "$now.startOf(" + doubled + ")", memory},
+		{"doubled as a zone", small, "$now.setZone(" + doubled + ")", memory},
+		{"doubled as a key", small, "Object.fromEntries([[" + doubled + ", 1]])", memory},
+		{"doubled as a date", small, doubled + ".toDateTime()", "a list is not a date"},
+		{"doubled in a text", small, "1 }} and {{ " + doubled, memory},
+		{"many texts in one", small, strings.Repeat("'x'.repeat(16000000) }}{{ ", 9) + "1", memory},
+		// Functions that call themselves, and values nested as deep.
+		{"a function that calls itself", small, "[f => [f][0](f)].map(f => [f][0](f)).length", "call each other too deep"},
+		{"from deep inside", small, "[f => " + strings.Repeat("[", 900) + "[f][0](f)" + strings.Repeat("]", 900) + "].map(f => [f][0](f)).length", "call each other too deep"},
+		{"a deep value back", rowsContext(200_000, number), "$json.rows.reduce((a, b) => [a], 'x')", "nested too deep"},
+		{"a deep value in JSON", rowsContext(200_000, number), "JSON.stringify($json.rows.reduce((a, b) => ({ a: a }), 'x'))", "nested too deep"},
+		{"a deep value in a text", rowsContext(200_000, number), "'' + $json.rows.reduce((a, b) => [a], 'x')", "nested too deep"},
+		// Few steps of the language, and much work in each.
+		{"matching", many, "$json.text.match('(x?){1000}y'.repeat(3))", steps},
+		{"a pattern that repeats", many, "'x'.match('(x?){1000}'.repeat(200))", "repeats too much"},
+		{"extracting", large("x"), "$json.text.extractEmail()", steps},
+		{"writing JSON", many, "$json.rows.map(r => JSON.stringify($json.text).length).length", steps},
+		{"reading JSON", large("1,"), "JSON.parse($json.text)", steps},
+		{"escaping", many, "['%'.repeat(1000000)].map(t => $json.rows.map(r => encodeURIComponent(t).length)).length", steps},
+		{"finding a character", rowsContext(100_000, number), "$json.rows.map(r => $json.text.charAt(1000000)).length", steps},
+		{"a large result, passed on", rowsContext(500_000, number), inside(200, "$json.rows.map(r => ({ a: r }))") + ".length", steps},
+		{"a long date pattern", small, "$now.format('zy'.repeat(8000000))", "the pattern is longer than"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			started := time.Now()
+			_, err := expression.Evaluate("{{ "+c.body+" }}", c.ctx)
+			took := time.Since(started)
+			runtime.ReadMemStats(&after)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("answered with error %.300v, want one that says %q", err, c.want)
+			} else if len(err.Error()) > 1000 {
+				t.Errorf("the error is %d bytes long", len(err.Error()))
+			}
+			// What was made in all, garbage too: a wide bound on what was held.
+			if made := (after.TotalAlloc - before.TotalAlloc) >> 20; c.want != steps && made > 2500 {
+				t.Errorf("it made %d MiB first", made)
+			}
+			if took > time.Minute {
+				t.Errorf("it took %s", took)
+			}
+		})
+	}
+}
+
+// Large and ordinary: a limit that stops one of these is wrong.
+func TestLargeOrdinaryExpressionsAreNotStopped(t *testing.T) {
+	const rows = 10_000
+	customers := rowsContext(rows, customer)
+	some := rowsContext(1_500, customer)
+	deep := expression.Context{JSON: map[string]any{"json": strings.Repeat("[", 9_000) + strings.Repeat("]", 9_000)}}
+	bodies := func(count, size int) expression.Context {
+		ctx := itemsContext(count, size)
+		ctx.JSON = nil
+		return ctx
+	}
+	for _, c := range []struct {
+		name string
+		ctx  expression.Context
+		body string
+		want any
+	}{
+		{"a report of five columns", customers, "$json.rows.reduce((t, r) => t + r.id + ',' + r.name + ',' + r.url + ',' + r.city + ',' + r.note + '\\n', '').length", 1_536_670.0},
+		{"a report in a template", customers, "$json.rows.reduce((t, r) => `${t}${r.name}: ${r.note}\\n`, '').length", 1_158_890.0},
+		{"a report with its total", customers, "$json.rows.reduce((t, r) => ({ text: t.text + r.name + '\\n', total: t.total + r.id }), { text: '', total: 0 }).total", 49_995_000.0},
+		{"a report by join", customers, "$json.rows.map(r => `${r.name}: ${r.note}`).join('\\n').length", 1_158_889.0},
+		{"texts made and dropped", customers, "$json.rows.filter(r => r.note.repeat(200).toUpperCase().includes('NN')).length", rows * 1.0},
+		{"texts looked at and dropped", customers, "$json.rows.map(r => r.note.repeat(200).toUpperCase().includes('NN') ? r : null).length", rows * 1.0},
+		{"texts one after another", customers, "('abc' + ' '.repeat(97)).repeat(150000)" + strings.Repeat(".replaceAll('a', 'b').replaceAll('b', 'a')", 10) + ".length", 15_000_000.0},
+		{"JSON of every row", customers, "$json.rows.filter(r => JSON.stringify(r).includes('9')).length", 3_439.0},
+		{"JSON of all rows", customers, "JSON.parse(JSON.stringify($json.rows, null, 2)).length", rows * 1.0},
+		{"new rows", customers, "$json.rows.map(r => ({ id: r.id, name: r.name.toUpperCase(), note: r.note, tags: r.tags })).length", rows * 1.0},
+		{"tags of all rows", customers, "$json.rows.flatMap(r => r.tags).unique().length", 2.0},
+		{"a list beside null", customers, "$json.rows.filter(r => $json.rows != null && $json.rows !== undefined).length", rows * 1.0},
+		{"the first of each", some, "$json.rows.filter((r, i) => $json.rows.map(q => q.url).indexOf(r.url) === i).length", 1_500.0},
+		{"is it in the list", some, "$json.rows.map(r => $json.rows.map(q => q.note).includes(r.note)).length", 1_500.0},
+		{"few large items", bodies(30, 5<<20), "$input.all().map(i => i.json.data).filter(d => d.length > 1).length", 30.0},
+		{"large items in a list", bodies(50_000, 3_000), "$input.all().filter(i => ['a', i.json.data].includes('a')).length", 50_000.0},
+		{"many items handed back", bodies(50_000, 1_300), "$input.all().filter(i => i.json.id >= 0)", nil},
+		{"many items of a node", bodies(5_000, 100), "$input.all().map(i => $items('X').length + $('X').all().length)[0]", 10_000.0},
+		{"deep JSON", deep, "JSON.stringify(JSON.parse($json.json)).length", 18_000.0},
+		{"deep JSON by toJsonString", deep, "JSON.parse($json.json).toJsonString().length", 18_000.0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := expression.Evaluate("{{ "+c.body+" }}", c.ctx)
+			switch list, isList := got.([]any); {
+			case err != nil:
+				t.Error(err)
+			case c.want == nil:
+				if !isList || len(list) != 50_000 {
+					t.Errorf("got %T, want all items", got)
+				}
+			case got != c.want:
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// A long text is added to in place. The texts it was before stay what they were,
+// whoever still has them.
+func TestTextsThatShareTheirBeginningStayApart(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("long", 2_000)
+	ctx := expression.Context{JSON: map[string]any{"long": long}}
+	for body, want := range map[string]string{
+		"[$json.long + 'a'].map(t => [t + 'b', t + 'c', t, t + 'd' + 'e', t + 'b'])[0].map(t => t.slice(8000)).join()":       "ab,ac,a,ade,ab",
+		"['b', 'c', 'd'].reduce((l, x) => l.concat(l[l.length - 1] + x), [$json.long + 'a']).map(t => t.slice(8000)).join()": "a,ab,abc,abcd",
+		"[$json.long + 'a'].map(t => t + t + t).map(t => t.length + t.slice(-3) + t.slice(8000, 8003))[0]":                   "24003ngaalo",
+		"[$json.long + 'a'].map(t => `${t}${t}`).map(t => t === $json.long + 'a' + $json.long + 'a')[0] + ''":                "true",
+		"[$json.long + 'a'].map(t => t + '' + '')[0].length + ''":                                                            "8001",
+	} {
+		if got, err := expression.Evaluate("{{ "+body+" }}", ctx); err != nil || got != want {
+			t.Errorf("%s = %.100v (%v), want %q", body, got, err, want)
+		}
+	}
+}
+
+// Positions are characters, not bytes, also in a text that isn't all text.
+func TestPositionsInATextAreCharacters(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"", "a", "plain and simple", "añb", "ééééééééééééé", "eight...é", "eight..é.", "😀 one 😀 two", "a\xffb\xc3(c", "ascii first and then\xe2\x82", strings.Repeat("0123456789", 60) + "é" + strings.Repeat("x", 20),
+	} {
+		runes := []rune(text)
+		check := func(body string, want any) {
+			t.Helper()
+			got, err := expression.Evaluate("{{ "+body+" }}", expression.Context{JSON: map[string]any{"t": text}})
+			if err != nil || got != want {
+				t.Errorf("%s of %q = %q (%v), want %q", body, text, got, err, want)
+			}
+		}
+		check("$json.t.length", float64(len(runes)))
+		check("$json.t.split('').length", float64(len(runes)))
+		for _, at := range []int{0, 1, 2, 5, 7, 8, 9, 20, len(runes) - 1, len(runes)} {
+			at = max(at, 0)
+			char, piece := "", ""
+			if at < len(runes) {
+				char, piece = string(runes[at]), string(runes[at:min(at+3, len(runes))])
+			}
+			check("$json.t.charAt("+strconv.Itoa(at)+")", char)
+			check("$json.t.substring("+strconv.Itoa(at+3)+", "+strconv.Itoa(at)+")", piece)
+			check("$json.t.slice("+strconv.Itoa(at)+", "+strconv.Itoa(at+3)+")", piece)
+			if at < len(runes) {
+				check("$json.t["+strconv.Itoa(at)+"]", char)
+				check("$json.t.at("+strconv.Itoa(at-len(runes))+")", char)
+			}
+		}
+	}
+}
+
+func TestSumsAreWorkedOutFromTheLeft(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]any{
+		"1 + 2 + 'a'":                             "3a",
+		"'a' + 1 + 2":                             "a12",
+		"1 + (2 + 'a') + 3 + 4":                   "12a34",
+		"1 + 2 - 3 + 'a' + 1":                     "0a1",
+		"null + 1 + true":                         2.0,
+		"[1, 2] + 1 + 1":                          "1,211",
+		"undefined + 'a' + null":                  "undefinedanull",
+		"({ a: 1 }) + [] + 'x'":                   `{"a":1}x`,
+		"'' + 1 + '' + 2 + '' + 3 + '' + 4 + ''":  "1234",
+		strings.Repeat("1 + ", 5_000) + "'a' + 1": "5000a1",
+	} {
+		if got, err := expression.Evaluate("{{ "+body+" }}", expression.Context{}); err != nil || got != want {
+			t.Errorf("%.60s = %v (%v), want %v", body, got, err, want)
+		}
+	}
+}
+
+// The same by sameValueZero, whatever the entries are.
+func TestRemoveDuplicatesComparesEntriesOfEveryKind(t *testing.T) {
+	t.Parallel()
+	ctx := expression.Context{JSON: map[string]any{
+		"list": []any{1.0, "1", int64(1), true, nil, 0.0, false, "", nil, 1, "1", map[string]any{}, map[string]any{}, []any{}},
+		"at":   time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC),
+	}}
+	for body, want := range map[string]string{
+		"JSON.stringify($json.list.unique())":                                                   `[1,"1",true,null,0,false,"",{},{},[]]`,
+		"[0 / 0, 0 / 0, 1, 0, -0, undefined, null, undefined].removeDuplicates().length + ''":   "5",
+		"[$json.at, $json.at.setZone('Asia/Tokyo'), $json.at.plusDays(1)].unique().length + ''": "2",
+	} {
+		if got, err := expression.Evaluate("{{ "+body+" }}", ctx); err != nil || got != want {
+			t.Errorf("%s = %v (%v), want %s", body, got, err, want)
+		}
+	}
+}
+
+// match() keeps its last pattern, compiled. It must not answer for another one.
+func TestMatchReadsThePatternOfEachCall(t *testing.T) {
+	t.Parallel()
+	body := "{{ ['a1', '[0-9]', 'b2', 'x', '^b', '^b'].map(p => ('b2 a1'.match(p) ?? ['-'])[0]).join() }}"
+	if got, err := expression.Evaluate(body, expression.Context{}); err != nil || got != "a1,2,b2,-,b,b" {
+		t.Errorf("%s = %v (%v)", body, got, err)
+	}
+}
+
+// An error ends up in the execution's log and in front of people. It names what
+// is wrong, and not everything the item holds.
+func TestErrorsLeaveThePayloadOut(t *testing.T) {
+	t.Parallel()
+	ctx := itemsContext(3, 10)
+	ctx.JSON = map[string]any{"list": []any{"secret"}, "object": map[string]any{"key": "secret"}, "text": strings.Repeat("é", 5_000)}
+	for body, want := range map[string]string{
+		"$json.list.toDateTime()":                 "a list is not a date",
+		"$json.object.toDateTime()":               "an object is not a date",
+		"$json.text.toDateTime()":                 "…",
+		"DateTime.fromFormat($json.text, 'yyyy')": "…",
+		"$now.setZone($json.text)":                "…",
+		"$($json.text)":                           "…",
+		"$items('X', $json.list)":                 "names output a list of node",
+		"$('X').first(0, $json.object)":           "names run an object of node",
+		"$items($json.text)":                      "…",
+		"$json.text.toDateTime($json.text)":       "the pattern is longer",
+	} {
+		_, err := expression.Evaluate("{{ "+body+" }}", ctx)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret") || len(err.Error()) > 500 || !utf8.ValidString(err.Error()) {
+			t.Errorf("%s: error %.300v, want one that says %q", body, err, want)
+		}
+	}
+}
+
+// Array.from took its function and said nothing of leaving it out.
+func TestArrayFromTakesAFunction(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]string{
+		"Array.from([1, 2], x => x * 2).join()":    "2,4",
+		"Array.from('añ', (c, i) => c + i).join()": "a0,ñ1",
+		"Array.from([1, 2]).join()":                "1,2",
+		"Array.from('').length + ''":               "0",
+	} {
+		if got, err := expression.Evaluate("{{ "+source+" }}", expression.Context{}); err != nil || got != want {
+			t.Errorf("%s = %v (%v), want %q", source, got, err, want)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // This file is the back half of the evaluator: it gives the syntax tree
@@ -21,70 +22,150 @@ import (
 // who has to remember which of those this product does differently will get it
 // wrong, silently.
 
-// evaluator walks a parsed expression. It carries the runtime context and the
-// arrow-function scope stack.
+// evaluator walks a parsed expression. It carries the runtime context, the
+// parameters of the arrow functions around this point, and what the expression
+// has used so far (see limits.go).
 type evaluator struct {
-	ctx  Context
-	vars []map[string]any
-	// steps counts the tree nodes this evaluation has run, against
-	// maxEvaluationSteps.
+	ctx  *Context
+	vars *scope
+	// steps counts what this evaluation has run, against maxEvaluationSteps.
 	steps int
-	// written counts the bytes of text it has made, against
-	// maxEvaluationWrites, and kept those of the texts in the lists and
-	// objects it has made, against maxEvaluationText.
-	written, kept int
-	// repeats is whether an arrow function ran, which is what it takes for a
-	// value to be much larger than the item and the expression.
-	repeats bool
+	// live is the memory of what it made and still holds, against
+	// maxEvaluationMemory.
+	live int
+	// depth is how many nodes of the tree are waiting for the one being run.
+	depth int
+	// madeText is whether it made a text that a part of could keep (see part).
+	madeText bool
+	// kept is what a function that runs for every entry of a list would
+	// otherwise make for each of them. Few expressions have any.
+	kept *keptWork
 }
 
-// maxEvaluationSteps is how many tree nodes one `{{ }}` body may run.
-//
-// The language has no loops, but a closure handed to map, filter, reduce or
-// sort runs once per element, and nesting them multiplies: over a list a few
-// thousand long, `xs.map(a => xs.map(b => xs.map(…)))` is billions of steps.
-// Nothing above the evaluator can stop it — an execution's timeout ends the
-// run, not the goroutine computing a parameter — so one item's parameter
-// could hold a CPU for good. Ten million steps is around a second of work,
-// far past any expression a workflow needs (a map over 100,000 items with a
-// handful of operations each is about a million), and an expression past it
-// fails with an error naming the limit instead.
-const maxEvaluationSteps = 10_000_000
+// keptWork is work an evaluation does once.
+type keptWork struct {
+	// nodes is what `$('Name')` answered inside a function, and allNodes what
+	// `$node` did.
+	nodes    map[string]any
+	allNodes any
+	// pattern is the last one match() was given, compiled.
+	pattern matchPattern
+	// grown is the last long text that was added to (see grow).
+	grown []byte
+}
 
-// errEvaluationBudget is the error an expression gets for running past
-// maxEvaluationSteps.
-var errEvaluationBudget = fmt.Errorf("expression stopped after %d evaluation steps; split the work across items or nodes", maxEvaluationSteps)
+func (e *evaluator) keep() *keptWork {
+	if e.kept == nil {
+		e.kept = &keptWork{}
+	}
+	return e.kept
+}
+
+// shareLists gives a context without Lists some, so that a function that reads a
+// list for every entry of another one makes it once.
+func (e *evaluator) shareLists() {
+	if e.ctx.Lists == nil {
+		e.ctx.Lists = &Lists{}
+	}
+}
+
+// scope is the arguments of one call of an arrow function, inside the scope the
+// function was written in.
+type scope struct {
+	parent *scope
+	params []string
+	args   []any
+}
+
+// find is the value a name has here. The last of two parameters with one name
+// counts, as in JavaScript.
+func (here *scope) find(name string) (value any, looked int, found bool) {
+	for ; here != nil; here = here.parent {
+		for index := len(here.params) - 1; index >= 0; index-- {
+			looked++
+			if here.params[index] != name {
+				continue
+			}
+			if index < len(here.args) {
+				return here.args[index], looked, true
+			}
+			return Undefined, looked, true
+		}
+	}
+	return nil, looked, false
+}
 
 // closure is an arrow function with the scope it was written in, or one of the
 // language's own functions handed over by name (see namedCallback).
 type closure struct {
 	params  []string
 	body    node
-	scope   []map[string]any
+	scope   *scope
 	builtin *builtinFunc
 	// refusal is why the function named cannot be handed over. It is an error
 	// once a list method calls for it: `$json.rows?.map(…)` without rows does not.
 	refusal error
 }
 
-// evaluate parses and runs one `{{ … }}` body.
-func evaluate(body string, ctx Context) (any, error) {
-	tree, err := parsed.get(body)
+// evaluation is what the expressions of one template share: a context of their
+// own, and the evaluator, which works them out one after the other.
+type evaluation struct {
+	ctx    Context
+	engine evaluator
+}
+
+// newEvaluation stops the clock, so that `$now` is one moment in all of them.
+func newEvaluation(ctx *Context) *evaluation {
+	all := &evaluation{ctx: *ctx}
+	all.ctx.stopClock()
+	return all
+}
+
+// value parses and runs one `{{ … }}` body and answers with its value.
+func (all *evaluation) value(body string) (any, error) {
+	value, err := all.run(body, 0)
 	if err != nil {
 		return nil, err
 	}
-	engine := &evaluator{ctx: ctx}
-	value, err := engine.eval(tree)
-	if err != nil {
-		return nil, err
-	}
-	if engine.repeats {
-		// Whoever asked for the value copies it and writes it out.
-		if err := engine.chargeText(0, value); err != nil {
+	if all.engine.live > 0 {
+		// Only what the expression made can be larger than what it was given.
+		if err := all.engine.checkResult(value); err != nil {
 			return nil, err
 		}
 	}
 	return value, nil
+}
+
+// text is one expression inside surrounding text, of which written bytes are
+// there already: all of it together is one text the evaluation makes.
+//
+// An absent value substitutes as nothing rather than the word "undefined" — a
+// URL with a hole in it is easier to spot than one with "undefined" in it — and
+// everything else follows JavaScript: a list joins with commas, an object is
+// JSON rather than Go's `map[k:v]` syntax.
+func (all *evaluation) text(body string, written int) (string, error) {
+	value, err := all.run(body, written)
+	if err != nil || IsUndefined(value) {
+		return "", err
+	}
+	text, err := all.engine.text(value)
+	if err != nil {
+		return "", err
+	}
+	if written+len(text) > maxEvaluationMemory {
+		return "", errEvaluationMemory
+	}
+	return text, nil
+}
+
+// run starts the evaluator afresh. held is what counts as used before it does.
+func (all *evaluation) run(body string, held int) (any, error) {
+	tree, err := parsed.get(body)
+	if err != nil {
+		return nil, err
+	}
+	all.engine = evaluator{ctx: &all.ctx, live: held}
+	return all.engine.eval(tree)
 }
 
 // eval runs one node of the tree.
@@ -94,13 +175,23 @@ func evaluate(body string, ctx Context) (any, error) {
 // it is produced, before it can be embedded in a list, concatenated into text
 // or written to a parameter as `{}` — which is what dropping the refusal inside
 // a container used to do.
+//
+// It is also where what the node made on the way to its value is given back.
 func (e *evaluator) eval(expression node) (any, error) {
+	before := e.live
+	e.depth++
 	value, err := e.evalNode(expression)
+	e.depth--
 	if err != nil {
 		return nil, err
 	}
 	if refusal, unavailable := value.(lineageError); unavailable {
 		return nil, fmt.Errorf("%s", refusal.reason)
+	}
+	if e.live != before {
+		if err := e.settleStep(before, expression, value); err != nil {
+			return nil, err
+		}
 	}
 	return value, nil
 }
@@ -134,53 +225,38 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		}
 		return e.eval(typed.otherwise)
 	case arrayNode:
+		if err := e.holdList(len(typed.elements)); err != nil {
+			return nil, err
+		}
 		values := make([]any, 0, len(typed.elements))
 		for _, element := range typed.elements {
 			value, err := e.eval(element)
 			if err != nil {
 				return nil, err
 			}
-			if err := e.keep(value); err != nil {
-				return nil, err
-			}
 			values = append(values, value)
 		}
 		return values, nil
 	case objectNode:
+		if err := e.holdFields(len(typed.keys)); err != nil {
+			return nil, err
+		}
 		object := make(map[string]any, len(typed.keys))
 		for index, key := range typed.keys {
 			value, err := e.eval(typed.values[index])
 			if err != nil {
 				return nil, err
 			}
-			if err := e.keep(value); err != nil {
-				return nil, err
-			}
 			object[key] = value
 		}
 		return object, nil
 	case templateNode:
-		var builder strings.Builder
-		for index, text := range typed.texts {
-			builder.WriteString(text)
-			if index < len(typed.exprs) {
-				value, err := e.eval(typed.exprs[index])
-				if err != nil {
-					return nil, err
-				}
-				size := builder.Len()
-				if err := textSize(value, 0, 0, &size); err != nil {
-					return nil, err
-				}
-				if err := e.chargeWrites(size - builder.Len()); err != nil {
-					return nil, err
-				}
-				builder.WriteString(jsString(value))
-			}
-		}
-		return builder.String(), nil
+		return e.template(typed)
 	case arrowNode:
-		return closure{params: typed.params, body: typed.body, scope: e.snapshot()}, nil
+		if err := e.hold(functionSize); err != nil {
+			return nil, err
+		}
+		return closure{params: typed.params, body: typed.body, scope: e.vars}, nil
 	case nodeRefNode:
 		name, err := e.eval(typed.name)
 		if err != nil {
@@ -190,7 +266,7 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("$(…) needs a node name as text")
 		}
-		return nodeRootValue(text, e.ctx)
+		return e.node(text)
 	case spreadNode:
 		return nil, fmt.Errorf("... is only meaningful inside a function call")
 	default:
@@ -198,15 +274,95 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 	}
 }
 
-func (e *evaluator) snapshot() []map[string]any {
-	copied := make([]map[string]any, len(e.vars))
-	copy(copied, e.vars)
-	return copied
+// template is a backtick literal.
+func (e *evaluator) template(expression templateNode) (any, error) {
+	var few [8]string
+	pieces := few[:0]
+	for index, text := range expression.texts {
+		if text != "" {
+			pieces = append(pieces, text)
+		}
+		if index == len(expression.exprs) {
+			break
+		}
+		value, err := e.eval(expression.exprs[index])
+		if err != nil {
+			return nil, err
+		}
+		if text, err = e.text(value); err != nil {
+			return nil, err
+		}
+		pieces = append(pieces, text)
+	}
+	return e.joined(pieces)
+}
+
+// node is `$('Name')`. A function that reads it for every entry of a list gets
+// the same view each time: making one copies the node's item.
+func (e *evaluator) node(name string) (any, error) {
+	if e.kept != nil {
+		if view, found := e.kept.nodes[name]; found {
+			return view, nil
+		}
+	}
+	e.shareLists()
+	view, err := nodeRootValue(name, e.ctx)
+	if err != nil {
+		return nil, err
+	}
+	if e.vars != nil {
+		kept := e.keep()
+		if kept.nodes == nil {
+			kept.nodes = make(map[string]any)
+		}
+		kept.nodes[name] = view
+	}
+	return view, e.holdView(view)
+}
+
+// root is a `$` name that holds a value.
+func (e *evaluator) root(name string) (any, error) {
+	switch name {
+	case "$node":
+		if e.kept != nil && e.kept.allNodes != nil {
+			return e.kept.allNodes, nil
+		}
+		e.shareLists()
+	case "$input":
+		e.shareLists()
+	}
+	value, err := resolveRoot(name, e.ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch name {
+	case "$node":
+		if e.vars != nil {
+			e.keep().allNodes = value
+		}
+		nodes, _ := value.(map[string]any)
+		for _, node := range nodes {
+			if err := e.holdView(node); err != nil {
+				return nil, err
+			}
+		}
+		return value, e.holdView(value)
+	case "$vars", "$credentials", "$execution", "$workflow":
+		return value, e.holdView(value)
+	}
+	return value, nil
 }
 
 func (e *evaluator) identifier(name string) (any, error) {
-	for index := len(e.vars) - 1; index >= 0; index-- {
-		if value, found := e.vars[index][name]; found {
+	if e.vars != nil {
+		value, looked, found := e.vars.find(name)
+		if looked > 16 {
+			// Functions rarely have so many names around them.
+			if err := e.charge(looked / 16); err != nil {
+				return nil, err
+			}
+		}
+		if found {
 			return value, nil
 		}
 	}
@@ -214,7 +370,7 @@ func (e *evaluator) identifier(name string) (any, error) {
 		return global, nil
 	}
 	if strings.HasPrefix(name, "$") {
-		return resolveRoot(name, e.ctx)
+		return e.root(name)
 	}
 	if _, found := builtins[name]; found {
 		return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
@@ -237,6 +393,18 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 	}
 	if expression.optional && isNullish(receiver) {
 		return Undefined, nil
+	}
+	switch typed := receiver.(type) {
+	case string:
+		if expression.name == "length" {
+			return e.length(typed)
+		}
+	case inputSource:
+		value, err := typed.member(expression.name)
+		if err != nil {
+			return nil, err
+		}
+		return value, e.holdView(value)
 	}
 	return readMember(receiver, expression.name)
 }
@@ -263,16 +431,9 @@ func readMember(receiver any, name string) (any, error) {
 			return nil, fmt.Errorf("$env.%s is not set; only variables exported as KILASFLOW_WORKFLOW_ENV_%s reach a workflow", name, name)
 		}
 		return value, nil
-	case inputSource:
-		return typed.member(name)
 	case []any:
 		if name == "length" {
 			return float64(len(typed)), nil
-		}
-		return Undefined, nil
-	case string:
-		if name == "length" {
-			return float64(len([]rune(typed))), nil
 		}
 		return Undefined, nil
 	case namespaceValue:
@@ -303,6 +464,40 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if text, ok := key.(string); ok {
+		if err := e.scan(len(text), copyRate); err != nil {
+			return nil, err
+		}
+	}
+	switch typed := receiver.(type) {
+	case string:
+		if name, ok := key.(string); ok && name == "length" {
+			return e.length(typed)
+		}
+		position, ok := indexOf(key)
+		if !ok || position < 0 {
+			return Undefined, nil
+		}
+		char, found, err := e.charAt(typed, position)
+		if err != nil || !found {
+			return Undefined, err
+		}
+		return char, nil
+	case inputSource:
+		text, ok := key.(string)
+		if !ok {
+			return Undefined, nil
+		}
+		value, err := typed.member(text)
+		if err != nil {
+			return nil, err
+		}
+		return value, e.holdView(value)
+	case dateValue, time.Time:
+		if key, err = e.text(key); err != nil {
+			return nil, err
+		}
+	}
 	return readIndex(receiver, key)
 }
 
@@ -326,12 +521,7 @@ func readIndex(receiver, key any) (any, error) {
 		if value, found := typed[text]; found {
 			return value, nil
 		}
-		return nil, fmt.Errorf("$env[%q] is not set; only variables exported as KILASFLOW_WORKFLOW_ENV_%s reach a workflow", text, text)
-	case inputSource:
-		if text, ok := key.(string); ok {
-			return typed.member(text)
-		}
-		return Undefined, nil
+		return nil, fmt.Errorf("$env[%q] is not set; only variables exported as KILASFLOW_WORKFLOW_ENV_%s reach a workflow", brief(text), brief(text))
 	case []any:
 		// `['length']` is the same read as `.length`: a key that arrives from
 		// the item, or a computed property name, is how a workflow reaches the
@@ -344,19 +534,6 @@ func readIndex(receiver, key any) (any, error) {
 			return Undefined, nil
 		}
 		return typed[position], nil
-	case string:
-		if name, ok := key.(string); ok && name == "length" {
-			return float64(len([]rune(typed))), nil
-		}
-		position, ok := indexOf(key)
-		if !ok || position < 0 {
-			return Undefined, nil
-		}
-		runes := []rune(typed)
-		if position >= len(runes) {
-			return Undefined, nil
-		}
-		return string(runes[position]), nil
 	case dateValue:
 		return typed.property(jsString(key))
 	case time.Time:
@@ -416,7 +593,7 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return function.call(e, values)
+		return e.run(function, values)
 	}
 	callee, err := e.eval(expression.callee)
 	if err != nil {
@@ -444,6 +621,12 @@ func (e *evaluator) arguments(call callNode) ([]any, error) {
 			if !ok {
 				return nil, fmt.Errorf("... needs a list to expand")
 			}
+			if err := e.charge(len(list) / entryRate); err != nil {
+				return nil, err
+			}
+			if err := e.holdList(len(list)); err != nil {
+				return nil, err
+			}
 			values = append(values, list...)
 			continue
 		}
@@ -459,16 +642,30 @@ func (e *evaluator) arguments(call callNode) ([]any, error) {
 // isBound reports whether an arrow function around this point has a parameter
 // of that name.
 func (e *evaluator) isBound(name string) bool {
-	for _, scope := range e.vars {
-		if _, found := scope[name]; found {
-			return true
-		}
-	}
-	return false
+	_, _, found := e.vars.find(name)
+	return found
 }
 
+// callClosure calls a function and keeps no more of what it made than it
+// answers with.
 func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
-	e.repeats = true
+	before := e.live
+	value, err := e.enter(fn, args)
+	if err != nil || e.live == before {
+		return value, err
+	}
+	return value, e.settle(before, value)
+}
+
+// ask calls a function for an answer that is looked at and not kept.
+func (e *evaluator) ask(fn closure, args []any) (any, error) {
+	before := e.live
+	value, err := e.enter(fn, args)
+	e.live = before
+	return value, err
+}
+
+func (e *evaluator) enter(fn closure, args []any) (any, error) {
 	if fn.builtin != nil {
 		if err := e.charge(1); err != nil {
 			return nil, err
@@ -479,26 +676,56 @@ func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
 		if limit := fn.builtin.bounds.max; limit >= 0 && len(args) > limit {
 			args = args[:limit]
 		}
-		return fn.builtin.call(e, args)
+		return e.run(*fn.builtin, args)
 	}
-	bound := make(map[string]any, len(fn.params))
-	for index, name := range fn.params {
-		if index < len(args) {
-			bound[name] = args[index]
-			continue
-		}
-		bound[name] = Undefined
+	if e.depth > maxCallDepth {
+		return nil, errCallDepth
 	}
 	saved := e.vars
-	e.vars = append(e.snapshotOf(fn.scope), bound)
-	defer func() { e.vars = saved }()
-	return e.eval(fn.body)
+	e.vars = &scope{parent: fn.scope, params: fn.params, args: args}
+	value, err := e.eval(fn.body)
+	e.vars = saved
+	return value, err
 }
 
-func (e *evaluator) snapshotOf(scope []map[string]any) []map[string]any {
-	copied := make([]map[string]any, len(scope))
-	copy(copied, scope)
-	return copied
+// entryArgs is what a list method hands its function: the entry, its index and
+// the list, or the first of them where the function reads no more.
+func entryArgs(fn closure, entry any, index int, list any) []any {
+	reads := len(fn.params)
+	if fn.builtin != nil {
+		reads = fn.builtin.bounds.max
+	}
+	switch reads {
+	case 0:
+		return nil
+	case 1:
+		return []any{entry}
+	case 2:
+		return []any{entry, float64(index)}
+	default:
+		return []any{entry, float64(index), list}
+	}
+}
+
+// run calls one of the language's own functions.
+func (e *evaluator) run(function builtinFunc, args []any) (any, error) {
+	if err := e.scanArguments(args); err != nil {
+		return nil, err
+	}
+	return function.call(e, args)
+}
+
+// scanArguments counts reading the texts among the arguments once, a character
+// at a time.
+func (e *evaluator) scanArguments(args []any) error {
+	for _, argument := range args {
+		if text, ok := argument.(string); ok && len(text) >= convertRate {
+			if err := e.scan(len(text), convertRate); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
@@ -512,7 +739,7 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return function.call(e, args)
+		return e.run(function, args)
 	}
 	entry, found := methods[name]
 	if !found {
@@ -520,21 +747,22 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	}
 	// A list method such as indexOf or includes walks its receiver in Go,
 	// where the step counter cannot see it. Charge one step per element so a
-	// closure that calls one on every comparison still meets the budget.
-	if err := e.charge(collectionSize(receiver)); err != nil {
+	// closure that calls one on every comparison still meets the budget, and a
+	// text by its length.
+	steps := entries(receiver)
+	if text, ok := receiver.(string); ok {
+		steps = len(text) / copyRate
+	}
+	if err := e.charge(steps); err != nil {
 		return nil, err
 	}
 	if receiver == nil || IsUndefined(receiver) {
 		return nil, fmt.Errorf("cannot read %s() of %s", name, describeValue(receiver))
 	}
-	if err := e.chargeMethod(name, receiver, args); err != nil {
+	if err := e.scanArguments(args); err != nil {
 		return nil, err
 	}
-	value, err := entry.apply(e, receiver, args)
-	if err == nil && name == "split" {
-		err = e.charge(collectionSize(value))
-	}
-	return value, err
+	return entry.apply(e, receiver, args)
 }
 
 func (e *evaluator) unary(expression unaryNode) (any, error) {
@@ -546,11 +774,11 @@ func (e *evaluator) unary(expression unaryNode) (any, error) {
 	case "!":
 		return !truthy(value), nil
 	case "-":
-		number, _ := toNumber(value)
-		return -number, nil
+		number, err := e.number(value)
+		return -number, err
 	default:
-		number, _ := toNumber(value)
-		return number, nil
+		number, err := e.number(value)
+		return number, err
 	}
 }
 
@@ -585,6 +813,9 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		return e.eval(expression.right)
 	}
 
+	if expression.op == "+" {
+		return e.sum(expression)
+	}
 	left, err := e.eval(expression.left)
 	if err != nil {
 		return nil, err
@@ -593,44 +824,150 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if expression.op == "+" && !(isNumericOperand(left) && isNumericOperand(right)) {
-		err = e.chargeText(0, left, right)
-	} else {
-		err = e.chargeCollections(left, right)
-	}
-	if err != nil {
-		return nil, err
-	}
 	switch expression.op {
-	case "+":
-		return addValues(left, right), nil
-	case "-", "*", "/", "%":
-		return arithmetic(expression.op, left, right), nil
+	case "===", "!==":
+		// Two texts of different lengths are different without a look at them.
+		if textLength(left) == textLength(right) {
+			err = e.scan(textLength(left), copyRate)
+		}
+		equal := strictlyEqual(left, right)
+		return equal == (expression.op == "==="), err
 	case "==", "!=":
+		if left, right, err = e.comparable(left, right); err != nil {
+			return nil, err
+		}
 		equal := looselyEqual(left, right)
 		return equal == (expression.op == "=="), nil
-	case "===", "!==":
-		equal := strictlyEqual(left, right)
-		return equal == (expression.op == "==="), nil
+	case "-", "*", "/", "%":
+		if err := e.scanNumbers(left, right); err != nil {
+			return nil, err
+		}
+		return arithmetic(expression.op, left, right), nil
 	case "<", "<=", ">", ">=":
+		if err := e.scanComparison(left, right); err != nil {
+			return nil, err
+		}
 		return compare(expression.op, left, right), nil
 	}
 	return nil, fmt.Errorf("operator %q is not supported", expression.op)
 }
 
-// addValues is JavaScript's `+`: text when either side is text, arithmetic
-// otherwise.
+// textLength is the length of a text, and zero for anything else.
+func textLength(value any) int {
+	text, _ := value.(string)
+	return len(text)
+}
+
+// scanComparison counts comparing two values: two texts as they are, and a text
+// beside anything else as the number it spells.
+func (e *evaluator) scanComparison(left, right any) error {
+	_, leftIsText := left.(string)
+	_, rightIsText := right.(string)
+	if leftIsText && rightIsText {
+		return e.scan(min(textLength(left), textLength(right)), copyRate)
+	}
+	return e.scanNumbers(left, right)
+}
+
+// number is a value as a number, by JavaScript's rules (see toNumber).
+func (e *evaluator) number(value any) (float64, error) {
+	if err := e.scanNumbers(value); err != nil {
+		return 0, err
+	}
+	number, _ := toNumber(value)
+	return number, nil
+}
+
+// scanNumbers counts reading the texts among the values as numbers.
+func (e *evaluator) scanNumbers(values ...any) error { return e.scanArguments(values) }
+
+// comparable is the two sides of `==` with a collection beside a text or a
+// number written out, which is what it is compared as (see looselyEqual).
+func (e *evaluator) comparable(left, right any) (any, any, error) {
+	if isNullish(left) || isNullish(right) {
+		return left, right, nil
+	}
+	var err error
+	switch {
+	case isCollection(left) && !isObjectValue(right):
+		left, err = e.text(left)
+	case isCollection(right) && !isObjectValue(left):
+		right, err = e.text(right)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return left, right, e.scanComparison(left, right)
+}
+
+// isCollection reports a value that is written out entry by entry, unlike a
+// date, which is an object as well.
+func isCollection(value any) bool {
+	switch value.(type) {
+	case []any, map[string]any, inputSource, envSource:
+		return true
+	}
+	return false
+}
+
+// sum is JavaScript's `+`: text when either side is text, arithmetic otherwise.
 //
 // A date is a number here, as in every other operator, except beside text:
 // there it is the ISO text it renders as everywhere else, where JavaScript
 // writes its milliseconds. `'due ' + $today` has always read as a date.
-func addValues(left, right any) any {
-	if isNumericOperand(left) && isNumericOperand(right) {
-		leftNumber, _ := toNumber(left)
-		rightNumber, _ := toNumber(right)
-		return leftNumber + rightNumber
+//
+// `a + b + c` is one sum of three: once it is a text the rest is added to it in
+// one go, rather than copied again for every `+`. The order is left to right all
+// the same, so `1 + 2 + 'a'` is '3a'.
+func (e *evaluator) sum(expression binaryNode) (any, error) {
+	var few [8]node
+	rest := append(few[:0], expression.right)
+	first := expression.left
+	for {
+		inner, ok := first.(binaryNode)
+		if !ok || inner.op != "+" {
+			break
+		}
+		if err := e.charge(1); err != nil {
+			return nil, err
+		}
+		rest = append(rest, inner.right)
+		first = inner.left
 	}
-	return jsString(left) + jsString(right)
+	total, err := e.eval(first)
+	if err != nil {
+		return nil, err
+	}
+	var fewPieces [8]string
+	pieces := fewPieces[:0]
+	for index := len(rest) - 1; index >= 0; index-- {
+		value, err := e.eval(rest[index])
+		if err != nil {
+			return nil, err
+		}
+		if len(pieces) == 0 {
+			if isNumericOperand(total) && isNumericOperand(value) {
+				left, _ := toNumber(total)
+				right, _ := toNumber(value)
+				total = left + right
+				continue
+			}
+			text, err := e.text(total)
+			if err != nil {
+				return nil, err
+			}
+			pieces = append(pieces, text)
+		}
+		text, err := e.text(value)
+		if err != nil {
+			return nil, err
+		}
+		pieces = append(pieces, text)
+	}
+	if len(pieces) == 0 {
+		return total, nil
+	}
+	return e.joined(pieces)
 }
 
 // isNumericOperand reports whether a value takes part in `+` as a number.
@@ -896,16 +1233,12 @@ func jsString(value any) string {
 	case time.Time:
 		return dateValue{at: typed}.String()
 	case []any:
-		parts := make([]string, len(typed))
-		for index, entry := range typed {
-			parts[index] = jsString(entry)
-		}
-		return strings.Join(parts, ",")
+		return joinList(typed, ",")
 	case map[string]any:
-		if encoded, err := jsonEncode(typed); err == nil {
+		if encoded, err := encodeJSON(typed, true, ""); err == nil {
 			return encoded
 		}
-		return "[object Object]"
+		return notJSON
 	case inputSource:
 		// An object of ports rather than a value, so it follows the same rule
 		// as any other object here: JSON, never Go's own map syntax.
@@ -1007,35 +1340,59 @@ func fixedDecimal(value float64, digits int) string {
 	return text
 }
 
+// describeValue names a value in an error. What a list or an object holds is
+// the workflow's data, and may be all of it: it stays out of there.
 func describeValue(value any) string {
+	if text, ok := value.(string); ok {
+		return strconv.Quote(brief(text))
+	}
+	return brief(value)
+}
+
+// brief is a value for an error: a text or a number as it is, a long text cut
+// short, and what kind of thing anything else is.
+func brief(value any) string {
 	switch typed := value.(type) {
-	case nil:
-		return "null"
-	case undefinedValue:
-		return "undefined"
 	case string:
-		return strconv.Quote(typed)
+		const most = 100
+		if len(typed) <= most {
+			return typed
+		}
+		cut := most
+		for cut > 0 && !utf8.RuneStart(typed[cut]) {
+			cut--
+		}
+		return typed[:cut] + "…"
+	case []any:
+		return "a list"
+	case nil, undefinedValue, bool, float64, int, int64, dateValue, time.Time, closure:
+		return jsString(value)
 	default:
-		return jsString(typed)
+		return "an object"
 	}
 }
 
-// jsonEncode is the JSON half of stringification, with the sentinels this
-// package uses normalised to what JSON can carry.
-func jsonEncode(value any) (string, error) {
-	encoded, err := json.Marshal(normalizeJSON(value))
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
-}
+// notJSON is what an object is as text where it holds something that JSON
+// cannot carry.
+const notJSON = "[object Object]"
 
-func jsonEncodeIndent(value any, indent string) (string, error) {
-	encoded, err := json.MarshalIndent(normalizeJSON(value), "", indent)
-	if err != nil {
+// encodeJSON is the JSON half of stringification. special says that the value
+// may hold one of the sentinels of this package, which are normalised to what
+// JSON can carry.
+func encodeJSON(value any, special bool, indent string) (string, error) {
+	if special {
+		value = normalizeJSON(value)
+	}
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
+	if indent != "" {
+		encoder.SetIndent("", indent)
+	}
+	if err := encoder.Encode(value); err != nil {
 		return "", err
 	}
-	return string(encoded), nil
+	// The encoder ends a value with a line break.
+	return strings.TrimSuffix(text.String(), "\n"), nil
 }
 
 func normalizeJSON(value any) any {
@@ -1088,26 +1445,4 @@ func dropped(value any) bool {
 	default:
 		return false
 	}
-}
-
-// charge counts steps against the evaluation budget.
-func (e *evaluator) charge(steps int) error {
-	e.steps += steps
-	if e.steps > maxEvaluationSteps {
-		return errEvaluationBudget
-	}
-	return nil
-}
-
-// collectionSize is the number of elements a list or object holds, and zero
-// for anything else. Strings are not counted: their methods run as fast
-// native scans, and a long string read once must not exhaust the budget.
-func collectionSize(value any) int {
-	switch typed := value.(type) {
-	case []any:
-		return len(typed)
-	case map[string]any:
-		return len(typed)
-	}
-	return 0
 }

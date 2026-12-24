@@ -2,6 +2,7 @@ package expression
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -69,32 +70,45 @@ func registerBuiltins() {
 		if _, exists := builtins[name]; exists {
 			panic("expression: duplicate builtin " + name)
 		}
-		builtins[name] = builtinFunc{bounds: bounds, call: charged("", name, call)}
+		builtins[name] = builtinFunc{bounds: bounds, call: call}
 	}
-	define("parseInt", oneOrTwo, func(_ *evaluator, args []any) (any, error) {
+	// onText defines a function that reads its argument as text.
+	onText := func(name string, bounds arity, call func(e *evaluator, text string, rest []any) (any, error)) {
+		define(name, bounds, func(e *evaluator, args []any) (any, error) {
+			text, err := e.text(args[0])
+			if err != nil {
+				return nil, err
+			}
+			return call(e, text, args[1:])
+		})
+	}
+	onText("parseInt", oneOrTwo, func(_ *evaluator, text string, rest []any) (any, error) {
 		radix := 0
-		if len(args) > 1 {
-			radix = toInt32(args[1])
+		if len(rest) > 0 {
+			radix = toInt32(rest[0])
 		}
-		return parseIntText(jsString(args[0]), radix), nil
+		return parseIntText(text, radix), nil
 	})
-	define("parseFloat", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		return parseFloatText(jsString(args[0])), nil
+	onText("parseFloat", fixed(1), func(_ *evaluator, text string, _ []any) (any, error) {
+		return parseFloatText(text), nil
 	})
-	define("Number", fixed(1), func(_ *evaluator, args []any) (any, error) {
+	define("Number", fixed(1), func(e *evaluator, args []any) (any, error) {
 		// A list is read as its text: none is 0, and a single entry is itself.
 		if list, ok := args[0].([]any); ok && len(list) < 2 {
 			if len(list) == 0 || isNullish(list[0]) {
 				return 0.0, nil
 			}
-			number, _ := numberFromText(jsString(list[0]))
-			return number, nil
+			text, err := e.text(list[0])
+			if err != nil {
+				return nil, err
+			}
+			return e.number(text)
 		}
 		number, _ := toNumber(args[0])
 		return number, nil
 	})
-	define("String", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		return jsString(args[0]), nil
+	onText("String", fixed(1), func(_ *evaluator, text string, _ []any) (any, error) {
+		return text, nil
 	})
 	define("Boolean", fixed(1), func(_ *evaluator, args []any) (any, error) {
 		return truthy(args[0]), nil
@@ -103,29 +117,39 @@ func registerBuiltins() {
 		number, _ := toNumber(args[0])
 		return math.IsNaN(number), nil
 	})
-	define("encodeURIComponent", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		return encodeComponent(jsString(args[0]), "!'()*-._~"), nil
+	onText("encodeURIComponent", fixed(1), func(e *evaluator, text string, _ []any) (any, error) {
+		return e.encodeComponent(text, "!'()*-._~")
 	})
-	define("encodeURI", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		return encodeComponent(jsString(args[0]), "!'()*-._~;/?:@&=+$,#"), nil
+	onText("encodeURI", fixed(1), func(e *evaluator, text string, _ []any) (any, error) {
+		return e.encodeComponent(text, "!'()*-._~;/?:@&=+$,#")
 	})
-	define("decodeURIComponent", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		decoded, err := decodeComponent(jsString(args[0]))
-		if err != nil {
-			return nil, fmt.Errorf("decodeURIComponent() was given a malformed escape")
-		}
-		return decoded, nil
-	})
-	define("decodeURI", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		decoded, err := decodeComponent(jsString(args[0]))
-		if err != nil {
-			return nil, fmt.Errorf("decodeURI() was given a malformed escape")
-		}
-		return decoded, nil
-	})
+	for _, name := range []string{"decodeURIComponent", "decodeURI"} {
+		onText(name, fixed(1), func(e *evaluator, text string, _ []any) (any, error) {
+			if err := e.holdText(len(text)); err != nil {
+				return nil, err
+			}
+			decoded, ok := decodeComponent(text)
+			if !ok {
+				return nil, fmt.Errorf("%s() was given a malformed escape", name)
+			}
+			return decoded, nil
+		})
+	}
 	// $items() is n8n's way to read the items flowing into the current node.
 	define("$items", arity{min: 0, max: 3}, func(e *evaluator, args []any) (any, error) {
-		return legacyItems(e.ctx, args)
+		if len(args) > 0 && !isNullish(args[0]) {
+			name, err := e.text(args[0])
+			if err != nil {
+				return nil, err
+			}
+			args = append([]any{name}, args[1:]...)
+		}
+		e.shareLists()
+		list, err := legacyItems(e.ctx, args)
+		if err != nil {
+			return nil, err
+		}
+		return list, e.holdView(list)
 	})
 	// Four arguments, as n8n spells it: key, description, type, default. The
 	// last is only read when the agent's arguments are in the context.
@@ -136,22 +160,23 @@ func registerBuiltins() {
 	// the value as data, the evaluator has to know every spelling itself.
 	for _, spelling := range fromAISpellings {
 		define(spelling, arity{min: 1, max: 4}, func(e *evaluator, args []any) (any, error) {
+			// The name and the description are texts.
+			for index := range min(len(args), 2) {
+				if isNullish(args[index]) {
+					continue
+				}
+				text, err := e.text(args[index])
+				if err != nil {
+					return nil, err
+				}
+				args[index] = text
+			}
 			return callRoot(fromAIRoot, e.ctx, args)
 		})
 	}
 	builtins["$jmespath"] = builtinFunc{
 		bounds:  arity{min: 1, max: 2},
 		refusal: fmt.Errorf("$jmespath is not available in this runtime; read the field directly or use Object.keys/map/filter"),
-	}
-}
-
-// charged is the function with what it makes counted before it makes it.
-func charged(namespace, name string, call func(*evaluator, []any) (any, error)) func(*evaluator, []any) (any, error) {
-	return func(e *evaluator, args []any) (any, error) {
-		if err := e.chargeFunction(namespace, name, args); err != nil {
-			return nil, err
-		}
-		return call(e, args)
 	}
 }
 
@@ -236,9 +261,9 @@ func registerNamespaces() {
 		if namespaceFuncs[owner] == nil {
 			namespaceFuncs[owner] = map[string]builtinFunc{}
 		}
-		namespaceFuncs[owner][name] = builtinFunc{bounds: bounds, call: charged(owner, name, call)}
+		namespaceFuncs[owner][name] = builtinFunc{bounds: bounds, call: call}
 	}
-	namespace("JSON", "stringify", arity{min: 1, max: 3}, func(_ *evaluator, args []any) (any, error) {
+	namespace("JSON", "stringify", arity{min: 1, max: 3}, func(e *evaluator, args []any) (any, error) {
 		// JavaScript clamps the indent to ten: a number to at most ten
 		// spaces, a string to its first ten characters. Repeating an
 		// unclamped count panicked the worker on a large one.
@@ -254,23 +279,19 @@ func registerNamespaces() {
 				indent = strings.Repeat(" ", min(count, maxIndent))
 			}
 		}
-		if indent == "" {
-			encoded, err := jsonEncode(args[0])
-			if err != nil {
-				return nil, fmt.Errorf("JSON.stringify() cannot encode this value")
-			}
-			return encoded, nil
-		}
-		encoded, err := jsonEncodeIndent(args[0], indent)
-		if err != nil {
+		encoded, err := e.json(args[0], indent)
+		if errors.Is(err, errNotJSON) {
 			return nil, fmt.Errorf("JSON.stringify() cannot encode this value")
 		}
-		return encoded, nil
+		return encoded, err
 	})
-	namespace("JSON", "parse", fixed(1), func(_ *evaluator, args []any) (any, error) {
+	namespace("JSON", "parse", fixed(1), func(e *evaluator, args []any) (any, error) {
 		text, ok := args[0].(string)
 		if !ok {
 			return nil, fmt.Errorf("JSON.parse() needs text")
+		}
+		if err := e.holdParsed(text); err != nil {
+			return nil, err
 		}
 		value, err := decodeJSON(text)
 		if err != nil {
@@ -278,42 +299,51 @@ func registerNamespaces() {
 		}
 		return value, nil
 	})
-	namespace("Object", "keys", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		object, err := needObject(args[0], "Object.keys")
+	namespace("Object", "keys", fixed(1), func(e *evaluator, args []any) (any, error) {
+		keys, _, err := e.fieldsOf(args[0], "Object.keys")
 		if err != nil {
 			return nil, err
 		}
-		keys := make([]any, 0, len(object))
-		for _, key := range objectKeys(args[0], object) {
-			keys = append(keys, key)
-		}
-		return keys, nil
-	})
-	namespace("Object", "values", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		object, err := needObject(args[0], "Object.values")
-		if err != nil {
-			return nil, err
-		}
-		values := make([]any, 0, len(object))
-		for _, key := range objectKeys(args[0], object) {
-			values = append(values, object[key])
+		values := make([]any, len(keys))
+		for index, key := range keys {
+			values[index] = key
 		}
 		return values, nil
 	})
-	namespace("Object", "entries", fixed(1), func(_ *evaluator, args []any) (any, error) {
-		object, err := needObject(args[0], "Object.entries")
+	namespace("Object", "values", fixed(1), func(e *evaluator, args []any) (any, error) {
+		keys, at, err := e.fieldsOf(args[0], "Object.values")
 		if err != nil {
 			return nil, err
 		}
-		entries := make([]any, 0, len(object))
-		for _, key := range objectKeys(args[0], object) {
-			entries = append(entries, []any{key, object[key]})
+		values := make([]any, len(keys))
+		for index := range keys {
+			values[index] = at(index)
 		}
-		return entries, nil
+		return values, nil
 	})
-	namespace("Object", "fromEntries", fixed(1), func(_ *evaluator, args []any) (any, error) {
+	namespace("Object", "entries", fixed(1), func(e *evaluator, args []any) (any, error) {
+		keys, at, err := e.fieldsOf(args[0], "Object.entries")
+		if err != nil {
+			return nil, err
+		}
+		if err := e.hold(times(len(keys), collectionSize+2*entrySize)); err != nil {
+			return nil, err
+		}
+		values := make([]any, len(keys))
+		for index, key := range keys {
+			values[index] = []any{key, at(index)}
+		}
+		return values, nil
+	})
+	namespace("Object", "fromEntries", fixed(1), func(e *evaluator, args []any) (any, error) {
 		list, err := needList(args[0], "Object.fromEntries")
 		if err != nil {
+			return nil, err
+		}
+		if err := e.charge(len(list)); err != nil {
+			return nil, err
+		}
+		if err := e.holdFields(len(list)); err != nil {
 			return nil, err
 		}
 		object := make(map[string]any, len(list))
@@ -322,7 +352,11 @@ func registerNamespaces() {
 			if !ok || len(pair) != 2 {
 				return nil, fmt.Errorf("Object.fromEntries() needs a list of key/value pairs")
 			}
-			object[jsString(pair[0])] = pair[1]
+			key, err := e.text(pair[0])
+			if err != nil {
+				return nil, err
+			}
+			object[key] = pair[1]
 		}
 		return object, nil
 	})
@@ -334,13 +368,20 @@ func registerNamespaces() {
 		var values []any
 		switch typed := args[0].(type) {
 		case []any:
-			values = append([]any{}, typed...)
-		case string:
-			if err := e.charge(len(typed)); err != nil {
+			if err := e.charge(len(typed) / entryRate); err != nil {
 				return nil, err
 			}
-			for _, char := range typed {
-				values = append(values, string(char))
+			if err := e.holdList(len(typed)); err != nil {
+				return nil, err
+			}
+			values = append([]any{}, typed...)
+		case string:
+			text, err := e.valid(typed)
+			if err != nil {
+				return nil, err
+			}
+			if values, err = e.characters(text, math.MaxInt); err != nil {
+				return nil, err
 			}
 		default:
 			return nil, fmt.Errorf("Array.from() needs a list or a string")
@@ -348,7 +389,7 @@ func registerNamespaces() {
 		if len(args) > 1 && !IsUndefined(args[1]) {
 			return methods["map"].apply(e, values, args[1:])
 		}
-		return append([]any{}, values...), nil
+		return values, nil
 	})
 	namespace("Number", "isInteger", fixed(1), func(_ *evaluator, args []any) (any, error) {
 		number, ok := args[0].(float64)
@@ -458,6 +499,9 @@ func registerNamespaces() {
 
 	dateConstructor := func(name string, bounds arity, make func(*evaluator, []any) (dateValue, error)) {
 		namespace("DateTime", name, bounds, func(e *evaluator, args []any) (any, error) {
+			if err := e.charge(dateSteps); err != nil {
+				return nil, err
+			}
 			value, err := make(e, args)
 			if err != nil {
 				return nil, err
@@ -520,7 +564,15 @@ func registerNamespaces() {
 		if err != nil {
 			return dateValue{}, fmt.Errorf("DateTime.fromFormat(): %w", err)
 		}
-		return fromFormat(e, jsString(args[0]), jsString(args[1]), options)
+		text, err := e.text(args[0])
+		if err != nil {
+			return dateValue{}, err
+		}
+		pattern, err := e.text(args[1])
+		if err != nil {
+			return dateValue{}, err
+		}
+		return fromFormat(e, text, pattern, options)
 	})
 }
 
@@ -537,27 +589,43 @@ func isDigitInRadix(char byte, radix int) bool {
 	}
 }
 
-func needObject(value any, name string) (map[string]any, error) {
+// fieldsOf is the names Object.keys, values and entries read of a value, in their
+// order, and what each one holds.
+//
+// A list's are its positions, which is what a workflow that walks
+// `Object.keys($json.rows)` expects. An object's are sorted: a JSON object has no
+// order of its own, and sorted is the stable choice.
+func (e *evaluator) fieldsOf(value any, name string) (keys []string, at func(int) any, err error) {
+	count := 0
 	switch typed := value.(type) {
-	case map[string]any:
-		return members(typed), nil
-	case []any:
-		// Object.keys of an array is its indices, which is what JavaScript
-		// does and what a workflow walking `Object.keys($json.rows)` expects.
-		converted := make(map[string]any, len(typed))
-		for index, entry := range typed {
-			converted[strconv.Itoa(index)] = entry
-		}
-		return converted, nil
+	case []any, map[string]any:
+		count = entries(value)
 	case envSource:
-		converted := make(map[string]any, len(typed))
-		for key, entry := range typed {
-			converted[key] = entry
-		}
-		return converted, nil
+		count = len(typed)
 	default:
-		return nil, fmt.Errorf("%s() needs an object", name)
+		return nil, nil, fmt.Errorf("%s() needs an object", name)
 	}
+	if err := e.charge(count); err != nil {
+		return nil, nil, err
+	}
+	if err := e.hold(collectionSize + times(count, entrySize+textHeader)); err != nil {
+		return nil, nil, err
+	}
+	var object map[string]any
+	switch typed := value.(type) {
+	case []any:
+		keys = make([]string, len(typed))
+		for index := range typed {
+			keys[index] = strconv.Itoa(index)
+		}
+		return keys, func(index int) any { return typed[index] }, nil
+	case map[string]any:
+		object = members(typed)
+	case envSource:
+		object = fieldsOfEnv(typed)
+	}
+	keys = sortedMapKeys(object)
+	return keys, func(index int) any { return object[keys[index]] }, nil
 }
 
 func sortedMapKeys(object map[string]any) []string {
@@ -566,24 +634,6 @@ func sortedMapKeys(object map[string]any) []string {
 		keys = append(keys, key)
 	}
 	return sortedStrings(keys)
-}
-
-// objectKeys is the key order Object.keys/values/entries read a receiver in.
-//
-// A list is turned into a map keyed by index by needObject, and those keys are
-// indices: sorting them as text gives [0,1,10,2,…] for a list of eleven, which
-// silently permutes the data a workflow walks. A genuine map keeps the
-// deterministic sorted order — Object.keys on a JSON object has no ordering
-// guarantee in JavaScript at all, and sorted is the stable choice.
-func objectKeys(value any, object map[string]any) []string {
-	if list, isList := value.([]any); isList {
-		keys := make([]string, len(list))
-		for index := range list {
-			keys[index] = strconv.Itoa(index)
-		}
-		return keys
-	}
-	return sortedMapKeys(object)
 }
 
 // checkArity refuses a call that cannot be right before anything runs.
@@ -624,17 +674,36 @@ func callName(callee node) string {
 
 // encodeComponent is JavaScript's encodeURIComponent: unreserved characters
 // pass through, everything else becomes UTF-8 percent escapes.
-func encodeComponent(text, unreserved string) string {
-	var builder strings.Builder
+func (e *evaluator) encodeComponent(text, unreserved string) (string, error) {
+	escaped := 0
+	for index := 0; index < len(text); index++ {
+		if !isUnreservedByte(text[index], unreserved) {
+			escaped++
+		}
+	}
+	if escaped == 0 {
+		return text, nil
+	}
+	if err := e.scan(len(text)+3*escaped, convertRate); err != nil {
+		return "", err
+	}
+	if err := e.holdText(len(text) + 2*escaped); err != nil {
+		return "", err
+	}
+	const digits = "0123456789ABCDEF"
+	var encoded strings.Builder
+	encoded.Grow(len(text) + 2*escaped)
 	for index := 0; index < len(text); index++ {
 		char := text[index]
 		if isUnreservedByte(char, unreserved) {
-			builder.WriteByte(char)
+			encoded.WriteByte(char)
 			continue
 		}
-		fmt.Fprintf(&builder, "%%%02X", char)
+		encoded.WriteByte('%')
+		encoded.WriteByte(digits[char>>4])
+		encoded.WriteByte(digits[char&15])
 	}
-	return builder.String()
+	return encoded.String(), nil
 }
 
 func isUnreservedByte(char byte, unreserved string) bool {
@@ -644,24 +713,41 @@ func isUnreservedByte(char byte, unreserved string) bool {
 	return strings.IndexByte(unreserved, char) >= 0
 }
 
-func decodeComponent(text string) (string, error) {
+// decodeComponent undoes percent escapes, and is false where a `%` begins none.
+func decodeComponent(text string) (string, bool) {
 	var builder strings.Builder
+	builder.Grow(len(text))
 	for index := 0; index < len(text); index++ {
 		if text[index] != '%' {
 			builder.WriteByte(text[index])
 			continue
 		}
-		if index+2 >= len(text) {
-			return "", fmt.Errorf("short escape")
+		if index+2 >= len(text) || !isDigitInRadix(text[index+1], 16) || !isDigitInRadix(text[index+2], 16) {
+			return "", false
 		}
-		value, err := strconv.ParseUint(text[index+1:index+3], 16, 8)
-		if err != nil {
-			return "", err
-		}
+		value, _ := strconv.ParseUint(text[index+1:index+3], 16, 8)
 		builder.WriteByte(byte(value))
 		index += 2
 	}
-	return builder.String(), nil
+	return builder.String(), true
+}
+
+// holdParsed counts what JSON text becomes, by the characters that begin a list,
+// an object or one more value in them, and its texts at their length. A text that
+// holds those characters itself only counts for more than it is.
+func (e *evaluator) holdParsed(text string) error {
+	lists, objects := strings.Count(text, "["), strings.Count(text, "{")
+	fields, others := strings.Count(text, ":"), strings.Count(text, ",")
+	if err := e.charge((lists + objects + fields + others) / 2); err != nil {
+		return err
+	}
+	if err := e.holdText(len(text)); err != nil {
+		return err
+	}
+	// A comma stands between two fields or between two entries, and an entry is
+	// the smaller one.
+	others = max(others-fields, 0) + lists + objects
+	return e.hold(times(lists+objects, collectionSize) + times(fields, fieldSize) + times(others, entrySize))
 }
 
 // decodeJSON reads JSON text, keeping numbers as float64 so an expression
