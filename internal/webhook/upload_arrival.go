@@ -82,9 +82,14 @@ func arrivalOf(r *http.Request) *arrival {
 // arrived ends that and gives the upload's places back. It is called once the
 // body was read, or will not be.
 func (handler *Handler) expectUpload(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) (uploading bool, arrived func()) {
-	if _, takesFiles := handler.triggers.Lookup(binding.NodeType).takesFiles(binding); !takesFiles || !isUpload(binding, r.Header.Get("Content-Type")) {
+	if _, uploading := handler.triggers.Lookup(binding.NodeType).takesUpload(binding, r.Header.Get("Content-Type")); !uploading {
 		return false, func() {}
 	}
+	return true, handler.arrive(w, r, released, binding)
+}
+
+// arrive is expectUpload for a request that is known to be an upload.
+func (handler *Handler) arrive(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding) (arrived func()) {
 	upload := &arrival{
 		ReadCloser: r.Body, connection: http.NewResponseController(w), places: &handler.uploads,
 		grace: handler.uploadGrace, tenantID: binding.TenantID, caller: networkCaller(r),
@@ -103,7 +108,7 @@ func (handler *Handler) expectUpload(w http.ResponseWriter, r, released *http.Re
 			upload.stop()
 		}
 	})
-	return true, sync.OnceFunc(func() {
+	return sync.OnceFunc(func() {
 		stop()
 		upload.end()
 		// A signed one was held in memory, and its place says it no longer is.

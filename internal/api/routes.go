@@ -142,10 +142,11 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	// single-use token as the resume URL. Served beside /resume rather than
 	// under /webhook: a page belongs to one waiting execution, not to a
 	// binding, and the bindings index is unique per route.
+	uploads, _ := deps.Webhook.(*webhook.Handler)
 	formWaiting := webhook.NewFormWaiting(deps.FormWaits, webhook.Limits{
 		MaxBodyBytes:    deps.Config.Webhook.MaxBodyBytes,
 		ResponseTimeout: deps.Config.Webhook.ResponseTimeout,
-	}).WithLogger(deps.Logger).WithFormFollow(deps.FormFollow).WithEmbedCheck(func(ctx context.Context) bool {
+	}).WithLogger(deps.Logger).WithFormFollow(deps.FormFollow).WithUploads(uploads).WithEmbedCheck(func(ctx context.Context) bool {
 		_, embedded := middleware.EmbedSessionFrom(ctx)
 		return embedded
 	})

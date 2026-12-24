@@ -532,10 +532,10 @@ type Webhook struct {
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
 	// MaxUploadBytes is the largest request that brings files to an API
-	// endpoint, or to a webhook that receives files, in bytes. The files go to
-	// binary storage as they arrive, so they are not held in memory; the text
-	// fields beside them stay within max_body_bytes, and each file within
-	// binary.max_bytes. A request signed with HMAC is held in memory until its
+	// endpoint, to a form with a file field, or to a webhook that receives
+	// files, in bytes. The files go to binary storage as they arrive, so they
+	// are not held in memory; the text fields beside them stay within
+	// max_body_bytes, and each file within binary.max_bytes. A request signed with HMAC is held in memory until its
 	// signature is checked, so there the limit is 16 MiB at the most. A value
 	// below max_body_bytes counts as max_body_bytes.
 	// Env: KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES. Default: 33554432 (32 MiB).

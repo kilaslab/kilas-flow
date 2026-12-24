@@ -27,7 +27,7 @@ curl "$KILASFLOW_HOST/api/v1/executions" \
 | `startedBefore` | query | string | Only list executions that started before this RFC 3339 time. |
 | `limit` | query | integer | Maximum executions to return (default 25). |
 | `cursor` | query | string | Opaque cursor from a previous listing's nextCursor. |
-| `customData` | query | array of string | Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
+| `customData` | query | array of string | Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
 
 **Answers** `200`:
 
@@ -172,7 +172,7 @@ Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl
 | `actorKind` | Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. One of `user`, `key`, `embed` or `workflow`. |
 | `actorLabel` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key. |
-| `customData` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
+| `customData` | Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). One of `inclusive` or `exclusive`. |
 | `destinationNodeId` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |

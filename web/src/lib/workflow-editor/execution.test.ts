@@ -370,8 +370,10 @@ describe('triggerLabel', () => {
 	it('names every recorded trigger in the reader language', () => {
 		expect(triggerLabel('hostEvent')).toBe('Host event');
 		expect(triggerLabel('subworkflow')).toBe('Sub-workflow');
+		expect(triggerLabel('queue')).toBe('Message queue');
 		setLocale('id');
 		expect(triggerLabel('schedule')).toBe('Jadwal');
+		expect(triggerLabel('queue')).toBe('Antrean pesan');
 	});
 
 	it('falls back to the capitalised token for a trigger this build does not know', () => {
