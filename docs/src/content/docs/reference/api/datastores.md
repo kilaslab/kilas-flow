@@ -438,7 +438,7 @@ curl "$KILASFLOW_HOST/api/v1/datastores/{id}/rows" \
 | `match` | query | string | Any condition matches any, All conditions matches all; default Any condition. |
 | `columnName` | query | array of string | Filter column, repeated; zipped with condition and value by position. |
 | `condition` | query | array of string | Filter operator, repeated. |
-| `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. |
+| `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty. |
 | `filter` | query | string | A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them. |
 | `sort` | query | array of string | Sort key as column or column:asc or column:desc, repeated or comma-separated, at most 5; id ascending breaks ties. NULL sorts first ascending and last descending. A cursor is valid only with the sort that issued it. |
 | `select` | query | array of string | Columns to return, repeated or comma-separated, at most 100; id, createdAt and updatedAt are always returned. Absent returns every column. |
@@ -475,7 +475,7 @@ curl "$KILASFLOW_HOST/api/v1/datastores/{id}/rows/count" \
 | `match` | query | string | Any condition matches any, All conditions matches all; default Any condition. |
 | `columnName` | query | array of string | Filter column, repeated; zipped with condition and value by position. |
 | `condition` | query | array of string | Filter operator, repeated. |
-| `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. |
+| `value` | query | array of string | Filter value as JSON, repeated; unquoted text stays a string. Leave it out, or empty, for isEmpty and isNotEmpty. |
 | `filter` | query | string | A whole filter as JSON, {type, filters, groups}, for nested AND/OR groups (at most 4 levels deep and 100 conditions); use it instead of the repeated triples, not beside them. |
 
 **Answers** `200`:
