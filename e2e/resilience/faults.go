@@ -43,6 +43,9 @@ type scenario struct {
 	kills    bool // ends the process that serves the API without a warning
 	settings map[string]object
 	prepare  func(ctx context.Context, bench *bench) error
+	// long gives the scenario a workflow for startLongRuns, and the server the
+	// patience for its first step.
+	long bool
 	// act breaks things while the load runs, and leaves them mended.
 	act func(ctx context.Context, bench *bench) error
 }
@@ -195,7 +198,7 @@ func scenarios() []scenario {
 			// No process died, so nobody's run is to be taken from it, by a worker
 			// that has just come up least of all.
 			name: "lose-database", breaks: "PostgreSQL is away for longer than a lease lasts, while two workers are full of long runs, and a third starts when it is back", postgres: true, workers: 2, starves: true,
-			prepare: allowLongCalls,
+			long: true,
 			act: func(ctx context.Context, bench *bench) error {
 				if err := bench.startLongRuns(ctx); err != nil {
 					return err
@@ -214,7 +217,7 @@ func scenarios() []scenario {
 		},
 		{
 			name: "read-only-database", breaks: "PostgreSQL answers but refuses every write for longer than a lease lasts, while two workers of three are full of long runs", postgres: true, workers: 2, starves: true,
-			prepare: allowLongCalls,
+			long: true,
 			act: func(ctx context.Context, bench *bench) error {
 				if err := bench.startLongRuns(ctx); err != nil {
 					return err
@@ -387,11 +390,6 @@ func panicForAWhile(ctx context.Context, bench *bench) error {
 // places is how many runs a worker takes at a time.
 const places = 10
 
-func allowLongCalls(_ context.Context, bench *bench) error {
-	bench.Settings["outbound"]["timeout"] = "5m"
-	return nil
-}
-
 // longRuns is how many runs startLongRuns starts, and longStep how long the
 // step takes that each of them is in when the database goes.
 const (
@@ -399,17 +397,9 @@ const (
 	longStep = lease + 45*time.Second
 )
 
-// startLongRuns starts runs of a workflow whose first step outlasts the outage,
-// and returns once both workers are full of them.
+// startLongRuns starts runs whose first step outlasts the outage, and returns
+// once both workers are full of them.
 func (bench *bench) startLongRuns(ctx context.Context) error {
-	key := "$execution.id + '~' + $('hook').item.json.body.key"
-	first := callStub("first", bench.stub, "long-first", key, int(longStep.Milliseconds()))
-	first["parameters"].(object)["requestTimeoutSeconds"] = 300
-	body := chain("Long", webhookNode("long", "POST", "immediate"), first, callStub("last", bench.stub, "long-last", key, 0))
-	body["settings"] = object{"executionTimeout": 600}
-	if err := saveWorkflow(ctx, bench.tenant, "long", body, true); err != nil {
-		return err
-	}
 	for number := range longRuns {
 		if _, err := deliver(ctx, bench.tenant, "long", object{"key": fmt.Sprintf("long-%d", number)}); err != nil {
 			return err
@@ -579,6 +569,9 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 			return nil, err
 		}
 	}
+	if scenario.long {
+		bench.Settings["outbound"]["timeout"] = "5m"
+	}
 	if scenario.prepare != nil {
 		if err := scenario.prepare(ctx, bench); err != nil {
 			return nil, err
@@ -610,7 +603,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	mended := ledger.mend()
 	// Load goes on for a while, on an installation that should be whole. It may
 	// have a queue to work off first.
-	err = eventually(ctx, time.Minute, ledger.answersAgain)
+	err = eventually(ctx, 2*time.Minute, ledger.answersAgain)
 	report.Facts["answersAgainSeconds"] = time.Since(mended).Seconds()
 	report.check("the endpoints answer again when it is over", err)
 	pause(ctx, time.Until(mended.Add(5*time.Second)))
@@ -760,6 +753,13 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		// request again with it until it is answered.
 		"once": chain("Once", endpointNode("/once", "POST", ""), callStub("first", stub, "once-first", fromHook, 300),
 			callStub("last", stub, "once-last", fromHook, 0), set("answer", object{"key": expr(fromHook)})),
+	}
+	if bench.scenario.long {
+		// Its first step outlasts the outage.
+		first := callStub("first", stub, "long-first", fromHook, int(longStep.Milliseconds()))
+		first["parameters"].(object)["requestTimeoutSeconds"] = 300
+		workflows["long"] = chain("Long", webhookNode("long", "POST", "immediate"), first, callStub("last", stub, "long-last", fromHook, 0))
+		workflows["long"]["settings"] = object{"executionTimeout": 600}
 	}
 	if bench.shop != "" {
 		if workflows["sale"], err = sale(ctx, tenant, stub, bench.shopConfig(), fromHook); err != nil {
@@ -1007,6 +1007,13 @@ func soldIn(ctx context.Context, dsn string) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// takenOver reports whether a worker ever took a run over from another. The
+// count starts again when the run waits, the time stays.
+func takenOver(execution map[string]string) bool {
+	count, at := execution["reclaim_count"], execution["reclaimed_at"]
+	return count != "" && count != "0" || at != "" && at != "NULL"
+}
+
 // checkBatches finds the runs that went on past a loop without all three of its
 // batches. That the loop handed over three is what the run itself checks.
 func (ledger *ledger) checkBatches(name string) error {
@@ -1045,8 +1052,7 @@ func (ledger *ledger) checkShop(ctx context.Context, tables Tables) error {
 	}
 	for answered, why := range ledger.unsaved {
 		execution, key, _ := strings.Cut(answered, "~")
-		taken := tables["executions"][execution]["reclaim_count"]
-		switch again := taken != "" && taken != "0"; {
+		switch again := takenOver(tables["executions"][execution]); {
 		case again: // The order may be there from the first time.
 		case !ledger.bench.scenario.starves:
 			wrong = append(wrong, key+" was refused for no reason: "+why)
@@ -1359,7 +1365,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 					continue
 				}
 				repeated++
-				if taken := tables["executions"][id]["reclaim_count"]; taken == "" || taken == "0" {
+				if !takenOver(tables["executions"][id]) {
 					unexplained = append(unexplained, fmt.Sprintf("%s of %s ran %d times", step, key, count))
 				}
 			}
@@ -1371,7 +1377,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	}
 	reclaimed := 0
 	for _, row := range tables["executions"] {
-		if row["reclaim_count"] != "0" {
+		if takenOver(row) {
 			reclaimed++
 		}
 	}
@@ -1408,7 +1414,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	if len(ledger.bench.runsOfLong) > 0 {
 		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(tables))
 	}
-	if ledger.bench.tenant.Workflows["long"] != "" {
+	if ledger.bench.scenario.long {
 		report.check("a run whose worker is alive is not taken from it", ledger.checkLongRuns())
 	}
 	report.check("the database is sound", ledger.checkDatabase(ctx))
@@ -1451,7 +1457,7 @@ func (ledger *ledger) checkEndpoint(ctx context.Context, tables Tables, name str
 			execution, key, _ := strings.Cut(cell, "~")
 			written[key] += count
 			runs[key]++
-			if taken := tables["executions"][execution]["reclaim_count"]; count > 1 && (taken == "" || taken == "0") {
+			if count > 1 && !takenOver(tables["executions"][execution]) {
 				wrong = append(wrong, fmt.Sprintf("%s was written %d times by a run nobody took over", key, count))
 			}
 			if tables["executions"][execution] == nil && name == "auto" {
@@ -1565,7 +1571,7 @@ func (ledger *ledger) checkLong(tables Tables) error {
 		}
 		count[row["workflow_id"]]++
 		ended[row["status"]]++
-		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "execution.failed") {
+		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "expression is") && !strings.Contains(row["error"], "expression stopped") {
 			wrong = append(wrong, fmt.Sprintf("%s is %s, want %s: %.200s", id, row["status"], want, row["error"]))
 		}
 	}

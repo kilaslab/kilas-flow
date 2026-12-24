@@ -77,7 +77,7 @@ memory or calls than there is. Their runs fail and the server goes on.
 `lose-database` and `read-only-database` keep PostgreSQL away, or refusing
 writes, for longer than a lease lasts, with workers full of long runs. Nobody
 may take a run from a worker that could not renew its lease because the database
-was gone, so no step happens twice.
+was gone, so none of their steps happens twice.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.

@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,7 +112,14 @@ func (server *cluster) readOnly(ctx context.Context, on bool) error {
 			return fmt.Errorf("%s: %w", statement, err)
 		}
 	}
-	return nil
+	// The server reads its settings again a moment later.
+	return eventually(ctx, 10*time.Second, func() error {
+		now, err := column(ctx, db, "SELECT setting FROM pg_settings WHERE name = 'default_transaction_read_only'")
+		if err == nil && !slices.Equal(now, []string{value}) {
+			err = fmt.Errorf("default_transaction_read_only is %v, want %s", now, value)
+		}
+		return err
+	})
 }
 
 func (server *cluster) close() {
@@ -297,7 +305,6 @@ func (offset *clock) set(jump time.Duration) error {
 const clockSource = `package time
 
 import (
-	"database/sql"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
