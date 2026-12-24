@@ -91,7 +91,8 @@ at 5 a second lost none.
 [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant),
 webhook deliveries, MCP Server Trigger calls and tool calls over the API get `429` with
 `Retry-After: 30`. An Execute Sub-workflow node that starts a workflow in the background fails.
-Schedules, polls and runs started from the editor or the API are never refused.
+Schedules, polls and runs started from the editor or the API are never refused. A [message
+queue](/guides/message-queues/) trigger waits, and leaves its messages with the broker.
 
 One tenant sent 600 a second for 20 seconds beside another at 5 a second, with 10 workers:
 

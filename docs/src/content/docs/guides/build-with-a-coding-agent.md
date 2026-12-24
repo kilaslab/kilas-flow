@@ -113,6 +113,9 @@ says how to change both.
 
 The tools have the same names with underscores, such as `workflow_create`.
 
+For a common job, tell it to start from a [template](/templates/). Programs find them in
+[templates.json](https://kilaslab.github.io/kilas-flow/templates.json).
+
 Ask for the output, not only the status. A path that does not exist gives an empty total
 in a run that **succeeded**. Then look the workflow over in the editor and switch it on
 there, because the agent's key cannot.

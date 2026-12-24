@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "name": "AI pictures from a Telegram chat",
+  "nodes": [
+    {
+      "id": "telegram-message",
+      "name": "Telegram message",
+      "type": "kilasflow.telegramTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "path": "image-bot"
+      }
+    },
+    {
+      "id": "asks-for-a-picture",
+      "name": "Asks for a picture?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.message.text ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "rightValue": "/image "
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "show-sending-status",
+      "name": "Show sending status",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendChatAction",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $json.message.chat.id }}"
+        },
+        "action": "upload_photo"
+      }
+    },
+    {
+      "id": "make-picture",
+      "name": "Make picture",
+      "type": "kilasflow.openAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-image-1"
+        },
+        "text": {
+          "mode": "expression",
+          "value": "{{ $('Telegram message').item.json.message.text.slice(7) }}"
+        },
+        "imageCount": 1,
+        "imageSize": "1024x1024",
+        "binaryOutput": "data"
+      }
+    },
+    {
+      "id": "reply-with-photo",
+      "name": "Reply with photo",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendPhoto",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $('Telegram message').item.json.message.chat.id }}"
+        },
+        "binaryPropertyName": "data",
+        "caption": {
+          "mode": "expression",
+          "value": "{{ $('Telegram message').item.json.message.text.slice(7) }}"
+        },
+        "replyToMessageId": {
+          "mode": "expression",
+          "value": "{{ $('Telegram message').item.json.message.message_id }}"
+        }
+      }
+    },
+    {
+      "id": "reply-with-help",
+      "name": "Reply with help",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 220
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $json.message.chat.id }}"
+        },
+        "text": "Write /image and a description. Example: /image a small coffee shop in the morning"
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -228
+      },
+      "parameters": {
+        "content": "## AI pictures from a Telegram chat\nSend `/image` and a description to a Telegram bot, and it answers with the picture.\n\n**Choose credentials:**\n- Telegram: Telegram message, Show sending status, Reply with photo, Reply with help\n- OpenAI: Make picture",
+        "width": 460,
+        "height": 172,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "telegram-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "asks-for-a-picture",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "asks-for-a-picture",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "show-sending-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "show-sending-status",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-picture",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-picture",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "reply-with-photo",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "asks-for-a-picture",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "reply-with-help",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

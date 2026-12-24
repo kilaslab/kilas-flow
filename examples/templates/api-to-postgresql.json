@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "name": "Copy data from an API to PostgreSQL",
+  "nodes": [
+    {
+      "id": "every-hour",
+      "name": "Every hour",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-api",
+      "name": "Read API",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "YOUR_API_ADDRESS",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "responseFormat": "json"
+      },
+      "settings": {
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 2000
+      }
+    },
+    {
+      "id": "one-per-product",
+      "name": "One per product",
+      "type": "kilasflow.splitOut",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "include": "noOtherFields"
+      }
+    },
+    {
+      "id": "save-to-postgresql",
+      "name": "Save to PostgreSQL",
+      "type": "kilasflow.postgres",
+      "typeVersion": 2,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO products (sku, name, price, updated_at) VALUES ($1, $2, $3::numeric, now())\nON CONFLICT (sku) DO UPDATE SET name = EXCLUDED.name, price = EXCLUDED.price, updated_at = now()\nRETURNING sku",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$json.sku, $json.name, $json.price]) }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -260
+      },
+      "parameters": {
+        "content": "## Copy data from an API to PostgreSQL\nEvery hour the workflow reads products from an API and brings a PostgreSQL table in line with them.\n\n**Choose credentials:**\n- Header Auth: Read API\n- PostgreSQL: Save to PostgreSQL\n\n**Fill in:**\n- Read API: the address of the API",
+        "width": 460,
+        "height": 204,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-hour",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-api",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-api",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "one-per-product",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "one-per-product",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-to-postgresql",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

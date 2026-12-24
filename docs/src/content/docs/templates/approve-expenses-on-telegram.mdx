@@ -1,0 +1,49 @@
+---
+title: Approve expenses on Telegram
+description: "Staff ask for an expense in a form. Above 100, the manager presses Approve or Decline in Telegram."
+workflowTemplate:
+  category: Operations
+  uses: ["Telegram", "Email"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Small amounts are approved at once, and every request is kept in a table.
+
+<Template slug="approve-expenses-on-telegram" />
+
+## How it works
+
+1. Someone fills in what they need and the amount.
+2. The request is saved as waiting.
+3. Above the limit, the manager is asked in Telegram.
+4. The status is updated, and the person gets an email.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Ask the manager |
+| SMTP | Your mail server | Tell the person |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Ask the manager | Chat ID | The manager's Telegram chat ID |
+| Tell the person | From email | The address the email comes from |
+
+- Set your own limit on the Above the limit? node.
+- Set `server.public_url` first. Telegram opens the approval buttons at that address.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### expenses
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `email` | Text |
+| `purpose` | Text |
+| `amount` | Number |
+| `status` | Text |

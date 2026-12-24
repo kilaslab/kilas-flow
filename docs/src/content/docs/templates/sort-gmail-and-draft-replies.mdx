@@ -1,0 +1,38 @@
+---
+title: Sort new Gmail and draft the replies
+description: "AI sorts new mail. Complaints go to Telegram at once, and questions about orders get a draft reply in Gmail."
+workflowTemplate:
+  category: Customer support
+  uses: ["Gmail", "OpenAI", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Replies are saved as drafts. You read them and press Send.
+
+<Template slug="sort-gmail-and-draft-replies" />
+
+## How it works
+
+1. The workflow looks for new mail every minute.
+2. AI decides whether it is a complaint, a question about an order, or something else.
+3. A complaint gets a star and a message in Telegram.
+4. For a question, AI writes a draft reply in Gmail.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Gmail | Sign in with Google | New email, Add star, Save draft |
+| OpenAI | An API key | AI model, Reply model |
+| Telegram | The token from BotFather | Tell the team |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Tell the team | Chat ID | Your Telegram chat ID |
+
+- Describe the kinds of mail you get on the Sort email node.
+
+## Limits
+
+- Mail that fits neither kind is left alone.

@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "name": "Give Claude or ChatGPT your shop's data",
+  "nodes": [
+    {
+      "id": "shop-mcp",
+      "name": "Shop MCP",
+      "type": "kilasflow.mcpTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "path": "shop",
+        "authentication": "bearerAuth"
+      }
+    },
+    {
+      "id": "find-products",
+      "name": "Find products",
+      "type": "kilasflow.postgresTool",
+      "typeVersion": 2,
+      "position": {
+        "x": 132,
+        "y": 280
+      },
+      "parameters": {
+        "toolName": "find_products",
+        "toolDescription": "Finds products by part of their name. Returns name, price and stock.",
+        "operation": "executeQuery",
+        "query": "SELECT name, price, stock FROM products\nWHERE name ILIKE '%' || $1 || '%'\nORDER BY name LIMIT 20",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$fromAI('name', 'Part of the product name')]) }}"
+        }
+      }
+    },
+    {
+      "id": "record-order",
+      "name": "Record order",
+      "type": "kilasflow.postgresTool",
+      "typeVersion": 2,
+      "position": {
+        "x": 352,
+        "y": 280
+      },
+      "parameters": {
+        "toolName": "record_order",
+        "toolDescription": "Records one new order.",
+        "operation": "executeQuery",
+        "query": "INSERT INTO orders (product, quantity, customer)\nVALUES ($1, $2::int, $3) RETURNING id",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$fromAI('product', 'Product name'), $fromAI('quantity', 'How many', 'number'), $fromAI('customer', 'Who orders')]) }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 132,
+        "y": -212
+      },
+      "parameters": {
+        "content": "## Give Claude or ChatGPT your shop's data\nThis workflow is an MCP server. An AI app connected to it can find products and record orders in your PostgreSQL database.\n\n**Choose credentials:**\n- Bearer Auth: Shop MCP\n- PostgreSQL: Find products, Record order",
+        "width": 460,
+        "height": 156,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "find-products",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "shop-mcp",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "record-order",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "shop-mcp",
+        "port": "tools"
+      }
+    }
+  ],
+  "settings": {}
+}

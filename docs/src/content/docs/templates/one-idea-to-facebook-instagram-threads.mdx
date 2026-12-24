@@ -1,0 +1,44 @@
+---
+title: One idea to Facebook, Instagram and Threads
+description: "Type an idea into a form. AI writes the caption and makes the picture, you approve it in Telegram, and it goes out in three places."
+workflowTemplate:
+  category: Social media
+  uses: ["OpenAI", "Telegram", "Facebook", "Instagram", "Threads"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Nothing is published until you press Publish in Telegram.
+
+<Template slug="one-idea-to-facebook-instagram-threads" />
+
+## How it works
+
+1. Fill in the idea in the form.
+2. AI writes the caption and makes the picture.
+3. The picture is stored on the Facebook Page unpublished, and a preview goes to Telegram.
+4. The workflow waits for your answer.
+5. Once you approve, it publishes to Facebook, Instagram and Threads and tells you in Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model, Make picture |
+| Facebook Graph API | A Meta access token | Store photo on Facebook, Get photo address, Publish on Facebook, Prepare Instagram, Publish on Instagram |
+| Telegram | The token from BotFather | Send preview, Ask for approval, Say it is done |
+| Query Auth for Threads | Name `access_token`, value your Threads token | Prepare Threads, Publish on Threads |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Store photo on Facebook | Node | Facebook Page ID |
+| Publish on Facebook | Node | The same Page ID |
+| Prepare Instagram | Node | Instagram business account ID |
+| Publish on Instagram | Node | The same Instagram account ID |
+| Send preview | Chat ID | Your Telegram chat ID |
+| Ask for approval | Chat ID | The same chat ID |
+| Say it is done | Chat ID | The same chat ID |
+
+- The Instagram account must be a business or creator account linked to that Facebook Page.
+- Threads has its own token, separate from Facebook's. Save it as a Query Auth credential named `access_token`.
+- Set `server.public_url` first. Telegram opens the approval buttons at that address.

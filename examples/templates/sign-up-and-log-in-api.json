@@ -1,0 +1,437 @@
+{
+  "schemaVersion": 1,
+  "name": "Sign-up and log-in API with JWT",
+  "nodes": [
+    {
+      "id": "sign-up",
+      "name": "Sign up",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "method": "POST",
+        "version": "v1",
+        "path": "/signup",
+        "summary": "Create an account",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "rateLimit": 20,
+          "bodySchema": "{\"type\":\"object\",\"required\":[\"email\",\"password\"],\"properties\":{\"email\":{\"type\":\"string\",\"format\":\"email\",\"maxLength\":200},\"password\":{\"type\":\"string\",\"minLength\":10,\"maxLength\":200}}}"
+        }
+      }
+    },
+    {
+      "id": "hash-password",
+      "name": "Hash password",
+      "type": "kilasflow.crypto",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "action": "hashPassword",
+        "password": {
+          "mode": "expression",
+          "value": "{{ $json.body.password }}"
+        },
+        "dataPropertyName": "password_hash"
+      }
+    },
+    {
+      "id": "save-account",
+      "name": "Save account",
+      "type": "kilasflow.postgres",
+      "typeVersion": 2,
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO accounts (email, password_hash) VALUES (lower($1), $2)\nON CONFLICT (email) DO NOTHING RETURNING id",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$json.body.email, $json.password_hash]) }}"
+        }
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "answer-sign-up",
+      "name": "Answer sign-up",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 100
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": {
+          "mode": "expression",
+          "value": "{{ $json.id ? 201 : 409 }}"
+        },
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify($json.id ? {id: String($json.id)} : {error: 'This email is already registered'}) }}"
+        }
+      }
+    },
+    {
+      "id": "log-in",
+      "name": "Log in",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "parameters": {
+        "method": "POST",
+        "version": "v1",
+        "path": "/login",
+        "summary": "Log in",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "rateLimit": 10,
+          "bodySchema": "{\"type\":\"object\",\"required\":[\"email\",\"password\"],\"properties\":{\"email\":{\"type\":\"string\",\"maxLength\":200},\"password\":{\"type\":\"string\",\"maxLength\":200}}}"
+        }
+      }
+    },
+    {
+      "id": "find-account",
+      "name": "Find account",
+      "type": "kilasflow.postgres",
+      "typeVersion": 2,
+      "position": {
+        "x": 220,
+        "y": 360
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.id, a.password_hash FROM (SELECT lower($1) AS email) AS wanted\nLEFT JOIN accounts a USING (email)",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$json.body.email]) }}"
+        }
+      }
+    },
+    {
+      "id": "check-password",
+      "name": "Check password",
+      "type": "kilasflow.crypto",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 360
+      },
+      "parameters": {
+        "action": "verifyPassword",
+        "password": {
+          "mode": "expression",
+          "value": "{{ $('Log in').item.json.body.password }}"
+        },
+        "passwordHash": {
+          "mode": "expression",
+          "value": "{{ $json.password_hash }}"
+        },
+        "dataPropertyName": "matches"
+      }
+    },
+    {
+      "id": "matches",
+      "name": "Matches?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 360
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.matches }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "make-token",
+      "name": "Make token",
+      "type": "kilasflow.jwt",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 280
+      },
+      "parameters": {
+        "operation": "sign",
+        "claims": {
+          "mode": "expression",
+          "value": "{{ { sub: String($json.id) } }}"
+        },
+        "expiresIn": 3600
+      }
+    },
+    {
+      "id": "send-token",
+      "name": "Send token",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 280
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({token: $json.token}) }}"
+        }
+      }
+    },
+    {
+      "id": "refuse",
+      "name": "Refuse",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 500
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 401,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({error: 'Wrong email or password'}) }}"
+        }
+      }
+    },
+    {
+      "id": "me",
+      "name": "Me",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 680
+      },
+      "parameters": {
+        "method": "GET",
+        "version": "v1",
+        "path": "/me",
+        "summary": "The token owner's profile",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "read-profile",
+      "name": "Read profile",
+      "type": "kilasflow.postgres",
+      "typeVersion": 2,
+      "position": {
+        "x": 220,
+        "y": 680
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id::text, email FROM accounts WHERE id = $1::bigint",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$json.jwtPayload.sub]) }}"
+        }
+      }
+    },
+    {
+      "id": "answer-profile",
+      "name": "Answer profile",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 680
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({id: $json.id, email: $json.email}) }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -112
+      },
+      "parameters": {
+        "content": "## Sign-up and log-in API with JWT\nEndpoints to create an account, log in with email and password, and read your own profile with a token.\n\n**Choose credentials:**\n- PostgreSQL: Save account, Find account, Read profile\n- JWT: Make token, Me",
+        "width": 460,
+        "height": 156,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "sign-up",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "hash-password",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "hash-password",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-account",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-account",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-sign-up",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "log-in",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "find-account",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "find-account",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "check-password",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "check-password",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "matches",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "matches",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "make-token",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-token",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-token",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "main",
+      "source": {
+        "nodeId": "matches",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "refuse",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "main",
+      "source": {
+        "nodeId": "me",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-profile",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c11",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-profile",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-profile",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

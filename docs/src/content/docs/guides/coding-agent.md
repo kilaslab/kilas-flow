@@ -189,7 +189,7 @@ with a Coding Agent in it.
 ## An answer in a shape
 
 Connect a **Structured Output Parser**, or write a JSON Schema into **Options → Output
-Schema**. The answer comes as `structured`. If it does not fit, the agent gets it back
+schema**. The answer comes as `structured`. If it does not fit, the agent gets it back
 with what was wrong, twice unless the parser says otherwise. Then the node fails.
 
 ## Skills

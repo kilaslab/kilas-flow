@@ -39,8 +39,9 @@ lists an editor loads:
   [credential](/concepts/credentials/#where-a-credential-may-be-sent) goes only to the hosts
   that credential allows.
 
-Mail, Redis and SQL hosts pass the host list and the address check too. A name with a
-public and a private address is reached over the public one.
+Mail, Redis, RabbitMQ, Kafka and SQL hosts pass the host list and the address check too. If a name
+has a public and a private address, these connections are refused. An HTTP request goes to the
+public one.
 
 Refused addresses:
 
@@ -104,10 +105,14 @@ only.
 
 A node that asks for more gets the ceiling, and is told so.
 
-PostgreSQL and Redis connections stay open between runs,
+PostgreSQL, MySQL and Redis connections stay open between runs,
 [`sql.pool_connections`](/operate/configuration-reference/#sqlpool_connections) for each
-credential (10 by default). Tenants never share one. A PostgreSQL session is wiped before
-the next run gets it. Two cases need care:
+credential (10 by default). Tenants never share one. A PostgreSQL, MySQL or MariaDB session is
+wiped before the next run gets it: its settings, user variables, locks, temporary tables and open
+transaction are gone. A server that cannot wipe a session gets a new connection for every run:
+MySQL before 5.7.3, MariaDB before 10.2, and one with `init_connect` set.
+
+Two cases on PostgreSQL need care:
 
 - **Row-level security with `set_config`.** A connection that called `set_config` or
   `setseed` is closed. A database function that calls them inside is not noticed, and the

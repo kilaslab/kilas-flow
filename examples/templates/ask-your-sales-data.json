@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "name": "Ask questions about your sales data",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "Chat",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "public": false
+      }
+    },
+    {
+      "id": "sales-analyst",
+      "name": "Sales analyst",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 330,
+        "y": 6
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "systemMessage": {
+          "mode": "expression",
+          "value": "{{ 'You are a sales analyst. Today is ' + $now.toFormat('yyyy-MM-dd') + '. Always get numbers from the tools and never make one up. Say which dates you used. Be short.' }}"
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 176,
+        "y": 260
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 260
+      },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sessionId }}"
+        }
+      }
+    },
+    {
+      "id": "best-sellers",
+      "name": "Best sellers",
+      "type": "kilasflow.postgresTool",
+      "typeVersion": 2,
+      "position": {
+        "x": 564,
+        "y": 260
+      },
+      "parameters": {
+        "toolName": "best_sellers",
+        "toolDescription": "The ten products with the most revenue between two dates.",
+        "operation": "executeQuery",
+        "query": "SELECT product, sum(quantity)::int AS sold, sum(quantity * price)::bigint AS revenue\nFROM sales\nWHERE (created_at AT TIME ZONE 'UTC')::date BETWEEN $1::date AND $2::date\nGROUP BY product ORDER BY revenue DESC LIMIT 10",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$fromAI('from', 'First day, yyyy-MM-dd'), $fromAI('to', 'Last day, yyyy-MM-dd')]) }}"
+        }
+      }
+    },
+    {
+      "id": "revenue-per-day",
+      "name": "Revenue per day",
+      "type": "kilasflow.postgresTool",
+      "typeVersion": 2,
+      "position": {
+        "x": 740,
+        "y": 260
+      },
+      "parameters": {
+        "toolName": "revenue_per_day",
+        "toolDescription": "Revenue and number of sales for each day between two dates.",
+        "operation": "executeQuery",
+        "query": "SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, count(*)::int AS sales, sum(quantity * price)::bigint AS revenue\nFROM sales\nWHERE (created_at AT TIME ZONE 'UTC')::date BETWEEN $1::date AND $2::date\nGROUP BY 1 ORDER BY 1",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$fromAI('from', 'First day, yyyy-MM-dd'), $fromAI('to', 'Last day, yyyy-MM-dd')]) }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -212
+      },
+      "parameters": {
+        "content": "## Ask questions about your sales data\nAsk \"what sold best this week?\" in a chat, and AI answers from your PostgreSQL database.\n\n**Choose credentials:**\n- OpenAI: AI model\n- PostgreSQL: Best sellers, Revenue per day",
+        "width": 460,
+        "height": 156,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "sales-analyst",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "sales-analyst",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "sales-analyst",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "best-sellers",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "sales-analyst",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "revenue-per-day",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "sales-analyst",
+        "port": "tools"
+      }
+    }
+  ],
+  "settings": {}
+}

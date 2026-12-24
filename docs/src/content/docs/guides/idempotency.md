@@ -20,6 +20,9 @@ event](/reference/api/host-events/), [call a tool](/reference/api/tools/), and [
 or upsert a row](/reference/api/datastores/). Publishing an event without it uses the
 event's `eventId`.
 
+The [API endpoints](/concepts/api-endpoints/#idempotent-requests) you build take the header too, by
+rules of their own. This page is about KilasFlow's API.
+
 ## Choose the key
 
 - Use 1 to 255 printable ASCII characters without spaces. Anything else answers `422`.

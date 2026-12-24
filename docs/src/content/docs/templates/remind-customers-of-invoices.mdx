@@ -1,0 +1,50 @@
+---
+title: Remind customers of unpaid invoices
+description: "Every morning, customers whose invoice is due within three days, or overdue, get an email."
+workflowTemplate:
+  category: Operations
+  uses: ["Email"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Each invoice is reminded once a week at most.
+
+<Template slug="remind-customers-of-invoices" />
+
+## How it works
+
+1. Every day at 8 am, read the unpaid invoices.
+2. Take those due within three days or overdue.
+3. Leave out the ones reminded in the last week.
+4. Send the email and note the date.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| SMTP | Your mail server | Send reminder |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send reminder | From email | The address the email comes from |
+
+- Write dates as 2026-12-31.
+- Set **paid** to true as soon as the money is in.
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### invoices
+
+| Column | Type |
+| --- | --- |
+| `number` | Text, unique |
+| `name` | Text |
+| `email` | Text |
+| `amount` | Number |
+| `due` | Text |
+| `paid` | Yes or no |
+| `last_reminder` | Text |

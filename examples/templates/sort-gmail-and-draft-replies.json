@@ -1,0 +1,290 @@
+{
+  "schemaVersion": 1,
+  "name": "Sort new Gmail and draft the replies",
+  "nodes": [
+    {
+      "id": "new-email",
+      "name": "New email",
+      "type": "kilasflow.gmailTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "simple": false,
+        "filters": {
+          "labelIds": "INBOX",
+          "readStatus": "unread"
+        },
+        "options": {
+          "downloadAttachments": false
+        }
+      }
+    },
+    {
+      "id": "sort-email",
+      "name": "Sort email",
+      "type": "kilasflow.textClassifier",
+      "typeVersion": 1,
+      "position": {
+        "x": 264,
+        "y": 106
+      },
+      "parameters": {
+        "inputText": {
+          "mode": "expression",
+          "value": "{{ 'Subject: ' + $json.subject + '\\n\\n' + ($json.text ?? '') }}"
+        },
+        "categories": {
+          "values": [
+            {
+              "category": "Complaint",
+              "description": "An unhappy customer, a broken item or an order that went wrong"
+            },
+            {
+              "category": "Order",
+              "description": "A question about price, stock, ordering or delivery"
+            }
+          ]
+        },
+        "options": {
+          "fallback": "other"
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 264,
+        "y": 360
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "add-star",
+      "name": "Add star",
+      "type": "kilasflow.gmail",
+      "typeVersion": 1,
+      "position": {
+        "x": 572,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": {
+          "mode": "expression",
+          "value": "{{ $json.id }}"
+        },
+        "labelIds": "STARRED"
+      }
+    },
+    {
+      "id": "tell-the-team",
+      "name": "Tell the team",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 792,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'New complaint from ' + $('New email').item.json.from.text + '\\n' + $('New email').item.json.subject }}"
+        }
+      }
+    },
+    {
+      "id": "write-reply",
+      "name": "Write reply",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 572,
+        "y": 246
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Subject: ' + $json.subject + '\\n\\n' + ($json.text ?? '') }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Write a short, polite reply in the sender's language. Do not make up a price, stock or a promise. Where a fact is missing, write [FILL IN]. Answer with the text of the email alone."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reply-model",
+      "name": "Reply model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 572,
+        "y": 480
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "save-draft",
+      "name": "Save draft",
+      "type": "kilasflow.gmail",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 240
+      },
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": {
+          "mode": "expression",
+          "value": "{{ 'Re: ' + $('New email').item.json.subject }}"
+        },
+        "message": {
+          "mode": "expression",
+          "value": "{{ $json.text }}"
+        },
+        "emailType": "text",
+        "options": {
+          "sendTo": {
+            "mode": "expression",
+            "value": "{{ $('New email').item.json.from.value[0].address }}"
+          },
+          "threadId": {
+            "mode": "expression",
+            "value": "{{ $('New email').item.json.threadId }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -276
+      },
+      "parameters": {
+        "content": "## Sort new Gmail and draft the replies\nAI sorts new mail. Complaints go to Telegram at once, and questions about orders get a draft reply in Gmail.\n\n**Choose credentials:**\n- Gmail: New email, Add star, Save draft\n- OpenAI: AI model, Reply model\n- Telegram: Tell the team\n\n**Fill in:**\n- Tell the team: your Telegram chat ID",
+        "width": 460,
+        "height": 220,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "new-email",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "sort-email",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "sort-email",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "sort-email",
+        "port": "0"
+      },
+      "target": {
+        "nodeId": "add-star",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-star",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "tell-the-team",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "sort-email",
+        "port": "1"
+      },
+      "target": {
+        "nodeId": "write-reply",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "reply-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "write-reply",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "write-reply",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-draft",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

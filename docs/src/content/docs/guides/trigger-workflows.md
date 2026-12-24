@@ -203,6 +203,7 @@ before you use this for real.
 | Limit | Default | Past it |
 | --- | --- | --- |
 | `webhook.max_body_bytes` | 1 MiB | `413` |
+| `webhook.max_upload_bytes`, for a request with [files](/concepts/api-endpoints/#files) | 32 MiB | `413` |
 | `webhook.response_timeout` | 30 seconds | `504` to a waiting caller. The run goes on. |
 | `ratelimit.webhook_per_minute` | 600 for each tenant | `429` with `Retry-After`. Nothing ran. |
 

@@ -1,0 +1,44 @@
+---
+title: Order status on Telegram
+description: "A customer sends an order number to your bot, and it answers with the status and the tracking number from your table."
+workflowTemplate:
+  category: Customer support
+  uses: ["Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+No AI and no person needed. The answer is whatever the orders table says.
+
+<Template slug="order-status-on-telegram" />
+
+## How it works
+
+1. The customer sends a message with an order number, such as TK-1024.
+2. The workflow looks it up in the orders table.
+3. The bot answers with the status and tracking number, or says the number is not there.
+4. A message without an order number gets an example to follow.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Customer message, Reply with status, Reply with help |
+
+- If your order numbers don't start with TK-, change the pattern on the Find order number node.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### orders
+
+| Column | Type |
+| --- | --- |
+| `number` | Text, unique |
+| `status` | Text |
+| `tracking` | Text |
+
+## Limits
+
+- Anyone who knows an order number can see its status. Keep names and addresses out of this table.

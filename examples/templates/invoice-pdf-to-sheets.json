@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "name": "Read invoice PDFs into Google Sheets",
+  "nodes": [
+    {
+      "id": "upload-invoice",
+      "name": "Upload invoice",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "formTitle": "Upload an invoice",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Invoice",
+              "fieldType": "file",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "invoice"
+      }
+    },
+    {
+      "id": "turn-into-file",
+      "name": "Turn into file",
+      "type": "kilasflow.convertToFile",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "Invoice.data",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": {
+            "mode": "expression",
+            "value": "{{ $json.Invoice.fileName }}"
+          },
+          "mimeType": "application/pdf"
+        }
+      }
+    },
+    {
+      "id": "read-pdf-text",
+      "name": "Read PDF text",
+      "type": "kilasflow.extractFromFile",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "destinationKey": "text"
+      }
+    },
+    {
+      "id": "pick-out-the-facts",
+      "name": "Pick out the facts",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.text }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Take these facts from the text of an invoice. Write the date as yyyy-MM-dd and the total as a plain number. If something is not there, use an empty text or 0. Do not guess."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 616,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 792,
+        "y": 220
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\": \"object\", \"required\": [\"number\", \"supplier\", \"date\", \"total\"], \"properties\": {\"number\": {\"type\": \"string\"}, \"supplier\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}, \"total\": {\"type\": \"number\"}}}"
+      }
+    },
+    {
+      "id": "add-to-sheets",
+      "name": "Add to Sheets",
+      "type": "kilasflow.googleSheets",
+      "typeVersion": 1,
+      "position": {
+        "x": 977,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "number": {
+              "mode": "expression",
+              "value": "{{ $json.output.number }}"
+            },
+            "supplier": {
+              "mode": "expression",
+              "value": "{{ $json.output.supplier }}"
+            },
+            "date": {
+              "mode": "expression",
+              "value": "{{ $json.output.date }}"
+            },
+            "total": {
+              "mode": "expression",
+              "value": "{{ $json.output.total }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -260
+      },
+      "parameters": {
+        "content": "## Read invoice PDFs into Google Sheets\nUpload an invoice PDF. AI picks out the number, supplier, date and total and adds them to a spreadsheet.\n\n**Choose credentials:**\n- OpenAI: AI model\n- Google Sheets: Add to Sheets\n\n**Fill in:**\n- Add to Sheets: the spreadsheet ID, from its address",
+        "width": 460,
+        "height": 204,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "upload-invoice",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "turn-into-file",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "turn-into-file",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-pdf-text",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-pdf-text",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "pick-out-the-facts",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "pick-out-the-facts",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "pick-out-the-facts",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "pick-out-the-facts",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "add-to-sheets",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

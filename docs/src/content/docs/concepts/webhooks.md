@@ -45,6 +45,7 @@ except the Manual Trigger and the Error Trigger need the workflow to be active.
 | **Schedule** | a [time comes due](#scheduling) |
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service [delivers an event](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **RabbitMQ** and **Kafka** triggers | a message arrives in a [queue or topic](/guides/message-queues/) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
@@ -75,8 +76,16 @@ The Webhook node puts out one item:
 | `webhookUrl`, `executionMode` | The address that was called, and `production`. |
 | `jwtPayload` | The claims of the token, with JWT auth only. |
 
-A file in a multipart form is `{fileName, mimeType, fileSize, data}` inside `body`,
-with `data` in base64.
+### Files in a request
+
+Turn on **Receive files** (`receiveFiles`) under the node's *Options* to get a file as a file. It is
+then in the binary field named after its form field, or in `data` if the whole body is the file. `body`
+holds its name, type and size. [API endpoints](/concepts/api-endpoints/#files) work the same way, and
+that section has the limits. With **File property prefix** (`binaryPropertyName`) `doc`, the files are
+called `doc0`, `doc1` and so on.
+
+With the option off, the default, a file is `{fileName, mimeType, fileSize, data}` inside `body`, with
+`data` in base64. If you turn it on later, change the nodes that read `data`.
 
 A trigger from a node pack has [the shape its pack chose](/reference/node-packs/).
 
@@ -102,7 +111,8 @@ and a filter can answer before any of them.
 **Immediately** suits work that takes longer than the sender will wait. Under
 *Options*, *Response code* sets the status (100 to 599) and *Response headers* adds
 headers. *Response data* sends your own text as `text/html`, and *No response body*
-sends only the status.
+sends only the status. To send a header more than once, [name it on several
+rows](#one-header-several-times).
 
 **When the last node finishes** shapes its answer by *Response data*: the first item
 as an object, all entries as an array, or the status with an empty body. If no node
@@ -117,8 +127,9 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 `application/json` and any other as `text/html`.
 
 - **A run that ends without reaching the node** answers `200` with an empty body. The
-  usual cause is a branch that put out no items, such as a lookup that found nothing.
-  Turn on *Always output data* on that lookup and the Respond node answers `{}`.
+  usual cause is a branch that put out no items, such as a data table lookup that
+  found nothing. Turn on *Always output data* on that lookup and the Respond node answers
+  `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers
@@ -127,6 +138,27 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 
 In both waiting modes a failed run answers `500 {"message":"Error in workflow"}`. The
 run has the error itself.
+
+### One header several times
+
+Add a row for each value, with the same name. A login that sets two cookies has two rows
+named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and under
+*Response headers* of a trigger. In the workflow's JSON it is a list:
+
+```json
+"responseHeaders": {
+  "Set-Cookie": ["session=…; Path=/; HttpOnly", "refresh=…; Path=/v1/refresh; HttpOnly"]
+}
+```
+
+A header that can hold only one value is sent once, with the value of the last row. Among
+these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
+headers such as `Strict-Transport-Security`.
+
+Cookie names that begin with `kilasflow_` are the server's, also after `__Host-` or
+`__Secure-`. An answer goes out without such a cookie. The `"cookies"` and `"*"` parts of a
+`Clear-Site-Data` header are left out too, because they would clear the server's cookies. To
+remove a cookie of your own, send it empty with `Max-Age=0`.
 
 ### Trigger filters
 
@@ -205,6 +237,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
+| Request with files, with *Receive files* on, or to a form with a File field | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |
@@ -257,7 +290,7 @@ The item has each value under its field's label:
   "Name": "Ada",
   "Age": "33",
   "Tags": ["a", "b"],
-  "CV": { "fileName": "cv.txt", "mimeType": "text/plain", "fileSize": 5, "data": "aGVsbG8=" },
+  "CV": { "fileName": "cv.pdf", "mimeType": "application/pdf", "fileSize": 48213, "binaryKey": "CV" },
   "submittedAt": "2026-12-23T04:49:07Z",
   "formMode": "production"
 }
@@ -266,9 +299,12 @@ The item has each value under its field's label:
 - **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
 - **Several choices** give a list, one choice gives plain text.
   `{{ [$json.Tags ?? []].flat() }}` is a list either way.
-- **A file** is inside the item in base64, and counts toward `webhook.max_body_bytes`.
-  Convert to File, *Operation* **Move Base64 string to file**, makes a file of the
-  field `CV.data`.
+- **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
+  label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
+  files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
+- **Accepted file types** only sets what the browser offers first. Check the type in the
+  workflow where it matters.
+- **Limits:** 16 MiB for one file, 32 MiB for the page. The form shows the first one.
 - *Authentication* is None, Basic auth or Header auth, for the page and for the
   submission.
 
@@ -324,7 +360,8 @@ wait](/guides/ask-a-person/) builds one, and says how the ways of asking differ.
 | `customForm`, not on Telegram | A link to a form of your fields, in `formFields.values` or as JSON in `jsonOutput` | `{data: {<field>: value, …, respondedAt}}` |
 
 In a custom form's answer an empty field is `null`, a number is a number, and
-checkboxes and a multiple-choice dropdown are lists.
+checkboxes and a multiple-choice dropdown are lists. The files of a **File** field are in
+the item's binary fields, as in [any form](#form).
 
 - **The first answer counts.** A later one gets `409`, and one after the deadline `410`.
 - **Without a limit** the run fails after seven days with `wait.expired`. At a limit you

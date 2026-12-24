@@ -1,0 +1,48 @@
+---
+title: One Threads post a day
+description: "Every afternoon AI writes a short post from your list of topics and publishes it on Threads."
+workflowTemplate:
+  category: Social media
+  uses: ["OpenAI", "Threads"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Topics live in a data table, so the same one is not used twice.
+
+<Template slug="daily-threads-post" />
+
+## How it works
+
+1. Every day at 1 pm, take a topic that has not been used.
+2. AI writes a post of 450 characters at most.
+3. The post goes out through the official Threads API.
+4. The topic is marked as used.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| Query Auth for Threads | Name `access_token`, value your Threads token | Prepare post, Publish |
+
+- Save the Threads token as a Query Auth credential named `access_token`.
+- Set **used** to false on every new topic.
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### content_topics
+
+| Column | Type |
+| --- | --- |
+| `topic` | Text |
+| `notes` | Text |
+| `used` | Yes or no |
+| `post_id` | Text |
+
+## Limits
+
+- A Threads token lasts 60 days and has to be renewed.

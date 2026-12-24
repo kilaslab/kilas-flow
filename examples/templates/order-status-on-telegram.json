@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "name": "Order status on Telegram",
+  "nodes": [
+    {
+      "id": "customer-message",
+      "name": "Customer message",
+      "type": "kilasflow.telegramTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "path": "order-status"
+      }
+    },
+    {
+      "id": "find-order-number",
+      "name": "Find order number",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "chat",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $json.message.chat.id }}"
+              }
+            },
+            {
+              "id": "f2",
+              "name": "number",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ (($json.message.text ?? '').toUpperCase().match('TK-[0-9]+') ?? [''])[0] }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "has-a-number",
+      "name": "Has a number?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.number }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "look-up-order",
+      "name": "Look up order",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "orders"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "number",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $json.number }}"
+              }
+            }
+          ]
+        },
+        "limitPerInputRow": 1
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "reply-with-status",
+      "name": "Reply with status",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $('Find order number').item.json.chat }}"
+        },
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.status ? 'Order ' + $json.number + ': ' + $json.status + ($json.tracking ? '\\nTracking: ' + $json.tracking : '') : 'We have no order ' + $('Find order number').item.json.number + '. Please check the number.' }}"
+        }
+      }
+    },
+    {
+      "id": "reply-with-help",
+      "name": "Reply with help",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 220
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $json.chat }}"
+        },
+        "text": "Send your order number, for example TK-1024."
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -244
+      },
+      "parameters": {
+        "content": "## Order status on Telegram\nA customer sends an order number to your bot, and it answers with the status and the tracking number from your table.\n\n**Choose credentials:**\n- Telegram: Customer message, Reply with status, Reply with help\n\n**Create these data tables first:**\n- orders: number, status, tracking",
+        "width": 460,
+        "height": 188,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "customer-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "find-order-number",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "find-order-number",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "has-a-number",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "has-a-number",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "look-up-order",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "look-up-order",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "reply-with-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "has-a-number",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "reply-with-help",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}
