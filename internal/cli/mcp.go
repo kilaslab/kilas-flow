@@ -382,7 +382,7 @@ func (h *mcpHandler) Call(name string, arguments map[string]any) (mcp.Result, er
 		text = errOut.String()
 	}
 	if h.agent {
-		text = agentAnswer(tool.verb.Path, text)
+		text = h.cutAnswer(tool.verb.Path, text)
 	}
 
 	return mcp.Text(text, code != ExitOK), nil
