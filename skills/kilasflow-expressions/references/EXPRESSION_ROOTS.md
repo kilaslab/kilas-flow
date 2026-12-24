@@ -22,6 +22,7 @@ A body must begin with one of these.
 | Root | Yields |
 | --- | --- |
 | `$json` | the current item's fields |
+| `$binary` | the current item's files, each under its field: `$binary.data.fileName`, `.fileExtension`, `.mimeType`, `.fileSize`; never the contents. `.binary` on any item reads the same |
 | `$input` | n8n's input API over the port map underneath it |
 | `$node` | every completed node by display name — `$node["Name"].json.field` |
 | `$items` | a function: `$items('Name', output?, run?)` is that node's items on one output (0 by default), `$items()` this node's input items; a run earlier than the node's latest is an error |

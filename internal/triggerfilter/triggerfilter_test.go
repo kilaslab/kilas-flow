@@ -5,12 +5,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // checked is Check without a clock of its own.
 func checked(t *testing.T, parameters, item map[string]any) Result {
 	t.Helper()
-	result, err := Check(parameters, item, Clock{})
+	result, err := Check(parameters, workflow.Item{JSON: item}, Clock{})
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
@@ -172,7 +174,7 @@ func TestCheckReadsTheClockInTheWorkflowsZone(t *testing.T) {
 				"leftValue": test.left, "rightValue": test.right,
 				"operator": map[string]any{"type": "number", "operation": "equals"},
 			}}}
-			result, err := Check(map[string]any{ParameterKey: filter}, map[string]any{"at": "2026-12-24T08:00:00"},
+			result, err := Check(map[string]any{ParameterKey: filter}, workflow.Item{JSON: map[string]any{"at": "2026-12-24T08:00:00"}},
 				Clock{Now: now, Timezone: func() (string, error) { return test.zone, nil }})
 			if err != nil || result.Matched != test.want {
 				t.Fatalf("Check() = %+v, %v, want matched = %v", result, err, test.want)
@@ -190,11 +192,11 @@ func TestCheckAsksForTheZoneOnlyWhenItMayMatter(t *testing.T) {
 		"leftValue": "a", "rightValue": "a", "operator": map[string]any{"type": "string", "operation": "equals"},
 	}}}
 	for name, parameters := range map[string]map[string]any{"no filter": nil, "no expression": {ParameterKey: fixed}} {
-		if result, err := Check(parameters, nil, broken); err != nil || !result.Matched {
+		if result, err := Check(parameters, workflow.Item{}, broken); err != nil || !result.Matched {
 			t.Errorf("%s: Check() = %+v, %v, want a match", name, result, err)
 		}
 	}
-	if result, err := Check(map[string]any{ParameterKey: channelFilter("whatsapp")}, nil, broken); err == nil {
+	if result, err := Check(map[string]any{ParameterKey: channelFilter("whatsapp")}, workflow.Item{}, broken); err == nil {
 		t.Errorf("Check() = %+v, want the failed read as an error", result)
 	}
 }

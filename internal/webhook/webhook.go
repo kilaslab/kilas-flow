@@ -182,6 +182,16 @@ func (handler *Handler) filterClock(ctx context.Context, binding repository.Webh
 	return clock
 }
 
+// uploadedFiles are the files of a request, as the run's trigger item will
+// have them.
+func uploadedFiles(upload *chatfiles.Upload) map[string]workflow.BinaryRef {
+	files := map[string]workflow.BinaryRef{}
+	for _, received := range upload.Files() {
+		files[received.Property] = received.Stored
+	}
+	return files
+}
+
 // RateLimiter decides whether one more request from a tenant may proceed,
 // and when it may not, how long the caller should wait. The per-tenant
 // implementation lives in internal/ratelimit; this is the slice of it the
@@ -621,7 +631,7 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	// the trigger kind's: the same 200 "filtered" answer, so a sender treats an
 	// event the workflow did not want exactly like one the node was restricted
 	// away from, and no execution is created for either.
-	filtered, err := triggerfilter.Check(binding.Parameters, item, handler.filterClock(r.Context(), binding))
+	filtered, err := triggerfilter.Check(binding.Parameters, workflow.Item{JSON: item, Binary: uploadedFiles(delivery.Upload)}, handler.filterClock(r.Context(), binding))
 	if err != nil {
 		handler.logger.Error("a trigger filter could not read its workflow's time zone",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)

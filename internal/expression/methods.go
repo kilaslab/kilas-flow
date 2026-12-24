@@ -641,14 +641,14 @@ func nodeReadMethod(name string, pick func([]any) any) func(any, []any) (any, er
 // needed is as much of a list as the read of that name looks at. Every item of a
 // node may ask for the first one, and wrapping the whole list for each of them
 // takes the square of its length.
-func needed(name string, items []map[string]any) []map[string]any {
+func needed(name string, items itemList) itemList {
 	switch {
-	case len(items) < 2 || name == "all":
+	case len(items.data) < 2 || name == "all":
 		return items
 	case name == "first":
-		return items[:1]
+		return items.slice(0, 1)
 	default:
-		return items[len(items)-1:]
+		return items.slice(len(items.data)-1, 1)
 	}
 }
 

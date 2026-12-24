@@ -268,8 +268,8 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	if err != nil {
 		return expression.Context{}, err
 	}
-	roots.JSON = current.JSON
-	roots.Input = expressionPorts(input)
+	roots.JSON, roots.Binary = current.JSON, current.FileMetadata()
+	roots.Input, roots.InputFiles = expressionPorts(input), inputFiles(input)
 	roots.ItemIndex, roots.RunIndex = itemIndex, picked.run
 	// The runtime pairs `.item` per item in Request.ExpressionContext, from
 	// the origin the item carries; the stored input carries the same one.

@@ -17,10 +17,9 @@ field* or *Binary property*.
 - **Some nodes drop the file.** HTTP Request, Send Email and Data table do. Set, IF and
   Extract From File keep it. To get it back, add a **Merge** set to **Combine by
   position**, with the node that has the file on input 1 and the other on input 2.
-- **Expressions can't read a file's name or type.** A [Code
-  node](/guides/code-javascript/#read-and-make-files) can:
-  `item.json.name = item.binary.data.fileName`. There the type is `mimeType` and the
-  size `fileSize`.
+- **An expression reads what a file is called**: `{{ $binary.data.fileName }}`, and in the
+  same way `fileExtension`, `mimeType` and `fileSize`, in bytes. Its contents take a node
+  such as Extract From File, or a [Code node](/guides/code-javascript/#read-and-make-files).
 
 ## Get a file in
 

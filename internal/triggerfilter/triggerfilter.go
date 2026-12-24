@@ -43,6 +43,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // ParameterKey is the trigger parameter holding the filter.
@@ -88,11 +89,11 @@ type Clock struct {
 //
 // parameters is the trigger node's own configuration, as the binding or
 // subscription carries it; an absent or empty filter matches. item is the
-// trigger item, exposed to expressions as `$json`.
+// trigger item, exposed to expressions as `$json` and `$binary`.
 //
 // An error means that the zone could not be read, so nothing was decided about
 // the event: the caller has it sent again rather than dropping it.
-func Check(parameters map[string]any, item map[string]any, clock Clock) (Result, error) {
+func Check(parameters map[string]any, item workflow.Item, clock Clock) (Result, error) {
 	declared, present := parameters[ParameterKey]
 	if !present || declared == nil {
 		return Result{Matched: true}, nil
@@ -102,12 +103,12 @@ func Check(parameters map[string]any, item map[string]any, clock Clock) (Result,
 
 // CheckFilter evaluates a filter value already read out of a trigger's
 // parameters.
-func CheckFilter(declared any, item map[string]any, clock Clock) (Result, error) {
+func CheckFilter(declared any, item workflow.Item, clock Clock) (Result, error) {
 	if declared == nil {
 		return Result{Matched: true}, nil
 	}
-	if item == nil {
-		item = map[string]any{}
+	if item.JSON == nil {
+		item.JSON = map[string]any{}
 	}
 	timezone := ""
 	if clock.Timezone != nil && hasExpression(declared) {
@@ -118,7 +119,7 @@ func CheckFilter(declared any, item map[string]any, clock Clock) (Result, error)
 		timezone = zone
 	}
 	return check(declared, expression.Context{
-		JSON: item, Now: clock.Now, Timezone: timezone, Workflow: expression.WorkflowContext{Timezone: timezone},
+		JSON: item.JSON, Binary: item.FileMetadata(), Now: clock.Now, Timezone: timezone, Workflow: expression.WorkflowContext{Timezone: timezone},
 	}), nil
 }
 

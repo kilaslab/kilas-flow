@@ -3565,14 +3565,15 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 			item.ItemOrigins = append(item.ItemOrigins, originKeyOf(entry.Paired))
 		}
 	}
+	item.Files = outputFiles(output, len(item.Items))
 	if len(item.Items) > 0 {
-		item.JSON = item.Items[0]
+		item.JSON, item.Binary = item.Items[0], item.FilesAt(0)
 		// A single item is unambiguous on its own, and every caller that
 		// evaluates an expression without a per-item context — a webhook
 		// response, an agent's tool parameters — still reads `.item` from here.
 		// PairNodeItems overrides this the moment a current item is known.
 		if len(item.Items) == 1 {
-			item.Paired = item.Items[0]
+			item.Paired, item.PairedFiles = item.Items[0], item.FilesAt(0)
 			return item
 		}
 		item.LineageReason = fmt.Sprintf("node %q produced %d items; use .all(), .first() or .last() to choose one", node.Name, len(item.Items))
@@ -3580,6 +3581,23 @@ func nodeItemFor(node workflow.IRNode, output workflow.NodeOutput, runIndex int)
 	}
 	item.LineageReason = fmt.Sprintf("node %q produced no items", node.Name)
 	return item
+}
+
+// outputFiles is what `.binary` reads of every item a node produced, in the
+// order NodeItem.Items has them, or nil when none has a file.
+func outputFiles(output workflow.NodeOutput, total int) []map[string]any {
+	var files []map[string]any
+	start := 0
+	for _, port := range output {
+		if metadata := workflow.FilesOf(port); metadata != nil {
+			if files == nil {
+				files = make([]map[string]any, total)
+			}
+			copy(files[start:], metadata)
+		}
+		start += len(port)
+	}
+	return files
 }
 
 // PairNodeItems resolves `.item` for the item being evaluated.
@@ -3637,13 +3655,13 @@ func pairNodeItems(view *lineageView, items map[string]expression.NodeItem, curr
 }
 
 func pairNodeItem(view *lineageView, name string, item expression.NodeItem, key string, origin *workflow.PairedItem, itemIndex int) expression.NodeItem {
-	item.Paired, item.LineageReason = nil, ""
+	item.Paired, item.PairedFiles, item.LineageReason = nil, nil, ""
 	index, reason := pairIndex(view, name, item, key, origin, itemIndex)
 	if index < 0 {
 		item.LineageReason = reason
 		return item
 	}
-	item.Paired = item.Items[index]
+	item.Paired, item.PairedFiles = item.Items[index], item.FilesAt(index)
 	return item
 }
 

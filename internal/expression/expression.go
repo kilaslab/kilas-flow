@@ -34,8 +34,14 @@ type ExecutionContext struct {
 type Context struct {
 	// JSON is the current item, exposed as `$json`.
 	JSON map[string]any
+	// Binary is the metadata of the current item's files, exposed as `$binary`:
+	// workflow.Item.FileMetadata, never contents or anything to find them by.
+	Binary map[string]any
 	// Input is every item on each input port, exposed as `$input`.
 	Input map[string][]map[string]any
+	// InputFiles is Binary for each item of Input. A port none of whose items
+	// has a file may be left out.
+	InputFiles map[string][]map[string]any
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists

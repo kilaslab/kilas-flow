@@ -1,7 +1,9 @@
 package webhook_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -151,5 +153,35 @@ func TestTriggerFilterReadsTheClockInTheWorkflowsZone(t *testing.T) {
 	response := deliver(t, map[string]any{"timezone": "Asia/Jakarta"}, 3)
 	if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" || h.queuedCount() != before {
 		t.Fatalf("while the database is away the delivery answered %d %s, want 503 and a time to retry", response.Code, response.Body)
+	}
+}
+
+// The filter reads the files of the request the run would get, by the names an
+// expression in the workflow has for them.
+func TestTriggerFilterReadsTheFilesOfTheRequest(t *testing.T) {
+	site := newUploadSite(t, webhook.Limits{}, 1<<20)
+	stored := site.activate(t, webhookDocument("Only PDFs", map[string]any{
+		"path": "inbound", "httpMethod": http.MethodPost, "responseMode": "immediate", "options": map[string]any{"receiveFiles": true},
+		triggerfilter.ParameterKey: map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+			"leftValue": map[string]any{"mode": "expression", "value": "{{ $binary.cv?.mimeType }}"}, "rightValue": "application/pdf",
+			"operator": map[string]any{"type": "string", "operation": "equals"},
+		}}},
+	}))
+	for file, want := range map[string]int{"cv.pdf": 1, "cv.png": 0} {
+		before := site.queuedCount()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("cv", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = part.Write([]byte("contents"))
+		_ = writer.Close()
+		request := httptest.NewRequest(http.MethodPost, site.url(t, stored), &body)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		response := site.serve(request)
+		if response.Code != http.StatusOK || site.queuedCount()-before != want {
+			t.Errorf("%s: answered %d %s and queued %d, want %d", file, response.Code, response.Body, site.queuedCount()-before, want)
+		}
 	}
 }

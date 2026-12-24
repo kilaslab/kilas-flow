@@ -46,6 +46,7 @@ branch of `? :` that is not taken.
 | Name | What it gives |
 | --- | --- |
 | `$json` | The current item's fields |
+| `$binary` | The current item's [files](#files) |
 | `$input` | `.item`, `.first()`, `.last()`, `.all()` and `.isExecuted`. `$input.main[0].field` reads an input by name. |
 | `$('Name')`, `$node["Name"]`, `$items('Name')` | [An earlier node](#earlier-nodes) |
 | `$env.KEY` | A [server variable](/concepts/expressions/#environment-variables) that starts with `KILASFLOW_WORKFLOW_ENV_` |
@@ -87,6 +88,23 @@ branch of `? :` that is not taken.
 | `$('Yes'): node "Yes" did not run before this one in this execution, so it has no output to read` | The order of the nodes, or the branch |
 
 `$node["Name"]` gives `null` for an unknown name.
+
+### Files
+
+`$binary.data` is the file in the field `data`. It has `fileName`, `fileExtension`, `mimeType` and
+`fileSize`, in bytes:
+
+```
+{{ $binary.data.fileName }}
+{{ $binary.data?.mimeType?.startsWith('image/') }}
+{{ Object.keys($binary).length }}
+```
+
+Every item has the same under `.binary`: `$input.item.binary`, `$input.all()[0].binary`,
+`$('Name').item.binary`, `$('Name').first().binary`. A file or a field that is not there is `undefined`.
+An expression cannot read what is in the file.
+
+A whole item, as in `{{ $input.item }}` or `JSON.stringify($input.all())`, comes without its files.
 
 ### Variables
 

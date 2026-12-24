@@ -25,6 +25,7 @@ through the items.
 | Name | What it reads |
 | --- | --- |
 | `$json` | The fields of the current item |
+| `$binary` | The [files](/guides/files/) of the current item: `$binary.data.fileName` |
 | `$('Name').item` | The item of an earlier node that this one came from |
 | `$('Name').first()`, `.last()`, `.all()` | Items of an earlier node |
 | `$node["Name"].json.field` | A field of the matching item of that node |

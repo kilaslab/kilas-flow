@@ -286,7 +286,7 @@ func (service *Service) admits(ctx context.Context, tenant repository.TenantScop
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		return triggerfilter.Result{Reason: fmt.Sprintf("the trigger item could not be read: %v", err)}, nil
 	}
-	return triggerfilter.CheckFilter(target.Filter, decoded, triggerfilter.Clock{
+	return triggerfilter.CheckFilter(target.Filter, workflow.Item{JSON: decoded}, triggerfilter.Clock{
 		Now: service.clock(),
 		Timezone: func() (string, error) {
 			return service.runner.WorkflowTimezone(ctx, tenant, target.WorkflowID, target.WorkflowVersionID)

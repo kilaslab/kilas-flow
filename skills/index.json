@@ -346,6 +346,7 @@
       ],
       "expressionRoots": [
         "$(",
+        "$binary",
         "$env",
         "$execution",
         "$fromAI",
