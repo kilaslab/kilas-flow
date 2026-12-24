@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -625,6 +629,7 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		// A file whose text is the key. The run reads it from storage, also
 		// when another process begins it again.
 		"upload": upload(runAndKey("$json.text"), callStub("last", stub, "upload-last", runAndKey("$json.text"), 200)),
+		"form":   form(callStub("last", stub, "form-last", runAndKey("$json.text"), 200)),
 		// An endpoint whose caller sends an Idempotency-Key, and sends the
 		// request again with it until it is answered.
 		"once": chain("Once", endpointNode("/once", "POST", ""), callStub("first", stub, "once-first", fromHook, 300),
@@ -662,6 +667,32 @@ func deliverFile(ctx context.Context, tenant *Tenant, content string) (answer, e
 	reply, err := newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, tenant.Webhooks["upload"], []byte(content), "Content-Type", "application/octet-stream")
 	if err == nil && reply.Status/100 != 2 {
 		err = fmt.Errorf("deliver a file: %d %s", reply.Status, reply.text())
+	}
+	return reply, err
+}
+
+// form is a hosted form that takes a file, and works with its text.
+func form(work object) object {
+	return chain("Form with a file", node("form", "kilasflow.formTrigger", object{
+		"path": "file", "formTitle": "File", "responseMode": "immediate", "authentication": "none",
+		"formFields": object{"values": []any{object{"fieldLabel": "Letter", "fieldType": "file", "requiredField": true}}},
+	}), node("read", "kilasflow.extractFromFile", object{"operation": "text", "binaryPropertyName": "Letter", "destinationKey": "text"}), work)
+}
+
+// sendForm sends the form with a file whose text is key, as the page does: the
+// same copy of the page sent again is the same submission.
+func (ledger *ledger) sendForm(ctx context.Context, key string) (answer, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	copyOfThePage := sha256.Sum256([]byte(key))
+	_ = writer.WriteField("kilasflow-send-key", base64.RawURLEncoding.EncodeToString(copyOfThePage[:16]))
+	file, _ := writer.CreateFormFile("Letter", "letter.txt")
+	_, _ = file.Write([]byte(key))
+	_ = writer.Close()
+	tenant := ledger.bench.tenant
+	reply, err := newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, tenant.Webhooks["form"], body.Bytes(), "Content-Type", writer.FormDataContentType())
+	if err == nil && reply.Status/100 != 2 {
+		err = fmt.Errorf("send a form: %d %s", reply.Status, reply.text())
 	}
 	return reply, err
 }
@@ -779,6 +810,7 @@ func (ledger *ledger) start(ctx context.Context) {
 		"pause":  {time.Second, hook("pause")},
 		"review": {time.Second, hook("review")},
 		"once":   {time.Second, ledger.sendOnce},
+		"form":   {2 * time.Second, ledger.sendForm},
 		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
 		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
 	} {
@@ -1093,7 +1125,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "form": "form-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -1170,7 +1202,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last", "form-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {
