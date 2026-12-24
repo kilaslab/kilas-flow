@@ -303,6 +303,17 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
 			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
 		{"merge", meet("Ways that meet", []object{endpointNode("/merge", "POST", "")}, "$json.body.total % 2", set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
+		// What people write in expressions, over a list of 200.
+		{"report", chain("Report", endpointNode("/report", "POST", ""),
+			javascript("rows", `const {email, total} = items[0].json.body; return [{json: {email, total, rows: Array.from({length: 200}, (_, i) => ({name: 'Customer ' + i, city: ['Bandung', 'Jakarta', 'Medan'][i % 3], paid: i * 1000 + total}))}}];`),
+			set("answer", object{
+				"text":   expr("$json.rows.filter(r => r.city === 'Jakarta').sort((a, b) => b.paid - a.paid).slice(0, 20).map(r => r.name + ': ' + r.paid.toFixed(2)).join('\\n')"),
+				"sum":    expr("$json.rows.reduce((sum, r) => sum + r.paid, 0)"),
+				"date":   expr("$now.setZone('Asia/Jakarta').toFormat('yyyy-MM-dd HH:mm')"),
+				"cities": expr("$json.rows.map(r => r.city).unique().sort().join(', ')"),
+				"email":  expr("$('hook').first().json.body.email.trim().toLowerCase()"),
+				"total":  expr("$json.total"),
+			}))},
 		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
 		{"chat", agentChat(stub)},
 	}
@@ -451,6 +462,12 @@ func soakKinds(load *soakLoad) []kind {
 			if err == nil && text(reply.JSON(), "email") != email {
 				err = fmt.Errorf("the endpoint answered %s to %s", reply.text(), email)
 			}
+			if name == "report" && err == nil {
+				answer := reply.JSON()
+				if want := float64(19_900_000 + 200*(sequence%100)); answer["sum"] != want || !strings.HasPrefix(text(answer, "text"), "Customer 199: ") || answer["cities"] != "Bandung, Jakarta, Medan" {
+					err = fmt.Errorf("the report of %d answered %.300s", sequence%100, reply.text())
+				}
+			}
 			if name != "lookup" || err != nil {
 				return err
 			}
@@ -473,6 +490,7 @@ func soakKinds(load *soakLoad) []kind {
 		{"fast", 3, endpoint("fast")},
 		{"lookup", 2, endpoint("lookup")},
 		{"merge", 1, endpoint("merge")},
+		{"report", 1, endpoint("report")},
 		{"store", 1, hook("store")},
 		{"slow", 0.7, hook("slow")},
 		{"pause", 0.4, hook("pause")},

@@ -255,7 +255,11 @@ var long = map[string]string{
 	"a path":      "$json" + strings.Repeat(".a", 400_000),
 	"brackets":    strings.Repeat("[", 200_000) + strings.Repeat("]", 200_000),
 	"parentheses": strings.Repeat("(", 1_100) + "1" + strings.Repeat(")", 1_100),
-	"within":      strings.Repeat("(", 900) + "1" + strings.Repeat(")", 900),
+	// Short ones that ask for more than there is: a function that calls itself,
+	// and a text that doubles forty times.
+	"itself":   "[f => [f][0](f)].map(f => [f][0](f)).length",
+	"doubling": "['x'," + strings.Repeat("1,", 40) + "1].reduce((a, b) => a + a).length",
+	"within":   strings.Repeat("(", 900) + "1" + strings.Repeat(")", 900),
 }
 
 // writeLongExpressions has the server check, store and run each of them. It may
@@ -1384,7 +1388,7 @@ func (ledger *ledger) checkLong(tables Tables) error {
 		}
 		count[row["workflow_id"]]++
 		ended[row["status"]]++
-		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "expression is") {
+		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "execution.failed") {
 			wrong = append(wrong, fmt.Sprintf("%s is %s, want %s: %.200s", id, row["status"], want, row["error"]))
 		}
 	}
