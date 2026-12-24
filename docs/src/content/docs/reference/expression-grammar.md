@@ -38,6 +38,7 @@ branch of `? :` that is not taken.
 | --- | --- |
 | Length of one expression | 128 KiB |
 | Nesting | 1,000 levels |
+| Text that one expression makes | 128 MiB |
 | Work in one evaluation | 10 million steps |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
 

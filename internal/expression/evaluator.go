@@ -29,6 +29,13 @@ type evaluator struct {
 	// steps counts the tree nodes this evaluation has run, against
 	// maxEvaluationSteps.
 	steps int
+	// written counts the bytes of text it has made, against
+	// maxEvaluationWrites, and kept those of the texts in the lists and
+	// objects it has made, against maxEvaluationText.
+	written, kept int
+	// repeats is whether an arrow function ran, which is what it takes for a
+	// value to be much larger than the item and the expression.
+	repeats bool
 }
 
 // maxEvaluationSteps is how many tree nodes one `{{ }}` body may run.
@@ -67,7 +74,17 @@ func evaluate(body string, ctx Context) (any, error) {
 		return nil, err
 	}
 	engine := &evaluator{ctx: ctx}
-	return engine.eval(tree)
+	value, err := engine.eval(tree)
+	if err != nil {
+		return nil, err
+	}
+	if engine.repeats {
+		// Whoever asked for the value copies it and writes it out.
+		if err := engine.chargeText(0, value); err != nil {
+			return nil, err
+		}
+	}
+	return value, nil
 }
 
 // eval runs one node of the tree.
@@ -123,6 +140,9 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 			if err != nil {
 				return nil, err
 			}
+			if err := e.keep(value); err != nil {
+				return nil, err
+			}
 			values = append(values, value)
 		}
 		return values, nil
@@ -131,6 +151,9 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 		for index, key := range typed.keys {
 			value, err := e.eval(typed.values[index])
 			if err != nil {
+				return nil, err
+			}
+			if err := e.keep(value); err != nil {
 				return nil, err
 			}
 			object[key] = value
@@ -143,6 +166,13 @@ func (e *evaluator) evalNode(expression node) (any, error) {
 			if index < len(typed.exprs) {
 				value, err := e.eval(typed.exprs[index])
 				if err != nil {
+					return nil, err
+				}
+				size := builder.Len()
+				if err := textSize(value, 0, 0, &size); err != nil {
+					return nil, err
+				}
+				if err := e.chargeWrites(size - builder.Len()); err != nil {
 					return nil, err
 				}
 				builder.WriteString(jsString(value))
@@ -438,6 +468,7 @@ func (e *evaluator) isBound(name string) bool {
 }
 
 func (e *evaluator) callClosure(fn closure, args []any) (any, error) {
+	e.repeats = true
 	if fn.builtin != nil {
 		if err := e.charge(1); err != nil {
 			return nil, err
@@ -496,7 +527,14 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	if receiver == nil || IsUndefined(receiver) {
 		return nil, fmt.Errorf("cannot read %s() of %s", name, describeValue(receiver))
 	}
-	return entry.apply(e, receiver, args)
+	if err := e.chargeMethod(name, receiver, args); err != nil {
+		return nil, err
+	}
+	value, err := entry.apply(e, receiver, args)
+	if err == nil && name == "split" {
+		err = e.charge(collectionSize(value))
+	}
+	return value, err
 }
 
 func (e *evaluator) unary(expression unaryNode) (any, error) {
@@ -552,6 +590,14 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 		return nil, err
 	}
 	right, err := e.eval(expression.right)
+	if err != nil {
+		return nil, err
+	}
+	if expression.op == "+" && !(isNumericOperand(left) && isNumericOperand(right)) {
+		err = e.chargeText(0, left, right)
+	} else {
+		err = e.chargeCollections(left, right)
+	}
 	if err != nil {
 		return nil, err
 	}

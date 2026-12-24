@@ -340,6 +340,9 @@ func registerLists() {
 			if err != nil {
 				return nil, err
 			}
+			if err := e.keep(value); err != nil {
+				return nil, err
+			}
 			values = append(values, value)
 		}
 		return values, nil
@@ -446,6 +449,9 @@ func registerLists() {
 			return nil, err
 		}
 		list, _ := mapped.([]any)
+		if err := e.chargeEntries(list); err != nil {
+			return nil, err
+		}
 		return flatten(list, 1), nil
 	})
 	register("reverse", fixed(0), func(receiver any, _ []any) (any, error) {

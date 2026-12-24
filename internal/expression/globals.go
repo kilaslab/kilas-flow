@@ -69,7 +69,7 @@ func registerBuiltins() {
 		if _, exists := builtins[name]; exists {
 			panic("expression: duplicate builtin " + name)
 		}
-		builtins[name] = builtinFunc{bounds: bounds, call: call}
+		builtins[name] = builtinFunc{bounds: bounds, call: charged("", name, call)}
 	}
 	define("parseInt", oneOrTwo, func(_ *evaluator, args []any) (any, error) {
 		radix := 0
@@ -142,6 +142,16 @@ func registerBuiltins() {
 	builtins["$jmespath"] = builtinFunc{
 		bounds:  arity{min: 1, max: 2},
 		refusal: fmt.Errorf("$jmespath is not available in this runtime; read the field directly or use Object.keys/map/filter"),
+	}
+}
+
+// charged is the function with what it makes counted before it makes it.
+func charged(namespace, name string, call func(*evaluator, []any) (any, error)) func(*evaluator, []any) (any, error) {
+	return func(e *evaluator, args []any) (any, error) {
+		if err := e.chargeFunction(namespace, name, args); err != nil {
+			return nil, err
+		}
+		return call(e, args)
 	}
 }
 
@@ -226,7 +236,7 @@ func registerNamespaces() {
 		if namespaceFuncs[owner] == nil {
 			namespaceFuncs[owner] = map[string]builtinFunc{}
 		}
-		namespaceFuncs[owner][name] = builtinFunc{bounds: bounds, call: call}
+		namespaceFuncs[owner][name] = builtinFunc{bounds: bounds, call: charged(owner, name, call)}
 	}
 	namespace("JSON", "stringify", arity{min: 1, max: 3}, func(_ *evaluator, args []any) (any, error) {
 		// JavaScript clamps the indent to ten: a number to at most ten
@@ -320,19 +330,25 @@ func registerNamespaces() {
 		_, isList := args[0].([]any)
 		return isList, nil
 	})
-	namespace("Array", "from", oneOrTwo, func(_ *evaluator, args []any) (any, error) {
-		if list, ok := args[0].([]any); ok {
-			return append([]any{}, list...), nil
-		}
-		if text, ok := args[0].(string); ok {
-			runes := []rune(text)
-			values := make([]any, len(runes))
-			for index, char := range runes {
-				values[index] = string(char)
+	namespace("Array", "from", oneOrTwo, func(e *evaluator, args []any) (any, error) {
+		var values []any
+		switch typed := args[0].(type) {
+		case []any:
+			values = append([]any{}, typed...)
+		case string:
+			if err := e.charge(len(typed)); err != nil {
+				return nil, err
 			}
-			return values, nil
+			for _, char := range typed {
+				values = append(values, string(char))
+			}
+		default:
+			return nil, fmt.Errorf("Array.from() needs a list or a string")
 		}
-		return nil, fmt.Errorf("Array.from() needs a list or a string")
+		if len(args) > 1 && !IsUndefined(args[1]) {
+			return methods["map"].apply(e, values, args[1:])
+		}
+		return append([]any{}, values...), nil
 	})
 	namespace("Number", "isInteger", fixed(1), func(_ *evaluator, args []any) (any, error) {
 		number, ok := args[0].(float64)
