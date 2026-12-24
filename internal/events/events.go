@@ -71,6 +71,7 @@ type Event struct {
 	At       time.Time `json:"at"`
 	// Data carries type-specific detail. It is redacted on publish, so a
 	// subscriber can never see credential material even if a node returned it.
+	// More than largestData is left out: the durable record has it.
 	Data json.RawMessage `json:"data,omitempty"`
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
@@ -113,6 +114,11 @@ const (
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
 	defaultIdleRetention      = time.Hour
+	// largestData is the most data an event has. The history of a run keeps its
+	// latest event whatever its size, and each subscriber its queue, so a run
+	// with a step of 100 MB kept that much once more until it was over, and a
+	// while longer. An event of another process has no data either.
+	largestData = 1 << 20
 )
 
 // Broker fans standardized events out to live subscribers and retains a
@@ -229,7 +235,11 @@ func (broker *Broker) Publish(event Event) {
 		event.At = time.Now().UTC()
 	}
 	if event.Type != WebhookResponse {
+		if len(event.Data) > largestData {
+			event.Data = nil
+		}
 		event.Data = execution.RedactOnce(event.Data, event.Redacted)
+		event.Redacted = execution.Redacted{}
 	}
 
 	key := streamKey{tenantID: event.TenantID, executionID: event.ExecutionID}

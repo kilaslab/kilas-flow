@@ -36,7 +36,7 @@ func sharedCheckpoint(pieces ...map[string]any) Checkpoint {
 		Runs:        map[string][]workflow.NodeOutput{"start": {{items()}}, "a": {{nil, items()}, {items(), items()}}},
 		NodeOutputs: map[string]map[string]any{"Start": pieces[0]},
 		NodeItems: map[string]expression.NodeItem{
-			"Start": {JSON: pieces[0], Items: list(), ItemOrigins: []string{"x"}},
+			"Start": {JSON: pieces[0], Items: list(), ItemOrigins: []string{"x"}, Paired: pieces[len(pieces)/2]},
 			"Empty": {},
 		},
 		NodeState: map[string]map[string]any{"loop": {"iteration": 2.0, "pending": held()}},
@@ -122,6 +122,26 @@ func TestAnyOtherCheckpointIsWrittenAsBefore(t *testing.T) {
 				t.Error("the checkpoint came back as another one")
 			}
 		})
+	}
+}
+
+// A node's own types count as well: embeddings are lists of numbers, not of
+// values, and were taken for eight bytes each.
+func TestACheckpointOfEmbeddingsIsALargeOne(t *testing.T) {
+	pieces := make([]map[string]any, 200)
+	for index := range pieces {
+		vector := make([]float64, 1536)
+		for at := range vector {
+			vector[at] = 1 / float64(index*len(vector)+at+3)
+		}
+		pieces[index] = map[string]any{"text": "short", "embedding": vector}
+	}
+	raw, err := marshalCheckpoint(sharedCheckpoint(pieces...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if once, _ := json.Marshal(pieces); !bytes.HasPrefix(raw, []byte(sharedPrefix)) || len(raw) > len(once)*5/4 {
+		t.Errorf("the checkpoint takes %d bytes for %d bytes of data", len(raw), len(once))
 	}
 }
 

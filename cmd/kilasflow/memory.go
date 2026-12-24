@@ -56,6 +56,59 @@ func containerMemory(cgroup fs.FS) int64 {
 	return 0
 }
 
+// runMemoryShare is how much of a container's memory the data of large runs may
+// take together, and machineRunShare how much of a machine's, which has other
+// programs. What is left is for the server itself, small runs, and garbage.
+const (
+	runMemoryShare  = 0.6
+	machineRunShare = 0.5
+	// unknownRunMemory is for a machine that does not say what it has.
+	unknownRunMemory = 2 << 30
+)
+
+// runMemory is what the data of large runs may take: the configured size, else
+// a share of the container's memory, else of the machine's.
+func runMemory(configuredMB int, container, machine int64) int64 {
+	switch {
+	case configuredMB > 0:
+		return int64(configuredMB) << 20
+	case container > 0:
+		return int64(float64(container) * runMemoryShare)
+	case machine > 0:
+		return int64(float64(machine) * machineRunShare)
+	default:
+		return unknownRunMemory
+	}
+}
+
+// finishedHistory is how much the live history of ended runs may take, which a
+// reader who connects late replays. 0 is the broker's default.
+func finishedHistory(container int64) int {
+	if container <= 0 || container >= 2<<30 {
+		return 0
+	}
+	return int(container / 32)
+}
+
+// machineMemory is how much memory the machine has, in bytes, as Linux says it
+// in proc's meminfo, or 0.
+func machineMemory(proc fs.FS) int64 {
+	text, err := fs.ReadFile(proc, "meminfo")
+	if err != nil {
+		return 0
+	}
+	for line := range strings.Lines(string(text)) {
+		if rest, found := strings.CutPrefix(line, "MemTotal:"); found {
+			kilobytes, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "kB")), 10, 64)
+			if err != nil || kilobytes <= 0 || kilobytes > math.MaxInt64>>10 {
+				return 0
+			}
+			return kilobytes << 10
+		}
+	}
+	return 0
+}
+
 // smallestHeapCeiling keeps the default usable in a very small container.
 const smallestHeapCeiling = 64 << 20
 

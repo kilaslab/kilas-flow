@@ -727,6 +727,18 @@ and its messages with the broker. The count and the insert are separate
 statements, so concurrent deliveries can pass it by a few. Zero turns the
 bound off.
 
+### execution.run_memory_mb
+
+`KILASFLOW_EXECUTION_RUN_MEMORY_MB` (integer). Default: `0`.
+
+How much memory, in MiB, the data of large runs may take
+together in one process: what their steps put out, which a run keeps until
+it ends, and the copies made while a step is saved. A step that needs more
+than there is at all fails, and names this setting. One that would fit
+without the other large runs waits for them, up to two minutes. Runs with
+less than 1 MB of data never wait. Zero is 60 percent of the container's
+memory limit, or half of the machine's memory where there is no limit.
+
 ### execution.max_consumers_per_tenant
 
 `KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT` (integer). Default: `50`.

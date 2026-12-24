@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
-	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -168,7 +167,7 @@ func dialectorFor(cfg config.Database) (gorm.Dialector, error) {
 		return sqlite.Open(dsn), nil
 
 	case "postgres":
-		return postgres.New(postgres.Config{DSN: cfg.DSN, OptionOpenDB: []stdlib.OptionOpenDB{pgpayload.Option()}}), nil
+		return postgres.New(postgres.Config{DSN: cfg.DSN, OptionOpenDB: pgpayload.Options()}), nil
 
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q", cfg.Driver)

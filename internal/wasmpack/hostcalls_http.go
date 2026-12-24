@@ -163,7 +163,7 @@ func (b *binding) httpRequest(ctx context.Context, module api.Module, stack []ui
 	if len(response.Header) > maxHeaders {
 		return b.fail(sdk.ErrTooLarge, fmt.Sprintf("the response has more than %d headers", maxHeaders))
 	}
-	responseBody, truncated, err := b.host.policy.ReadBody(response.Body)
+	responseBody, truncated, err := b.host.policy.ReadResponse(response)
 	if err != nil {
 		return b.requestFailed(ctx, module, err, request.URL)
 	}

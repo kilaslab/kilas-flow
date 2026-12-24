@@ -314,7 +314,7 @@ func (resolver *Resolver) loadHTTP(
 		return Result{}, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, _, err := policy.ReadBody(response.Body)
+	body, _, err := policy.ReadResponse(response)
 	if err != nil {
 		return Result{}, fmt.Errorf("this field's option list could not be read")
 	}

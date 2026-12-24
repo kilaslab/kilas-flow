@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -150,7 +151,7 @@ func executeXML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		converted, err := convertXML(parameters, item.JSON)
+		converted, err := convertXML(ctx, parameters, item.JSON)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -164,7 +165,7 @@ func executeXML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 }
 
 // convertXML is the node's behaviour over one item's resolved parameters.
-func convertXML(parameters map[string]any, document map[string]any) (map[string]any, error) {
+func convertXML(ctx context.Context, parameters map[string]any, document map[string]any) (map[string]any, error) {
 	options, _ := parameters["options"].(map[string]any)
 	property := cryptoText(parameters["dataPropertyName"], "data")
 	switch mode := textValue(parameters["mode"], XMLModeToJSON); mode {
@@ -177,7 +178,7 @@ func convertXML(parameters map[string]any, document map[string]any) (map[string]
 		if !isText {
 			return nil, fmt.Errorf("field %q is not text, so it cannot be parsed as XML", property)
 		}
-		parsed, err := parseXML(text, readXMLParseOptions(options))
+		parsed, err := parseXML(ctx, text, readXMLParseOptions(options))
 		if err != nil {
 			return nil, err
 		}
@@ -252,12 +253,13 @@ type xmlFrame struct {
 // parseXML reads a document into the shape the common XML-to-JS converters
 // give: an element with only text is that text, an element with attributes or
 // children is an object, and a name that repeats becomes an array.
-func parseXML(source string, options xmlParseOptions) (any, error) {
+func parseXML(ctx context.Context, source string, options xmlParseOptions) (any, error) {
 	decoder := xml.NewDecoder(strings.NewReader(source))
 	// The text is already decoded, so a declaration naming another encoding
 	// describes bytes this decoder never sees.
 	decoder.CharsetReader = func(_ string, reader io.Reader) (io.Reader, error) { return reader, nil }
 
+	gatherer := runmemory.Gatherer{Context: ctx}
 	var stack []*xmlFrame
 	var result any
 	finished := false
@@ -276,6 +278,9 @@ func parseXML(source string, options xmlParseOptions) (any, error) {
 			}
 			if len(stack) >= xmlMaxDepth {
 				return nil, fmt.Errorf("the XML nests deeper than %d elements", xmlMaxDepth)
+			}
+			if err := gatherer.Add(runmemory.ItemOf(len(typed.Attr))); err != nil {
+				return nil, err
 			}
 			frame := &xmlFrame{name: xmlTagName(typed.Name, options), fields: map[string]any{}, attrs: map[string]any{}}
 			if !options.ignoreAttrs {

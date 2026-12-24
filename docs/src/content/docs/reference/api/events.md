@@ -57,4 +57,4 @@ Every event has the same fields. Secrets are removed from `data` before it is se
 
 Send the last `id` you got as the `Last-Event-ID` header, or as `?from=` where you cannot set a header. The stream goes on from there with the events the server still has. A comment every 20 seconds keeps an idle connection open.
 
-Stop reconnecting after an event that closes the stream. Events can be missed, so read the result from `GET /api/v1/executions/{id}`.
+Stop reconnecting after an event that closes the stream. Events can be missed, and one with more than 1 MB of data comes without it, so read the result from `GET /api/v1/executions/{id}`.

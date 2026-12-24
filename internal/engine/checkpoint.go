@@ -129,6 +129,9 @@ type Checkpoint struct {
 	// StaticData is what the run changed in its workflow's static data and does
 	// not leave there: a manual or test run's own copy.
 	StaticData json.RawMessage `json:"staticData,omitempty"`
+	// taken is what the run asked for to read this one. What it holds of it is
+	// counted instead once it goes on.
+	taken int64
 }
 
 // CapturedRun is what a node run collects for its trace row while it runs.

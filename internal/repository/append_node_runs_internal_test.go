@@ -1,12 +1,14 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,9 +37,89 @@ func TestAppendNodeRunsInOneStatement(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) { appendsInOneStatement(t, openClaimPostgres(t).DB) })
 }
 
+// A large row's output follows its input. Whoever reads meanwhile sees neither,
+// and a server that dies in between leaves neither.
+func TestALargeNodeRunIsStoredWholeOrNotAtAll(t *testing.T) {
+	db := openClaimPostgres(t).DB
+	const tenant, id = "append-tenant", "append-execution"
+	seedAppend(t, db, tenant, id)
+	now := time.Now().UTC()
+	row := func(sequence, input, output int) executionNodeRunModel {
+		text := func(size int) []byte { return []byte(`"` + strings.Repeat("x", size) + `"`) }
+		return executionNodeRunModel{
+			ID: fmt.Sprintf("append-%d", sequence), TenantID: tenant, ExecutionID: id, NodeID: "n", RunIndex: sequence, Attempt: 1, Sequence: sequence,
+			Status: "succeeded", Input: text(input), Output: text(output), Error: []byte("null"), StartedAt: now,
+		}
+	}
+	rows := []executionNodeRunModel{row(1, 5, 6), row(2, 5<<20, 6<<20), row(3, 7, 8)}
+	stored := func() (found []executionNodeRunModel) {
+		if err := db.Where("tenant_id = ?", tenant).Order("sequence").Find(&found).Error; err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	died := db.Session(&gorm.Session{NewDB: true})
+	between := 0
+	if err := db.Callback().Update().Before("gorm:update").Register("test:dies", func(tx *gorm.DB) {
+		if between++; between == 1 {
+			if len(stored()) != 0 {
+				t.Error("a reader sees the row before its output is there")
+			}
+			_ = tx.AddError(errors.New("connection reset by peer"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Callback().Update().Remove("test:dies") })
+	if held, err := storeNodeRuns(died, tenant, id, "worker", rows); err == nil || held || between != 1 {
+		t.Fatalf("a write that died in between = %v, %v after %d updates", held, err, between)
+	}
+	if left := stored(); len(left) != 0 {
+		t.Fatalf("%d rows are left of a write that died", len(left))
+	}
+	if held, err := storeNodeRuns(db, tenant, id, "someone-else", rows); err != nil || held || between != 1 {
+		t.Fatalf("under a lost lease = %v, %v after %d updates, want nothing written", held, err, between)
+	}
+	if held, err := storeNodeRuns(db, tenant, id, "worker", rows); err != nil || !held {
+		t.Fatalf("storing = %v, %v", held, err)
+	}
+	for index, found := range stored() {
+		if !bytes.Equal(found.Input, rows[index].Input) || !bytes.Equal(found.Output, rows[index].Output) {
+			t.Errorf("row %d came back with %d and %d bytes", index, len(found.Input), len(found.Output))
+		}
+	}
+}
+
 func appendsInOneStatement(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	const tenant, id = "append-tenant", "append-execution"
+	seedAppend(t, db, tenant, id)
+	now := time.Now().UTC()
+	rows := make([]executionNodeRunModel, nodeRunInsertRows)
+	for index := range rows {
+		rows[index] = executionNodeRunModel{
+			ID: fmt.Sprintf("append-%d", index), TenantID: tenant, ExecutionID: id, NodeID: "n", RunIndex: index, Attempt: 1, Sequence: index + 1,
+			Status: "succeeded", Input: []byte("null"), Output: []byte("null"), Error: []byte("null"), StartedAt: now,
+		}
+	}
+	if held, err := appendNodeRuns(db, tenant, id, "someone-else", rows); err != nil || held {
+		t.Fatalf("append under a lost lease = %v, %v, want false and no error", held, err)
+	}
+	if held, err := appendNodeRuns(db, tenant, id, "worker", rows); err != nil || !held {
+		t.Fatalf("append of %d rows = %v, %v", len(rows), held, err)
+	}
+	if _, err := appendNodeRuns(db, tenant, id, "worker", rows[:1]); !errors.Is(err, gorm.ErrDuplicatedKey) {
+		t.Fatalf("append of a stored row error = %v, want ErrDuplicatedKey", err)
+	}
+	var stored int64
+	if err := db.Model(&executionNodeRunModel{}).Where("tenant_id = ?", tenant).Count(&stored).Error; err != nil || stored != nodeRunInsertRows {
+		t.Fatalf("%d rows stored, %v, want %d", stored, err, nodeRunInsertRows)
+	}
+}
+
+// seedAppend is a running execution that "worker" holds.
+func seedAppend(t *testing.T, db *gorm.DB, tenant, id string) {
+	t.Helper()
 	clear := func() {
 		for _, table := range []string{"execution_node_runs", "executions", "workflow_versions", "workflows"} {
 			db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", tenant)
@@ -59,24 +141,4 @@ func appendsInOneStatement(t *testing.T, db *gorm.DB) {
 		parent_execution_id, input, output, error, started_at, lease_owner)
 		VALUES (?, ?, ?, ?, ?, 'manual', '', '', ?, ?, ?, ?, 'worker')`,
 		id, tenant, "append-wf", "append-ver", string(execution.StatusRunning), empty, empty, empty, now)
-	rows := make([]executionNodeRunModel, nodeRunInsertRows)
-	for index := range rows {
-		rows[index] = executionNodeRunModel{
-			ID: fmt.Sprintf("append-%d", index), TenantID: tenant, ExecutionID: id, NodeID: "n", RunIndex: index, Attempt: 1, Sequence: index + 1,
-			Status: "succeeded", Input: []byte("null"), Output: []byte("null"), Error: []byte("null"), StartedAt: now,
-		}
-	}
-	if held, err := appendNodeRuns(db, tenant, id, "someone-else", rows); err != nil || held {
-		t.Fatalf("append under a lost lease = %v, %v, want false and no error", held, err)
-	}
-	if held, err := appendNodeRuns(db, tenant, id, "worker", rows); err != nil || !held {
-		t.Fatalf("append of %d rows = %v, %v", len(rows), held, err)
-	}
-	if _, err := appendNodeRuns(db, tenant, id, "worker", rows[:1]); !errors.Is(err, gorm.ErrDuplicatedKey) {
-		t.Fatalf("append of a stored row error = %v, want ErrDuplicatedKey", err)
-	}
-	var stored int64
-	if err := db.Model(&executionNodeRunModel{}).Where("tenant_id = ?", tenant).Count(&stored).Error; err != nil || stored != nodeRunInsertRows {
-		t.Fatalf("%d rows stored, %v, want %d", stored, err, nodeRunInsertRows)
-	}
 }

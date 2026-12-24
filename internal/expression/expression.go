@@ -53,6 +53,9 @@ type Context struct {
 	Done <-chan struct{}
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
+	// Keep, if set, is told of each result Resolve puts into the parameters,
+	// and may refuse it.
+	Keep func(any) error
 	// Env is the allowlisted environment, `$env`. The runtime decides what
 	// enters this map; the evaluator never reads os.Environ itself.
 	Env       map[string]string
@@ -190,6 +193,11 @@ func resolveValue(value any, ctx Context, path []any) (any, error) {
 		evaluated, err := Evaluate(template, ctx)
 		if err != nil {
 			return nil, ctx.parameterError(path, template, err)
+		}
+		if ctx.Keep != nil {
+			if err := ctx.Keep(evaluated); err != nil {
+				return nil, err
+			}
 		}
 		return evaluated, nil
 	}

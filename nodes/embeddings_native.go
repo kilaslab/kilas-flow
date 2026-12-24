@@ -43,6 +43,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/panics"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -638,7 +639,7 @@ func (executor *EmbeddingsExecutor) sendProviderAttempt(ctx context.Context, pro
 		return nil, ctx.Err() == nil && !errors.Is(err, safehttp.ErrBlocked), embeddingsRetryDelay(attempt, ""), safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	payload, err = io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	payload, err = io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, 32<<20)))
 	if err != nil {
 		return nil, ctx.Err() == nil, embeddingsRetryDelay(attempt, ""), fmt.Errorf("the %s response could not be read: %w", provider.displayName, err)
 	}
