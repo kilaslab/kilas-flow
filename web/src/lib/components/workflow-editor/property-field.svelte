@@ -82,6 +82,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		formValue,
 		groupEntries,
 		groupFields,
+		kindsOfEntry,
 		newGroupEntry,
 		repeatedGroup,
 		rowsShow,
@@ -89,6 +90,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		visibleGroupFields,
 		writeGroupEntries,
 		writeGroupField,
+		writeKindOfEntry,
 		type FollowedRow
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
@@ -267,6 +269,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	});
 	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
 	const fieldsGroup = $derived(editableGroup(property, formed));
+	/** The kinds of entry of a repeatable fixedCollection that has several, each a repeatable one of its own. */
+	const kinds = $derived(kindsOfEntry(property, value));
 
 	/** A row as its fields show it; what is stored is left as it is until it is edited. */
 	function readRow(entry: Record<string, unknown>): Record<string, unknown> {
@@ -1450,10 +1454,29 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
 			{/if}
 		</div>
+	{:else if property.kind === 'fixedCollection' && kinds}
+		<!-- Each kind has its own rows and its own button to add one. -->
+		<div class="grid grid-cols-[minmax(0,1fr)] gap-3">
+			{#each kinds as kind (kind.property.groups?.[0]?.key)}
+				<PropertyField
+					property={kind.property}
+					value={kind.value}
+					{siblings}
+					{shownWith}
+					{contextKey}
+					{ownerKey}
+					{upstreamNodeNames}
+					{upstreamFieldPaths}
+					{workflowNodeNames}
+					{preview}
+					onChange={(next: unknown) => onChange(writeKindOfEntry(value, kind, next))}
+					{loadOptions}
+				/>
+			{/each}
+		</div>
 	{:else if property.kind === 'fixedCollection'}
-		<!-- The multi-group fixed collection, which has no row builder yet for
-		     several groups, and a single group whose fields are one expression
-		     or no object: shown as what is configured without pretending to
+		<!-- A collection that holds what rows would leave out, and a single
+		     group whose fields are one expression or no object: shown as what is configured without pretending to
 		     edit a shape there is no control for. -->
 		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>
