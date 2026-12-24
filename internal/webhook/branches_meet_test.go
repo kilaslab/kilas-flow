@@ -23,6 +23,7 @@ func TestBranchesMeetAlikeOnEveryPath(t *testing.T) {
 	}
 	step := func(id string) workflow.Node { return plain(id, nodes.NoOpNodeType, nil) }
 	numbers := plain("numbers", nodes.JSCodeNodeType, map[string]any{"jsCode": "return [1, 2, 3].map((n) => ({ json: { n } }));"})
+	loop := plain("loop", nodes.LoopNodeType, map[string]any{"batchSize": 2.0})
 	merge := plain("merge", "kilasflow.merge", map[string]any{"mode": nodes.MergeAppend})
 	refuse := plain("refuse", nodes.JSCodeNodeType, map[string]any{"mode": "runOnceForEachItem", "jsCode": "if ($json.n === 2) throw new Error('two'); return $input.item;"})
 	refuse.Settings = map[string]any{"onError": "continueErrorOutput"}
@@ -41,6 +42,12 @@ func TestBranchesMeetAlikeOnEveryPath(t *testing.T) {
 			[]string{"numbers>switch", "switch.0>a", "a>b", "switch.2>c", "b>merge.input1", "c>merge.input2", "merge>end"}, "switch c merge end"},
 		{"an error output", []workflow.Node{refuse, step("a"), step("b"), step("c"), merge, step("end")},
 			[]string{"numbers>refuse", "refuse>a", "refuse.error>b", "b>c", "a>merge.input1", "c>merge.input2", "merge>end"}, "refuse a b c merge end"},
+		{"a loop", []workflow.Node{loop, step("a"), step("b"), merge, step("end")},
+			[]string{"numbers>loop", "loop.loop>a", "loop.loop>b", "a>merge.input1", "b>merge.input2", "merge>loop", "loop.done>end"},
+			"loop a b merge loop a b merge loop end"},
+		{"a loop with an IF", []workflow.Node{loop, plain("if", "kilasflow.if", is(2)), step("a"), step("b"), step("end")},
+			[]string{"numbers>loop", "loop.loop>if", "if.true>a", "if.false>b", "a>loop", "b>loop", "loop.done>end"},
+			"loop if a b loop if b loop end"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			onEachDatabase(t, func(t *testing.T, h harness) {
