@@ -15125,7 +15125,7 @@
     },
     "/api/v1/workflows/{id}/activate": {
       "post": {
-        "description": "Compiles the latest revision before pinning it as active. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the latest revision before pinning it as active. The answer's notices say what the workflow still needs: a URL to paste into a service's settings, or a Data table step its table will refuse. The workflow is active either way. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "activate-workflow",
         "parameters": [
           {
@@ -15825,7 +15825,7 @@
     },
     "/api/v1/workflows/{id}/versions/{versionId}/publish": {
       "post": {
-        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Its notices are those of an activation. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "publish-workflow-version",
         "parameters": [
           {
@@ -15874,7 +15874,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkflowResource"
+                  "$ref": "#/components/schemas/ActivationResource"
                 }
               }
             },

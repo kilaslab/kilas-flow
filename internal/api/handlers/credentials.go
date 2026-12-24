@@ -650,6 +650,9 @@ func (handler *Credentials) problem(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrNotFound) {
 		return huma.Error404NotFound("credential not found")
 	}
+	if errors.Is(err, repository.ErrCredentialContention) {
+		return huma.Error409Conflict(repository.ErrCredentialContention.Error())
+	}
 	// A failure underneath the store — the database, the cipher, a secret
 	// manager — is a server fault. It is logged with its cause and answered
 	// generically, because its message can name a table, a host, or the tenant.

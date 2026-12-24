@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -86,9 +87,26 @@ func (held *consumer) extend(asked time.Time, lease time.Duration) {
 	}
 }
 
-func (held *consumer) reconnect() {
+// follow opens the subscription anew if a credential it was opened with has
+// changed. used is what credentialsUsed said before the database was asked, and
+// changed the answer. A consumer that has read its credentials again since is
+// left alone: the answer may be older than what it read, or not about them, and
+// the next look compares anew. The times count as noted from here on, because
+// that look can come before the consumer has read them itself.
+func (held *consumer) follow(used, changed map[string]time.Time) {
 	held.mu.Lock()
 	defer held.mu.Unlock()
+	if !maps.EqualFunc(used, held.credentials, time.Time.Equal) {
+		return
+	}
+	now := make(map[string]time.Time, len(used))
+	for id := range used {
+		now[id] = changed[id]
+	}
+	if maps.EqualFunc(used, now, time.Time.Equal) {
+		return
+	}
+	held.credentials = now
 	if held.attempt != nil {
 		held.attempt()
 	}
@@ -242,8 +260,12 @@ func (held *consumer) noteCredentials(ctx context.Context, node workflow.Node) e
 		used[id] = changed[id]
 	}
 	held.mu.Lock()
+	defer held.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		// Ended meanwhile for newer ones, which are noted already.
+		return err
+	}
 	held.credentials = used
-	held.mu.Unlock()
 	return nil
 }
 
