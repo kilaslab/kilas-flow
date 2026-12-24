@@ -168,7 +168,10 @@ In text, an object appears as JSON and a list as its entries with commas. Count 
 | `DateTime` | `now`, `local`, `utc`, `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat`, `fromJSDate` |
 
 `parseInt`, `parseFloat`, `Number`, `String`, `Boolean`, `isNaN`, `encodeURIComponent`, `encodeURI`,
-`decodeURIComponent` and `decodeURI` work as in JavaScript.
+`decodeURIComponent` and `decodeURI` work as in JavaScript. A list method takes them, and the members
+above, by name: `.map(String)`, `.filter(Boolean)`, `.map(Math.round)`. It does not take `Math.min`,
+`Math.max` and `Math.hypot`, which would read the index and the list as well. As in JavaScript,
+`.map(parseInt)` reads the index as the radix, so write `.map(x => parseInt(x))`.
 
 ### Dates
 

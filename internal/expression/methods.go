@@ -967,6 +967,9 @@ func needClosure(value any, name string) (closure, error) {
 	if !ok {
 		return closure{}, fmt.Errorf("%s() needs a function such as item => item.name", name)
 	}
+	if fn.refusal != nil {
+		return closure{}, fn.refusal
+	}
 	return fn, nil
 }
 
