@@ -175,20 +175,19 @@ func (read nodeRead) all() []any {
 	return *read.listed
 }
 
-// member is one named member of an object. A node view's list, and the files of
-// an item that has any, come before a field of the item that has their name.
+// member is one named member of an object. A node view's list comes before a
+// field of the item that has its name, and an item's files after one: a bare
+// field read is older than `.binary`, and `$binary` reads the files either way.
 func member(object map[string]any, name string) (any, bool) {
-	switch name {
-	case nodeItemsKey:
+	if name == nodeItemsKey {
 		if read, ok := nodeReadOf(object); ok {
 			return read.all(), true
 		}
-	case fileKey:
-		if files, ok := object[itemFilesKey]; ok {
-			return files, true
-		}
 	}
 	value, found := object[name]
+	if !found && name == fileKey {
+		value, found = object[itemFilesKey]
+	}
 	return value, found
 }
 
@@ -457,7 +456,7 @@ func fieldsOfEnv(source envSource) map[string]any {
 
 // itemWrapper exposes one item the way n8n does: `json` for the payload, and
 // the payload's own fields for the bare reads KilasFlow documented. `binary` is
-// there when it has files, and is otherwise read as any other name.
+// its files, unless the payload has a field of that name (see member).
 func itemWrapper(fields map[string]any, files map[string]any) map[string]any {
 	wrapped := make(map[string]any, len(fields)+2)
 	for key, value := range fields {

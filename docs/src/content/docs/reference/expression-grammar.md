@@ -102,6 +102,7 @@ branch of `? :` that is not taken.
 
 Every item has the same under `.binary`: `$input.item.binary`, `$input.all()[0].binary`,
 `$('Name').item.binary`, `$('Name').first().binary`. A file or a field that is not there is `undefined`.
+If the item's data has a field named `binary`, that field is read there, and `$binary` still reads the files.
 An expression cannot read what is in the file.
 
 A whole item, as in `{{ $input.item }}` or `JSON.stringify($input.all())`, comes without its files.

@@ -102,6 +102,31 @@ func TestAnItemWithoutFilesHasNone(t *testing.T) {
 	}
 }
 
+// A bare read of an item's own field is older than `.binary`. The field keeps
+// the name on an item that has a file too, and $binary reads the file.
+func TestAFieldNamedBinaryComesBeforeTheFiles(t *testing.T) {
+	t.Parallel()
+
+	context := fileContext(0, nil)
+	for _, field := range []any{"mine", nil, map[string]any{"data": "mine"}} {
+		context.JSON["binary"] = field
+		for _, template := range []string{
+			`{{ $input.item.binary }}`, `{{ $input.first().binary }}`, `{{ $input.all().map(i => i.binary)[0] }}`, `{{ $input.main[0].binary }}`,
+			`{{ $items()[0].binary }}`, `{{ $('Up').item.binary }}`, `{{ $('Up').item['binary'] }}`, `{{ $('Up').all(0)[0].binary }}`, `{{ $items('Up')[0].binary }}`,
+			`{{ $json.binary }}`, `{{ $input.item.json.binary }}`,
+		} {
+			if got, err := expression.Evaluate(template, context); err != nil || !reflect.DeepEqual(got, field) {
+				t.Errorf("%s = %#v, %v, want the field %#v", template, got, err, field)
+			}
+		}
+		for _, template := range []string{`{{ $binary.data.fileName }}`, `{{ $node['Up'].binary.data.fileName }}`} {
+			if got, err := expression.Evaluate(template, context); err != nil || got != "Invoice 7.PDF" {
+				t.Errorf("%s = %#v, %v, want the file's name", template, got, err)
+			}
+		}
+	}
+}
+
 // A workflow that writes whole items out writes what it always did, and
 // nothing an expression reads finds a stored file.
 func TestAWholeItemIsWrittenWithoutItsFiles(t *testing.T) {
