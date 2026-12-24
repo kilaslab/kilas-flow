@@ -70,7 +70,7 @@ type runFlags struct {
 // five minutes when the caller does not name one.
 func registerRunFlags(fs *flag.FlagSet) any {
 	flags := &runFlags{}
-	fs.StringVar(&flags.input, "input", "", "manual-run input as JSON, or @<file>")
+	fs.StringVar(&flags.input, "input", "", "manual-run input: a JSON object, or @<file>")
 	fs.StringVar(&flags.inputFile, "input-file", "", "read the input from a file, or - for stdin")
 	fs.StringVar(&flags.trigger, "trigger", "", "trigger node to start from; omit to run every trigger")
 	fs.StringVar(&flags.revision, "revision", "", "run this revision of the workflow instead of the latest saved one")
