@@ -47,7 +47,7 @@ describe('runOverview from the record', () => {
 	it('sums a loop body’s runs, takes the retry that decided a node, and shows a pruned branch as skipped', () => {
 		const rows = runOverview([
 			run('loop', 1, { startedAt: '2026-12-21T10:00:00.000Z', finishedAt: '2026-12-21T10:00:00.100Z' }),
-			run('loop', 2, { startedAt: '2026-12-21T10:00:01.000Z', finishedAt: '2026-12-21T10:00:01.050Z' }),
+			run('loop', 2, { runIndex: 1, startedAt: '2026-12-21T10:00:01.000Z', finishedAt: '2026-12-21T10:00:01.050Z' }),
 			run('call', 3, { status: 'failed', startedAt: '2026-12-21T10:00:02.000Z', finishedAt: '2026-12-21T10:00:02.200Z' }),
 			run('call', 3, { attempt: 2, status: 'succeeded', startedAt: '2026-12-21T10:00:03.000Z', finishedAt: '2026-12-21T10:00:03.100Z' }),
 			run('untaken', 4, { status: 'skipped' })
@@ -130,12 +130,12 @@ describe('LiveRunFold', () => {
 });
 
 describe('LiveRunFold counts', () => {
-	it('counts a node’s runs by distinct sequence, as the record does, so live and settled agree', () => {
+	it('counts a node’s runs by their index, as the record does, so live and settled agree', () => {
 		const events = [
 			event('node.started', 'loop', '2026-12-21T10:00:00.000Z'),
 			event('node.completed', 'loop', '2026-12-21T10:00:00.100Z', { status: 'succeeded', sequence: 1 }),
 			event('node.started', 'loop', '2026-12-21T10:00:01.000Z'),
-			event('node.completed', 'loop', '2026-12-21T10:00:01.050Z', { status: 'succeeded', sequence: 2 }),
+			event('node.completed', 'loop', '2026-12-21T10:00:01.050Z', { status: 'succeeded', sequence: 2, runIndex: 1 }),
 			// Announced twice: the run paused, then was cancelled where it stood.
 			event('node.started', 'approve', '2026-12-21T10:00:02.000Z'),
 			event('node.completed', 'approve', '2026-12-21T10:00:02.010Z', { status: 'waiting', sequence: 3 }),
@@ -146,7 +146,7 @@ describe('LiveRunFold counts', () => {
 		const live = runOverview(null, liveRunRows(events));
 		const settled = runOverview([
 			run('loop', 1, { startedAt: '2026-12-21T10:00:00.000Z', finishedAt: '2026-12-21T10:00:00.100Z' }),
-			run('loop', 2, { startedAt: '2026-12-21T10:00:01.000Z', finishedAt: '2026-12-21T10:00:01.050Z' }),
+			run('loop', 2, { runIndex: 1, startedAt: '2026-12-21T10:00:01.000Z', finishedAt: '2026-12-21T10:00:01.050Z' }),
 			run('approve', 3, { status: 'cancelled', startedAt: '2026-12-21T10:00:02.000Z' }),
 			run('untaken', 4, { status: 'skipped' })
 		]);
@@ -159,6 +159,25 @@ describe('LiveRunFold counts', () => {
 		expect(live.map((row) => row.status)).toEqual(['succeeded', 'cancelled', 'skipped']);
 	});
 
+	it('counts the tries of a retried node as one run, live and settled', () => {
+		const events = [
+			event('node.started', 'call', '2026-12-21T10:00:00.000Z'),
+			event('node.failed', 'call', '2026-12-21T10:00:00.100Z', { status: 'failed', sequence: 1, runIndex: 0 }),
+			event('node.failed', 'call', '2026-12-21T10:00:00.200Z', { status: 'failed', sequence: 2, runIndex: 0 }),
+			event('node.completed', 'call', '2026-12-21T10:00:00.300Z', { status: 'succeeded', sequence: 3, runIndex: 0 }),
+			event('node.started', 'call', '2026-12-21T10:00:01.000Z'),
+			event('node.completed', 'call', '2026-12-21T10:00:01.300Z', { status: 'succeeded', sequence: 4, runIndex: 1 })
+		];
+		const record = [
+			run('call', 1, { status: 'failed' }),
+			run('call', 2, { status: 'failed', attempt: 2 }),
+			run('call', 3, { attempt: 3 }),
+			run('call', 4, { runIndex: 1 })
+		];
+		expect(runOverview(null, liveRunRows(events)).map((row) => row.runs)).toEqual([2]);
+		expect(runOverview(record).map((row) => row.runs)).toEqual([2]);
+	});
+
 	it('ignores a start that arrives after its own run ended, and still takes a new run’s start', () => {
 		const fold = new LiveRunFold();
 		fold.apply(event('node.completed', 'agent', '2026-12-21T10:00:00.500Z', { status: 'succeeded', sequence: 2 }));
@@ -168,7 +187,7 @@ describe('LiveRunFold counts', () => {
 		expect(fold.apply(event('node.started', 'agent', '2026-12-21T10:00:01.000Z', { status: 'running', sequence: 5 }))).toBe(true);
 		expect(fold.rows.get('agent')?.status).toBe('running');
 		// The feed's own starts carry no sequence, and each is a run starting.
-		fold.apply(event('node.completed', 'agent', '2026-12-21T10:00:01.200Z', { status: 'succeeded', sequence: 5 }));
+		fold.apply(event('node.completed', 'agent', '2026-12-21T10:00:01.200Z', { status: 'succeeded', sequence: 5, runIndex: 1 }));
 		expect(fold.apply(event('node.started', 'agent', '2026-12-21T10:00:02.000Z', { status: 'running' }))).toBe(true);
 		expect(fold.rows.get('agent')).toEqual({ nodeId: 'agent', status: 'running', durationMs: 200, runs: 2 });
 	});

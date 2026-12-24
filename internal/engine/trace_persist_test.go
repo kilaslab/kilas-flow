@@ -3,10 +3,12 @@ package engine_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -155,5 +157,47 @@ func TestAnIfInsideALoopReachesATerminalStateWithEveryPrunedRowRecorded(t *testi
 	}
 	if pruned == 0 {
 		t.Error("the pruned branch left no row: a branch that never ran must still be visible in the trace")
+	}
+}
+
+// A live page counts a node's runs off the feed as it will off the record, so
+// an event names the run its row is of.
+func TestANodesEventsNameTheRunsOfTheRecord(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-event-runs"}
+	queued := loopWithPrunedBranch(t, sandbox, tenant, "wf_event_runs")
+	broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 256, BufferPerExecution: 256})
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		Events: broker, WorkerID: "event-runs", DefaultTimeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	if _, err := service.RunOnce(sandbox.ctx); err != nil {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	record, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	stored := map[int]int{}
+	for _, run := range record.NodeRuns {
+		// The store finds a skipped row its number, and no reader counts it.
+		if run.Status != execution.StatusSkipped {
+			stored[run.Sequence] = run.RunIndex
+		}
+	}
+	replay := broker.Subscribe(tenant.ID, queued.ID, 0)
+	t.Cleanup(replay.Close)
+	announced, last := map[int]int{}, 0
+	for _, event := range drainEvents(replay) {
+		if event.Type == events.NodeCompleted && event.Status != execution.StatusSkipped {
+			announced[event.Sequence] = event.RunIndex
+			last = max(last, event.RunIndex)
+		}
+	}
+	if !maps.Equal(announced, stored) || last < 3 {
+		t.Errorf("runs by sequence: announced %v, stored %v, want the same, of a loop's four", announced, stored)
 	}
 }

@@ -23,6 +23,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -66,6 +71,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -348,6 +358,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -391,6 +406,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -436,6 +456,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -479,6 +504,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -524,6 +554,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -567,6 +602,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -612,6 +652,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -656,6 +701,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -699,6 +749,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -1168,6 +1223,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -3412,6 +3472,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -3455,6 +3520,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -3526,6 +3596,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -3873,6 +3948,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -3999,6 +4079,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -4955,6 +5040,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -4998,6 +5088,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -5055,6 +5150,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -5098,6 +5198,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -5374,6 +5479,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",
@@ -7624,6 +7734,11 @@
           "nodeId": {
             "type": "string"
           },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
+          },
           "sequence": {
             "format": "int64",
             "type": "integer"
@@ -8160,6 +8275,11 @@
           },
           "nodeId": {
             "type": "string"
+          },
+          "runIndex": {
+            "description": "On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same.",
+            "format": "int64",
+            "type": "integer"
           },
           "sequence": {
             "format": "int64",

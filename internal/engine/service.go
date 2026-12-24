@@ -1005,7 +1005,7 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 			run: stored,
 			event: events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber,
+				NodeID: run.NodeID, Type: eventType, Status: status, Sequence: sequenceNumber, RunIndex: run.RunIndex,
 				Data: stored.Output, Redacted: redactedOutput,
 			},
 		})
@@ -2079,7 +2079,7 @@ func (service *Service) Cancel(ctx context.Context, tenant repository.TenantScop
 			}
 			service.publish(events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
-				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence,
+				NodeID: run.NodeID, Type: events.NodeFailed, Status: run.Status, Sequence: run.Sequence, RunIndex: run.RunIndex,
 			})
 		}
 		// Queued work is cancelled without ever being claimed, so no worker

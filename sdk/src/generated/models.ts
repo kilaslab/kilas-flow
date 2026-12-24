@@ -59,6 +59,8 @@ export interface AIAgentCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -76,6 +78,8 @@ export interface AIAgentFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -227,6 +231,8 @@ export interface AIModelCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -244,6 +250,8 @@ export interface AIModelDeltaEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -261,6 +269,8 @@ export interface AIModelFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -278,6 +288,8 @@ export interface AIModelStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -295,6 +307,8 @@ export interface AIToolCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -312,6 +326,8 @@ export interface AIToolFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -329,6 +345,8 @@ export interface AIToolProgressEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -346,6 +364,8 @@ export interface AIToolStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -363,6 +383,8 @@ export interface AIToolWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -661,6 +683,8 @@ export interface CodeConsoleEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1806,6 +1830,8 @@ export interface ExecutionCancelledEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1823,6 +1849,8 @@ export interface ExecutionCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -1849,6 +1877,8 @@ export interface ExecutionFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2057,6 +2087,8 @@ export interface ExecutionStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2074,6 +2106,8 @@ export interface ExecutionWaitingEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2352,6 +2386,8 @@ export interface NodeCompletedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2369,6 +2405,8 @@ export interface NodeFailedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2386,6 +2424,8 @@ export interface NodeOutputEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2403,6 +2443,8 @@ export interface NodeStartedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -2503,6 +2545,8 @@ export interface OtherEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3207,6 +3251,8 @@ export interface WebhookResponseEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;
@@ -3352,6 +3398,8 @@ export interface WorkflowSavedEvent {
      */
   id: number;
   nodeId?: string;
+  /** On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same. */
+  runIndex?: number;
   sequence?: number;
   status?: string;
   type: string;

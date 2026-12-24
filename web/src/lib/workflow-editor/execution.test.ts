@@ -606,6 +606,16 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 		expect(views.get('loop-body')).toEqual({ status: 'succeeded', items: 3, runs: 2 });
 	});
 
+	it('counts the tries of a node that retries on failure as one run', () => {
+		// Each try has a row and a sequence of its own.
+		const views = nodeRunViews([node('call')], [set], [
+			nodeRun({ nodeId: 'call', sequence: 1, attempt: 1, status: 'failed' }),
+			nodeRun({ nodeId: 'call', sequence: 2, attempt: 2, status: 'failed' }),
+			nodeRun({ nodeId: 'call', sequence: 3, attempt: 3, output: [items(2)] })
+		]);
+		expect(views.get('call')).toEqual({ status: 'succeeded', items: 2, runs: 1 });
+	});
+
 	it('marks a node that only succeeded by continuing past a failure', () => {
 		const views = nodeRunViews(
 			[node('regular', { onError: 'continueRegularOutput' }), node('branch', { onError: 'continueErrorOutput' }), node('legacy', { continueOnFail: true }), node('strict')],

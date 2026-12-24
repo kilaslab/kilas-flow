@@ -729,6 +729,8 @@ export interface ExecutionEvent {
 	nodeId?: string;
 	status?: string;
 	sequence?: number;
+	/** On `node.completed` and `node.failed`: which run of the node this is, from 0. The tries of one run have the same. */
+	runIndex?: number;
 	at: string;
 	data?: unknown;
 }

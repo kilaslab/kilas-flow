@@ -44,6 +44,7 @@ type ExecutionEvent struct {
 	NodeID      string          `json:"nodeId,omitempty"`
 	Status      string          `json:"status,omitempty"`
 	Sequence    int             `json:"sequence,omitempty"`
+	RunIndex    *int            `json:"runIndex,omitempty" doc:"On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same."`
 	At          time.Time       `json:"at"`
 	Data        json.RawMessage `json:"data,omitempty" doc:"Redacted, type-specific detail"`
 }
@@ -742,11 +743,17 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	if event.Type == events.WebhookResponse {
 		event.Data = execution.RedactResponse(event.Data)
 	}
-	return ExecutionEvent{
+	resource := ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
 		Sequence: event.Sequence, At: event.At, Data: event.Data,
 	}
+	// Written out for the first run too, which is 0.
+	if event.Type == events.NodeCompleted || event.Type == events.NodeFailed {
+		run := event.RunIndex
+		resource.RunIndex = &run
+	}
+	return resource
 }
 
 // List returns one page of tenant-scoped execution history.
