@@ -21,6 +21,8 @@ type memoryCursors struct {
 	complete []string
 }
 
+func (store *memoryCursors) RetryRepaired(context.Context, time.Time) error { return nil }
+
 func (store *memoryCursors) ClaimDue(context.Context, time.Time, string, time.Duration) ([]repository.DuePoll, error) {
 	if len(store.due) == 0 {
 		return nil, nil

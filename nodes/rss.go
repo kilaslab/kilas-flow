@@ -283,11 +283,11 @@ func customFieldList(value any) []string {
 func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client, rawURL string) (any, error) {
 	target := strings.TrimSpace(rawURL)
 	if target == "" {
-		return nil, fmt.Errorf("the feed URL is empty")
+		return nil, triggerproblem.As(triggerproblem.NotFound, fmt.Errorf("the feed URL is empty"))
 	}
 	parsed, err := url.Parse(target)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("the feed URL %q is not a valid URL", target)
+		return nil, triggerproblem.As(triggerproblem.NotFound, fmt.Errorf("the feed URL %q is not a valid URL", target))
 	}
 	if err := policy.CheckURL(parsed); err != nil {
 		return nil, err

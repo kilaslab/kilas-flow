@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // The generic OAuth2 credential (FEAT-c81kp3). Every token endpoint here is an
@@ -353,5 +354,22 @@ func TestOAuth2AuthorizeURLReplacesBindingParametersTheURLCarries(t *testing.T) 
 	}
 	if parsed.Fragment != "" {
 		t.Errorf("fragment = %q, want none", parsed.Fragment)
+	}
+}
+
+// A token endpoint that is down says nothing about the credential, so what a
+// trigger shows is not that it has to be connected again.
+func TestOAuth2TokenEndpointThatIsBusyIsNamed(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]triggerproblem.Code{
+		http.StatusServiceUnavailable: triggerproblem.ServiceError,
+		http.StatusTooManyRequests:    triggerproblem.RateLimited,
+		http.StatusBadRequest:         triggerproblem.Other,
+	} {
+		server := oauth2TokenServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+		client := credentials.OAuth2Client{TokenURL: server.URL, ClientID: "cid", ClientSecret: "s"}
+		if _, err := credentials.RefreshOAuth2Token(context.Background(), server.Client(), nil, client, "rt"); triggerproblem.Of(err) != want {
+			t.Errorf("%d: Of(%v) = %q, want %q", status, err, triggerproblem.Of(err), want)
+		}
 	}
 }

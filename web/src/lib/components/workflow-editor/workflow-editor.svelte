@@ -2791,8 +2791,8 @@
 			}
 		})
 	);
-	// Turning the workflow on, and publishing over an active one, change which
-	// triggers there are to ask about.
+	// Turning the workflow on, and publishing over an active one, here or from the
+	// history, change which triggers there are to ask about.
 	let wasActivating = false;
 	$effect(() => {
 		const settled = wasActivating && !activating;
@@ -3836,7 +3836,10 @@
 			canPublish={history.canPublish}
 			canUnpublish={history.canUnpublish}
 			onRestored={history.onRestored}
-			onPublished={history.onPublished}
+			onPublished={(...published) => {
+				history.onPublished(...published);
+				void triggerQuery.refetch();
+			}}
 			onUnpublished={history.onUnpublished}
 			onIssues={(next) => (historyIssues = next)}
 		/>

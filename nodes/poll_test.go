@@ -29,6 +29,8 @@ type oneTrigger struct {
 	row  repository.PollCursor
 }
 
+func (store *oneTrigger) RetryRepaired(context.Context, time.Time) error { return nil }
+
 func (store *oneTrigger) ClaimDue(_ context.Context, now time.Time, _ string, _ time.Duration) ([]repository.DuePoll, error) {
 	if store.row.NextPollAt.After(now) {
 		return nil, nil

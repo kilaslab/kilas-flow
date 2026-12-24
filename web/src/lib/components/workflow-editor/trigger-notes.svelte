@@ -20,9 +20,12 @@
 	} = $props();
 </script>
 
-<!-- Always mounted, or a screen reader says nothing of a line that appears. -->
-<p class="sr-only" aria-live="polite">
-	{notes.map((note) => `${note.tone === 'failing' ? m.trigger_failing({ name: note.name }) : m.trigger_partly({ name: note.name })} ${note.text}`).join(' ')}
+<!-- Always mounted, or a screen reader says nothing of a line that appears. Each
+     problem is said once: not again with its next try, nor because another went. -->
+<p class="sr-only" aria-live="polite" aria-relevant="additions">
+	{#each notes as note (note.key)}
+		<span>{note.tone === 'failing' ? m.trigger_failing({ name: note.name }) : m.trigger_partly({ name: note.name })} {note.problem}</span>
+	{/each}
 </p>
 {#if notes.length > 0}
 	<ul class="max-h-32 shrink-0 overflow-y-auto" aria-label={m.trigger_notes_aria()} data-testid="trigger-notes">

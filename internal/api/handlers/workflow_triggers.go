@@ -31,7 +31,7 @@ type WorkflowTriggerResource struct {
 	NodeID   string `json:"nodeId" doc:"The trigger node"`
 	NodeType string `json:"nodeType"`
 	Kind     string `json:"kind" enum:"poll,connection" doc:"poll asks the service at intervals; connection holds a subscription open"`
-	State    string `json:"state" enum:"starting,ok,waiting,failing" doc:"starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection, which lasts seconds unless problem says over_limit. failing: it does not work, for the reason problem gives, and is tried again."`
+	State    string `json:"state" enum:"starting,ok,waiting,failing" doc:"starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again."`
 	// Problem's values are listed in its schema by triggerProblemCode.
 	Problem   triggerProblemCode `json:"problem,omitempty" doc:"What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log."`
 	Since     *time.Time         `json:"since,omitempty" doc:"When the problem began or, without one, when the connection was opened"`
@@ -140,7 +140,7 @@ func (handler *Workflows) failingTriggers(ctx context.Context, tenant repository
 			active = append(active, item.ID)
 		}
 	}
-	failing, err := handler.triggerStatus.FailingTriggers(ctx, tenant, active)
+	failing, err := handler.triggerStatus.FailingTriggers(ctx, tenant, active, handler.consumersPerTenant)
 	if err != nil {
 		slog.WarnContext(ctx, "the state of triggers could not be read for the workflow list",
 			slog.String("request_id", middleware.RequestIDFrom(ctx)), slog.String("error", err.Error()))

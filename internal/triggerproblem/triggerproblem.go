@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -116,7 +117,7 @@ func Of(err error) Code {
 	}
 	var name *net.DNSError
 	var operation *net.OpError
-	if errors.As(err, &name) || errors.As(err, &operation) {
+	if errors.As(err, &name) || errors.As(err, &operation) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return Unreachable
 	}
 	return Other
@@ -126,12 +127,17 @@ func isTLS(err error) bool {
 	var (
 		verification *tls.CertificateVerificationError
 		record       tls.RecordHeaderError
-		alert        tls.AlertError
+		alert        *net.OpError
 		authority    x509.UnknownAuthorityError
 		invalid      x509.CertificateInvalidError
 		host         x509.HostnameError
 	)
-	return errors.As(err, &verification) || errors.As(err, &record) || errors.As(err, &alert) ||
+	// What the other side says of the handshake arrives as an operation called
+	// "remote error", and what this side says as one called "local error".
+	if errors.As(err, &alert) && (alert.Op == "remote error" || alert.Op == "local error") {
+		return true
+	}
+	return errors.As(err, &verification) || errors.As(err, &record) || errors.Is(err, http.ErrSchemeMismatch) ||
 		errors.As(err, &authority) || errors.As(err, &invalid) || errors.As(err, &host)
 }
 

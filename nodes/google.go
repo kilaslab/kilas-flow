@@ -257,7 +257,11 @@ func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, requ
 	}
 	token, err := google.serviceAccounts.Token(ctx, resolved.Fields, scope)
 	if err != nil {
-		return fmt.Errorf("node %q: %w", ir.Name, err)
+		problem := triggerproblem.Of(err)
+		if problem == triggerproblem.Other {
+			problem = triggerproblem.CredentialUnusable
+		}
+		return triggerproblem.As(problem, fmt.Errorf("node %q: %w", ir.Name, err))
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+token)
 	return nil

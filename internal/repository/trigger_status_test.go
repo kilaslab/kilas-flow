@@ -21,7 +21,7 @@ func triggerStatusOf(t *testing.T, store *repository.GORMPollCursorStore, tenant
 	if err != nil || len(statuses) != 1 {
 		t.Fatalf("TriggerStatuses() = %+v, %v, want one trigger", statuses, err)
 	}
-	failing, err := store.FailingTriggers(context.Background(), tenant, []string{workflowID, "wf_other"})
+	failing, err := store.FailingTriggers(context.Background(), tenant, []string{workflowID, "wf_other"}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +113,18 @@ func TestAConsumersStateBelongsToItsLease(t *testing.T) {
 			t.Errorf("taken over: %+v, marked %v", taken, marked)
 		}
 
+		// Over what the workspace may have, one that no server holds gets none.
+		if failing, err := store.FailingTriggers(ctx, tenant, []string{active.ID}, 0); err != nil || len(failing) != 0 {
+			t.Errorf("held and well: FailingTriggers() = %v, %v, want none", failing, err)
+		}
+		second := consumingAs(t, db, tenant, "wf_consuming_second")
+		if failing, err := store.FailingTriggers(ctx, tenant, []string{active.ID, second.ID}, 1); err != nil || len(failing) != 1 || failing[second.ID] != 1 {
+			t.Errorf("one over the limit: FailingTriggers() = %v, %v, want the second", failing, err)
+		}
+		if failing, err := store.FailingTriggers(ctx, tenant, []string{active.ID, second.ID}, 2); err != nil || len(failing) != 0 {
+			t.Errorf("room for both: FailingTriggers() = %v, %v, want none", failing, err)
+		}
+
 		if others, err := store.TriggerStatuses(ctx, repository.TenantScope{ID: "drv-somebody-else"}, active.ID); err != nil || len(others) != 0 {
 			t.Errorf("another workspace reads %+v, %v, want nothing", others, err)
 		}
@@ -171,8 +183,37 @@ func TestAFailedPollSaysWhyUntilOneSucceeds(t *testing.T) {
 			t.Errorf("refused: %+v, marked %v", failed, marked)
 		}
 
-		// Its next try is hours away. Publishing the repaired workflow does not
-		// wait for it.
+		// Its next try is hours away. A credential that changed since makes it due,
+		// and one from before the failure does not. Nor does another workspace's.
+		waits := func(when string) {
+			t.Helper()
+			if err := store.RetryRepaired(ctx, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if due, err := store.ClaimDue(ctx, time.Now(), "worker", time.Minute); err != nil || len(due) != 0 {
+				t.Fatalf("%s: ClaimDue() = %+v, %v, want nothing due", when, due, err)
+			}
+		}
+		waits("nothing changed")
+		seedCredentialRow(t, db, repository.TenantScope{ID: "drv-poll-state-other"}, "cred-other", nodes.GmailCredentialType)
+		waits("another workspace's credential changed")
+		change := func() {
+			t.Helper()
+			if err := db.Exec("UPDATE credentials SET updated_at = ? WHERE id = ?", time.Now().UTC(), "cred-gmail").Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		change()
+		if err := store.RetryRepaired(ctx, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Postpone(ctx, claim(), later, "worker", triggerproblem.RateLimited); err != nil {
+			t.Fatal(err)
+		}
+		change()
+		waits("the service asks to be called less often")
+
+		// Publishing the repaired workflow does not wait for its next try either.
 		publish()
 		if err := store.Complete(ctx, claim(), `{"historyId":"2"}`, later, "worker"); err != nil {
 			t.Fatal(err)

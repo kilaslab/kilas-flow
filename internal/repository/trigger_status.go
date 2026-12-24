@@ -40,8 +40,9 @@ type TriggerStatusReader interface {
 	// oldest first. It is empty for one that is not active or has none.
 	TriggerStatuses(ctx context.Context, tenant TenantScope, workflowID string) ([]TriggerStatus, error)
 	// FailingTriggers counts, for each of the workflows that has some, the
-	// triggers that do not work because of a problem.
-	FailingTriggers(ctx context.Context, tenant TenantScope, workflowIDs []string) (map[string]int, error)
+	// triggers that do not work because of a problem, or because the workspace
+	// has more consuming ones than perTenant allows. 0 allows any number.
+	FailingTriggers(ctx context.Context, tenant TenantScope, workflowIDs []string, perTenant int) (map[string]int, error)
 }
 
 var _ TriggerStatusReader = (*GORMPollCursorStore)(nil)
@@ -90,7 +91,7 @@ func (store *GORMPollCursorStore) TriggerStatuses(ctx context.Context, tenant Te
 }
 
 // FailingTriggers implements TriggerStatusReader.
-func (store *GORMPollCursorStore) FailingTriggers(ctx context.Context, tenant TenantScope, workflowIDs []string) (map[string]int, error) {
+func (store *GORMPollCursorStore) FailingTriggers(ctx context.Context, tenant TenantScope, workflowIDs []string, perTenant int) (map[string]int, error) {
 	if err := tenant.validate(); err != nil {
 		return nil, err
 	}
@@ -103,18 +104,36 @@ func (store *GORMPollCursorStore) FailingTriggers(ctx context.Context, tenant Te
 	if err != nil {
 		return nil, err
 	}
-	var counted []struct {
+	type count struct {
 		WorkflowID string
 		Triggers   int
 	}
+	var counted, waiting []count
 	if err := activeTriggers(db, tenant).Select("workflow_id, COUNT(*) AS triggers").
 		Where("workflow_id IN ? AND problem <> ''", workflowIDs).
 		Where("next_poll_at IS NOT NULL OR (connected_at IS NULL AND lease_owner <> '' AND lease_until >= ?)", now).
 		Group("workflow_id").Scan(&counted).Error; err != nil {
 		return nil, fmt.Errorf("count failing triggers: %w", err)
 	}
-	for _, workflow := range counted {
-		failing[workflow.WorkflowID] = workflow.Triggers
+	if perTenant > 0 {
+		// Numbering them all is worth it only where some can be over.
+		var consuming int64
+		if err := db.Model(&pollCursorModel{}).Where("tenant_id = ? AND next_poll_at IS NULL", tenant.ID).Count(&consuming).Error; err != nil {
+			return nil, fmt.Errorf("count consuming triggers: %w", err)
+		}
+		if consuming > int64(perTenant) {
+			// One that a server still holds works, whatever its place.
+			held := db.Session(&gorm.Session{NewDB: true}).Model(&pollCursorModel{}).Select("id").
+				Where("tenant_id = ? AND lease_owner <> '' AND lease_until >= ?", tenant.ID, now)
+			if err := db.Table("(?) AS placed", consumerRows(db)).Select("workflow_id, COUNT(*) AS triggers").
+				Where("tenant_id = ? AND workflow_id IN ? AND place > ? AND id NOT IN (?)", tenant.ID, workflowIDs, perTenant, held).
+				Group("workflow_id").Scan(&waiting).Error; err != nil {
+				return nil, fmt.Errorf("count triggers over the limit: %w", err)
+			}
+		}
+	}
+	for _, workflow := range append(counted, waiting...) {
+		failing[workflow.WorkflowID] += workflow.Triggers
 	}
 	return failing, nil
 }

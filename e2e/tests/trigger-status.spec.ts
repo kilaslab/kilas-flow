@@ -116,3 +116,26 @@ test('an embedded editor that may only look shows it, in the language and on the
 	const wide = await embedded()!.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	expect(wide).toBeLessThanOrEqual(0);
 });
+
+test('a revision published from the history is looked at at once', async ({ page, server, stub }) => {
+	test.setTimeout(90_000);
+	const hook = feedWorkflow('Follow releases', stub.url('/private-path'));
+	const saved = await createWorkflow(server.baseURL, hook);
+	const nodes = hook.nodes as Record<string, unknown>[];
+	const stored = await call(server.baseURL, 'GET', `/workflows/${saved.id}`);
+	await call(server.baseURL, 'PUT', `/workflows/${saved.id}`, {
+		...hook,
+		nodes: [{ ...nodes[0], type: 'kilasflow.webhook', parameters: { path: 'called' } }, nodes[1]],
+		baseVersionId: stored.latestVersion.id
+	});
+	await call(server.baseURL, 'POST', `/workflows/${saved.id}/activate`);
+	await page.goto(`${server.baseURL}/app/workflows/${saved.id}`);
+	await expect(page.locator('.svelte-flow__node[data-id="feed"]')).toBeVisible();
+	await page.getByRole('button', { name: 'History', exact: true }).click();
+	const history = page.locator('[data-history-panel]');
+	await history.getByRole('list', { name: 'Saved revisions' }).getByRole('button').last().click();
+	await history.getByRole('button', { name: 'Publish', exact: true }).click();
+	await page.getByLabel('Confirm publish').getByRole('button', { name: 'Publish', exact: true }).click();
+	await page.getByRole('button', { name: 'Back to draft' }).last().click();
+	await expect(page.getByTestId('trigger-notes')).toContainText('Release notes', POLLED);
+});

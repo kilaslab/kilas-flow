@@ -410,7 +410,7 @@ Can be missing: `lastCheckAt`, `nextCheckAt`, `problem`, `since`.
 | `nodeId` | The trigger node. |
 | `problem` | What is wrong. With state ok it is a warning: the trigger works, but not on everything. The error itself is in the server's log. One of `unreachable`, `timeout`, `tls`, `address_not_allowed`, `login_refused`, `no_access`, `not_found`, `credential_missing`, `credential_unusable`, `too_large`, `rate_limited`, `service_error`, `unexpected_answer`, `queue_full`, `partition_offline`, `over_limit` or `other`. |
 | `since` | When the problem began or, without one, when the connection was opened. |
-| `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection, which lasts seconds unless problem says over_limit. failing: it does not work, for the reason problem gives, and is tried again. One of `starting`, `ok`, `waiting` or `failing`. |
+| `state` | starting: not polled or connected yet. ok: the last poll succeeded, or the connection stands. waiting: no server has taken the connection. That lasts seconds, but longer with problem over_limit, and when the servers have no room or the workspace may not use this node type. failing: it does not work, for the reason problem gives, and is tried again. One of `starting`, `ok`, `waiting` or `failing`. |
 
 **Embed sessions** need `workflow:read`, and reach only their own workflow.
 

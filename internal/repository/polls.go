@@ -60,6 +60,9 @@ type DuePoll struct {
 
 // PollCursorStore is the persistence seam the poller uses.
 type PollCursorStore interface {
+	// RetryRepaired makes the failing polls due whose workspace changed a
+	// credential since they failed.
+	RetryRepaired(ctx context.Context, now time.Time) error
 	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error)
 	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
 	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string, problem triggerproblem.Code) error
@@ -159,6 +162,24 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 		return nil, err
 	}
 	return claimed, nil
+}
+
+// RetryRepaired implements PollCursorStore. A refused login is put right in the
+// credential, and the next try may be hours away by then. Which credential a poll
+// uses is not stored, so a change of any in the workspace is worth one try, but
+// not to a service that asks to be called less often.
+func (store *GORMPollCursorStore) RetryRepaired(ctx context.Context, now time.Time) error {
+	db := store.db.WithContext(ctx)
+	cursors, now := db.NamingStrategy.TableName("poll_cursors"), now.UTC()
+	changed := db.Session(&gorm.Session{NewDB: true}).Model(&credentialModel{}).Select("1").
+		Where("tenant_id = " + cursors + ".tenant_id AND updated_at > " + cursors + ".updated_at")
+	if err := db.Model(&pollCursorModel{}).
+		Where("problem NOT IN ? AND next_poll_at > ? AND (lease_until IS NULL OR lease_until < ?)", []string{"", string(triggerproblem.RateLimited)}, now, now).
+		Where("EXISTS (?)", changed).
+		UpdateColumn("next_poll_at", now).Error; err != nil {
+		return fmt.Errorf("retry repaired polls: %w", err)
+	}
+	return nil
 }
 
 // Complete writes the new cursor, clears the lease, and schedules the next tick.

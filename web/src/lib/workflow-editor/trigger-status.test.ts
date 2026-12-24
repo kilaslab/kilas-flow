@@ -61,6 +61,7 @@ describe('triggerNotes', () => {
 		const notes = triggerNotes([connection({ problem: 'partition_offline' }), connection({ nodeId: 'fine' }), poll({ state: 'failing', problem: 'timeout' }), connection({ nodeId: 'gone', state: 'failing', problem: 'tls' })], nodes, now);
 		expect(notes.map((note) => [note.nodeID, note.tone])).toEqual([['mail', 'failing'], ['gone', 'failing'], ['in', 'warning']]);
 		expect(notes[0].name).toBe('Support mail');
+		expect(notes[0].problem).toBe("The server doesn't answer in time.");
 		expect(notes[1].name).toBe('A trigger that is no longer on the canvas');
 	});
 
@@ -76,6 +77,7 @@ it('asks more often while a trigger starts, and not at all where there is none',
 	expect(triggerRefetchInterval([])).toBe(false);
 	expect(triggerRefetchInterval([poll()])).toBe(10_000);
 	expect(triggerRefetchInterval([poll(), connection({ state: 'starting' })])).toBe(2_000);
+	expect(triggerRefetchInterval([connection({ state: 'waiting' })])).toBe(10_000);
 });
 
 it('writes only the triggers that changed', () => {

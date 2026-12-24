@@ -34,6 +34,23 @@ func TestOfNamesWhatTheNetworkSays(t *testing.T) {
 	defer plain.Close()
 	_, notTLS := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", plain.Listener.Addr().String(), &tls.Config{ServerName: "localhost"})
 
+	// One that speaks an older TLS than the client takes: the client is told so by
+	// an alert, or says so itself.
+	old := httptest.NewUnstartedServer(http.NotFoundHandler())
+	old.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
+	old.StartTLS()
+	defer old.Close()
+	_, tooOld := (&http.Client{}).Get(old.URL)
+	picky := httptest.NewUnstartedServer(http.NotFoundHandler())
+	picky.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert, MaxVersion: tls.VersionTLS12}
+	picky.StartTLS()
+	defer picky.Close()
+	_, unknown := (&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}).Get(picky.URL)
+	_, plainHTTP := (&http.Client{}).Get("https://" + plain.Listener.Addr().String())
+	hangsUp := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	defer hangsUp.Close()
+	_, hungUp := (&http.Client{}).Get(hangsUp.URL)
+
 	for name, step := range map[string]struct {
 		err  error
 		want triggerproblem.Code
@@ -45,6 +62,10 @@ func TestOfNamesWhatTheNetworkSays(t *testing.T) {
 		"a deadline":                  {fmt.Errorf("poll: %w", context.DeadlineExceeded), triggerproblem.Timeout},
 		"a certificate nobody trusts": {untrusted, triggerproblem.TLS},
 		"a server without TLS":        {notTLS, triggerproblem.TLS},
+		"a server with an old TLS":    {tooOld, triggerproblem.TLS},
+		"a server that wants to know": {unknown, triggerproblem.TLS},
+		"a web server without TLS":    {plainHTTP, triggerproblem.TLS},
+		"a server that hangs up":      {hungUp, triggerproblem.Unreachable},
 		"a certificate for another":   {fmt.Errorf("handshake: %w", x509.HostnameError{Certificate: &x509.Certificate{}, Host: "a"}), triggerproblem.TLS},
 		"a blocked address":           {fmt.Errorf("%w: loopback", safehttp.ErrBlocked), triggerproblem.AddressNotAllowed},
 		"anything else":               {errors.New("PRECONDITION_FAILED at 10.0.0.7"), triggerproblem.Other},

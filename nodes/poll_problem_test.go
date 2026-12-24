@@ -17,7 +17,8 @@ import (
 	"github.com/kilaslab/kilas-flow/nodes"
 )
 
-// refusingIMAP greets and answers NO to every command that starts with refuses.
+// refusingIMAP greets and answers NO to every command that starts with refuses,
+// with what follows a colon there, if anything.
 func refusingIMAP(t *testing.T, greeting, refuses string) *fakeNodesIMAP {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -25,6 +26,10 @@ func refusingIMAP(t *testing.T, greeting, refuses string) *fakeNodesIMAP {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
+	refuses, reason, given := strings.Cut(refuses, ":")
+	if !given {
+		reason = "not for ops at 10.1.2.3"
+	}
 	go func() {
 		for {
 			connection, err := listener.Accept()
@@ -38,7 +43,7 @@ func refusingIMAP(t *testing.T, greeting, refuses string) *fakeNodesIMAP {
 					tag, command, _ := strings.Cut(scanner.Text(), " ")
 					answer := " OK done\r\n"
 					if strings.HasPrefix(command, refuses) {
-						answer = " NO not for ops at 10.1.2.3\r\n"
+						answer = " NO " + reason + "\r\n"
 					}
 					_, _ = connection.Write([]byte(tag + answer))
 				}
@@ -81,6 +86,8 @@ func TestAPollThatFailsNamesItsProblem(t *testing.T) {
 	}{
 		"a mail server that is away":           {imap(closed), triggerproblem.Unreachable},
 		"a mail server that refuses the login": {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN")), triggerproblem.LoginRefused},
+		"a mail server that cannot check it":   {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN:[UNAVAILABLE] Temporary authentication failure")), triggerproblem.ServiceError},
+		"a mail server with others in it":      {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN:[ALERT] Too many simultaneous connections. (Failure)")), triggerproblem.RateLimited},
 		"a mailbox that is not there":          {imap(refusingIMAP(t, "* OK ready\r\n", "SELECT")), triggerproblem.NotFound},
 		"a mail server that is closing":        {imap(refusingIMAP(t, "* BYE too many connections\r\n", "")), triggerproblem.ServiceError},
 

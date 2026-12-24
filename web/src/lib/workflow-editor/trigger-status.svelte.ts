@@ -45,8 +45,7 @@ const PROBLEMS: Record<Problem, () => string> = {
 /** One or two sentences on a trigger, whatever its state. */
 export function triggerStatusText(trigger: WorkflowTriggerResource, now = new Date()): string {
 	if (trigger.problem) {
-		// A newer server may know a problem this page does not.
-		const problem = (PROBLEMS[trigger.problem] ?? PROBLEMS.other)();
+		const problem = problemText(trigger.problem);
 		const next = triggerTone(trigger) === 'warning' || trigger.problem === Problem.over_limit ? '' : nextTry(trigger, now);
 		return next ? `${problem} ${next}` : problem;
 	}
@@ -60,6 +59,11 @@ export function triggerStatusText(trigger: WorkflowTriggerResource, now = new Da
 		: m.trigger_checked({ last: clockTime(trigger.lastCheckAt, now) });
 }
 
+/** A newer server may know a problem this page does not. */
+function problemText(problem: Problem): string {
+	return (PROBLEMS[problem] ?? PROBLEMS.other)();
+}
+
 function nextTry(trigger: WorkflowTriggerResource, now: Date): string {
 	if (trigger.kind === 'connection') return m.trigger_tries_again();
 	return trigger.nextCheckAt && Date.parse(trigger.nextCheckAt) > now.getTime()
@@ -67,7 +71,7 @@ function nextTry(trigger: WorkflowTriggerResource, now: Date): string {
 		: m.trigger_tries_now();
 }
 
-export type TriggerNote = { key: string; nodeID: string; name: string; tone: 'warning' | 'failing'; text: string };
+export type TriggerNote = { key: string; nodeID: string; name: string; tone: 'warning' | 'failing'; text: string; problem: string };
 
 /**
  * The triggers worth a line above the canvas, those that start nothing first. The
@@ -85,18 +89,19 @@ export function triggerNotes(triggers: readonly WorkflowTriggerResource[], nodes
 			nodeID: trigger.nodeId,
 			name: names.get(trigger.nodeId) ?? m.trigger_removed_name(),
 			tone,
-			text: triggerStatusText(trigger, now)
+			text: triggerStatusText(trigger, now),
+			problem: problemText(trigger.problem ?? Problem.other)
 		}));
 }
 
 /**
  * When to ask the server again, in milliseconds. A trigger that has just begun
- * knows more in a moment. A workflow whose triggers all wait to be called has none
+ * knows more in a moment, one that waits for a server may wait for long. A workflow whose triggers all wait to be called has none
  * to ask about.
  */
 export function triggerRefetchInterval(triggers: readonly WorkflowTriggerResource[] | undefined): number | false {
 	if (!triggers || triggers.length === 0) return false;
-	return triggers.some((trigger) => triggerTone(trigger) === 'pending') ? 2_000 : 10_000;
+	return triggers.some((trigger) => trigger.state === 'starting') ? 2_000 : 10_000;
 }
 
 const KEY = Symbol('kilasflow.trigger-status');

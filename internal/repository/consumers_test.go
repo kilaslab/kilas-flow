@@ -21,13 +21,19 @@ import (
 func consuming(t *testing.T, db *database.DB, tenant repository.TenantScope) workflow.StoredWorkflow {
 	t.Helper()
 	seedCredentialRow(t, db, tenant, "cred-rabbit", nodes.RabbitMQCredentialType)
+	return consumingAs(t, db, tenant, "wf_consuming")
+}
+
+// consumingAs is consuming for one more workflow with the same credential.
+func consumingAs(t *testing.T, db *database.DB, tenant repository.TenantScope, id string) workflow.StoredWorkflow {
+	t.Helper()
 	catalogue := node.NewRegistry()
 	if err := nodes.RegisterAll(catalogue); err != nil {
 		t.Fatal(err)
 	}
 	workflows := repository.NewWorkflowStore(db.DB).WithPolls(nodes.ExtractPolls)
 	saved, err := workflows.SaveDraft(context.Background(), tenant, workflow.Document{
-		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_consuming", Name: "Consuming", Settings: map[string]any{}, Connections: []workflow.Connection{},
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: id, Name: "Consuming", Settings: map[string]any{}, Connections: []workflow.Connection{},
 		Nodes: []workflow.Node{{
 			ID: "in", Name: "In", Type: nodes.RabbitMQTriggerNodeType, TypeVersion: workflow.V(1),
 			Parameters: map[string]any{"queue": "orders"}, Credentials: map[string]string{nodes.RabbitMQCredentialType: "cred-rabbit"},

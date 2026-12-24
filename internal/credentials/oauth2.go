@@ -15,6 +15,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // This file is the generic OAuth2 credential: n8n's `oAuth2Api`, under its own
@@ -388,9 +389,9 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	decoded, parseErr := decodeOAuth2Token(response.Header.Get("Content-Type"), body)
 	if response.StatusCode >= 300 {
 		if code := strings.TrimSpace(decoded.Error); oAuth2ErrorCode.MatchString(code) {
-			return nil, "", fmt.Errorf("the token endpoint answered %d (%s)", response.StatusCode, code)
+			return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d (%s)", response.StatusCode, code))
 		}
-		return nil, "", fmt.Errorf("the token endpoint answered %d", response.StatusCode)
+		return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d", response.StatusCode))
 	}
 	if parseErr != nil {
 		return nil, "", fmt.Errorf("the token endpoint answered %d with a body that is not a token", response.StatusCode)
@@ -569,4 +570,14 @@ func ForgetStaleOAuth2Tokens(typeID string, stored, merged map[string]string) {
 			return
 		}
 	}
+}
+
+// busyTokenEndpoint names an answer that says nothing about the credential: the
+// other side is down or asks to be called less often. Connecting the account
+// again would not help.
+func busyTokenEndpoint(status int, err error) error {
+	if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError {
+		return triggerproblem.As(triggerproblem.OfStatus(status), err)
+	}
+	return err
 }
