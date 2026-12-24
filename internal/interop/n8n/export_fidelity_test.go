@@ -105,6 +105,62 @@ func TestAnExportIsTheNodeN8nHasForIt(t *testing.T) {
 	}
 }
 
+// An imported node keeps the number n8n gave it, and one whose address or schema
+// changed since goes back as another n8n node, which has numbers of its own.
+func TestAnExportAsAnotherNodeHasAVersionOfThatNode(t *testing.T) {
+	t.Parallel()
+	const langchain = "@n8n/n8n-nodes-langchain."
+	for name, test := range map[string]struct {
+		source     string
+		at         float64
+		parameters string
+		change     map[string]any
+		want       string
+		wantAt     float64
+		wantIn     map[string]any
+	}{
+		"OpenAI's embeddings at Ollama": {"embeddingsOpenAi", 1.2, `{"model":"nomic-embed-text","options":{"baseURL":"http://localhost:11434/v1"}}`, nil,
+			"embeddingsOllama", 1, map[string]any{"model": "nomic-embed-text"}},
+		"OpenAI's embeddings at Gemini": {"embeddingsOpenAi", 1.2, `{"model":"gemini-embedding-001","options":{"baseURL":"https://generativelanguage.googleapis.com/v1beta/openai"}}`, nil,
+			"embeddingsGoogleGemini", 1, map[string]any{"modelName": "models/gemini-embedding-001"}},
+		"with options the provider's node lacks": {"embeddingsOpenAi", 1.2, `{"model":"nomic-embed-text","options":{"baseURL":"http://localhost:11434/v1","dimensions":512,"batchSize":8,"stripNewLines":false}}`, nil,
+			"embeddingsOpenAi", 1.2, map[string]any{"model": "nomic-embed-text", "options": map[string]any{"baseURL": "http://localhost:11434/v1", "dimensions": 512.0, "batchSize": 8.0, "stripNewLines": false}}},
+		"a structured parser made a list": {"outputParserStructured", 1.3, `{"jsonSchemaExample":"{}"}`, map[string]any{"schemaType": "itemList", "jsonSchema": `{"type":"string"}`, "maxRetries": 0.0},
+			"outputParserItemList", 1, map[string]any{"options": map[string]any{}}},
+		"Gemini's model at Groq":       {"lmChatGoogleGemini", 1.1, `{"modelName":"models/gemini-2.5-pro"}`, map[string]any{"baseUrl": "https://api.groq.com/openai/v1"}, "lmChatGroq", 1, nil},
+		"Gemini's model, its own":      {"lmChatGoogleGemini", 1.1, `{"modelName":"models/gemini-2.5-pro"}`, nil, "lmChatGoogleGemini", 1.1, nil},
+		"Ollama's embeddings, its own": {"embeddingsOllama", 1, `{"model":"nomic-embed-text"}`, nil, "embeddingsOllama", 1, map[string]any{"model": "nomic-embed-text"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := importFixture(t, legacyNodeFixture(langchain+test.source, test.at, test.parameters))
+			for index := range result.Document.Nodes {
+				if node := &result.Document.Nodes[index]; node.Name == "Legacy" {
+					for key, value := range test.change {
+						node.Parameters[key] = value
+					}
+				}
+			}
+			exported, err := n8n.Export(result.Document, registry(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			node := exportedNode(t, exported.Document, "Legacy")
+			if node.Type != langchain+test.want || node.TypeVersion != test.wantAt {
+				t.Errorf("exported as %s %v, want %s %v", node.Type, node.TypeVersion, test.want, test.wantAt)
+			}
+			if test.wantIn != nil && !reflect.DeepEqual(node.Parameters, test.wantIn) {
+				t.Errorf("parameters = %#v,\nwant %#v", node.Parameters, test.wantIn)
+			}
+			for _, loss := range exported.Lossy {
+				if loss.NodeName == "Legacy" && loss.Field != "credentials" {
+					t.Errorf("reported %+v, want nothing", loss)
+				}
+			}
+		})
+	}
+}
+
 // A GOWA node runs as an HTTP request here and goes back as one, with the
 // message it sends.
 func TestAGOWAMessageGoesBackWithItsBody(t *testing.T) {

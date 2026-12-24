@@ -17,14 +17,21 @@ import (
 // schemas. An export reads the settings to find the one that does the same.
 
 // embeddingsExportMapping is the provider's own n8n node for embeddings that
-// call Ollama or Gemini, and false for any other address, which goes out as
-// OpenAI's with that address.
+// call Ollama or Gemini, and false for any other address or for a node with
+// options of OpenAI's, which goes out as OpenAI's with its address.
 func embeddingsExportMapping(node workflow.Node) (mapping, bool) {
 	if node.Type != EmbeddingsNodeType {
 		return mapping{}, false
 	}
-	// sharedVersion: n8n's two nodes have the one version, and an import kept it.
-	entry := mapping{kilasType: node.Type, kilasVersion: workflow.V(1), exportTypeVersion: 1, sharedVersion: true}
+	stored, _ := node.Parameters["options"].(map[string]any)
+	for key, value := range stored {
+		// An option an import kept, such as the dimensions, is one of n8n's
+		// OpenAI node, and the provider's own node has none of them.
+		if key != "baseURL" && value != nil && value != "" {
+			return mapping{}, false
+		}
+	}
+	entry := mapping{kilasType: node.Type, kilasVersion: workflow.V(1), versionFor: onlyVersionOne}
 	base := strings.TrimRight(stringParameter(node.Parameters, "baseUrl"), "/")
 	if base == geminiEmbeddingsBaseURL {
 		entry.n8nType, entry.toN8N = "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", geminiEmbeddingsToN8N
@@ -39,6 +46,10 @@ func embeddingsExportMapping(node workflow.Node) (mapping, bool) {
 }
 
 const ollamaPort = "11434"
+
+// onlyVersionOne is the version of an n8n node that has no other. The node here
+// may carry the number of the n8n node it was imported from, which is another.
+func onlyVersionOne(workflow.Node) float64 { return 1 }
 
 func ollamaEmbeddingsToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters := map[string]any{"model": embeddingsModel(node)}
@@ -111,7 +122,7 @@ func itemListParserExportMapping(node workflow.Node) (mapping, bool) {
 	}
 	return mapping{
 		n8nType: n8nOutputParserItemList, kilasType: node.Type, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1, sharedVersion: true, toN8N: itemListParserToN8N,
+		versionFor: onlyVersionOne, toN8N: itemListParserToN8N,
 	}, true
 }
 

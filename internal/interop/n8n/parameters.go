@@ -6867,6 +6867,18 @@ type openAICompatibleProvider struct {
 	// tokenOption is the provider's own name for the token budget, which the
 	// shared vocabulary calls maxTokens.
 	tokenOption string
+	// laterVersions are the versions n8n's node has beside its first.
+	laterVersions []float64
+}
+
+// exportVersion is the node's own version when it is one of the provider's. A
+// model imported from another n8n node and pointed at this provider since
+// carries that node's number, which n8n would refuse the file over.
+func (provider openAICompatibleProvider) exportVersion(node workflow.Node) float64 {
+	if version := node.TypeVersion.Float(); slices.Contains(provider.laterVersions, version) {
+		return version
+	}
+	return 1
 }
 
 func fixedModel(name string) func(float64) string {
@@ -6881,7 +6893,7 @@ var openAICompatibleProviders = []openAICompatibleProvider{
 	{n8nType: "@n8n/n8n-nodes-langchain.lmOllama", baseURL: "http://localhost:11434/v1",
 		modelField: "model", defaultModel: fixedModel("llama3.2"), tokenOption: "numPredict"},
 	{n8nType: "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
-		modelField: "modelName", modelPrefix: "models/", tokenOption: "maxOutputTokens",
+		modelField: "modelName", modelPrefix: "models/", tokenOption: "maxOutputTokens", laterVersions: []float64{1.1},
 		defaultModel: func(version float64) string {
 			if version >= 1.1 {
 				return "models/gemini-3-flash-preview"
@@ -7011,11 +7023,9 @@ func providerModelMapping(node workflow.Node) (mapping, bool) {
 		if provider.baseURL != base {
 			continue
 		}
-		// sharedVersion: the import kept the provider node's own version,
-		// so it goes back out at that version.
 		return mapping{
 			n8nType: provider.n8nType, kilasType: node.Type, kilasVersion: workflow.V(1),
-			exportTypeVersion: 1, sharedVersion: true, toN8N: providerModelToN8N(provider),
+			versionFor: provider.exportVersion, toN8N: providerModelToN8N(provider),
 		}, true
 	}
 	return mapping{}, false
