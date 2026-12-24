@@ -56,7 +56,7 @@ func TestATriggerHMACBlockCanSpellCommonSchemes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if issues := nodepack.ValidateBytes(manifest, "pack.json"); len(issues) != 0 {
+			if issues := nodepack.ValidateBytes(manifest, "pack.json"); nodepack.Invalid(issues) {
 				t.Fatalf("a well-formed hmac block was refused: %v", issues)
 			}
 		})

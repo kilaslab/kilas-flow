@@ -582,6 +582,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// After the sidecar, whose packages declare credential types too: what a
+	// pack names is judged against all there is.
+	warnBrokenPackReferences(log, cfg.Packs.Dir)
 	if sidecarRuntime != nil {
 		// Children die after the workers have drained: this defer runs when
 		// run() returns, after runtime.Drain below.
@@ -2179,6 +2182,25 @@ func warnInterruptedPackReplaces(log *slog.Logger, dir string) {
 	}
 	for _, left := range interrupted {
 		log.Warn(left.String(), "pack", left.Pack, "installed", left.Live)
+	}
+}
+
+// warnBrokenPackReferences says what in the installed packs loads and cannot
+// work: a delivery shape, a credential type or a template field that names
+// nothing. `kilasflow pack install` refuses such a pack. One that is already
+// here only gets this line, because a server that refused to start over it
+// would stop every workflow that does not use it.
+func warnBrokenPackReferences(log *slog.Logger, dir string) {
+	packs, err := nodepack.ListPackDirs(dir)
+	if err == nil {
+		var issues []nodepack.Issue
+		issues, err = nodepack.DirIssues(credentials.Default(), packs)
+		for _, issue := range issues {
+			log.Warn("part of a node pack cannot work: "+issue.Message, "pack", issue.File, "field", issue.Path)
+		}
+	}
+	if err != nil {
+		log.Warn("the installed node packs could not be checked", "dir", dir, "error", err)
 	}
 }
 

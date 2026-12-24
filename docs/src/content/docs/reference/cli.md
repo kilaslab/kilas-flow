@@ -903,7 +903,9 @@ kilasflow pack validate ./no-such-pack     # exit 2: nothing was checked
 
 A directory needs `pack.json` and `pack.sha256`, which holds the manifest's SHA-256 in hex.
 A pack with problems exits 1 with `invalid_pack`, and `error.detail.issues` lists all of
-them with the file, the path in it and a message.
+them with the file, the path in it and a message. What one pack alone can't settle is a
+`warning`, such as a credential type that another pack may declare. A pack with only
+warnings is valid and exits 0.
 
 ## `kilasflow pack install`, `uninstall` and `list`
 
