@@ -475,6 +475,23 @@ visitor shares the proxy's address, and an office behind one NAT shares
 one allowance, so raise this or turn it off and rate-limit at the proxy
 there. Zero means the default; a negative value turns the limit off.
 
+### webhook.max_streams
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS` (integer). Default: `5000`.
+
+How many event streams one server process holds open, for
+every workspace together. An event stream is a browser that waits for
+live updates: a Respond to Webhook node opened it, and Send Event nodes
+write to it. Each one is a connection and an open file, so raise the
+process's limit of open files with this. One more is answered 503.
+
+### webhook.max_streams_per_tenant
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT` (integer). Default: `2000`.
+
+How many of them one workspace may have in one
+server process. One more is answered 429.
+
 ## metrics
 
 This section configures the opt-in Prometheus endpoint.
