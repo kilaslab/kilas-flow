@@ -302,6 +302,10 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 			set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
 		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
 			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
+		{"merge", meet("Ways that meet", []object{endpointNode("/merge", "POST", "")}, "$json.body.total % 2", set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
+		{"loop", rounds("Loop", endpointNode("/loop", "POST", ""), set("step", object{"i": expr("$json.i")}), nil, set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
+		{"rounds", rounds("Loop with a pause", webhookNode("rounds", "POST", "immediate"), set("step", object{"i": expr("$json.i")}), []object{node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 5, "unit": "seconds"})},
+			callStub("last", stub, "rounds", "$('hook').first().json.body.key", 0))},
 		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
 		{"chat", agentChat(stub)},
 	}
@@ -436,7 +440,7 @@ func soakKinds(load *soakLoad) []kind {
 		return func(ctx context.Context, tenant *soakTenant, sequence int64) error {
 			key := fmt.Sprintf("%s-%d", tenant.ID, sequence)
 			_, err := deliver(ctx, tenant.Tenant, name, object{"key": key, "n": sequence, "email": key + "@example.com", "total": sequence % 100})
-			if err == nil && (name == "light" || name == "pause" || name == "slow") {
+			if err == nil && (name == "light" || name == "pause" || name == "slow" || name == "rounds") {
 				load.accepted.Store(name+"/"+key, true)
 			}
 			return err
@@ -471,6 +475,9 @@ func soakKinds(load *soakLoad) []kind {
 		{"durable", 1, endpoint("durable")},
 		{"fast", 3, endpoint("fast")},
 		{"lookup", 2, endpoint("lookup")},
+		{"merge", 1, endpoint("merge")},
+		{"loop", 1, endpoint("loop")},
+		{"rounds", 0.3, hook("rounds")},
 		{"store", 1, hook("store")},
 		{"slow", 0.7, hook("slow")},
 		{"pause", 0.4, hook("pause")},
@@ -866,7 +873,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	drained := eventually(ctx, 3*time.Minute, func() error {
 		lost, repeated, delivered = lost[:0], repeated[:0], 0
 		calls := map[string]map[string]int{}
-		for _, name := range []string{"light", "pause", "slow", "command", "once"} {
+		for _, name := range []string{"light", "pause", "slow", "command", "once", "rounds"} {
 			calls[name] = load.stub.Calls(name)
 		}
 		load.accepted.Range(func(key, _ any) bool {
