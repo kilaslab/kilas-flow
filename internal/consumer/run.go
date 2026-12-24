@@ -86,9 +86,17 @@ func (held *consumer) extend(asked time.Time, lease time.Duration) {
 	}
 }
 
-func (held *consumer) reconnect() {
+// reconnect opens the subscription anew because of credentials that changed at
+// the given times. They count as noted from here on: the next look can come
+// before the consumer has read them itself, and would end the new one again.
+func (held *consumer) reconnect(changed map[string]time.Time) {
 	held.mu.Lock()
 	defer held.mu.Unlock()
+	noted := make(map[string]time.Time, len(held.credentials))
+	for id := range held.credentials {
+		noted[id] = changed[id]
+	}
+	held.credentials = noted
 	if held.attempt != nil {
 		held.attempt()
 	}

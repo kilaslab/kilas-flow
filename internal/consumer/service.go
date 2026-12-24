@@ -315,7 +315,7 @@ func (service *Service) followCredentials(ctx context.Context) error {
 	for _, held := range service.held {
 		for id, at := range held.credentialsUsed() {
 			if !changed[id].Equal(at) {
-				held.reconnect()
+				held.reconnect(changed)
 				break
 			}
 		}
