@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // The workflows are written against the node types and versions 0.1.0 shipped:
 // the documents are the old release's, and the new one has to run them as they
@@ -113,4 +116,25 @@ func insertRow(id, datastore string, values object) object {
 		"resource": "row", "operation": "insert", "dataTableId": locator(datastore),
 		"columns": object{"mappingMode": "defineBelow", "value": values, "matchingColumns": []any{}, "schema": []any{}},
 	})
+}
+
+// meet has the two ways out of an IF come together again: a Merge that waits
+// for both, with more steps on each than one, whatever the condition says.
+// begin are the steps up to the IF and end those after the Merge.
+func meet(name string, begin []object, condition string, end ...object) object {
+	branch := node("branch", "kilasflow.if", object{"conditions": object{
+		"combinator": "and", "options": object{"caseSensitive": true, "typeValidation": "strict"},
+		"conditions": []any{object{"leftValue": expr(condition), "rightValue": 1, "operator": object{"type": "number", "operation": "equals"}}},
+	}})
+	nodes := append(slices.Clone(begin), branch)
+	merge := node("merge", "kilasflow.merge", object{"mode": "append"})
+	ways := []object{set("yes1", object{"way": "yes"}), set("yes2", object{"steps": 2}), set("no1", object{"way": "no"}), set("no2", object{"steps": 2}), set("no3", object{"steps": 3})}
+	straight := func(steps []object) []any { return chain("", steps...)["connections"].([]any) }
+	connections := straight(nodes)
+	connections = append(connections, connect("branch", "true", "yes1"), connect("branch", "false", "no1"),
+		wire("main", "yes2", "main", "merge"), wire("main", "no3", "main", "merge"))
+	connections[len(connections)-2].(object)["target"].(object)["port"] = "input1"
+	connections[len(connections)-1].(object)["target"].(object)["port"] = "input2"
+	connections = slices.Concat(connections, straight(ways[:2]), straight(ways[2:]), straight(append([]object{merge}, end...)))
+	return document(name, slices.Concat(nodes, ways, []object{merge}, end), connections)
 }

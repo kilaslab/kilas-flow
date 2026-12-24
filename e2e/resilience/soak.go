@@ -302,6 +302,7 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 			set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
 		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
 			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
+		{"merge", meet("Ways that meet", []object{endpointNode("/merge", "POST", "")}, "$json.body.total % 2", set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
 		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
 		{"chat", agentChat(stub)},
 	}
@@ -471,6 +472,7 @@ func soakKinds(load *soakLoad) []kind {
 		{"durable", 1, endpoint("durable")},
 		{"fast", 3, endpoint("fast")},
 		{"lookup", 2, endpoint("lookup")},
+		{"merge", 1, endpoint("merge")},
 		{"store", 1, hook("store")},
 		{"slow", 0.7, hook("slow")},
 		{"pause", 0.4, hook("pause")},

@@ -513,7 +513,7 @@ var endpoints = map[string]time.Duration{
 	"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
 	"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
 	"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
-	"sale": 500 * time.Millisecond, "upload": time.Second,
+	"sale": 500 * time.Millisecond, "upload": time.Second, "merge": 500 * time.Millisecond,
 }
 
 // asked are the endpoints this scenario has.
@@ -580,13 +580,15 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 	}
 	runAndKey := func(source string) string { return "$execution.id + '~' + " + source }
 	fromHook := runAndKey("$('hook').item.json.body.key")
+	const oddKey = "Number($('hook').item.json.body.key.slice(-1)) % 2"
 	stub := bench.stub
 	workflows := map[string]object{
 		// A delivery that is retried with the same id until it is accepted.
 		"job": chain("Job", deduplicated("job"), callStub("first", stub, "job-first", fromHook, 700), callStub("last", stub, "job-last", fromHook, 0)),
 		// The same with a pause in the middle, in storage.
-		"pause": chain("Pause", deduplicated("pause"), node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 8, "unit": "seconds"}),
-			callStub("last", stub, "pause-last", fromHook, 0)),
+		// It goes one of two ways after the pause, which come together again.
+		"pause": meet("Pause", []object{deduplicated("pause"), node("wait", "kilasflow.wait", object{"resume": "timeInterval", "amount": 8, "unit": "seconds"})},
+			oddKey, callStub("last", stub, "pause-last", fromHook, 0)),
 		// Started over the API with an Idempotency-Key.
 		"manual": chain("Manual", node("manual", "kilasflow.manual", object{}), callStub("last", stub, "manual-last", runAndKey("$json.key"), 0)),
 		// Endpoints whose caller waits for the answer and asks once. The first
@@ -612,6 +614,9 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			const key = $execution.id + '~' + items[0].json.body.key;
 			try { await this.helpers.httpRequest({url: '%s?name=catching&key=' + key, json: true}); sent = true; } catch (error) {}
 			return [{json: {key, sent}}];`, stub.URL("/call")))),
+		// One whose ways part and meet again before its last steps.
+		"merge": meet("Ways that meet", []object{endpointNode("/merge", "POST", "")}, oddKey,
+			callStub("last", stub, "merge-last", fromHook, 0), set("answer", object{"key": expr(fromHook)})),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
 		"fast": chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
@@ -1093,7 +1098,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "merge": "merge-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -1213,6 +1218,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		}
 	}
 	report.check("one that is sent a file read that file and no other", err)
+	report.check("one whose ways part and meet again went on after they met", ledger.checkEndpoint(ctx, tables, "merge"))
 	if ledger.bench.shop != "" {
 		report.check("a transaction in the customer's database is there whole or not at all, and as answered", ledger.checkShop(ctx, tables))
 	}
