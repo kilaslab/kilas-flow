@@ -71,7 +71,7 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
   files**](/concepts/webhooks/#files-in-a-request).
 - **A Wait until a date uses UTC** unless **Timezone** is set on the node. The workflow's
   own time zone does not count there. A Date & Time step you add yourself is the same. An
-  imported one has the workflow's time zone written on it.
+  imported one has the zone it needs [written on it](/reference/n8n-nodes/#date--time).
 - **A vector store's Get many** gives one item with a list of matches. n8n gives an item
   for each match, and so does Pinecone here.
 

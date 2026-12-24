@@ -249,6 +249,9 @@ the report:
   **Timezone**.
 - A step without a zone gets the workflow's in **Timezone**. If the workflow names none,
   the field reads the server's with `{{ $now.zoneName }}`.
+- *Format a Date* in version 2 gets UTC, unless *Use Workflow Timezone* is on or the date is
+  `$now`, `$today` or another `DateTime`. n8n keeps the offset of a date that has one, and
+  this node does not. The report says so.
 - On the way back, n8n's node names a zone for the current date only. The report says so
   when another step's zone is not the workflow's.
 
