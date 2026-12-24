@@ -51,7 +51,8 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	["creating the owner account takes the setup code from the server's log", () => m.server_setup_code_missing()],
 	['the accounts of this server changed while this one was created: try again', () => m.server_setup_changed()],
 	['there is nothing to set up here: this server already has an owner or keys in use, or runs with sign-in switched off', () => m.server_setup_done()],
-	['this server already has an account with that address: use its password, or another address', () => m.server_setup_email_taken()]
+	['this server already has an account with that address: use its password, or another address', () => m.server_setup_email_taken()],
+	["this workspace has {n} connected apps and can't have more: disconnect one in Settings first", (count) => m.server_apps_full({ count })]
 ];
 
 /** What the server puts in front of a sentence to say which step or item it is about. */

@@ -359,8 +359,8 @@
 			</div>
 		</section>
 
-		{#if health.data?.appSignIn}
-			<ConnectedAppsSection />
+		{#if health.data}
+			<ConnectedAppsSection signIn={health.data.appSignIn} />
 		{/if}
 
 		<VariablesSection />

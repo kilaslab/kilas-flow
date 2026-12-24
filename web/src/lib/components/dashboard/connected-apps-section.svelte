@@ -17,8 +17,11 @@
 
 	/**
 	 * Settings → Connected apps: the apps somebody let in to /mcp from the
-	 * connect-app page. Only shown where apps can sign in at all.
+	 * connect-app page. Where apps can't sign in (mcp.oauth is off) it only shows
+	 * when some are left from before.
 	 */
+	let { signIn }: { signIn: boolean } = $props();
+
 	let rows = $state<ConnectedAppResource[]>([]);
 	let loading = $state(true);
 	let listFailure = $state<unknown>(null);
@@ -89,57 +92,63 @@
 	}
 </script>
 
-<section aria-label={m.settings_apps()} class="rounded-xl border border-border bg-card p-4">
-	<h2 class="text-sm font-semibold">{m.settings_apps()}</h2>
-	<p class="mt-1 text-xs leading-5 text-muted-foreground">
-		{m.settings_apps_description()} <code class="font-mono text-2xs wrap-anywhere text-foreground select-all">{address}</code>
-	</p>
+{#if signIn || rows.length > 0}
+	<section aria-label={m.settings_apps()} class="rounded-xl border border-border bg-card p-4">
+		<h2 class="text-sm font-semibold">{m.settings_apps()}</h2>
+		<p class="mt-1 text-xs leading-5 text-muted-foreground">
+			{#if signIn}
+				{m.settings_apps_description()} <code class="font-mono text-2xs wrap-anywhere text-foreground select-all">{address}</code>
+			{:else}
+				{m.settings_apps_off()}
+			{/if}
+		</p>
 
-	<div class="mt-4">
-		<ListStates
-			label={m.settings_apps()}
-			{loading}
-			failed={listFailure !== null}
-			error={listFailure}
-			count={rows.length}
-			rows={2}
-			rowClass="h-(--kf-row-h-2line)"
-			onRetry={() => void load()}
-			emptyIcon={Blocks}
-			emptyTitle={m.settings_apps_empty_title()}
-			emptyBody={m.settings_apps_empty_body()}
-		>
-			<ul bind:this={rowFocus.list} aria-label={m.settings_apps()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
-				{#each rows as app (app.id)}
-					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
-						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm font-medium">{app.name}</p>
-							<p class="truncate text-xs text-muted-foreground" title={facts(app, (at) => at)}>{facts(app, whenInline)}</p>
-							<p class="truncate text-xs text-muted-foreground" title={may(app)}>{may(app)}</p>
-						</div>
-						<RowActions
-							label={m.common_actions_for({ name: app.name })}
-							actions={[{ label: m.settings_apps_disconnect(), destructive: true, onSelect: () => { endError = null; ending = app; } }]}
-						/>
-					</li>
-				{/each}
-			</ul>
-		</ListStates>
-	</div>
+		<div class="mt-4">
+			<ListStates
+				label={m.settings_apps()}
+				{loading}
+				failed={listFailure !== null}
+				error={listFailure}
+				count={rows.length}
+				rows={2}
+				rowClass="h-(--kf-row-h-2line)"
+				onRetry={() => void load()}
+				emptyIcon={Blocks}
+				emptyTitle={m.settings_apps_empty_title()}
+				emptyBody={m.settings_apps_empty_body()}
+			>
+				<ul bind:this={rowFocus.list} aria-label={m.settings_apps()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+					{#each rows as app (app.id)}
+						<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm font-medium">{app.name}</p>
+								<p class="truncate text-xs text-muted-foreground" title={facts(app, (at) => at)}>{facts(app, whenInline)}</p>
+								<p class="truncate text-xs text-muted-foreground" title={may(app)}>{may(app)}</p>
+							</div>
+							<RowActions
+								label={m.common_actions_for({ name: app.name })}
+								actions={[{ label: m.settings_apps_disconnect(), destructive: true, onSelect: () => { endError = null; ending = app; } }]}
+							/>
+						</li>
+					{/each}
+				</ul>
+			</ListStates>
+		</div>
 
-	<Dialog.Root open={ending !== null} onOpenChange={(open) => !open && (ending = null)}>
-		<Dialog.Content aria-describedby="disconnect-app-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
-			<Dialog.Header>
-				<Dialog.Title>{m.settings_apps_disconnect_title({ name: ending?.name ?? '' })}</Dialog.Title>
-				<Dialog.Description id="disconnect-app-description">{m.settings_apps_disconnect_description()}</Dialog.Description>
-			</Dialog.Header>
-			{#if endError}<p role="alert" class="text-sm text-destructive">{endError}</p>{/if}
-			<Dialog.Footer>
-				<Button type="button" variant="outline" onclick={() => (ending = null)} disabled={endingBusy}>{m.settings_cancel()}</Button>
-				<Button type="button" variant="destructive" onclick={() => void confirmEnd()} disabled={endingBusy}>
-					{endingBusy ? m.settings_apps_disconnecting() : m.settings_apps_disconnect()}
-				</Button>
-			</Dialog.Footer>
-		</Dialog.Content>
-	</Dialog.Root>
-</section>
+		<Dialog.Root open={ending !== null} onOpenChange={(open) => !open && (ending = null)}>
+			<Dialog.Content aria-describedby="disconnect-app-description" onCloseAutoFocus={rowFocus.onCloseAutoFocus}>
+				<Dialog.Header>
+					<Dialog.Title>{m.settings_apps_disconnect_title({ name: ending?.name ?? '' })}</Dialog.Title>
+					<Dialog.Description id="disconnect-app-description">{m.settings_apps_disconnect_description()}</Dialog.Description>
+				</Dialog.Header>
+				{#if endError}<p role="alert" class="text-sm text-destructive">{endError}</p>{/if}
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (ending = null)} disabled={endingBusy}>{m.settings_cancel()}</Button>
+					<Button type="button" variant="destructive" onclick={() => void confirmEnd()} disabled={endingBusy}>
+						{endingBusy ? m.settings_apps_disconnecting() : m.settings_apps_disconnect()}
+					</Button>
+				</Dialog.Footer>
+			</Dialog.Content>
+		</Dialog.Root>
+	</section>
+{/if}

@@ -56,6 +56,7 @@
 	"settings_keys_auth_off_empty_body": "Buat sekarang supaya siap: key berlaku begitu server ini meminta login.",
 	"settings_apps": "Aplikasi terhubung",
 	"settings_apps_description": "Aplikasi seperti Claude dan ChatGPT yang bekerja di ruang kerja ini. Untuk menambahkan, masukkan alamat ini di aplikasinya:",
+	"settings_apps_off": "Saat ini aplikasi tidak bisa masuk ke server ini, jadi yang di bawah tidak punya akses. Aksesnya kembali kalau fitur itu dinyalakan lagi, kecuali Anda memutusnya.",
 	"settings_apps_empty_title": "Belum ada aplikasi terhubung",
 	"settings_apps_empty_body": "Aplikasi muncul di sini setelah Anda mengizinkannya.",
 	"settings_apps_may_read": "membaca otomasi",
