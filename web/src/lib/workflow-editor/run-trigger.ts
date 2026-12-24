@@ -32,6 +32,16 @@ export function runTriggerNodeID(nodes: WorkflowNode[], definitions: Definition[
 	return triggers.find((trigger) => picked.has(trigger.id))?.id;
 }
 
+/** Why the editor started no run it was asked for. `unsaved`: the save before it did not take. */
+export type RunSkip = 'hidden' | 'running' | 'previewing' | 'unsaved';
+
+/** What keeps the editor, as it stands, from starting a run, or null. */
+export function runSkip(state: { hideRun: boolean; running: boolean; previewing: boolean }): RunSkip | null {
+	if (state.hideRun) return 'hidden';
+	if (state.running) return 'running';
+	return state.previewing ? 'previewing' : null;
+}
+
 export type ExecuteIntent =
 	| { action: 'open-chat' }
 	| { action: 'run'; triggerNodeId?: string };

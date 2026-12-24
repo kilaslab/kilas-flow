@@ -44,6 +44,7 @@ type ExecutionEvent struct {
 	NodeID      string          `json:"nodeId,omitempty"`
 	Status      string          `json:"status,omitempty"`
 	Sequence    int             `json:"sequence,omitempty"`
+	RunIndex    *int            `json:"runIndex,omitempty" doc:"On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same."`
 	At          time.Time       `json:"at"`
 	Data        json.RawMessage `json:"data,omitempty" doc:"Redacted, type-specific detail"`
 }
@@ -275,6 +276,12 @@ type listExecutionsInput struct {
 	// CustomData matches what an Execution Data node saved on the run, the
 	// way the workflow list's metadata filter matches host metadata.
 	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+}
+
+// Resolve completes the request once its parameters are read.
+func (input *listExecutionsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.CustomData, problems = repeatedFilter(ctx, "customData", input.CustomData, 10)
+	return problems
 }
 
 type executionListOutput struct {
@@ -765,11 +772,17 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	if event.Type == events.WebhookResponse {
 		event.Data = execution.RedactResponse(event.Data)
 	}
-	return ExecutionEvent{
+	resource := ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
 		Sequence: event.Sequence, At: event.At, Data: event.Data,
 	}
+	// Written out for the first run too, which is 0.
+	if event.Type == events.NodeCompleted || event.Type == events.NodeFailed {
+		run := event.RunIndex
+		resource.RunIndex = &run
+	}
+	return resource
 }
 
 // List returns one page of tenant-scoped execution history.

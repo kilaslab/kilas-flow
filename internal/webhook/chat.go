@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -749,6 +750,8 @@ func checkChatFile(fileName, declared string, contents []byte, allowed string) (
 	if declaredType == "" || declaredType == "application/octet-stream" {
 		if byName := mediaType(mime.TypeByExtension(filepath.Ext(name))); byName != "" {
 			declaredType = strings.ToLower(byName)
+		} else if byName := binary.TypeByName(name); byName != "" {
+			declaredType = byName
 		}
 	}
 	sniffed := strings.ToLower(mediaType(http.DetectContentType(contents)))

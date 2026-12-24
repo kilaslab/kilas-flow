@@ -65,26 +65,12 @@
       }
     },
     {
-      "id": "mark-as-audio",
-      "name": "Mark as audio",
-      "type": "kilasflow.jsCode",
-      "typeVersion": 1,
-      "position": {
-        "x": 660,
-        "y": 0
-      },
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Telegram does not say what kind of file a voice note is, and OpenAI needs to know.\nconst output = [];\nfor (let i = 0; i < items.length; i++) {\n  const recording = await this.helpers.getBinaryDataBuffer(i, 'data');\n  output.push({\n    json: {},\n    binary: { data: await this.helpers.prepareBinaryData(recording, 'note.ogg', 'audio/ogg') },\n    pairedItem: i,\n  });\n}\nreturn output;"
-      }
-    },
-    {
       "id": "turn-into-text",
       "name": "Turn into text",
       "type": "kilasflow.openAi",
       "typeVersion": 1,
       "position": {
-        "x": 880,
+        "x": 660,
         "y": 0
       },
       "parameters": {
@@ -104,7 +90,7 @@
       "type": "kilasflow.chainLlm",
       "typeVersion": 1,
       "position": {
-        "x": 1100,
+        "x": 880,
         "y": 6
       },
       "parameters": {
@@ -129,7 +115,7 @@
       "type": "kilasflow.lmChatOpenAi",
       "typeVersion": 1,
       "position": {
-        "x": 1056,
+        "x": 836,
         "y": 220
       },
       "parameters": {
@@ -146,7 +132,7 @@
       "type": "kilasflow.outputParser",
       "typeVersion": 1,
       "position": {
-        "x": 1232,
+        "x": 1012,
         "y": 220
       },
       "parameters": {
@@ -160,7 +146,7 @@
       "type": "kilasflow.googleTasks",
       "typeVersion": 1,
       "position": {
-        "x": 1386,
+        "x": 1166,
         "y": 0
       },
       "parameters": {
@@ -189,7 +175,7 @@
       "type": "pack.telegram",
       "typeVersion": 1,
       "position": {
-        "x": 1606,
+        "x": 1386,
         "y": 0
       },
       "parameters": {
@@ -255,24 +241,12 @@
         "port": "main"
       },
       "target": {
-        "nodeId": "mark-as-audio",
-        "port": "main"
-      }
-    },
-    {
-      "id": "c4",
-      "kind": "main",
-      "source": {
-        "nodeId": "mark-as-audio",
-        "port": "main"
-      },
-      "target": {
         "nodeId": "turn-into-text",
         "port": "main"
       }
     },
     {
-      "id": "c5",
+      "id": "c4",
       "kind": "main",
       "source": {
         "nodeId": "turn-into-text",
@@ -284,7 +258,7 @@
       }
     },
     {
-      "id": "c6",
+      "id": "c5",
       "kind": "ai_languageModel",
       "source": {
         "nodeId": "ai-model",
@@ -296,7 +270,7 @@
       }
     },
     {
-      "id": "c7",
+      "id": "c6",
       "kind": "ai_outputParser",
       "source": {
         "nodeId": "answer-format",
@@ -308,7 +282,7 @@
       }
     },
     {
-      "id": "c8",
+      "id": "c7",
       "kind": "main",
       "source": {
         "nodeId": "find-the-task",
@@ -320,7 +294,7 @@
       }
     },
     {
-      "id": "c9",
+      "id": "c8",
       "kind": "main",
       "source": {
         "nodeId": "add-task",

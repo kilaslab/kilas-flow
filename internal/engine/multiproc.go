@@ -86,6 +86,7 @@ type eventNotice struct {
 	Type        events.Type      `json:"type"`
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
+	RunIndex    int              `json:"run_index,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
 	// At is when the event happened. It also tells the passes of a loop apart,
 	// which are otherwise the same notice: PostgreSQL delivers equal ones of a
@@ -128,7 +129,7 @@ func encodeEventNotices(origin string, event events.Event) ([]string, error) {
 	notice := eventNotice{
 		TenantID: event.TenantID, ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID,
-		Type: event.Type, Status: event.Status, Sequence: event.Sequence,
+		Type: event.Type, Status: event.Status, Sequence: event.Sequence, RunIndex: event.RunIndex,
 		Origin: origin, At: event.At, Recovered: events.StartIsRecovery(event),
 	}
 	pieces := []string{""}
@@ -320,7 +321,7 @@ func remoteEvent(notice eventNotice) events.Event {
 	event := events.Event{
 		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
 		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
-		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
+		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence, RunIndex: notice.RunIndex,
 		At: at,
 	}
 	switch {

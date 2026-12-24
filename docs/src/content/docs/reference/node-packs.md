@@ -439,7 +439,9 @@ it has a script, a `foreignObject`, an event handler, or a link to an external o
 ## Errors
 
 `nodepackgen validate` lists every problem, with the file and the place in it. The server
-does not start with a broken pack, and names the pack and the reason. The common ones:
+does not start with a broken pack, and names the pack and the reason. If only a `shape`, a
+credential type or a `lifecycle` template points at nothing, it starts and says so in its
+log. The common ones:
 
 | The message says | What to do |
 |---|---|
@@ -447,6 +449,8 @@ does not start with a broken pack, and names the pack and the reason. The common
 | `claims the reserved "kilasflow." namespace` | Choose another `type`. |
 | `"resource" is reserved for the pack's own cascade` | Rename the parameter. `resource` and `operation` are taken. |
 | `declares parameter "chatId" twice` | Keep one, and list all its operations. |
+| `unknown shape "bodyasitem"` | Use one of the [`shape`](#triggers) values. |
+| `credential type "acmeApi" has no field "baseURL"` | A `lifecycle` template reads a field that the credential does not have. Check its spelling. |
 | `has unknown kind "fancy"` | Use one of the [kinds](#kinds-and-typeoptions). |
 | `preSend hooks are JavaScript and are not supported` | Write a [module](/guides/wasm-module-pack/), or do without. |
 | `postReceive action "" is not supported` | Use `rootProperty`, `setKeyValue`, `limit` or `binaryData`. |

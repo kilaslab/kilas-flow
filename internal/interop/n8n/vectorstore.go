@@ -439,7 +439,7 @@ func vectorStoreToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if mode != "" {
 		parameters["mode"] = mode
 	}
-	if filter := node.Parameters["metadataFilter"]; filter != nil && filter != "" {
+	if !unsetSetting(jsonField, node.Parameters["metadataFilter"]) {
 		issues = append(issues, Lossy{
 			Severity: SeverityDropped, Field: "metadataFilter",
 			Reason: "n8n's Simple Vector Store has no metadata filter; the store goes out matching documents whatever their metadata",

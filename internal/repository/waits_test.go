@@ -385,6 +385,54 @@ func TestCancelWaitingRecordsTheSuspendedNodeAsCancelled(t *testing.T) {
 	}
 }
 
+// A wait that a failed try went before is the next try of that run, not a run
+// of its own, which is what the page of the execution would count.
+func TestCancelWaitingRecordsTheNextTryOfItsRun(t *testing.T) {
+	type row struct{ attempt, run int }
+	for name, test := range map[string]struct {
+		checkpoint string
+		before     []row
+		want       row
+	}{
+		"after two failed tries":            {`{"suspendRun":0}`, []row{{1, 0}, {2, 0}}, row{3, 0}},
+		"in a loop, after a failed try":     {`{"suspendRun":1}`, []row{{1, 0}, {2, 0}, {1, 1}}, row{2, 1}},
+		"in a loop, at the first try":       {`{"suspendRun":2}`, []row{{1, 0}, {1, 1}}, row{1, 2}},
+		"a checkpoint that does not say so": {`{}`, []row{{1, 0}, {1, 1}}, row{1, 2}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			tenant, store, record := queueAndClaimWaitFixture(t, openWaitsSQLite(t), "wait-tenant-tries", "wait_wf_tries")
+			for index, before := range test.before {
+				if _, err := store.CreateNodeRun(ctx, tenant, execution.NodeRun{
+					TenantID: tenant.ID, ExecutionID: record.ID, NodeID: "approve", Attempt: before.attempt, RunIndex: before.run, Sequence: 3 + index,
+					Status: execution.StatusFailed, StartedAt: time.Now().UTC(), LeaseOwner: record.LeaseOwner,
+				}); err != nil {
+					t.Fatalf("CreateNodeRun() error = %v", err)
+				}
+			}
+			const token = "test-token-for-wait-tries-01"
+			if _, _, err := store.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+				ExecutionID: record.ID, LeaseOwner: record.LeaseOwner, WorkflowID: record.WorkflowID,
+				NodeID: "approve", Mode: "approval", TokenHash: repository.HashWaitToken(token), ResumeToken: token,
+				Checkpoint: []byte(test.checkpoint), RunCount: 2 + len(test.before), ExpiresAt: time.Now().UTC().Add(time.Hour),
+			}); err != nil {
+				t.Fatalf("SuspendExecution() error = %v", err)
+			}
+			if _, err := store.Cancel(ctx, tenant, record.ID); err != nil {
+				t.Fatalf("Cancel() error = %v", err)
+			}
+			reloaded, err := store.Get(ctx, tenant, record.ID)
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			last := reloaded.NodeRuns[len(reloaded.NodeRuns)-1]
+			if got := (row{last.Attempt, last.RunIndex}); last.Status != execution.StatusCancelled || got != test.want {
+				t.Errorf("the cancelled row is %s, try and run %v, want %v", last.Status, got, test.want)
+			}
+		})
+	}
+}
+
 func TestSuspendedWaitSurvivesARestart(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	path := filepath.Join(t.TempDir(), "kilasflow.db")

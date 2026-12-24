@@ -50,6 +50,13 @@ func (handler *Handler) WithChatReadWaitForTest(wait time.Duration) *Handler {
 	return handler
 }
 
+// WithFilterClockForTest pins what `$now` and `$today` read in a trigger's
+// filter.
+func (handler *Handler) WithFilterClockForTest(now func() time.Time) *Handler {
+	handler.now = now
+	return handler
+}
+
 // MaxChatHistoryReadsForTest is how many history loads one workspace may have
 // in flight.
 const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant

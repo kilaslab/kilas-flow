@@ -45,7 +45,7 @@ func warnUnknownSkills(ctx *Context) {
 		// The bundle is embedded and gated by tests, so this is a broken
 		// build; the write still goes ahead, and the caller hears why nothing
 		// was checked.
-		ctx.warn("--%s was not checked: the skills bundle could not be read: %v", skillsUsedFlag, err)
+		ctx.warn("%s was not checked: the skills bundle could not be read: %v", ownWords("--"+skillsUsedFlag), err)
 
 		return
 	}
@@ -69,8 +69,8 @@ func warnUnknownSkills(ctx *Context) {
 	if len(unknown) > 1 {
 		noun = "skills"
 	}
-	ctx.warn("--%s names %s this binary's bundle does not ship (%s); recorded as given — `kilasflow skills list` prints the names it does",
-		skillsUsedFlag, noun, strings.Join(unknown, ", "))
+	ctx.warn("%s names %s this binary's bundle does not ship (%s); recorded as given — `kilasflow skills list` prints the names it does",
+		ownWords("--"+skillsUsedFlag), noun, strings.Join(unknown, ", "))
 }
 
 // warn records a warning and writes it to stderr at once, so a person sees it
@@ -78,6 +78,9 @@ func warnUnknownSkills(ctx *Context) {
 // meta.warnings.
 func (ctx *Context) warn(format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
+	if ctx.Env.overMCP {
+		message = phrase{format, args}.reworded(mcpVerbFlags(ctx.Verb))
+	}
 	ctx.Warnings = append(ctx.Warnings, message)
 	fmt.Fprintf(stderr(ctx.Env), "kilasflow: warning: %s\n", message)
 }

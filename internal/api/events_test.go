@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -202,6 +203,32 @@ func callWithHeaders(t *testing.T, server *authenticatedAPI, key string, headers
 	recorder := httptest.NewRecorder()
 	server.handler.ServeHTTP(recorder, request)
 	return recorder
+}
+
+// A workflow whose time zone could not be read, because the database is away,
+// is told as a webhook tells it: later, and when. The retry runs, though it
+// carries the same key. Another failure is the server's.
+func TestAPublishTheDatabaseDidNotAnswerForSaysWhenToRetry(t *testing.T) {
+	publisher := &recordingPublisher{}
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		wireHostEvents(t, deps, publisher)
+	}, "acme")
+	event := map[string]any{"type": "message.received"}
+	for name, headers := range map[string]map[string]string{"with a key": {"Idempotency-Key": "publish-1"}, "without one": nil} {
+		publisher.fails = fmt.Errorf("%w: read the workflow's time zone: %w", repository.ErrUnavailable, errors.New("dial tcp 10.0.0.7: refused"))
+		recorder := callWithHeaders(t, server, keys["acme"], headers, event)
+		if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") != "5" || strings.Contains(recorder.Body.String(), "10.0.0.7") {
+			t.Errorf("%s: %d, Retry-After %q, %s, want 503 after 5 seconds without the cause", name, recorder.Code, recorder.Header().Get("Retry-After"), recorder.Body)
+		}
+		publisher.fails = errors.New("something else")
+		if recorder := callWithHeaders(t, server, keys["acme"], headers, event); recorder.Code != http.StatusInternalServerError || recorder.Header().Get("Retry-After") != "" {
+			t.Errorf("%s: another failure = %d, Retry-After %q, want 500 and none", name, recorder.Code, recorder.Header().Get("Retry-After"))
+		}
+		publisher.fails = nil
+		if recorder := callWithHeaders(t, server, keys["acme"], headers, event); recorder.Code != http.StatusAccepted {
+			t.Errorf("%s: the retry = %d %s, want 202", name, recorder.Code, recorder.Body)
+		}
+	}
 }
 
 // A publish without a key and without an eventId is not idempotent — every

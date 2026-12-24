@@ -64,8 +64,9 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
 - **A wait ends.** A Form page, and a Wait for a webhook or a form, fail the run after 24
   hours, unless the Wait has a limit of its own. No wait lasts longer than 7 days, and a
   workflow that another one waits for can't wait.
-- **Date & Time, and a Wait until a date, use UTC** unless **Timezone** is set on the
-  node. The workflow's own time zone does not count there.
+- **A Wait until a date uses UTC** unless **Timezone** is set on the node. The workflow's
+  own time zone does not count there. A Date & Time step you add yourself is the same. An
+  imported one has the zone it needs [written on it](/reference/n8n-nodes/#date--time).
 - **A vector store's Get many** gives one item with a list of matches. n8n gives an item
   for each match, and so does Pinecone here.
 
@@ -256,5 +257,7 @@ also has `supportedMappings`, the n8n types that your server can import and expo
 - A placeholder goes back as the node it came from, with all its settings.
 - A node that n8n doesn't have keeps its KilasFlow type. n8n shows it as unknown and
   refuses to run the workflow until you replace it.
+- A setting that n8n's node doesn't have stays behind, such as a trigger's **Only run
+  when**. The report names it if you changed it.
 - An imported node goes back at the version it came from, if n8n has that version.
 - Notes, error handling, tags and pinned data go back too.

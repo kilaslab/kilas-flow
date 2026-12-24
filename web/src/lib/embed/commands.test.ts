@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand, refuseOutsideEditor } from './commands';
+import { COMMAND_RESULT_TYPE, COMMAND_TYPE, parseHostCommand, refuseOutsideEditor, refuseRun } from './commands';
 
 describe('parseHostCommand', () => {
 	it('reads each command the frame carries', () => {
@@ -40,6 +40,22 @@ describe('parseHostCommand', () => {
 		// The host's promise resolves on exactly this type; a typo here is a
 		// command that times out on every host.
 		expect(COMMAND_RESULT_TYPE).toBe('kilasflow:command-result');
+	});
+});
+
+describe('refuseRun', () => {
+	it('gives each reason a code and a sentence, never ok with no execution', () => {
+		const codes = (['forbidden', 'hidden', 'running', 'previewing'] as const).map((reason) => {
+			const refusal = refuseRun('r1', reason);
+			expect(refusal).toMatchObject({ requestId: 'r1', ok: false, message: expect.stringMatching(/\.$/) });
+			return refusal.ok ? null : refusal.code;
+		});
+		expect(codes).toEqual(['forbidden', 'unavailable', 'not-ready', 'not-ready']);
+	});
+
+	it('names what hides the run, so a host can find it', () => {
+		const refusal = refuseRun('r2', 'hidden');
+		expect(refusal.ok ? '' : refusal.message).toContain('branding.hideRun');
 	});
 });
 

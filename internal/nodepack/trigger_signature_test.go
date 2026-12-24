@@ -56,8 +56,12 @@ func TestATriggerHMACBlockCanSpellCommonSchemes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if issues := nodepack.ValidateBytes(manifest, "pack.json"); len(issues) != 0 {
-				t.Fatalf("a well-formed hmac block was refused: %v", issues)
+			// The type of the credential-held secret may come from another pack.
+			// Nothing else is said about any of them.
+			for _, issue := range nodepack.ValidateBytes(manifest, "pack.json") {
+				if !issue.Warning || issue.Path != "$.credentialType" {
+					t.Errorf("a well-formed hmac block was refused: %v", issue)
+				}
 			}
 		})
 	}

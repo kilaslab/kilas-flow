@@ -5,7 +5,7 @@
 // and does not scale at all to a service whose API is already described. The
 // output is a JSON pack file, committed and reviewed like any other source, and
 // a Markdown report naming everything the document contained that the pack does
-// not.
+// not, or holds in another form.
 //
 // The report is not a courtesy. Anything this generator cannot express is
 // absent from the pack, so without a list of what was left out the pack looks
@@ -15,6 +15,8 @@
 //	  -manifest packs/waha/manifest.json \
 //	  -out packs/waha/pack.json \
 //	  -report packs/waha/REPORT.md
+//
+// A manifest that declares a trigger also needs -trigger-out.
 package main
 
 import (
@@ -74,7 +76,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	generated.Manifest, generated.Out = *manifestPath, *outPath
+	generated.Manifest, generated.Out, generated.Report = *manifestPath, *outPath, *reportPath
 
 	encoded, err := encodePack(pack)
 	if err != nil {
@@ -101,6 +103,7 @@ func run() error {
 		if err := os.WriteFile(*triggerOutPath, encodedTrigger, 0o644); err != nil {
 			return fmt.Errorf("write trigger pack: %w", err)
 		}
+		generated.TriggerOut = *triggerOutPath
 	}
 	if *reportPath != "" {
 		if err := os.WriteFile(*reportPath, []byte(renderReport(generated)), 0o644); err != nil {
@@ -151,10 +154,19 @@ func renderReport(generated *report) string {
 	}
 	fmt.Fprintf(out, "- Operations generated: %d\n", generated.Operations)
 	if generated.Out != "" {
-		fmt.Fprintf(out, "\nRegenerate with:\n\n```\nnodepackgen -spec %s -manifest %s -out %s\n```\n",
-			generated.Source, generated.Manifest, generated.Out)
+		// The whole command: without -trigger-out a manifest that declares a
+		// trigger is refused, and without -report this file goes stale.
+		command := fmt.Sprintf("nodepackgen -spec %s -manifest %s -out %s", generated.Source, generated.Manifest, generated.Out)
+		if generated.TriggerOut != "" {
+			command += " -trigger-out " + generated.TriggerOut
+		}
+		if generated.Report != "" {
+			command += " -report " + generated.Report
+		}
+		fmt.Fprintf(out, "\nRegenerate with:\n\n```\n%s\n```\n", command)
 	}
-	fmt.Fprintf(out, "\nEverything listed below is **absent from the pack**.\n")
+	fmt.Fprintf(out, "\nThe operations left out are **absent from the pack**. The lines under *Degraded or merged*\n"+
+		"are about what is in it.\n")
 
 	fmt.Fprintf(out, "\n## Operations left out (%d)\n\n", len(generated.Skipped))
 	if len(generated.Skipped) == 0 {

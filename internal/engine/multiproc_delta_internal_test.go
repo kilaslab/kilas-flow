@@ -164,6 +164,19 @@ func TestOtherEventsCrossAsOneNoticeWithoutData(t *testing.T) {
 	}
 }
 
+// Which run of its node an event is about is counted on in the editor, whichever
+// process the reader is connected to.
+func TestANodesRunCrossesWithItsEvent(t *testing.T) {
+	event := events.Event{TenantID: "t", ExecutionID: "e", NodeID: "n", Type: events.NodeFailed, Status: execution.StatusFailed, Sequence: 7, RunIndex: 3}
+	payloads, err := encodeEventNotices("w", event)
+	if err != nil || len(payloads) != 1 {
+		t.Fatalf("encodeEventNotices() = %d, %v", len(payloads), err)
+	}
+	if got := relayed(t, payloads)[0]; got.RunIndex != 3 || got.Sequence != 7 {
+		t.Errorf("relayed run %d of sequence %d, want 3 of 7", got.RunIndex, got.Sequence)
+	}
+}
+
 func TestARecoveredStartCrossesAsOne(t *testing.T) {
 	recovered := events.Event{TenantID: "t", ExecutionID: "e", Type: events.ExecutionStarted, Data: events.RecoveredStartData()}
 	fresh := events.Event{TenantID: "t", ExecutionID: "e", Type: events.ExecutionStarted}

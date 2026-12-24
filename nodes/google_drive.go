@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
@@ -395,7 +396,7 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if response != nil && response.Header.Get("Content-Type") != "" {
 		media = response.Header.Get("Content-Type")
 	}
-	reference, err := request.Binaries.Put(name, media, bytes.NewReader(contents))
+	reference, err := request.Binaries.Put(name, binary.MediaType(media, name, contents), bytes.NewReader(contents))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store downloaded file: %w", ir.Name, err)
 	}

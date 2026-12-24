@@ -29,6 +29,7 @@
 // # Roots
 //
 //	$json                     the current item's fields
+//	$binary.data.fileName     the current item's files: name, extension, type and size
 //	$input.item               the item being processed
 //	$input.first()/last()/all()  the items on this node's main input
 //	$input.main[0].field      the port map, which KilasFlow also documents
@@ -36,6 +37,7 @@
 //	$node["Name"].json.field  another node's corresponding output item
 //	$('Name').item            the item of that node this one descends from
 //	$('Name').first()/last()/all()  its items on the output this node is connected to
+//	$('Name').item.binary     any item's files, as $binary has the current one's
 //	$('Name').params          that node's own configuration
 //	$env.KEY                  the allowlisted environment
 //	$execution.id             this execution's identity
