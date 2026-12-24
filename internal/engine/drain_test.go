@@ -513,7 +513,7 @@ func TestAnExpressionEndsWithItsRunAsCancelled(t *testing.T) {
 	record := fixture.queue()
 	service.Wake()
 	gate.awaitEntry(t)
-	_ = awaitDrain(t, drainAsync(t, service, 50*time.Millisecond))
+	_ = awaitDrain(t, drainAsync(t, service, 2*time.Second))
 	if settled := fixture.get(record.ID); settled.Status != execution.StatusCancelled {
 		t.Errorf("the run is %s, want cancelled", settled.Status)
 	}

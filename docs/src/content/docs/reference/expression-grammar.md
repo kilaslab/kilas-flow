@@ -57,7 +57,7 @@ The 128 MiB are the default of
 result may take twice as much. A server with less than 2 GiB of memory allows about a sixteenth of its memory.
 
 An expression also ends when its node's or run's time is up. Large ones take turns, so a busy server makes
-them wait. When a server is nearly out of memory, a node whose results already took an eighth of it fails.
+them wait. When a server is nearly out of memory, it stops the runs whose expressions made the most.
 
 ## Names
 

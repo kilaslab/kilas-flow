@@ -45,8 +45,13 @@ var configured atomic.Int64
 
 // SetMemory sets how many mebibytes one expression may hold. Zero leaves it to
 // the size of the server. It counts for the whole process, and only before the
-// first expression.
-func SetMemory(mebibytes int) { configured.Store(int64(mebibytes) << 20) }
+// first expression. It answers whether that is more than the server can bear: a
+// few such expressions at once would fill it.
+func SetMemory(mebibytes int) (tooMuch bool) {
+	configured.Store(int64(mebibytes) << 20)
+	heap := heapLimit()
+	return heap > 0 && int64(mebibytes)<<20 > heap/8
+}
 
 func shareOf(heap int64, configured int) *serverShare {
 	share := &serverShare{heap: heap, expression: maxEvaluationMemory}
@@ -111,12 +116,11 @@ var heapInUse = func() int64 {
 	return int64(min(sample[0].Value.Uint64(), math.MaxInt64))
 }
 
-// full is whether the heap is nearly as large as it may become. What the last
-// collection left may be gone since, so it is collected once more before
-// anything is refused, but no more than once a second.
-func (share *serverShare) full() bool {
-	most := share.heap / 10 * 8
-	if heapInUse() <= most {
+// fuller is whether the heap holds more than that. What the last collection left
+// may be gone since, so it is collected once more before anything is refused, but
+// no more than once a second.
+func (share *serverShare) fuller(than int64) bool {
+	if heapInUse() <= than {
 		return false
 	}
 	share.collecting.Lock()
@@ -125,7 +129,7 @@ func (share *serverShare) full() bool {
 		runtime.GC()
 		share.collected = time.Now()
 	}
-	return heapInUse() > most
+	return heapInUse() > than
 }
 
 // ErrStopped is an expression that was still being worked out when the time of
@@ -169,25 +173,40 @@ func (all *evaluation) leave() {
 	}
 }
 
-// kept counts what an expression made and handed back. The results of all of a
-// node's items are often kept until it is done, and a thousand of a few
-// megabytes are more than a server has. Each is small enough, so what counts is
-// how full the server is. A result that is used and dropped, as the body of a
-// request is, does not fill it. And only a node that made an eighth of what fits
-// is stopped: with less, others filled the server.
+// Results is what the expressions of one run made and handed back, over all of
+// its nodes and items. The zero value is ready, and it may be used from several
+// goroutines.
+type Results struct {
+	made atomic.Int64
+	// full is whether it was too much for the server the last time.
+	full atomic.Bool
+}
+
+// kept counts what an expression made and handed back. A run keeps the output of
+// its nodes, and a thousand items of a few megabytes are more than a server has.
+// Each is small enough, so what counts is how full the server is. A result that
+// is used and dropped, as the body of a request is, does not fill it.
+//
+// A run that made an eighth of what fits is stopped when the server is nearly
+// full. With less, others filled it, and it goes on until nothing is left to
+// share.
 func (all *evaluation) kept(bytes int) error {
-	lists, share := all.ctx.Lists, server()
-	if lists == nil || bytes < keptWhole || share.heap == 0 {
+	results, share := all.ctx.Results, server()
+	if results == nil || bytes < keptWhole || share.heap == 0 {
 		return nil
 	}
-	total, step := lists.kept.Add(int64(bytes)), int64(share.expression/4)
-	if total < share.heap/8 || total/step == (total-int64(bytes))/step && !lists.full.Load() {
+	made, step := results.made.Add(int64(bytes)), int64(share.expression/4)
+	if made < share.heap/64 || made/step == (made-int64(bytes))/step && !results.full.Load() {
 		return nil
 	}
-	full := share.full()
-	lists.full.Store(full)
+	most := share.heap / 100 * 80
+	if made < share.heap/8 {
+		most = share.heap / 100 * 95
+	}
+	full := share.fuller(most)
+	results.full.Store(full)
 	if full {
-		return fmt.Errorf("expression stopped because the server is nearly out of memory, and the expressions of this node made %d MiB so far; split the items into batches", total>>20)
+		return fmt.Errorf("expression stopped because the server is nearly out of memory, and the expressions of this run made %d MiB so far; split the work into smaller runs", made>>20)
 	}
 	return nil
 }

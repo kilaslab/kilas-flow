@@ -39,6 +39,9 @@ type Context struct {
 	// Lists is shared by the contexts of one node's items, which read the same
 	// lists. Nil makes each anew.
 	Lists *Lists
+	// Results counts what the expressions of the whole run hand back. Nil counts
+	// nothing.
+	Results *Results
 	// Done ends an evaluation that is still running, or waiting, when the node's
 	// time is up or its run is cancelled. Nil never does.
 	Done <-chan struct{}

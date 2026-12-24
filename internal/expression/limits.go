@@ -159,8 +159,9 @@ func (e *evaluator) holdView(value any) error {
 // times multiplies two sizes, and stays past every limit where that is more than
 // an int holds.
 func times(count, size int) int {
-	if count > 0 && size > math.MaxInt32/count {
-		return math.MaxInt32
+	const most = math.MaxInt / 4
+	if count > 0 && size > most/count {
+		return most
 	}
 	return count * size
 }
