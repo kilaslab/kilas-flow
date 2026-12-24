@@ -314,7 +314,7 @@ type runWorkflowInput struct {
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
 		// DestinationNodeID makes the run partial: the editor's "Execute
 		// step". Only the named node and the nodes it needs run.
-		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph."`
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run that names no input starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		// Test marks the run as a trial (FEAT-mh4e8g).

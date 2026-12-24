@@ -6346,7 +6346,7 @@
             "type": "string"
           },
           "destinationNodeId": {
-            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph.",
+            "description": "Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run that names no input starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph.",
             "type": "string"
           },
           "input": {

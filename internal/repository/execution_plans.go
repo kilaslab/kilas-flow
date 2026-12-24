@@ -126,11 +126,10 @@ func findExecutionPlan(tx *gorm.DB, tenantID, executionID string) (*executionPla
 // for the reason manualStartProblem checks the trigger: a refusal the caller
 // can read beats a run a worker discovers it cannot do.
 //
-// The run to build on is the workflow's most recent finished manual run, in
-// this tenant, chosen now and recorded: which outputs of it still hold is the
-// engine's question when the run starts, but which run was meant is decided
-// while the caller is looking at it.
-func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID, workflowID string, ir workflow.IR, document workflow.Document, run ManualRun) (*executionPlanModel, error) {
+// The run to build on is previous (runToBuildOn), chosen now and recorded: which
+// outputs of it still hold is the engine's question when the run starts, but
+// which run was meant is decided while the caller is looking at it.
+func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID string, ir workflow.IR, document workflow.Document, run ManualRun, previous *executionModel) (*executionPlanModel, error) {
 	if run.DestinationNodeID == "" && run.Draft == nil && !run.Test {
 		return nil, nil
 	}
@@ -157,18 +156,56 @@ func newExecutionPlan(tx *gorm.DB, tenant TenantScope, executionID, workflowID s
 		plan.ReuseExecutionID = run.retryOf.ReuseExecutionID
 		return plan, nil
 	}
+	if previous != nil {
+		plan.ReuseExecutionID = previous.ID
+	}
+	return plan, nil
+}
+
+// runToBuildOn is the workflow's most recent finished manual run in this tenant,
+// or nil when it has none.
+func runToBuildOn(tx *gorm.DB, tenant TenantScope, workflowID string) (*executionModel, error) {
 	var previous []executionModel
-	if err := tx.Select("id").
+	if err := tx.Select("id", "trigger_node_id", "input").
 		Where("tenant_id = ? AND workflow_id = ? AND trigger = ? AND status IN ?", tenant.ID, workflowID,
 			string(execution.TriggerManual),
 			[]string{string(execution.StatusSucceeded), string(execution.StatusFailed), string(execution.StatusCancelled)}).
 		Order("started_at DESC, id DESC").Limit(1).Find(&previous).Error; err != nil {
 		return nil, fmt.Errorf("find the run to build on: %w", err)
 	}
-	if len(previous) > 0 {
-		plan.ReuseExecutionID = previous[0].ID
+	if len(previous) == 0 {
+		return nil, nil
 	}
-	return plan, nil
+	return &previous[0], nil
+}
+
+// stepStart is where a run of one step that names no input starts, and with
+// what: as the run it builds on did. Its caller asks for the step, not for a new
+// start.
+//
+// The trigger is the earlier run's when the caller names none. Starting from
+// every trigger instead would find nothing of that run to reuse. A trigger that
+// is gone, cannot start a run any more or does not lead to the step is not
+// taken over, and every trigger the step needs starts it, as in any run.
+//
+// The input comes with the trigger, for the one that has to run again: it was
+// edited since, or its stored output is not what it emitted (a header with a
+// token in it is stored redacted). Without its input it would answer with an
+// empty item, and the step would run on that.
+func stepStart(ir workflow.IR, previous *executionModel, run ManualRun, input json.RawMessage) (string, json.RawMessage) {
+	if previous == nil {
+		return run.TriggerNodeID, input
+	}
+	start := run.TriggerNodeID
+	if start == "" && previous.TriggerNodeID != "" && manualStartProblem(ir, previous.TriggerNodeID) == nil {
+		if _, leads := ir.ReachFrom(previous.TriggerNodeID)[run.DestinationNodeID]; leads {
+			start = previous.TriggerNodeID
+		}
+	}
+	if start != previous.TriggerNodeID || execution.NoInput(previous.Input) {
+		return start, input
+	}
+	return start, json.RawMessage(previous.Input)
 }
 
 // manualDestinationProblem refuses a partial run that names a node it cannot

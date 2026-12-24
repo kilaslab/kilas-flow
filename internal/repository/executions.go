@@ -404,7 +404,16 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 				return err
 			}
 		}
-		plan, err := newExecutionPlan(tx, tenant, executionID, parent.ID, ir, document, run)
+		var previous *executionModel
+		if run.DestinationNodeID != "" && run.retryOf == nil {
+			if previous, err = runToBuildOn(tx, tenant, parent.ID); err != nil {
+				return err
+			}
+			if execution.NoInput(inputPayload) {
+				triggerNodeID, inputPayload = stepStart(ir, previous, run, inputPayload)
+			}
+		}
+		plan, err := newExecutionPlan(tx, tenant, executionID, ir, document, run, previous)
 		if err != nil {
 			return err
 		}
