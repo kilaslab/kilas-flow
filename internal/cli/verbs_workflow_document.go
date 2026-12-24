@@ -77,7 +77,7 @@ func registerRunDraftFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.input, "input", "", "manual-run input as JSON, or @<file>")
 	fs.StringVar(&flags.inputFile, "input-file", "", "read the input from a file, or - for stdin")
 	fs.StringVar(&flags.trigger, "trigger", "", "trigger node to start from; omit to run every trigger")
-	fs.StringVar(&flags.destination, "destination-node", "", "run only up to this node")
+	fs.StringVar(&flags.destination, "destination-node", "", "run only up to this node; without --input and --trigger it starts as the last manual run did")
 	fs.StringVar(&flags.destinationMode, "destination-mode", "", "with --destination-node: inclusive (the default) runs that node, exclusive stops before it")
 	fs.BoolVar(&flags.test, "test", false, "mark the run as a test run")
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")

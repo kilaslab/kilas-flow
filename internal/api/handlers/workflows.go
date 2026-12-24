@@ -318,14 +318,14 @@ type runWorkflowInput struct {
 		// standard shape — fires only the one named here, with that trigger's
 		// item shape. Empty runs every trigger, which is what a single-trigger
 		// workflow has always done.
-		TriggerNodeID string `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
+		TriggerNodeID string `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from."`
 		// WorkflowVersionID pins the revision to run instead of the newest one,
 		// so an agent can reproduce a run against the exact graph it was
 		// reading. A version that is not this workflow's reads as 404.
 		WorkflowVersionID string `json:"workflowVersionId,omitempty" doc:"Revision to run. Omit to run the workflow's latest revision."`
 		// DestinationNodeID makes the run partial: the editor's "Execute
 		// step". Only the named node and the nodes it needs run.
-		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph."`
+		DestinationNodeID string `json:"destinationNodeId,omitempty" doc:"Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph."`
 		// DestinationMode says whether the destination itself runs.
 		DestinationMode string `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		// Test marks the run as a trial (FEAT-mh4e8g).
@@ -340,7 +340,7 @@ type runWorkflowDraftInput struct {
 	Body struct {
 		Document          WorkflowDocumentInput `json:"document" doc:"The workflow document to run. It is validated and checked exactly as a save of it would be, and it is not saved: no revision is created. baseVersionId is ignored."`
 		Input             json.RawMessage       `json:"input,omitempty" doc:"Optional manual-run input JSON"`
-		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger."`
+		TriggerNodeID     string                `json:"triggerNodeId,omitempty" doc:"Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from."`
 		DestinationNodeID string                `json:"destinationNodeId,omitempty" doc:"Run only up to this node, as in the run of a saved revision."`
 		DestinationMode   string                `json:"destinationMode,omitempty" enum:"inclusive,exclusive" doc:"With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it."`
 		Test              bool                  `json:"test,omitempty" doc:"Mark the run as a test run, as in the run of a saved revision."`

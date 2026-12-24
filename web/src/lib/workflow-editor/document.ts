@@ -621,6 +621,21 @@ export function upstreamNodeNames(document: Document, nodeID: string): string[] 
 	return (document.nodes ?? []).filter((node) => seen.has(node.id)).map((node) => node.name);
 }
 
+/**
+ * Whether a run that starts at one node can get to another. An attachment counts
+ * as a way there: a vector store is entered from its data loader.
+ */
+export function startLeadsTo(document: Document, startID: string, nodeID: string): boolean {
+	const start = (document.nodes ?? []).find((node) => node.id === startID);
+	if (!start || start.disabled) return false;
+	const seen = new Set([startID]);
+	for (const at of seen) {
+		if (at === nodeID) return true;
+		for (const { source, target } of document.connections ?? []) if (source.nodeId === at) seen.add(target.nodeId);
+	}
+	return false;
+}
+
 export function uniqueNodeName(desired: string, taken: Iterable<string>): string {
 	const used = taken instanceof Set ? taken : new Set(taken);
 	const base = desired.trim() === '' ? 'Node' : desired.trim();

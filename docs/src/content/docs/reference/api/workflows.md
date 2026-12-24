@@ -597,10 +597,10 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run" \
 | Body field (the body is optional) | Type | Description |
 | --- | --- | --- |
 | `destinationMode` | string | With destinationNodeId: inclusive (the default) runs the destination node; exclusive runs only the nodes before it. One of `inclusive` or `exclusive`. |
-| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. Omit to run the whole graph. |
+| `destinationNodeId` | string | Run only up to this node: the node and the nodes it needs. A node above it whose output from the workflow's last finished manual run still holds (nothing at or above that node changed since, and the run input is the same) is not executed again; its earlier output is fed and its node run reads reused. A pinned node feeds its pinned items. A run without an input, which null and {} are too, starts as that last run did: from its trigger, unless triggerNodeId names one, and with its input. Omit to run the whole graph. |
 | `input` | any | Optional manual-run input JSON. |
 | `test` | boolean | Mark the run as a test run. Every request a node pack makes for it carries X-KilasFlow-Execution-Test: true, expressions read $execution.test as true, and its retries and sub-workflow runs stay test runs, so a host API can answer without real side effects. |
-| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger. |
+| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 | `workflowVersionId` | string | Revision to run. Omit to run the workflow's latest revision. |
 
 **Answers** `202`:
@@ -707,7 +707,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/workflows/{id}/run-draft" \
 | `document.tags` | array of string | Optional labels that group workflows. At most 20; each 1 to 24 characters with no leading or trailing whitespace, no comma and no control character; unique ignoring case. Order and case are kept. The list filters by one with ?tag=. |
 | `input` | any | Optional manual-run input JSON. |
 | `test` | boolean | Mark the run as a test run, as in the run of a saved revision. |
-| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger. |
+| `triggerNodeId` | string | Trigger node this manual run starts from. Omit to run every trigger, or with destinationNodeId and no input the one the last run started from. |
 
 **Answers** `202` with the same body as [Queue a manual workflow run](#queue-a-manual-workflow-run).
 
