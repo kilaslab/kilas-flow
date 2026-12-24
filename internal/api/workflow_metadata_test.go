@@ -123,7 +123,7 @@ func TestTheTenantKeySetsHostMetadataAndTheListFiltersByIt(t *testing.T) {
 		}
 	}
 
-	for _, query := range []string{"?metadata=folder=%zz", "?metadata=&metadata=folder=sales"} {
+	for _, query := range []string{"?metadata=folder=%zz", "?metadata=&metadata=folder=sales", "?metadata[]=folder=sales"} {
 		if recorder := server.call(t, http.MethodGet, "/api/v1/workflows"+query, acme, nil); recorder.Code != http.StatusUnprocessableEntity {
 			t.Errorf("GET /workflows%s = %d (%s), want 422", query, recorder.Code, recorder.Body)
 		}

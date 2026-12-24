@@ -31,6 +31,16 @@ func repeatedQuery(ctx huma.Context, names ...string) (map[string][]string, []er
 			continue
 		}
 		if _, wanted := found[name]; !wanted {
+			// Some HTTP clients write a list as name[]=. Unknown names are
+			// ignored, and a filter ignored would list everything.
+			if plain, list := strings.CutSuffix(name, "[]"); list {
+				if _, wanted := found[plain]; wanted {
+					problems = append(problems, &huma.ErrorDetail{
+						Location: "query." + name, Value: rawValue,
+						Message: "write a list by repeating " + plain + "=, without the brackets",
+					})
+				}
+			}
 			continue
 		}
 		value, err := url.QueryUnescape(rawValue)

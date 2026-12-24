@@ -101,6 +101,7 @@ func TestTheShortRowFilterTakesConditionsWithoutAValue(t *testing.T) {
 		{"columnName=%&condition=isEmpty", "query.columnName"},
 		{"columnName=notes&condition=isEmpty%2", "query.condition"},
 		{"filter=%zz", "query.filter"},
+		{"columnName[]=company&condition[]=eq&value[]=x", "query.columnName[]"},
 		{"match=%zz&columnName=notes&condition=isEmpty", "query.match"},
 	} {
 		for _, path := range []string{base, base + "/count"} {
