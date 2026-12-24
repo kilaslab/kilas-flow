@@ -163,4 +163,39 @@ describe('nothingToSet', () => {
 		expect(nothingToSet(forInsert, { skip: true }, { operation: 'select' })).toBe(false);
 		expect(nothingToSet(bare, 'not settings', {})).toBe(false);
 	});
+
+	const resource: PropertyDefinition = { key: 'resource', label: 'Resource', kind: 'options', required: true, default: 'message', options: [{ label: 'Message', value: 'message' }] };
+
+	it('is true for a picker whose one choice is the one chosen', () => {
+		expect(nothingToSet(resource, undefined, {})).toBe(true);
+		expect(nothingToSet(resource, 'message', {})).toBe(true);
+	});
+
+	it("is true for the one operation of a pack, whose loader only narrows what is declared", () => {
+		const loadOptions = { source: 'internal' as const, name: 'nodepack.pack.pay@1.operations', dependsOn: ['resource'] };
+		expect(nothingToSet({ ...resource, key: 'operation', loadOptions }, 'message', { resource: 'payment' })).toBe(true);
+	});
+
+	it('is false for a picker with something to choose, or something else stored', () => {
+		expect(nothingToSet({ ...resource, options: [...resource.options!, { label: 'File', value: 'file' }] }, 'message', {})).toBe(false);
+		expect(nothingToSet({ ...resource, default: undefined }, undefined, {})).toBe(false);
+		expect(nothingToSet(resource, 'removed', {})).toBe(false);
+		expect(nothingToSet(resource, { mode: 'expression', value: '{{ $json.kind }}' }, {})).toBe(false);
+		expect(nothingToSet({ ...resource, options: [] }, undefined, {})).toBe(false);
+	});
+
+	it('is false for a list that is loaded, or follows another setting', () => {
+		expect(nothingToSet({ ...resource, loadOptions: { source: 'http', endpoint: '/kinds', valueField: 'id' } }, 'message', {})).toBe(false);
+		expect(nothingToSet({ ...resource, loadOptions: { source: 'internal', name: 'datastores' } }, 'message', {})).toBe(false);
+		const operation: PropertyDefinition = {
+			...resource,
+			key: 'operation',
+			default: 'get',
+			options: [
+				{ label: 'Get', value: 'get' },
+				{ label: 'Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+			]
+		};
+		expect(nothingToSet(operation, 'get', { resource: 'message' })).toBe(false);
+	});
 });
