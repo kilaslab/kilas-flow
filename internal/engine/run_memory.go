@@ -16,11 +16,13 @@ type runMemory struct {
 	account *runmemory.Account
 	data    runmemory.Data
 	kept    int64
-	// counted is set while the output about to be held is counted already.
+	// counted is set once keep was asked about the output that the node ends
+	// with. Then the run also said what its row takes to be saved.
 	counted bool
-	// saving is what the next row takes on its way to the database, asked for
-	// with the output it holds.
-	saving int64
+	// texts is how long the texts of that row are, if keep measured them.
+	texts rowTexts
+	// items is set while a node is resolved item by item.
+	items *itemRow
 }
 
 func runMemoryOf(ctx context.Context) *runMemory {
@@ -31,14 +33,30 @@ func runMemoryOf(ctx context.Context) *runMemory {
 	return &runMemory{ctx: ctx, account: account}
 }
 
-// step is ctx for a node to run under, and what ends it.
-func (memory *runMemory) step(ctx context.Context) (context.Context, func()) {
+// step is ctx for a node to run under, and what it gathers there.
+func (memory *runMemory) step(ctx context.Context) (context.Context, *runmemory.Step) {
 	if memory == nil {
-		return ctx, func() {}
+		return ctx, nil
 	}
-	ctx, step := runmemory.Begin(ctx, memory.account)
-	return ctx, step.End
+	return runmemory.Begin(ctx, memory.account)
 }
+
+// input counts the copy of its input that a node gets, which goes with the step.
+func (memory *runMemory) input(ctx context.Context, input workflow.NodeInput) error {
+	if memory == nil {
+		return nil
+	}
+	size := int64(0)
+	for _, items := range input {
+		if len(items) >= manyItems {
+			size += runmemory.Copied(items)
+		}
+	}
+	return runmemory.Gather(ctx, size)
+}
+
+// manyItems is a list whose copy is worth counting.
+const manyItems = 500
 
 // gatherer counts the results of a node's expressions, which it gathers for
 // all its fields and items before it puts anything out.
@@ -46,73 +64,112 @@ func (memory *runMemory) gatherer(ctx context.Context) func(any) error {
 	if memory == nil {
 		return nil
 	}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	return func(result any) error {
 		if text, is := result.(string); is && len(text) < 4<<10 {
 			return nil
 		}
-		return runmemory.Gather(ctx, runmemory.Size(result))
+		return gatherer.Add(runmemory.Size(result))
 	}
 }
 
-// keep counts an output the run is about to hold and save beside the input it
-// was made from. An error means that there is no room, and the run must let go
-// of the output.
-func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, output workflow.NodeOutput) error {
+// itemRow is the one row that all items of a node make: with the whole input,
+// and what the items before gave.
+type itemRow struct {
+	input workflow.NodeInput
+	// into is how long the input is, measured when it matters, and out the
+	// output so far.
+	into, out int64
+}
+
+// byItem is called before a node is resolved item by item, some of whose items
+// may have given their output already.
+func (memory *runMemory) byItem(input workflow.NodeInput, sofar workflow.NodeOutput) (done func()) {
+	if memory == nil {
+		return func() {}
+	}
+	memory.items = &itemRow{input: input}
+	if memory.account.Large() {
+		memory.items.out = outputText(sofar)
+	}
+	return func() { memory.items = nil }
+}
+
+// keep counts an output the run is about to hold, which it saves beside the
+// input it was made from. The step that gathered it gives back what it took. An
+// error means that there is no room, and the run must let go of the output.
+// others is set for a node nothing follows: its output is also the run's, which
+// is saved with that of the other nodes nothing follows.
+func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, output workflow.NodeOutput, others func() int64, step *runmemory.Step) error {
 	if memory == nil {
 		return nil
 	}
+	memory.texts = rowTexts{}
 	fresh, whole := memory.data.Add(output)
-	saving := int64(0)
+	ask := runmemory.Ask{Data: fresh, Back: step.Handed()}
 	if memory.account.Would(max(fresh, whole)) {
-		saving = memory.account.Saving(inputText(input), outputText(output))
+		ask.Save = memory.rowSaving(input, output, others)
 	}
-	if err := memory.account.Take(ctx, fresh, saving); err != nil {
+	if err := memory.account.Take(ctx, ask); err != nil {
 		memory.data.Forget()
+		memory.account.Give(ask.Back)
 		return err
 	}
 	memory.kept, memory.counted = memory.kept+fresh, true
-	memory.saving += saving
 	return nil
+}
+
+func (memory *runMemory) rowSaving(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) int64 {
+	into, out := int64(0), outputText(output)
+	if row := memory.items; row != nil {
+		if row.into == 0 {
+			row.into = inputText(row.input)
+		}
+		row.out += out
+		into, out = row.into, row.out
+	} else {
+		into = inputText(input)
+	}
+	memory.texts = rowTexts{into, out}
+	saving := memory.account.Saving(into, out)
+	if others != nil {
+		saving = max(saving, memory.account.Saving(0, out+others()))
+	}
+	// Its console and answer are saved with it, and are not known yet.
+	saving += saving / 32
+	return saving
 }
 
 // hold counts an output that the run holds, unless keep was asked about it:
 // what the runner made itself, such as the items of a tolerated failure.
 func (memory *runMemory) hold(output workflow.NodeOutput) {
-	if memory == nil {
+	if memory == nil || memory.counted {
 		return
 	}
-	if !memory.counted {
-		fresh, _ := memory.data.Add(output)
-		memory.kept += fresh
-		memory.account.Hold(fresh, 0)
-	}
-	memory.counted = false
+	fresh, _ := memory.data.Add(output)
+	memory.kept += fresh
+	memory.account.Hold(fresh)
 }
 
-// row is asked before a node's row is handed over to be saved, and answers how
-// much that takes. A row nobody asked for room for is a failure's, which holds
-// the node's input. Where there is no room for that either, the row goes
-// without it: it is the output of the nodes before.
-func (memory *runMemory) row(run *NodeRun, saved bool) {
+// row is asked before a node's row is handed over to be saved. One nobody asked
+// about is a failure's, which holds the node's input. Where there is no room to
+// save that, the row goes without it: it is the output of the nodes before.
+func (memory *runMemory) row(run *NodeRun) {
 	if memory == nil {
 		return
 	}
-	saving := memory.saving
-	memory.saving = 0
-	if saving == 0 && memory.account.Large() {
-		saving = memory.account.Saving(inputText(run.Input), outputText(run.Output))
-		if err := memory.account.Take(memory.ctx, 0, saving); err != nil {
-			run.Input = nil
-			saving = memory.account.Saving(0, outputText(run.Output))
-			memory.account.Hold(0, saving)
-		}
+	counted := memory.counted
+	memory.counted = false
+	if counted {
+		run.texts = memory.texts
 	}
-	if !saved {
-		// Whoever saves it asks then.
-		memory.account.Give(0, saving)
+	if counted || !memory.account.Large() {
 		return
 	}
-	run.saving = saving
+	saving := memory.account.Saving(inputText(run.Input), outputText(run.Output))
+	if memory.account.Take(memory.ctx, runmemory.Ask{Save: saving}) != nil {
+		run.Input = nil
+	}
 }
 
 // resumed counts what a run holds that goes on from a checkpoint.
@@ -126,22 +183,36 @@ func (memory *runMemory) resumed(checkpoint Checkpoint) {
 			memory.kept += fresh
 		}
 	}
-	memory.account.Hold(memory.kept, 0)
+	if partial := checkpoint.Partial; partial != nil {
+		fresh, _ := memory.data.Add(partial.Output)
+		memory.kept += fresh
+	}
+	memory.account.Hold(memory.kept - checkpoint.taken)
 }
 
-// pause is asked before a checkpoint is written.
+// pause is asked before a checkpoint is written, whose text the run holds until
+// it is saved.
 func (memory *runMemory) pause(checkpoint *Checkpoint) error {
 	if memory == nil || !memory.account.Large() {
 		return nil
 	}
-	return memory.account.Take(memory.ctx, 0, memory.account.Saving(0, checkpoint.text()))
+	text := checkpoint.text()
+	text += text / 32 // It is an estimate, and what is written should fit.
+	return memory.account.Take(memory.ctx, runmemory.Ask{Data: text, Save: memory.account.Saving(0, text) - text})
+}
+
+// saveCheckpoint waits until there is memory to write a checkpoint, whose text
+// is among what the run holds already.
+func saveCheckpoint(ctx context.Context, text int64) (done func()) {
+	account := runmemory.From(ctx)
+	return account.Save(account.Saving(0, text) - text)
 }
 
 // release gives back what the run kept, for one whose account goes on: a
 // sub-workflow, whose caller counts what it was handed.
 func (memory *runMemory) release() {
 	if memory != nil {
-		memory.account.Give(memory.kept, 0)
+		memory.account.Give(memory.kept)
 		memory.kept = 0
 	}
 }
@@ -176,17 +247,8 @@ func outputsText(outputs map[string]workflow.NodeOutput) int64 {
 	return size
 }
 
-// callText is how long the input of a called workflow is. A small run's is not
-// worth measuring.
-func callText(ctx context.Context, call WorkflowCall) int64 {
-	if !runmemory.From(ctx).Large() {
-		return 0
-	}
-	return runmemory.Text(call.Items)
-}
-
-// whole asks for the memory that the texts of a whole run take, and with write
-// for that of writing them at once.
+// whole waits until there is memory for the texts of a whole run, and with write
+// for writing them at once. It refuses a run that never could.
 func (memory *runMemory) whole(result Result, rows, write bool) (done func(), err error) {
 	if !memory.large() {
 		return func() {}, nil
@@ -194,85 +256,101 @@ func (memory *runMemory) whole(result Result, rows, write bool) (done func(), er
 	size := outputsText(result.Output)
 	if rows {
 		for _, run := range result.NodeRuns {
-			size += inputText(run.Input) + outputText(run.Output)
+			texts := textsOf(run)
+			size += texts.into + texts.out
 		}
 	}
 	if write {
 		size = memory.account.Saving(0, size)
 	}
-	if err := takeToSave(memory.ctx, memory.account, size); err != nil {
+	if !write {
+		// Whoever is answered from them holds them while the rows are saved.
+		if err := memory.account.Take(memory.ctx, runmemory.Ask{Data: size}); err != nil {
+			return func() {}, err
+		}
+		return func() { memory.account.Give(size) }, nil
+	}
+	if err := memory.account.TooMuch(size); err != nil {
 		return func() {}, err
 	}
-	return func() { memory.account.Give(0, size) }, nil
+	return memory.account.Save(size), nil
 }
 
-// large reports whether the run holds much data.
+// large reports whether the run's data is counted.
 func (memory *runMemory) large() bool { return memory != nil && memory.account.Large() }
 
-// saveLarge asks for the memory that writing text takes, for a write that has
-// to happen once there is room. Only a text that can never fit is refused.
-func saveLarge(ctx context.Context, input, output int64) (done func(), err error) {
+// much reports whether a run holds so much that it is better written step by
+// step than at once.
+func (memory *runMemory) much() bool {
+	return memory != nil && memory.account.Data() > atOnce
+}
+
+// atOnce is how much data a run is written with at once.
+const atOnce = 5 << 20
+
+// saveLarge waits until there is memory to write text. In between it and done
+// nothing else may be asked for (see runmemory).
+func saveLarge(ctx context.Context, input, output int64) (done func()) {
 	account := runmemory.From(ctx)
-	saving := account.Saving(input, output)
-	if !account.Would(saving) {
+	return account.Save(account.Saving(input, output))
+}
+
+// handOver is saveLarge for the text of what a node hands to another run. It
+// can still be refused, and is then the node's error.
+func handOver(ctx context.Context, call WorkflowCall) (done func(), err error) {
+	account := runmemory.From(ctx)
+	if !account.Large() {
 		return func() {}, nil
 	}
-	if err := takeToSave(ctx, account, saving); err != nil {
+	saving := account.Saving(0, runmemory.Text(call.Items))
+	if err := account.Take(ctx, runmemory.Ask{Save: saving}); err != nil {
 		return nil, err
 	}
-	return func() { account.Give(0, saving) }, nil
+	return account.Save(saving), nil
 }
 
-func takeToSave(ctx context.Context, account *runmemory.Account, saving int64) error {
-	var tooMuch *runmemory.TooMuch
-	err := account.Take(ctx, 0, saving)
-	if errors.As(err, &tooMuch) {
-		return err
+// rowTexts is about how long the texts of a row's input and of its output are.
+type rowTexts struct{ into, out int64 }
+
+// textsOf measures them, unless the step already did.
+func textsOf(run NodeRun) rowTexts {
+	texts := run.texts
+	if texts == (rowTexts{}) {
+		texts = rowTexts{inputText(run.Input), outputText(run.Output)}
 	}
-	if err != nil {
-		account.Hold(0, saving)
-	}
-	return nil
+	texts.out += int64(len(run.Response) + len(run.Console) + len(run.AILog))
+	return texts
 }
 
-// batchSaving is what the rows of one write take on their way to the database.
-type batchSaving struct {
-	account *runmemory.Account
-	taken   int64
-	rows    int
+// rowBatch collects the rows of a large run that are saved together. A small
+// run's are counted by their text once it is written, and all fit.
+type rowBatch struct {
+	account      *runmemory.Account
+	saving, most int64
+	rows         int
 }
 
-// largeRow is a row that asks before it is saved. The ones below it, of which a
-// batch holds a few megabytes, are only counted.
-const largeRow = 256 << 10
-
-// add asks for the memory to save a row, which waits for other saves if it has
-// to. It answers false where the rows before it have to be saved first: nobody
-// waits for memory while they hold some that only they give back.
-func (saving *batchSaving) add(ctx context.Context, run NodeRun) (ready bool, err error) {
-	if !saving.account.Large() {
-		saving.rows++
-		return true, nil
+func newRowBatch(ctx context.Context) rowBatch {
+	batch := rowBatch{account: runmemory.From(ctx)}
+	if batch.account.Large() {
+		batch.most = batch.account.Batch()
 	}
-	input, output := inputText(run.Input), outputText(run.Output)
-	size := saving.account.Saving(input, output)
-	switch {
-	case input+output < largeRow:
-		saving.account.Hold(0, size)
-	case saving.rows > 0:
-		return false, nil
-	default:
-		if err := takeToSave(ctx, saving.account, size); err != nil {
-			return false, err
+	return batch
+}
+
+// add answers whether the row goes with those before it.
+func (batch *rowBatch) add(run NodeRun) bool {
+	if batch.most > 0 {
+		texts := textsOf(run)
+		saving := batch.account.Saving(texts.into, texts.out)
+		if batch.rows > 0 && batch.saving+saving > batch.most {
+			return false
 		}
+		batch.saving += saving
 	}
-	saving.taken += size
-	saving.rows++
-	return true, nil
+	batch.rows++
+	return true
 }
 
-// done gives it back.
-func (saving *batchSaving) done() {
-	saving.account.Give(0, saving.taken)
-	saving.taken, saving.rows = 0, 0
-}
+// save waits until there is memory to render and write the batch.
+func (batch *rowBatch) save() (done func()) { return batch.account.Save(batch.saving) }

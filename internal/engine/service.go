@@ -716,10 +716,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		service.applySaving(persistCtx, updated, &document)
 		return true, nil
 	}
-	saved, err := saveLarge(persistCtx, 0, outputsText(result.Output))
-	if err != nil {
-		return service.failPersist(persistCtx, tenant, record, &document, err)
-	}
+	saved := saveLarge(persistCtx, 0, outputsText(result.Output))
 	defer saved()
 	// The writer has ended, and its encoder has the last nodes' items already.
 	output, err := trace.encoder.Outputs(result.Output)
@@ -735,6 +732,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
 	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
+	saved()
 	if err != nil {
 		return true, err
 	}
@@ -1041,18 +1039,16 @@ func (service *Service) flushRows(ctx context.Context, tenant repository.TenantS
 // flushSome is flushRows for about traceBatchBytes, from the row at index on. It
 // answers where the rest starts.
 func (service *Service) flushSome(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, index int, trace *traceWriter, encoder *execution.ItemEncoder) (int, error) {
-	bytes, saving := 0, batchSaving{account: runmemory.From(ctx)}
-	defer saving.done()
+	bytes, batch, end := 0, newRowBatch(ctx), index
+	for end < len(runs) && (trace.wrote(seqBase+end+1) || batch.add(runs[end])) {
+		end++
+	}
+	defer batch.save()()
 	var stored []execution.NodeRun
 	announce := make(map[int]events.Event)
-	for ; index < len(runs) && bytes < traceBatchBytes; index++ {
+	for ; index < end && bytes < traceBatchBytes; index++ {
 		if trace.wrote(seqBase + index + 1) {
 			continue
-		}
-		if ready, err := saving.add(ctx, runs[index]); err != nil {
-			return 0, err
-		} else if !ready {
-			break
 		}
 		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1], encoder)
 		if err != nil {
@@ -1355,8 +1351,12 @@ func (writer *traceWriter) store(steps []traceStep) int {
 	taken, bytes := 0, 0
 	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
-	saving := int64(0)
-	defer func() { runmemory.From(writer.ctx).Give(0, saving) }()
+	batch, rowsOf := newRowBatch(writer.ctx), 0
+	for rowsOf < len(steps) && batch.rows < traceBatchRows && (steps[rowsOf].event != nil || batch.add(steps[rowsOf].run)) {
+		rowsOf++
+	}
+	steps = steps[:rowsOf]
+	defer batch.save()()
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]
 		taken++
@@ -1364,7 +1364,6 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			announce = append(announce, announcement{event: *step.event})
 			continue
 		}
-		saving += step.run.saving
 		rows, err := writer.service.traceRows(record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
 		if err != nil {
 			writer.service.log.Debug("live progress row could not be rendered", "execution", writer.record.ID, "node", step.run.NodeID, "error", err)
@@ -2397,7 +2396,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	}
 
 	tenant := repository.TenantScope{ID: parent.TenantID}
-	handed, err := saveLarge(ctx, 0, callText(ctx, call))
+	handed, err := handOver(ctx, call)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
@@ -2491,7 +2490,7 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err := service.AdmitWebhook(ctx, parent.TenantID); err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("start the sub-workflow in the background: %w", err)
 	}
-	handed, err := saveLarge(ctx, 0, callText(ctx, call))
+	handed, err := handOver(ctx, call)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
@@ -2561,11 +2560,11 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	// data is stored in parts here as well (see flushRows).
 	rows := make([]execution.NodeRun, 0, len(result.NodeRuns))
 	encoder := &execution.ItemEncoder{}
-	bytes, saving := 0, batchSaving{account: runmemory.From(ctx)}
-	defer saving.done()
+	bytes, end, saved := 0, 0, func() {}
+	defer func() { saved() }()
 	store := func() error {
 		_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
-		saving.done()
+		saved()
 		rows, bytes = rows[:0:0], 0
 		if err != nil {
 			return fmt.Errorf("persist sub-workflow trace: %w", err)
@@ -2573,19 +2572,15 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		return nil
 	}
 	for sequence, run := range result.NodeRuns {
-		if bytes >= traceBatchBytes {
+		if bytes >= traceBatchBytes || sequence == end {
 			if err := store(); err != nil {
 				return err
 			}
-		}
-		ready, err := saving.add(ctx, run)
-		if err == nil && !ready {
-			if err = store(); err == nil {
-				_, err = saving.add(ctx, run)
+			batch := newRowBatch(ctx)
+			for end = sequence; end < len(result.NodeRuns) && batch.add(result.NodeRuns[end]); {
+				end++
 			}
-		}
-		if err != nil {
-			return err
+			saved = batch.save()
 		}
 		var stored execution.NodeRun
 		if err := encodeTrace(&stored, encoder, "", run); err != nil {
@@ -2629,11 +2624,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 			record.Error = structuredError("execution.cancelled", runErr)
 		}
 	} else {
-		saved, err := saveLarge(ctx, 0, outputsText(result.Output))
-		if err != nil {
-			return err
-		}
-		defer saved()
+		defer saveLarge(ctx, 0, outputsText(result.Output))()
 		output, err := encoder.Outputs(result.Output)
 		if err != nil {
 			return fmt.Errorf("marshal sub-workflow output: %w", err)

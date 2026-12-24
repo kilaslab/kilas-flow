@@ -64,11 +64,11 @@ func TestGoGivesWayToWhatIsOutsideOfIt(t *testing.T) {
 	// A save in SQLite counts, and one in PostgreSQL is in another process.
 	for apart, want := range map[bool]int64{false: 600, true: 700} {
 		account := New(1000*mb, apart).Account()
-		account.Hold(0, account.Saving(0, 100*mb))
+		saved := account.Save(account.Saving(0, 100*mb))
 		if limit() != want {
 			t.Errorf("saving 100 MB (apart %t) makes it %d MB, want %d", apart, limit(), want)
 		}
-		account.Close()
+		saved()
 		if limit() != 700 {
 			t.Errorf("after the save it is %d MB, want 700", limit())
 		}
@@ -78,5 +78,26 @@ func TestGoGivesWayToWhatIsOutsideOfIt(t *testing.T) {
 	Elsewhere(5000 * mb)()
 	if debug.SetMemoryLimit(-1) != math.MaxInt64 {
 		t.Error("a process without a limit got one")
+	}
+}
+
+// What is only kept in case it is needed again goes when large runs take much of
+// the container, and is not kept again before they are done.
+func TestWhatCanBeSparedGoesFirst(t *testing.T) {
+	Container(100 * mb)
+	t.Cleanup(func() { Container(0) })
+	released := make(chan struct{}, 10)
+	defer Spare(func() { released <- struct{}{} })()
+	run := New(60*mb, true).Account()
+	if err := take(t, run, 20*mb, 0); err != nil || Short() {
+		t.Fatalf("20 of 100 MB: error = %v, short = %t", err, Short())
+	}
+	if err := take(t, run, 20*mb, 0); err != nil || !Short() {
+		t.Fatalf("40 of 100 MB: error = %v, short = %t", err, Short())
+	}
+	<-released
+	run.Close()
+	if Short() || len(released) > 0 {
+		t.Errorf("after the run: short = %t, and released again %d times", Short(), len(released))
 	}
 }

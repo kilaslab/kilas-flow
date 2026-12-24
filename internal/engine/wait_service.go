@@ -14,6 +14,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -432,7 +433,7 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 	defer account.Close()
 	if account.Would(readCopies * size) {
 		var tooMuch *runmemory.TooMuch
-		if err := account.TryTake(0, readCopies*size); errors.As(err, &tooMuch) {
+		if err := account.TryTake(runmemory.Ask{Data: readCopies * size}); errors.As(err, &tooMuch) {
 			// Nor could the run go on.
 			return ExpiredResolution{FailCode: "execution.failed", FailMessage: fmt.Sprintf("node %q cannot go on: %s", wait.NodeID, tooMuch)}, nil
 		} else if err != nil {
@@ -483,7 +484,14 @@ type ExpiredResolution struct {
 // timer wait: its input items pass through unchanged, like the in-process
 // wait node does. The checkpoint input is keyed by port; the resume carries
 // the main port's items on the node's single output.
+//
+// Beside a large checkpoint they are not written once more, only that they are
+// these: whoever goes on with the run has them there. Servers from before that
+// cannot read such a checkpoint either.
 func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
+	if bytes.HasPrefix(checkpointRaw, []byte(sharedPrefix)) {
+		return json.RawMessage(passedThrough), nil
+	}
 	head, err := readCheckpointHead(checkpointRaw)
 	if err != nil {
 		return nil, err
@@ -493,6 +501,17 @@ func timerResumeOutput(checkpointRaw []byte) (json.RawMessage, error) {
 		items = []workflow.Item{}
 	}
 	return json.Marshal(workflow.NodeOutput{items})
+}
+
+// passedThrough is the stored output of a wait whose node hands on what it was
+// given. An output with items is a list.
+const passedThrough = `{"passthrough":true}`
+
+func isPassedThrough(stored json.RawMessage) bool {
+	var output struct {
+		Passthrough bool `json:"passthrough"`
+	}
+	return len(stored) < 100 && json.Unmarshal(stored, &output) == nil && output.Passthrough
 }
 
 // approvalResumeOutput renders a human decision as the suspending node's
@@ -530,18 +549,22 @@ const readCopies = 3
 
 // readCheckpoint reads a wait's checkpoint once there is room for it.
 func (service *Service) readCheckpoint(ctx context.Context, wait *repository.Wait) (Checkpoint, error) {
-	account := runmemory.From(ctx)
-	if account.Would(readCopies * wait.CheckpointBytes) {
-		if err := account.Take(ctx, 0, readCopies*wait.CheckpointBytes); err != nil {
-			return Checkpoint{}, fmt.Errorf("node %q cannot go on: %w", wait.NodeID, err)
-		}
-		defer account.Give(0, readCopies*wait.CheckpointBytes)
+	account, taken := runmemory.From(ctx), readCopies*(wait.CheckpointBytes+int64(len(wait.ResumeOutput)))
+	if err := account.Take(ctx, runmemory.Ask{Data: taken}); err != nil {
+		return Checkpoint{}, fmt.Errorf("node %q cannot go on: %w", wait.NodeID, err)
 	}
 	raw, err := service.executions.WaitCheckpoint(ctx, wait.ID)
 	if err != nil {
+		account.Give(taken)
 		return Checkpoint{}, &unreadCheckpoint{cause: fmt.Errorf("load resume state: %w", err)}
 	}
-	return unmarshalCheckpoint(raw)
+	checkpoint, err := unmarshalCheckpoint(raw)
+	if err != nil {
+		account.Give(taken)
+		return Checkpoint{}, err
+	}
+	checkpoint.taken = taken
+	return checkpoint, nil
 }
 
 // resumeRun continues a re-queued execution from its checkpoint: the
@@ -567,7 +590,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
-	output, err := adaptStoredResumeOutput(ir, checkpoint.SuspendNode, wait.ResumeOutput)
+	output, err := adaptStoredResumeOutput(ir, checkpoint, wait.ResumeOutput)
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
@@ -602,9 +625,12 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 // completes the node. Padded to the declared count, a Wait set to continue
 // using its error output stored two streams where Resume takes one, and could
 // never resume.
-func adaptStoredResumeOutput(ir workflow.IR, nodeID string, raw json.RawMessage) (workflow.NodeOutput, error) {
+func adaptStoredResumeOutput(ir workflow.IR, checkpoint Checkpoint, raw json.RawMessage) (workflow.NodeOutput, error) {
+	nodeID := checkpoint.SuspendNode
 	var output workflow.NodeOutput
-	if err := decodeItems(raw, &output); err != nil {
+	if isPassedThrough(raw) {
+		output = workflow.NodeOutput{shareItems(checkpoint.Input[mainPortName])}
+	} else if err := decodeItems(raw, &output); err != nil {
 		return nil, fmt.Errorf("decode resume output: %w", err)
 	}
 	want := 1
@@ -827,6 +853,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	if mode == WaitModeChat {
 		keepDeliveriesUntil = expiresAt.Add(ChatSessionMargin)
 	}
+	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
 	wait, suspendedRecord, err := service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
 		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
@@ -835,6 +862,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		RunCount:   seqBase + len(result.NodeRuns),
 		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
 	})
+	saved()
 	if err != nil {
 		return true, fmt.Errorf("park execution as waiting: %w", err)
 	}
@@ -866,11 +894,8 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 // the runOnce trace loop without rewriting it: the hot path keeps its shape,
 // and the suspend path stays readable beside it.
 func (service *Service) persistTraceRow(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, run NodeRun, sequence int) error {
-	saved, err := saveLarge(ctx, inputText(run.Input), outputText(run.Output))
-	if err != nil {
-		return err
-	}
-	defer saved()
+	texts := textsOf(run)
+	defer saveLarge(ctx, texts.into, texts.out)()
 	input, err := json.Marshal(run.Input)
 	if err != nil {
 		return fmt.Errorf("marshal node %q input: %w", run.NodeID, err)

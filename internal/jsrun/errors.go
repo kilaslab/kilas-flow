@@ -125,6 +125,12 @@ func CrowdedError() error {
 	return named(ErrMemoryLimit, "code was stopped because scripts and the data of runs together nearly filled the server's memory, and it held the most of all scripts. Run it again when the others are done, give the server more memory, or lower code.javascript_max_concurrent")
 }
 
+// KilledError is a script whose process the operating system stopped because
+// memory had run out. The script need not have been the one that used it.
+func KilledError() error {
+	return named(ErrMemoryLimit, "code was stopped by the operating system because the server ran out of memory. Run it again when other runs are done, give the server more memory, or lower code.javascript_max_concurrent")
+}
+
 // EngineFaultError: see TimeLimitError. detail says what happened to the
 // engine.
 func EngineFaultError(detail string) error {

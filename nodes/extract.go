@@ -242,7 +242,7 @@ func executeExtractFromFile(ctx context.Context, ir workflow.IRNode, input workf
 			// A byte order mark is not part of the document.
 			payload = bytes.TrimPrefix(payload, []byte{0xEF, 0xBB, 0xBF})
 		}
-		extracted, err := extractBytes(itemOperation, payload, meta.MediaType, delimiter, raw)
+		extracted, err := extractBytes(ctx, itemOperation, payload, meta.MediaType, delimiter, raw)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -338,20 +338,23 @@ func firstBinary(item workflow.Item, name string) (workflow.BinaryRef, bool) {
 	return workflow.BinaryRef{}, false
 }
 
-func extractBytes(operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
+func extractBytes(ctx context.Context, operation string, payload []byte, mediaType string, delimiter rune, raw bool) (any, error) {
 	switch operation {
 	case ExtractOperationCSV:
 		// A CSV file has no types: RAW Data reads its text as it is, which
 		// is how it is always read.
-		return extractCSVRows(payload, delimiter)
+		return extractCSVRows(ctx, payload, delimiter)
 	case ExtractOperationXLSX:
-		return extractXLSXRows(payload, raw)
+		return extractXLSXRows(ctx, payload, raw)
 	case ExtractOperationODS:
-		return extractODSRows(payload, raw)
+		return extractODSRows(ctx, payload, raw)
 	case ExtractOperationToBinary:
 		return map[string]any{"dataBase64": base64.StdEncoding.EncodeToString(payload), "mimeType": mediaType}, nil
 	}
 	if operation == ExtractOperationJSON || strings.Contains(strings.ToLower(mediaType), "json") && operation != ExtractOperationPDF && operation != ExtractOperationText {
+		if err := runmemory.Gather(ctx, runmemory.Unpacked(payload)); err != nil {
+			return nil, err
+		}
 		var decoded any
 		if err := json.Unmarshal(payload, &decoded); err != nil {
 			return nil, fmt.Errorf("the file is not valid JSON: %w", err)
@@ -399,17 +402,34 @@ func extractPDFText(payload []byte) (string, error) {
 // names as its fields. A ragged row pads with empty strings rather than
 // failing the whole file, because a trailing separator on the header line is
 // common in exported data. A zero delimiter reads commas.
-func extractCSVRows(payload []byte, delimiter rune) (any, error) {
+func extractCSVRows(ctx context.Context, payload []byte, delimiter rune) (any, error) {
 	reader := csv.NewReader(bytes.NewReader(payload))
 	reader.FieldsPerRecord = -1
 	if delimiter != 0 {
 		reader.Comma = delimiter
 	}
-	rows, err := reader.ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("the file is not valid CSV: %w", err)
+	// A short row takes many times its text, so the rows are counted as they
+	// are read and the records before they are made.
+	gatherer := runmemory.Gatherer{Context: ctx}
+	var rows [][]string
+	for {
+		row, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the file is not valid CSV: %w", err)
+		}
+		if err := gatherer.Add(spreadsheetRowBytes + int64(len(row))*(spreadsheetCellBytes+csvCellBytes)); err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
 	}
-	return spreadsheetRecords(textCells(rows), false), nil
+	cells := textCells(rows)
+	if err := gatherRecords(ctx, cells); err != nil {
+		return nil, err
+	}
+	return spreadsheetRecords(cells, false), nil
 }
 
 // extractXLSXRows reads the first worksheet of an .xlsx file into the same
@@ -420,16 +440,16 @@ func extractCSVRows(payload []byte, delimiter rune) (any, error) {
 // value it stores, not as the sheet formats it (a date is its serial number,
 // a percentage its fraction); with raw on, a number comes out as a number and
 // a boolean as true or false, which is what n8n's RAW Data option gives.
-func extractXLSXRows(payload []byte, raw bool) (any, error) {
+func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error) {
 	archive, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a valid XLSX workbook: %w", err)
 	}
-	shared, err := xlsxSharedStrings(archive)
+	shared, err := xlsxSharedStrings(ctx, archive)
 	if err != nil {
 		return nil, err
 	}
-	sheet, err := xlsxFirstSheet(archive)
+	sheet, err := xlsxFirstSheet(ctx, archive)
 	if err != nil {
 		return nil, err
 	}
@@ -441,6 +461,7 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 	cellType := ""
 	cellColumn := -1
 	cells := 0
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -512,6 +533,9 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 				if cells++; cells > xlsxMaxCells {
 					return nil, errXLSXTooManyCells()
 				}
+				if err := gatherer.Add(spreadsheetRowBytes + int64(len(current))*spreadsheetCellBytes); err != nil {
+					return nil, err
+				}
 				rows = append(rows, current)
 			}
 		case xml.CharData:
@@ -526,6 +550,9 @@ func extractXLSXRows(payload []byte, raw bool) (any, error) {
 	// than the file holds.
 	if spreadsheetRecordCells(rows) > xlsxMaxCells {
 		return nil, errXLSXTooManyCells()
+	}
+	if err := gatherRecords(ctx, rows); err != nil {
+		return nil, err
 	}
 	return spreadsheetRecords(rows, raw), nil
 }
@@ -611,12 +638,12 @@ func xlsxReadCell(cellType, text string, shared []string) sheetCell {
 
 // xlsxSharedStrings reads the workbook's shared string table, which is where
 // text cells are stored.
-func xlsxSharedStrings(archive *zip.Reader) ([]string, error) {
+func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, error) {
 	file, found := findZipFile(archive, "xl/sharedStrings.xml")
 	if !found {
 		return nil, nil
 	}
-	data, err := readZipFile(file)
+	data, err := readZipFile(ctx, file)
 	if err != nil {
 		return nil, fmt.Errorf("the workbook's shared strings are not readable: %w", err)
 	}
@@ -656,13 +683,13 @@ func xlsxSharedStrings(archive *zip.Reader) ([]string, error) {
 // maps sheet names to parts, and sheet1.xml is the first entry in every
 // producer this import has to read; falling back to any xl/worksheets part
 // covers the rest.
-func xlsxFirstSheet(archive *zip.Reader) ([]byte, error) {
+func xlsxFirstSheet(ctx context.Context, archive *zip.Reader) ([]byte, error) {
 	if file, found := findZipFile(archive, "xl/worksheets/sheet1.xml"); found {
-		return readZipFile(file)
+		return readZipFile(ctx, file)
 	}
 	for _, file := range archive.File {
 		if strings.HasPrefix(file.Name, "xl/worksheets/") && strings.HasSuffix(file.Name, ".xml") {
-			return readZipFile(file)
+			return readZipFile(ctx, file)
 		}
 	}
 	return nil, fmt.Errorf("the workbook has no worksheet")
@@ -694,7 +721,7 @@ func errZipPartTooLarge(name string) error {
 // readZipFile reads one part of a workbook, refusing one that says it unpacks
 // past xlsxMaxPartBytes before inflating it, and one that unpacks past it
 // while saying otherwise.
-func readZipFile(file *zip.File) ([]byte, error) {
+func readZipFile(ctx context.Context, file *zip.File) ([]byte, error) {
 	if file.UncompressedSize64 > xlsxMaxPartBytes {
 		return nil, errZipPartTooLarge(file.Name)
 	}
@@ -703,7 +730,7 @@ func readZipFile(file *zip.File) ([]byte, error) {
 		return nil, err
 	}
 	defer handle.Close()
-	data, err := io.ReadAll(io.LimitReader(handle, xlsxMaxPartBytes+1))
+	data, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(handle, xlsxMaxPartBytes+1)))
 	if err != nil {
 		return nil, err
 	}

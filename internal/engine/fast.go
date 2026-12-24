@@ -161,7 +161,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 	}
 	service.fast = &fastRuns{
 		options: options, slots: newFastSlots(options.Concurrency),
-		recorder:    newFastRecorder(store, service.storeAnswers, service.log),
+		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),

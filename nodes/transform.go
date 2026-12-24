@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -188,6 +189,8 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 	}
 	destination := textOf(ir.Parameters["destinationFieldName"])
 
+	// One long list is many items, each with a map of its own.
+	gatherer := runmemory.Gatherer{Context: ctx}
 	items := []workflow.Item{}
 	for index, item := range input["main"] {
 		carried := splitOutCarried(ir.Parameters, item, fields)
@@ -218,6 +221,9 @@ func executeSplitOut(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 				// The origin was lost upstream, but the hop to the item that
 				// carried the list is still exact, and `$('X').item` walks it.
 				built.Paired.From = item.Paired.From
+			}
+			if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			items = append(items, built)
 		}

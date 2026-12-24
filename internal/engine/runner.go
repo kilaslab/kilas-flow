@@ -711,6 +711,8 @@ type NodeRun struct {
 	Input  workflow.NodeInput
 	Output workflow.NodeOutput
 	Error  error
+	// texts is how long the texts of Input and Output are, if known.
+	texts rowTexts
 	// Attempt is 1 for a first try and increments per retry. Every attempt is
 	// its own row: the persistence layer has carried an Attempt column with a
 	// unique index on (execution, node, attempt) since V1, and the service
@@ -758,8 +760,6 @@ type NodeRun struct {
 	// starts when it finishes.
 	StartedAt  time.Time
 	FinishedAt time.Time
-	// saving is the memory set aside for saving this row (runMemory).
-	saving int64
 }
 
 // Result contains node data in execution order and outputs of graph leaves.
@@ -1411,7 +1411,7 @@ func (state *runState) record(run NodeRun, request *Request) {
 	if run.StartedAt.IsZero() {
 		run.StartedAt = run.FinishedAt
 	}
-	state.memory.row(&run, request.NodeRunSink != nil)
+	state.memory.row(&run)
 	state.result.NodeRuns = append(state.result.NodeRuns, run)
 	if request.NodeRunSink == nil {
 		return
@@ -2018,10 +2018,27 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
 
+// otherEnds answers how long the run's output is so far besides this node's, or
+// is nil for a node whose output is none of it.
+func (state *runState) otherEnds(graph preparedGraph, nodeID string) func() int64 {
+	if len(graph.outgoing[nodeID]) > 0 {
+		return nil
+	}
+	return func() int64 {
+		size := int64(0)
+		for ended, output := range state.result.Output {
+			if ended != nodeID {
+				size += outputText(output)
+			}
+		}
+		return size
+	}
+}
+
 // completeUnrun completes a node that has its output without being invoked,
-// unless there is no room for it.
+// or put together from what its items gave, unless there is no room for it.
 func (state *runState) completeUnrun(ctx context.Context, graph preparedGraph, node workflow.IRNode, output workflow.NodeOutput, run NodeRun, request *Request) error {
-	if err := state.memory.keep(ctx, run.Input, output); err != nil {
+	if err := state.memory.keep(ctx, run.Input, output, state.otherEnds(graph, node.ID), nil); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: run.Input, Error: err, ErrorCode: "node.failed"}, request)
 		return nodeFailure(node, err)
 	}
@@ -2060,8 +2077,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 			if outcomes.failed() == len(outcomes) {
 				run.ErrorCode = "node.failed"
 			}
-			state.complete(graph, node, input, assembled, run, request)
-			return nil, nil
+			return nil, state.completeUnrun(ctx, graph, node, assembled, run, request)
 		}
 		if policy.onError == errorStop {
 			// The console is kept on a failure too: what the code printed
@@ -2175,18 +2191,20 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
-		stepCtx, endStep := state.memory.step(nodeCtx)
+		stepCtx, step := state.memory.step(nodeCtx)
 		execution.keep = state.memory.gatherer(stepCtx)
-		output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
+		if err = state.memory.input(stepCtx, input); err == nil {
+			output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
+		}
 		cancel()
-		endStep()
 		jsonNumbers(output)
 		if err == nil {
 			// The run is about to hold what the node put out, until it ends.
-			if err = state.memory.keep(ctx, input, output); err != nil {
+			if err = state.memory.keep(ctx, input, output, state.otherEnds(graph, node.ID), step); err != nil {
 				output = nil
 			}
 		}
+		step.End()
 		err = secrets.scrub(err)
 		var suspended *SuspendError
 		if err != nil && errors.As(err, &suspended) {
@@ -2297,6 +2315,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 	errorPort := errorPortIndex(node)
 	sources := lineageSources(graph.incoming[node.ID], input)
 	firstCause, failed, capture := progress.firstCause, progress.failed, progress.capture
+	defer state.memory.byItem(input, assembled)()
 	for position := progress.next; position < len(items); position++ {
 		item := items[position]
 		// Where this item's output will start on each port, so what it adds

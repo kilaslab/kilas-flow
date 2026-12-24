@@ -7,8 +7,28 @@
 // more than there is at all is refused, and fails like any run whose step
 // failed. One that would fit without its neighbours waits for them.
 //
-// Runs with little data, nearly all, are only counted: they never ask, and they
-// never wait.
+// Runs with little data, nearly all, are not counted: they never wait.
+//
+// # Why every wait ends
+//
+// What a run asks for is either data, which it holds until it ends, or the
+// memory for a save, which it holds while something is written.
+//
+//  1. Whoever saves asks for all of it just before the write, gives it back
+//     right after it, and asks for nothing in between. So a save under way
+//     always ends, and those that wait for it take their turns.
+//  2. A run says how much its saves will take when it asks for the data that is
+//     saved (Ask.Save), and data is only given while the largest of these still
+//     fits beside it. So a save waits for other saves, and never for data. One
+//     that nobody foresaw goes ahead after a moment, when no other is under way.
+//  3. A run waits for data while a save or another large run goes on. When all
+//     that hold data wait for more, nobody would give any back: the last to
+//     come is refused, fails, and gives back what it holds.
+//  4. A wait ends with its context, and after longestWait in any case, for what
+//     the pool cannot see, such as a run that waits for the answer of another.
+//
+// Everything is decided under one lock, by settle, after each change: who waits
+// is given what it waits for there, and is not woken to look for itself.
 package runmemory
 
 import (
@@ -16,38 +36,54 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
+	"runtime/metrics"
+	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // Setting is the setting that says how much there is.
 const Setting = "execution.run_memory_mb"
 
-// smallest is how much a run may hold before it has to ask, on a server with
-// little memory. smallShare is the same as a share of what there is.
+// A run is counted, and has to ask, once it holds more than small. So is one
+// with a save of more than smallSave: the same text a thousand times is one in
+// memory, and a thousand in the database.
 const (
-	smallest   = 1 << 20
-	smallShare = 64
+	small     = 1 << 20
+	smallSave = 8 << 20
+)
+
+var (
+	// longestWait is how long a run waits for data. The worker it occupies is
+	// one that small runs could use.
+	longestWait = 2 * time.Minute
+	// saveWait is how long a save that nobody foresaw waits for data to be
+	// given back before it goes ahead.
+	saveWait = 5 * time.Second
 )
 
 // Pool is the memory that large runs share. A nil Pool has no end.
 type Pool struct {
 	limit int64
-	small int64
 	// apart is set where a large row's input and output are saved one after
 	// the other (see Saving).
 	apart bool
 
 	mu sync.Mutex
-	// taken is what the large runs hold, and saving how much of it goes when a
-	// save is done.
-	taken, saving int64
-	// told is what elsewhere knows of saving.
-	told int64
-	// large and waiting count the runs that hold a part of taken, and those of
-	// them that wait for more.
-	large, waiting int
-	// given is closed, and made anew, when somebody gives something back.
-	given chan struct{}
+	// data is what the large runs hold, and saving what the saves under way do.
+	data, saving int64
+	large        map[*Account]struct{}
+	// known is what the shortage knows of the two.
+	known int64
+	// garbage is what was given back since the collection that began after
+	// cycle.
+	garbage int64
+	cycle   uint64
+	// asking wait for data, and savers for the memory to save, first come
+	// first.
+	asking, savers []*waiter
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -57,23 +93,36 @@ func New(limit int64, apart bool) *Pool {
 	if limit <= 0 {
 		return nil
 	}
-	return &Pool{limit: limit, small: max(smallest, limit/smallShare), apart: apart, given: make(chan struct{})}
+	return &Pool{limit: limit, apart: apart, large: map[*Account]struct{}{}}
 }
 
 // Account is what one run holds, its sub-workflows included. A nil Account
-// holds nothing and may take anything.
+// holds nothing and may take anything. The pool's lock guards it.
 type Account struct {
 	pool *Pool
+	data int64
+	// save is the most that one of its saves takes, as far as it said.
+	save int64
+	// waits is how many of the run's steps wait for data.
+	waits  int
+	closed bool
+}
 
-	mu           sync.Mutex
-	held, saving int64
-	// known and knownSaving are what the pool counts of them: all of it once
-	// the run is large, and nothing before.
-	known, knownSaving int64
-	// waiters is how many of the run's steps wait. Only a run that calls
-	// several sub-workflows at once has more than one.
-	waiters int
-	closed  bool
+// Ask is what a run asks for.
+type Ask struct {
+	// Data is what it is about to hold, and Back what it lets go of for it.
+	Data, Back int64
+	// Save is what the largest save will take that this leads to.
+	Save int64
+}
+
+// waiter is somebody who waits, until answer has why it was refused, or nil.
+type waiter struct {
+	account *Account
+	ask     Ask
+	bytes   int64
+	since   time.Time
+	answer  chan error
 }
 
 // Account is a new run's.
@@ -90,212 +139,376 @@ type TooMuch struct{ Need, Limit int64 }
 func (err *TooMuch) Error() string {
 	return fmt.Sprintf("the run holds too much data for this server: to keep and save it takes about %d MB of memory, and runs may take %d MB. "+
 		"Let a sub-workflow do a part of the work, since its data is let go when it ends, give the server more memory, or raise %s",
-		megabytes(err.Need), megabytes(err.Limit), Setting)
+		max(megabytes(err.Need), megabytes(err.Limit)+1), megabytes(err.Limit), Setting)
 }
 
-// ErrBusy is a run that would have to wait for runs that wait for it.
+// ErrBusy is a run that would have to wait for runs that wait for it, or that
+// waited for long enough.
 var ErrBusy = errors.New("the run holds much data, and other large runs hold the memory it needs to go on. Run it again when they are done, give the server more memory, or raise " + Setting)
 
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
-// Large reports whether the run has to ask before it takes more.
-func (account *Account) Large() bool { return account.Would(0) }
-
-// Would reports whether it would have to with more bytes than it holds.
-func (account *Account) Would(more int64) bool {
+// Large reports whether the run is counted.
+func (account *Account) Large() bool {
 	if account == nil {
 		return false
 	}
-	account.mu.Lock()
-	defer account.mu.Unlock()
-	return account.held+more > account.pool.small
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.counted()
 }
 
-// Take adds bytes to what the run holds, and saving, which goes once a save is
-// done (see Give). It waits while other large runs, or saves of its own that
-// are still under way, hold what this one needs, for as long as ctx allows.
-func (account *Account) Take(ctx context.Context, bytes, saving int64) error {
-	if account == nil || bytes+saving <= 0 {
+// counted is Large for who holds the lock.
+func (account *Account) counted() bool {
+	_, counted := account.pool.large[account]
+	return counted
+}
+
+// Would reports whether it would be with more bytes than it holds.
+func (account *Account) Would(more int64) bool { return account != nil && account.Data()+more > small }
+
+// Data is what the run holds.
+func (account *Account) Data() int64 {
+	if account == nil {
+		return 0
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.data
+}
+
+// Take asks for data. It waits while other large runs hold it, for as long as
+// ctx allows, and whatever ctx says takes what is there. The caller must not
+// have a save under way.
+func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
+	if account == nil {
 		return nil
 	}
 	pool := account.pool
-	for {
-		given, err := account.try(bytes, saving)
-		if given == nil {
-			account.pool.settle(saving)
-			return err
-		}
-		select {
-		case <-given:
-			err = nil
-		case <-ctx.Done():
-			err = ctx.Err()
-		}
-		account.mu.Lock()
-		pool.mu.Lock()
-		if account.waiters--; account.waiters == 0 && account.known > 0 {
-			pool.waiting--
-		}
-		pool.mu.Unlock()
-		account.mu.Unlock()
-		if err != nil {
-			return err
-		}
+	pool.mu.Lock()
+	after := account.data + ask.Data - ask.Back
+	ask.Save = max(ask.Save, account.save)
+	counted := after > small || ask.Save > smallSave
+	if counted {
+		ask.Save = max(ask.Save, pool.batch())
 	}
+	if account.closed || !counted || ask.Data <= ask.Back && ask.Save <= account.save {
+		account.set(after, ask.Save)
+		pool.settle()
+		pool.mu.Unlock()
+		return nil
+	}
+	if need := after + ask.Save; need > pool.limit {
+		pool.mu.Unlock()
+		return &TooMuch{Need: need, Limit: pool.limit}
+	}
+	waiting := &waiter{account: account, ask: ask, answer: make(chan error, 1)}
+	pool.asking = append(pool.asking, waiting)
+	account.waits++
+	pool.settle()
+	pool.mu.Unlock()
+	defer func() {
+		if refused == nil {
+			pool.collect()
+		}
+	}()
+	select {
+	case err := <-waiting.answer:
+		return err
+	default:
+	}
+	limit := time.NewTimer(longestWait)
+	defer limit.Stop()
+	var ended error
+	select {
+	case err := <-waiting.answer:
+		return err
+	case <-ctx.Done():
+		ended = context.Cause(ctx)
+	case <-limit.C:
+		ended = ErrBusy
+	}
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	place := slices.Index(pool.asking, waiting)
+	if place < 0 {
+		// Answered in the meantime.
+		return <-waiting.answer
+	}
+	pool.asking = slices.Delete(pool.asking, place, place+1)
+	account.waits--
+	pool.settle()
+	return ended
 }
 
 // TryTake is Take for somebody who has other work to do than to wait. It answers
 // ErrBusy where Take would have waited.
-func (account *Account) TryTake(bytes, saving int64) error {
-	now, cancel := context.WithCancel(context.Background())
-	cancel()
-	err := account.Take(now, bytes, saving)
-	if errors.Is(err, context.Canceled) {
-		return ErrBusy
-	}
-	return err
+func (account *Account) TryTake(ask Ask) error {
+	now, cancel := context.WithCancelCause(context.Background())
+	cancel(ErrBusy)
+	return account.Take(now, ask)
 }
 
-// try takes the memory if it is there. If the run has to wait it answers what
-// to wait for.
-func (account *Account) try(bytes, saving int64) (<-chan struct{}, error) {
-	pool := account.pool
-	account.mu.Lock()
-	defer account.mu.Unlock()
-	held := account.held + bytes + saving
-	if account.closed || held <= pool.small {
-		account.held, account.saving = held, account.saving+saving
-		return nil, nil
-	}
-	if held-account.saving > pool.limit {
-		return nil, &TooMuch{Need: held - account.saving, Limit: pool.limit}
-	}
-	pool.mu.Lock()
-	defer pool.mu.Unlock()
-	if pool.taken-account.known+held <= pool.limit {
-		account.held, account.saving = held, account.saving+saving
-		account.tell()
-		return nil, nil
-	}
-	others, waiting := pool.large, pool.waiting
-	if account.known > 0 {
-		others--
-		if account.waiters > 0 {
-			waiting--
-		}
-	}
-	if pool.saving == 0 && waiting >= others {
-		// Everybody else who holds something waits, and nothing is being
-		// saved: nobody would give anything back.
-		return nil, ErrBusy
-	}
-	if account.waiters++; account.waiters == 1 && account.known > 0 {
-		pool.waiting++
-	}
-	return pool.given, nil
-}
-
-// Hold is Take for what the run has already, whatever there is.
-func (account *Account) Hold(bytes, saving int64) {
-	if account == nil {
+// Hold counts what the run has already, whatever there is.
+func (account *Account) Hold(bytes int64) {
+	if account == nil || bytes == 0 {
 		return
 	}
-	defer account.pool.settle(saving)
-	account.mu.Lock()
-	defer account.mu.Unlock()
-	account.held, account.saving = account.held+bytes+saving, account.saving+saving
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
-	account.tell()
+	account.set(account.data+bytes, account.save)
+	account.pool.settle()
 }
 
 // Give takes back what Take or Hold added.
-func (account *Account) Give(bytes, saving int64) {
-	if account == nil || bytes+saving <= 0 {
-		return
-	}
-	defer account.pool.settle(saving)
-	account.mu.Lock()
-	defer account.mu.Unlock()
-	if account.closed {
-		return
-	}
-	account.held, account.saving = account.held-bytes-saving, account.saving-saving
-	if account.known == 0 {
-		return
-	}
-	account.pool.mu.Lock()
-	defer account.pool.mu.Unlock()
-	account.tell()
-}
+func (account *Account) Give(bytes int64) { account.Hold(-bytes) }
 
 // Close gives back everything the run holds, when it is over.
 func (account *Account) Close() {
 	if account == nil {
 		return
 	}
-	defer account.pool.settle(1)
-	account.mu.Lock()
-	defer account.mu.Unlock()
-	account.held, account.saving, account.closed = 0, 0, true
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
-	account.tell()
+	account.set(0, 0)
+	account.closed = true
+	account.pool.settle()
 }
 
-// tell has the pool count what the run holds now. The caller holds both locks.
-func (account *Account) tell() {
-	pool := account.pool
-	known, saving := account.held, account.saving
-	if known <= pool.small || account.closed {
-		known, saving = 0, 0
+// Save asks for what a write takes (see Saving), and waits for the saves before
+// it. done gives it back, once the write is over. In between the caller must
+// neither take data nor save anything else, or it could wait for itself.
+//
+// It has no error: what is saved is in memory already, so there is no use in
+// refusing the write. Too much to save is refused with the data.
+func (account *Account) Save(bytes int64) (done func()) {
+	if account == nil || bytes <= 0 {
+		return func() {}
 	}
-	if known == account.known && saving == account.knownSaving {
+	pool := account.pool
+	waiting := &waiter{account: account, bytes: bytes, since: time.Now(), answer: make(chan error, 1)}
+	pool.mu.Lock()
+	if !account.counted() && bytes <= smallSave {
+		pool.mu.Unlock()
+		return func() {}
+	}
+	pool.savers = append(pool.savers, waiting)
+	pool.settle()
+	pool.mu.Unlock()
+	select {
+	case <-waiting.answer:
+	default:
+		again := time.NewTicker(saveWait)
+		for granted := false; !granted; {
+			select {
+			case <-waiting.answer:
+				granted = true
+			case <-again.C:
+				pool.mu.Lock()
+				pool.settle()
+				pool.mu.Unlock()
+			}
+		}
+		again.Stop()
+	}
+	pool.collect()
+	written := pool.elsewhere(bytes)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			written()
+			pool.mu.Lock()
+			defer pool.mu.Unlock()
+			pool.saving -= bytes
+			if pool.apart {
+				pool.letGo(bytes)
+			} else {
+				pool.letGo(bytes / savedCopies) // The rest was SQLite's, not Go's.
+			}
+			pool.settle()
+		})
+	}
+}
+
+// set has the pool count what the run holds now. The caller holds the lock.
+func (account *Account) set(data, save int64) {
+	if account.closed {
 		return
 	}
-	switch {
-	case known > 0 && account.known == 0:
-		pool.large++
-		if account.waiters > 0 {
-			pool.waiting++
-		}
-	case known == 0 && account.known > 0:
-		pool.large--
-		if account.waiters > 0 {
-			pool.waiting--
-		}
+	pool := account.pool
+	if account.counted() {
+		pool.data -= account.data
+		delete(pool.large, account)
 	}
-	less := known < account.known
-	pool.taken += known - account.known
-	pool.saving += saving - account.knownSaving
-	account.known, account.knownSaving = known, saving
-	if less {
-		close(pool.given)
-		pool.given = make(chan struct{})
+	pool.letGo(account.data - data)
+	account.data, account.save = data, save
+	if data > small || save > smallSave {
+		pool.data += data
+		pool.large[account] = struct{}{}
 	}
 }
 
-// settle is called after a change of what is being saved, without a lock. What
-// SQLite takes of it is not Go's; PostgreSQL is in a process of its own.
-func (pool *Pool) settle(saving int64) {
-	if pool.apart || saving == 0 {
+// settle gives those who wait what they can have, and refuses the last of them
+// if nothing would ever be given back. The caller holds the lock.
+func (pool *Pool) settle() {
+	defer pool.told()
+	for len(pool.savers) > 0 && pool.maySave(pool.savers[0]) {
+		pool.saving += pool.savers[0].bytes
+		pool.savers[0].answer <- nil
+		pool.savers = slices.Delete(pool.savers, 0, 1)
+	}
+	if len(pool.asking) == 0 {
+		return
+	}
+	saves := pool.largestSave()
+	for _, waiting := range pool.savers {
+		saves = max(saves, waiting.bytes)
+	}
+	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool {
+		account, ask := waiting.account, waiting.ask
+		data := pool.data + ask.Data - ask.Back
+		if !account.counted() {
+			data += account.data
+		}
+		if data+max(saves, pool.saving, ask.Save) > pool.limit {
+			return false
+		}
+		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
+		saves = max(saves, ask.Save)
+		account.waits--
+		waiting.answer <- nil
+		return true
+	})
+	for len(pool.asking) > 0 && pool.saving == 0 && len(pool.savers) == 0 && pool.stuck() {
+		// The last to come is refused, and with it the other steps of its run
+		// that wait. Refusing a run that holds nothing would give nothing back.
+		for index, waiting := range slices.Backward(pool.asking) {
+			if waiting.account.counted() {
+				pool.asking = slices.Delete(pool.asking, index, index+1)
+				waiting.account.waits--
+				waiting.answer <- ErrBusy
+				break
+			}
+		}
+	}
+}
+
+// told tells who keeps what might be used again how much there is left.
+func (pool *Pool) told() {
+	now := pool.data + pool.saving
+	if now == pool.known {
+		return
+	}
+	short.take(now - pool.known)
+	pool.known = now
+}
+
+// letGo counts what is garbage from now on. The caller holds the lock.
+func (pool *Pool) letGo(bytes int64) {
+	if bytes > 0 && short.most.Load() > 0 {
+		pool.garbage += bytes
+		pool.cycle = cycles()
+	}
+}
+
+// collect is called by who was given memory, before using it. What was given
+// back is still there until the next collection. Where a container limits the
+// memory, Go is made to collect before the two together are more than there is:
+// it would do so a moment later by itself, and be that moment too late.
+func (pool *Pool) collect() {
+	if short.most.Load() == 0 {
 		return
 	}
 	pool.mu.Lock()
-	change := pool.saving*sqliteCopies/savedCopies - pool.told
-	pool.told += change
+	due := pool.garbage > pool.limit/16 && pool.data+pool.saving+pool.garbage > pool.limit
+	// The first of the two may have been under way when it was given back.
+	if due && cycles() >= pool.cycle+2 {
+		due, pool.garbage = false, 0
+	}
+	if due {
+		pool.garbage = 0
+	}
 	pool.mu.Unlock()
-	elsewhere.change(change)
+	if due {
+		runtime.GC()
+	}
 }
 
-// Taken is what large runs hold now, and Limit what they may.
+// cycles is how many collections there were.
+func cycles() uint64 {
+	samples := []metrics.Sample{{Name: "/gc/cycles/total:gc-cycles"}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64()
+}
+
+// stuck reports whether everybody who holds data waits for more.
+func (pool *Pool) stuck() bool {
+	for account := range pool.large {
+		if account.waits == 0 {
+			return false
+		}
+	}
+	return len(pool.large) > 0
+}
+
+// maySave reports whether a save may go ahead now.
+func (pool *Pool) maySave(waiting *waiter) bool {
+	return pool.data+pool.saving+waiting.bytes <= pool.limit || pool.saving == 0 && time.Since(waiting.since) >= saveWait
+}
+
+// largestSave is the most that a save may take that a run said it will make.
+func (pool *Pool) largestSave() int64 {
+	most := int64(0)
+	for account := range pool.large {
+		most = max(most, account.save)
+	}
+	return most
+}
+
+// batch is what the small rows of a run may take that are saved together.
+func (pool *Pool) batch() int64 { return min(12<<20, pool.limit/16) }
+
+// Batch is how much of a large run's rows is saved together: as much as its
+// largest row takes, or a few megabytes.
+func (account *Account) Batch() int64 {
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return max(account.save, account.pool.batch())
+}
+
+// TooMuch is an error if the run can never save so much beside what it holds.
+func (account *Account) TooMuch(save int64) error {
+	if account == nil || account.Data()+save <= account.pool.limit {
+		return nil
+	}
+	return &TooMuch{Need: account.Data() + save, Limit: account.pool.limit}
+}
+
+// elsewhere counts what SQLite takes of a save, which is not Go's. PostgreSQL is
+// in a process of its own.
+func (pool *Pool) elsewhere(save int64) (done func()) {
+	if pool.apart {
+		return func() {}
+	}
+	return Elsewhere(save * sqliteCopies / savedCopies)
+}
+
+// Limit is what large runs may take, or 0 without one.
+func (pool *Pool) Limit() int64 {
+	if pool == nil {
+		return 0
+	}
+	return pool.limit
+}
+
+// Taken is what large runs hold and save now.
 func (pool *Pool) Taken() int64 {
 	if pool == nil {
 		return 0
 	}
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
-	return pool.taken
+	return pool.data + pool.saving
 }
 
 // Saving is about how much memory it takes to save a row with this much text
@@ -315,16 +528,16 @@ func (account *Account) Saving(input, output int64) int64 {
 // the run's lease is renewed.
 func (account *Account) Input(text []byte) (done func()) {
 	bytes := int64(len(text))
-	if account == nil || bytes < smallest {
+	if account == nil || bytes < small {
 		return func() {}
 	}
-	account.Hold(bytes, 0)
+	account.Hold(bytes)
 	rewritten := func() {}
 	if !account.pool.apart {
 		rewritten = Elsewhere(sqliteCopies * bytes)
 	}
 	return func() {
-		account.Give(bytes, 0)
+		account.Give(bytes)
 		rewritten()
 	}
 }
@@ -380,10 +593,19 @@ func (step *Step) End() {
 	if step == nil {
 		return
 	}
+	step.account.Give(step.Handed())
+}
+
+// Handed is what the step gathered, for the caller to give back.
+func (step *Step) Handed() int64 {
+	if step == nil {
+		return 0
+	}
 	step.mu.Lock()
 	defer step.mu.Unlock()
-	step.account.Give(step.taken, 0)
+	taken := step.taken
 	step.taken = 0
+	return taken
 }
 
 // Gathering reports whether ctx is a step's whose run is counted.
@@ -398,16 +620,16 @@ const gatherEvery = 1 << 20
 // Gatherer calls Gather for a step that gathers in small pieces.
 type Gatherer struct {
 	Context context.Context
-	pending int64
+	// pending is atomic because an agent's tools run beside each other.
+	pending atomic.Int64
 }
 
 // Add counts bytes more.
 func (gatherer *Gatherer) Add(bytes int64) error {
-	if gatherer.pending += bytes; gatherer.pending < gatherEvery {
+	if gatherer.pending.Add(bytes) < gatherEvery {
 		return nil
 	}
-	bytes, gatherer.pending = gatherer.pending, 0
-	return Gather(gatherer.Context, bytes)
+	return Gather(gatherer.Context, gatherer.pending.Swap(0))
 }
 
 // Reader is source for a step that keeps what it reads.
@@ -435,7 +657,7 @@ func Gather(ctx context.Context, bytes int64) error {
 	if step == nil {
 		return nil
 	}
-	if err := step.account.Take(ctx, bytes, 0); err != nil {
+	if err := step.account.Take(ctx, Ask{Data: bytes}); err != nil {
 		return err
 	}
 	step.mu.Lock()

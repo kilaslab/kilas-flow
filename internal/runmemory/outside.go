@@ -5,6 +5,7 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"sync"
+	"sync/atomic"
 )
 
 // elsewhere makes room for memory that is not this process's Go: SQLite's copies
@@ -36,6 +37,9 @@ const (
 	// is for what nobody counts, and for how much changes between two readings.
 	filledShare  = 0.8
 	crowdedShare = 0.85
+	// shortShare is the part that large runs, SQLite and scripts have from
+	// which on nothing is kept that only might be used again.
+	shortShare = 0.3
 	// worthwhile is the part of the container a script holds at least before it
 	// has to go: without a small one there would be no more room than with it.
 	worthwhile = 12
@@ -47,6 +51,8 @@ func Container(bytes int64) {
 	elsewhere.mu.Lock()
 	defer elsewhere.mu.Unlock()
 	elsewhere.container = bytes
+	short.most.Store(int64(float64(bytes) * shortShare))
+	short.take(0)
 }
 
 // Meter is what one thing outside of Go takes, as last read.
@@ -76,6 +82,54 @@ func (meter *Meter) set(bytes int64, last bool) {
 // Crowded reports whether everything together no longer fits into the container,
 // whatever Go gives back, and this is the largest of what is metered.
 func (meter *Meter) Crowded() bool { return elsewhere.crowded(meter) }
+
+// shortage is whether memory runs short, and what can go then without a loss. It
+// has no part in the lock above, under which Go may be told to collect.
+type shortage struct {
+	// most is the part of the container to be taken before it does, or 0 where
+	// nothing limits it. taken is what large runs, SQLite and scripts have.
+	most, taken atomic.Int64
+	is          atomic.Bool
+
+	mu    sync.Mutex
+	spare map[*func()]struct{}
+}
+
+var short shortage
+
+// Spare registers release, which lets go of what is only kept for the next one
+// that needs it. It is called when large runs take much of the container.
+func Spare(release func()) (done func()) {
+	short.mu.Lock()
+	defer short.mu.Unlock()
+	if short.spare == nil {
+		short.spare = map[*func()]struct{}{}
+	}
+	short.spare[&release] = struct{}{}
+	return func() {
+		short.mu.Lock()
+		defer short.mu.Unlock()
+		delete(short.spare, &release)
+	}
+}
+
+// Short reports whether nothing should be kept that only might be used again.
+func Short() bool { return short.is.Load() }
+
+// take counts what is taken, and has what can be spared let go of when memory
+// gets short.
+func (shortage *shortage) take(by int64) {
+	taken, most := shortage.taken.Add(by), shortage.most.Load()
+	is := most > 0 && taken > most
+	if was := shortage.is.Swap(is); was || !is {
+		return
+	}
+	shortage.mu.Lock()
+	defer shortage.mu.Unlock()
+	for release := range shortage.spare {
+		go (*release)()
+	}
+}
 
 // Elsewhere says that something outside of Go takes bytes until done is called.
 func Elsewhere(bytes int64) (done func()) {
@@ -118,6 +172,7 @@ func (outside *outside) change(by int64) {
 	outside.mu.Lock()
 	defer outside.mu.Unlock()
 	outside.bytes += by
+	short.take(by)
 	limit := outside.limit
 	if limit == 0 {
 		if outside.container <= 0 || outside.bytes < outsideStep {

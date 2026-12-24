@@ -255,7 +255,7 @@ func finishedRun(id string) repository.FinishedRun {
 }
 
 func recorderOn(store *ledger) *fastRecorder {
-	return newFastRecorder(store, store.healthy, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newFastRecorder(store, store.healthy, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 }
 
 func closeRecorder(t *testing.T, recorder *fastRecorder, within time.Duration) int {

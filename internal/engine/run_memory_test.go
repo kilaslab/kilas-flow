@@ -249,7 +249,7 @@ func TestManyStepsAddUpToTooMuch(t *testing.T) {
 	if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), runmemory.Setting) {
 		t.Fatalf("a run of 84 MB is %s with %s", record.Status, record.Error)
 	}
-	if stored := len(record.NodeRuns); stored < 5 || stored > 9 {
+	if stored := len(record.NodeRuns); stored < 4 || stored > 9 {
 		t.Errorf("%d steps are stored, want those that fit and the one that did not", stored)
 	}
 	setup.idle(t)
@@ -324,7 +324,7 @@ func TestAPauseAsksForItsCheckpoint(t *testing.T) {
 	}
 	setup.idle(t)
 	// Each step fits, and their checkpoint, which holds them all, does not.
-	large := setup.save(t, chainOf("Does not", "a test.fill 7", "b test.fill 7", "c test.fill 7", "hold test.hold", "after test.little"))
+	large := setup.save(t, chainOf("Does not", "a test.fill 7", "b test.fill 7", "c test.fill 5", "hold test.hold", "after test.little"))
 	setup.tooMuch(t, setup.settle(t, setup.queue(t, large)), "hold")
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -631,6 +632,9 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	responseType := response.Header.Get("Content-Type")
 
 	if !storesAFile(format, responseType, request.Binaries != nil) {
+		if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		return decodeItems(response, contents, format, responseType, parameters), nil
 	}
 
@@ -1100,9 +1104,20 @@ func allowedInQuery(letter byte) bool {
 	}
 }
 
+func readsJSON(format, contentType string) bool {
+	return format == "json" || (format == "autodetect" && strings.Contains(strings.ToLower(contentType), "json"))
+}
+
+// unpackedBody is about what decodeBody makes of a body beside its text.
+func unpackedBody(contents []byte, format, contentType string) int64 {
+	if !readsJSON(format, contentType) {
+		return 0
+	}
+	return runmemory.Unpacked(contents)
+}
+
 func decodeBody(contents []byte, format, contentType string) any {
-	wantsJSON := format == "json" || (format == "autodetect" && strings.Contains(strings.ToLower(contentType), "json"))
-	if wantsJSON {
+	if readsJSON(format, contentType) {
 		// An empty body is an empty object, which is what n8n's envelope
 		// carries under `body` for a 204 or a HEAD response: `$json.body` then
 		// answers an object a workflow can index rather than a string. The

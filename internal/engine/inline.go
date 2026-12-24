@@ -116,7 +116,7 @@ func (service *Service) EnableInline(options InlineOptions) error {
 	}
 	inline := &inlineRuns{
 		options: options, places: newFastSlots(options.Concurrency),
-		recorder:    newFastRecorder(store, service.storeAnswers, service.log),
+		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
 		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
@@ -139,6 +139,8 @@ type inlineRun struct {
 
 	mu     sync.Mutex
 	record execution.Record
+	// accepted is set where the caller did not wait for how it ends.
+	accepted bool
 	// stored is set once the run has a row; its record names the lease then.
 	stored bool
 	// notStored is why it has none, once something waited for one: the run is
@@ -211,7 +213,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 		return nil, err
 	}
-	run := &inlineRun{service: service, record: record,
+	run := &inlineRun{service: service, record: record, accepted: accepted,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
 	account := service.memory.Account()
@@ -382,7 +384,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 			runErr = fmt.Errorf("%w: %w", ErrNotStored, errUnconfirmed)
 		}
 	}
-	if !visible && result.memory.large() {
+	if !visible && result.memory.much() {
 		// Written step by step, as a worker's run is: all of it in one write
 		// would take several times the memory.
 		visible = run.show(context.WithoutCancel(ctx))
@@ -458,7 +460,8 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 	if !outcome.reports {
 		close(run.done)
 	}
-	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)
+	// One with much data keeps its place and its memory until it is written.
+	service.inline.recorder.addThen(ctx, finished, outcome.reports || result.memory.large(), nil)
 	service.unwritten.handedOver(run.FastRun)
 	if outcome.reports {
 		// The caller hears of a failure that somebody is told about once it is
@@ -515,6 +518,8 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 // follow is what comes after a run's outcome. A run that was not stored has
 // left no static data: that is asked for as an effect is.
 func (run *inlineRun) follow(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome) {
+	// It is written, and an error workflow asks for memory of its own.
+	outcome.saved()
 	service, record := run.service, outcome.record
 	if run.stored {
 		// It was to be seen as running, so whoever looks hears that it ended.
@@ -532,7 +537,14 @@ func (run *inlineRun) follow(ctx context.Context, version fastVersion, result Re
 func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs) {
 	defer run.letGo()
 	service := run.service
-	outcome := service.outcomeOf(run.record, version, result, runErr, !run.hasAnswered(), true)
+	told := result
+	unasked := run.accepted || run.hasAnswered()
+	if unasked {
+		// Nobody reads how it ended here, so its data need not be made JSON once
+		// more: it is when the rows are written.
+		told.Output, told.NodeRuns = nil, nil
+	}
+	outcome := service.outcomeOf(run.record, version, told, runErr, !unasked, true)
 	defer outcome.saved()
 	run.FastRun.record = outcome.record
 	defer close(run.done)

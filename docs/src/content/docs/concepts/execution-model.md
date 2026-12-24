@@ -294,7 +294,8 @@ closes when the run ends. A client that reconnects sends `Last-Event-ID` and goe
 there. [Events](/reference/api/events/) lists the names, and [Get the
 results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
-Events can be missed, so read the run itself for its result. Ignore names you do not know. No
+Events can be missed, and one with more than 1 MB of data comes without it, so read the run
+itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
 ### The AI call log

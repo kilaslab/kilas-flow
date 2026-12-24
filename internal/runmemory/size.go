@@ -11,8 +11,11 @@ import (
 // What Go takes for a value beside its text: a map has room for eight fields
 // from its start, and grows to about 1.5 times what it needs.
 const (
-	itemBytes    = 48
-	mapBytes     = 312
+	// itemBytes is what the engine keeps of an item besides its data: the item
+	// in the list of the step that made it and in those of the steps it went
+	// to, and where it came from in each.
+	itemBytes    = 360
+	mapBytes     = 336
 	fieldBytes   = 48
 	elementBytes = 16
 	numberBytes  = 8
@@ -173,6 +176,90 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 // Size is the memory a value takes.
 func Size(value any) int64 {
 	size, _ := new(Data).value(value)
+	return size
+}
+
+// ItemOf is the memory a new item with this many fields takes besides what is in
+// them, for a step that puts items together out of those it has.
+func ItemOf(fields int) int64 {
+	return itemBytes + mapBytes + int64(max(fields-8, 0))*fieldBytes
+}
+
+// Unpacked is about what a JSON text takes once it is read into maps and lists,
+// beside the text itself. Many small objects take thirty times their text. It
+// reads the text once and does not check it.
+func Unpacked[text string | []byte](source text) int64 {
+	size := int64(0)
+	// fields has the commas seen in each open object, and -1 for a list.
+	var fields []int32
+	for at := 0; at < len(source); at++ {
+		switch source[at] {
+		case '"':
+			for at++; at < len(source) && source[at] != '"'; at++ {
+				if source[at] == '\\' {
+					at++
+				}
+			}
+		case '{':
+			if at+1 < len(source) && source[at+1] == '}' {
+				size += fieldBytes
+			} else {
+				size += mapBytes
+			}
+			fields = append(fields, 0)
+		case '[':
+			size += 2 * elementBytes
+			fields = append(fields, -1)
+		case '}', ']':
+			if len(fields) > 0 {
+				fields = fields[:len(fields)-1]
+			}
+		case ',':
+			if len(fields) == 0 {
+				continue
+			}
+			open := &fields[len(fields)-1]
+			if *open < 0 {
+				// The list, which grows by doubling, and a number in it.
+				size += elementBytes + numberBytes
+				continue
+			}
+			if *open++; *open >= 8 {
+				size += fieldBytes
+			}
+		}
+	}
+	return size
+}
+
+// Copied is what a copy of items takes, which has its own maps and lists and the
+// same texts.
+func Copied(items []workflow.Item) int64 {
+	size := int64(len(items)) * elementBytes
+	for _, item := range items {
+		size += (&levels{}).copied(item.JSON)
+	}
+	return size
+}
+
+func (levels *levels) copied(value any) int64 {
+	defer levels.up()
+	if !levels.down() {
+		return 0
+	}
+	size := int64(0)
+	switch typed := value.(type) {
+	case map[string]any:
+		size = mapBytes + int64(max(len(typed)-8, 0))*fieldBytes
+		for _, entry := range typed {
+			size += levels.copied(entry)
+		}
+	case []any:
+		size = int64(len(typed)+1) * elementBytes
+		for _, entry := range typed {
+			size += levels.copied(entry)
+		}
+	}
 	return size
 }
 

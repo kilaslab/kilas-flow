@@ -118,21 +118,33 @@ default 60% of the container's memory.
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
   *Continue on error* and error workflows treat it like any other error.
-- A run that would fit without the others waits for them. Small runs never wait: those that
-  hold less than a sixty-fourth of the setting.
+- A run that would fit without the others waits for them, up to two minutes. It fails when
+  that is over, or sooner when all the large runs wait for each other. Run it again then.
+- Runs with less than 1 MB of data are not counted and never wait.
 
 This much data, in MB, went through a single run, by the container's memory:
 
 | Workflow | 512 MB | 1 GB | 2 GB |
 | --- | ---: | ---: | ---: |
-| One step puts it out at once | 80 | 160 | 320 |
+| One step puts it out at once | 64 | 128 | 256 |
 | Two more steps hand it on, SQLite | 32 | 64 | 128 |
-| Two more steps hand it on, PostgreSQL | 64 | 128 | 256 |
+| Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
 | Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+| A loop collects it, batch by batch | 64 | 128 | 256 |
 
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
 back when it ends.
+
+This keeps a server alive in every case we load-tested, but it is an estimate and not a
+guarantee. It leaves out:
+
+- **Many small runs at once.** Only `execution.max_concurrent` bounds them.
+- **Scripts beside large runs.** Their memory is limited per script. When a small container
+  is nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux
+  may stop a small one too. A Code step that has made no request and stored no file yet then
+  runs again once. Otherwise its run fails with a message that says so.
+- **Reading a large run back**, in the editor or through the API.
 
 ## Measure your own
 
