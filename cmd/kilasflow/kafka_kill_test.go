@@ -65,7 +65,7 @@ func TestAKilledServerLosesNoKafkaMessage(t *testing.T) {
 			t.Cleanup(func() { _ = db.Close() })
 			runs := func() (byPartition map[int32][]string, total int) {
 				var inputs [][]byte
-				if err := db.DB.Table("executions").Where("\"trigger\" = 'poll'").Pluck("input", &inputs).Error; err != nil {
+				if err := db.DB.Table("executions").Where("\"trigger\" = 'queue'").Pluck("input", &inputs).Error; err != nil {
 					t.Fatal(err)
 				}
 				byPartition = map[int32][]string{}

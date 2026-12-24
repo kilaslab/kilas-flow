@@ -3,8 +3,9 @@
 	import { buildExecutionSearch, NO_EXECUTION_FILTERS } from '#lib/dashboard/execution-list.js';
 
 	/**
-	 * What an Execution Data node saved on a run, as `key: value` chips in key
-	 * order: the first few, then how many more.
+	 * The labels of a run (its custom data), from an Execution Data node or from
+	 * the host that started it, as `key: value` chips in key order: the first
+	 * few, then how many more.
 	 *
 	 * In a list row the chips are display-only spans, because the row opens
 	 * the run and a link inside it would compete with that. With `linked` —

@@ -62,7 +62,7 @@ func TestAConsumedMessageIsStoredOnlyUnderItsLease(t *testing.T) {
 			if message != "" {
 				claim.Route, claim.DeliveryID = row.ID, message
 			}
-			_, err := executions.QueueClaimed(ctx, tenant, claim, id, active.ID, active.ActiveVersion.ID, execution.TriggerPoll, "in", json.RawMessage(`{}`))
+			_, err := executions.QueueClaimed(ctx, tenant, claim, id, active.ID, active.ActiveVersion.ID, execution.TriggerQueue, "in", json.RawMessage(`{}`))
 			return err
 		}
 		for _, step := range []struct {
@@ -129,7 +129,7 @@ func TestAMessageBeingStoredKeepsItsTrigger(t *testing.T) {
 				close(storing)
 				claim := repository.QueuedClaim{Route: rows[0].ID, DeliveryID: "m", Window: time.Hour, Repeat: true,
 					Lease: repository.ConsumerLease{TriggerID: rows[0].ID, Owner: "first"}}
-				_, err := executions.QueueClaimed(ctx, tenant, claim, "exec_held", active.ID, active.ActiveVersion.ID, execution.TriggerPoll, "in", json.RawMessage(`{}`))
+				_, err := executions.QueueClaimed(ctx, tenant, claim, "exec_held", active.ID, active.ActiveVersion.ID, execution.TriggerQueue, "in", json.RawMessage(`{}`))
 				stored <- err
 			}()
 			<-storing

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0-dev
  */
 import type { CallToolInputBodyContext } from './callToolInputBodyContext';
+import type { CallToolInputBodyCustomData } from './callToolInputBodyCustomData';
 import type { CallToolInputBodyInput } from './callToolInputBodyInput';
 
 export interface CallToolInputBody {
@@ -13,6 +14,8 @@ export interface CallToolInputBody {
   readonly $schema?: string;
   /** What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context. */
   context?: CallToolInputBodyContext;
+  /** Labels for the run this call starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. */
+  customData?: CallToolInputBodyCustomData;
   /** What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input. */
   input?: CallToolInputBodyInput;
 }
