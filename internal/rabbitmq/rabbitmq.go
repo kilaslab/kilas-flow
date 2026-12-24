@@ -25,6 +25,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 const (
@@ -127,12 +128,15 @@ func IsLasting(err error) bool {
 // Dial checks the target, connects through the policy and logs in.
 func Dial(ctx context.Context, settings Settings) (*Connection, error) {
 	host, port, err := target(settings)
-	if err != nil {
+	if errors.Is(err, safehttp.ErrBlocked) {
 		return nil, lasting{err}
+	}
+	if err != nil {
+		return nil, lasting{triggerproblem.As(triggerproblem.CredentialUnusable, err)}
 	}
 	security, err := tlsConfig(host, settings)
 	if err != nil {
-		return nil, lasting{err}
+		return nil, lasting{triggerproblem.As(triggerproblem.CredentialUnusable, err)}
 	}
 	plain, err := guardedDial(ctx, host, port, settings)
 	if err != nil {
@@ -148,7 +152,12 @@ func Dial(ctx context.Context, settings Settings) (*Connection, error) {
 		_ = plain.SetDeadline(deadline)
 		if err := secured.HandshakeContext(ctx); err != nil {
 			_ = plain.Close()
-			return nil, contextFirst(ctx, fmt.Errorf("the TLS handshake with %q failed: %w", host, err))
+			err = fmt.Errorf("the TLS handshake with %q failed: %w", host, err)
+			if triggerproblem.Of(err) != triggerproblem.Timeout {
+				// Also a server that hangs up at it: one without TLS may.
+				err = triggerproblem.As(triggerproblem.TLS, err)
+			}
+			return nil, contextFirst(ctx, err)
 		}
 		socket = secured
 	}
@@ -228,7 +237,7 @@ func (connection *Connection) subscribe(subscription Subscription) error {
 	deliveries, err := connection.channel.Consume(subscription.Queue, firstName, false, false, false, false, nil)
 	// The same code says that the server that has the queue is down.
 	if isCode(err, amqp.NotFound) && !strings.Contains(err.Error(), " is down or inaccessible") {
-		return lasting{fmt.Errorf("the queue %q does not exist in the virtual host %q", subscription.Queue, connection.vhost)}
+		return lasting{triggerproblem.As(triggerproblem.NotFound, fmt.Errorf("the queue %q does not exist in the virtual host %q", subscription.Queue, connection.vhost))}
 	}
 	if err != nil {
 		return fmt.Errorf("the queue %q could not be consumed: %w", subscription.Queue, connection.explain(err))
@@ -346,7 +355,7 @@ func (connection *Connection) over() error {
 		select {
 		case _, ended := <-connection.cancelled:
 			if ended {
-				return errors.New("the broker ended the subscription; the queue was deleted or moved")
+				return triggerproblem.As(triggerproblem.NotFound, errors.New("the broker ended the subscription; the queue was deleted or moved"))
 			}
 		default:
 		}
@@ -397,25 +406,28 @@ func (connection *Connection) explain(err error) error {
 	}
 	switch {
 	case errors.Is(answered, amqp.ErrCredentials):
-		return lasting{errors.New("the broker refused the user or the password")}
+		return lasting{triggerproblem.As(triggerproblem.LoginRefused, errors.New("the broker refused the user or the password"))}
 	case answered.Code == amqp.NotAllowed || errors.Is(answered, amqp.ErrVhost):
 		refused := fmt.Errorf("the broker does not let this user into the virtual host %q: %s", connection.vhost, said(answered))
 		// The same code says that there are too many connections, or that the
 		// virtual host is not up.
 		if strings.Contains(answered.Reason, "is reached") || strings.Contains(answered.Reason, " is down") {
-			return refused
+			return triggerproblem.As(triggerproblem.ServiceError, refused)
 		}
-		return lasting{refused}
+		if strings.Contains(answered.Reason, " not found") {
+			return lasting{triggerproblem.As(triggerproblem.NotFound, refused)}
+		}
+		return lasting{triggerproblem.As(triggerproblem.NoAccess, refused)}
 	case answered.Code == amqp.AccessRefused:
 		refused := fmt.Errorf("the broker denies this user access: %s", said(answered))
 		if strings.Contains(answered.Reason, "in exclusive use") {
 			return refused
 		}
-		return lasting{refused}
+		return lasting{triggerproblem.As(triggerproblem.NoAccess, refused)}
 	case errors.Is(answered, amqp.ErrClosed), answered.Code == amqp.FrameError && !answered.Server:
-		return fmt.Errorf("the connection to the broker was lost (%s)", said(answered))
+		return triggerproblem.As(triggerproblem.Unreachable, fmt.Errorf("the connection to the broker was lost (%s)", said(answered)))
 	}
-	return fmt.Errorf("the broker ended the connection: %s", said(answered))
+	return triggerproblem.As(triggerproblem.ServiceError, fmt.Errorf("the broker ended the connection: %s", said(answered)))
 }
 
 // said is the broker's own reason, bounded and quoted: it is the text of a
@@ -504,7 +516,7 @@ func guardedDial(ctx context.Context, host, port string, settings Settings) (net
 		return nil, fmt.Errorf("resolve the RabbitMQ host %q: %w", host, err)
 	}
 	if len(addresses) == 0 {
-		return nil, fmt.Errorf("the RabbitMQ host %q resolved to no addresses", host)
+		return nil, triggerproblem.As(triggerproblem.Unreachable, fmt.Errorf("the RabbitMQ host %q resolved to no addresses", host))
 	}
 	for _, address := range addresses {
 		if err := settings.Policy.CheckEndpointAddress(host, port, address); err != nil {

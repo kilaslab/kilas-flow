@@ -10,6 +10,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 const (
@@ -302,7 +304,7 @@ func (guard *guard) Read(into []byte) (int, error) {
 }
 
 func (guard *guard) refuse(format string, arguments ...any) error {
-	return guard.refuseWith(fmt.Errorf(format, arguments...))
+	return guard.refuseWith(triggerproblem.As(triggerproblem.UnexpectedAnswer, fmt.Errorf(format, arguments...)))
 }
 
 func (guard *guard) refuseWith(err error) error {

@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -865,4 +866,91 @@ func TestAFailureThatLastsIsTriedAgainSlowly(t *testing.T) {
 	fixture.WaitFor("the edited credential to be tried", func() bool { return tries("slow") == 2 })
 	fixture.Publish(fixture.Tenant, "wf_slow", trigger("in", "slow", own.ID))
 	fixture.WaitFor("the new version to be tried", func() bool { return tries("slow") == 3 })
+}
+
+// What the editor shows of a trigger is what its subscription is doing.
+func TestTheStateOfASubscriptionIsStored(t *testing.T) {
+	consumertest.EachDriver(t, func(t *testing.T, fixture *consumertest.Fixture) {
+		broker := newMemoryBroker()
+		var answer atomic.Pointer[error]
+		says := func(err error) { answer.Store(&err) }
+		says(consumer.Lasting(triggerproblem.As(triggerproblem.LoginRefused, errors.New("broker 10.0.0.7 refused app"))))
+		broker.refuse = func(consumer.Claim) error { return *answer.Load() }
+		credential := fixture.Credential(fixture.Tenant, rabbitCredential("a"))
+		published := fixture.Publish(fixture.Tenant, "", trigger("in", "orders", credential.ID))
+		store := repository.NewPollCursorStore(fixture.DB.DB)
+		status := func() repository.TriggerStatus {
+			t.Helper()
+			statuses, err := store.TriggerStatuses(context.Background(), fixture.Tenant, published.ID)
+			if err != nil || len(statuses) != 1 {
+				t.Fatalf("TriggerStatuses() = %+v, %v", statuses, err)
+			}
+			return statuses[0]
+		}
+		shows := func(connected bool, problem triggerproblem.Code) {
+			t.Helper()
+			fixture.Shows(published.ID, connected, problem)
+		}
+		edit := func() {
+			t.Helper()
+			if _, err := fixture.Credentials.Update(context.Background(), fixture.Tenant, credential.ID, credentials.Record{
+				Name: "a", Type: nodes.RabbitMQCredentialType, Fields: map[string]string{"password": "s3cret-new"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		service := fixture.Start(broker.handlers())
+		shows(false, triggerproblem.LoginRefused)
+
+		// It waits for minutes after such a failure, and an edited credential ends that.
+		says(nil)
+		edit()
+		shows(true, triggerproblem.None)
+		opened := *status().ConnectedAt
+		claim := broker.subscriptions()[len(broker.subscriptions())-1]
+		claim.Impaired(triggerproblem.PartitionOffline)
+		shows(true, triggerproblem.PartitionOffline)
+		claim.Impaired(triggerproblem.None)
+		shows(true, triggerproblem.None)
+		if got := status(); !got.ConnectedAt.Equal(opened) || got.ProblemSince != nil {
+			t.Errorf("status = %+v, want it connected since %s", got, opened)
+		}
+
+		// One for the version that was replaced leaves no word behind.
+		says(errors.New("something nobody has a name for"))
+		fixture.Publish(fixture.Tenant, published.ID, trigger("in", "orders", credential.ID))
+		shows(false, triggerproblem.Other)
+		service.Close()
+		if got := status(); got.Live || got.Problem != "" || got.ConnectedAt != nil {
+			t.Errorf("status = %+v after the process left", got)
+		}
+	})
+}
+
+// A full queue keeps a trigger from its broker without anything being wrong there.
+func TestATriggerThatWaitsForItsQueueSaysSo(t *testing.T) {
+	fixture := consumertest.New(t, "sqlite")
+	broker := newMemoryBroker()
+	published := fixture.Publish(fixture.Tenant, "", trigger("in", "orders", fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID))
+	queue := &fullQueue{Queue: fixture.Engine}
+	queue.full.Store(true)
+	fixture.Start(broker.handlers(), func(options *consumer.Options) { options.Queue, options.AskQueueEvery = queue, 20*time.Millisecond })
+	fixture.Shows(published.ID, false, triggerproblem.QueueFull)
+	if len(broker.subscriptions()) != 0 {
+		t.Error("it subscribed with a full queue")
+	}
+	queue.full.Store(false)
+	fixture.Shows(published.ID, true, triggerproblem.None)
+}
+
+type fullQueue struct {
+	consumer.Queue
+	full atomic.Bool
+}
+
+func (queue *fullQueue) AdmitWebhook(context.Context, string) error {
+	if queue.full.Load() {
+		return execution.ErrTenantQueueFull
+	}
+	return nil
 }

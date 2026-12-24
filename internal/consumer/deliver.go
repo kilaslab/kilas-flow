@@ -12,6 +12,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -43,7 +44,7 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 		return err
 	}
 	if !held.admitted.Swap(false) {
-		if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
+		if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience, func() {}); err != nil {
 			return err
 		}
 	}
@@ -72,7 +73,7 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 	case errors.Is(err, repository.ErrLeaseLost), errors.Is(err, repository.ErrNotFound):
 		return errNotOurs
 	default:
-		return fmt.Errorf("store the run of a message: %w", err)
+		return ownTrouble(fmt.Errorf("store the run of a message: %w", err))
 	}
 }
 
@@ -127,18 +128,22 @@ func newQueueGate(ask func(context.Context, string) error, every time.Duration) 
 	return &queueGate{ask: ask, every: every, tenants: map[string]*queueAnswer{}}
 }
 
-// wait returns nil once there is room. A patience above zero ends the wait
-// with the queue's own error.
-func (gate *queueGate) wait(ctx context.Context, tenantID string, patience time.Duration) error {
-	begun := time.Now()
+// wait returns nil once there is room, and calls full once if there was none. A
+// patience above zero ends the wait with the queue's own error.
+func (gate *queueGate) wait(ctx context.Context, tenantID string, patience time.Duration, full func()) error {
+	begun, full := time.Now(), sync.OnceFunc(full)
 	for {
 		err := gate.current(ctx, tenantID)
+		if err == nil {
+			return nil
+		}
 		if !errors.Is(err, execution.ErrTenantQueueFull) {
-			return err
+			return ownTrouble(err)
 		}
 		if patience > 0 && time.Since(begun) >= patience {
-			return err
+			return triggerproblem.As(triggerproblem.QueueFull, err)
 		}
+		full()
 		pause := time.NewTimer(gate.every)
 		select {
 		case <-ctx.Done():

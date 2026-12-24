@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -238,10 +239,10 @@ func rabbitMQCredential(ctx context.Context, claim consumer.Claim) (engine.Crede
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, consumer.Lasting(errors.New("a RabbitMQ credential holding the server and login is required"))
+		return engine.Credential{}, consumer.Lasting(triggerproblem.As(triggerproblem.CredentialMissing, errors.New("a RabbitMQ credential holding the server and login is required")))
 	}
 	if credential.Type != RabbitMQCredentialType {
-		return engine.Credential{}, consumer.Lasting(fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type))
+		return engine.Credential{}, consumer.Lasting(triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type)))
 	}
 	return credential, nil
 }

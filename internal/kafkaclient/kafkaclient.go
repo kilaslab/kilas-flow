@@ -38,6 +38,7 @@ import (
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 const (
@@ -168,6 +169,25 @@ func IsLasting(err error) bool {
 	return false
 }
 
+// problem names what a failure is, for the editor. The errors made here say it
+// themselves; the cluster's own are named by what Kafka calls them.
+func problem(err error) triggerproblem.Code {
+	if known := triggerproblem.Of(err); known != triggerproblem.Other {
+		return known
+	}
+	for _, refused := range []error{kerr.SaslAuthenticationFailed, kerr.UnsupportedSaslMechanism, kerr.IllegalSaslState} {
+		if errors.Is(err, refused) {
+			return triggerproblem.LoginRefused
+		}
+	}
+	for _, forbidden := range []error{kerr.GroupAuthorizationFailed, kerr.TopicAuthorizationFailed, kerr.ClusterAuthorizationFailed} {
+		if errors.Is(err, forbidden) {
+			return triggerproblem.NoAccess
+		}
+	}
+	return triggerproblem.Other
+}
+
 // SettingsFrom reads the fields of a kafka credential. One saved without an ssl
 // field connects with TLS, as the credential's form does.
 func SettingsFrom(fields map[string]string) Settings {
@@ -265,6 +285,9 @@ func (c *client) close() {
 func open(ending context.Context, settings Settings, topic string, options ...kgo.Opt) (*client, error) {
 	guard, err := newGuard(settings)
 	if err != nil {
+		if !errors.Is(err, safehttp.ErrBlocked) {
+			err = triggerproblem.As(triggerproblem.CredentialUnusable, err)
+		}
 		return nil, misconfigured{err}
 	}
 	limits := limitsFor(settings.MaxRecord)
@@ -301,10 +324,10 @@ func open(ending context.Context, settings Settings, topic string, options ...kg
 		}
 		base = append(base, kgo.SASL(mechanism))
 	default:
-		return nil, misconfigured{fmt.Errorf("kafka SASL mechanism %q is not supported; plain, scram-sha-256 and scram-sha-512 are", settings.Mechanism)}
+		return nil, misconfigured{triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("kafka SASL mechanism %q is not supported; plain, scram-sha-256 and scram-sha-512 are", settings.Mechanism))}
 	}
 	if settings.Mechanism != "" && settings.User == "" {
-		return nil, misconfigured{errors.New("the kafka credential logs in but names no user")}
+		return nil, misconfigured{triggerproblem.As(triggerproblem.CredentialUnusable, errors.New("the kafka credential logs in but names no user"))}
 	}
 	library, err := kgo.NewClient(append(base, options...)...)
 	if err != nil {
@@ -341,8 +364,12 @@ func (c *client) explain(err error) error {
 	if errors.As(err, &topic) || errors.As(err, &answer) {
 		return err
 	}
-	return fmt.Errorf("something listens at %s and does not answer as a Kafka broker does; check the port, and whether SSL is on as it expects: %w",
+	err = fmt.Errorf("something listens at %s and does not answer as a Kafka broker does; check the port, and whether SSL is on as it expects: %w",
 		clip(strings.Join(c.guard.seeds, ", ")), err)
+	if triggerproblem.Of(err) == triggerproblem.TLS {
+		return err
+	}
+	return triggerproblem.As(triggerproblem.UnexpectedAnswer, err)
 }
 
 // guard is the dial every connection of one client goes through.
@@ -524,7 +551,12 @@ func (g *guard) connect(ctx context.Context, address string) (net.Conn, error) {
 		defer cancel()
 		if err := secured.HandshakeContext(handshake); err != nil {
 			_ = connection.Close()
-			return nil, fmt.Errorf("the TLS handshake with %s failed: %w", name, err)
+			err = fmt.Errorf("the TLS handshake with %s failed: %w", name, err)
+			if triggerproblem.Of(err) != triggerproblem.Timeout {
+				// Also a broker that hangs up at it: one without TLS may.
+				err = triggerproblem.As(triggerproblem.TLS, err)
+			}
+			return nil, err
 		}
 		connection = secured
 	}
@@ -535,7 +567,7 @@ func (g *guard) connect(ctx context.Context, address string) (net.Conn, error) {
 // dialFirst connects to the first address that answers. Each gets its share of
 // the time that is left, so that one that drops packets leaves some for the rest.
 func dialFirst(ctx context.Context, addresses []net.IP, port string, dial func(ctx context.Context, network, address string) (net.Conn, error)) (net.Conn, error) {
-	firstErr := errors.New("the name resolved to no address")
+	firstErr := triggerproblem.As(triggerproblem.Unreachable, errors.New("the name resolved to no address"))
 	for index, ip := range addresses {
 		share := dialTimeout
 		if deadline, set := ctx.Deadline(); set {

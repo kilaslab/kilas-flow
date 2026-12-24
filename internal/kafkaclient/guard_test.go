@@ -34,6 +34,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 func TestTheListOfBrokersIsReadAsPeopleWriteIt(t *testing.T) {
@@ -492,6 +493,18 @@ func TestTheCertificateIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 				t.Errorf("Ping = %v, want an error about %q", err, test.want)
 			case err != nil && strings.Contains(err.Error(), "PRIVATE KEY"):
 				t.Errorf("the error shows the key: %v", err)
+			}
+			told := triggerproblem.TLS
+			switch test.want {
+			case "":
+				told = triggerproblem.None
+			case "PEM", "matching PEM pair":
+				told = triggerproblem.CredentialUnusable
+			case "whether SSL is on":
+				told = triggerproblem.UnexpectedAnswer
+			}
+			if got := problem(err); got != told {
+				t.Errorf("it is told as %q, want %q: %v", got, told, err)
 			}
 			if name == "an authority nobody knows" && !IsLasting(err) {
 				t.Errorf("%v would be tried every minute", err)

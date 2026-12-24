@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -303,6 +304,7 @@ func TestTheKafkaTriggerReachesNoBrokerItMayNot(t *testing.T) {
 	setup.policy = safehttp.DefaultPolicy()
 	service := setup.start()
 	setup.WaitFor("the refusal in the log", func() bool { return strings.Contains(setup.Log.String(), "resolved to 127.0.0.1") })
+	setup.Shows("wf_kafka", false, triggerproblem.AddressNotAllowed)
 	service.Close()
 	setup.policy = allowed
 	scoped := setup.Credential(setup.Tenant, credentials.Record{Name: "Scoped", Type: nodes.KafkaCredentialType, AllowedDomains: []string{"kafka.example.com"},
@@ -310,6 +312,26 @@ func TestTheKafkaTriggerReachesNoBrokerItMayNot(t *testing.T) {
 	setup.Publish(setup.Tenant, "wf_kafka", kafkaNode(topic, "g", scoped.ID, nil))
 	setup.start()
 	setup.WaitFor("the scope in the log", func() bool { return strings.Contains(setup.Log.String(), "this credential is not allowed to reach") })
+	setup.Shows("wf_kafka", false, triggerproblem.AddressNotAllowed)
+}
+
+func TestTheStateOfAKafkaTriggerIsShown(t *testing.T) {
+	kafkaSetups(t, func(t *testing.T, setup kafkaSetup) {
+		topic, group := setup.cluster.Topic(1), kafkatest.Unique("group")
+		credential := setup.credential(t)
+		setup.Publish(setup.Tenant, "wf_kafka", kafkaNode(topic+"-none", group, credential, nil))
+		setup.start()
+		setup.Shows("wf_kafka", false, triggerproblem.NotFound)
+		setup.Publish(setup.Tenant, "wf_kafka", kafkaNode(topic, group, credential, nil))
+		setup.Shows("wf_kafka", true, triggerproblem.None)
+		// The broker's port speaks no TLS.
+		if _, err := setup.Credentials.Update(context.Background(), setup.Tenant, credential, credentials.Record{
+			Name: "Kafka", Type: nodes.KafkaCredentialType, Fields: map[string]string{"ssl": "true"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		setup.Shows("wf_kafka", false, triggerproblem.TLS)
+	})
 }
 
 func TestKafkaConsumersLeaveNothingBehind(t *testing.T) {

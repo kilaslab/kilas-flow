@@ -24,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq/rabbittest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 func settingsFor(broker *rabbittest.Broker, host, port string) rabbitmq.Settings {
@@ -102,14 +103,15 @@ func TestWhatTheBrokerRefusesIsSaidInWords(t *testing.T) {
 	for name, test := range map[string]struct {
 		change func(*rabbitmq.Settings)
 		want   string
+		code   triggerproblem.Code
 	}{
-		"password": {func(settings *rabbitmq.Settings) { settings.Password = "hunter2-wrong" }, "refused the user or the password"},
-		"user":     {func(settings *rabbitmq.Settings) { settings.User = "nobody" }, "refused the user or the password"},
-		"vhost":    {func(settings *rabbitmq.Settings) { settings.VHost = "missing" }, `virtual host "missing"`},
-		"host":     {func(settings *rabbitmq.Settings) { settings.Host = "" }, "names no host"},
-		"address":  {func(settings *rabbitmq.Settings) { settings.Host = "amqp://user:hunter2-wrong@rabbit" }, "a host name alone"},
-		"port":     {func(settings *rabbitmq.Settings) { settings.Port = "seven" }, "not a port number"},
-		"ca":       {func(settings *rabbitmq.Settings) { settings.TLS, settings.CA = true, "none" }, "not a PEM certificate"},
+		"password": {func(settings *rabbitmq.Settings) { settings.Password = "hunter2-wrong" }, "refused the user or the password", triggerproblem.LoginRefused},
+		"user":     {func(settings *rabbitmq.Settings) { settings.User = "nobody" }, "refused the user or the password", triggerproblem.LoginRefused},
+		"vhost":    {func(settings *rabbitmq.Settings) { settings.VHost = "missing" }, `virtual host "missing"`, triggerproblem.NotFound},
+		"host":     {func(settings *rabbitmq.Settings) { settings.Host = "" }, "names no host", triggerproblem.CredentialUnusable},
+		"address":  {func(settings *rabbitmq.Settings) { settings.Host = "amqp://user:hunter2-wrong@rabbit" }, "a host name alone", triggerproblem.CredentialUnusable},
+		"port":     {func(settings *rabbitmq.Settings) { settings.Port = "seven" }, "not a port number", triggerproblem.CredentialUnusable},
+		"ca":       {func(settings *rabbitmq.Settings) { settings.TLS, settings.CA = true, "none" }, "not a PEM certificate", triggerproblem.CredentialUnusable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -122,6 +124,9 @@ func TestWhatTheBrokerRefusesIsSaidInWords(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "hunter2") {
 				t.Errorf("error = %v, want one that says %q and no password", err, test.want)
+			}
+			if got := triggerproblem.Of(err); got != test.code {
+				t.Errorf("it is told as %q, want %q", got, test.code)
 			}
 			if !rabbitmq.IsLasting(err) {
 				t.Error("it is tried again as if it could pass by itself")
@@ -483,7 +488,19 @@ func TestTLSIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 	settings.TLS = true
 	if _, err := rabbitmq.Dial(context.Background(), settings); err == nil || !strings.Contains(err.Error(), "certificate") || !rabbitmq.IsLasting(err) {
 		t.Errorf("error = %v, want the certificate refused, and as something that lasts", err)
+	} else if got := triggerproblem.Of(err); got != triggerproblem.TLS {
+		t.Errorf("it is told as %q", got)
 	}
+	plain := settingsFor(broker, broker.Host, broker.Port)
+	plain.TLS = true
+	if _, err := rabbitmq.Dial(context.Background(), plain); triggerproblem.Of(err) != triggerproblem.TLS {
+		t.Errorf("TLS to a port without it: %v, told as %q", err, triggerproblem.Of(err))
+	}
+	settings.TLS = false
+	if _, err := rabbitmq.Dial(context.Background(), settings); err == nil || triggerproblem.Of(err) == triggerproblem.Other {
+		t.Errorf("no TLS to a port with it: %v, told as %q", err, triggerproblem.Of(err))
+	}
+	settings.TLS = true
 	trusted, unchecked := settings, settings
 	trusted.CA, unchecked.InsecureCerts = authority, true
 	queue := broker.Queue(nil)
