@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // lasting marks a failure that somebody has to do something about.
@@ -37,7 +39,7 @@ func IsLasting(err error) bool {
 // TooLarge is what Consume returns at a message of more than limit bytes, which
 // is Claim.MaxMessageBytes. It is lasting.
 func TooLarge(size, limit int64) error {
-	return Lasting(fmt.Errorf("a message of %d bytes is larger than the %d bytes this server takes; it stays with the broker, and nothing behind it runs, until it is taken out or an operator raises webhook.max_body_bytes (KILASFLOW_WEBHOOK_MAX_BODY_BYTES)", size, limit))
+	return Lasting(triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("a message of %d bytes is larger than the %d bytes this server takes; it stays with the broker, and nothing behind it runs, until it is taken out or an operator raises webhook.max_body_bytes (KILASFLOW_WEBHOOK_MAX_BODY_BYTES)", size, limit)))
 }
 
 // Backoff is how long a trigger waits after a failure: First, then twice as

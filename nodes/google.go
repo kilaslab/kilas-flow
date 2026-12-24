@@ -14,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -217,12 +218,22 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 		return nil, nil, fmt.Errorf("node %q: read google response: %w", ir.Name, err)
 	}
 	if truncated {
-		return nil, response, fmt.Errorf("node %q: %w", ir.Name, google.policy.TooLarge("Google's answer"))
+		return nil, response, triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("node %q: %w", ir.Name, google.policy.TooLarge("Google's answer")))
 	}
 	if response.StatusCode >= 400 {
-		return contents, response, fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, strings.TrimSpace(string(contents)))
+		return contents, response, triggerproblem.As(googleProblem(response.StatusCode, contents),
+			fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, strings.TrimSpace(string(contents))))
 	}
 	return contents, response, nil
+}
+
+// googleProblem is what a trigger shows of a refusal. Google answers 403 both to
+// an account that may not see something and to one that asked too often.
+func googleProblem(status int, contents []byte) triggerproblem.Code {
+	if status == http.StatusForbidden && (bytes.Contains(contents, []byte("ateLimitExceeded")) || bytes.Contains(contents, []byte("RATE_LIMIT_EXCEEDED")) || bytes.Contains(contents, []byte("uotaExceeded"))) {
+		return triggerproblem.RateLimited
+	}
+	return triggerproblem.OfStatus(status)
 }
 
 // authenticateServiceAccount signs a request with a token minted from the
@@ -239,14 +250,18 @@ func (google *GoogleClient) authenticateServiceAccount(ctx context.Context, requ
 		return err
 	}
 	if !found {
-		return fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentials.GoogleServiceAccountType)
+		return triggerproblem.As(triggerproblem.CredentialMissing, fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentials.GoogleServiceAccountType))
 	}
 	if err := resolved.ScopeRequest(httpRequest); err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	token, err := google.serviceAccounts.Token(ctx, resolved.Fields, scope)
 	if err != nil {
-		return fmt.Errorf("node %q: %w", ir.Name, err)
+		problem := triggerproblem.Of(err)
+		if problem == triggerproblem.Other {
+			problem = triggerproblem.CredentialUnusable
+		}
+		return triggerproblem.As(problem, fmt.Errorf("node %q: %w", ir.Name, err))
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+token)
 	return nil

@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -1869,6 +1870,11 @@ func (err *missingCredentialError) Error() string {
 
 func (err *missingCredentialError) Unwrap() error { return err.cause }
 
+// TriggerProblem is what a trigger that polls or consumes shows of this error.
+func (err *missingCredentialError) TriggerProblem() triggerproblem.Code {
+	return triggerproblem.CredentialMissing
+}
+
 func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, credentialID string) (Credential, error) {
 	if resolver == nil || resolver.store == nil {
 		return Credential{}, fmt.Errorf("credential storage is not configured")
@@ -1878,7 +1884,13 @@ func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, creden
 		return Credential{}, &missingCredentialError{id: credentialID, cause: err}
 	}
 	if err != nil {
-		return Credential{}, fmt.Errorf("resolve credential: %w", err)
+		// A token that could not be fetched because the network failed says so
+		// itself. Any other failure is the credential's own.
+		problem := triggerproblem.Of(err)
+		if problem == triggerproblem.Other {
+			problem = triggerproblem.CredentialUnusable
+		}
+		return Credential{}, triggerproblem.As(problem, fmt.Errorf("resolve credential: %w", err))
 	}
 	return Credential{
 		ID: record.ID, Name: record.Name, Type: record.Type,

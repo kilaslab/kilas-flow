@@ -52,7 +52,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithAvailability(deps.NodeAvailability).Register(v1)
 	handlers.NewWorkflows(deps.Workflows, deps.Executions, deps.NodeRegistry, deps.Tenants, deps.ExecutionController).
 		WithTriggers(deps.TriggerCoordinator).WithActivationAdvisor(deps.ActivationAdvisor).WithSessionMemory(deps.SessionMemory).WithIdempotency(deps.Idempotency).
-		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).Register(v1)
+		WithCredentials(deps.Credentials).WithCodeChecker(deps.CodeChecker).WithRateLimiter(deps.RateLimiter).
+		WithTriggerStatus(deps.TriggerStatus, deps.Config.Execution.MaxConsumersPerTenant).Register(v1)
 	handlers.NewExecutions(deps.ExecutionController, deps.Executions, deps.Events, deps.Tenants, deps.NodeRegistry).
 		WithWorkflowVersions(deps.Workflows).WithCredentials(deps.Credentials).WithRateLimiter(deps.RateLimiter).
 		WithBinaries(deps.Binaries).Register(v1)
@@ -75,6 +76,9 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		WithRedditEndpoints(deps.RedditTokenURL, deps.RedditIdentityURL).
 		WithSlackEndpoints(deps.SlackTokenURL, deps.SlackIdentityURL).
 		WithSupabaseEndpoints(deps.SupabaseTokenURL, deps.SupabaseIdentityURL)
+	if deps.CredentialRepairs != nil {
+		credentials.WithRepairs(deps.CredentialRepairs)
+	}
 	// Used Connect states are recorded in the database, not in this process:
 	// any replica may serve a callback, and a replay that landed on another
 	// one would find an in-memory record empty. The idempotency table is the

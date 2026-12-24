@@ -586,6 +586,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		}
 		handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
 			handler.connectStartedBy(r.Context(), tenant, state))
+		handler.repaired(r.Context(), tenant)
 		writeOAuthResult(w, true, "", state.Origin)
 	})
 }
@@ -631,6 +632,7 @@ func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request,
 	}
 	handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
 		handler.connectStartedBy(r.Context(), tenant, state))
+	handler.repaired(r.Context(), tenant)
 	writeOAuthResult(w, true, "", state.Origin)
 }
 

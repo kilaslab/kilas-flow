@@ -24,6 +24,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // A Google service account signs in with no person present: the server signs a
@@ -595,7 +596,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", 0, ctxErr
 		}
-		return "", 0, &TransientTokenError{Err: errors.New("the Google token endpoint could not be reached")}
+		return "", 0, &TransientTokenError{Err: triggerproblem.As(triggerproblem.Of(err), errors.New("the Google token endpoint could not be reached"))}
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64<<10))
@@ -603,7 +604,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", 0, ctxErr
 		}
-		return "", 0, &TransientTokenError{Err: errors.New("the Google token response could not be read")}
+		return "", 0, &TransientTokenError{Err: triggerproblem.As(triggerproblem.Unreachable, errors.New("the Google token response could not be read"))}
 	}
 	var decoded struct {
 		AccessToken      string `json:"access_token"`
@@ -616,7 +617,7 @@ func (source *ServiceAccountTokens) exchange(ctx context.Context, key ServiceAcc
 	if response.StatusCode >= 300 || decoded.Error != "" {
 		refusal := serviceAccountRefusal(response.StatusCode, decoded.Error, decoded.ErrorDescription, assertion, key.subject != "")
 		if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
-			return "", 0, &TransientTokenError{Err: refusal, RetryAfter: response.Header.Get("Retry-After")}
+			return "", 0, &TransientTokenError{Err: busyTokenEndpoint(response.StatusCode, refusal), RetryAfter: response.Header.Get("Retry-After")}
 		}
 		return "", 0, refusal
 	}

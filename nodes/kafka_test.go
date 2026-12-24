@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -308,15 +309,16 @@ func TestAKafkaFailureThatNeedsAPersonIsMarked(t *testing.T) {
 		policy  safehttp.Policy
 		lasting bool
 		says    string
+		code    triggerproblem.Code
 	}{
-		"a refused login":                {"orders", map[string]string{"password": "wrong"}, 0, policy, true, "login failed"},
-		"no such topic":                  {"refunds", nil, 0, policy, true, "does not exist"},
-		"a message too large":            {"orders", nil, 1000, policy, true, "webhook.max_body_bytes"},
-		"a broker it may not ask":        {"orders", nil, 0, safehttp.DefaultPolicy(), true, "resolved to 127.0.0.1"},
-		"a list of brokers that is none": {"orders", map[string]string{"brokers": "kafka://x"}, 0, policy, true, "not a port number"},
-		"no such name of a topic":        {"orders,refunds", nil, 0, policy, true, "not a name Kafka accepts"},
-		"a broker that is away":          {"orders", map[string]string{"brokers": "127.0.0.1:1"}, 0, policy, false, "cannot be reached"},
-		"a store that fails":             {"orders", nil, 0, policy, false, refuse.Error()},
+		"a refused login":                {"orders", map[string]string{"password": "wrong"}, 0, policy, true, "login failed", triggerproblem.LoginRefused},
+		"no such topic":                  {"refunds", nil, 0, policy, true, "does not exist", triggerproblem.NotFound},
+		"a message too large":            {"orders", nil, 1000, policy, true, "webhook.max_body_bytes", triggerproblem.TooLarge},
+		"a broker it may not ask":        {"orders", nil, 0, safehttp.DefaultPolicy(), true, "resolved to 127.0.0.1", triggerproblem.AddressNotAllowed},
+		"a list of brokers that is none": {"orders", map[string]string{"brokers": "kafka://x"}, 0, policy, true, "not a port number", triggerproblem.CredentialUnusable},
+		"no such name of a topic":        {"orders,refunds", nil, 0, policy, true, "not a name Kafka accepts", triggerproblem.Other},
+		"a broker that is away":          {"orders", map[string]string{"brokers": "127.0.0.1:1"}, 0, policy, false, "cannot be reached", triggerproblem.Unreachable},
+		"a store that fails":             {"orders", nil, 0, policy, false, refuse.Error(), triggerproblem.Other},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -333,6 +335,9 @@ func TestAKafkaFailureThatNeedsAPersonIsMarked(t *testing.T) {
 			}, func(context.Context, consumer.Message) error { return refuse })
 			if err == nil || consumer.IsLasting(err) != test.lasting || !strings.Contains(err.Error(), test.says) {
 				t.Errorf("Consume = %v, lasting %v, want %v and %q", err, consumer.IsLasting(err), test.lasting, test.says)
+			}
+			if got := triggerproblem.Of(err); got != test.code {
+				t.Errorf("it is told as %q, want %q", got, test.code)
 			}
 			// All a workspace may have is free again.
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)

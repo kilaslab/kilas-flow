@@ -34,6 +34,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 func TestTheListOfBrokersIsReadAsPeopleWriteIt(t *testing.T) {
@@ -258,6 +259,9 @@ func checkLogin(t *testing.T, brokers, mechanism, user, password string) {
 		if err == nil {
 			t.Errorf("%s was accepted", name)
 			continue
+		}
+		if name == "no login" && (problem(err) != triggerproblem.LoginRefused || !strings.Contains(err.Error(), "turn on authentication")) {
+			t.Errorf("%s = %v, told as %q", name, err, problem(err))
 		}
 		if name == "a wrong password" && !strings.Contains(err.Error(), "login failed") {
 			t.Errorf("%s = %v, want it to say that the login failed", name, err)
@@ -492,6 +496,16 @@ func TestTheCertificateIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 				t.Errorf("Ping = %v, want an error about %q", err, test.want)
 			case err != nil && strings.Contains(err.Error(), "PRIVATE KEY"):
 				t.Errorf("the error shows the key: %v", err)
+			}
+			told := triggerproblem.TLS
+			switch test.want {
+			case "":
+				told = triggerproblem.None
+			case "PEM", "matching PEM pair":
+				told = triggerproblem.CredentialUnusable
+			}
+			if got := problem(err); got != told {
+				t.Errorf("it is told as %q, want %q: %v", got, told, err)
 			}
 			if name == "an authority nobody knows" && !IsLasting(err) {
 				t.Errorf("%v would be tried every minute", err)
@@ -736,11 +750,15 @@ func TestAnAddressThatIsNoBrokerIsToldSoon(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = silent.Close() })
-	for name, test := range map[string]struct{ address, want string }{
+	for name, test := range map[string]struct {
+		address, want string
+		told          triggerproblem.Code
+	}{
 		// A port that was free a moment ago can belong to another test by now.
-		"nobody listens": {"127.0.0.1:1", "cannot be reached"},
-		"a website":      {strings.TrimPrefix(website.URL, "http://"), "does not answer as a Kafka broker does"},
-		"no answer":      {silent.Addr().String(), "does not answer as a Kafka broker does"},
+		"nobody listens": {"127.0.0.1:1", "cannot be reached", triggerproblem.Unreachable},
+		// It waits for the end of a line that never comes.
+		"a website": {strings.TrimPrefix(website.URL, "http://"), "does not answer as a Kafka broker does", triggerproblem.Timeout},
+		"no answer": {silent.Addr().String(), "does not answer as a Kafka broker does", triggerproblem.Timeout},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -748,6 +766,9 @@ func TestAnAddressThatIsNoBrokerIsToldSoon(t *testing.T) {
 			err := Ping(context.Background(), settingsFor(test.address))
 			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), test.address) {
 				t.Errorf("Ping = %v, want %q", err, test.want)
+			}
+			if got := problem(err); got != test.told {
+				t.Errorf("it is told as %q, want %q: %v", got, test.told, err)
 			}
 			if took := time.Since(began); took > setupTimeout {
 				t.Errorf("Ping took %s", took)

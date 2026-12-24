@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/panics"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
@@ -87,7 +88,8 @@ func Consume(ctx context.Context, settings Settings, subscription Subscription, 
 }
 
 func consume(ctx context.Context, settings Settings, subscription Subscription, store func(context.Context, *kgo.Record) error, timing timing) error {
-	return settings.clean(subscribe(ctx, settings, subscription, store, timing))
+	err := subscribe(ctx, settings, subscription, store, timing)
+	return triggerproblem.As(problem(err), settings.clean(err))
 }
 
 func subscribe(ctx context.Context, settings Settings, subscription Subscription, store func(context.Context, *kgo.Record) error, timing timing) error {
@@ -710,7 +712,7 @@ func (m *member) watch(ctx context.Context, told *outage) {
 		case <-ticker.C:
 		}
 		if since := m.strayed.Load(); since != 0 && time.Since(time.Unix(0, since)) > m.timing.patience {
-			m.end(fmt.Errorf("the coordinator of the consumer group %q has not answered for %s", m.subscription.Group, m.timing.patience))
+			m.end(triggerproblem.As(triggerproblem.Unreachable, fmt.Errorf("the coordinator of the consumer group %q has not answered for %s", m.subscription.Group, m.timing.patience)))
 			return
 		}
 		began := time.Now()

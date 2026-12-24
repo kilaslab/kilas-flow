@@ -434,7 +434,8 @@ refused when you activate the workflow.
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
 - **After a restart**, a look that was missed happens once.
-- **A look that fails** is logged and tried again after 5 minutes, then 10, 20 and so
+- **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
+  and is tried again after 5 minutes, then 10, 20 and so
   on up to 4 hours, or at the next poll time if that is sooner. No item is skipped.
 - **Many new items** at once can take several looks, a minute apart.
 - **A Gmail Trigger** starts for mail that arrives, and for mail you send to yourself.

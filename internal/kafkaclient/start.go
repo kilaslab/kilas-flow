@@ -15,6 +15,8 @@ import (
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // Where a partition without an offset begins.
@@ -330,6 +332,9 @@ func settle(ctx context.Context, library *kgo.Client, subscription Subscription)
 // leaderlessError says that nothing of a topic can be read at the moment.
 type leaderlessError struct{ topic string }
 
+// TriggerProblem implements the interface of package triggerproblem.
+func (err *leaderlessError) TriggerProblem() triggerproblem.Code { return triggerproblem.Unreachable }
+
 func (err *leaderlessError) Error() string {
 	return fmt.Sprintf("kafka topic %q has no partition with a leader: the brokers that keep it are down", err.topic)
 }
@@ -421,6 +426,18 @@ type TopicError struct {
 
 func (err *TopicError) Error() string { return fmt.Sprintf("kafka topic %q %s", err.Topic, err.Reason) }
 func (err *TopicError) Unwrap() error { return err.err }
+
+// TriggerProblem implements the interface of package triggerproblem.
+func (err *TopicError) TriggerProblem() triggerproblem.Code {
+	switch {
+	case errors.Is(err.err, kerr.TopicAuthorizationFailed):
+		return triggerproblem.NoAccess
+	case errors.Is(err.err, kerr.UnknownTopicID):
+		// The topic is there again, and so is the trigger in a moment.
+		return triggerproblem.Other
+	}
+	return triggerproblem.NotFound
+}
 
 func topicError(topic string, err error) error {
 	switch {
