@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
 
 // isoDatePattern is a calendar date (2026-12-23, 20261223, 2026-12, 2026), a
@@ -132,39 +134,12 @@ func fixedZone(seconds int) *time.Location {
 	if seconds == 0 {
 		return time.UTC
 	}
-	return time.FixedZone("UTC"+offsetText(seconds, offsetNarrow), seconds)
+	return time.FixedZone("UTC"+datetime.NarrowOffset(seconds), seconds)
 }
 
 func wholeNumber(digits string) int {
 	number, _ := strconv.Atoi(digits)
 	return number
-}
-
-type offsetStyle int
-
-const (
-	offsetNarrow offsetStyle = iota // +7, +5:30
-	offsetShort                     // +07:00
-	offsetTechie                    // +0700
-)
-
-// offsetText writes an offset the three ways Luxon does.
-func offsetText(seconds int, style offsetStyle) string {
-	sign := "+"
-	if seconds < 0 {
-		sign, seconds = "-", -seconds
-	}
-	hours, minutes := seconds/3600, seconds%3600/60
-	switch {
-	case style == offsetShort:
-		return fmt.Sprintf("%s%02d:%02d", sign, hours, minutes)
-	case style == offsetTechie:
-		return fmt.Sprintf("%s%02d%02d", sign, hours, minutes)
-	case minutes > 0:
-		return fmt.Sprintf("%s%d:%d", sign, hours, minutes)
-	default:
-		return fmt.Sprintf("%s%d", sign, hours)
-	}
 }
 
 // dateOptions is the options object a DateTime constructor may end with.

@@ -3,9 +3,10 @@ package expression
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 )
 
 // dateValue is what `$now`, `$today` and `DateTime` produce.
@@ -98,8 +99,8 @@ func (value dateValue) property(name string) (any, error) {
 // is a real imported expression. Echoing the pattern is the worst of the two
 // possible behaviours: the workflow keeps running and writes the wrong value.
 //
-// The subset below is what the corpus uses; a token this does not know is
-// emitted as written, and text inside single quotes or square brackets is
+// The tokens are the Date & Time node's, from one table; one it does not know
+// is emitted as written, and text inside single quotes or square brackets is
 // literal, which is Luxon's own escaping.
 func luxonFormat(at time.Time, pattern string) string {
 	var builder strings.Builder
@@ -107,7 +108,7 @@ func luxonFormat(at time.Time, pattern string) string {
 		if part.literal {
 			builder.WriteString(part.text)
 		} else {
-			builder.WriteString(luxonToken(at, part.text))
+			builder.WriteString(datetime.Token(at, part.text))
 		}
 	}
 	return builder.String()
@@ -115,111 +116,6 @@ func luxonFormat(at time.Time, pattern string) string {
 
 func isFormatLetter(char byte) bool {
 	return (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z')
-}
-
-func luxonToken(at time.Time, token string) string {
-	switch token {
-	case "y":
-		return strconv.Itoa(at.Year())
-	case "yyyy":
-		return fmt.Sprintf("%04d", at.Year())
-	case "yy":
-		return fmt.Sprintf("%02d", at.Year()%100)
-	case "M", "L":
-		return strconv.Itoa(int(at.Month()))
-	case "MM", "LL":
-		return fmt.Sprintf("%02d", int(at.Month()))
-	case "MMM", "LLL":
-		return at.Format("Jan")
-	case "MMMM", "LLLL":
-		return at.Format("January")
-	case "d":
-		return strconv.Itoa(at.Day())
-	case "dd":
-		return fmt.Sprintf("%02d", at.Day())
-	case "E", "c":
-		weekday := int(at.Weekday())
-		if weekday == 0 {
-			weekday = 7
-		}
-		return strconv.Itoa(weekday)
-	case "EEE", "ccc":
-		return at.Format("Mon")
-	case "EEEE", "cccc":
-		return at.Format("Monday")
-	case "H":
-		return strconv.Itoa(at.Hour())
-	case "HH":
-		return fmt.Sprintf("%02d", at.Hour())
-	case "h":
-		return strconv.Itoa(hour12(at))
-	case "hh":
-		return fmt.Sprintf("%02d", hour12(at))
-	case "m":
-		return strconv.Itoa(at.Minute())
-	case "mm":
-		return fmt.Sprintf("%02d", at.Minute())
-	case "s":
-		return strconv.Itoa(at.Second())
-	case "ss":
-		return fmt.Sprintf("%02d", at.Second())
-	case "S":
-		return strconv.Itoa(at.Nanosecond() / int(time.Millisecond))
-	case "SSS":
-		return fmt.Sprintf("%03d", at.Nanosecond()/int(time.Millisecond))
-	case "a":
-		if at.Hour() < 12 {
-			return "AM"
-		}
-		return "PM"
-	case "Z", "ZZ", "ZZZ":
-		_, seconds := at.Zone()
-		return offsetText(seconds, offsetStyle(len(token)-1))
-	case "z":
-		return at.Location().String()
-	case "q":
-		return strconv.Itoa((int(at.Month())-1)/3 + 1)
-	case "D":
-		return fmt.Sprintf("%d/%d/%d", at.Month(), at.Day(), at.Year())
-	case "DD":
-		return at.Format("Jan 2, 2006")
-	case "DDD":
-		return at.Format("January 2, 2006")
-	case "DDDD":
-		return at.Format("Monday, January 2, 2006")
-	case "o":
-		return strconv.Itoa(at.YearDay())
-	case "ooo":
-		return fmt.Sprintf("%03d", at.YearDay())
-	case "W", "WW":
-		_, week := at.ISOWeek()
-		return fmt.Sprintf("%0*d", len(token), week)
-	case "kkkk":
-		year, _ := at.ISOWeek()
-		return fmt.Sprintf("%04d", year)
-	case "X":
-		return strconv.FormatInt(at.Unix(), 10)
-	case "x":
-		return strconv.FormatInt(at.UnixMilli(), 10)
-	case "t":
-		return fmt.Sprintf("%d:%02d %s", hour12(at), at.Minute(), luxonToken(at, "a"))
-	case "tt":
-		return fmt.Sprintf("%d:%02d:%02d %s", hour12(at), at.Minute(), at.Second(), luxonToken(at, "a"))
-	case "T":
-		return fmt.Sprintf("%02d:%02d", at.Hour(), at.Minute())
-	case "TT":
-		return fmt.Sprintf("%02d:%02d:%02d", at.Hour(), at.Minute(), at.Second())
-	default:
-		return token
-	}
-}
-
-func hour12(at time.Time) int {
-	hour := at.Hour() % 12
-	if hour == 0 {
-		return 12
-	}
-	return hour
 }
 
 func startOfDay(now time.Time) time.Time {

@@ -17,6 +17,10 @@ import (
 //
 // Text inside single quotes is emitted literally, as Luxon does, so a format
 // can contain a word that would otherwise be read as tokens.
+//
+// One thing is not Luxon's: the T of an ISO date, `yyyy-MM-ddTHH:mm`, may go
+// without its quotes. Luxon writes the time there twice, and formats saved
+// before T was a token have it.
 func Format(instant time.Time, layout string) string {
 	var out strings.Builder
 	for index := 0; index < len(layout); {
@@ -32,7 +36,11 @@ func Format(instant time.Time, layout string) string {
 			index++
 			continue
 		}
-		out.WriteString(renderToken(instant, token))
+		if token == "T" && index > 0 && layout[index-1] == 'd' && strings.HasPrefix(layout[index+1:], "H") {
+			out.WriteString(token)
+		} else {
+			out.WriteString(Token(instant, token))
+		}
 		index += width
 	}
 	return out.String()
@@ -71,24 +79,49 @@ func isTokenLetter(character byte) bool {
 	return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
 }
 
-func renderToken(instant time.Time, token string) string {
+// macros are Luxon's tokens for a whole date or time, as American English
+// writes them.
+var macros = map[string]string{
+	"D": "M/d/yyyy", "DD": "MMM d, yyyy", "DDD": "MMMM d, yyyy", "DDDD": "cccc, MMMM d, yyyy",
+	"t": "h:mm a", "tt": "h:mm:ss a", "ttt": "h:mm:ss a ZZZZ",
+	"T": "HH:mm", "TT": "HH:mm:ss", "TTT": "HH:mm:ss ZZZZ",
+	"f": "M/d/yyyy, h:mm a", "ff": "MMM d, yyyy, h:mm a", "fff": "MMMM d, yyyy 'at' h:mm a ZZZZ",
+	"F": "M/d/yyyy, h:mm:ss a", "FF": "MMM d, yyyy, h:mm:ss a", "FFF": "MMMM d, yyyy 'at' h:mm:ss a ZZZZ",
+}
+
+// Token renders one token of Luxon's: a run of one letter. It is the one table
+// of them, which toFormat in an expression reads as well.
+//
+// Of Luxon's tokens it lacks the weeks of a locale (n, ii) and the zone's long
+// name (ZZZZZ, and tttt, TTTT, ffff and FFFF, which end in it).
+func Token(instant time.Time, token string) string {
+	number := func(value int) string {
+		return fmt.Sprintf("%0*d", len(token), value)
+	}
+	millisecond := instant.Nanosecond() / int(time.Millisecond)
 	switch token {
-	case "yyyy", "y":
+	case "y":
 		return strconv.Itoa(instant.Year())
+	case "yyyy", "yyyyyy":
+		return number(instant.Year())
 	case "yy":
-		return fmt.Sprintf("%02d", instant.Year()%100)
-	case "M":
-		return strconv.Itoa(int(instant.Month()))
-	case "MM":
-		return fmt.Sprintf("%02d", int(instant.Month()))
-	case "MMM":
+		return number(instant.Year() % 100)
+	case "G":
+		return era(instant, "AD", "BC")
+	case "GG":
+		return era(instant, "Anno Domini", "Before Christ")
+	case "GGGGG":
+		return era(instant, "A", "B")
+	case "M", "MM", "L", "LL":
+		return number(int(instant.Month()))
+	case "MMM", "LLL":
 		return instant.Format("Jan")
-	case "MMMM":
+	case "MMMM", "LLLL":
 		return instant.Format("January")
-	case "d":
-		return strconv.Itoa(instant.Day())
-	case "dd":
-		return fmt.Sprintf("%02d", instant.Day())
+	case "MMMMM", "LLLLL":
+		return instant.Format("Jan")[:1]
+	case "d", "dd":
+		return number(instant.Day())
 	case "c", "E":
 		// Luxon numbers the ISO week from Monday as 1; Go's Weekday puts
 		// Sunday at 0, which is the same list rotated.
@@ -97,57 +130,106 @@ func renderToken(instant time.Time, token string) string {
 		return instant.Format("Mon")
 	case "cccc", "EEEE":
 		return instant.Format("Monday")
-	case "H":
-		return strconv.Itoa(instant.Hour())
-	case "HH":
-		return fmt.Sprintf("%02d", instant.Hour())
-	case "h":
-		return strconv.Itoa(hour12(instant))
-	case "hh":
-		return fmt.Sprintf("%02d", hour12(instant))
-	case "m":
-		return strconv.Itoa(instant.Minute())
-	case "mm":
-		return fmt.Sprintf("%02d", instant.Minute())
-	case "s":
-		return strconv.Itoa(instant.Second())
-	case "ss":
-		return fmt.Sprintf("%02d", instant.Second())
+	case "ccccc", "EEEEE":
+		return instant.Format("Mon")[:1]
+	case "H", "HH":
+		return number(instant.Hour())
+	case "h", "hh":
+		return number(hour12(instant))
+	case "m", "mm":
+		return number(instant.Minute())
+	case "s", "ss":
+		return number(instant.Second())
 	case "S":
-		return strconv.Itoa(instant.Nanosecond() / int(time.Millisecond))
-	case "SSS":
-		return fmt.Sprintf("%03d", instant.Nanosecond()/int(time.Millisecond))
+		return strconv.Itoa(millisecond)
+	case "SSS", "u":
+		return fmt.Sprintf("%03d", millisecond)
+	case "uu":
+		return number(millisecond / 10)
+	case "uuu":
+		return strconv.Itoa(millisecond / 100)
 	case "a":
 		if instant.Hour() < 12 {
 			return "AM"
 		}
 		return "PM"
 	case "Z":
-		return offsetLabel(instant, "")
+		_, offset := instant.Zone()
+		return NarrowOffset(offset)
 	case "ZZ":
 		return offsetLabel(instant, ":")
 	case "ZZZ":
-		return instant.Format("MST")
+		return offsetLabel(instant, "")
 	case "ZZZZ":
+		return zoneAbbreviation(instant)
+	case "z":
 		return instant.Location().String()
-	case "o":
-		return strconv.Itoa(instant.YearDay())
-	case "ooo":
-		return fmt.Sprintf("%03d", instant.YearDay())
-	case "q":
-		return strconv.Itoa((int(instant.Month())-1)/3 + 1)
-	case "W":
+	case "X":
+		return strconv.FormatInt(instant.Unix(), 10)
+	case "x":
+		return strconv.FormatInt(instant.UnixMilli(), 10)
+	case "o", "ooo":
+		return number(instant.YearDay())
+	case "q", "qq":
+		return number((int(instant.Month())-1)/3 + 1)
+	case "W", "WW":
 		_, week := instant.ISOWeek()
-		return strconv.Itoa(week)
-	case "WW":
-		_, week := instant.ISOWeek()
-		return fmt.Sprintf("%02d", week)
-	default:
-		// An unknown token is emitted as written rather than dropped. A format
-		// that comes out with `QQQ` in it is a bug someone can see; one that
-		// silently loses a field is a bug they find in a report months later.
-		return token
+		return number(week)
+	case "kk":
+		year, _ := instant.ISOWeek()
+		return number(year % 100)
+	case "kkkk":
+		year, _ := instant.ISOWeek()
+		return number(year)
 	}
+	if layout, isMacro := macros[token]; isMacro {
+		return Format(instant, layout)
+	}
+	// An unknown token is emitted as written rather than dropped. A format
+	// that comes out with `QQQ` in it is a bug someone can see; one that
+	// silently loses a field is a bug they find in a report months later.
+	return token
+}
+
+func era(instant time.Time, after, before string) string {
+	if instant.Year() > 0 {
+		return after
+	}
+	return before
+}
+
+// NarrowOffset renders an offset in seconds as +7 or +5:30.
+func NarrowOffset(offset int) string {
+	sign := "+"
+	if offset < 0 {
+		sign, offset = "-", -offset
+	}
+	if minutes := offset % 3600 / 60; minutes != 0 {
+		return fmt.Sprintf("%s%d:%02d", sign, offset/3600, minutes)
+	}
+	return fmt.Sprintf("%s%d", sign, offset/3600)
+}
+
+// abbreviations are the zones American English has short names for, with the
+// hours each is from UTC. The zone database gives other places the same
+// letters, such as CST in Shanghai and IST in Kolkata, and Luxon writes those
+// zones as an offset.
+var abbreviations = map[string]int{
+	"GMT": 0, "AST": -4, "ADT": -3, "EST": -5, "EDT": -4, "CST": -6, "CDT": -5,
+	"MST": -7, "MDT": -6, "PST": -8, "PDT": -7, "AKST": -9, "AKDT": -8, "HST": -10,
+}
+
+// zoneAbbreviation renders the zone's short name, EST or GMT+7.
+func zoneAbbreviation(instant time.Time) string {
+	name, offset := instant.Zone()
+	if strings.HasPrefix(name, "UTC") {
+		// UTC itself, or a fixed offset, which Luxon names UTC+7.
+		return name
+	}
+	if hours, known := abbreviations[name]; known && hours*3600 == offset {
+		return name
+	}
+	return "GMT" + NarrowOffset(offset)
 }
 
 // isoWeekday numbers Monday 1 through Sunday 7.

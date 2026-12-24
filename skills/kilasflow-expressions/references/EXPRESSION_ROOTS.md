@@ -102,7 +102,7 @@ example `{{ $today.plus({days: 14}).toISODate() }}` and
 `{{ $now.setZone('Asia/Jakarta').toFormat('d. MMM. y') }}`.
 
 `format` and `toFormat` read **Luxon** tokens (`yyyy`, `MM`, `MMM`, `dd`, `HH`,
-`mm`, `SSS`, `ZZ`, `q`, …), never a Go reference-time layout, and text inside
+`mm`, `SSS`, `ZZ`, `X`, `q`, …), as the Date & Time node does, never a Go reference-time layout, and text inside
 `'…'` or `[…]` is literal. ISO text without an offset, in `DateTime.fromISO` and
 `.toDateTime()`, is read in the workflow's zone, and `.toDateTime('s')` reads Unix
 seconds. What `DateTime.fromISO`, `fromMillis` and `fromSeconds` make is in that
