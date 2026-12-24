@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -268,6 +269,42 @@ func TestAWaitStartsTheAttemptsAgainAndKeepsTheHistory(t *testing.T) {
 		}
 		if stored, err := executions.Get(ctx, tenant, record.ID); err != nil || stored.Status != execution.StatusFailed || len(stored.NodeRuns) != 3 {
 			t.Errorf("Get() = %s with %d node runs, %v, want it failed with its whole history", stored.Status, len(stored.NodeRuns), err)
+		}
+	})
+}
+
+// A run whose workflow cannot be read is ended, and not first in line for ever:
+// what waits behind it has its turn, a dead worker's run among it.
+func TestARunThatCannotBeReadHoldsNobodyUp(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		tenant := limitedTenant(t, db, "drv-unreadable", "")
+		executions := repository.NewExecutionStore(db.DB)
+		broken := queueRuns(t, executions, tenant, limitsWorkflow(t, db, tenant, "drv_unreadable_wf").ID, 1)[0]
+		runs := queueRuns(t, executions, tenant, limitsWorkflow(t, db, tenant, "drv_readable_wf").ID, 2)
+		if err := db.DB.Table(db.DB.NamingStrategy.TableName("workflow_versions")).
+			Where("tenant_id = ? AND workflow_id = ?", tenant.ID, "drv_unreadable_wf").
+			Update("definition", []byte(`{"nodes": 7}`)).Error; err != nil {
+			t.Fatalf("break the workflow: %v", err)
+		}
+		var told []execution.Record
+		executions.OnCrashSettled(func(record execution.Record) { told = append(told, record) })
+
+		if taken := claimAll(t, executions); len(taken) != 2 {
+			t.Fatalf("%d runs were taken, want the 2 that can be read", len(taken))
+		}
+		killWorkers(t, db, tenant, time.Second)
+		if taken := claimAll(t, executions); len(taken) != 2 || taken[0].ID != runs[0] {
+			t.Errorf("%d runs were taken over, want both", len(taken))
+		}
+		record, err := executions.Get(context.Background(), tenant, broken)
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), "execution.unreadable") {
+			t.Errorf("the run is %q with %s, want it failed as unreadable", record.Status, record.Error)
+		}
+		if len(told) != 1 || told[0].ID != broken {
+			t.Errorf("%d runs were reported as ended, want the unreadable one", len(told))
 		}
 	})
 }

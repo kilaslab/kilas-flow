@@ -179,7 +179,7 @@ func TestEachMessageBecomesOneRunOfTheActiveVersion(t *testing.T) {
 			t.Errorf("runs = %v, want one per message in their order", got)
 		}
 		run := fixture.Runs(fixture.Tenant)[0]
-		if run.Trigger != execution.TriggerPoll || run.TriggerNodeID != "in" || run.WorkflowVersionID != active.ActiveVersion.ID || run.Status != execution.StatusQueued {
+		if run.Trigger != execution.TriggerQueue || run.TriggerNodeID != "in" || run.WorkflowVersionID != active.ActiveVersion.ID || run.Status != execution.StatusQueued {
 			t.Errorf("run = %+v", run)
 		}
 		claim := broker.subscriptions()[0]

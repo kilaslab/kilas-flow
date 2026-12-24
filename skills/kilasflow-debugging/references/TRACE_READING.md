@@ -9,7 +9,7 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | Field | What it tells you |
 | --- | --- |
 | `status` | where the run is: `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled` |
-| `trigger` | how it started: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow` |
+| `trigger` | how it started: `manual`, `webhook`, `schedule`, `poll`, `queue`, `hostEvent`, `tool` or `subworkflow` |
 | `triggerNodeId` | which root it started from, when the document declares several |
 | `parentExecutionId` | the execution that called this one, for a sub-workflow run |
 | `workflowVersionId` | the immutable revision this run is pinned to; the document that actually ran |
@@ -37,6 +37,7 @@ The execution's `error.code` names the class of failure:
 | `execution.timeout` | a node run reported hitting the execution deadline |
 | `execution.cancelled` | the context was cancelled |
 | `execution.crashed` | an expired worker lease was handed on twice, so the run was settled instead of given to a third worker |
+| `execution.unreadable` | the stored workflow of the run could not be read, so no step ran |
 | `wait.expired` | a call-resumed wait nobody resumed passed its deadline |
 
 An execution whose worker died is taken over within about a minute. It re-runs

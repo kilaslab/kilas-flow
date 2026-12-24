@@ -1262,6 +1262,7 @@ What a run of an unsaved draft may name beside the document itself.
 interface ToolCall {
   input?: Record<string, unknown>;
   context?: Record<string, unknown>;
+  customData?: Record<string, string>;
 }
 ```
 
@@ -1275,6 +1276,7 @@ interface PublishEvent {
   type: string;
   payload?: unknown;
   occurredAt?: string;
+  customData?: Record<string, string>;
 }
 ```
 

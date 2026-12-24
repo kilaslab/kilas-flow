@@ -451,6 +451,11 @@ func (store *GORMExecutionStore) queueManual(ctx context.Context, tenant TenantS
 		}
 		record = executionFromModel(model)
 		plan.describe(&record)
+		if run.retryOfExecution != "" {
+			if record.CustomData, err = copyStartCustomData(tx, tenant.ID, run.retryOfExecution, executionID); err != nil {
+				return err
+			}
+		}
 		return atcommit.Run(ctx, tx, record)
 	})
 	if err != nil {
@@ -549,6 +554,7 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		Status: string(execution.StatusQueued), Trigger: string(trigger), TriggerNodeID: triggerNodeID,
 		Input: inputPayload, Output: []byte("null"), Error: []byte("null"), StartedAt: time.Now().UTC(),
 	}
+	var record execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Re-reading the workflow inside the transaction is what stops a
 		// deactivation racing a queued trigger into an execution nobody wanted.
@@ -568,13 +574,17 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if err := claim.settle(tx, tenant.ID, workflowID, executionID); err != nil {
 			return err
 		}
-		return atcommit.Run(ctx, tx, executionFromModel(model))
+		record = executionFromModel(model)
+		if record.CustomData, err = createStartCustomData(ctx, tx, tenant.ID, executionID); err != nil {
+			return err
+		}
+		return atcommit.Run(ctx, tx, record)
 	})
 	if err != nil {
 		return execution.Record{}, err
 	}
 	store.wakes.executionQueued(store.db, tenant.ID, executionID)
-	return executionFromModel(model), nil
+	return record, nil
 }
 
 // Create persists an execution only when the requested workflow revision exists
@@ -848,12 +858,23 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	// for as long as the network takes to notice, and says as much as a refusal.
 	lookCtx, cancel := context.WithTimeout(ctx, claimLookTimeout)
 	waiting, err := claimWorkWaiting(store.db.WithContext(lookCtx), expired)
+	late := err != nil && ctx.Err() == nil && lookCtx.Err() != nil
 	cancel()
-	if err != nil {
+	switch {
+	case late:
+		// A database that is always this slow still has queued runs to give,
+		// only nothing to take over. If it does not answer at all, the claim
+		// ends with half of the lease it would write.
+		store.leases.failed(ctx, leaseUntil.Sub(now))
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(ctx, leaseUntil.Sub(now)/2)
+		defer stop()
+	case err != nil:
 		store.leases.failed(ctx, leaseUntil.Sub(now))
 		return execution.Record{}, workflow.Document{}, false, err
+	default:
+		store.leases.read(leaseUntil.Sub(now))
 	}
-	store.leases.read(leaseUntil.Sub(now))
 	quiet, unsure := store.leases.quiet()
 	if !waiting && !unsure {
 		return execution.Record{}, workflow.Document{}, false, nil
@@ -1004,28 +1025,24 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 				candidate.ReclaimCount++
 			}
 
-			var version workflowVersionModel
-			if err := tx.Where("tenant_id = ? AND id = ?", candidate.TenantID, candidate.WorkflowVersionID).First(&version).Error; err != nil {
-				return mapNotFound(err, "workflow version")
-			}
-			storedVersion, err := versionFromModel(version)
+			loaded, plan, unreadable, err := loadClaimed(tx, candidate)
 			if err != nil {
 				return err
 			}
-			claimed, document, found = candidate, storedVersion.Document, true
+			if unreadable != nil {
+				// It would be first in the queue again for the next claim, and no
+				// run behind it would ever have its turn.
+				failed, err := settleUnreadableExecution(tx, store.outboxRouter(), candidate, now, unreadable)
+				if err != nil {
+					return err
+				}
+				if failed != nil {
+					settledCrashed = append(settledCrashed, *failed)
+				}
+				continue
+			}
+			claimed, claimedPlan, document, found = candidate, plan, loaded, true
 			recovered = reclaimingExpiredLease
-			// A partial run's plan, and the draft a run of an unsaved canvas
-			// executes instead of the revision beside it.
-			planned, err := findExecutionPlan(tx, candidate.TenantID, candidate.ID)
-			if err != nil {
-				return err
-			}
-			claimedPlan = planned
-			if draft, err := planned.draftDocument(); err != nil {
-				return err
-			} else if draft != nil {
-				document = *draft
-			}
 			return nil
 		}
 		return nil
@@ -1063,15 +1080,51 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 // worker settled or claimed it first), so the caller can report exactly the
 // executions this call ended.
 func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
-	reclaims := candidate.ReclaimCount
-	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", reclaims)
-	errorPayload, err := json.Marshal(map[string]string{"code": "execution.crashed", "message": message})
+	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", candidate.ReclaimCount)
+	still := tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
+	return settleAsFailed(tx, router, candidate, still, now, "execution.crashed", message)
+}
+
+// loadClaimed reads what a claimed run executes. unreadable is a fault of the
+// stored run itself, which every later claim of it would meet again.
+func loadClaimed(tx *gorm.DB, candidate executionModel) (document workflow.Document, plan *executionPlanModel, unreadable, err error) {
+	var version workflowVersionModel
+	if err := tx.Where("tenant_id = ? AND id = ?", candidate.TenantID, candidate.WorkflowVersionID).First(&version).Error; err != nil {
+		if err = mapNotFound(err, "workflow version"); errors.Is(err, ErrNotFound) {
+			return document, nil, err, nil
+		}
+		return document, nil, nil, err
+	}
+	stored, unreadable := versionFromModel(version)
+	if unreadable != nil {
+		return document, nil, unreadable, nil
+	}
+	// A partial run's plan, and the draft a run of an unsaved canvas executes
+	// instead of the revision beside it.
+	if plan, err = findExecutionPlan(tx, candidate.TenantID, candidate.ID); err != nil {
+		return document, nil, nil, err
+	}
+	draft, unreadable := plan.draftDocument()
+	if draft != nil {
+		return *draft, plan, unreadable, nil
+	}
+	return stored.Document, plan, unreadable, nil
+}
+
+// settleUnreadableExecution ends a run this call has just claimed and cannot
+// read.
+func settleUnreadableExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now time.Time, cause error) (*execution.Record, error) {
+	return settleAsFailed(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now,
+		"execution.unreadable", "the stored workflow of this execution cannot be read: "+cause.Error())
+}
+
+func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, code, message string) (*execution.Record, error) {
+	errorPayload, err := json.Marshal(map[string]string{"code": code, "message": message})
 	if err != nil {
 		return nil, err
 	}
 	result := tx.Model(&executionModel{}).
-		Where("id = ? AND tenant_id = ? AND status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
-			candidate.ID, candidate.TenantID, string(execution.StatusRunning), expired).
+		Where("id = ? AND tenant_id = ?", candidate.ID, candidate.TenantID).Where(still).
 		Updates(map[string]any{
 			"status":           string(execution.StatusFailed),
 			"output":           []byte("null"),
@@ -1081,7 +1134,7 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 			"lease_expires_at": nil,
 		})
 	if result.Error != nil {
-		return nil, fmt.Errorf("settle crashed execution: %w", result.Error)
+		return nil, fmt.Errorf("settle execution: %w", result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return nil, nil
