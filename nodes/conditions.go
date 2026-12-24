@@ -57,7 +57,8 @@ func flatFilter(list []any, item workflow.Item) (conditions.Filter, error) {
 		field := textOf(row["field"])
 		operation := textOf(row["operator"])
 		if field == "" || operation == "" {
-			return conditions.Filter{}, fmt.Errorf("condition %d requires field and operator", index)
+			return conditions.Filter{}, fmt.Errorf("condition %d requires field and operator; the other form is an object, "+
+				`{"combinator":"and","conditions":[{"leftValue":…,"operator":{"type":"string","operation":"equals"},"rightValue":…}]}`, index)
 		}
 		switch operation {
 		case "equals", "notEquals":

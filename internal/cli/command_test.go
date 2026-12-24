@@ -236,6 +236,7 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"debug eval":                   "eval-expression",
 		"node list":                    "list-node-types",
 		"node describe":                "list-node-types",
+		"node search":                  "list-node-types",
 		"node options":                 "load-node-property-options",
 		"credential list":              "list-credentials",
 		"credential get":               "get-credential",
@@ -375,8 +376,8 @@ func TestPhaseOneCommandTree(t *testing.T) {
 	}
 
 	// The one operation two verbs share: trace collects it and tail streams it,
-	// and both name the API operation they call. `node list` and `node describe`
-	// are the mirror image — two views of one catalogue, which is the reverse
+	// and both name the API operation they call. `node list`, `node
+	// describe` and `node search` are the mirror image — views of one catalogue, which is the reverse
 	// of the one-verb-per-operation rule and is why they are asserted together.
 	if registered["exec trace"].Operation != registered["exec tail"].Operation {
 		t.Errorf("exec trace drives %q, exec tail drives %q, want the same operation",

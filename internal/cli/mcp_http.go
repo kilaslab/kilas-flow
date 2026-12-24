@@ -59,17 +59,19 @@ var mcpServeContext = func(parent context.Context) (context.Context, context.Can
 	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 }
 
-// mcpServeFlags are `mcp serve`'s own flags. All four are about the HTTP
+// mcpServeFlags are `mcp serve`'s own flags. All but tools are about the HTTP
 // transport; without --http the server speaks stdio and refuses the others.
 type mcpServeFlags struct {
 	http        string
 	tokenFile   string
 	allowRemote bool
 	allowPaths  string
+	tools       string
 }
 
 func registerMCPServeFlags(fs *flag.FlagSet) any {
 	flags := &mcpServeFlags{}
+	fs.StringVar(&flags.tools, "tools", mcpToolsAll, "which commands to offer as tools: all, or agent for the few an AI agent needs to build and watch workflows")
 	fs.StringVar(&flags.http, "http", "", "serve the streamable HTTP transport at this address (a port, or host:port; the host defaults to 127.0.0.1) instead of stdio")
 	fs.StringVar(&flags.tokenFile, "http-token-file", "", "file holding the bearer token HTTP clients must send (default: the "+mcpTokenEnvVar+" environment variable)")
 	fs.BoolVar(&flags.allowRemote, "http-allow-remote", false, "allow --http to listen on an address other than loopback")

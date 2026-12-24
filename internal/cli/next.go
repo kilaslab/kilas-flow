@@ -56,6 +56,12 @@ var nextActions = map[string]string{
 // that verb: a missing revision answers "workflow not found", and an unknown
 // --node answers without the ids the trace does hold.
 var verbNextActions = map[string]map[string]string{
+	"workflow activate": {
+		scopeDeniedCode: "do not retry: this key may not switch workflows on. Give the user the workflow's page in the editor and ask them to do it there",
+	},
+	"workflow deactivate": {
+		scopeDeniedCode: "do not retry: this key may not switch workflows off. Give the user the workflow's page in the editor and ask them to do it there",
+	},
 	"pack install": {
 		"error": "nothing was installed: fix what the message names and run it again; `kilasflow pack list` shows what the packs directory holds",
 	},
