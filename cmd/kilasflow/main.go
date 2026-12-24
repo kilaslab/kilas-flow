@@ -2009,7 +2009,12 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			return nil, nil, fmt.Errorf("code.javascript_engine node, code.javascript_node_path %q: %w", cfg.JavaScriptNodePath, err)
 		}
 	}
-	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, containerMemory(os.DirFS("/sys/fs/cgroup")))
+	container := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, container)
+	if cfg.JavaScriptHeapCeilingMB == 0 && heapCeiling < jsrun.DefaultHeapCeiling {
+		log.Info("each JavaScript Code node is held to half the container's memory",
+			"limitMiB", heapCeiling>>20, "containerMiB", container>>20, "key", "code.javascript_heap_ceiling_mb")
+	}
 	pool := jsworker.New(jsworker.Options{
 		Node: node,
 		Limits: jsrun.Limits{
