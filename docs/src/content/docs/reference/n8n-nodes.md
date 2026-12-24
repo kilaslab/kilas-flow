@@ -918,6 +918,9 @@ A JSON example or a JSON schema becomes a list of attributes when it is flat: te
 numbers and true or false. A list, an object, a whole number or a fixed set of
 choices in it is `blocking`. Add that attribute by hand.
 
+Every attribute is required here, so the model is asked for all of them. In n8n it may
+leave out one that is not marked **Required**.
+
 ### Text Classifier
 
 With **Allow Multiple Classes To Be True** on, it becomes a placeholder. An item leaves

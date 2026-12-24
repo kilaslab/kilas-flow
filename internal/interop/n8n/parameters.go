@@ -9368,7 +9368,16 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	// n8n does not read the list while another source is chosen.
 	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
+		// An issue is about one attribute's own setting: one about the whole
+		// list would stand for an expression lost anywhere in it.
+		index, firstOptional, optional := -1, "", make([]string, 0)
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
+			index++
+			field := fmt.Sprintf("attributes.attributes[%d]", index)
+			name := textOf(row["name"])
+			if fixed, isFixed := constantOrMarker(row["name"]).(string); isFixed {
+				name = fixed
+			}
 			copied := map[string]any{}
 			for key, value := range row {
 				copied[key] = fromN8NValue(value)
@@ -9376,21 +9385,29 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 			if copied["type"] == "date" {
 				copied["type"] = "string"
 				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "attributes",
+					Severity: SeverityLossy, Field: field + ".type",
 					Reason: fmt.Sprintf("the attribute %q was typed date, which this server's extractor does not declare: "+
-						"it is read as a string, so edit the attribute if the shape must be stricter", textOf(row["name"])),
+						"it is read as a string, so edit the attribute if the shape must be stricter", name),
 				})
 			}
-			if required, present := copied["required"]; present && required == false {
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "attributes",
-					Reason: fmt.Sprintf("the attribute %q was optional in n8n; every attribute is required in this server's "+
-						"output schema, so the model is asked for it too", textOf(row["name"])),
-				})
+			// n8n leaves a switch that is off out of the file, so an attribute
+			// that says nothing is an optional one.
+			if copied["required"] != true {
+				if len(optional) == 0 {
+					firstOptional = field + ".required"
+				}
+				optional = append(optional, name)
 			}
 			delete(copied, "required")
 			return copied
 		})
+		if len(optional) > 0 {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: firstOptional,
+				Reason: fmt.Sprintf("n8n let the model leave out %s; every attribute is required in this server's output schema, "+
+					"so the model is asked for each of them", quotedList(optional)),
+			})
+		}
 	}
 	if options, present := node.Parameters["options"]; present {
 		converted["options"] = fromN8NValue(options)
@@ -9412,7 +9429,17 @@ func informationExtractorToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters["text"] = toN8NValue(value)
 	}
 	if attributes, present := node.Parameters["attributes"]; present {
-		parameters["attributes"] = fixedCollectionToN8N(attributes, "values", "attributes")
+		renamed := fixedCollectionToN8N(attributes, "values", "attributes")
+		held, _ := renamed.(map[string]any)
+		rows, _ := held["attributes"].([]any)
+		for _, entry := range rows {
+			// Every attribute is required here, and one n8n is not told about
+			// is optional there.
+			if row, isRow := entry.(map[string]any); isRow {
+				row["required"] = true
+			}
+		}
+		parameters["attributes"] = renamed
 	}
 	if options, present := node.Parameters["options"]; present {
 		parameters["options"] = toN8NValue(options)
