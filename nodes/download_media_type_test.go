@@ -1,6 +1,8 @@
 package nodes_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"io"
@@ -146,6 +148,82 @@ func TestGoogleFilesWithoutATypeGetOne(t *testing.T) {
 	}
 	if got := output[0][0].Binary["data"]; got.MediaType != "audio/ogg" {
 		t.Errorf("the download is %+v, want audio/ogg from its bytes", got)
+	}
+}
+
+// Every other step that makes a file of what came without a type. A log of JSON
+// lines is in no machine's own list of types, so the test holds on a machine
+// that has one too.
+func TestEveryStepTellsAnUntypedFilesType(t *testing.T) {
+	t.Parallel()
+
+	const lines, want = "log.ndjson", "application/x-ndjson"
+	contents := []byte("{\"n\":1}\n{\"n\":2}\n")
+	unpacked := func(t *testing.T, name string, archive []byte) workflow.BinaryRef {
+		store := binaryStore(t)
+		return runCompression(t, store, map[string]any{"operation": "decompress"},
+			workflow.Item{Binary: map[string]workflow.BinaryRef{"data": putFile(t, store, name, "application/octet-stream", archive)}})[0].Binary["file_0"]
+	}
+	for name, test := range map[string]struct {
+		make func(t *testing.T) workflow.BinaryRef
+		want string
+	}{
+		"Convert to File": {func(t *testing.T) workflow.BinaryRef {
+			return runConvert(t, binaryStore(t), map[string]any{"operation": "toBinary", "sourceProperty": "b64", "options": map[string]any{"fileName": "note.m4a"}},
+				workflow.Item{JSON: map[string]any{"b64": base64.StdEncoding.EncodeToString([]byte("\x00\x01"))}})[0].Binary["data"]
+		}, "audio/mp4"},
+		"Compression, a ZIP archive": {func(t *testing.T) workflow.BinaryRef {
+			return unpacked(t, "in.zip", zipOf(t, map[string]string{lines: string(contents)}, lines))
+		}, want},
+		"Compression, a gzip file": {func(t *testing.T) workflow.BinaryRef {
+			var packed bytes.Buffer
+			writer := gzip.NewWriter(&packed)
+			_, _ = writer.Write(contents)
+			_ = writer.Close()
+			return unpacked(t, lines+".gz", packed.Bytes())
+		}, want},
+		"Code": {func(t *testing.T) workflow.BinaryRef {
+			output, err := runCode(t, jsExecutor(t, nodes.JSCodeExecutorID),
+				"return [{ json: {}, binary: { data: await this.helpers.prepareBinaryData(Buffer.from('{}'), '"+lines+"') } }]", nil, engine.Request{Binaries: binaryStore(t)})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			return output[0][0].Binary["data"]
+		}, want},
+		"Microsoft Outlook": {func(t *testing.T) workflow.BinaryRef {
+			listed := outlookAttachmentGraph(map[string]string{"a1": string(contents)})
+			fake := newFakeGraph(t, func(call outlookCall, root string) (int, any) {
+				if strings.HasSuffix(call.Path, "/attachments") {
+					return http.StatusOK, map[string]any{"value": []any{map[string]any{
+						"@odata.type": "#microsoft.graph.fileAttachment", "id": "a1", "name": lines, "contentType": "application/octet-stream",
+					}}}
+				}
+				return listed(call, root)
+			})
+			output, err := fake.run(t, map[string]any{
+				"resource": "message", "operation": "get", "messageId": "m1", "options": map[string]any{"downloadAttachments": true},
+			}, nil, engine.Request{Binaries: binaryStore(t)})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			return output[0][0].Binary["attachment_0"]
+		}, want},
+		"APITemplate.io": {func(t *testing.T) workflow.BinaryRef {
+			output, _, err := runAPITemplate(t, newFakeAPITemplate(t, apiTemplateCreated), map[string]any{
+				"imageTemplateId": "untyped-banner", "download": true,
+			}, apiTemplateRun{binaries: binaryStore(t)})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			return output[0][0].Binary["data"]
+		}, "image/png"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := test.make(t); got.MediaType != test.want {
+				t.Errorf("the file is %+v, want the type %s", got, test.want)
+			}
+		})
 	}
 }
 
