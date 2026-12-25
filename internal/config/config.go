@@ -310,6 +310,10 @@ const (
 	maximumDerivedPoolSize = 50
 )
 
+// DefaultConcurrency is how many runs work at once where execution.max_concurrent
+// is zero and the container has the memory for them.
+const DefaultConcurrency = 10
+
 // PoolSize returns the open and idle connection counts for this database,
 // deriving whichever the operator left unset from maxConcurrent.
 //
@@ -319,6 +323,9 @@ const (
 // wrong thing. Everything else follows the worker count, because "PostgreSQL
 // unlocks concurrency" is only true if the workers have connections to run on.
 func (d Database) PoolSize(maxConcurrent int) (open, idle int) {
+	if maxConcurrent == 0 {
+		maxConcurrent = DefaultConcurrency
+	}
 	open, idle = d.MaxOpenConns, d.MaxIdleConns
 	if open <= 0 {
 		if d.Driver == "sqlite" {
@@ -801,8 +808,10 @@ type AI struct {
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs execute at once. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
-	// raises the pool with it; SQLite always writes on one connection.
-	// Env: KILASFLOW_EXECUTION_MAX_CONCURRENT. Default: 10.
+	// raises the pool with it; SQLite always writes on one connection. Zero
+	// means 10, or fewer in a container with less than 128 MiB of memory: 3 at
+	// 96 MiB and 2 at 64 MiB.
+	// Env: KILASFLOW_EXECUTION_MAX_CONCURRENT. Default: 0.
 	MaxConcurrent int `koanf:"max_concurrent"`
 	// DefaultTimeout bounds one workflow run end to end, for a workflow that
 	// names no executionTimeout of its own. Two minutes rather than one: an
@@ -1379,7 +1388,8 @@ type Code struct {
 
 	// JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
 	// once across the server, and so how many worker processes run them;
-	// more wait their turn. Zero means one per CPU.
+	// more wait their turn. Zero means one per CPU, and in a container with a
+	// memory limit no more than one per 64 MiB of it.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT. Default: 0.
 	JavaScriptMaxConcurrent int `koanf:"javascript_max_concurrent"`
 
@@ -1765,7 +1775,6 @@ func Default() Config {
 		// exists. See Branding.
 		Branding: Branding{},
 		Execution: Execution{
-			MaxConcurrent:  10,
 			DefaultTimeout: 2 * time.Minute,
 			// Keep every execution. See the field.
 			Retention: 0,
@@ -2476,6 +2485,9 @@ func (c Config) Validate() error {
 		if limit.value <= 0 {
 			return fmt.Errorf("%s %d must be positive", limit.key, limit.value)
 		}
+	}
+	if c.Execution.MaxConcurrent < 0 {
+		return fmt.Errorf("execution.max_concurrent %d must not be negative; zero means %d, or fewer in a small container", c.Execution.MaxConcurrent, DefaultConcurrency)
 	}
 	if c.Code.JavaScriptMaxConcurrent < 0 {
 		return fmt.Errorf("code.javascript_max_concurrent %d must not be negative; zero means one per CPU", c.Code.JavaScriptMaxConcurrent)

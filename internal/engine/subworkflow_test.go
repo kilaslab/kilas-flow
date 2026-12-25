@@ -197,6 +197,59 @@ func TestASubWorkflowRunsAndReturnsItsItems(t *testing.T) {
 	}
 }
 
+// A small container has two places for runs. Two runs that each wait for the
+// workflow they call fill both, and what they wait for has to work all the same.
+func TestCallersThatFillEveryPlaceDoNotWaitForEachOther(t *testing.T) {
+	const places = 2
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	var inside atomic.Int32
+	both := make(chan struct{})
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.meet": func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			// Neither called workflow goes on before both callers wait.
+			if inside.Add(1) == places {
+				close(both)
+			}
+			select {
+			case <-both:
+				return workflow.NodeOutput{input["main"]}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	})
+	document := subworkflow("Child", "x")
+	document.Nodes[1] = workflow.Node{ID: "set", Name: "Meet", Type: "test.meet", TypeVersion: workflow.V(1)}
+	parent := setup.activate(t, setup.tenant, caller("Parent", setup.activate(t, setup.tenant, document), nil))
+	runs := make([]string, places)
+	for index := range runs {
+		queued, err := setup.executions.QueueManualLatest(ctx, setup.tenant, parent, setup.catalog, "", json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs[index] = queued.ID
+	}
+	if err := setup.service.Start(ctx, places); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range runs {
+		for {
+			record, err := setup.executions.Get(ctx, setup.tenant, id)
+			if err != nil {
+				t.Fatalf("the callers still wait: %v", err)
+			}
+			if record.Status == execution.StatusSucceeded {
+				break
+			}
+			if record.Status == execution.StatusFailed {
+				t.Fatalf("a caller failed: %s", record.Error)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
 func TestFireAndForgetRunsTheChildAndPassesItsInputThrough(t *testing.T) {
 	setup := newComposition(t)
 	child := setup.activate(t, setup.tenant, subworkflow("Child", "stamped"))

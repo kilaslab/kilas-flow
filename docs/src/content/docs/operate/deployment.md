@@ -147,7 +147,7 @@ data](/operate/limits/#runs-with-much-data).
 JavaScript code runs in worker processes beside the server, so leave room for them. There
 are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
-(one per CPU by default). Each takes a few tens of MiB when idle, and up to
+(by default one per CPU, and no more than one per 64 MiB of the limit). Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
 while it runs: 1 GiB, or half the container's limit where that is less.
 
@@ -161,6 +161,53 @@ than the limit for each.
 When memory runs out on Linux, the kernel stops a script before it stops the server.
 Kubernetes from 1.28 ends the whole container instead (on cgroup v2, unless the kubelet
 has `singleProcessOOMKill`), so leave more room there.
+
+## Small pods
+
+| Memory limit | What fits |
+| --- | --- |
+| 256 MiB | Everyday workflows, Code steps included |
+| 128 MiB | The same with less data at once. The smallest size for Code steps. |
+| 64 or 96 MiB | Small workflows without Code steps. The server logs a warning. |
+
+A start with these values for Kubernetes, as part of the container's entry:
+
+```yaml
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+startupProbe:
+  httpGet: { path: /api/v1/health, port: 8080 }
+  periodSeconds: 2
+  failureThreshold: 60
+livenessProbe:
+  httpGet: { path: /api/v1/health, port: 8080 }
+  timeoutSeconds: 10
+readinessProbe:
+  httpGet: { path: /api/v1/ready, port: 8080 }
+  timeoutSeconds: 10
+volumeMounts:
+  - { name: data, mountPath: /app/data }
+  - { name: tmp, mountPath: /tmp }
+```
+
+- **CPU.** With little CPU, a busy server answers its health checks late. Kubernetes gives them
+  one second by default and restarts the pod after three misses, so set `timeoutSeconds`. A CPU
+  limit is optional.
+- **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs than one
+  per 64 MiB, even if the machine has many, and runs fewer workflows at once below 128 MiB: 3 at
+  96 and 2 at 64. The log says so at the start. `GOMAXPROCS`, `code.javascript_max_concurrent`
+  and `execution.max_concurrent` set other numbers.
+- **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
+  run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
+  `securityContext` so that the server may write there.
+- **More than one pod** needs PostgreSQL. See [Several processes](#several-processes).
 
 ## Logs and stored runs
 
