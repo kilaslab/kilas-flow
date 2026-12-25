@@ -74,6 +74,12 @@ The scenario `long-expressions` has the server check, store and run expressions
 past the limits: too long, nested too deep, or short ones that ask for more
 memory or calls than there is. Their runs fail and the server goes on.
 
+The memory scenarios give the server little memory for runs with much data
+(`execution.run_memory_mb`), and then more of those at once than fit: callers
+who ask for a large answer and never read it, and runs that all hand much data
+to a script. The server keeps to its memory, a run that finds none says so, and
+small runs are answered all the while.
+
 `lose-database` and `read-only-database` keep PostgreSQL away, or refusing
 writes, for longer than a lease lasts, with workers full of long runs. Nobody
 may take a run from a worker that could not renew its lease because the database

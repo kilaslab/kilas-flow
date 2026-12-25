@@ -76,6 +76,9 @@ type bench struct {
 	// runsOfLong tells how the one run of a workflow with a long expression
 	// ends.
 	runsOfLong map[string]string
+	// mayFail are the workflows whose runs may be refused, and a word of what
+	// they say then.
+	mayFail map[string]string
 }
 
 // lease is how long the server's leases last, and so how long a run whose
@@ -338,6 +341,12 @@ func scenarios() []scenario {
 		{
 			name: "long-expressions", breaks: "expressions of 800 kB, nested 200,000 levels deep, or that ask for more memory or calls than there is, are checked, stored and run", act: writeLongExpressions,
 		},
+		{
+			name: "memory-silent-callers", breaks: "24 callers ask for 8 MB each and take none of it, on a server with little memory for that", prepare: littleRunMemory, act: askAndTakeNothing,
+		},
+		{
+			name: "memory-scripts", breaks: "ten runs hand 15 MB each to a script at once, three times, on a server with little memory for that", prepare: littleRunMemory, act: handMuchToScripts,
+		},
 	}
 }
 
@@ -566,7 +575,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		return nil, err
 	}
 	defer stub.Close()
-	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report, runsOfLong: map[string]string{}}
+	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report, runsOfLong: map[string]string{}, mayFail: map[string]string{}}
 	driver, dsn := "sqlite", ""
 	if scenario.postgres {
 		if bench.server, err = newCluster(ctx, options.PGBin, options.WorkDir); err != nil {
@@ -1400,6 +1409,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 			if want, ok := ledger.bench.runsOfLong[row["workflow_id"]]; ok && row["status"] == want {
 				continue // checkLong counts them.
 			}
+			if _, ok := ledger.bench.mayFail[row["workflow_id"]]; ok && row["status"] == "failed" {
+				continue // checkMayFail looks at why.
+			}
 			if row["status"] != "succeeded" {
 				odd = append(odd, fmt.Sprintf("%s is %s (%s, reclaimed %s times) %s", id, row["status"], row["trigger"], row["reclaim_count"], row["error"]))
 			}
@@ -1482,6 +1494,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	}
 	if len(ledger.bench.runsOfLong) > 0 {
 		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(ctx, tables))
+	}
+	if len(ledger.bench.mayFail) > 0 {
+		report.check("a run with much data that found no memory says so", ledger.checkMayFail(ctx, tables))
 	}
 	if ledger.bench.scenario.big {
 		report.check("some of the runs with much data were cut off", ledger.checkMuch(tables))
