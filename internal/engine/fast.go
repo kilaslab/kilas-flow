@@ -202,7 +202,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 	if fast.options.TenantConcurrency != nil {
 		limit = fast.options.TenantConcurrency(ctx, binding.TenantID)
 	}
-	if err := fast.slots.acquire(ctx, binding.TenantID, limit, fast.options.Wait); err != nil {
+	if err := fast.slots.acquire(ctx, binding.TenantID, binding.WorkflowID, limit, fast.options.Wait); err != nil {
 		finish()
 		return nil, err
 	}

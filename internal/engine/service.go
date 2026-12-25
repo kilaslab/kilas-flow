@@ -498,7 +498,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
 			return false, err
 		}
-		place = service.inline.places.placeOfAny(workersPlace)
+		place = service.inline.places.placeOf(workersPlace, "")
 		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
@@ -516,6 +516,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
+	}
+	if place != nil {
+		place.workflow = record.WorkflowID
 	}
 	// A database that took most of the lease to answer the claim may have given
 	// the run to another worker since. The first step waits until that is known.
@@ -659,6 +662,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
 	// led to it.
+	if runErr == nil || errorWorkflowID(document) == "" {
+		place.over(account.Large())
+	}
 	trace.drain()
 	service.activeMu.Lock()
 	delete(service.active, record.ID)
