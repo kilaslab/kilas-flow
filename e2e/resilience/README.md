@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # eighteen ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-one ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -79,7 +79,9 @@ The memory scenarios give the server little memory for runs with much data
 who ask for a large answer and never read it, runs that all hand much data to a
 script, and callers who all send a large body. The server keeps to its memory, a
 run that finds none says so, nobody is told that a run failed that did not, and
-small runs are answered all the while.
+small runs are answered all the while. They read what
+the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
+writes about 4 GB under `-work-dir`, which stay there.
 
 `lose-database` and `read-only-database` keep PostgreSQL away, or refusing
 writes, for longer than a lease lasts, with workers full of long runs. Nobody

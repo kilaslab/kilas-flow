@@ -78,6 +78,11 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 	if err := saveWorkflow(ctx, &tenant, "small", small, true); err != nil {
 		return nil, err
 	}
+	// Once, before anything is large: the server knows only then that these runs
+	// are small, and lets them pass a large one that waits.
+	if reply, err := deliver(ctx, &tenant, "small", object{"key": "small-first"}); err != nil || !strings.Contains(string(reply.Body), "small-first") {
+		return nil, fmt.Errorf("the first small run answered %q: %v", reply.text(), err)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	watched := &watched{tenant: &tenant, stop: cancel}
 	watched.done.Go(func() {
@@ -303,7 +308,7 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	if len(wrong) > 0 {
 		err = errors.New(strings.Join(wrong[:min(3, len(wrong))], "\n"))
 	}
-	bench.report.check("scripts with much data take turns, and what they answer is right", err)
+	bench.report.check("scripts with much data are answered or refused, and what they answer is right", err)
 	bench.told[watched.tenant.Workflows["scripts"]] = count
 	watched.judge(bench)
 	err = nil
