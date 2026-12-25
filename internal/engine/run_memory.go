@@ -278,17 +278,11 @@ func (memory *runMemory) keepFailed(ctx context.Context, input workflow.NodeInpu
 		switch err := memory.keep(ctx, input, output, others, nil); {
 		case err == nil:
 			return output, nil
-		case !refusedMemory(err) || errors.Is(err, runmemory.ErrBusy):
+		case !runmemory.Refused(err) || errors.Is(err, runmemory.ErrBusy):
 			return nil, err
 		}
 	}
 	return items(false), nil
-}
-
-// refusedMemory reports whether err says that a run has no room for its data.
-func refusedMemory(err error) bool {
-	var tooMuch *runmemory.TooMuch
-	return errors.As(err, &tooMuch) || errors.Is(err, runmemory.ErrBusy)
 }
 
 func inputText(input workflow.NodeInput) int64 {

@@ -188,7 +188,7 @@
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
 	import { issuesStillThere, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { localizeIssues, localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
-	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { beforeStartingOver, runOverlayViews, startsOver } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, runStepCount, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
@@ -2924,6 +2924,15 @@
 		const onEvent = (event: ExecutionEvent) => {
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
+			if (startsOver(event)) {
+				runFeed = beforeStartingOver(runFeed);
+				runLog.clear();
+				aiLog.clear();
+				for (const before of runFeed) {
+					runLog.apply(before);
+					if (before.type.startsWith('ai.')) aiLog.applyEvent(before);
+				}
+			}
 			runFeed.push(event);
 			runLog.apply(event);
 			if (event.type.startsWith('ai.')) {

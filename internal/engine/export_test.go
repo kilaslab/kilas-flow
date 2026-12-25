@@ -43,6 +43,20 @@ func RoomAfterForTest(after time.Duration) (restore func()) {
 	return func() { roomAfter = before }
 }
 
+// TurnedAwayForTest has a run that is turned away start again for so long.
+func TurnedAwayForTest(longest time.Duration) (restore func()) {
+	before := turnedAwayFor
+	turnedAwayFor = longest
+	return func() { turnedAwayFor = before }
+}
+
+// TurnedAwayKnownForTest is of how many runs the service knows that they were.
+func (service *Service) TurnedAwayKnownForTest() int {
+	service.turnedAway.mu.Lock()
+	defer service.turnedAway.mu.Unlock()
+	return len(service.turnedAway.runs)
+}
+
 // PutBackForTest is how many runs the service knows that it put back.
 func (service *Service) PutBackForTest() int {
 	service.shortage.mu.Lock()
