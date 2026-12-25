@@ -1,0 +1,229 @@
+[
+ {
+  "what": "first try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: running"
+  ],
+  "status": [
+   "  Run running… View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Run running… View execution"
+  ]
+ },
+ {
+  "what": "back in the queue",
+  "nodes": [],
+  "status": [
+   "  Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done. View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done. View execution"
+  ]
+ },
+ {
+  "shown": [
+   "0 none"
+  ],
+  "count": 449,
+  "asked": [
+   "11 ",
+   "184 ?maxDataBytes=20000000",
+   "217 /document",
+   "293 /events",
+   "445 ?maxDataBytes=20000000",
+   "456 /events",
+   "461 /events",
+   "585 ?maxDataBytes=20000000",
+   "593 /events",
+   "597 /events",
+   "692 ?maxDataBytes=20000000",
+   "694 /events",
+   "720 /events",
+   "793 ?maxDataBytes=20000000",
+   "801 /events",
+   "808 /events",
+   "896 ?maxDataBytes=20000000",
+   "896 /events",
+   "897 /events",
+   "982 ?maxDataBytes=20000000",
+   "987 /events",
+   "1000 /events",
+   "1071 ?maxDataBytes=20000000",
+   "1078 /events",
+   "1080 /events",
+   "1149 ?maxDataBytes=20000000",
+   "1163 /events",
+   "1164 /events",
+   "1243 ?maxDataBytes=20000000",
+   "1244 /events",
+   "1248 /events",
+   "1309 ?maxDataBytes=20000000",
+   "1313 /events",
+   "1317 /events",
+   "1396 ?maxDataBytes=20000000",
+   "1396 /events",
+   "1397 /events",
+   "1455 ?maxDataBytes=20000000",
+   "1460 /events",
+   "1463 /events"
+  ],
+  "stream": [
+   "{\"id\":1,\"type\":\"execution.started\",\"executionId\":\"exec_01a2ac81-5767-7941-a99c-3da30ff484ad\",\"workflowId\":\"wf_01a2ac81-541f-7240-a39c-ef12a77be21e\",\"status\":\"running\",\"at\":\"2026-12-25T09:21:28.585176989Z\"}",
+   "{\"id\":18,\"type\":\"execution.started\",\"executionId\":\"exec_01a2ac81-5767-7941-a99c-3da30ff484ad\",\"workflowId\":\"wf_01a2ac81-541f-7240-a39c-ef12a77be21e\",\"status\":\"queued\",\"at\":\"2026-12-25T09:21:37.704076431Z\",\"data\":{\"recovered\":true}}"
+  ]
+ },
+ {
+  "what": "run page opened meanwhile",
+  "nodes": [
+   "m: skipped",
+   "list_first: skipped",
+   "first: skipped",
+   "none: skipped",
+   "slim: skipped",
+   "think: skipped",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Queued"
+  ]
+ },
+ {
+  "what": "run page after a reload",
+  "nodes": [
+   "m: skipped",
+   "list_first: skipped",
+   "first: skipped",
+   "none: skipped",
+   "slim: skipped",
+   "think: skipped",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Queued"
+  ]
+ },
+ {
+  "what": "editor opened anew",
+  "nodes": [],
+  "status": [
+   " "
+  ],
+  "alerts": [],
+  "text": []
+ },
+ {
+  "what": "list of runs",
+  "nodes": [],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Queued\t",
+   "Running\t"
+  ]
+ },
+ {
+  "what": "second try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: running"
+  ],
+  "status": [
+   "  Run running… View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Run running… View execution"
+  ]
+ },
+ {
+  "what": "run page second try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: skipped",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Running"
+  ]
+ },
+ {
+  "what": "done",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: succeeded",
+   "list_second: succeeded",
+   "second: succeeded",
+   "end: succeeded"
+  ],
+  "status": [
+   "  Run succeeded. View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Run succeeded. View execution"
+  ]
+ },
+ {
+  "what": "run page done",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: succeeded",
+   "list_second: succeeded",
+   "second: succeeded",
+   "end: succeeded"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Succeeded"
+  ]
+ },
+ {
+  "what": "editor opened anew done",
+  "nodes": [],
+  "status": [
+   " "
+  ],
+  "alerts": [],
+  "text": []
+ }
+]
