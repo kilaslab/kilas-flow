@@ -73,7 +73,7 @@ const (
 	// runs make a hundred MiB of garbage while the collector works, and scripts
 	// take as much; smallRunShare is what they get where that leaves too little.
 	collecting    = 280 << 20
-	smallRunShare = 0.4
+	smallRunShare = 0.5
 	// unknownRunMemory is for a machine that does not say what it has.
 	unknownRunMemory = 2 << 30
 )
