@@ -117,12 +117,15 @@ type closure struct {
 type evaluation struct {
 	ctx    Context
 	engine evaluator
+	// room is set once it borrowed.
+	room *room
 }
 
 // newEvaluation stops the clock, so that `$now` is one moment in all of them.
 func newEvaluation(ctx *Context) *evaluation {
 	all := &evaluation{ctx: *ctx}
 	all.ctx.stopClock()
+	all.ctx.all = all
 	return all
 }
 
@@ -175,7 +178,11 @@ func (all *evaluation) run(body string, held int) (any, error) {
 	// Somebody else may have a turn between two expressions of a template.
 	all.leave()
 	all.engine = evaluator{ctx: &all.ctx, live: held}
-	return all.engine.eval(tree)
+	value, err := all.engine.eval(tree)
+	if refused := all.refusal(); refused != nil {
+		return nil, refused
+	}
+	return value, err
 }
 
 // eval runs one node of the tree.

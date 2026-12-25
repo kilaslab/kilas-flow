@@ -28,6 +28,12 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 	for index := range numbers {
 		numbers[index] = workflow.Item{JSON: map[string]any{"n": 1.0}}
 	}
+	// Together with a map of their own for each they are more than there is room
+	// for, though a node that only hands them on has room enough.
+	rows := make([]workflow.Item, 60_000)
+	for index := range rows {
+		rows[index] = numbers[0]
+	}
 	objects := "[" + strings.Repeat(`{"a":1},`, many) + `{"a":1}]`
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
@@ -55,8 +61,11 @@ func TestWhatANodeMakesOfALittleIsCountedWhileItIsMade(t *testing.T) {
 		"a JSON text set as fields":   {"kilasflow.set", map[string]any{"mode": "raw", "jsonOutput": `{"list":` + objects + `}`}, workflow.NodeInput{"main": one(map[string]any{})}},
 		"a JSON text set as a list": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
 			map[string]any{"id": "1", "name": "list", "type": "array", "value": objects}}}}, workflow.NodeInput{"main": one(map[string]any{})}},
-		"a JSON file": {nodes.ExtractFromFileNodeType, map[string]any{"operation": "json"}, workflow.NodeInput{"main": file("a.json", []byte("["+strings.Repeat(`{"a":1},`, 120_000)+"{}]"))}},
-		"a CSV file":  {nodes.ExtractFromFileNodeType, map[string]any{"operation": "csv"}, workflow.NodeInput{"main": file("a.csv", []byte("a,b\n"+strings.Repeat("1,2\n", many)))}},
+		"a field set on many items": {"kilasflow.set", map[string]any{"assignments": map[string]any{"assignments": []any{
+			map[string]any{"id": "1", "name": "a", "type": "number", "value": 1.0}}}}, workflow.NodeInput{"main": rows}},
+		"a date put on many items": {nodes.DateTimeNodeType, map[string]any{"operation": "getCurrentDate"}, workflow.NodeInput{"main": rows}},
+		"a JSON file":              {nodes.ExtractFromFileNodeType, map[string]any{"operation": "json"}, workflow.NodeInput{"main": file("a.json", []byte("["+strings.Repeat(`{"a":1},`, 120_000)+"{}]"))}},
+		"a CSV file":               {nodes.ExtractFromFileNodeType, map[string]any{"operation": "csv"}, workflow.NodeInput{"main": file("a.csv", []byte("a,b\n"+strings.Repeat("1,2\n", many)))}},
 		"an XLSX file": {nodes.ExtractFromFileNodeType, map[string]any{"operation": "xlsx"}, workflow.NodeInput{"main": file("a.xlsx",
 			sheetXLSX(t, nil, strings.Repeat("<row><c><v>1</v></c></row>", many)))}},
 		"an ODS file": {nodes.ExtractFromFileNodeType, map[string]any{"operation": "ods"}, workflow.NodeInput{"main": file("a.ods",

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // fromAIRoot is the marker an AI agent fills in.
@@ -50,7 +52,7 @@ type nodeRead struct {
 	// listed is what all made, for an expression that reads the view's list
 	// again. One expression evaluates one view, on one goroutine.
 	listed *[]any
-	lists  *Lists
+	lists  lister
 }
 
 // itemList is some of a node's items: the data of each and, at the same place,
@@ -95,21 +97,55 @@ type listKey struct {
 	count int
 }
 
-func (lists *Lists) of(items itemList) []any {
-	if lists == nil || len(items.data) < 2 {
+func (lists *Lists) find(key listKey) (made []any, found bool) {
+	lists.mu.Lock()
+	defer lists.mu.Unlock()
+	made, found = lists.made[key]
+	return made, found
+}
+
+// lister makes lists for one evaluation, and keeps them in its context's Lists.
+type lister struct {
+	*Lists
+	all *evaluation
+}
+
+func (ctx *Context) lister() lister { return lister{ctx.Lists, ctx.all} }
+
+func (lists lister) of(items itemList) []any {
+	if lists.Lists == nil || len(items.data) < 2 {
 		return wrapItems(items)
+	}
+	key := listKey{&items.data[0], len(items.data)}
+	if made, found := lists.find(key); found {
+		return made
+	}
+	// Asked for without the lock, as it may wait.
+	back, lent := lists.all.lend(wrappedSize(items))
+	if !lent {
+		return nil
 	}
 	lists.mu.Lock()
 	defer lists.mu.Unlock()
-	key := listKey{&items.data[0], len(items.data)}
 	made, found := lists.made[key]
-	if !found {
-		if made = wrapItems(items); lists.made == nil {
-			lists.made = make(map[listKey][]any)
-		}
-		lists.made[key] = made
+	if found {
+		back()
+		return made
 	}
+	if made = wrapItems(items); lists.made == nil {
+		lists.made = make(map[listKey][]any)
+	}
+	lists.made[key] = made
 	return made
+}
+
+// wrappedSize is what wrapItems makes.
+func wrappedSize(items itemList) int64 {
+	size := int64(len(items.data)) * entrySize
+	for _, entry := range items.data {
+		size += runmemory.MapOf(len(entry) + 2)
+	}
+	return size
 }
 
 // list is one read of the node's output as all, first and last spell it.
@@ -375,7 +411,7 @@ type inputSource struct {
 	current map[string]any
 	// currentFiles is the metadata of the current item's files.
 	currentFiles map[string]any
-	lists        *Lists
+	lists        lister
 }
 
 // sourceName picks the port the n8n-style accessors read: `main` when it is
@@ -667,7 +703,7 @@ func legacyItems(ctx *Context, args []any) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("$items() %s", noOutputMessage(name, strconv.Itoa(output)))
 	}
-	return ctx.Lists.of(item.list().slice(start, count)), nil
+	return ctx.lister().of(item.list().slice(start, count)), nil
 }
 
 // wrapItems is items as the grammar sees them, each with its `json` wrapper.
@@ -788,7 +824,7 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 		latest:  item.LatestRun(),
 		branch:  branch,
 		listed:  new([]any),
-		lists:   ctx.Lists,
+		lists:   ctx.lister(),
 	}
 	if item.Paired != nil {
 		value["item"] = itemWrapper(item.Paired, item.PairedFiles)
@@ -808,7 +844,7 @@ func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[strin
 
 // input is the `$input` root for this context.
 func (ctx *Context) input() inputSource {
-	return inputSource{ports: ctx.Input, files: ctx.InputFiles, current: ctx.JSON, currentFiles: ctx.Binary, lists: ctx.Lists}
+	return inputSource{ports: ctx.Input, files: ctx.InputFiles, current: ctx.JSON, currentFiles: ctx.Binary, lists: ctx.lister()}
 }
 
 // location is the zone a workflow's clock reads: its own settings.timezone,

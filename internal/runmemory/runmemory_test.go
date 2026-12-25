@@ -149,6 +149,7 @@ func TestRunsDoNotWaitForEachOther(t *testing.T) {
 		if err := <-came; err != nil {
 			t.Fatalf("the newcomer was refused: %v", err)
 		}
+		newcomer.Close()
 	})
 }
 
@@ -872,6 +873,47 @@ func TestALoanGivesWayToWhatTheRunNeeds(t *testing.T) {
 	})
 }
 
+// What a step borrowed becomes what it keeps, without a second ask that would wait
+// for others who do the same. A small run that borrowed is small again.
+func TestALoanBecomesTheResult(t *testing.T) {
+	pool := New(100*mb, true)
+	account := pool.Account()
+	ctx, step := Begin(With(t.Context(), account), account)
+	settle, err := Lend(ctx, 60*mb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Account().Hold(30 * mb)
+	if kept := settle(40 * mb); kept != 40*mb || pool.Taken() != 70*mb {
+		t.Errorf("the result has %d MB of the loan, and %d MB are taken", kept/mb, pool.Taken()/mb)
+	}
+	if kept := settle(40 * mb); kept != 0 || pool.Taken() != 70*mb {
+		t.Errorf("the second time it has %d MB of it, and %d MB are taken", kept/mb, pool.Taken()/mb)
+	}
+	step.End()
+	if pool.Taken() != 30*mb {
+		t.Errorf("%d MB are taken after the step", pool.Taken()/mb)
+	}
+
+	ctx, step = Begin(ctx, account)
+	settle, err = Lend(ctx, 60*mb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept := settle(80 * mb); kept != 60*mb {
+		t.Errorf("a larger result has %d MB of the loan", kept/mb)
+	}
+	step.End()
+	ctx, step = Begin(ctx, account)
+	if _, err = Lend(ctx, 60*mb); err != nil {
+		t.Fatal(err)
+	}
+	step.End() // Which ends the loan too.
+	if account.Data() != 0 || account.Large() {
+		t.Errorf("the run holds %d MB after its loans, and is large: %v", account.Data()/mb, account.Large())
+	}
+}
+
 // What was measured with a script that reads its input: about 0.8 KB for each
 // field of small rows, and three to six times a long text, one of them here.
 func TestInScriptIsAboutWhatAScriptTakes(t *testing.T) {
@@ -919,5 +961,31 @@ func TestAPlaceInsideOfAnotherIsLeftWithIt(t *testing.T) {
 	waits.Close()
 	if want := []string{"leave script", "leave run", "back in run", "back in script"}; !slices.Equal(order, want) {
 		t.Errorf("order = %q, want %q", order, want)
+	}
+}
+
+// How large a map is depends on when it grows, so it is measured.
+func TestMapOfIsWhatAMapTakes(t *testing.T) {
+	names := make([]string, 200)
+	for index := range names {
+		names[index] = strings.Repeat("n", index+1)
+	}
+	for _, fields := range []int{1, 7, 8, 9, 14, 15, 28, 29, 56, 57, 112, 200} {
+		const maps = 300
+		kept := make([]map[string]any, maps)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for index := range kept {
+			kept[index] = make(map[string]any, fields)
+			for _, name := range names[:fields] {
+				kept[index][name] = nil
+			}
+		}
+		runtime.ReadMemStats(&after)
+		took := float64(after.TotalAlloc-before.TotalAlloc) / maps
+		if counted := float64(MapOf(fields)); counted < 0.9*took || counted > 1.3*took {
+			t.Errorf("a map with %d fields: %.0f bytes are counted, and it takes %.0f", fields, counted, took)
+		}
+		runtime.KeepAlive(kept)
 	}
 }

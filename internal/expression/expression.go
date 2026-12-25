@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // ExecutionContext is the `$execution` root: identity a parameter may read
@@ -27,6 +29,19 @@ type ExecutionContext struct {
 	// can fill in the form a Wait node is waiting on. Empty alongside
 	// ResumeURL.
 	ResumeFormURL string
+}
+
+// Memory is how a run counts what its expressions make. Either may be nil.
+type Memory struct {
+	// Keep is told of each result Resolve puts into the parameters, and may
+	// refuse it. lent takes as many bytes for it as there are of what was borrowed
+	// to make it, gives the rest back, and answers how many that is.
+	Keep func(result any, lent func(bytes int64) int64) error
+	// Borrow is asked for the memory of an expression that makes much, before it
+	// does. settle gives it back, but for what the result takes of it, and answers
+	// how much that is. It may wait: leave is called before that, and what it
+	// returns after it.
+	Borrow func(leave func() (back func()), bytes int64) (settle func(result int64) (kept int64), err error)
 }
 
 // Context supplies the approved expression roots. Anything absent here is
@@ -53,9 +68,10 @@ type Context struct {
 	Done <-chan struct{}
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
-	// Keep, if set, is told of each result Resolve puts into the parameters,
-	// and may refuse it.
-	Keep func(any) error
+	// Memory, if set, counts what the expressions make for the run.
+	Memory *Memory
+	// all is the evaluation this is the context of.
+	all *evaluation
 	// Env is the allowlisted environment, `$env`. The runtime decides what
 	// enters this map; the evaluator never reads os.Environ itself.
 	Env       map[string]string
@@ -190,14 +206,17 @@ func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
 func resolveValue(value any, ctx Context, path []any) (any, error) {
 	if IsExpression(value) {
 		template, _ := value.(map[string]any)[valueKey].(string)
-		evaluated, err := Evaluate(template, ctx)
+		evaluated, room, err := evaluate(template, ctx)
 		if err != nil {
+			room.giveBack()
 			return nil, ctx.parameterError(path, template, err)
 		}
-		if ctx.Keep != nil {
-			if err := ctx.Keep(evaluated); err != nil {
-				return nil, err
-			}
+		if ctx.Memory != nil && ctx.Memory.Keep != nil {
+			err = ctx.Memory.Keep(evaluated, room.keep)
+		}
+		room.giveBack()
+		if err != nil {
+			return nil, err
 		}
 		return evaluated, nil
 	}
@@ -306,13 +325,30 @@ func (ctx Context) label(path []any, template string) (named string) {
 // intact, so a number stays a number and a date stays a date a node can use. A
 // template mixing text and expressions returns a string.
 func Evaluate(template string, ctx Context) (any, error) {
+	value, room, err := evaluate(template, ctx)
+	room.giveBack()
+	return value, err
+}
+
+// evaluate is Evaluate, whose value is still counted in room. The caller gives
+// that back, also after an error.
+func evaluate(template string, ctx Context) (any, *room, error) {
 	segments, err := split(template)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	all := newEvaluation(&ctx)
+	defer all.leave()
+	value, err := all.whole(segments)
+	if err == nil {
+		err = all.refusal()
+	}
+	return value, all.room, err
+}
+
+// whole is the value of a template.
+func (all *evaluation) whole(segments []segment) (any, error) {
 	if len(segments) == 1 && segments[0].isExpression {
-		all := newEvaluation(&ctx)
-		defer all.leave()
 		value, err := all.value(segments[0].text)
 		if err != nil {
 			return nil, err
@@ -329,10 +365,10 @@ func Evaluate(template string, ctx Context) (any, error) {
 			// an ISO timestamp with an offset.
 			return typed.at, nil
 		}
-		return plainValue(value)
+		return (&copying{all: all, whole: value}).plainValue(value)
 	}
 
-	text, err := newEvaluation(&ctx).render(segments, nil)
+	text, err := all.render(segments, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +378,6 @@ func Evaluate(template string, ctx Context) (any, error) {
 // render is a template as text: its literal text, through literal where that is
 // given, and each expression's value in its place.
 func (all *evaluation) render(segments []segment, literal func(string) string) (string, error) {
-	defer all.leave()
 	var builder strings.Builder
 	for _, segment := range segments {
 		if !segment.isExpression {
@@ -355,6 +390,15 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		text, err := all.text(segment.text, builder.Len())
 		if err != nil {
 			return "", err
+		}
+		if err := all.refusal(); err != nil {
+			return "", err
+		}
+		if before := builder.Len(); before+len(text) >= largeCopy && all.lends() {
+			// The text so far may move, and the value is copied behind it.
+			if err := all.grow(int64(all.engine.live + 2*before + len(text))); err != nil {
+				return "", err
+			}
 		}
 		builder.WriteString(text)
 	}
@@ -383,7 +427,7 @@ type segment struct {
 // expression holds one level down. A refusal inside a container cannot reach
 // here — the evaluator raises it where it is produced — and the marker the
 // runtime attaches to a node view is dropped rather than written as null.
-func plainValue(value any) (any, error) {
+func (copying *copying) plainValue(value any) (any, error) {
 	switch typed := value.(type) {
 	case nil, undefinedValue:
 		return nil, nil
@@ -414,9 +458,12 @@ func plainValue(value any) (any, error) {
 		}
 		return typed, nil
 	case []any:
+		if err := copying.add(listSize(typed)); err != nil {
+			return nil, err
+		}
 		values := make([]any, len(typed))
 		for index, entry := range typed {
-			converted, err := plainValue(entry)
+			converted, err := copying.plainValue(entry)
 			if err != nil {
 				return nil, err
 			}
@@ -424,6 +471,9 @@ func plainValue(value any) (any, error) {
 		}
 		return values, nil
 	case map[string]any:
+		if err := copying.add(runmemory.MapOf(len(typed))); err != nil {
+			return nil, err
+		}
 		fields := make(map[string]any, len(typed))
 		for key, entry := range members(typed) {
 			switch entry.(type) {
@@ -432,7 +482,7 @@ func plainValue(value any) (any, error) {
 				// `{ reason: $json.missing }` sends no reason, not a null one.
 				continue
 			}
-			converted, err := plainValue(entry)
+			converted, err := copying.plainValue(entry)
 			if err != nil {
 				return nil, err
 			}

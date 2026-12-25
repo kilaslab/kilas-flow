@@ -69,6 +69,9 @@ func TestLargeRunsGetAShareOfTheMemoryThereIs(t *testing.T) {
 		wantMB             int64
 	}{
 		"a container":            {0, 1000 * mebibyte, 16000 * mebibyte, 600},
+		"a small container":      {0, 300 * mebibyte, 16000 * mebibyte, 172},
+		"a very small container": {0, 256 * mebibyte, 16000 * mebibyte, 128},
+		"the smallest":           {0, 100 * mebibyte, 16000 * mebibyte, 50},
 		"a machine":              {0, 0, 16000 * mebibyte, 8000},
 		"the operator's own":     {200, 1000 * mebibyte, 16000 * mebibyte, 200},
 		"nobody says what it is": {0, 0, 0, 2048},

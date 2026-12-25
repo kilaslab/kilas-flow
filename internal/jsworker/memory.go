@@ -37,8 +37,8 @@ func borrowInput(ctx context.Context, task jsrun.Task) (handBack func(), err err
 	return runmemory.Borrow(ctx, large(memory))
 }
 
-// borrowView is borrowInput for the items of another node. The script's own time runs on while it asks, so the wait
-// is short.
+// borrowView is borrowInput for the items of another node. The script's own time
+// runs on while it asks, so the wait is short.
 func borrowView(ctx context.Context, host jsrun.Host, name string, timeout time.Duration, deadline *deadline) (handBack func(), err error) {
 	if host.Weigh == nil || !runmemory.IsLarge(ctx) {
 		return func() {}, nil
