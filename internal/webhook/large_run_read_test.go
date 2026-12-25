@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -54,7 +55,7 @@ func (quietLog) Logf(string, ...any) {}
 
 func (site fileSite) executionsAPI(t *testing.T, controller handlers.ExecutionController) humatest.TestAPI {
 	t.Helper()
-	_, api := humatest.New(quietLog{})
+	_, api := humatest.New(quietLog{}, huma.DefaultConfig("test", "0"))
 	handlers.NewExecutions(controller, site.executions, site.broker, fixedTenant{site.tenant}, site.registry).WithBinaries(site.files).Register(api)
 	return api
 }
@@ -186,8 +187,8 @@ func sameAnswer(t *testing.T, want, got *httptest.ResponseRecorder) {
 		t.Fatalf("the answers (%d and %d bytes) differ from byte %d:\n%.200s\n%.200s", len(one), len(other), at, one[from:], other[from:])
 	}
 	for _, header := range []string{"Content-Type", "Link"} {
-		if want.Header().Get(header) != got.Header().Get(header) {
-			t.Errorf("%s = %q, want %q", header, got.Header().Get(header), want.Header().Get(header))
+		if !slices.Equal(want.Header().Values(header), got.Header().Values(header)) {
+			t.Errorf("%s = %q, want %q", header, got.Header().Values(header), want.Header().Values(header))
 		}
 	}
 }
@@ -268,6 +269,66 @@ func TestALargeRunThatCannotBeReadIsNoAnswer(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A run that goes back to the queue loses its steps while it is read. It is still
+// there, so it is read again. One that is gone, or goes back time and again, is not.
+func TestALargeRunThatStartsOverIsReadAgain(t *testing.T) {
+	for name, test := range map[string]struct {
+		times   int
+		deleted bool
+		want    int
+	}{
+		"once": {1, false, http.StatusOK}, "twice": {2, false, http.StatusOK},
+		"time and again": {100, false, http.StatusNotFound}, "deleted": {1, true, http.StatusNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachFileSite(t, func(t *testing.T, site fileSite) {
+				id := site.storeRun(t, execution.StatusRunning, 100, 0, [][5]int{{10, 10, 0, 0, 0}, {10, 3 << 20, 0, 0, 0}})
+				step := func(sequence int) {
+					created, err := site.executions.CreateNodeRuns(t.Context(), site.tenant, []execution.NodeRun{{
+						ExecutionID: id, LeaseOwner: "test", NodeID: "again", Attempt: 1, Sequence: sequence, Status: execution.StatusSucceeded,
+						Input: json.RawMessage(`{}`), Output: json.RawMessage(filler(1 << 20)), StartedAt: time.Now(), FinishedAt: new(time.Now()),
+					}})
+					if err != nil || len(created) != 1 {
+						t.Fatal(err)
+					}
+				}
+				begin := func() {
+					if err := site.db.Table("executions").Where("id = ?", id).Updates(map[string]any{"status": string(execution.StatusRunning), "lease_owner": "test"}).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				begin()
+				reads := 0
+				answer := site.executionsAPI(t, readInstead{Service: site.runtime, text: repository.RunOutput, do: func() error {
+					if reads++; reads > test.times {
+						return nil
+					}
+					if test.deleted {
+						return errors.Join(
+							site.db.Exec("DELETE FROM execution_node_runs WHERE execution_id = ?", id).Error,
+							site.db.Exec("DELETE FROM executions WHERE id = ?", id).Error)
+					}
+					back, err := site.executions.PutBack(t.Context(), site.tenant, execution.Record{ID: id, LeaseOwner: "test"})
+					if err != nil || !back {
+						t.Errorf("PutBack() = %v, %v", back, err)
+					}
+					begin()
+					step(1)
+					return nil
+				}}).Get("/executions/" + id)
+				if answer.Code != test.want {
+					t.Fatalf("the answer = %d %.300s, want %d", answer.Code, answer.Body, test.want)
+				}
+				if test.want == http.StatusOK {
+					sameAnswer(t, site.executionsAPI(t, wholeReader{site.runtime}).Get("/executions/"+id), answer)
+				} else if reads > 3 || answer.Body.Len() > 2000 {
+					t.Errorf("%d reads, and an answer of %d bytes", reads, answer.Body.Len())
+				}
+			})
+		})
+	}
 }
 
 // A tenant may have some large answers on their way at once, not any number.
