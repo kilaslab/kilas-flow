@@ -29,7 +29,12 @@
 //     it without asking for more that it needs. Runs come first: a reader is
 //     given nothing that a run which waits would miss once the other runs are
 //     done, and stops sending from memory when it is wanted (see Wanted).
-//  5. A wait ends with its context, and after longestWait in any case, for what
+//  5. The bodies of requests have a small part of the pool, and wait only for
+//     each other and for memory, a few seconds (see Body).
+//  6. A run that is to begin and has waited for long may have room made for it:
+//     those that hold little wait before they hold much, for a while (see MakeRoom).
+//     Who waits for the answer of a run does not, nor does a reader who fits beside.
+//  7. A wait ends with its context, and after longestWait in any case, for what
 //     the pool cannot see, such as a run that waits for the answer of another.
 //
 // Everything is decided under one lock, by settle, after each change: who waits
@@ -90,6 +95,13 @@ type Pool struct {
 	// asking wait for data, and savers for the memory to save, first come
 	// first.
 	asking, savers []*waiter
+	bodies         lines
+	// rooms are the runs that are to begin when there is room, the one that waits
+	// for longest first (see WhenRoom), and madeFor is which of them room is made for,
+	// which is expected to take madeMost.
+	rooms    []*room
+	madeFor  string
+	madeMost int64
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -116,8 +128,18 @@ type Account struct {
 	closed bool
 	// reader is set for one who reads a finished run back.
 	reader bool
+	// answer is set for one who waits for a run (see Answer).
+	answer bool
 	// busy is set once a step of the run was turned away (see TurnedAway).
 	busy bool
+	// body is set while it is a request's (see Body), and came is what a run got
+	// with the request that it was made of.
+	body bool
+	came int64
+	// most is what a run that started with much is expected to take (see Start),
+	// and run is which one it is.
+	most int64
+	run  string
 	// failed is the account of the run whose error workflow this one is.
 	failed *Account
 }
@@ -161,6 +183,17 @@ func (pool *Pool) Reader() *Account {
 	return account
 }
 
+// Answer is an account for somebody who waits for a run and hears how it ended, or how
+// it goes on after a wait. It counts as a run's that is under way: the run is of no use
+// without it.
+func (pool *Pool) Answer() *Account {
+	account := pool.Account()
+	if account != nil {
+		account.answer = true
+	}
+	return account
+}
+
 // Wanted reports whether somebody waits for memory.
 func (account *Account) Wanted() bool {
 	if account == nil {
@@ -197,24 +230,37 @@ var ErrBusy = errors.New("the run holds much data, and other large runs hold the
 
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
-// Large reports whether the run is counted.
+// Large reports whether the run has to ask for more.
 func (account *Account) Large() bool {
 	if account == nil {
 		return false
 	}
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
-	return account.counted()
+	return account.asks()
 }
 
-// counted is Large for who holds the lock.
+// asks is Large for who holds the lock. What a run came with is counted, but as
+// long as it adds little to it, it is as good as a small one.
+func (account *Account) asks() bool {
+	return account.data > account.came+small || account.save > smallSave
+}
+
+// counted reports whether the pool counts what the account holds.
 func (account *Account) counted() bool {
 	_, counted := account.pool.large[account]
 	return counted
 }
 
 // Would reports whether it would be with more bytes than it holds.
-func (account *Account) Would(more int64) bool { return account != nil && account.Data()+more > small }
+func (account *Account) Would(more int64) bool {
+	if account == nil {
+		return false
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.data+more > account.came+small
+}
 
 // Data is what the run holds.
 func (account *Account) Data() int64 {
@@ -243,7 +289,7 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 	pool.mu.Lock()
 	after := account.data + ask.Data - ask.Back
 	ask.Save = max(ask.Save, account.save)
-	counted := after > small || ask.Save > smallSave
+	counted := after > account.came+small || ask.Save > smallSave
 	if counted {
 		ask.Save = max(ask.Save, pool.batch())
 	}
@@ -422,7 +468,7 @@ func (account *Account) Save(bytes int64) (done func()) {
 	pool := account.pool
 	waiting := &waiter{account: account, bytes: bytes, since: time.Now(), answer: make(chan error, 1)}
 	pool.mu.Lock()
-	if !account.counted() && bytes <= smallSave {
+	if !account.asks() && bytes <= smallSave {
 		pool.mu.Unlock()
 		return func() {}
 	}
@@ -479,7 +525,7 @@ func (account *Account) set(data, save int64) {
 	}
 	pool.letGo(account.data - data)
 	account.data, account.save = data, save
-	if data > small || save > smallSave {
+	if data > small || save > smallSave || (account.body || account.most > 0) && data > 0 {
 		pool.data += data
 		if account.reader {
 			pool.read += data
@@ -492,6 +538,8 @@ func (account *Account) set(data, save int64) {
 // if nothing would ever be given back. The caller holds the lock.
 func (pool *Pool) settle() {
 	defer pool.told()
+	defer pool.tellRoom()
+	defer pool.settleBodies()
 	for len(pool.savers) > 0 && pool.maySave(pool.savers[0]) {
 		pool.saving += pool.savers[0].bytes
 		pool.savers[0].answer <- nil
@@ -505,6 +553,9 @@ func (pool *Pool) settle() {
 		saves = max(saves, waiting.bytes)
 	}
 	give := func(waiting *waiter) bool {
+		if waiting.account.makesRoom() {
+			return false
+		}
 		account, ask := waiting.account, waiting.asks(max(saves, pool.saving))
 		account.giveWay(ask, saves)
 		data := pool.data + ask.Data - ask.Back
@@ -525,8 +576,12 @@ func (pool *Pool) settle() {
 		return true
 	}
 	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
-	// What the runs that still wait will need once the others are done.
+	// What the runs that still wait will need once the others are done, and the one
+	// that room is made for once it begins.
 	needed := int64(0)
+	if pool.madeFor != "" {
+		needed = pool.madeMost + max(saves, pool.batch())
+	}
 	for _, waiting := range pool.asking {
 		if account, ask := waiting.account, waiting.asks(saves); !account.reader {
 			needed = max(needed, account.holds()+ask.Data-ask.Back+max(saves, ask.Save))
@@ -644,14 +699,20 @@ func cycles() uint64 {
 	return samples[0].Value.Uint64()
 }
 
-// stuck reports whether everybody who holds data waits for more.
+// stuck reports whether everybody who holds data waits for more. Bodies do not
+// count: none of them gives back what a run waits for.
 func (pool *Pool) stuck() bool {
+	held := false
 	for account := range pool.large {
+		if account.body {
+			continue
+		}
 		if account.waits == 0 {
 			return false
 		}
+		held = true
 	}
-	return len(pool.large) > 0
+	return held
 }
 
 // maySave reports whether a save may go ahead now.

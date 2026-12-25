@@ -21,8 +21,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
@@ -167,12 +168,21 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 		return
 	}
 	tenant := handler.tenants.Resolve(ctx).ID
-	raw, err := io.ReadAll(io.LimitReader(request.Body, handler.maxBodyBytes+1))
+	webhook.ExpectBody(writer, request, handler.service, tenant, handler.maxBodyBytes)
+	defer func() { webhook.BodyOf(request).Done() }()
+	raw, more, err := webhook.ReadBody(request, handler.service, tenant, request.Header.Get("Content-Type"), handler.maxBodyBytes)
+	if status, detail, refused := webhook.RefusedBody(err); refused {
+		if status == http.StatusServiceUnavailable {
+			writer.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		}
+		writeResumeProblem(writer, status, "wait.body_refused", detail)
+		return
+	}
 	if err != nil {
 		writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "the request body could not be read")
 		return
 	}
-	if int64(len(raw)) > handler.maxBodyBytes {
+	if more {
 		writeResumeProblem(writer, http.StatusRequestEntityTooLarge, "wait.too_large",
 			fmt.Sprintf("the request body exceeds the %d byte limit", handler.maxBodyBytes))
 		return

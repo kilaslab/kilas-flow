@@ -102,6 +102,11 @@ type fastVersion struct {
 type Payload struct {
 	Text json.RawMessage
 	Item map[string]any
+	// Body is the memory of the two, which is the run's once it has started. Nil
+	// for a small one.
+	Body *runmemory.Body
+	// counted is set once the run has it.
+	counted bool
 }
 
 func (payload Payload) item() (workflow.Item, error) {
@@ -218,12 +223,16 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		release()
 		return nil, err
 	}
+	account, handed := payload.account(service)
+	if !handed {
+		release()
+		return nil, ErrFastBusy
+	}
 	run := &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
-	account := service.memory.Account()
 	go service.runFast(runmemory.With(runCtx, account), run, record, version, func() {
 		account.Close()
 		release()
@@ -453,7 +462,7 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 	}
 	runCtx, cancel := service.runBudget(ctx, version.document)
 	defer cancel()
-	item, err := run.payload.item()
+	item, counted, err := run.payload.input(runCtx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -463,7 +472,7 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 	}); err != nil {
 		return Result{}, err
 	}
-	request.Input, request.TriggerNodeID = item, record.TriggerNodeID
+	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
 	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.fast.credentials, tenant: record.TenantID}
 	// Nobody can follow a run that has no record yet, so its events go
 	// nowhere, but for the answer the caller waits for.

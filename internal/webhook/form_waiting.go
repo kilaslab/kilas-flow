@@ -277,6 +277,7 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 	released := r
 	r, release := unstopped(r)
 	defer release()
+	defer func() { BodyOf(r).Done() }()
 	body, upload, err := handler.readAnswers(w, r, released, wait, page.Form, func(field FormField) string { return field.Label })
 	if err != nil {
 		status, title, message := unreadForm(err)
@@ -318,6 +319,7 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 func (handler *FormWaiting) resumeAnswered(r *http.Request, token string, wait repository.Wait, answer map[string]any, upload *chatfiles.Upload) (run execution.Record, err error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 	defer cancel()
+	defer BodyOf(r).Done()
 	err = upload.HandOver(wait.ExecutionID, waitRefused, func(files map[string]workflow.BinaryRef) (err error) {
 		_, run, err = handler.waits.ResumeItems(ctx, "", token, workflow.NodeOutput{{workflow.Item{JSON: answer, Binary: files}}}, false)
 		return err
