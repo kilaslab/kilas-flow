@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -46,30 +47,36 @@ func (memory *runMemory) input(ctx context.Context, input workflow.NodeInput) er
 	if memory == nil {
 		return nil
 	}
-	size := int64(0)
+	size, large := int64(0), memory.account.Large()
 	for _, items := range input {
-		if len(items) >= manyItems {
+		if large || len(items) >= manyItems {
 			size += runmemory.Copied(items)
 		}
 	}
 	return runmemory.Gather(ctx, size)
 }
 
-// manyItems is a list whose copy is worth counting.
+// manyItems is a list whose copy is worth counting in a run that is small so far.
 const manyItems = 500
 
-// gatherer counts the results of a node's expressions, which it gathers for
-// all its fields and items before it puts anything out.
-func (memory *runMemory) gatherer(ctx context.Context) func(any) error {
+// expressions counts what a node's expressions make while they work, and their
+// results, which the node gathers for all its fields and items before it puts
+// anything out.
+func (memory *runMemory) expressions(ctx context.Context) *expression.Memory {
 	if memory == nil {
 		return nil
 	}
 	gatherer := runmemory.Gatherer{Context: ctx}
-	return func(result any) error {
-		if text, is := result.(string); is && len(text) < 4<<10 {
-			return nil
-		}
-		return gatherer.Add(runmemory.Size(result))
+	return &expression.Memory{
+		Keep: func(result any) error {
+			if text, is := result.(string); is && len(text) < 4<<10 {
+				return nil
+			}
+			return gatherer.Add(runmemory.Size(result))
+		},
+		Borrow: func(leave func() func(), bytes int64) (func(), error) {
+			return runmemory.Borrow(runmemory.InPlace(ctx, leave), bytes)
+		},
 	}
 }
 

@@ -1,13 +1,42 @@
 package engine
 
 import (
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"log/slog"
 	"testing"
 
-	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
+
+// A step gets a copy of its input. One item can be as large as a thousand.
+func TestTheCopyOfAStepsInputIsCounted(t *testing.T) {
+	rows := make([]any, 10_000)
+	for index := range rows {
+		rows[index] = map[string]any{"id": float64(index)}
+	}
+	input := workflow.NodeInput{"main": {{JSON: map[string]any{"rows": rows}}}}
+	for name, held := range map[string]int64{"a run that is counted": 5 << 20, "one that is not": 1000} {
+		account := runmemory.New(64<<20, true).Account()
+		if err := account.Take(t.Context(), runmemory.Ask{Data: held}); err != nil {
+			t.Fatal(err)
+		}
+		memory := runMemoryOf(runmemory.With(t.Context(), account))
+		ctx, step := memory.step(t.Context())
+		if err := memory.input(ctx, input); err != nil {
+			t.Fatal(err)
+		}
+		counted := account.Data() - held
+		if large := held > 1<<20; large != (counted > 3<<20) {
+			t.Errorf("%s: %d bytes are counted for a copy of 10,000 objects", name, counted)
+		}
+		step.End()
+		if account.Data() != held {
+			t.Errorf("%s: it holds %d bytes after the step, want %d", name, account.Data(), held)
+		}
+		account.Close()
+	}
+}
 
 // Where there is no memory for a second copy of a run's data, its record goes
 // without it. The run itself keeps it: some of its steps may not be stored yet.

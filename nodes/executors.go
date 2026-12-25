@@ -391,6 +391,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	}
 
 	items := make([]workflow.Item, 0, len(input["main"]))
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for index, item := range input["main"] {
 		resolved, err := expression.Resolve(node.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
@@ -398,6 +399,9 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 		}
 		built, err := setItem(ctx, node, resolved, item)
 		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
 		// Duplicating multiplies everything downstream, which is why it is off

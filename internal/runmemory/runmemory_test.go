@@ -149,6 +149,7 @@ func TestRunsDoNotWaitForEachOther(t *testing.T) {
 		if err := <-came; err != nil {
 			t.Fatalf("the newcomer was refused: %v", err)
 		}
+		newcomer.Close()
 	})
 }
 
@@ -953,5 +954,31 @@ func TestAPlaceInsideOfAnotherIsLeftWithIt(t *testing.T) {
 	waits.Close()
 	if want := []string{"leave script", "leave run", "back in run", "back in script"}; !slices.Equal(order, want) {
 		t.Errorf("order = %q, want %q", order, want)
+	}
+}
+
+// How large a map is depends on when it grows, so it is measured.
+func TestMapOfIsWhatAMapTakes(t *testing.T) {
+	names := make([]string, 200)
+	for index := range names {
+		names[index] = strings.Repeat("n", index+1)
+	}
+	for _, fields := range []int{1, 7, 8, 9, 14, 15, 28, 29, 56, 57, 112, 200} {
+		const maps = 300
+		kept := make([]map[string]any, maps)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for index := range kept {
+			kept[index] = make(map[string]any, fields)
+			for _, name := range names[:fields] {
+				kept[index][name] = nil
+			}
+		}
+		runtime.ReadMemStats(&after)
+		took := float64(after.TotalAlloc-before.TotalAlloc) / maps
+		if counted := float64(MapOf(fields)); counted < 0.9*took || counted > 1.3*took {
+			t.Errorf("a map with %d fields: %.0f bytes are counted, and it takes %.0f", fields, counted, took)
+		}
+		runtime.KeepAlive(kept)
 	}
 }

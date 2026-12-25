@@ -1,10 +1,13 @@
 package expression
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // The tests are for a server of 16 GiB, whatever machine they run on.
@@ -195,5 +198,138 @@ func TestSmallExpressionsDoNotWait(t *testing.T) {
 	done.Wait()
 	if slowest > 2*time.Second {
 		t.Errorf("the slowest small one took %s", slowest)
+	}
+}
+
+// lender is a run's memory that keeps the books.
+type lender struct {
+	// lent is what is borrowed now, and before what it was when the result came.
+	lent, before, result int64
+	refuse               error
+	asks                 func(leave func() func())
+}
+
+func (lender *lender) memory() *Memory {
+	return &Memory{
+		Keep: func(result any) error {
+			lender.before, lender.result = lender.lent, runmemory.Size(result)
+			return nil
+		},
+		Borrow: func(leave func() func(), bytes int64) (func(), error) {
+			if lender.asks != nil {
+				lender.asks(leave)
+			}
+			if lender.refuse != nil {
+				return nil, lender.refuse
+			}
+			lender.lent += bytes
+			return func() { lender.lent -= bytes }, nil
+		},
+	}
+}
+
+// manyRows is a context whose item and whose node Rows hold 40,000 rows.
+func manyRows(lender *lender) Context {
+	rows, items := make([]any, 40_000), make([]map[string]any, 40_000)
+	for index := range rows {
+		items[index] = map[string]any{"id": float64(index), "a": 1.0, "b": 2.0}
+		rows[index] = items[index]
+	}
+	return Context{
+		JSON: map[string]any{"rows": rows, "few": rows[:100]}, Lists: &Lists{}, Memory: lender.memory(),
+		NodeItems: map[string]NodeItem{"Rows": {Items: items, OutputLengths: []int{len(items)}}},
+	}
+}
+
+func resolve(ctx Context, template string) error {
+	_, err := Resolve(map[string]any{"field": map[string]any{"mode": "expression", "value": template}}, ctx)
+	return err
+}
+
+// Many runs at once could each make a large value before one of them is counted,
+// so the memory is borrowed first, and given back once the result is counted.
+func TestALargeExpressionBorrowsWhatItMakes(t *testing.T) {
+	for name, test := range map[string]struct {
+		template string
+		// kept is what the node keeps until it ends.
+		kept int64
+	}{
+		"a list it makes":         {"{{ $json.rows.map(r => ({id: r.id, name: 'n' + r.id, city: 'Bandung', price: r.a * 2})) }}", 0},
+		"a text it makes":         {"{{ 'x'.repeat(12000000) }}", 0},
+		"a text with others":      {"a {{ 'x'.repeat(12000000) }} b {{ 'y'.repeat(9000000) }}", 0},
+		"a list it only hands on": {"{{ $json.rows }}", 0},
+		"in an object":            {"{{ ({rows: $json.rows}) }}", 0},
+		"the items of a node":     {"{{ $('Rows').all().length }}", 40_000 * (entrySize + 336)},
+		"handed on":               {"{{ $('Rows').all().map(i => i.json) }}", 40_000 * (entrySize + 336)},
+	} {
+		var lender lender
+		ctx := manyRows(&lender)
+		for range 2 {
+			if err := resolve(ctx, test.template); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			// The numbers of a list that is handed on are not copied.
+			if lender.before < lender.result*9/10 {
+				t.Errorf("%s: %d bytes were borrowed for a result of %d", name, lender.before, lender.result)
+			}
+			if lender.lent != test.kept {
+				t.Errorf("%s: %d bytes are still borrowed, want %d", name, lender.lent, test.kept)
+			}
+		}
+		if text, err := FillSlots(test.template, true, nil, ctx); err != nil && len(text) == 0 && !errors.Is(err, server().errMemory) || lender.lent != test.kept {
+			t.Errorf("%s, as text: %d bytes are still borrowed, want %d (%v)", name, lender.lent, test.kept, err)
+		}
+	}
+
+	var lender lender
+	ctx := manyRows(&lender)
+	lender.asks = func(func() func()) { t.Error("a small expression asked for memory") }
+	for _, template := range []string{"{{ $json.few }}", "{{ $json.rows.length }}", "{{ $json.few.map(r => r.id) }}", "{{ 'x'.repeat(100000) }}"} {
+		if err := resolve(ctx, template); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Where there is none, the expression ends with the reason, whatever it would
+// have made of an empty list, and holds nothing.
+func TestAnExpressionWithoutMemoryEnds(t *testing.T) {
+	refused := errors.New("no room")
+	for _, template := range []string{
+		"{{ $json.rows }}", "{{ 'x'.repeat(12000000) }}", "a {{ 'x'.repeat(12000000) }}", "{{ $('Rows').all().length }}",
+		"{{ $('Rows').all().reduce((a, b) => a) }}", "{{ $items('Rows').length }}", "{{ $('Rows').first().json.id }} {{ $('Rows').all().length }}",
+	} {
+		lender := lender{refuse: refused}
+		if err := resolve(manyRows(&lender), template); !errors.Is(err, refused) {
+			t.Errorf("%s: %v, want the refusal", template, err)
+		}
+		if lender.result != 0 || len(server().places) != 0 {
+			t.Errorf("%s: a result of %d bytes, and %d places taken", template, lender.result, len(server().places))
+		}
+	}
+}
+
+// One that waits for memory has no place meanwhile: those that have the memory
+// may be waiting for it.
+func TestAnExpressionWaitsForMemoryWithoutAPlace(t *testing.T) {
+	taken := func() int { return len(server().places) }
+	waits := 0
+	lender := lender{asks: func(leave func() func()) {
+		had := taken()
+		back := leave()
+		if taken() != 0 {
+			t.Errorf("%d places are taken while it waits", taken())
+		}
+		back()
+		if taken() != had {
+			t.Errorf("%d places are taken after the wait, want %d", taken(), had)
+		}
+		waits += had
+	}}
+	if err := resolve(manyRows(&lender), "{{ 'x'.repeat(9000000) + 'x'.repeat(15000000) + 'x'.repeat(16000000) }}"); err != nil {
+		t.Fatal(err)
+	}
+	if waits == 0 || taken() != 0 {
+		t.Errorf("it asked %d times while it had a place, and has %d after its end", waits, taken())
 	}
 }

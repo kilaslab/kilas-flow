@@ -123,7 +123,8 @@ default 60% of the container's memory.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
-- Runs with less than 1 MB of data are not counted and never wait.
+- Runs with less than 1 MB of data are not counted and never wait. One with an expression that makes
+  or hands on more than that counts while it does.
 
 This much data, in MB, went through a single run, by the container's memory:
 
@@ -143,6 +144,8 @@ This keeps a server alive in every case we load-tested, but it is an estimate an
 guarantee. It leaves out:
 
 - **Many small runs at once.** Only `execution.max_concurrent` bounds them.
+- **Ten or more large runs at once with 256 MB or less.** Set `execution.run_memory_mb` to `128` there
+  if the server ends under such a load. Each run can hold less then, and more of them take turns.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room
   they take there: about five times a long text, and more for many small fields. So a Code step may
   wait as well. What the script makes of them counts once it is returned. When a small container is
