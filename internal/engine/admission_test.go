@@ -119,9 +119,13 @@ func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
 	if took < 500*time.Millisecond {
 		t.Error("the run did not have to wait, so this test says little")
 	}
-	for began := time.Now(); setup.pool.Taken() > 0; time.Sleep(10 * time.Millisecond) {
+	// All of them, or the next test on this database finds them in the queue.
+	for began, left := time.Now(), int64(1); left > 0; time.Sleep(10 * time.Millisecond) {
+		if err := setup.db.Raw("SELECT count(*) FROM executions WHERE tenant_id = ? AND status IN ('queued', 'running')", setup.tenant.ID).Scan(&left).Error; err != nil {
+			t.Fatal(err)
+		}
 		if time.Since(began) > 30*time.Second {
-			t.Fatal("the others do not end")
+			t.Fatalf("%d of the others do not end", left)
 		}
 	}
 }
