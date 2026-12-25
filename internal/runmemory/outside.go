@@ -6,6 +6,7 @@ import (
 	"runtime/metrics"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // elsewhere makes room for memory that is not this process's Go: SQLite's copies
@@ -23,6 +24,9 @@ type outside struct {
 	container int64
 	bytes     int64
 	meters    map[*Meter]int64
+	// expected is what those that begin are to take, which their meters don't show yet,
+	// and before what all meters showed when the first of them began.
+	expected, before int64
 
 	// asked is how often Go's limit was to change since somebody began to see to it.
 	asked atomic.Int64
@@ -167,6 +171,31 @@ func Elsewhere(bytes int64) (done func()) {
 	return func() { elsewhere.change(-bytes) }
 }
 
+// Expect says that something metered is about to take bytes, until done is called: Go
+// gives back what it has too much before that grows, and not after.
+func Expect(bytes int64) (done func()) {
+	elsewhere.expect(bytes)
+	return sync.OnceFunc(func() { elsewhere.expect(-bytes) })
+}
+
+func (outside *outside) expect(by int64) {
+	outside.mu.Lock()
+	if outside.expected == 0 {
+		outside.before = outside.metered()
+	}
+	outside.expected += by
+	outside.mu.Unlock()
+	outside.tell()
+}
+
+// metered is what all meters show.
+func (outside *outside) metered() (bytes int64) {
+	for _, held := range outside.meters {
+		bytes += held
+	}
+	return bytes
+}
+
 func (outside *outside) read(meter *Meter, bytes int64) {
 	outside.mu.Lock()
 	defer outside.mu.Unlock()
@@ -195,6 +224,36 @@ func (outside *outside) crowded(meter *Meter) bool {
 	return float64(outside.bytes+liveHeap()) > float64(outside.container)*crowdedShare ||
 		// Go gives garbage back only as fast as it can collect it.
 		outside.bytes+footprint() > outside.container-max(outside.container/lastPart, lastMemory)
+}
+
+// scriptsWait is how long something of the server's waits for the end of a script when
+// both don't fit. A script that takes longer is met by what crowded says.
+const (
+	scriptsWait  = 2 * time.Second
+	scriptsEvery = 20 * time.Millisecond
+)
+
+// waitForScripts holds back what is about to take many bytes while a script holds much
+// and both together don't fit.
+func (outside *outside) waitForScripts(bytes int64) {
+	for began := time.Now(); outside.meetsAScript(bytes) && !Fits(bytes) && time.Since(began) < scriptsWait; {
+		time.Sleep(scriptsEvery)
+	}
+}
+
+// meetsAScript reports whether this is much, and a script holds much or is about to.
+func (outside *outside) meetsAScript(bytes int64) bool {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	if outside.container <= 0 || bytes < outside.container/worthwhile {
+		return false
+	}
+	for _, held := range outside.meters {
+		if held > outside.container/worthwhile*2 {
+			return true
+		}
+	}
+	return outside.expected > 0
 }
 
 func (outside *outside) change(by int64) {
@@ -235,6 +294,7 @@ func (outside *outside) tell() {
 	defer outside.telling.Unlock()
 	outside.mu.Lock()
 	container, bytes := outside.container, outside.bytes
+	bytes += max(outside.expected-max(outside.metered()-outside.before, 0), 0)
 	outside.mu.Unlock()
 	limit := outside.limit
 	if limit == 0 {

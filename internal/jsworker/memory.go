@@ -69,6 +69,8 @@ type place struct {
 	// its slot, and begun whether it counts among the running ones then.
 	away       int
 	has, begun bool
+	// grown ends the time in which the script counts with what it is expected to take.
+	grown func()
 }
 
 // running has the scripts that have a slot and have begun, and since when.
@@ -107,11 +109,14 @@ const (
 	settled = time.Second
 	// rememberedFor is for how long others are expected to take what a large one took.
 	rememberedFor = time.Minute
+	// firstWaits is for how long the only script waits while large runs have the memory.
+	// Then it begins without: they may be waiting for this one.
+	firstWaits = 3 * time.Second
 )
 
-// begin adds a place. Unless it is the only one, there has to be memory for it, or it
-// was among them before.
-func (running *running) begin(place *place) bool {
+// begin adds a place that has waited this long. There has to be memory for it, unless
+// it was among them before, or is the only one and has waited long enough.
+func (running *running) begin(place *place, waited time.Duration) bool {
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	now, each := time.Now(), int64(scriptMemory)
@@ -128,7 +133,8 @@ func (running *running) begin(place *place) bool {
 	if !place.pool.hasIdle() {
 		need += workerMemory
 	}
-	if !place.begun && len(running.places) > 0 && !runmemory.Fits(need) {
+	waits := len(running.places) > 0 || runmemory.Short() && waited < firstWaits
+	if !place.begun && waits && !runmemory.Fits(need) {
 		return false
 	}
 	running.places[place] = now
@@ -163,7 +169,7 @@ func (place *place) take() bool {
 	case <-place.ctx.Done():
 		return false
 	}
-	for !place.pool.running.begin(place) {
+	for came := time.Now(); !place.pool.running.begin(place, time.Since(came)); {
 		select {
 		case <-place.pool.running.ended:
 		case <-time.After(roomEvery):
@@ -173,11 +179,14 @@ func (place *place) take() bool {
 		}
 	}
 	place.has, place.begun = true, true
+	place.grown = runmemory.Expect(scriptMemory)
+	time.AfterFunc(settled, place.grown)
 	return true
 }
 
 func (place *place) giveUp() {
 	if place.has {
+		place.grown()
 		place.pool.running.end(place)
 		<-place.pool.slots
 		place.has = false

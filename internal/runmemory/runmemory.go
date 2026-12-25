@@ -832,7 +832,9 @@ func (pool *Pool) elsewhere(save int64) (done func()) {
 	if pool.apart {
 		return func() {}
 	}
-	return Elsewhere(save * sqliteCopies / savedCopies)
+	copies := save * sqliteCopies / savedCopies
+	elsewhere.waitForScripts(copies)
+	return Elsewhere(copies)
 }
 
 // Limit is what large runs may take, or 0 without one.
