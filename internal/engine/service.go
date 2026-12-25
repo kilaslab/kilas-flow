@@ -662,6 +662,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
 	// led to it.
+	place.ran(account.Large())
 	if runErr == nil || errorWorkflowID(document) == "" {
 		place.over(account.Large())
 	}

@@ -374,6 +374,7 @@ func (run *inlineRun) fail(ctx context.Context, version fastVersion) {
 
 // end settles the run in the way that suits who has seen it.
 func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs, visible bool, place *runPlace) {
+	place.ran(runmemory.From(runCtx).Large())
 	if refused := run.refusal(); refused != nil {
 		result, runErr = Result{}, refused
 	}

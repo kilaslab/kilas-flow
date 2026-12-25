@@ -124,8 +124,9 @@ default 60% of the container's memory.
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
 - Runs with less than 1 MB of data are not counted and never wait. One with an expression that makes
-  or hands on more than that counts while it does. Requests to other workflows are answered while
-  large runs wait. Runs from the queue, such as scheduled ones, can wait behind them.
+  or hands on more than that counts while it does. Requests to a workflow whose last runs were
+  small are answered while large runs wait. Its first run after the server starts, and runs from
+  the queue, such as scheduled ones, can wait behind them.
 
 This much data, in MB, went through a single run, by the container's memory:
 

@@ -62,8 +62,17 @@ func (place *runPlace) during(ctx context.Context) context.Context {
 	return runmemory.InPlace(ctx, func() func() { return place.leave(ctx) })
 }
 
-// over is called when all steps of the run are done and only its trace is left to
-// write. A large run waits for others with that, so it does not keep its place.
+// ran is called when all steps of the run are done, with whether it was large.
+func (place *runPlace) ran(large bool) {
+	if place != nil {
+		place.slots.mu.Lock()
+		defer place.slots.mu.Unlock()
+		place.slots.note(place.workflow, large)
+	}
+}
+
+// over is called when only the trace of the run is left to write. A large run waits
+// for others with that, so it does not keep its place.
 func (place *runPlace) over(large bool) {
 	if place != nil && large {
 		place.goAway()

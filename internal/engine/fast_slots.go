@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -25,9 +24,10 @@ var ErrFastBusy = errors.New("every place for a fast run is taken")
 // that many.
 //
 // A run that waits for the memory of other large runs gives its place up
-// meanwhile (see runPlace), for small runs. A workflow with a large run lately has
-// none, and which one a worker claims next is not known, so neither begins on such
-// a place. More large runs than places would only hold what the others wait for.
+// meanwhile (see runPlace), for small runs: more large ones than places would only
+// hold what the others wait for. So only a workflow whose runs were small lately
+// begins on such a place, and not one without a run yet, or whatever a worker
+// claims next.
 type fastSlots struct {
 	mu      sync.Mutex
 	free    int
@@ -46,8 +46,9 @@ type fastSlots struct {
 	// returning are those of them that want one again. They go before every
 	// request.
 	returning []*fastWaiter
-	// large is until when a workflow counts as one with large runs.
-	large map[string]time.Time
+	// ran has the workflows that had a run, and until when one counts as one with
+	// large runs.
+	ran map[string]time.Time
 }
 
 type fastTenant struct {
@@ -77,7 +78,7 @@ type fastWaiter struct {
 
 func newFastSlots(places int) *fastSlots {
 	return &fastSlots{free: places, maxWaiting: places * 8, maxAway: places * 2, share: places - places/4,
-		tenants: map[string]*fastTenant{}, large: map[string]time.Time{}}
+		tenants: map[string]*fastTenant{}, ran: map[string]time.Time{}}
 }
 
 // acquire takes a place for a run of one of tenant's workflows, waiting at most
@@ -165,7 +166,7 @@ func (slots *fastSlots) mayBegin(tenant *fastTenant, workflow string) bool {
 	if slots.free == 0 || !tenant.mayRun() {
 		return false
 	}
-	if workflow == "" || time.Now().Before(slots.large[workflow]) {
+	if until, ran := slots.ran[workflow]; !ran || time.Now().Before(until) {
 		return slots.free > slots.away && tenant.running+tenant.away < tenant.limit
 	}
 	return slots.away < slots.maxAway
@@ -174,21 +175,30 @@ func (slots *fastSlots) mayBegin(tenant *fastTenant, workflow string) bool {
 // largeFor is how long a workflow counts as one with large runs after the last.
 const largeFor = 10 * time.Minute
 
-// noteLarge notes that a run of the workflow is large. The caller holds the lock.
-func (slots *fastSlots) noteLarge(workflow string) {
-	if workflow == "" {
+// mostRan is how many workflows are remembered. A server with more forgets them
+// all now and then: the next run of each is as good as its first.
+const mostRan = 10_000
+
+// note remembers whether a run of the workflow was large. The caller holds the lock.
+func (slots *fastSlots) note(workflow string, large bool) {
+	until, ran := slots.ran[workflow]
+	switch {
+	case workflow == "" || ran && !large:
 		return
+	case large:
+		until = time.Now().Add(largeFor)
 	}
-	if slots.large[workflow] = time.Now().Add(largeFor); len(slots.large) > 1000 {
-		maps.DeleteFunc(slots.large, func(_ string, until time.Time) bool { return time.Now().After(until) })
+	if !ran && len(slots.ran) >= mostRan {
+		clear(slots.ran)
 	}
+	slots.ran[workflow] = until
 }
 
 // goAway is release for a large run that comes back, or that is over soon.
 func (slots *fastSlots) goAway(tenant, workflow string) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
-	slots.noteLarge(workflow)
+	slots.note(workflow, true)
 	slots.away++
 	slots.tenants[tenant].away++
 	slots.giveBack(tenant)
