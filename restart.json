@@ -1,0 +1,47 @@
+[
+ {
+  "what": "before the restart",
+  "nodes": [
+   "m: succeeded",
+   "before: succeeded",
+   "think: running",
+   "end: skipped"
+  ],
+  "asked": 4,
+  "text": [
+   "Running"
+  ]
+ },
+ {
+  "what": "server is back",
+  "nodes": [
+   "m: succeeded",
+   "before: succeeded",
+   "think: running",
+   "end: skipped"
+  ],
+  "asked": 4,
+  "text": [
+   "Running"
+  ]
+ },
+ {
+  "history": [
+   "0s, 4 requests: running 2 | succeeded,succeeded,running,skipped",
+   "72s, 7 requests: failed 3 | succeeded,succeeded,failed,skipped"
+  ]
+ },
+ {
+  "what": "over",
+  "nodes": [
+   "m: succeeded",
+   "before: succeeded",
+   "think: failed",
+   "end: skipped"
+  ],
+  "asked": 7,
+  "text": [
+   "Failed"
+  ]
+ }
+]

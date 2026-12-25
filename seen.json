@@ -1,0 +1,201 @@
+[
+ {
+  "what": "first try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: running"
+  ],
+  "status": [
+   "  Run queued… View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Run running… View execution"
+  ]
+ },
+ {
+  "what": "back in the queue",
+  "nodes": [],
+  "status": [
+   "  Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done. View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done. View execution"
+  ]
+ },
+ {
+  "shown": [
+   "0 text"
+  ],
+  "count": 6,
+  "asked": [
+   "8 ",
+   "279 ?maxDataBytes=20000000",
+   "330 /document",
+   "441 /events",
+   "730 ?maxDataBytes=20000000",
+   "5266 /events"
+  ],
+  "stream": [
+   "{\"id\":1,\"type\":\"execution.started\",\"executionId\":\"exec_01a2ac99-0d0f-7830-a9e7-32482e635769\",\"workflowId\":\"wf_01a2ac99-0940-7ec3-9f97-a1687473697a\",\"status\":\"running\",\"at\":\"2026-12-25T09:47:21.240029874Z\"}",
+   "{\"id\":18,\"type\":\"execution.started\",\"executionId\":\"exec_01a2ac99-0d0f-7830-a9e7-32482e635769\",\"workflowId\":\"wf_01a2ac99-0940-7ec3-9f97-a1687473697a\",\"status\":\"queued\",\"at\":\"2026-12-25T09:47:30.472906615Z\",\"data\":{\"recovered\":true}}"
+  ]
+ },
+ {
+  "what": "run page opened meanwhile",
+  "nodes": [
+   "m: skipped",
+   "list_first: skipped",
+   "first: skipped",
+   "none: skipped",
+   "slim: skipped",
+   "think: skipped",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done."
+  ],
+  "alerts": [],
+  "text": [
+   "Queued",
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done."
+  ]
+ },
+ {
+  "what": "run page after a reload",
+  "nodes": [
+   "m: skipped",
+   "list_first: skipped",
+   "first: skipped",
+   "none: skipped",
+   "slim: skipped",
+   "think: skipped",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done."
+  ],
+  "alerts": [],
+  "text": [
+   "Queued",
+   "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done."
+  ]
+ },
+ {
+  "what": "editor opened anew",
+  "nodes": [],
+  "status": [
+   " "
+  ],
+  "alerts": [],
+  "text": []
+ },
+ {
+  "what": "list of runs",
+  "nodes": [],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Queued\t",
+   "Running\t"
+  ]
+ },
+ {
+  "what": "second try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: running"
+  ],
+  "status": [
+   "  Run running… View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Running…",
+   "Run running… View execution"
+  ]
+ },
+ {
+  "what": "run page second try",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: running",
+   "list_second: skipped",
+   "second: skipped",
+   "end: skipped"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Running"
+  ]
+ },
+ {
+  "what": "done",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: succeeded",
+   "list_second: succeeded",
+   "second: succeeded",
+   "end: succeeded"
+  ],
+  "status": [
+   "  Run succeeded. View execution(Opens in a new tab) "
+  ],
+  "alerts": [],
+  "text": [
+   "Run succeeded. View execution"
+  ]
+ },
+ {
+  "what": "run page done",
+  "nodes": [
+   "m: succeeded",
+   "list_first: succeeded",
+   "first: succeeded",
+   "none: succeeded",
+   "slim: succeeded",
+   "think: succeeded",
+   "list_second: succeeded",
+   "second: succeeded",
+   "end: succeeded"
+  ],
+  "status": [],
+  "alerts": [],
+  "text": [
+   "Succeeded"
+  ]
+ },
+ {
+  "what": "editor opened anew done",
+  "nodes": [],
+  "status": [
+   " "
+  ],
+  "alerts": [],
+  "text": []
+ }
+]
