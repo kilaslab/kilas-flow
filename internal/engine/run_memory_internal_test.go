@@ -1,10 +1,14 @@
 package engine
 
 import (
-	"github.com/kilaslab/kilas-flow/internal/execution"
+	"context"
+	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -35,6 +39,33 @@ func TestTheCopyOfAStepsInputIsCounted(t *testing.T) {
 			t.Errorf("%s: it holds %d bytes after the step, want %d", name, account.Data(), held)
 		}
 		account.Close()
+	}
+}
+
+// An expression has to wait for what it makes, whatever its result is, and a run that
+// is small without that is small afterwards.
+func TestWhatAnExpressionMakesIsAskedFor(t *testing.T) {
+	const mb = 1 << 20
+	large := map[string]any{"field": map[string]any{"mode": "expression", "value": "{{ 'x'.repeat(12000000).length }}"}}
+	pool := runmemory.New(100*mb, true)
+	memory := runMemoryOf(runmemory.With(t.Context(), pool.Account()))
+	resolve := func(ctx context.Context) error {
+		ctx, step := memory.step(ctx)
+		defer step.End()
+		_, err := expression.Resolve(large, expression.Context{Memory: memory.expressions(ctx)})
+		return err
+	}
+	if err := resolve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if memory.account.Data() != 0 || memory.large() {
+		t.Errorf("it holds %d bytes afterwards, and is large: %v", memory.account.Data(), memory.large())
+	}
+	pool.Account().Hold(99 * mb)
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := resolve(short); !errors.Is(err, runmemory.ErrBusy) {
+		t.Errorf("without memory: %v, want %v", err, runmemory.ErrBusy)
 	}
 }
 

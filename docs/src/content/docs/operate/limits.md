@@ -113,7 +113,7 @@ share few workers.
 
 A run keeps what its steps put out until it ends. All large runs of a process share
 [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
-default 60% of the container's memory, and half of it at 256 MB or less.
+default 60% of the container's memory. Below 320 MB it is less, and half at 256 MB or less.
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
@@ -123,8 +123,8 @@ default 60% of the container's memory, and half of it at 256 MB or less.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
-- Runs with less than 1 MB of data are not counted and never wait. One with an expression that makes
-  or hands on more than that counts while it does. Requests to a workflow whose last runs were
+- Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
+  on more than that, or makes several times as much, counts while it does. Requests to a workflow whose last runs were
   small are answered while large runs wait. Its first run after the server starts, and runs from
   the queue, such as scheduled ones, can wait behind them.
 

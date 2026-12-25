@@ -205,17 +205,20 @@ func TestSmallExpressionsDoNotWait(t *testing.T) {
 type lender struct {
 	// lent is what is borrowed now, and before what it was when the result came.
 	lent, before, result int64
-	refuse               error
-	asks                 func(leave func() func())
+	// kept is what of it the result took.
+	kept   int64
+	refuse error
+	asks   func(leave func() func())
 }
 
 func (lender *lender) memory() *Memory {
 	return &Memory{
-		Keep: func(result any) error {
+		Keep: func(result any, lent func(int64) int64) error {
 			lender.before, lender.result = lender.lent, runmemory.Size(result)
+			lender.kept = lent(lender.result)
 			return nil
 		},
-		Borrow: func(leave func() func(), bytes int64) (func(), error) {
+		Borrow: func(leave func() func(), bytes int64) (func(int64) int64, error) {
 			if lender.asks != nil {
 				lender.asks(leave)
 			}
@@ -223,7 +226,12 @@ func (lender *lender) memory() *Memory {
 				return nil, lender.refuse
 			}
 			lender.lent += bytes
-			return func() { lender.lent -= bytes }, nil
+			return func(result int64) int64 {
+				kept := min(bytes, result)
+				lender.lent -= bytes
+				bytes = 0
+				return kept
+			}, nil
 		},
 	}
 }
@@ -236,7 +244,7 @@ func manyRows(lender *lender) Context {
 		rows[index] = items[index]
 	}
 	return Context{
-		JSON: map[string]any{"rows": rows, "few": rows[:100]}, Lists: &Lists{}, Memory: lender.memory(),
+		JSON: map[string]any{"rows": rows, "few": rows[:100], "text": strings.Repeat("x", 6<<20)}, Lists: &Lists{}, Memory: lender.memory(),
 		NodeItems: map[string]NodeItem{"Rows": {Items: items, OutputLengths: []int{len(items)}}},
 	}
 }
@@ -261,6 +269,9 @@ func TestALargeExpressionBorrowsWhatItMakes(t *testing.T) {
 		"in an object":            {"{{ ({rows: $json.rows}) }}", 0},
 		"the items of a node":     {"{{ $('Rows').all().length }}", 40_000 * (entrySize + 336)},
 		"handed on":               {"{{ $('Rows').all().map(i => i.json) }}", 40_000 * (entrySize + 336)},
+		"a node with its items":   {"{{ $('Rows') }}", 40_000 * (entrySize + 336)},
+		"a text of the item":      {"a {{ $json.text }}", 0},
+		"twice":                   {"{{ $json.text }} and {{ $json.text }}", 0},
 	} {
 		var lender lender
 		ctx := manyRows(&lender)
@@ -271,6 +282,9 @@ func TestALargeExpressionBorrowsWhatItMakes(t *testing.T) {
 			// The numbers of a list that is handed on are not copied.
 			if lender.before < lender.result*9/10 {
 				t.Errorf("%s: %d bytes were borrowed for a result of %d", name, lender.before, lender.result)
+			}
+			if lender.result > 1000 && lender.kept < lender.result*9/10 {
+				t.Errorf("%s: the result of %d bytes took over %d of what was borrowed", name, lender.result, lender.kept)
 			}
 			if lender.lent != test.kept {
 				t.Errorf("%s: %d bytes are still borrowed, want %d", name, lender.lent, test.kept)
@@ -297,6 +311,7 @@ func TestAnExpressionWithoutMemoryEnds(t *testing.T) {
 	refused := errors.New("no room")
 	for _, template := range []string{
 		"{{ $json.rows }}", "{{ 'x'.repeat(12000000) }}", "a {{ 'x'.repeat(12000000) }}", "{{ $('Rows').all().length }}",
+		"{{ $('Rows') }}", "a {{ $('Rows') }}", "{{ [$('Rows')] }}", "{{ $node }}", "a {{ $json.text }}",
 		"{{ $('Rows').all().reduce((a, b) => a) }}", "{{ $items('Rows').length }}", "{{ $('Rows').first().json.id }} {{ $('Rows').all().length }}",
 	} {
 		lender := lender{refuse: refused}
@@ -305,6 +320,10 @@ func TestAnExpressionWithoutMemoryEnds(t *testing.T) {
 		}
 		if lender.result != 0 || len(server().places) != 0 {
 			t.Errorf("%s: a result of %d bytes, and %d places taken", template, lender.result, len(server().places))
+		}
+		// The first is less than a megabyte as text.
+		if text, err := FillSlots(template, true, nil, manyRows(&lender)); !errors.Is(err, refused) && template != "{{ $json.rows }}" {
+			t.Errorf("%s, as text: %.20q and %v, want the refusal", template, text, err)
 		}
 	}
 }

@@ -34,12 +34,14 @@ type ExecutionContext struct {
 // Memory is how a run counts what its expressions make. Either may be nil.
 type Memory struct {
 	// Keep is told of each result Resolve puts into the parameters, and may
-	// refuse it.
-	Keep func(any) error
+	// refuse it. lent takes as many bytes for it as there are of what was borrowed
+	// to make it, gives the rest back, and answers how many that is.
+	Keep func(result any, lent func(bytes int64) int64) error
 	// Borrow is asked for the memory of an expression that makes much, before it
-	// does, and lends it until back is called: Resolve does after Keep. It may
-	// wait: leave is called before that, and what it returns after it.
-	Borrow func(leave func() (back func()), bytes int64) (back func(), err error)
+	// does. settle gives it back, but for what the result takes of it, and answers
+	// how much that is. It may wait: leave is called before that, and what it
+	// returns after it.
+	Borrow func(leave func() (back func()), bytes int64) (settle func(result int64) (kept int64), err error)
 }
 
 // Context supplies the approved expression roots. Anything absent here is
@@ -210,7 +212,7 @@ func resolveValue(value any, ctx Context, path []any) (any, error) {
 			return nil, ctx.parameterError(path, template, err)
 		}
 		if ctx.Memory != nil && ctx.Memory.Keep != nil {
-			err = ctx.Memory.Keep(evaluated)
+			err = ctx.Memory.Keep(evaluated, room.keep)
 		}
 		room.giveBack()
 		if err != nil {
@@ -338,6 +340,9 @@ func evaluate(template string, ctx Context) (any, *room, error) {
 	all := newEvaluation(&ctx)
 	defer all.leave()
 	value, err := all.whole(segments)
+	if err == nil {
+		err = all.refusal()
+	}
 	return value, all.room, err
 }
 
@@ -385,6 +390,15 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		text, err := all.text(segment.text, builder.Len())
 		if err != nil {
 			return "", err
+		}
+		if err := all.refusal(); err != nil {
+			return "", err
+		}
+		if before := builder.Len(); before+len(text) >= largeCopy && all.lends() {
+			// The text so far may move, and the value is copied behind it.
+			if err := all.grow(int64(all.engine.live + 2*before + len(text))); err != nil {
+				return "", err
+			}
 		}
 		builder.WriteString(text)
 	}

@@ -172,7 +172,7 @@ func (all *evaluation) leave() { all.engine.leave() }
 // results.
 type room struct {
 	bytes int64
-	backs []func()
+	loans []func(result int64) (kept int64)
 	// refused is why there was no room for a list. The expression goes on
 	// without it to its end, and has no value then.
 	refused error
@@ -201,12 +201,12 @@ func (all *evaluation) grow(bytes int64) error {
 	if missing <= 0 {
 		return nil
 	}
-	back, err := all.ctx.Memory.Borrow(all.engine.stepAside, missing)
+	loan, err := all.ctx.Memory.Borrow(all.engine.stepAside, missing)
 	if err != nil {
 		return err
 	}
 	room.bytes += missing
-	room.backs = append(room.backs, back)
+	room.loans = append(room.loans, loan)
 	return nil
 }
 
@@ -216,11 +216,21 @@ func (all *evaluation) lend(bytes int64) (back func(), lent bool) {
 	if bytes < largeCopy || !all.lends() {
 		return func() {}, true
 	}
-	back, err := all.ctx.Memory.Borrow(all.engine.stepAside, bytes)
+	loan, err := all.ctx.Memory.Borrow(all.engine.stepAside, bytes)
 	if err != nil {
 		all.borrowed().refused = err
+		return nil, false
 	}
-	return back, err == nil
+	return func() { loan(0) }, true
+}
+
+// refusal is why there was no room for a list that the value needs. The list may
+// have been made last of all, while the value was written out.
+func (all *evaluation) refusal() error {
+	if all.room == nil {
+		return nil
+	}
+	return all.room.refused
 }
 
 // stepAside gives the place back for as long as the expression waits for memory.
@@ -235,14 +245,19 @@ func (e *evaluator) stepAside() (back func()) {
 }
 
 // giveBack is called once the result is counted, or gone.
-func (room *room) giveBack() {
+func (room *room) giveBack() { room.keep(0) }
+
+// keep gives back all but what the result takes, which the node keeps. It answers
+// how much of that there was.
+func (room *room) keep(result int64) (kept int64) {
 	if room == nil {
-		return
+		return 0
 	}
-	for _, back := range room.backs {
-		back()
+	for _, loan := range room.loans {
+		kept += loan(result - kept)
 	}
-	room.bytes, room.backs = 0, nil
+	room.bytes, room.loans = 0, nil
+	return kept
 }
 
 // place waits until few enough other expressions hold much. Whoever has a place
@@ -343,7 +358,7 @@ func copySize(value any, depth int) int64 {
 		}
 	case map[string]any:
 		size = runmemory.MapOf(len(typed))
-		for _, entry := range typed {
+		for _, entry := range members(typed) {
 			size += copySize(entry, depth+1)
 		}
 	}

@@ -179,8 +179,8 @@ func (all *evaluation) run(body string, held int) (any, error) {
 	all.leave()
 	all.engine = evaluator{ctx: &all.ctx, live: held}
 	value, err := all.engine.eval(tree)
-	if all.room != nil && all.room.refused != nil {
-		return nil, all.room.refused
+	if refused := all.refusal(); refused != nil {
+		return nil, refused
 	}
 	return value, err
 }

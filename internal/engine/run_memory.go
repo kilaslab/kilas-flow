@@ -68,14 +68,15 @@ func (memory *runMemory) expressions(ctx context.Context) *expression.Memory {
 	}
 	gatherer := runmemory.Gatherer{Context: ctx}
 	return &expression.Memory{
-		Keep: func(result any) error {
+		Keep: func(result any, lent func(int64) int64) error {
 			if text, is := result.(string); is && len(text) < 4<<10 {
 				return nil
 			}
-			return gatherer.Add(runmemory.Size(result))
+			size := runmemory.Size(result)
+			return gatherer.Add(size - lent(size))
 		},
-		Borrow: func(leave func() func(), bytes int64) (func(), error) {
-			return runmemory.Borrow(runmemory.InPlace(ctx, leave), bytes)
+		Borrow: func(leave func() func(), bytes int64) (func(int64) int64, error) {
+			return runmemory.Lend(runmemory.InPlace(ctx, leave), bytes)
 		},
 	}
 }
