@@ -35,6 +35,11 @@ const (
 	droppedWithin = 2 * time.Minute
 	// scriptRuns is how many runs hand much data to a script at once.
 	scriptRuns = 10
+	// bodyCallers is how many callers send a body of bodyText at once, for a run
+	// that makes bodyWork out of it.
+	bodyCallers = 200
+	bodyText    = 900 << 10
+	bodyWork    = 3 << 20
 	// slowestSmall is how long a small run may take beside all that: usually it
 	// is less than a fifth of a second.
 	slowestSmall = 5 * time.Second
@@ -199,34 +204,31 @@ func askAndTakeNothing(ctx context.Context, bench *bench) error {
 	bench.report.check("a caller who takes nothing is dropped", err)
 
 	// What the system took for them says how each was answered.
-	begun, failed, told := 0, 0, map[int]int{}
+	var count told
+	answers := map[int]int{}
 	for _, caller := range callers {
 		_ = caller.SetReadDeadline(time.Now().Add(5 * time.Second))
 		line, _ := bufio.NewReader(caller).ReadString('\n')
 		status := 0
 		_, _ = fmt.Sscanf(line, "HTTP/1.1 %d", &status)
-		told[status]++
-		switch status {
-		case http.StatusOK:
-			begun++
-		case http.StatusInternalServerError:
-			failed++
-		}
+		answers[status]++
+		count.hear(status)
 	}
-	bench.report.Facts["silentCallersTold"] = fmt.Sprint(told)
+	bench.report.Facts["silentCallersTold"] = fmt.Sprint(answers)
 	err = nil
-	if begun < silentCallers/4 || told[0] > 0 {
-		err = fmt.Errorf("they were answered %v (0 is not at all), want 200 for %d or more", told, silentCallers/4)
+	if answers[http.StatusOK] < silentCallers/4 || answers[0] > 0 {
+		err = fmt.Errorf("they were answered %v (0 is not at all), want 200 for %d or more", answers, silentCallers/4)
 	}
 	bench.report.check("there was an answer that they did not take", err)
 
 	// One who does take it gets all of it.
 	reply, err := deliver(ctx, watched.tenant, "large", object{})
+	count.hear(reply.Status)
 	if err == nil && len(reply.Body) < largeText {
 		err = fmt.Errorf("%d bytes", len(reply.Body))
 	}
 	bench.report.check("the next caller gets the whole answer", err)
-	bench.toldFailed[watched.tenant.Workflows["large"]] = failed
+	bench.told[watched.tenant.Workflows["large"]] = count
 	watched.judge(bench)
 	return nil
 }
@@ -268,7 +270,8 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	if err := saveWorkflow(ctx, watched.tenant, "scripts", scripts, true); err != nil {
 		return err
 	}
-	succeeded, failed := 0, 0
+	var count told
+	succeeded := 0
 	var wrong []string
 	for range 3 {
 		var runs sync.WaitGroup
@@ -278,14 +281,13 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 				reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, watched.tenant.Webhooks["scripts"], object{})
 				mu.Lock()
 				defer mu.Unlock()
+				count.hear(reply.Status)
 				switch {
 				case err != nil:
 					wrong = append(wrong, err.Error())
 				case reply.Status/100 == 2 && strings.Contains(string(reply.Body), `"read":3`):
 					succeeded++
-				case reply.Status == http.StatusInternalServerError:
-					failed++
-				case reply.Status != http.StatusServiceUnavailable:
+				case !mayAnswer(reply.Status):
 					wrong = append(wrong, reply.text())
 				}
 			})
@@ -302,7 +304,7 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 		err = errors.New(strings.Join(wrong[:min(3, len(wrong))], "\n"))
 	}
 	bench.report.check("scripts with much data take turns, and what they answer is right", err)
-	bench.toldFailed[watched.tenant.Workflows["scripts"]] = failed
+	bench.told[watched.tenant.Workflows["scripts"]] = count
 	watched.judge(bench)
 	err = nil
 	if !watched.scripts {
@@ -312,10 +314,90 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	return nil
 }
 
-// checkToldFailed wants the runs that failed to say that it was for want of
-// memory, and a caller to be told so by a 500 only if its run did fail: whoever
-// is told that sends the work again.
-func (ledger *ledger) checkToldFailed(ctx context.Context, tables Tables) error {
+// sendMuch has bodyCallers send a large body at the same moment.
+// Each gets the answer to its own, or is sent away before anything is run.
+func sendMuch(ctx context.Context, bench *bench) error {
+	watched, err := bench.watch(ctx)
+	if err != nil {
+		return err
+	}
+	defer watched.stop()
+	bodies := chain("Bodies", webhookNode("bodies", "POST", "lastNode"),
+		set("work", object{"key": expr("$json.body.key"), "size": expr("$json.body.text.length"), "text": expr(fmt.Sprintf("'x'.repeat(%d)", bodyWork))}),
+		set("answer", object{"key": expr("$json.key"), "size": expr("$json.size + $json.text.length")}))
+	if err := saveWorkflow(ctx, watched.tenant, "bodies", bodies, true); err != nil {
+		return err
+	}
+	padding := strings.Repeat("x", bodyText)
+	var (
+		mu      sync.Mutex
+		count   told
+		answers = map[int]int{}
+		wrong   []string
+	)
+	var callers sync.WaitGroup
+	for number := range bodyCallers {
+		callers.Go(func() {
+			key := fmt.Sprintf("body-%03d", number)
+			reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, watched.tenant.Webhooks["bodies"], object{"key": key, "text": padding})
+			answer := reply.JSON()
+			mu.Lock()
+			defer mu.Unlock()
+			answers[reply.Status]++
+			count.hear(reply.Status)
+			switch {
+			case err != nil:
+				wrong = append(wrong, key+": "+err.Error())
+			case reply.Status == http.StatusOK && (text(answer, "key") != key || answer["size"] != float64(bodyText+bodyWork)):
+				wrong = append(wrong, key+" was answered "+reply.text())
+			case reply.Status != http.StatusOK && !mayAnswer(reply.Status):
+				wrong = append(wrong, fmt.Sprintf("%s was answered %d %s", key, reply.Status, reply.text()))
+			}
+		})
+	}
+	callers.Wait()
+	bench.report.Facts["bodiesTold"] = fmt.Sprint(answers)
+	fmt.Printf("  the callers with large bodies were answered %v\n", answers)
+	if answers[http.StatusOK] < bodyCallers/10 {
+		wrong = append(wrong, fmt.Sprintf("only %d of %d had their turn", answers[http.StatusOK], bodyCallers))
+	}
+	err = nil
+	if len(wrong) > 0 {
+		err = fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(3, len(wrong))], "\n"))
+	}
+	bench.report.check("whoever sends much gets the answer to it, or is sent away", err)
+	bench.told[watched.tenant.Workflows["bodies"]] = count
+	watched.judge(bench)
+	return nil
+}
+
+// told is what the callers of a workflow learned about its runs: how many there
+// were, going by all answers but 503, how many of them failed, and how many went
+// on when the caller had waited long enough.
+type told struct{ ran, failed, open int }
+
+// mayAnswer is whether a server short of memory may answer that in place of what
+// a run gives: that it failed, that there was no run, or that it still goes on.
+func mayAnswer(status int) bool {
+	return status == http.StatusInternalServerError || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
+
+func (told *told) hear(status int) {
+	switch status {
+	case http.StatusServiceUnavailable:
+		return // Nothing was run.
+	case http.StatusInternalServerError:
+		told.failed++
+	case http.StatusGatewayTimeout:
+		told.open++
+	}
+	told.ran++
+}
+
+// checkTold wants the runs that failed to say that it was for want of memory,
+// and what the callers were told to be true. Whoever hears that a run failed, or
+// that there was none, sends the work again.
+func (ledger *ledger) checkTold(ctx context.Context, tables Tables) error {
 	db, err := ledger.bench.openDatabase()
 	if err != nil {
 		return err
@@ -326,20 +408,24 @@ func (ledger *ledger) checkToldFailed(ctx context.Context, tables Tables) error 
 	if err != nil {
 		return err
 	}
-	for workflow, told := range ledger.bench.toldFailed {
-		failed := 0
+	for workflow, heard := range ledger.bench.told {
+		var stored told
 		for id, row := range tables["executions"] {
-			if row["workflow_id"] != workflow || row["status"] != "failed" {
+			if row["workflow_id"] != workflow {
 				continue
 			}
-			failed++
+			stored.ran++
+			if row["status"] != "failed" {
+				continue
+			}
+			stored.failed++
 			if !slices.Contains(refused, id) {
 				why, _ := column(ctx, db, "SELECT CAST(error AS TEXT) FROM executions WHERE id = '"+id+"'")
 				return fmt.Errorf("%s failed with %.400s", id, strings.Join(why, ""))
 			}
 		}
-		if told != failed {
-			return fmt.Errorf("%d callers were told that their run failed, and %d runs did", told, failed)
+		if heard.ran != stored.ran || stored.failed < heard.failed || stored.failed > heard.failed+heard.open {
+			return fmt.Errorf("callers heard of %d runs, that %d of them failed and %d went on, and there were %d, of which %d failed", heard.ran, heard.failed, heard.open, stored.ran, stored.failed)
 		}
 	}
 	return nil

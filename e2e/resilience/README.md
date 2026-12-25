@@ -76,8 +76,9 @@ memory or calls than there is. Their runs fail and the server goes on.
 
 The memory scenarios give the server little memory for runs with much data
 (`execution.run_memory_mb`), and then more of those at once than fit: callers
-who ask for a large answer and never read it, and runs that all hand much data
-to a script. The server keeps to its memory, a run that finds none says so, and
+who ask for a large answer and never read it, runs that all hand much data to a
+script, and callers who all send a large body. The server keeps to its memory, a
+run that finds none says so, nobody is told that a run failed that did not, and
 small runs are answered all the while.
 
 `lose-database` and `read-only-database` keep PostgreSQL away, or refusing
