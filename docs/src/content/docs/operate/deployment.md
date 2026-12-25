@@ -207,6 +207,9 @@ volumeMounts:
   yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
   server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
   them all.
+- **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
+  at 192. One that needs more fails with a message, and the server goes on. Raise
+  `execution.run_memory_mb` if you have few runs at once, or the limit if you have many.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
