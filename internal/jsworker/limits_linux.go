@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"sync"
 	"syscall"
 )
@@ -83,11 +84,23 @@ func startCommand(cmd *exec.Cmd) error {
 			// retired.
 			runtime.LockOSThread()
 			for request := range spawns {
-				request.done <- request.cmd.Start()
+				request.done <- startToEndFirst(request.cmd)
 			}
 		}()
 	})
 	done := make(chan error, 1)
 	spawns <- spawn{cmd: cmd, done: done}
 	return <-done
+}
+
+// startToEndFirst starts a worker as the kernel's first choice when memory runs
+// out. The worker says so itself too (see limitSelf), but only once the program is
+// up, and until then the server would be the choice. A moment of that is left, before
+// this is written.
+func startToEndFirst(cmd *exec.Cmd) error {
+	err := cmd.Start()
+	if err == nil {
+		_ = os.WriteFile("/proc/"+strconv.Itoa(cmd.Process.Pid)+"/oom_score_adj", []byte("1000"), 0)
+	}
+	return err
 }
