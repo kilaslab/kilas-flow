@@ -27,7 +27,9 @@ var ErrFastBusy = errors.New("every place for a fast run is taken")
 // meanwhile (see runPlace), for small runs: more large ones than places would only
 // hold what the others wait for. So only a workflow whose runs were small lately
 // begins on such a place, and not one without a run yet, or whatever a worker
-// claims next.
+// claims next. Two workers beside the others may: one that claims only runs that are
+// small as far as is known (see smallRuns), and the one that begins the run which room
+// was made for, since those that are away wait for that one.
 type fastSlots struct {
 	mu      sync.Mutex
 	free    int
@@ -65,7 +67,8 @@ type fastTenant struct {
 }
 
 type fastWaiter struct {
-	// workflow is whose run is to begin, or empty if that is not known.
+	// workflow is whose run is to begin, or empty if that is not known, or one of
+	// anyRun, smallRuns and roomyRun for a worker.
 	workflow string
 	// tenant is set for a run that comes back.
 	tenant *fastTenant
@@ -93,10 +96,21 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant, workflow string, li
 	return slots.take(ctx, tenant, workflow, most)
 }
 
-// acquireAny takes a place for a holder that may have all of them, waiting for
+// What a worker takes a place for, before it knows which run it gets. No workflow has
+// such an ID.
+const (
+	anyRun = ""
+	// smallRuns is for a run that is small as far as is known. It begins on a place
+	// that a waiting run left, and only while there is none for any run.
+	smallRuns = "\x00small"
+	// roomyRun is for the run that room was made for.
+	roomyRun = "\x00roomy"
+)
+
+// acquireWorkers takes a place for a worker, which may have all of them, waiting for
 // as long as ctx lets it.
-func (slots *fastSlots) acquireAny(ctx context.Context, holder string) error {
-	return slots.take(ctx, holder, "", math.MaxInt)
+func (slots *fastSlots) acquireWorkers(ctx context.Context, what string) error {
+	return slots.take(ctx, workersPlace, what, math.MaxInt)
 }
 
 func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most int) error {
@@ -105,6 +119,9 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 	if slots.mayBegin(state, workflow) {
 		slots.free--
 		state.running++
+		// It may have been the last place for any run, so that those left are for
+		// small ones now.
+		slots.handOut()
 		slots.mu.Unlock()
 		return nil
 	}
@@ -166,6 +183,12 @@ func (slots *fastSlots) mayBegin(tenant *fastTenant, workflow string) bool {
 	if slots.free == 0 || !tenant.mayRun() {
 		return false
 	}
+	switch workflow {
+	case smallRuns:
+		return slots.free <= slots.away && slots.away < slots.maxAway
+	case roomyRun:
+		return true
+	}
 	if until, ran := slots.ran[workflow]; !ran || time.Now().Before(until) {
 		return slots.free > slots.away && tenant.running+tenant.away < tenant.limit
 	}
@@ -192,6 +215,19 @@ func (slots *fastSlots) note(workflow string, large bool) {
 		clear(slots.ran)
 	}
 	slots.ran[workflow] = until
+}
+
+// large is the workflows that had a large run lately.
+func (slots *fastSlots) large() (workflows []string) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	now := time.Now()
+	for workflow, until := range slots.ran {
+		if now.Before(until) {
+			workflows = append(workflows, workflow)
+		}
+	}
+	return workflows
 }
 
 // goAway is release for a large run that comes back, or that is over soon.

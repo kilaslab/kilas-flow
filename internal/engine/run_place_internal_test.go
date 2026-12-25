@@ -112,7 +112,7 @@ func TestOnlySmallRunsBeginOnAPlaceThatIsLeft(t *testing.T) {
 		large := placeFor(t, slots, "a", "large")
 		// It waits before a small one does, of another workflow of its tenant.
 		next, unknown := slots.begins(t, "a", "large"), make(chan bool, 1)
-		go func() { unknown <- slots.acquireAny(t.Context(), workersPlace) == nil }()
+		go func() { unknown <- slots.acquireWorkers(t.Context(), anyRun) == nil }()
 		first := slots.begins(t, "a", "without a run yet")
 		small := slots.begins(t, "a", "small")
 		back := large.leave(t.Context())
@@ -157,6 +157,105 @@ func TestOnlySmallRunsBeginOnAPlaceThatIsLeft(t *testing.T) {
 		(<-slots.begins(t, "a", "large")).free()
 		away.free()
 		slots.empty(t, 1)
+	})
+}
+
+// worker waits for a worker's place, and reports on the channel.
+func (slots *fastSlots) worker(t *testing.T, what string) chan bool {
+	begun := make(chan bool, 1)
+	go func() { begun <- slots.acquireWorkers(t.Context(), what) == nil }()
+	synctest.Wait()
+	return begun
+}
+
+// While runs are away a worker gets a place for a small run, and one for the run that
+// room was made for, but none for any other.
+func TestWorkersBeginOnAPlaceThatIsLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(2)
+		slots.share = 2
+		slots.know(t, "small")
+		first, second := placeFor(t, slots, "a", "large"), placeFor(t, slots, "b", "large")
+		other, small := slots.worker(t, anyRun), slots.worker(t, smallRuns)
+		back := first.leave(t.Context())
+		synctest.Wait()
+		if len(small) != 1 || len(other) != 0 {
+			t.Fatalf("a place was left: a small run has it: %v, and any run: %v", len(small) == 1, len(other) == 1)
+		}
+		second.goAway()
+		room := slots.worker(t, roomyRun)
+		if len(room) != 1 || len(other) != 0 {
+			t.Fatalf("all are away: the run that room was made for begins: %v, and any run: %v", len(room) == 1, len(other) == 1)
+		}
+		// Workers and tenants take turns there too.
+		request, small := slots.begins(t, "a", "small"), slots.worker(t, smallRuns)
+		slots.release(workersPlace)
+		synctest.Wait()
+		next := slots.worker(t, smallRuns)
+		if len(small) != 1 || len(request) != 0 {
+			t.Fatal("it was the workers' turn")
+		}
+		slots.release(workersPlace)
+		synctest.Wait()
+		if len(request) != 1 || len(next) != 0 {
+			t.Fatal("it was the request's turn")
+		}
+		(<-request).free()
+		slots.release(workersPlace)
+		slots.release(workersPlace)
+		back()
+		first.free()
+		second.free()
+		synctest.Wait()
+		if len(other) != 1 {
+			t.Fatal("nobody is away, and no worker begins with any run")
+		}
+		slots.release(workersPlace)
+		slots.empty(t, 2)
+	})
+}
+
+// A place that is for any run is not taken for a small one: a large run in the queue
+// begins as soon as it could without them.
+func TestSmallRunsLeaveOthersTheirPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(2)
+		slots.share = 2
+		small := slots.worker(t, smallRuns)
+		large := placeFor(t, slots, "a", "large")
+		large.goAway()
+		synctest.Wait()
+		if len(small) != 0 {
+			t.Fatal("with two places free and one run away there is one for any run")
+		}
+		// That one is taken, so the other is for small runs now.
+		second := placeFor(t, slots, "b", "large")
+		synctest.Wait()
+		if len(small) != 1 {
+			t.Fatal("nobody told the worker of the place that is left")
+		}
+		// Small runs one after the other, while a worker waits to begin with any run.
+		other := slots.worker(t, anyRun)
+		slots.release(workersPlace)
+		<-small
+		small = slots.worker(t, smallRuns)
+		if len(small) != 1 || len(other) != 0 {
+			t.Fatal("the place that is left is for a small run again")
+		}
+		second.free()
+		synctest.Wait()
+		if len(other) != 0 {
+			t.Fatal("any run began on a place that was left")
+		}
+		slots.release(workersPlace)
+		next := slots.worker(t, smallRuns)
+		if len(other) != 1 || len(next) != 1 {
+			t.Fatal("both places are free: one is for any run and one for a small one")
+		}
+		slots.release(workersPlace)
+		slots.release(workersPlace)
+		large.free()
+		slots.empty(t, 2)
 	})
 }
 
@@ -245,7 +344,7 @@ func TestRunsLeaveTheirPlaceToWaitForMemory(t *testing.T) {
 					}
 					var place *runPlace
 					if worker {
-						_ = slots.acquireAny(t.Context(), workersPlace)
+						_ = slots.acquireWorkers(t.Context(), anyRun)
 						place = slots.placeOf(workersPlace, "")
 						place.workflow = workflow
 					} else {

@@ -23,7 +23,7 @@ type runPlace struct {
 }
 
 // placeOf is the place that acquire took for a run of the workflow, or
-// acquireAny for one that is not known yet.
+// acquireWorkers for one that is not known yet.
 func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
 	return &runPlace{slots: slots, tenant: tenant, workflow: workflow, held: true}
 }
