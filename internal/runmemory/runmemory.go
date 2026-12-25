@@ -386,7 +386,11 @@ func (account *Account) need(ctx context.Context, ask Ask) (given int64, err err
 	if errors.Is(err, ErrBusy) {
 		account.pool.mu.Lock()
 		account.busy = true
-		account.missed = max(account.missed, account.data+ask.Data-ask.Back+max(ask.Save, account.save))
+		held := account.data + ask.Data - ask.Back
+		// It may not have said what it takes to save what it holds. That is a guess, so it
+		// has no more than one other such run wait for this one.
+		unsaid := min(held+account.Saving(0, held), account.pool.limit/2)
+		account.missed = max(account.missed, held+max(ask.Save, account.save), unsaid)
 		account.pool.mu.Unlock()
 	}
 	return given, err

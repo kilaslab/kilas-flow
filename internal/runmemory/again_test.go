@@ -239,3 +239,35 @@ func TestRunsThatStartAgainAllEnd(t *testing.T) {
 		})
 	}
 }
+
+// A run that is refused before it said what it takes to save what it holds needs that
+// all the same: let in for what it holds alone, ten would begin where three have room.
+func TestARefusedRunNeedsRoomToSaveWhatItHolds(t *testing.T) {
+	for name, test := range map[string]struct{ holds, said, want int64 }{
+		"it did not say":       {10 * mb, 0, 40 * mb},
+		"it said more":         {10 * mb, 60 * mb, 70 * mb},
+		"half is enough":       {30 * mb, 0, 64 * mb},
+		"it holds more itself": {90 * mb, 0, 98 * mb},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := New(128*mb, false)
+			run, other := pool.Account(), pool.Account()
+			defer run.Close()
+			defer other.Close()
+			if err := take(t, run, test.holds, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := take(t, other, 128*mb-test.holds-pool.batch(), 0); err != nil {
+				t.Fatal(err)
+			}
+			now, cancel := context.WithTimeout(t.Context(), 0)
+			defer cancel()
+			if err := run.Need(now, Ask{Data: 1, Save: test.said}); !errors.Is(err, ErrBusy) {
+				t.Fatalf("error = %v, want it refused", err)
+			}
+			if missed := run.Missed() / mb; missed != test.want/mb {
+				t.Errorf("it needs %d MB to go through, want %d", missed, test.want/mb)
+			}
+		})
+	}
+}
