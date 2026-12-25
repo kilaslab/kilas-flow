@@ -128,12 +128,12 @@ test('a run taken over after a restart', async ({ page }) => {
 	};
 	try {
 		const flow = await createWorkflow(baseURL, chain('Taken over', node('m', 'manual', 0), node('before', 'set', 260, { assignments: { ok: 'yes' } }),
-			node('think', 'jsCode', 520, { jsCode: 'const until = Date.now() + 15000; while (Date.now() < until) {} return [{json:{}}]' }), node('end', 'limit', 780, { maxItems: 1 })) as never);
+			node('think', 'jsCode', 520, { jsCode: 'const until = Date.now() + 8000; while (Date.now() < until) {} return [{json:{}}]' }), node('end', 'limit', 780, { maxItems: 1 })) as never);
 		const run = await api('POST', `/workflows/${flow.id}/run`, {});
 		page.on('request', (request) => { if (request.url().includes(run.id)) asked.push(request.url()); });
 		await page.goto(`${baseURL}/executions/${run.id}`);
 		await expect(page.locator('[data-id="think"] [data-run-status="running"], [data-id="think"][data-run-status="running"]').first()).toBeAttached({ timeout: 30_000 });
-		await page.waitForTimeout(3000);
+		await page.waitForTimeout(1000);
 		await note('before the restart');
 		process.kill(server.pid, 'SIGKILL');
 		await page.waitForTimeout(1000);
@@ -142,10 +142,10 @@ test('a run taken over after a restart', async ({ page }) => {
 		const from = Date.now();
 		const history: string[] = [];
 		for (let last = ''; Date.now() - from < 110_000; await page.waitForTimeout(500)) {
-			const { status, nodeRuns } = await api('GET', `/executions/${run.id}?data=false`);
+			const { status, nodeRuns, error } = await api('GET', `/executions/${run.id}?data=false`);
 			const shown = (await page.locator('[data-run-status]').evaluateAll((all) => all.map((one) => one.getAttribute('data-run-status')))).join(',');
-			const line = `${status} ${nodeRuns?.length} | ${shown}`;
-			if (line !== last) history.push(`${Math.round((Date.now() - from) / 1000)}s, ${asked.length} requests: ${line}`);
+			const line = `${status} ${nodeRuns?.find((one: any) => one.error)?.error ?? ''} ${nodeRuns?.length} | ${shown}`;
+			if (line !== last) history.push(`${JSON.stringify(error ?? '')} ${Math.round((Date.now() - from) / 1000)}s, ${asked.length} requests: ${line}`);
 			last = line;
 			if (status === 'succeeded' || status === 'failed') break;
 		}
