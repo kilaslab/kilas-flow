@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -193,4 +194,32 @@ func TestRetriesThatArriveTogetherQueueOneRun(t *testing.T) {
 	if count := countRows(t, h, "executions"); count != 1 {
 		t.Errorf("twelve retries queued %d runs, want 1", count)
 	}
+}
+
+// A server that did not get to it in time says so, and when to come back. It does not
+// say that nothing was run: that is not certain.
+func TestARequestThatCouldNotBeQueuedInTimeMayComeBack(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.activate(t, endpointDocument("Busy", keyedEndpoint("/busy", map[string]any{"options": map[string]any{"execution": workflow.EndpointExecutionDurable}}), respondNode(`ok`, 200)))
+		hook := h.url(t, h.activate(t, webhookDocument("Hook", deliveryParameters("busy", "immediate"))))
+		for name, send := range map[string]func() *httptest.ResponseRecorder{
+			"an endpoint":            func() *httptest.ResponseRecorder { return s.post("/v1/busy", "", `{}`) },
+			"an endpoint with a key": func() *httptest.ResponseRecorder { return s.post("/v1/busy", "key", `{}`) },
+			"a webhook": func() *httptest.ResponseRecorder {
+				request := chatPost(hook, `{}`)
+				request.Header.Set(deliveryHeader, "one")
+				return serve(h.handler, request)
+			},
+		} {
+			h.runner.fails = fmt.Errorf("queue the run: %w", context.DeadlineExceeded)
+			answer := send()
+			if answer.Code != http.StatusServiceUnavailable || answer.Header().Get("Retry-After") != "5" || strings.Contains(answer.Body.String(), "othing was") {
+				t.Errorf("%s: %d, to come back after %q, %s", name, answer.Code, answer.Header().Get("Retry-After"), answer.Body)
+			}
+			if again := send(); again.Code != http.StatusOK {
+				t.Errorf("%s: a moment later it is %d %s", name, again.Code, again.Body)
+			}
+		}
+	})
 }

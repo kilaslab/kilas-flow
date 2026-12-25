@@ -405,3 +405,127 @@ func TestTheAlertAboutARunNeedsNoRoom(t *testing.T) {
 	other.Close()
 	setup.idle(t)
 }
+
+func ended(record execution.Record) bool { return record.FinishedAt != nil }
+
+// largeInput is a run's input of so many small objects.
+func largeInput(rows int) (input map[string]any, text json.RawMessage) {
+	list := make([]any, rows)
+	for index := range list {
+		list[index] = map[string]any{"a": 1.0}
+	}
+	input = map[string]any{"rows": list}
+	text, _ = json.Marshal(input)
+	return input, text
+}
+
+func (setup *limited) queueWith(t *testing.T, workflowID string, input json.RawMessage) string {
+	t.Helper()
+	record, err := setup.executions.QueueManualLatest(t.Context(), setup.tenant, workflowID, setup.catalog, "", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record.ID
+}
+
+// worksUntil works off the queue until all the runs have a status, going back to it for
+// those that were put back.
+func (setup *limited) worksUntil(t *testing.T, workers int, runs []string, want execution.Status) {
+	t.Helper()
+	began := time.Now()
+	for _, run := range runs {
+		for {
+			record := setup.read(t, run)
+			if record.Status == want {
+				break
+			}
+			if ended(record) || time.Since(began) > time.Minute {
+				t.Fatalf("the run is %s with %s, want %s", record.Status, record.Error, want)
+			}
+			setup.together(t, workers)
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// Runs that waited ask for all that their data takes once it is read, and not only
+// for its text: many small objects take forty times that. With no room for it they
+// wait in the queue, and none fails.
+func TestRunsThatGoOnAskForWhatTheirDataTakes(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Go on", "hold test.hold", "pause test.pause", "after test.little"))
+	input, text := largeInput(30_000)
+	takes := runmemory.Size(input)
+	var queued []string
+	for range 5 {
+		queued = append(queued, setup.queueWith(t, id, text))
+	}
+	setup.worksUntil(t, 3, queued, execution.StatusWaiting)
+	setup.idle(t)
+	var within, most atomic.Int64
+	setup.between = func(context.Context) error {
+		inside := within.Add(1)
+		defer within.Add(-1)
+		most.Store(max(most.Load(), inside))
+		// The run holds what it came with, what the first step put out, and what the
+		// one that waited did.
+		if taken := setup.pool.Taken(); taken < inside*3*takes || taken > 64*megabyte {
+			t.Errorf("%d MB are taken by %d runs whose input takes %d", taken>>20, inside, takes>>20)
+		}
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := setup.service.SweepWaits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	setup.worksUntil(t, 3, queued, execution.StatusSucceeded)
+	if most.Load() != 1 {
+		t.Errorf("%d runs went on at once, and there is room for one", most.Load())
+	}
+	setup.idle(t)
+}
+
+// A run that was accepted waits in the queue when others have the memory that it
+// starts with. No worker waits with it: the small runs behind it go ahead, and it
+// starts as soon as there is room.
+func TestAQueuedRunWithoutRoomGoesBackToTheQueue(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Back", "after test.little"))
+	_, text := largeInput(40_000)
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	large, small := setup.queueWith(t, id, text), setup.queueWith(t, id, json.RawMessage(`{"a":1}`))
+	began := time.Now()
+	setup.together(t, 1)
+	if record := setup.read(t, small); record.Status != execution.StatusSucceeded || time.Since(began) > 10*time.Second {
+		t.Errorf("the small run behind it is %s after %s", record.Status, time.Since(began))
+	}
+	record := setup.read(t, large)
+	if record.Status != execution.StatusQueued || record.LeaseOwner != "" || len(record.NodeRuns) != 0 {
+		t.Errorf("without room the large run is %s, held by %q, with %d steps and %s", record.Status, record.LeaseOwner, len(record.NodeRuns), record.Error)
+	}
+	// Nothing polls here: whoever gives memory back has the queue looked at again.
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := setup.service.Start(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	other.Close()
+	for began := time.Now(); !ended(setup.read(t, large)) && time.Since(began) < 5*time.Second; {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if record := setup.read(t, large); record.Status != execution.StatusSucceeded {
+		t.Errorf("with room it is %s with %s", record.Status, record.Error)
+	}
+	// One that needs more than there ever is fails, and says why.
+	_, huge := largeInput(300_000)
+	never := setup.queueWith(t, id, huge)
+	for began := time.Now(); !ended(setup.read(t, never)) && time.Since(began) < 5*time.Second; {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if record := setup.read(t, never); record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), runmemory.Setting) {
+		t.Errorf("a run that never fits is %s with %s", record.Status, record.Error)
+	}
+}

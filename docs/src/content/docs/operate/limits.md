@@ -127,6 +127,9 @@ default 60% of the container's memory. Below 320 MB it is less, and half at 256 
   on more than that, or makes several times as much, counts while it does. Requests to a workflow whose last runs were
   small are answered while large runs wait. Its first run after the server starts, and runs from
   the queue, such as scheduled ones, can wait behind them.
+- A run from the queue begins once there is memory for its input. Until then it keeps its place
+  there and others go ahead. When it has waited for 30 seconds, new runs with much data wait for
+  it at times, up to 30 seconds each time.
 
 This much data, in MB, went through a single run, by the container's memory:
 
@@ -166,6 +169,11 @@ needs its memory.
 An endpoint's or webhook's answer over 1 MB counts too, until its caller has it. A caller who takes
 nothing for 30 seconds is cut off, and so is a slow one after 30 seconds if a run needs the memory.
 For more than that, answer with a file, which is sent from storage.
+
+Large request bodies are read in turns, from a part of the same memory. One that gets no turn within
+10 seconds is answered `503` with `Retry-After`, and nothing was run. What counts is the size once it
+is read: a list of many small objects takes about 40 times its text. A large body that arrives too
+slowly is answered `408`, sooner when others wait. Small requests never wait.
 
 ## Measure your own
 

@@ -187,6 +187,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	released := r
 	r, release := unstopped(r)
 	defer release()
+	defer func() { BodyOf(r).Done() }()
 	answer, upload, err := handler.readAnswers(w, r, released, wait, page.Form, sendAndWaitKey)
 	if err != nil {
 		status, title, message := unreadForm(err)

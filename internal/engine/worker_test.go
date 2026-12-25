@@ -59,6 +59,14 @@ func (*idleExecutionStore) Get(context.Context, repository.TenantScope, string) 
 	return execution.Record{}, nil
 }
 
+func (*idleExecutionStore) ClaimNextOf(context.Context, string, time.Time, repository.ClaimOf) (execution.Record, workflow.Document, bool, error) {
+	return execution.Record{}, workflow.Document{}, false, nil
+}
+
+func (*idleExecutionStore) PutBack(context.Context, repository.TenantScope, execution.Record) (bool, error) {
+	return true, nil
+}
+
 func (*idleExecutionStore) RanDocument(context.Context, repository.TenantScope, execution.Record) (workflow.Document, error) {
 	return workflow.Document{}, nil
 }
