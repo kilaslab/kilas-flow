@@ -105,9 +105,12 @@ func (meter *Meter) Crowded() bool { return elsewhere.crowded(meter) }
 func Fits(bytes int64) bool {
 	elsewhere.mu.Lock()
 	defer elsewhere.mu.Unlock()
+	if elsewhere.container <= 0 {
+		return true
+	}
 	// The last collection has not seen what large runs took since.
 	held := max(liveHeap(), short.taken.Load()-elsewhere.bytes+ownMemory)
-	return elsewhere.container <= 0 || float64(held)*withGarbage+float64(elsewhere.bytes+bytes) <= float64(elsewhere.container)*crowdedShare
+	return float64(held)*withGarbage+float64(elsewhere.bytes+bytes) <= float64(elsewhere.container)*crowdedShare
 }
 
 // shortage is whether memory runs short, and what can go then without a loss. It
