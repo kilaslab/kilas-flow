@@ -190,6 +190,15 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 			}
 			return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
 		},
+		// test.same is test.pause that puts out what it got.
+		"test.same": func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			if setup.between != nil {
+				if err := setup.between(ctx); err != nil {
+					return nil, err
+				}
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		},
 		"test.send": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 			setup.sent.Add(1)
 			return workflow.NodeOutput{input["main"]}, nil
