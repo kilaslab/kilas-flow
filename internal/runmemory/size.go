@@ -2,21 +2,27 @@ package runmemory
 
 import (
 	"math"
+	"math/bits"
 	"reflect"
 	"unsafe"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-// What Go takes for a value beside its text: a map has room for eight fields
-// from its start, and grows to about 1.5 times what it needs.
+// What Go takes for a value beside its text.
 const (
 	// itemBytes is what the engine keeps of an item besides its data: the item
 	// in the list of the step that made it and in those of the steps it went
 	// to, and where it came from in each.
-	itemBytes    = 360
+	itemBytes = 360
+	// copiedItem is what a copy of an item has besides its data: its place in
+	// the list, and where it comes from.
+	copiedItem = 120
+	// mapBytes is a map with room for eight fields, and slotBytes the place of a
+	// field in a larger one.
 	mapBytes     = 336
-	fieldBytes   = 48
+	slotBytes    = 36
+	emptyMap     = 48
 	elementBytes = 16
 	numberBytes  = 8
 	// itemText is what an item has beside its data: where it comes from.
@@ -100,7 +106,7 @@ func (data *Data) value(value any) (fresh, whole int64) {
 		data.last = append(data.last, start)
 		return size, size
 	case map[string]any:
-		fresh = mapBytes + int64(max(len(typed)-8, 0))*fieldBytes
+		fresh = MapOf(len(typed))
 		whole = fresh
 		for _, entry := range typed {
 			some, all := data.value(entry)
@@ -153,9 +159,9 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 		}
 		return size
 	case reflect.Map:
-		size := int64(mapBytes)
+		size := MapOf(value.Len())
 		for entries := value.MapRange(); entries.Next(); {
-			size += fieldBytes + otherSize(entries.Key(), levels) + otherSize(entries.Value(), levels)
+			size += 2*elementBytes + otherSize(entries.Key(), levels) + otherSize(entries.Value(), levels)
 		}
 		return size
 	case reflect.Struct:
@@ -179,10 +185,19 @@ func Size(value any) int64 {
 	return size
 }
 
+// MapOf is the memory a map with this many fields takes besides what is in them.
+// It has places for 8, 16, 32 and so on, of which it fills seven in eight.
+func MapOf(fields int) int64 {
+	if fields <= 8 {
+		return mapBytes
+	}
+	return int64(slotBytes<<bits.Len(uint((fields*8+6)/7-1))) + 88
+}
+
 // ItemOf is the memory a new item with this many fields takes besides what is in
 // them, for a step that puts items together out of those it has.
 func ItemOf(fields int) int64 {
-	return itemBytes + mapBytes + int64(max(fields-8, 0))*fieldBytes
+	return itemBytes + MapOf(fields)
 }
 
 // Unpacked is about what a JSON text takes once it is read into maps and lists,
@@ -202,7 +217,7 @@ func Unpacked[text string | []byte](source text) int64 {
 			}
 		case '{':
 			if at+1 < len(source) && source[at+1] == '}' {
-				size += fieldBytes
+				size += emptyMap
 			} else {
 				size += mapBytes
 			}
@@ -225,7 +240,7 @@ func Unpacked[text string | []byte](source text) int64 {
 				continue
 			}
 			if *open++; *open >= 8 {
-				size += fieldBytes
+				size += MapOf(int(*open)+1) - MapOf(int(*open))
 			}
 		}
 	}
@@ -235,7 +250,7 @@ func Unpacked[text string | []byte](source text) int64 {
 // Copied is what a copy of items takes, which has its own maps and lists and the
 // same texts.
 func Copied(items []workflow.Item) int64 {
-	size := int64(len(items)) * elementBytes
+	size := int64(len(items)) * copiedItem
 	for _, item := range items {
 		size += (&levels{}).copied(item.JSON)
 	}
@@ -250,7 +265,7 @@ func (levels *levels) copied(value any) int64 {
 	size := int64(0)
 	switch typed := value.(type) {
 	case map[string]any:
-		size = mapBytes + int64(max(len(typed)-8, 0))*fieldBytes
+		size = MapOf(len(typed))
 		for _, entry := range typed {
 			size += levels.copied(entry)
 		}

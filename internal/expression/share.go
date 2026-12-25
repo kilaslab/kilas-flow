@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // serverShare is what the expressions of a server may use of its memory. The
@@ -146,8 +148,116 @@ func (e *evaluator) more(bytes int) error {
 		e.allowed = share.small
 		return nil
 	}
-	e.allowed = share.expression
+	if !e.ctx.all.lends() {
+		e.allowed = share.expression
+		return e.place(share)
+	}
+	allowed := share.small
+	for allowed < bytes {
+		allowed *= 2
+	}
+	allowed = min(allowed, share.expression)
+	if err := e.ctx.all.grow(heldCopies * int64(allowed)); err != nil {
+		return err
+	}
+	e.allowed = allowed
 	return e.place(share)
+}
+
+// leave gives the place back.
+func (all *evaluation) leave() { all.engine.leave() }
+
+// room is the memory the run borrowed for what an expression holds, before it is
+// made: many runs at once could fill the server before anybody counted their
+// results.
+type room struct {
+	bytes int64
+	loans []func(result int64) (kept int64)
+	// refused is why there was no room for a list. The expression goes on
+	// without it to its end, and has no value then.
+	refused error
+}
+
+// heldCopies is what an expression takes for a byte it holds: the byte, and its
+// copy in the result (see plainValue) or in the text around it.
+const heldCopies = 2
+
+// lends is whether somebody counts what the expression makes.
+func (all *evaluation) lends() bool {
+	return all != nil && all.ctx.Memory != nil && all.ctx.Memory.Borrow != nil
+}
+
+func (all *evaluation) borrowed() *room {
+	if all.room == nil {
+		all.room = &room{}
+	}
+	return all.room
+}
+
+// grow borrows what is missing for an expression that needs bytes.
+func (all *evaluation) grow(bytes int64) error {
+	room := all.borrowed()
+	missing := bytes - room.bytes
+	if missing <= 0 {
+		return nil
+	}
+	loan, err := all.ctx.Memory.Borrow(all.engine.stepAside, missing)
+	if err != nil {
+		return err
+	}
+	room.bytes += missing
+	room.loans = append(room.loans, loan)
+	return nil
+}
+
+// lend borrows bytes for something that the node keeps until it ends. back is for
+// what was not made after all.
+func (all *evaluation) lend(bytes int64) (back func(), lent bool) {
+	if bytes < largeCopy || !all.lends() {
+		return func() {}, true
+	}
+	loan, err := all.ctx.Memory.Borrow(all.engine.stepAside, bytes)
+	if err != nil {
+		all.borrowed().refused = err
+		return nil, false
+	}
+	return func() { loan(0) }, true
+}
+
+// refusal is why there was no room for a list that the value needs. The list may
+// have been made last of all, while the value was written out.
+func (all *evaluation) refusal() error {
+	if all.room == nil {
+		return nil
+	}
+	return all.room.refused
+}
+
+// stepAside gives the place back for as long as the expression waits for memory.
+// Those with memory could wait for a place otherwise, and those with a place for
+// memory.
+func (e *evaluator) stepAside() (back func()) {
+	if !e.placed {
+		return func() {}
+	}
+	e.leave()
+	return func() { _ = e.place(server()) } // Without one the step is over.
+}
+
+// giveBack is called once the result is counted, or gone.
+func (room *room) giveBack() { room.keep(0) }
+
+// keep gives back all but what the result takes, which the node keeps. It answers
+// how much of that there was.
+func (room *room) keep(result int64) (kept int64) {
+	if room == nil {
+		return 0
+	}
+	for _, loan := range room.loans {
+		kept += loan(result - kept)
+	}
+	room.bytes, room.loans = 0, nil
+	return kept
 }
 
 // place waits until few enough other expressions hold much. Whoever has a place
@@ -165,10 +275,9 @@ func (e *evaluator) place(share *serverShare) error {
 	}
 }
 
-// leave gives the place back.
-func (all *evaluation) leave() {
-	if all.engine.placed {
-		all.engine.placed = false
+func (e *evaluator) leave() {
+	if e.placed {
+		e.placed = false
 		<-server().places
 	}
 }
@@ -209,4 +318,49 @@ func (all *evaluation) kept(bytes int) error {
 		return fmt.Errorf("expression stopped because the server is nearly out of memory, and the expressions of this run made %d MiB so far; split the work into smaller runs", made>>20)
 	}
 	return nil
+}
+
+// copying is the copy that plainValue makes of whole. It may be of data that the
+// expression only hands on, which nobody counted yet.
+type copying struct {
+	all   *evaluation
+	whole any
+	made  int64
+	asked bool
+}
+
+// largeCopy is a copy that the run is asked about.
+const largeCopy = 1 << 20
+
+func (copying *copying) add(bytes int64) error {
+	copying.made += bytes
+	if copying.asked || copying.made < largeCopy || !copying.all.lends() {
+		return nil
+	}
+	copying.asked = true
+	return copying.all.grow(int64(copying.all.engine.live) + copySize(copying.whole, 0))
+}
+
+func listSize(list []any) int64 { return int64(len(list)+1) * entrySize }
+
+// copySize is what the lists and objects of a value take. A copy shares the
+// texts.
+func copySize(value any, depth int) int64 {
+	size := int64(0)
+	if depth == maxValueDepth {
+		return size
+	}
+	switch typed := value.(type) {
+	case []any:
+		size = listSize(typed)
+		for _, entry := range typed {
+			size += copySize(entry, depth+1)
+		}
+	case map[string]any:
+		size = runmemory.MapOf(len(typed))
+		for _, entry := range members(typed) {
+			size += copySize(entry, depth+1)
+		}
+	}
+	return size
 }

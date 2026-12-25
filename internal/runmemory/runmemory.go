@@ -248,7 +248,7 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 		ask.Save = max(ask.Save, pool.batch())
 	}
 	if account.closed || !counted || ask.Data <= ask.Back && ask.Save <= account.save {
-		account.set(after, ask.Save)
+		account.set(after, account.saves(ask))
 		if ask.loan {
 			account.loan += ask.Data
 		}
@@ -514,7 +514,7 @@ func (pool *Pool) settle() {
 		if data+max(saves, pool.saving, ask.Save) > pool.limit {
 			return false
 		}
-		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
+		account.set(account.data+ask.Data-ask.Back, account.saves(ask))
 		if ask.loan {
 			account.loan += ask.Data
 		}
@@ -563,14 +563,26 @@ func (account *Account) giveWay(ask Ask, saves int64) {
 	}
 }
 
-// repay gives back a loan, or what is left of it.
-func (account *Account) repay(bytes int64) {
+// saves is the run's largest save once it has what it asked for. A loan leads to
+// none, and a small run is small again after it.
+func (account *Account) saves(ask Ask) int64 {
+	if ask.loan {
+		return account.save
+	}
+	return max(account.save, ask.Save)
+}
+
+// repay gives back a loan, or what is left of it, but for as much as the run keeps.
+// It answers how much that is.
+func (account *Account) repay(bytes, keeps int64) (kept int64) {
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
 	bytes = min(bytes, account.loan)
+	kept = min(bytes, keeps)
 	account.loan -= bytes
-	account.set(account.data-bytes, account.save)
+	account.set(account.data-bytes+kept, account.save)
 	account.pool.settle()
+	return kept
 }
 
 // asks is what is waited for, with saves to be left beside it. The caller holds
@@ -816,7 +828,7 @@ func (step *Step) Handed() int64 {
 	step.taken, step.loaned = 0, 0
 	step.mu.Unlock()
 	if loaned > 0 {
-		step.account.repay(loaned)
+		step.account.repay(loaned, 0)
 	}
 	return taken
 }
@@ -883,9 +895,20 @@ func Gather(ctx context.Context, bytes int64) error {
 // alone is not, since the estimate may be far too high: it gets what is left. And
 // what the run asks for otherwise comes first: the loan is less then.
 func Borrow(ctx context.Context, bytes int64) (back func(), err error) {
+	settle, err := Lend(ctx, bytes)
+	if err != nil {
+		return nil, err
+	}
+	return func() { settle(0) }, nil
+}
+
+// Lend is Borrow for one whose result is in what it borrowed. settle ends the loan,
+// and leaves as much of it with the step as the result takes: it never waits for
+// what it has already. It answers how much that is, and nothing the second time.
+func Lend(ctx context.Context, bytes int64) (settle func(result int64) (kept int64), err error) {
 	step, _ := ctx.Value(stepKey{}).(*Step)
 	if step == nil || bytes <= 0 {
-		return func() {}, nil
+		return func(int64) int64 { return 0 }, nil
 	}
 	given, err := step.account.need(ctx, Ask{Data: bytes, loan: true})
 	if err != nil {
@@ -894,14 +917,17 @@ func Borrow(ctx context.Context, bytes int64) (back func(), err error) {
 	step.mu.Lock()
 	defer step.mu.Unlock()
 	step.loaned += given
-	return sync.OnceFunc(func() {
+	return func(result int64) int64 {
 		step.mu.Lock()
 		// The end of the step may have been before.
-		given := min(given, step.loaned)
-		step.loaned -= given
+		back := min(given, step.loaned)
+		step.loaned -= back
+		given = 0
 		step.mu.Unlock()
-		step.account.repay(given)
-	}), nil
+		kept := step.account.repay(back, result)
+		step.add(kept)
+		return kept
+	}, nil
 }
 
 // Holds counts what the step has already, whatever there is, until done or the
