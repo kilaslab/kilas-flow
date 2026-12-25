@@ -35,11 +35,19 @@ const (
 	droppedWithin = 2 * time.Minute
 	// scriptRuns is how many runs hand much data to a script at once.
 	scriptRuns = 10
-	// bodyCallers is how many callers send a body of bodyText at once, for a run
-	// that makes bodyWork out of it.
-	bodyCallers = 200
-	bodyText    = 900 << 10
-	bodyWork    = 3 << 20
+	// bodyText is what each of many callers sends at once, for a run that makes
+	// bodyWork out of it. There are as many as the server answers in about
+	// bodySeconds, going by measuredRuns before, measuredAtOnce at a time. So a slow
+	// machine and a fast one are kept busy for as long. They do so bodyRounds times: a
+	// server that lets large runs hold up small ones did well in one round of four.
+	bodyText       = 900 << 10
+	bodyWork       = 3 << 20
+	bodySeconds    = 30
+	bodyRounds     = 3
+	measuredRuns   = 24
+	measuredAtOnce = 4
+	fewestCallers  = 40
+	mostCallers    = 400
 	// slowestSmall is how long a small run may take beside all that: usually it
 	// is less than a fifth of a second.
 	slowestSmall = 5 * time.Second
@@ -319,8 +327,9 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	return nil
 }
 
-// sendMuch has bodyCallers send a large body at the same moment.
-// Each gets the answer to its own, or is sent away before anything is run.
+// sendMuch has many callers send a large body at the same moment, as many as keep the
+// server busy for a while. Each gets the answer to its own, or is sent away before
+// anything is run.
 func sendMuch(ctx context.Context, bench *bench) error {
 	watched, err := bench.watch(ctx)
 	if err != nil {
@@ -335,37 +344,64 @@ func sendMuch(ctx context.Context, bench *bench) error {
 	}
 	padding := strings.Repeat("x", bodyText)
 	var (
-		mu      sync.Mutex
-		count   told
-		answers = map[int]int{}
-		wrong   []string
+		mu    sync.Mutex
+		count told
+		wrong []string
 	)
-	var callers sync.WaitGroup
-	for number := range bodyCallers {
-		callers.Go(func() {
-			key := fmt.Sprintf("body-%03d", number)
-			reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, watched.tenant.Webhooks["bodies"], object{"key": key, "text": padding})
-			answer := reply.JSON()
-			mu.Lock()
-			defer mu.Unlock()
-			answers[reply.Status]++
-			count.hear(reply.Status)
-			switch {
-			case err != nil:
-				wrong = append(wrong, key+": "+err.Error())
-			case reply.Status == http.StatusOK && (text(answer, "key") != key || answer["size"] != float64(bodyText+bodyWork)):
-				wrong = append(wrong, key+" was answered "+reply.text())
-			case reply.Status != http.StatusOK && !mayAnswer(reply.Status):
-				wrong = append(wrong, fmt.Sprintf("%s was answered %d %s", key, reply.Status, reply.text()))
-			}
-		})
+	send := func(number, atOnce int) map[int]int {
+		answers := map[int]int{}
+		numbers := make(chan int)
+		var callers sync.WaitGroup
+		for range atOnce {
+			callers.Go(func() {
+				for number := range numbers {
+					key := fmt.Sprintf("body-%03d", number)
+					reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, watched.tenant.Webhooks["bodies"], object{"key": key, "text": padding})
+					answer := reply.JSON()
+					mu.Lock()
+					answers[reply.Status]++
+					count.hear(reply.Status)
+					switch {
+					case err != nil:
+						wrong = append(wrong, key+": "+err.Error())
+					case reply.Status == http.StatusOK && (text(answer, "key") != key || answer["size"] != float64(bodyText+bodyWork)):
+						wrong = append(wrong, key+" was answered "+reply.text())
+					case reply.Status != http.StatusOK && !mayAnswer(reply.Status):
+						wrong = append(wrong, fmt.Sprintf("%s was answered %d %s", key, reply.Status, reply.text()))
+					}
+					mu.Unlock()
+				}
+			})
+		}
+		for index := range number {
+			numbers <- index
+		}
+		close(numbers)
+		callers.Wait()
+		return answers
 	}
-	callers.Wait()
-	bench.report.Facts["bodiesTold"] = fmt.Sprint(answers)
+
+	began := time.Now()
+	first := send(measuredRuns, measuredAtOnce)
+	speed := float64(first[http.StatusOK]) / time.Since(began).Seconds()
+	callers := min(max(int(speed*bodySeconds), fewestCallers), mostCallers)
+	fmt.Printf("  the server answers %.1f large bodies a second, so %d callers send one at once, %d times\n", speed, callers, bodyRounds)
+	answers := map[int]int{}
+	for range bodyRounds {
+		for status, number := range send(callers, callers) {
+			answers[status] += number
+		}
+	}
+	bench.report.Facts["bodiesASecond"], bench.report.Facts["bodyCallers"], bench.report.Facts["bodiesTold"] = speed, callers, fmt.Sprint(answers)
 	fmt.Printf("  the callers with large bodies were answered %v\n", answers)
-	if answers[http.StatusOK] < bodyCallers/10 {
-		wrong = append(wrong, fmt.Sprintf("only %d of %d had their turn", answers[http.StatusOK], bodyCallers))
+	if answers[http.StatusOK] < bodyRounds*callers/10 {
+		wrong = append(wrong, fmt.Sprintf("only %d of %d had their turn", answers[http.StatusOK], bodyRounds*callers))
 	}
+	err = nil
+	if first[http.StatusOK] != measuredRuns {
+		err = fmt.Errorf("they were answered %v", first)
+	}
+	bench.report.check("a few who send much are all answered", err)
 	err = nil
 	if len(wrong) > 0 {
 		err = fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(3, len(wrong))], "\n"))
