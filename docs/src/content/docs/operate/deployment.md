@@ -95,6 +95,8 @@ connections each process takes.
 ### What every process needs
 
 - **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
+  Processes tell each other about new runs with `LISTEN`. Behind a pooler in transaction mode that
+  does not work, and a run queued by an `api` process waits up to 250 ms.
 - **The same clock.** Run NTP on every machine. A worker whose clock is 40 seconds ahead of
   the others takes over runs that are still going, and their HTTP calls and messages
   happen twice. The log warns at the start when a clock is 10 seconds away from the

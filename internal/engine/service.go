@@ -194,8 +194,9 @@ type ServiceDeps struct {
 	// error workflow also carries a webhook or a schedule.
 	ErrorTriggerType string
 	// PollInterval bounds idle latency when no wake arrives. Non-positive
-	// keeps the 100 ms tick, which stays the fallback under every watcher:
-	// a dropped notification costs latency, never a stuck execution.
+	// keeps the 100 ms default. An idle server looks less often, at most
+	// slowestLook apart, and that stays the fallback under every watcher: a
+	// dropped notification costs latency, never a stuck execution.
 	PollInterval time.Duration
 	// SweepInterval is how often expired waits settle. Non-positive keeps
 	// one minute. There is no knob to disable it: without the sweep a
