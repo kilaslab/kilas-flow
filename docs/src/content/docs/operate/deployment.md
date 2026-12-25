@@ -140,19 +140,21 @@ Give the container a memory limit, with `--memory` or Kubernetes' `resources.lim
 The server keeps itself to 70% of it, and to less while scripts need the room. Set
 `GOMEMLIMIT` to choose the number yourself.
 
-The data of large runs may take 60% of the container together, and less below 320 MB.
+The data of large runs may take 60% of the container together, and less below 700 MiB.
 A run that needs more fails at the step that went past it, and the others go on. See [Runs with much
 data](/operate/limits/#runs-with-much-data).
 
 JavaScript code runs in worker processes beside the server, so leave room for them. There
 are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
-(by default one per CPU, and no more than one per 64 MiB of the limit). Each takes a few tens of MiB when idle, and up to
+(by default one per CPU, and no more than one per 64 MiB of the limit). While memory is short, the
+next script waits until there is room for it. Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
 while it runs: 1 GiB, or half the container's limit where that is less.
 
 The limit is for one script. When several nearly fill the container together, the server
-stops the one that holds the most, and its run fails with a message that says so. Lower
+stops the one that holds the most. A run from the queue then starts again once, and any other
+fails with a message that says so. Lower
 `code.javascript_max_concurrent` if that happens often. Without a memory limit on the
 container only that setting bounds them: this many scripts, at a quarter more than the limit
 each, should fit beside the server. With `code.javascript_engine: node`, count 192 MiB more

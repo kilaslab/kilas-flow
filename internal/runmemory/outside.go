@@ -52,7 +52,7 @@ const (
 	// lastPart of the container, and at least lastMemory, is what a script that grows
 	// must not reach whatever fills the rest: the system would end something then.
 	lastPart   = 10
-	lastMemory = 32 << 20
+	lastMemory = 16 << 20
 	// ownMemory is what the server holds at rest.
 	ownMemory = 20 << 20
 	// withGarbage is how much Go has for what it holds while it collects.

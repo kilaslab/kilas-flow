@@ -113,7 +113,7 @@ share few workers.
 
 A run keeps what its steps put out until it ends. All large runs of a process share
 [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
-default 60% of the container's memory. Below 320 MB it is less: 128 MB of 256, 64 of 192 and 32 of 128.
+default 60% of the container's memory. Below 700 MB it is less: 232 MB of 512, 102 of 256, 64 of 192 and 32 of 128.
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
