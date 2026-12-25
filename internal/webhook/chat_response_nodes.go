@@ -259,6 +259,8 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		switch outcome {
 		case chatResumed:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
+			// The message is stored with the run, which may answer for long.
+			BodyOf(r).Done()
 			handler.streamChatResponders(w, r, released, binding, key, record, since)
 			return
 		case chatRefused:

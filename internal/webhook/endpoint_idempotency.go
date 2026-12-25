@@ -246,6 +246,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		return
 	}
 	record, accepted := handler.acceptIdempotent(w, r, released, binding, kind, payload, upload, request, runner)
+	BodyOf(r).Done()
 	if !accepted {
 		return
 	}

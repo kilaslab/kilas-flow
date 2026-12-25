@@ -540,35 +540,9 @@ func (service *Service) loadResumeState(ctx context.Context, tenant repository.T
 	return &wait, nil
 }
 
-// unreadCheckpoint is a checkpoint the database did not hand over, which says
-// nothing about the run.
-type unreadCheckpoint struct{ cause error }
-
-func (err *unreadCheckpoint) Error() string { return err.cause.Error() }
-
 // readCopies is how often a checkpoint's data is in memory while it is read: as
 // it comes from the database, as text, and as the run's.
 const readCopies = 3
-
-// readCheckpoint reads a wait's checkpoint once there is room for it.
-func (service *Service) readCheckpoint(ctx context.Context, wait *repository.Wait) (Checkpoint, error) {
-	account, taken := runmemory.From(ctx), readCopies*(wait.CheckpointBytes+int64(len(wait.ResumeOutput)))
-	if err := account.Take(ctx, runmemory.Ask{Data: taken}); err != nil {
-		return Checkpoint{}, fmt.Errorf("node %q cannot go on: %w", wait.NodeID, err)
-	}
-	raw, err := service.executions.WaitCheckpoint(ctx, wait.ID)
-	if err != nil {
-		account.Give(taken)
-		return Checkpoint{}, &unreadCheckpoint{cause: fmt.Errorf("load resume state: %w", err)}
-	}
-	checkpoint, err := unmarshalCheckpoint(raw)
-	if err != nil {
-		account.Give(taken)
-		return Checkpoint{}, err
-	}
-	checkpoint.taken = taken
-	return checkpoint, nil
-}
 
 // resumeRun continues a re-queued execution from its checkpoint: the
 // suspending node completes with the stored resume output, then the same pass
@@ -577,11 +551,11 @@ func (service *Service) readCheckpoint(ctx context.Context, wait *repository.Wai
 //
 // Every refusal here fails the run on the wait it was to continue, as
 // Runner.Resume's own refusals do, so the replay marks where it stopped.
-func (service *Service) resumeRun(ctx context.Context, record execution.Record, document workflow.Document, stack []string, wait *repository.Wait, resume resumeURLs, trace *traceWriter) (Result, error) {
-	checkpoint, err := service.readCheckpoint(ctx, wait)
-	var unread *unreadCheckpoint
-	if errors.As(err, &unread) {
-		return Result{}, err
+func (service *Service) resumeRun(ctx context.Context, record execution.Record, document workflow.Document, stack []string, wait *repository.Wait, admitted admission, resume resumeURLs, trace *traceWriter) (Result, error) {
+	checkpoint, err := Checkpoint{}, admitted.refused
+	if err == nil {
+		checkpoint, err = unmarshalCheckpoint(admitted.checkpoint)
+		checkpoint.taken = admitted.taken
 	}
 	if err != nil {
 		// Nothing in the checkpoint can be trusted, but the wait row still
@@ -607,7 +581,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	if err != nil {
 		return failedResume(checkpoint, err)
 	}
-	request.Input = item
+	request.Input, request.inputCounted = item, admitted.input > 0
 	request.TriggerNodeID = record.TriggerNodeID
 	// A partial run that suspended resumes as the same partial run: the graph
 	// the checkpoint was taken in is the narrowed one.

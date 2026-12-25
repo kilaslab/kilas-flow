@@ -585,6 +585,8 @@ type Request struct {
 	// names a trigger carries the user's choice here instead, so a workflow
 	// that declares several runs the one they picked rather than all of them.
 	TriggerNodeID string
+	// inputCounted is set where the run's memory has the input already.
+	inputCounted bool
 	// RunIndex is the Nth time the node being executed runs in this
 	// execution, counting from zero, backing `$runIndex`. The runner sets it
 	// per invocation.
@@ -998,6 +1000,9 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	state := newRunState(graph, &request)
 	state.memory = runMemoryOf(ctx)
 	state.result.memory = state.memory
+	if request.inputCounted {
+		state.memory.has(request.Input)
+	}
 	request.lineage = state.lineageView(graph)
 	ctx, request.results = withResults(ctx)
 	suspended, err := runner.runLoop(ctx, graph, &request, state)
@@ -1681,6 +1686,9 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	}
 	state.memory = runMemoryOf(ctx)
 	state.result.memory = state.memory
+	if request.inputCounted {
+		state.memory.has(request.Input)
+	}
 	state.memory.resumed(checkpoint)
 	ensureRequestMaps(&request, graph)
 	request.lineage = state.lineageView(graph)
@@ -1782,6 +1790,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		}
 	} else {
 		state.stampProvenance(node, graph.incoming[checkpoint.SuspendNode], checkpoint.Input, output)
+		state.memory.gave(output)
 		state.complete(graph, node, checkpoint.Input, output, NodeRun{
 			NodeID: node.ID, Input: cloneInput(checkpoint.Input), Attempt: attempt,
 		}, &request)

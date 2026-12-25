@@ -49,6 +49,8 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// lease is the workers', a minute if it is 0.
+	lease time.Duration
 }
 
 // memoryStore fails or holds what a test asks for.
@@ -56,6 +58,24 @@ type memoryStore struct {
 	*repository.GORMExecutionStore
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
+	putBack    func(execution.Record) error
+	// queued is told of a run once it is stored, or before with stored false.
+	queued func(stored bool) error
+}
+
+func (store *memoryStore) QueueClaimed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+	if store.queued != nil {
+		if err := store.queued(false); err != nil {
+			return execution.Record{}, err
+		}
+	}
+	record, err := store.GORMExecutionStore.QueueClaimed(ctx, tenant, claim, executionID, workflowID, versionID, trigger, triggerNodeID, input)
+	if err == nil && store.queued != nil {
+		if err := store.queued(true); err != nil {
+			return execution.Record{}, err
+		}
+	}
+	return record, err
 }
 
 func (store *memoryStore) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
@@ -65,6 +85,15 @@ func (store *memoryStore) CreateNodeRuns(ctx context.Context, tenant repository.
 		}
 	}
 	return store.GORMExecutionStore.CreateNodeRuns(ctx, tenant, runs)
+}
+
+func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantScope, record execution.Record) (bool, error) {
+	if store.putBack != nil {
+		if err := store.putBack(record); err != nil {
+			return false, err
+		}
+	}
+	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
 }
 
 func (store *memoryStore) WaitCheckpoint(ctx context.Context, id uint) (json.RawMessage, error) {
@@ -153,7 +182,7 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	}
 	service, err := engine.NewService(engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
-		WorkerID: worker, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
+		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
 	})
 	if err != nil {

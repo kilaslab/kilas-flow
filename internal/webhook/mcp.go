@@ -108,7 +108,9 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 		return
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
-	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding}
+	// What it says is there until its run is queued, which may answer for long.
+	BodyOf(r).keep(nil)
+	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding, queued: BodyOf(r).Done}
 	defer func() { tools.held.Close() }()
 	answer, answered := mcp.NewServer(mcpServerInfo, tools).Answer(delivery.RawBody)
 	if !answered {
@@ -137,6 +139,8 @@ type mcpTools struct {
 	handler *Handler
 	ctx     context.Context
 	binding repository.WebhookBinding
+	// queued is called once the run has the request.
+	queued func()
 	// held is the memory of the run's answer, if that is large.
 	held *runmemory.Account
 }
@@ -152,7 +156,7 @@ func (tools *mcpTools) Tools() []mcp.Tool {
 // run asks the workflow. The HTTP request is one message, so at most one answer
 // is held.
 func (tools *mcpTools) run(request MCPRequest) (mcpRun, error) {
-	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, request)
+	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, request, tools.queued)
 	if answer.held != nil {
 		tools.held.Close()
 		tools.held = answer.held
@@ -207,8 +211,8 @@ func mcpReferenced(err error, executionID string) error {
 }
 
 // runMCP queues one execution of the trigger's workflow and waits for the
-// trigger's answer.
-func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBinding, request MCPRequest) (mcpRun, error) {
+// trigger's answer. queued is called in between.
+func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBinding, request MCPRequest, queued func()) (mcpRun, error) {
 	payload, err := json.Marshal(map[string]any{MCPRequestKey: request})
 	if err != nil {
 		return mcpRun{}, errMCPQueue
@@ -224,6 +228,7 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 		return mcpRun{}, errMCPQueue
 	}
+	queued()
 	response, held, err := handler.awaitMCPAnswer(ctx, binding, record)
 	if err != nil {
 		return mcpRun{held: held}, mcpReferenced(err, record.ID)

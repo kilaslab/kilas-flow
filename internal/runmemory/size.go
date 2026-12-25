@@ -203,7 +203,7 @@ func ItemOf(fields int) int64 {
 // Unpacked is about what a JSON text takes once it is read into maps and lists,
 // beside the text itself. Many small objects take thirty times their text. It
 // reads the text once and does not check it.
-func Unpacked[text string | []byte](source text) int64 {
+func Unpacked[text ~string | ~[]byte](source text) int64 {
 	size := int64(0)
 	// fields has the commas seen in each open object, and -1 for a list.
 	var fields []int32
