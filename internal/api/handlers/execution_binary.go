@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -97,14 +99,17 @@ func (handler *Executions) Binary(ctx context.Context, input *executionBinaryInp
 	if handler.binaries == nil {
 		return nil, huma.Error503ServiceUnavailable("binary storage is not configured on this server")
 	}
-	record, err := handler.controller.Get(ctx, handler.tenants.Resolve(ctx), input.ID)
+	record, err := handler.head(ctx, handler.tenants.Resolve(ctx), input.ID)
 	if err != nil {
 		return nil, executionLookupProblem(ctx, err)
 	}
 	if err := handler.ownsExecution(ctx, record); err != nil {
 		return nil, err
 	}
-	reference, found := findBinaryReference(record, input.BinaryID)
+	reference, found, err := handler.findBinary(ctx, record, input.BinaryID)
+	if err != nil {
+		return nil, executionLookupProblem(ctx, err)
+	}
 	if !found {
 		return nil, huma.Error404NotFound("the execution has no file with this id")
 	}
@@ -144,10 +149,69 @@ func (handler *Executions) openBinary(record execution.Record, id string) (io.Re
 // executionLookupProblem is the answer for an execution that could not be
 // read: 404 when there is none, a logged 500 otherwise.
 func executionLookupProblem(ctx context.Context, err error) error {
-	if errors.Is(err, repository.ErrNotFound) {
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
 		return huma.Error404NotFound("execution not found")
+	case errors.Is(err, engine.ErrRunTooLarge):
+		return huma.NewError(http.StatusInsufficientStorage, engine.ErrRunTooLarge.Error())
+	case errors.Is(err, engine.ErrRunReadBusy):
+		return huma.Error503ServiceUnavailable(engine.ErrRunReadBusy.Error())
 	}
 	return serverProblem(ctx, "execution lookup failed", err)
+}
+
+// findBinary looks for a reference in the data of a run, one text at a time if
+// the controller can.
+func (handler *Executions) findBinary(ctx context.Context, record execution.Record, id string) (workflow.BinaryRef, bool, error) {
+	reader, ok := handler.controller.(runDataReader)
+	if !ok {
+		reference, found := findBinaryReference(record, id)
+		return reference, found, nil
+	}
+	tenant := repository.TenantScope{ID: record.TenantID}
+	sizes, err := reader.DataSizes(ctx, tenant, record.ID)
+	if err != nil {
+		return workflow.BinaryRef{}, false, err
+	}
+	if sizes.Total() <= 8*largeAnswer {
+		// One query, and not two for every node run.
+		whole, err := handler.controller.Get(ctx, tenant, record.ID)
+		if err != nil {
+			return workflow.BinaryRef{}, false, err
+		}
+		reference, found := findBinaryReference(whole, id)
+		return reference, found, nil
+	}
+	look := func(nodeRunID string, text repository.RunData, size int64) (workflow.BinaryRef, bool, error) {
+		if size == 0 {
+			return workflow.BinaryRef{}, false, nil
+		}
+		data, done, err := reader.LoadData(ctx, tenant, record.ID, nodeRunID, text, size)
+		if err != nil {
+			return workflow.BinaryRef{}, false, err
+		}
+		defer done()
+		// Nearly all of it names no file, and need not be decoded.
+		if !bytes.Contains(data, []byte(id)) {
+			return workflow.BinaryRef{}, false, nil
+		}
+		run := execution.NodeRun{Output: data}
+		if text == repository.RunInput {
+			run = execution.NodeRun{Input: data}
+		}
+		reference, found := findBinaryReference(execution.Record{NodeRuns: []execution.NodeRun{run}}, id)
+		return reference, found, nil
+	}
+	for _, run := range sizes.NodeRuns {
+		reference, found, err := look(run.ID, repository.RunOutput, run.Output)
+		if !found && err == nil {
+			reference, found, err = look(run.ID, repository.RunInput, run.Input)
+		}
+		if found || err != nil {
+			return reference, found, err
+		}
+	}
+	return workflow.BinaryRef{}, false, nil
 }
 
 // findBinaryReference looks for a reference on any item a node of the

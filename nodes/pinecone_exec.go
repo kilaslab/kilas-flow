@@ -126,7 +126,7 @@ func (session pineconeSession) call(ctx context.Context, method, target string, 
 	if err != nil {
 		return pineconeAnswer{}, fmt.Errorf("Pinecone could not be reached: %w", safehttp.RedactError(err))
 	}
-	contents, truncated, err := session.api.policy.ReadBody(response.Body)
+	contents, truncated, err := session.api.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return pineconeAnswer{}, fmt.Errorf("read the Pinecone answer: %w", err)

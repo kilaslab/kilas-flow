@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -244,5 +245,26 @@ func TestTheEncoderGoesOnAfterAPanic(t *testing.T) {
 	want, _ := (&ItemEncoder{}).Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
 	if err != nil || string(got.text) != string(want.text) {
 		t.Errorf("got %s, %v, want %s", got.text, err, want.text)
+	}
+}
+
+// What a large text is written into is handed out, not copied: a run's data may
+// be a good part of what the server has.
+func TestALargeTextIsNotCopied(t *testing.T) {
+	const size = 16 << 20
+	output := workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("x", size)}}}}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	text, err := (&ItemEncoder{}).Output(output)
+	runtime.ReadMemStats(&after)
+	if err != nil || len(text.JSON()) < size {
+		t.Fatalf("Output() = %d bytes, %v", len(text.JSON()), err)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > size*3/2 {
+		t.Errorf("writing %d bytes took %d", size, took)
+	}
+	// Room that is not needed is given back.
+	if roomy := cut(make([]byte, size, 2*size)); cap(roomy) > size+size/4 {
+		t.Errorf("a text of %d bytes keeps %d", size, cap(roomy))
 	}
 }

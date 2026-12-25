@@ -73,13 +73,11 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, huma.Error404NotFound("execution not found")
-	}
+	record, done, err := handler.headAndInput(ctx, tenant, input.ID)
 	if err != nil {
-		return nil, serverProblem(ctx, "execution lookup failed", err)
+		return nil, executionLookupProblem(ctx, err)
 	}
+	defer done()
 	if err := handler.ownsExecutionToAct(ctx, record); err != nil {
 		return nil, err
 	}
@@ -108,7 +106,10 @@ func (handler *Executions) ChatReply(ctx context.Context, input *chatReplyInput)
 	if wait.ExecutionID != record.ID || wait.Mode != engine.WaitModeChat || wait.ConsumedAt != nil || !time.Now().Before(wait.ExpiresAt) {
 		return nil, huma.Error409Conflict(chatNotWaitingDetail)
 	}
-	pause, readable := engine.ChatPauseOf(wait)
+	pause, readable, err := engine.ReadChatPause(ctx, replier, wait)
+	if err != nil {
+		return nil, executionLookupProblem(ctx, err)
+	}
 	if !readable {
 		return nil, serverProblem(ctx, "execution wait unreadable", errors.New("the chat wait's checkpoint could not be read"))
 	}

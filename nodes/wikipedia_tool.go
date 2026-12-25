@@ -254,7 +254,7 @@ func (tool *wikipediaTool) get(ctx context.Context, query url.Values, into any) 
 		return fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
-	body, truncated, err := tool.policy.ReadBody(response.Body)
+	body, truncated, err := tool.policy.ReadResponse(response)
 	if err != nil {
 		return fmt.Errorf("node %q: tool %q: read the Wikipedia answer: %w", tool.agentNode, tool.name, err)
 	}

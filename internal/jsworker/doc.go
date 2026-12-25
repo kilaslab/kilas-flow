@@ -31,7 +31,8 @@
 //   - cancelling the execution kills the worker running it;
 //   - a worker that dies mid-run fails the run with a named error: the
 //     memory limit when it ran out of memory or was killed by the kernel,
-//     an engine fault otherwise;
+//     an engine fault otherwise. A job that made no helper call, in a worker
+//     that held little memory when the kernel killed it, runs again once;
 //   - on Linux each worker has an address-space limit, asks the kernel to
 //     kill it first when memory runs out (oom_score_adj 1000), runs with
 //     no_new_privs, and dies with the server (a parent-death signal);

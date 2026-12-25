@@ -9,6 +9,7 @@ import type { ExecutionNodeRunResource } from './executionNodeRunResource';
 import type { ExecutionResourceActorKind } from './executionResourceActorKind';
 import type { ExecutionResourceCustomData } from './executionResourceCustomData';
 import type { ExecutionResourceDestinationMode } from './executionResourceDestinationMode';
+import type { OmittedExecutionData } from './omittedExecutionData';
 
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
@@ -38,6 +39,8 @@ export interface ExecutionResource {
   input?: unknown;
   /** @nullable */
   nodeRuns: ExecutionNodeRunResource[] | null;
+  /** What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. */
+  omitted?: OmittedExecutionData;
   output?: unknown;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;

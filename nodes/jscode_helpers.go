@@ -133,7 +133,7 @@ func (helpers *codeHelpers) HTTPRequest(ctx context.Context, described jsrun.HTT
 		limit = safehttp.DefaultPolicy().MaxResponseBytes
 	}
 	limit = min(limit, jsrun.MaxFileBytes)
-	contents, truncated, err := safehttp.Policy{MaxResponseBytes: limit}.ReadBody(response.Body)
+	contents, truncated, err := safehttp.Policy{MaxResponseBytes: limit}.ReadResponse(response)
 	if err != nil {
 		return jsrun.HTTPResponse{}, nil, fmt.Errorf("reading the response: %w", err)
 	}

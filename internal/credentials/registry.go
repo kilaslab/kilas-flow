@@ -776,6 +776,6 @@ func runTestRequest(ctx context.Context, credentialType Type, record Record, fie
 	// The body is drained and discarded rather than returned: returning it
 	// would turn pass/fail into a general-purpose fetch. The one thing read
 	// from it is the verdict field a type names, in RunTest.
-	body, _, _ := policy.ReadBody(response.Body)
+	body, _, _ := policy.ReadResponse(response)
 	return response.StatusCode, body, nil
 }

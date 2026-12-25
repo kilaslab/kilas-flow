@@ -2,11 +2,13 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 // An idle pool looks at the queue a fixed number of times per interval,
@@ -36,24 +38,24 @@ func TestPollQueuePaceDoesNotGrowWithThePool(t *testing.T) {
 	}
 }
 
-// The terminal flush renders only the rows the live writer did not store.
-func TestUnwrittenRowsSkipsWhatTheLiveWriterStored(t *testing.T) {
+// The terminal flush stores only the rows the live writer did not.
+func TestTheFlushSkipsWhatTheLiveWriterStored(t *testing.T) {
 	t.Parallel()
-	service := &Service{}
 	runs := []NodeRun{{NodeID: "a"}, {NodeID: "b"}, {NodeID: "c"}}
-	writer := &traceWriter{written: map[int]bool{11: true, 13: true}}
-	rows, err := service.unwrittenRows(execution.Record{ID: "exec_1", TenantID: "t"}, nil, 10, runs, writer)
-	if err != nil {
-		t.Fatal(err)
+	flushed := func(seqBase int, trace *traceWriter) []int {
+		store := &heldStore{entered: make(chan struct{}), release: make(chan struct{})}
+		close(store.release)
+		service := &Service{executions: store}
+		record := execution.Record{ID: "exec_1", TenantID: "t"}
+		if err := service.flushRows(t.Context(), repository.TenantScope{ID: "t"}, record, nil, seqBase, runs, trace); err != nil {
+			t.Fatal(err)
+		}
+		return slices.Concat(store.batches...)
 	}
-	if len(rows) != 1 || rows[0].run.NodeID != "b" || rows[0].run.Sequence != 12 {
-		t.Fatalf("rows = %+v, want only b under sequence 12", rows)
+	if rows := flushed(10, &traceWriter{written: map[int]bool{11: true, 13: true}}); !slices.Equal(rows, []int{12}) {
+		t.Fatalf("stored %v, want only b under sequence 12", rows)
 	}
-	rows, err = service.unwrittenRows(execution.Record{ID: "exec_1", TenantID: "t"}, nil, 0, runs, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 3 || rows[2].run.Sequence != 3 {
-		t.Fatalf("rows without a live writer = %+v, want all three", rows)
+	if rows := flushed(0, nil); !slices.Equal(rows, []int{1, 2, 3}) {
+		t.Fatalf("without a live writer stored %v, want all three", rows)
 	}
 }

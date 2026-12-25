@@ -343,7 +343,7 @@ func (executor *Executor) call(
 	}
 	defer response.Body.Close()
 
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}
@@ -836,7 +836,7 @@ func (executor *Executor) download(
 	if response.StatusCode >= 400 {
 		return fmt.Errorf("node %q: downloading %s answered %d", ir.Name, target.Redacted(), response.StatusCode)
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return fmt.Errorf("node %q: download: %w", ir.Name, err)
 	}

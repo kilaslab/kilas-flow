@@ -56,7 +56,7 @@ func (handler *Executions) Delete(ctx context.Context, input *executionPathInput
 		return nil, huma.Error503ServiceUnavailable("execution deletion unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	record, err := handler.head(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}

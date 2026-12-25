@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 )
 
@@ -213,7 +214,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 				return fmt.Errorf("an answer of type %T", answer)
 			}
 			if step == 1 {
-				if result, err = readRows(types, reader, maxRows); err != nil {
+				if result, err = readRows(ctx, types, reader, maxRows); err != nil {
 					return err
 				}
 				continue
@@ -231,7 +232,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 }
 
 // readRows is scanRows for the driver's own rows.
-func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result, error) {
+func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result, error) {
 	fields := rows.FieldDescriptions()
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: make(map[string]string, len(fields))}
 	values := make([]columnReader, len(fields))
@@ -243,6 +244,7 @@ func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result
 		}
 		result.ColumnTypes[field.Name] = name
 	}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.NextRow() {
 		if len(result.Rows) >= maxRows {
 			result.Truncated = true
@@ -259,6 +261,9 @@ func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result
 				return Result{}, err
 			}
 			row[fields[index].Name] = normalize(value)
+		}
+		if err := gatherer.Add(runmemory.Size(row)); err != nil {
+			return Result{}, err
 		}
 		result.Rows = append(result.Rows, row)
 	}

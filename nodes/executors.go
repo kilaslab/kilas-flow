@@ -18,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -390,13 +391,17 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 	}
 
 	items := make([]workflow.Item, 0, len(input["main"]))
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for index, item := range input["main"] {
 		resolved, err := expression.Resolve(node.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
-		built, err := setItem(node, resolved, item)
+		built, err := setItem(ctx, node, resolved, item)
 		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", node.Name, err)
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(built.JSON))); err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
 		// Duplicating multiplies everything downstream, which is why it is off
@@ -407,6 +412,11 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 				copies = int(count)
 			}
 		}
+		if copies > 1 {
+			if err := runmemory.Gather(ctx, int64(copies)*runmemory.Size(built.JSON)); err != nil {
+				return nil, fmt.Errorf("node %q: %w", node.Name, err)
+			}
+		}
 		for copy := 0; copy < copies; copy++ {
 			items = append(items, passItem(built))
 		}
@@ -415,7 +425,7 @@ func executeSet(ctx context.Context, node workflow.IRNode, input workflow.NodeIn
 }
 
 // setItem builds one output item.
-func setItem(node workflow.IRNode, resolved map[string]any, item workflow.Item) (workflow.Item, error) {
+func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any, item workflow.Item) (workflow.Item, error) {
 	options, _ := resolved["options"].(map[string]any)
 	dotted := true
 	if declared, present := options["dotNotation"].(bool); present {
@@ -426,7 +436,7 @@ func setItem(node workflow.IRNode, resolved map[string]any, item workflow.Item) 
 	if textOf(resolved["mode"]) == "raw" {
 		// Raw mode replaces the item outright: the JSON *is* the output, and
 		// the include choice is about the fields it did not mention.
-		body, err := rawSetBody(resolved["jsonOutput"])
+		body, err := rawSetBody(ctx, resolved["jsonOutput"])
 		if err != nil {
 			return workflow.Item{}, err
 		}
@@ -458,6 +468,11 @@ func setItem(node workflow.IRNode, resolved map[string]any, item workflow.Item) 
 		// In order, so two rows writing the same field settle the way the user
 		// arranged them rather than the way a map iterated.
 		for _, row := range rows {
+			if text, isText := row.Value.(string); isText && (row.Type == property.AssignmentArray || row.Type == property.AssignmentObject) {
+				if err := runmemory.Gather(ctx, runmemory.Unpacked(text)); err != nil {
+					return workflow.Item{}, err
+				}
+			}
 			value, err := row.coerce()
 			if err != nil {
 				if !ignoreErrors {
@@ -522,11 +537,14 @@ func includedFields(resolved map[string]any, item workflow.Item) map[string]any 
 }
 
 // rawSetBody reads the JSON mode's whole-object body.
-func rawSetBody(value any) (map[string]any, error) {
+func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
 	switch typed := value.(type) {
 	case map[string]any:
 		return typed, nil
 	case string:
+		if err := runmemory.Gather(ctx, runmemory.Unpacked(typed)); err != nil {
+			return nil, err
+		}
 		var decoded map[string]any
 		if err := json.Unmarshal([]byte(strings.TrimSpace(typed)), &decoded); err != nil {
 			return nil, fmt.Errorf("the JSON body is not a valid object: %w", err)
@@ -655,14 +673,22 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{mergeByPosition(streams)}, nil
 
 	case MergeCombineAll:
-		return workflow.NodeOutput{mergeCombineAll(streams)}, nil
+		combined, err := mergeCombineAll(ctx, streams)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return workflow.NodeOutput{combined}, nil
 
 	case MergeByFields:
 		fields := splitFieldList(textOf(ir.Parameters["fieldsToMatch"]))
 		if len(fields) == 0 {
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}
-		return workflow.NodeOutput{mergeByFields(streams, fields, textOf(ir.Parameters["joinMode"]))}, nil
+		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]))
+		if err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		return workflow.NodeOutput{combined}, nil
 
 	default:
 		return nil, fmt.Errorf("node %q: merge mode %q is not supported", ir.Name, mode)
@@ -697,22 +723,32 @@ func mergeByPosition(streams [][]workflow.Item) []workflow.Item {
 
 // mergeCombineAll is the cross join: every item of each stream with every item
 // of the next.
-func mergeCombineAll(streams [][]workflow.Item) []workflow.Item {
+func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow.Item, error) {
+	gatherer := runmemory.Gatherer{Context: ctx}
 	combined := []workflow.Item{}
 	for index, stream := range streams {
 		if index == 0 {
 			combined = append(combined, stream...)
 			continue
 		}
-		crossed := make([]workflow.Item, 0, len(combined)*len(stream))
+		// Two short lists can make a very long one. Room for all of it is not
+		// made before it is asked for.
+		var crossed []workflow.Item
 		for _, left := range combined {
 			for _, right := range stream {
-				crossed = append(crossed, mergeItems([]workflow.Item{left, right}))
+				merged := mergeItems([]workflow.Item{left, right})
+				if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+					return nil, err
+				}
+				crossed = append(crossed, merged)
 			}
 		}
 		combined = crossed
 	}
-	return combined
+	if combined == nil {
+		combined = []workflow.Item{}
+	}
+	return combined, nil
 }
 
 // mergeByFields joins streams on equal values of the named fields.
@@ -720,18 +756,22 @@ func mergeCombineAll(streams [][]workflow.Item) []workflow.Item {
 // The join is left to right: input 1 against input 2, then that result against
 // input 3. That is what n8n does and it is what makes a three-way join mean
 // something rather than depending on which pair happened to be compared first.
-func mergeByFields(streams [][]workflow.Item, fields []string, joinMode string) []workflow.Item {
+func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
 	if len(streams) == 0 {
-		return []workflow.Item{}
+		return []workflow.Item{}, nil
 	}
 	combined := streams[0]
 	for _, right := range streams[1:] {
-		combined = joinOnFields(combined, right, fields, joinMode)
+		joined, err := joinOnFields(ctx, combined, right, fields, joinMode)
+		if err != nil {
+			return nil, err
+		}
+		combined = joined
 	}
-	return combined
+	return combined, nil
 }
 
-func joinOnFields(left, right []workflow.Item, fields []string, joinMode string) []workflow.Item {
+func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
 	index := make(map[string][]workflow.Item, len(right))
 	for _, item := range right {
 		key, ok := matchKey(item, fields)
@@ -763,9 +803,10 @@ func joinOnFields(left, right []workflow.Item, fields []string, joinMode string)
 				kept = append(kept, item)
 			}
 		}
-		return kept
+		return kept, nil
 	}
 
+	gatherer := runmemory.Gatherer{Context: ctx}
 	combined := []workflow.Item{}
 	matchedRight := map[string]bool{}
 	for _, item := range left {
@@ -782,7 +823,11 @@ func joinOnFields(left, right []workflow.Item, fields []string, joinMode string)
 		}
 		matchedRight[key] = true
 		for _, partner := range partners {
-			combined = append(combined, mergeItems([]workflow.Item{item, partner}))
+			merged := mergeItems([]workflow.Item{item, partner})
+			if err := gatherer.Add(runmemory.ItemOf(len(merged.JSON))); err != nil {
+				return nil, err
+			}
+			combined = append(combined, merged)
 		}
 	}
 	if joinMode == "keepEverything" {
@@ -794,7 +839,7 @@ func joinOnFields(left, right []workflow.Item, fields []string, joinMode string)
 			}
 		}
 	}
-	return combined
+	return combined, nil
 }
 
 // matchKey renders the values of the join fields. An item missing one of them

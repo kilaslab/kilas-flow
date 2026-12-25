@@ -183,7 +183,7 @@ func (client *TelegramFileClient) get(ctx context.Context, target *url.URL) ([]b
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	contents, truncated, err := client.policy.ReadBody(response.Body)
+	contents, truncated, err := client.policy.ReadResponse(response)
 	if err != nil {
 		return nil, err
 	}

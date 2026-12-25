@@ -338,7 +338,7 @@ func (executor *FacebookGraphAPIExecutor) call(ctx context.Context, ir workflow.
 	if err != nil {
 		return nil, failure.wrap(fmt.Errorf("node %q: the Graph API could not be reached: %w", ir.Name, safehttp.RedactError(err)))
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, failure.wrap(fmt.Errorf("node %q: read the Graph API answer: %w", ir.Name, err))

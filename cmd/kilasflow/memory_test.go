@@ -60,3 +60,35 @@ func TestTheHeapCeilingFitsTheContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestLargeRunsGetAShareOfTheMemoryThereIs(t *testing.T) {
+	const mebibyte = 1 << 20
+	for name, test := range map[string]struct {
+		configuredMB       int
+		container, machine int64
+		wantMB             int64
+	}{
+		"a container":            {0, 1000 * mebibyte, 16000 * mebibyte, 600},
+		"a small container":      {0, 300 * mebibyte, 16000 * mebibyte, 172},
+		"a very small container": {0, 256 * mebibyte, 16000 * mebibyte, 128},
+		"the smallest":           {0, 100 * mebibyte, 16000 * mebibyte, 50},
+		"a machine":              {0, 0, 16000 * mebibyte, 8000},
+		"the operator's own":     {200, 1000 * mebibyte, 16000 * mebibyte, 200},
+		"nobody says what it is": {0, 0, 0, 2048},
+	} {
+		if got := runMemory(test.configuredMB, test.container, test.machine) / mebibyte; got != test.wantMB {
+			t.Errorf("%s: runs may take %d MiB, want %d", name, got, test.wantMB)
+		}
+	}
+	for text, want := range map[string]int64{
+		"MemTotal:       16303424 kB\nMemFree:          513144 kB\n": 16303424 << 10,
+		"MemFree: 5 kB\n": 0, "MemTotal: many kB\n": 0, "MemTotal: -5 kB\n": 0, "": 0,
+	} {
+		if got := machineMemory(fstest.MapFS{"meminfo": {Data: []byte(text)}}); got != want {
+			t.Errorf("machineMemory(%q) = %d, want %d", text, got, want)
+		}
+	}
+	if got := machineMemory(fstest.MapFS{}); got != 0 {
+		t.Errorf("without a meminfo the machine has %d", got)
+	}
+}

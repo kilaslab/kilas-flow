@@ -137,6 +137,10 @@ func (fake *fakeWorkspace) ListExecutions(_ context.Context, filter repository.E
 	return repository.ExecutionPage{Records: matching[start:end], NextCursor: next}, nil
 }
 
+func (fake *fakeWorkspace) GetExecutionHead(ctx context.Context, id string) (execution.Record, error) {
+	return fake.GetExecution(ctx, id)
+}
+
 func (fake *fakeWorkspace) GetExecution(_ context.Context, id string) (execution.Record, error) {
 	for _, record := range fake.executions {
 		if record.ID == id {

@@ -53,7 +53,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 		cause, code = errors.New("the node did not start a transaction"), "node.failed"
 	}
 	if cause != nil {
-		return state.failTransaction(graph, request, node, input, cause, code, attempt, policy, started)
+		return state.failTransaction(ctx, graph, request, node, input, cause, code, attempt, policy, started)
 	}
 
 	output = withErrorPort(node, shareOutput(output))
@@ -72,7 +72,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 	settled := request.clock()
 	fail := func(cause error) error {
 		state.leaveTransaction(node.ID)
-		return state.failTransaction(graph, request, node, input, cause, "node.failed", attempt, policy, settled)
+		return state.failTransaction(ctx, graph, request, node, input, cause, "node.failed", attempt, policy, settled)
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -188,14 +188,23 @@ func (state *runState) leaveTransaction(nodeID string) {
 
 // failTransaction ends a transaction's node with a failure, which stops the run
 // or leaves on the output its settings name, with the items it was given.
-func (state *runState) failTransaction(graph preparedGraph, request *Request, node workflow.IRNode, input workflow.NodeInput, cause error, code string, attempt int, policy retry, started time.Time) error {
+func (state *runState) failTransaction(ctx context.Context, graph preparedGraph, request *Request, node workflow.IRNode, input workflow.NodeInput, cause error, code string, attempt int, policy retry, started time.Time) error {
 	run := NodeRun{NodeID: node.ID, Input: input, Error: cause, ErrorCode: code, Attempt: attempt, StartedAt: started}
-	if policy.onError == errorStop {
+	var output workflow.NodeOutput
+	stop := !policy.goesOn(cause)
+	if !stop {
+		var err error
+		if output, err = state.memory.keepFailed(ctx, input, state.otherEnds(graph, node.ID), func(withInput bool) workflow.NodeOutput {
+			return toleratedOutput(node, input, cause, policy.onError, withInput)
+		}); err != nil {
+			run.Error, cause, stop = err, err, true
+		}
+	}
+	if stop {
 		run.RunIndex = len(state.runs[node.ID])
 		state.record(run, request)
 		return nodeFailure(node, cause)
 	}
-	output := toleratedOutput(node, input, cause, policy.onError)
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
 	state.complete(graph, node, input, output, run, request)
 	return nil

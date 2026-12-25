@@ -102,7 +102,7 @@ func airtableGet(ctx context.Context, policy safehttp.Policy, scope Scope, rawUR
 		return nil, 0, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, _, err := policy.ReadBody(response.Body)
+	body, _, err := policy.ReadResponse(response)
 	if err != nil {
 		return nil, 0, fmt.Errorf("Airtable's answer could not be read")
 	}

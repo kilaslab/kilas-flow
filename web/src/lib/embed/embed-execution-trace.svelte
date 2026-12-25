@@ -17,6 +17,7 @@
 	import { isTerminalStatus } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel } from '#lib/workflow-editor/execution.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { traceRefetchInterval } from './executions';
@@ -56,7 +57,7 @@
 	let back = $state<HTMLElement | null>(null);
 	onMount(() => back?.focus());
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', undefined, () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => SHOWN_RUN, () => ({
 		query: {
 			enabled: executionId !== null,
 			// The embed cannot follow a run over its event stream (an
@@ -177,7 +178,7 @@
 				<dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
-						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
+						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{runActor}{/if}</dd>
 					</div>
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>

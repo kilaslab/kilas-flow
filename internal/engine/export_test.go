@@ -76,3 +76,8 @@ func (service *Service) AgeLeasesForTest(age time.Duration) {
 
 // PageQuestion is what a hosted page asks, as a waiting run reports it.
 var PageQuestion = pageQuestion
+
+// UnmarshalCheckpointForTest reads a stored checkpoint as a resume does.
+func UnmarshalCheckpointForTest(raw []byte) (Checkpoint, error) {
+	return unmarshalCheckpoint(raw)
+}

@@ -22,6 +22,7 @@ package repository
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ import (
 	"gorm.io/gorm/schema"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 var (
@@ -128,11 +130,13 @@ type Wait struct {
 	ResumeToken  string
 	Checkpoint   json.RawMessage
 	ResumeOutput json.RawMessage
-	RunCount     int
-	ExpiresAt    time.Time
-	ConsumedAt   *time.Time
-	Outcome      string
-	CreatedAt    time.Time
+	// CheckpointBytes is how long the checkpoint is, where it was left out.
+	CheckpointBytes int64
+	RunCount        int
+	ExpiresAt       time.Time
+	ConsumedAt      *time.Time
+	Outcome         string
+	CreatedAt       time.Time
 }
 
 func waitFromModel(model executionWaitModel) Wait {
@@ -140,8 +144,8 @@ func waitFromModel(model executionWaitModel) Wait {
 		ID: model.ID, TenantID: model.TenantID, ExecutionID: model.ExecutionID,
 		WorkflowID: model.WorkflowID, NodeID: model.NodeID, Mode: model.Mode,
 		TokenHash: model.TokenHash, ResumeToken: model.ResumeToken,
-		Checkpoint:   append(json.RawMessage(nil), model.Checkpoint...),
-		ResumeOutput: append(json.RawMessage(nil), model.ResumeOutput...),
+		Checkpoint:   ownBytes(model.Checkpoint),
+		ResumeOutput: ownBytes(model.ResumeOutput),
 		RunCount:     model.RunCount,
 		ExpiresAt:    model.ExpiresAt, ConsumedAt: model.ConsumedAt,
 		Outcome: model.Outcome, CreatedAt: model.CreatedAt,
@@ -226,7 +230,7 @@ func (store *GORMExecutionStore) SuspendExecution(ctx context.Context, tenant Te
 			TenantID: tenant.ID, ExecutionID: params.ExecutionID, WorkflowID: model.WorkflowID,
 			NodeID: params.NodeID, Mode: params.Mode, TokenHash: params.TokenHash,
 			ResumeToken: params.ResumeToken,
-			Checkpoint:  append([]byte(nil), params.Checkpoint...),
+			Checkpoint:  params.Checkpoint,
 			RunCount:    params.RunCount,
 			ExpiresAt:   params.ExpiresAt.UTC(),
 			CreatedAt:   now, UpdatedAt: now,
@@ -286,13 +290,13 @@ func (store *GORMExecutionStore) FindWaitByToken(ctx context.Context, tokenHash 
 		return Wait{}, ErrWaitNotFound
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit("checkpoint").Where("token_hash = ?", tokenHash).First(&model).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return Wait{}, ErrWaitNotFound
 		}
 		return Wait{}, fmt.Errorf("lookup suspended wait: %w", err)
 	}
-	return waitFromModel(model), nil
+	return store.withSmallCheckpoint(ctx, waitFromModel(model))
 }
 
 // FindActiveWait returns the unconsumed wait holding an execution, if any.
@@ -306,12 +310,39 @@ func (store *GORMExecutionStore) FindActiveWait(ctx context.Context, tenant Tena
 		return Wait{}, fmt.Errorf("execution ID is required")
 	}
 	var model executionWaitModel
-	if err := store.db.WithContext(ctx).
+	if err := store.db.WithContext(ctx).Omit("checkpoint").
 		Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 		Order("id DESC").First(&model).Error; err != nil {
 		return Wait{}, mapNotFound(err, "suspended wait")
 	}
-	return waitFromModel(model), nil
+	return store.withSmallCheckpoint(ctx, waitFromModel(model))
+}
+
+// smallCheckpoint is up to where a checkpoint comes with its wait.
+const smallCheckpoint = 1 << 20
+
+// withSmallCheckpoint reads the checkpoint of a wait, unless it is large. Those
+// who look at a wait do so every second, and the data of a large run is not
+// read that often: CheckpointBytes says that it was left out (see
+// WaitCheckpoint).
+func (store *GORMExecutionStore) withSmallCheckpoint(ctx context.Context, wait Wait) (Wait, error) {
+	var read struct {
+		Size       int64
+		Checkpoint []byte
+	}
+	found := store.db.WithContext(ctx).Model(&executionWaitModel{}).
+		Select("LENGTH(checkpoint) AS size, CASE WHEN LENGTH(checkpoint) <= ? THEN checkpoint END AS checkpoint", smallCheckpoint).
+		Where("id = ?", wait.ID).Limit(1).Scan(&read)
+	if found.Error != nil {
+		return Wait{}, fmt.Errorf("read wait checkpoint: %w", found.Error)
+	}
+	if found.RowsAffected == 0 {
+		return Wait{}, ErrWaitNotFound
+	}
+	if wait.Checkpoint = ownBytes(read.Checkpoint); len(wait.Checkpoint) == 0 {
+		wait.CheckpointBytes = read.Size
+	}
+	return wait, nil
 }
 
 // FindLastWaitOfMode returns the latest wait of one mode an execution made,
@@ -346,7 +377,7 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 	var wait executionWaitModel
 	var queued executionModel
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("token_hash = ?", tokenHash).First(&wait).Error; err != nil {
+		if err := tx.Omit("checkpoint").Where("token_hash = ?", tokenHash).First(&wait).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrWaitNotFound
 			}
@@ -373,6 +404,11 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 		}
 		consumed := now.UTC()
 		output := append([]byte(nil), resumeOutput...)
+		rewritten, err := rewriting(tx, wait.ID)
+		if err != nil {
+			return err
+		}
+		defer rewritten()
 		// The reads above saw the wait unconsumed, but on PostgreSQL another
 		// answer can commit between them and this write; the condition then
 		// matches nothing. Only the call whose write took the wait resumes
@@ -434,6 +470,8 @@ type ExpiredResolution struct {
 	// FailCode names the failure when the wait does not re-queue. Empty
 	// keeps WaitExpiredCode.
 	FailCode string
+	// FailMessage says why, and that the deadline passed when it is empty.
+	FailMessage string
 }
 
 // SettleExpiredWait consumes one expired wait the sweeper reaped, either
@@ -447,7 +485,7 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 	var wait executionWaitModel
 	var settled executionModel
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("id = ?", waitID).First(&wait).Error; err != nil {
+		if err := tx.Omit("checkpoint").Where("id = ?", waitID).First(&wait).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrWaitNotFound
 			}
@@ -469,6 +507,11 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 		if execution.Status(model.Status) != execution.StatusWaiting {
 			return ErrWaitConsumed
 		}
+		rewritten, err := rewriting(tx, wait.ID)
+		if err != nil {
+			return err
+		}
+		defer rewritten()
 		consumed := now.UTC()
 		if resolution.Requeue {
 			output := append([]byte(nil), resolution.ResumeOutput...)
@@ -507,9 +550,15 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 		if code == "" {
 			code = WaitExpiredCode
 		}
-		failure, err := payload(json.RawMessage(fmt.Sprintf(
-			`{"code":%q,"message":%q}`,
-			code, fmt.Sprintf("node %q was still waiting when its deadline passed", wait.NodeID))))
+		message := resolution.FailMessage
+		if message == "" {
+			message = fmt.Sprintf("node %q was still waiting when its deadline passed", wait.NodeID)
+		}
+		said, err := json.Marshal(map[string]string{"code": code, "message": message})
+		if err != nil {
+			return fmt.Errorf("wait expiry error: %w", err)
+		}
+		failure, err := payload(said)
 		if err != nil {
 			return fmt.Errorf("wait expiry error: %w", err)
 		}
@@ -565,6 +614,9 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 // execution, which is the checkpoint a claimed re-queued run resumes from.
 // A fresh execution has no wait rows and reports ErrNotFound: the claim path
 // runs this once per claim, and not-found simply means a fresh run.
+//
+// The checkpoint itself, which may be a good part of what the server has, is
+// left to WaitCheckpoint; the wait says how long it is.
 func (store *GORMExecutionStore) LoadResumeState(ctx context.Context, tenant TenantScope, executionID string) (Wait, error) {
 	if err := tenant.validate(); err != nil {
 		return Wait{}, err
@@ -573,10 +625,13 @@ func (store *GORMExecutionStore) LoadResumeState(ctx context.Context, tenant Ten
 		return Wait{}, fmt.Errorf("execution ID is required")
 	}
 	var model executionWaitModel
-	if err := resumedWait(store.db.WithContext(ctx), tenant.ID, executionID).First(&model).Error; err != nil {
+	if err := resumedWait(store.db.WithContext(ctx), tenant.ID, executionID).Omit("checkpoint").First(&model).Error; err != nil {
 		return Wait{}, mapNotFound(err, "suspended wait")
 	}
-	return waitFromModel(model), nil
+	wait := waitFromModel(model)
+	var err error
+	wait.CheckpointBytes, err = store.WaitCheckpointBytes(ctx, wait.ID)
+	return wait, err
 }
 
 // resumedWait selects the waits that continued an execution, the latest first.
@@ -593,12 +648,15 @@ const defaultExpiredWaitPage = 100
 // ListExpiredWaits returns unconsumed waits past their deadline, oldest
 // deadline first, for the sweeper to settle. Internal: no tenant scope, the
 // sweeper settles every tenant's expired waits on its period.
+//
+// They come without their checkpoints, which hold all the data of their runs:
+// the sweeper reads one at a time (see WaitCheckpoint).
 func (store *GORMExecutionStore) ListExpiredWaits(ctx context.Context, now time.Time, limit int) ([]Wait, error) {
 	if limit <= 0 {
 		limit = defaultExpiredWaitPage
 	}
 	var models []executionWaitModel
-	if err := store.db.WithContext(ctx).
+	if err := store.db.WithContext(ctx).Omit("checkpoint", "resume_output").
 		Where("consumed_at IS NULL AND expires_at <= ?", now.UTC()).
 		Order("expires_at ASC, id ASC").Limit(limit).Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("list expired waits: %w", err)
@@ -608,4 +666,47 @@ func (store *GORMExecutionStore) ListExpiredWaits(ctx context.Context, now time.
 		waits = append(waits, waitFromModel(model))
 	}
 	return waits, nil
+}
+
+// rewriting makes room for an update of a wait. SQLite writes a row whole
+// whatever changes in it, a checkpoint of many megabytes included, which it
+// holds twice meanwhile.
+func rewriting(tx *gorm.DB, waitID uint) (done func(), err error) {
+	if tx.Name() != "sqlite" {
+		return func() {}, nil
+	}
+	size, err := checkpointBytes(tx, waitID)
+	if err != nil {
+		return nil, err
+	}
+	return runmemory.Elsewhere(2 * size), nil
+}
+
+// WaitCheckpointBytes is how long the checkpoint of one wait is.
+func (store *GORMExecutionStore) WaitCheckpointBytes(ctx context.Context, waitID uint) (int64, error) {
+	return checkpointBytes(store.db.WithContext(ctx), waitID)
+}
+
+func checkpointBytes(db *gorm.DB, waitID uint) (int64, error) {
+	var size int64
+	if err := db.Model(&executionWaitModel{}).Select("LENGTH(checkpoint)").Where("id = ?", waitID).Row().Scan(&size); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrWaitNotFound
+		}
+		return 0, fmt.Errorf("measure wait checkpoint: %w", err)
+	}
+	return size, nil
+}
+
+// WaitCheckpoint reads the checkpoint of one wait. Internal, as
+// ListExpiredWaits is.
+func (store *GORMExecutionStore) WaitCheckpoint(ctx context.Context, waitID uint) (json.RawMessage, error) {
+	var model executionWaitModel
+	if err := store.db.WithContext(ctx).Select("id", "checkpoint").Where("id = ?", waitID).First(&model).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrWaitNotFound
+		}
+		return nil, fmt.Errorf("read wait checkpoint: %w", err)
+	}
+	return ownBytes(model.Checkpoint), nil
 }

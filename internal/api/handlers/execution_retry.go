@@ -85,13 +85,11 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 		CurrentRevision: input.Body != nil && input.Body.UseCurrentRevision,
 		Test:            testRunsOnly(ctx),
 	}
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, huma.Error404NotFound("execution not found")
-	}
+	record, done, err := handler.headAndInput(ctx, tenant, input.ID)
 	if err != nil {
-		return nil, serverProblem(ctx, "execution lookup failed", err)
+		return nil, executionLookupProblem(ctx, err)
 	}
+	defer done()
 	if err := handler.ownsExecutionToAct(ctx, record); err != nil {
 		return nil, err
 	}
@@ -256,15 +254,19 @@ func (handler *Executions) EvalExpression(ctx context.Context, input *evalExpres
 		return nil, huma.Error503ServiceUnavailable("expression evaluation unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, huma.Error404NotFound("execution not found")
-	}
+	// Who may read the run is settled before all of its data is read.
+	record, err := handler.head(ctx, tenant, input.ID)
 	if err != nil {
-		return nil, serverProblem(ctx, "execution lookup failed", err)
+		return nil, executionLookupProblem(ctx, err)
 	}
 	if err := handler.ownsExecution(ctx, record); err != nil {
 		return nil, err
+	}
+	done := func() {}
+	if reader, ok := handler.controller.(decodedReader); ok {
+		if record, done, err = reader.GetDecoded(ctx, tenant, input.ID); err != nil {
+			return nil, executionLookupProblem(ctx, err)
+		}
 	}
 
 	// The revision the run was pinned to, so the names, settings and clock the
@@ -272,7 +274,7 @@ func (handler *Executions) EvalExpression(ctx context.Context, input *evalExpres
 	document := handler.ranDocument(ctx, record)
 
 	result, err := evaluator.EvaluateExpression(ctx, record, document, input.Body.Expression, engine.ExpressionTarget{
-		NodeID: input.Body.NodeID, Run: input.Body.Run, Item: input.Body.Item,
+		NodeID: input.Body.NodeID, Run: input.Body.Run, Item: input.Body.Item, Done: done,
 	})
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("the expression could not be evaluated: " + err.Error())

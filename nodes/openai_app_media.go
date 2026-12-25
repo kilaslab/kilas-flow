@@ -87,7 +87,7 @@ func (executor *AppModelExecutor) appPost(ctx context.Context, ir workflow.IRNod
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
-	answer, truncated, err := executor.models.policy.ReadBody(response.Body)
+	answer, truncated, err := executor.models.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read the %s response: %w", ir.Name, what, err)

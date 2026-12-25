@@ -256,6 +256,7 @@ The first two settings are on the node, the others under its *Options*.
 | `503` with `Retry-After` | The server was stopping or could not reach its database. Nothing ran. | Send it again. |
 | `503` without `Retry-After` | The server stopped while the caller waited for the answer. | Check the run first. A second delivery can run the work twice, unless it carries a delivery id. |
 | `504` | The run took longer than the wait. It goes on. | Answer immediately, or earlier with a Respond to Webhook node. |
+| `507` | The run ended, and the server had no memory left for its large answer. The text says so when the run succeeded, with its execution id. | Do not send it again after a success. With an idempotency key, the same request gets the answer later. |
 
 A server that stops gives waiting callers until the end of
 [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout).

@@ -137,7 +137,7 @@ func runAWSTest(ctx context.Context, credentialType Type, record Record, fields 
 		return "", fmt.Errorf("AWS could not be reached in %s", region)
 	}
 	defer response.Body.Close()
-	body, _, _ := policy.ReadBody(response.Body)
+	body, _, _ := policy.ReadResponse(response)
 	if response.StatusCode == http.StatusOK {
 		return "AWS accepted the access key. Whether it may call a Bedrock model depends on its IAM policy", nil
 	}

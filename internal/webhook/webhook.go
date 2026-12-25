@@ -1060,12 +1060,13 @@ func (handler *Handler) replayUnchecked(w http.ResponseWriter, binding repositor
 // or a claim that expired, while this request stood still.
 const claimAttempts = 3
 
-// storedRun reads a run that queueing answered with an error, on time of its
-// own: the error may be that the time to accept the delivery is over.
+// storedRun reads a run that queueing answered with an error, without its data
+// and on time of its own: the error may be that the time to accept the delivery
+// is over.
 func (handler *Handler) storedRun(r *http.Request, binding repository.WebhookBinding, executionID string) (execution.Record, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
 	defer cancel()
-	return handler.runner.Get(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
+	return handler.runHead(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
 }
 
 // ChatFileRunner queues the run of a chat message that brought files. The
@@ -1878,6 +1879,7 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 		settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 			handler.respondFromExecution(w, r, binding, record)
 		},
+		from: answerFrom{responses: true, last: true, first: true},
 	})
 }
 
@@ -1893,6 +1895,8 @@ type runWait struct {
 	// settle answers from the finished run. It is called once, with the
 	// whole record, on a live request.
 	settle func(http.ResponseWriter, repository.WebhookBinding, execution.Record)
+	// from is where in the finished run settle looks for the answer.
+	from answerFrom
 }
 
 // awaitRun holds a request until its run answers or ends; see awaitResponse,
@@ -1950,7 +1954,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				response = handler.bound(r, response, binding, record.ID)
 				if ctx.Err() == nil {
 					waited()
-					writeResponse(w, response)
+					handler.answerNow(w, response)
 					return
 				}
 				answer = &response
@@ -1982,7 +1986,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			if ctx.Err() != nil {
 				if shutdown.WindowClosed(ctx) {
 					if answer != nil {
-						writeResponse(w, *answer)
+						handler.answerNow(w, *answer)
 					} else {
 						problem(w, http.StatusServiceUnavailable, shutdownDetail)
 					}
@@ -1995,7 +1999,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 		}
 		if answer != nil {
 			waited()
-			writeResponse(w, *answer)
+			handler.answerNow(w, *answer)
 			return
 		}
 
@@ -2011,12 +2015,14 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			continue
 		}
 		if due && err == nil && terminal(status) {
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, memory, err := handler.finishedRun(ctx, tenant, record.ID, wait.from)
 			if err != nil {
 				if ctx.Err() != nil {
 					continue
 				}
-				problem(w, http.StatusInternalServerError, "The execution could not be read.")
+				waited()
+				code, detail := answerUnread(status, record.ID, err)
+				problem(w, code, detail)
 				return
 			}
 			if held && finished.Status == execution.StatusCancelled {
@@ -2028,14 +2034,17 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
-					writeResponse(w, handler.bound(r, response, binding, finished.ID))
+					answerHeld(w, memory, func(w http.ResponseWriter) {
+						writeResponse(w, handler.bound(r, response, binding, record.ID))
+					})
 				} else {
+					memory.Close()
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
 				return
 			}
 			waited()
-			wait.settle(w, binding, finished)
+			answerHeld(w, memory, func(w http.ResponseWriter) { wait.settle(w, binding, finished) })
 			return
 		}
 		due = due && err != nil
@@ -2327,7 +2336,7 @@ func writeItems(w http.ResponseWriter, binding repository.WebhookBinding, status
 	w.Header().Set("Content-Type", "application/json")
 	replaceHeaders(w.Header(), triggerHeaders(binding))
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(timely{w}).Encode(body)
 }
 
 // lastNodeItems returns the items of the last node run that produced any.
@@ -2530,7 +2539,12 @@ func writeResponse(w http.ResponseWriter, response nodeResponse) {
 		}
 	}
 	w.WriteHeader(response.statusCode)
-	_, _ = io.WriteString(w, response.body)
+	_, _ = timely{w}.WriteString(response.body)
+}
+
+// answerNow answers with what a Respond node published while its run goes on.
+func (handler *Handler) answerNow(w http.ResponseWriter, response nodeResponse) {
+	answerHeld(w, handler.holdAnswer(len(response.body)), func(w http.ResponseWriter) { writeResponse(w, response) })
 }
 
 // writeFileResponse streams a Respond node's file from the binary store.
@@ -2580,6 +2594,10 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}
 	w.Header().Set("Content-Length", strconv.FormatInt(stored.Size, 10))
+	if kept, ok := w.(*keptAnswer); ok && stored.Size > maxKeptAnswer {
+		// It goes from the disk to the caller, and needs nothing of the run.
+		kept.letGo()
+	}
 	w.WriteHeader(response.statusCode)
 	if written, err := io.Copy(w, contents); err != nil {
 		// The status and headers are gone, so the caller sees a short body;
@@ -2596,7 +2614,7 @@ const fileUnavailableDetail = "The workflow answered with a file, but this serve
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(timely{w}).Encode(body)
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
@@ -2876,10 +2894,10 @@ func deliveryIdentifier(r *http.Request, binding repository.WebhookBinding) stri
 // was.
 func (handler *Handler) answerDuplicate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, executionID string) {
 	if executionID != "" && handler.runner != nil {
-		if record, err := handler.runner.Get(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID); err == nil {
+		if status, err := handler.executionStatus(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID); err == nil {
 			writeJSON(w, http.StatusOK, map[string]any{
-				"executionId": record.ID,
-				"status":      string(record.Status),
+				"executionId": executionID,
+				"status":      string(status),
 				"duplicate":   true,
 			})
 			return

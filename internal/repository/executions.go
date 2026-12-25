@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/atcommit"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/pgpayload"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -728,11 +730,6 @@ func (store *GORMExecutionStore) read(ctx context.Context, tenant TenantScope, e
 	return record, nil
 }
 
-// List returns one page of execution summaries, newest first.
-//
-// Pagination is keyset rather than offset based: the cursor pins the last
-// (started_at, id) pair seen, so an execution created while a user pages
-// through history cannot shift rows onto a page they already read.
 // QueueDepth counts the executions waiting for a worker, across every tenant:
 // the queue is shared, and the operator's question is how deep it is, not
 // whose work is in it. For the metrics gauge, read at scrape time.
@@ -746,6 +743,12 @@ func (store *GORMExecutionStore) QueueDepth(ctx context.Context) (int64, error) 
 	return depth, nil
 }
 
+// List returns one page of execution summaries, newest first,
+// without their input and output.
+//
+// Pagination is keyset rather than offset based: the cursor pins the last
+// (started_at, id) pair seen, so an execution created while a user pages
+// through history cannot shift rows onto a page they already read.
 func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, filter ExecutionFilter) (ExecutionPage, error) {
 	if err := tenant.validate(); err != nil {
 		return ExecutionPage{}, err
@@ -794,9 +797,10 @@ func (store *GORMExecutionStore) List(ctx context.Context, tenant TenantScope, f
 	}
 
 	// Read one extra row to learn whether another page exists without a
-	// second COUNT query over the same predicate.
+	// second COUNT query over the same predicate. A summary has no payloads, and
+	// a page of runs over many items is more of them than a server can hold.
 	var models []executionModel
-	if err := query.Order("started_at DESC, id DESC").Limit(limit + 1).Find(&models).Error; err != nil {
+	if err := query.Omit("input", "output").Order("started_at DESC, id DESC").Limit(limit + 1).Find(&models).Error; err != nil {
 		return ExecutionPage{}, fmt.Errorf("list executions: %w", err)
 	}
 
@@ -1386,7 +1390,8 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 
 // Cancel persists a cancellation request. Queued work becomes terminal before
 // any worker can claim it; running work enters cancelling so its local worker
-// can observe the request and write the final cancelled state.
+// can observe the request and write the final cancelled state. The record comes
+// without its output and the data of its node runs.
 func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope, executionID string) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -1394,8 +1399,9 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	if executionID == "" {
 		return execution.Record{}, fmt.Errorf("execution ID is required")
 	}
+	withoutOutput := []string{"output"}
 	var model executionModel
-	if err := store.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
+	if err := store.db.WithContext(ctx).Omit(withoutOutput...).Where("tenant_id = ? AND id = ?", tenant.ID, executionID).First(&model).Error; err != nil {
 		return execution.Record{}, mapNotFound(err, "execution")
 	}
 	now := time.Now().UTC()
@@ -1409,7 +1415,7 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 		if err := store.cancelWaiting(ctx, tenant, executionID, now); err != nil {
 			return execution.Record{}, err
 		}
-		return store.Get(ctx, tenant, executionID)
+		return store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
 	case execution.StatusQueued:
 		updates["status"] = string(execution.StatusCancelled)
 		updates["finished_at"] = &now
@@ -1440,7 +1446,7 @@ func (store *GORMExecutionStore) Cancel(ctx context.Context, tenant TenantScope,
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("cancel execution: %w", err)
 	}
-	return store.Get(ctx, tenant, executionID)
+	return store.read(ctx, tenant, executionID, withoutOutput, settledNodeRunColumns...)
 }
 
 // waitCancelledError is the node-run error a wait cancelled in place carries,
@@ -1476,7 +1482,8 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 			return nil
 		}
 		var wait executionWaitModel
-		err := tx.Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
+		err := tx.Omit("checkpoint").
+			Where("tenant_id = ? AND execution_id = ? AND consumed_at IS NULL", tenant.ID, executionID).
 			Order("id DESC").First(&wait).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return recordUsage(tx, tenant.ID, executionID)
@@ -1484,12 +1491,21 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		if err != nil {
 			return fmt.Errorf("lookup suspended wait: %w", err)
 		}
+		rewritten, err := rewriting(tx, wait.ID)
+		if err != nil {
+			return err
+		}
+		defer rewritten()
 		if err := tx.Model(&executionWaitModel{}).Where("id = ? AND consumed_at IS NULL", wait.ID).
 			Updates(map[string]any{
 				"consumed_at": &now, "outcome": WaitOutcomeCancelled,
 				"resume_token": "", "updated_at": now,
 			}).Error; err != nil {
 			return fmt.Errorf("settle cancelled wait: %w", err)
+		}
+		var held executionWaitModel
+		if err := tx.Select("checkpoint").Where("id = ?", wait.ID).Take(&held).Error; err != nil {
+			return fmt.Errorf("read cancelled wait: %w", err)
 		}
 		taken, err := existingNodeRuns(tx, tenant.ID, executionID)
 		if err != nil {
@@ -1503,7 +1519,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 		// iterations.
 		sequence := wait.RunCount
 		attempt, runIndex := 1, 0
-		suspended, known := suspendedRun(wait.Checkpoint)
+		suspended, known := suspendedRun(held.Checkpoint)
 		for key, stored := range taken {
 			if stored > sequence {
 				sequence = stored
@@ -1533,7 +1549,7 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 			Error:     append([]byte(nil), waitCancelledError...),
 			StartedAt: wait.CreatedAt, FinishedAt: &now,
 		}
-		if row.AILog, err = suspendedCallLog(wait.Checkpoint); err != nil {
+		if row.AILog, err = suspendedCallLog(held.Checkpoint); err != nil {
 			return err
 		}
 		if err := tx.Create(&row).Error; err != nil {
@@ -1652,7 +1668,7 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 		models = append(models, model)
 	}
 	if len(models) <= nodeRunInsertRows {
-		appended, err := appendNodeRuns(store.db.WithContext(ctx), tenant.ID, executionID, leaseOwner, models)
+		appended, err := storeNodeRuns(store.db.WithContext(ctx), tenant.ID, executionID, leaseOwner, models)
 		if err == nil {
 			if !appended {
 				return nil, mapNotFound(gorm.ErrRecordNotFound, "execution")
@@ -1735,6 +1751,45 @@ func (store *GORMExecutionStore) CreateNodeRuns(ctx context.Context, tenant Tena
 // long loop's whole trace does not fit in one.
 const nodeRunInsertRows = 500
 
+// largeNodeRun is how much text of a row goes to PostgreSQL in two parts.
+const largeNodeRun = 8 << 20
+
+// storeNodeRuns is appendNodeRuns that saves a large row's output after its
+// input, in one transaction, on PostgreSQL. The driver holds what it sends three
+// times over, so in one statement the two took twice the memory. SQLite writes
+// a row whole whatever changes in it, and would gain nothing.
+func storeNodeRuns(db *gorm.DB, tenantID, executionID, leaseOwner string, models []executionNodeRunModel) (bool, error) {
+	later := map[int][]byte{}
+	if db.Name() == "postgres" {
+		for index := range models {
+			if len(models[index].Input)+len(models[index].Output) > largeNodeRun && len(models[index].Input) > 0 {
+				later[index] = models[index].Output
+			}
+		}
+	}
+	if len(later) == 0 {
+		return appendNodeRuns(db, tenantID, executionID, leaseOwner, models)
+	}
+	first := slices.Clone(models)
+	for index := range later {
+		first[index].Output = []byte("null")
+	}
+	appended := false
+	err := db.Transaction(func(tx *gorm.DB) (err error) {
+		if appended, err = appendNodeRuns(tx, tenantID, executionID, leaseOwner, first); err != nil || !appended {
+			return err
+		}
+		for index, output := range later {
+			if err := tx.Model(&executionNodeRunModel{}).Where("tenant_id = ? AND id = ?", tenantID, models[index].ID).
+				UpdateColumn("output", output).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return appended && err == nil, err
+}
+
 // appendNodeRuns inserts rows whose keys are all free, in one statement that
 // also checks the lease, and reports whether the lease held. A key that is
 // taken fails it whole with gorm.ErrDuplicatedKey, and nothing is stored.
@@ -1814,8 +1869,8 @@ func nodeRunColumns(models []executionNodeRunModel) []nodeRunColumn {
 		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Attempt) })},
 		{"bigint", column(models, func(model *executionNodeRunModel) int64 { return int64(model.Sequence) })},
 		{"varchar", column(models, func(model *executionNodeRunModel) string { return model.Status })},
-		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Input })},
-		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Output })},
+		{"bytea", pgpayload.Array(column(models, func(model *executionNodeRunModel) []byte { return model.Input }))},
+		{"bytea", pgpayload.Array(column(models, func(model *executionNodeRunModel) []byte { return model.Output }))},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Error })},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Response })},
 		{"bytea", column(models, func(model *executionNodeRunModel) []byte { return model.Console })},
@@ -2289,9 +2344,9 @@ func executionFromModel(model executionModel) execution.Record {
 		TriggerNodeID:           model.TriggerNodeID,
 		ParentExecutionID:       model.ParentExecutionID,
 		RetryOf:                 model.RetryOf,
-		Input:                   append(json.RawMessage(nil), model.Input...),
-		Output:                  append(json.RawMessage(nil), model.Output...),
-		Error:                   append(json.RawMessage(nil), model.Error...),
+		Input:                   ownBytes(model.Input),
+		Output:                  ownBytes(model.Output),
+		Error:                   ownBytes(model.Error),
 		StartedAt:               model.StartedAt,
 		FinishedAt:              model.FinishedAt,
 		CancellationRequestedAt: model.CancellationRequestedAt,
@@ -2313,15 +2368,25 @@ func nodeRunFromModel(model executionNodeRunModel) execution.NodeRun {
 		RunIndex:    model.RunIndex,
 		Sequence:    model.Sequence,
 		Status:      execution.Status(model.Status),
-		Input:       append(json.RawMessage(nil), model.Input...),
-		Output:      append(json.RawMessage(nil), model.Output...),
-		Error:       append(json.RawMessage(nil), model.Error...),
-		Response:    append(json.RawMessage(nil), model.Response...),
-		Console:     append(json.RawMessage(nil), model.Console...),
-		AILog:       append(json.RawMessage(nil), model.AILog...),
+		Input:       ownBytes(model.Input),
+		Output:      ownBytes(model.Output),
+		Error:       ownBytes(model.Error),
+		Response:    ownBytes(model.Response),
+		Console:     ownBytes(model.Console),
+		AILog:       ownBytes(model.AILog),
 		StartedAt:   model.StartedAt,
 		FinishedAt:  model.FinishedAt,
 	}
+}
+
+// ownBytes is a column's text for whoever reads the row, or nil when it is
+// empty. A row is read into a model made for it, so its text is not copied: a
+// run's data may be a good part of what the server has.
+func ownBytes(text []byte) json.RawMessage {
+	if len(text) == 0 {
+		return nil
+	}
+	return text
 }
 
 // nextClaimCandidate locks and returns the row ClaimNext should take next:

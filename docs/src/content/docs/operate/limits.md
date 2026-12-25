@@ -1,6 +1,6 @@
 ---
 title: Queue limits
-description: How much one machine could run before it fell behind, and which settings move that point.
+description: How much one machine could run before it fell behind, how much data a run may hold, and which settings move those points.
 ---
 
 On a virtual machine with four cores, KilasFlow ran about 200 small workflows a second
@@ -111,9 +111,61 @@ share few workers.
 
 ## Runs with much data
 
-A run keeps the output of its nodes until it ends, and storing it takes several times as much memory for a
-moment: 100 items of 1 MB took about 800 MB here. A few such runs at once can fill a small server, whatever
-its nodes do. Split the data into smaller runs, or lower `execution.max_concurrent`.
+A run keeps what its steps put out until it ends. All large runs of a process share
+[`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
+default 60% of the container's memory. Below 320 MB it is less, and half at 256 MB or less.
+
+- A run that needs more than all of it fails at the step that went past it. The message says
+  how much memory it takes and names the setting, and the steps before it stay readable.
+  With *Continue on error* it goes on without that data.
+- A run that would fit without the others waits for them, up to two minutes. It fails when
+  that is over, or sooner when all the large runs wait for each other. Run it again then.
+  *Continue on error* does not apply to this one: a run never ends well with items missing
+  because the server was busy.
+  An error workflow that makes much data itself can be turned away too.
+- Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
+  on more than that, or makes several times as much, counts while it does. Requests to a workflow whose last runs were
+  small are answered while large runs wait. Its first run after the server starts, and runs from
+  the queue, such as scheduled ones, can wait behind them.
+
+This much data, in MB, went through a single run, by the container's memory:
+
+| Workflow | 512 MB | 1 GB | 2 GB |
+| --- | ---: | ---: | ---: |
+| One step puts it out at once | 64 | 128 | 256 |
+| Two more steps hand it on, SQLite | 32 | 64 | 128 |
+| Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
+| Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+| A loop collects it, batch by batch | 64 | 128 | 256 |
+
+Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
+count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
+back when it ends.
+
+This keeps a server alive in every case we load-tested, but it is an estimate and not a
+guarantee. It leaves out:
+
+- **Many small runs at once.** Only `execution.max_concurrent` bounds them.
+- **What a script makes itself.** The items that a large run hands to a script count, with the room
+  they take there: about five times a long text, and more for many small fields. So a Code step may
+  wait as well. What the script makes of them counts once it is returned. When a small container is
+  nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux may stop
+  a small one too. A Code step that has made no request and stored no file yet then runs again once.
+  Otherwise its run fails with a message that says so.
+
+Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
+shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data
+the server never has the memory for, and `503` when it had none for 30 seconds. Runs come first: while
+one waits for memory, opening another gets what is left beside it.
+
+A whole run is put together in a temporary file first. Give the container a temporary folder on a
+disk, or set `TMPDIR` to one. In a `tmpfs`, or with nowhere to write, the answer takes memory instead.
+The largest run that can be downloaded is smaller then, and a slow download is cut off when a run
+needs its memory.
+
+An endpoint's or webhook's answer over 1 MB counts too, until its caller has it. A caller who takes
+nothing for 30 seconds is cut off, and so is a slow one after 30 seconds if a run needs the memory.
+For more than that, answer with a file, which is sent from storage.
 
 ## Measure your own
 

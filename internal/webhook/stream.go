@@ -1,15 +1,20 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -100,13 +105,13 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 	openStream(w, binding)
 	controller := http.NewResponseController(w)
 	send := func(name string, payload any) bool {
-		return writeEvent(w, name, payload) == nil && controller.Flush() == nil
+		return writeEvent(w, name, payload, nil) == nil && controller.Flush() == nil
 	}
 	if controller.Flush() != nil {
 		return
 	}
 
-	finished, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
+	finished, held, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
 		delta: func(_, text string) bool { return send("delta", map[string]any{"text": text}) },
 		reset: func() bool { return send("reset", map[string]any{}) },
 		idle: func() bool {
@@ -114,15 +119,18 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 			return err == nil && controller.Flush() == nil
 		},
 	})
+	defer held.Close()
 	switch end {
 	case runFinished:
 		if ended != nil {
 			ended(finished)
 		}
 		name, payload := streamResult(binding, finished)
-		send(name, payload)
+		if writeEvent(w, name, payload, held) == nil {
+			_ = controller.Flush()
+		}
 	case runUnread:
-		send("error", map[string]any{"message": "The execution could not be read."})
+		send("error", map[string]any{"message": unreadMessage(finished)})
 	case runTimedOut:
 		send("error", map[string]any{"message": "The workflow did not finish before the stream time limit."})
 	}
@@ -142,13 +150,24 @@ func openStream(w http.ResponseWriter, binding repository.WebhookBinding) {
 	w.WriteHeader(streamStatus(binding))
 }
 
-func writeEvent(w http.ResponseWriter, name string, payload any) error {
+// writeEvent writes one event. held is the memory of the run that a large
+// payload is from, or nil: only the event is held while it is sent.
+func writeEvent(w http.ResponseWriter, name string, payload any, held *runmemory.Account) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, data)
-	return err
+	if len(data) <= smallAnswer {
+		_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, data)
+		return err
+	}
+	held.Keep(int64(cap(data)))
+	head, end := "event: "+name+"\ndata: ", "\n\n"
+	event := io.MultiReader(strings.NewReader(head), bytes.NewReader(data), strings.NewReader(end))
+	if !paced.Send(w, event, int64(len(head)+len(data)+len(end)), held) {
+		return errNotTaken
+	}
+	return nil
 }
 
 // streamAgain is the stream of a run that has ended: its result, without the
@@ -156,7 +175,7 @@ func writeEvent(w http.ResponseWriter, name string, payload any) error {
 func streamAgain(w http.ResponseWriter, binding repository.WebhookBinding, finished execution.Record) {
 	openStream(w, binding)
 	name, payload := streamResult(binding, finished)
-	_ = writeEvent(w, name, payload)
+	_ = writeEvent(w, name, payload, nil)
 }
 
 // subscribe opens the run's live feed, or returns nil when this process has
@@ -194,7 +213,8 @@ const (
 	// runFinished is a run that reached a terminal state; its record is
 	// returned whole.
 	runFinished runEnd = iota
-	// runUnread is a run that ended but whose record could not be read.
+	// runUnread is a run that ended but whose record could not be read. Only its
+	// ID and how it ended are returned.
 	runUnread
 	// runTimedOut is a run still going when the stream's ceiling was reached.
 	runTimedOut
@@ -205,7 +225,8 @@ const (
 )
 
 // followRun forwards a run's streamed text through feed until the run ends,
-// and returns its finished record.
+// and returns its finished record, with what its last node put out. held is the
+// memory that is in, to be closed when the caller has it.
 //
 // It is the loop both streaming answers share: an API endpoint's server-sent
 // events and a Chat Trigger's newline-delimited chunks. Only the wire format
@@ -216,7 +237,7 @@ const (
 // The subscription, when there is one, must be opened before the response's
 // first byte, so text the run published in the meantime is replayed rather
 // than lost.
-func (handler *Handler) followRun(ctx context.Context, subscription *events.Subscription, binding repository.WebhookBinding, record execution.Record, feed runFeed) (execution.Record, runEnd) {
+func (handler *Handler) followRun(ctx context.Context, subscription *events.Subscription, binding repository.WebhookBinding, record execution.Record, feed runFeed) (finished execution.Record, held *runmemory.Account, end runEnd) {
 	allowed, filtered := streamFilter(binding)
 	// streamed is whether text went out since the run last started: a
 	// recovered start with nothing streamed before it has nothing to reset.
@@ -276,19 +297,19 @@ func (handler *Handler) followRun(ctx context.Context, subscription *events.Subs
 				continue
 			}
 			if !forward(event) {
-				return execution.Record{}, runGone
+				return execution.Record{}, nil, runGone
 			}
 			continue
 		case <-keepAlive.C:
 			if !feed.idle() {
-				return execution.Record{}, runGone
+				return execution.Record{}, nil, runGone
 			}
 			continue
 		case <-ticker.C:
 		case <-ctx.Done():
 			// The caller left. The run goes on: it was queued like any other,
 			// and its record holds the result.
-			return execution.Record{}, runGone
+			return execution.Record{}, nil, runGone
 		}
 
 		status, err := handler.executionStatus(ctx, tenant, record.ID)
@@ -298,16 +319,16 @@ func (handler *Handler) followRun(ctx context.Context, subscription *events.Subs
 			// worker elsewhere it can still be on its way, ahead of the
 			// run's terminal event, so wait for that.
 			if subscription != nil && !ended && !awaitTail(ctx, subscription, forward, streamTailGrace) {
-				return execution.Record{}, runGone
+				return execution.Record{}, nil, runGone
 			}
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{last: true, first: true})
 			if err != nil {
-				return execution.Record{}, runUnread
+				return execution.Record{ID: record.ID, Status: status}, nil, runUnread
 			}
-			return finished, runFinished
+			return finished, held, runFinished
 		}
 		if time.Now().After(deadline) {
-			return execution.Record{}, runTimedOut
+			return execution.Record{}, nil, runTimedOut
 		}
 	}
 }

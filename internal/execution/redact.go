@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -97,9 +98,13 @@ func Redact(payload json.RawMessage) json.RawMessage {
 // redactDecoded is Redact by decoding the whole payload, for the texts
 // redactScan hands over.
 func redactDecoded(payload json.RawMessage) json.RawMessage {
+	// A number stays as it is written, however large: one that no float can hold
+	// is valid JSON all the same.
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.UseNumber()
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
-		return payload
+	if err := decoder.Decode(&value); err != nil {
+		return json.RawMessage(`"` + RedactedValue + `"`)
 	}
 	redacted, err := json.Marshal(redactValue(value))
 	if err != nil {

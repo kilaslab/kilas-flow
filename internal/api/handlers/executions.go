@@ -232,6 +232,9 @@ type Executions struct {
 	// bound a single caller can pin an unbounded number of them by opening
 	// streams for ids it knows exist.
 	streams sync.Map
+	// largeAnswers counts the answers for runs with much data that are under
+	// way, by tenant.
+	largeAnswers sync.Map
 }
 
 type executionPathInput struct {
@@ -241,6 +244,8 @@ type executionPathInput struct {
 type getExecutionInput struct {
 	ID   string `path:"id" minLength:"1" doc:"Execution identifier"`
 	Data bool   `query:"data" default:"true" doc:"false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only"`
+	// Read by answerLarge.
+	MaxDataBytes int64 `query:"maxDataBytes" minimum:"0" doc:"At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything."`
 }
 
 // executionOutliner reads a run without its data. It is optional: without it
@@ -339,6 +344,8 @@ func (handler *Executions) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-execution", Method: http.MethodGet, Path: "/executions/{id}",
 		Summary: "Get a workflow execution", Description: "Returns durable execution state and its ordered node-run trace.", Tags: []string{"Executions"},
+		// A run with much data is answered here, without being in memory whole.
+		Middlewares: huma.Middlewares{handler.answerLarge},
 	}, handler.Get)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-execution-document", Method: http.MethodGet, Path: "/executions/{id}/document",
@@ -472,7 +479,7 @@ func (handler *Executions) streamRecord(ctx context.Context, executionID string)
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	if handler.history != nil {
-		record, err := handler.history.Get(ctx, tenant, executionID)
+		record, err := headOf(ctx, handler.history, tenant, executionID)
 		if err == nil {
 			return record, true
 		}
@@ -481,7 +488,7 @@ func (handler *Executions) streamRecord(ctx context.Context, executionID string)
 		}
 	}
 	if handler.controller != nil {
-		record, err := handler.controller.Get(ctx, tenant, executionID)
+		record, err := handler.head(ctx, tenant, executionID)
 		if err == nil {
 			return record, true
 		}
@@ -1027,10 +1034,15 @@ func (handler *Executions) Get(ctx context.Context, input *getExecutionInput) (*
 		return nil, err
 	}
 	resource := executionResource(withoutForeignCaller(ctx, record))
-	// A waiting execution answers with how it continues: the resume link, the
-	// approval page when it waits on a decision, and the resume time when it
-	// waits on a timer. The lookup is optional so existing controller fakes
-	// keep compiling: without it the record simply carries no links.
+	handler.addWaitingLinks(ctx, record, &resource)
+	return &executionOutput{Body: resource}, nil
+}
+
+// addWaitingLinks has a waiting execution answer with how it continues: the
+// resume link, the approval page when it waits on a decision, and the resume
+// time when it waits on a timer. The lookup is optional so existing controller
+// fakes keep compiling: without it the record simply carries no links.
+func (handler *Executions) addWaitingLinks(ctx context.Context, record execution.Record, resource *ExecutionResource) {
 	if record.Status == execution.StatusWaiting {
 		// One lookup of the open wait per poll: its links, or the question a
 		// Respond to Chat node asked.
@@ -1053,7 +1065,6 @@ func (handler *Executions) Get(ctx context.Context, input *getExecutionInput) (*
 			}
 		}
 	}
-	return &executionOutput{Body: resource}, nil
 }
 
 // ExecutionDocumentResource is the workflow document one execution ran.
@@ -1078,7 +1089,7 @@ func (handler *Executions) Document(ctx context.Context, input *executionPathInp
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	record, err := handler.head(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}
@@ -1108,7 +1119,7 @@ func (handler *Executions) Cancel(ctx context.Context, input *executionPathInput
 	// Ownership is settled on a read before anything is cancelled. Checked
 	// afterwards, as it was, a caller held to one workflow stopped another
 	// workflow's run and was only then told the run did not exist.
-	current, err := handler.controller.Get(ctx, tenant, input.ID)
+	current, err := handler.head(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}

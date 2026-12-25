@@ -79,5 +79,6 @@ describe('pinnableOutput', () => {
 	it('refuses binary output and output over the limit', () => {
 		expect(pinnableOutput({ status: 'succeeded', output: [[{ json: {}, binary: { data: { id: 'x' } } }]] })).toEqual({ blocked: 'binary' });
 		expect(pinnableOutput({ status: 'succeeded', output: [[{ json: { text: 'x'.repeat(PINNED_DATA_LIMIT_BYTES) } }]] })).toEqual({ blocked: 'too-large' });
+		expect(pinnableOutput({ status: 'succeeded', output: undefined, omitted: { output: 30_000_000 } })).toEqual({ blocked: 'too-large' });
 	});
 });

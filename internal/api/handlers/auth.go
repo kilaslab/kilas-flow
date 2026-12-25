@@ -633,7 +633,7 @@ func (handler *Auth) CreateStreamTicket(ctx context.Context, input *createStream
 	// The execution is confirmed inside the caller's own tenant first, so a
 	// ticket can never be minted for a run the caller could not already read.
 	if handler.executions != nil {
-		if _, err := handler.executions.Get(ctx, tenant, input.Body.ExecutionID); err != nil {
+		if _, err := headOf(ctx, handler.executions, tenant, input.Body.ExecutionID); err != nil {
 			return nil, huma.Error404NotFound("execution not found")
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -318,6 +319,15 @@ func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow
 	}
 	if mode == subworkflowFireAndForget || mode == subworkflowDetached {
 		return []workflow.Item{item}, nil
+	}
+	// The run that made them let go of them, and here they are kept for as long
+	// as the calls for the other items take.
+	size := int64(0)
+	for _, item := range produced {
+		size += runmemory.Size(item.JSON)
+	}
+	if err := runmemory.Gather(ctx, size); err != nil {
+		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 	}
 	return produced, nil
 }
