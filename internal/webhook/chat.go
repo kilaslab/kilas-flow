@@ -29,7 +29,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -369,11 +371,13 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 					w.WriteHeader(http.StatusOK)
 				}
 			},
+			from: answerFrom{responses: true, first: true},
 		})
 	default:
 		handler.awaitRun(w, released, binding, record, runWait{
 			timeout: handler.limits.ChatTimeout,
 			settle:  answerChatReply,
+			from:    answerFrom{last: true, first: true},
 		})
 	}
 }
@@ -1118,12 +1122,13 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 	}
 	chunks := &chatChunks{w: w, controller: controller, now: time.Now}
 
-	finished, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
+	finished, held, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
 		delta:   chunks.item,
 		reset:   chunks.reset,
 		idle:    chunks.idle,
 		timeout: handler.limits.ChatTimeout,
 	})
+	defer held.Close()
 	switch end {
 	case runFinished:
 		if finished.Status == execution.StatusCancelled && shutdown.Stopping(released.Context()) && r.Context().Err() == nil {
@@ -1146,6 +1151,8 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 					encoded, _ := json.Marshal(reply)
 					text = string(encoded)
 				}
+				held.Keep(int64(len(text)))
+				chunks.held = held
 				if !chunks.item(nodeID, text) {
 					return
 				}
@@ -1174,7 +1181,7 @@ func failedNodeID(record execution.Record, fallback string) string {
 
 // chatChunks writes one streamed chat answer.
 type chatChunks struct {
-	w          io.Writer
+	w          http.ResponseWriter
 	controller *http.ResponseController
 	now        func() time.Time
 	// labels are the nodes' labels in this answer, by node ID: "0", "1", …
@@ -1185,6 +1192,8 @@ type chatChunks struct {
 	begun []string
 	// streamed is whether text went out since the run last started.
 	streamed bool
+	// held is the memory that what is written is in, if it is counted.
+	held *runmemory.Account
 }
 
 // label is a node's label in this answer: its position among the nodes the
@@ -1213,6 +1222,9 @@ func (chunks *chatChunks) write(chunk map[string]any) bool {
 		return false
 	}
 	encoded = append(encoded, '\n')
+	if len(encoded) > smallAnswer {
+		return paced.Send(chunks.w, bytes.NewReader(encoded), int64(len(encoded)), chunks.held)
+	}
 	if _, err := chunks.w.Write(encoded); err != nil {
 		return false
 	}

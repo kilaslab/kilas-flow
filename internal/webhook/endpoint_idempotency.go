@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -259,6 +260,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		return
 	}
 	answer := newKeptAnswer(w)
+	defer answer.letGo()
 	if responseMode(binding) == modeImmediate {
 		handler.respondImmediate(answer, r, binding, kind)
 	} else {
@@ -520,7 +522,8 @@ func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Req
 		return nil, nil, err
 	}
 	if terminal(status) {
-		finished, held, err := handler.finishedRun(ctx, tenant, executionID)
+		from := answerFrom{responses: mode != modeStreaming, last: true}
+		finished, held, err := handler.finishedRun(ctx, tenant, executionID, from)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -538,23 +541,10 @@ func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Req
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
 				writeResponse(w, handler.bound(released, response, binding, executionID))
-			}, nil, nil
+			}, handler.holdAnswer(len(response.body)), nil
 		}
 	}
 	return nil, nil, nil
-}
-
-// finishedRun reads a stored run with its data, which can be much: it takes its
-// turn among the other readers of such runs. held is closed when the record is
-// not needed any more.
-func (handler *Handler) finishedRun(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, held *runmemory.Account, err error) {
-	if reader, ok := handler.runner.(interface {
-		GetToAnswer(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, *runmemory.Account, error)
-	}); ok {
-		return reader.GetToAnswer(ctx, tenant, executionID)
-	}
-	record, err = handler.runner.Get(ctx, tenant, executionID)
-	return record, nil, err
 }
 
 // keepAnswer stores an answer for the retries of its request. One that could
@@ -656,7 +646,7 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 		answer.passing = true
 	}
 	if answer.passing {
-		return answer.to.Write(body)
+		return timely{answer.to}.Write(body)
 	}
 	return answer.body.Write(body)
 }
@@ -666,10 +656,7 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 func (answer *keptAnswer) pass() http.ResponseWriter {
 	answer.passing = true
 	answer.letGo()
-	if answer.replayed {
-		answer.to.Header().Set(idempotentReplayedHeader, "true")
-		exposeHeader(answer.to, idempotentReplayedHeader)
-	}
+	answer.markReplayed()
 	return answer.to
 }
 
@@ -709,21 +696,32 @@ func (answer *keptAnswer) send() {
 	if answer.status == 0 || answer.passing {
 		return
 	}
+	if answer.held != nil {
+		answer.sendHeld(bytes.NewReader(answer.body.Bytes()), int64(answer.body.Len()))
+		return
+	}
+	answer.markReplayed()
+	answer.to.WriteHeader(answer.status)
+	_, _ = timely{answer.to}.Write(answer.body.Bytes())
+}
+
+// sendHeld sends an answer whose memory is held, and reports whether that was
+// all. With its length, a caller that is dropped does not take what it has for
+// the whole answer.
+func (answer *keptAnswer) sendHeld(body io.Reader, size int64) bool {
+	answer.markReplayed()
+	if size > 0 {
+		answer.to.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+	answer.to.WriteHeader(answer.status)
+	return paced.Send(answer.to, body, size, answer.held)
+}
+
+func (answer *keptAnswer) markReplayed() {
 	if answer.replayed {
 		answer.to.Header().Set(idempotentReplayedHeader, "true")
 		exposeHeader(answer.to, idempotentReplayedHeader)
 	}
-	if answer.held == nil {
-		answer.to.WriteHeader(answer.status)
-		_, _ = answer.to.Write(answer.body.Bytes())
-		return
-	}
-	// With its length, a caller that is dropped does not take what it has for
-	// the whole answer.
-	size := int64(answer.body.Len())
-	answer.to.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-	answer.to.WriteHeader(answer.status)
-	paced.Send(answer.to, bytes.NewReader(answer.body.Bytes()), size, answer.held)
 }
 
 // headersOnly is a response nobody reads.

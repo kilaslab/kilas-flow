@@ -668,20 +668,27 @@ func TestAnAnswerTooLargeToKeepIsReadFromTheRun(t *testing.T) {
 }
 
 // A repeat reads the run back, and takes its turn among the readers of large
-// runs: one that this server has no memory for is refused, and not run again.
+// runs: one that there is no memory for is refused, and not run again.
 func TestARepeatDoesNotReadMoreThanTheServerHasMemoryFor(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		s := newKeyedServer(t, h)
 		s.activate(t, endpointDocument("Huge", keyedEndpoint("/huge", nil), s.step.node("make"),
-			respondNode(fmt.Sprintf(`{{ "x".repeat(%d) }}`, testReadMemory/decodedCopies+1), 200)))
-		if first := s.post("/v1/huge", "once", `{}`); first.Code != http.StatusOK || first.Body.Len() <= testReadMemory/decodedCopies {
+			respondNode(`{{ "x".repeat(6000000) }}`, 200)))
+		first := s.post("/v1/huge", "once", `{}`)
+		if first.Code != http.StatusOK || first.Body.Len() < 6000000 {
 			t.Fatalf("the first answer = %d with %d bytes: %.200s", first.Code, first.Body.Len(), first.Body)
 		}
 		settled()
+		done, err := h.runtime.ReadMemory(t.Context(), testReadMemory/2)
+		if err != nil {
+			t.Fatal(err)
+		}
 		again := s.post("/v1/huge", "once", `{}`)
 		if again.Code != http.StatusServiceUnavailable || again.Header().Get("Retry-After") == "" {
 			t.Errorf("the repeat = %d with %d bytes: %.200s", again.Code, again.Body.Len(), again.Body)
 		}
+		done()
+		repeats(t, "once there is room", first, s.post("/v1/huge", "once", `{}`))
 		if calls := s.step.calls.Load(); calls != 1 {
 			t.Errorf("one request ran %d times", calls)
 		}

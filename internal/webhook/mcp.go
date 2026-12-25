@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,7 +14,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/mcp"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // An MCP Server Trigger's endpoint speaks the Model Context Protocol over the
@@ -105,6 +108,7 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding}
+	defer func() { tools.held.Close() }()
 	answer, answered := mcp.NewServer(mcpServerInfo, tools).Answer(delivery.RawBody)
 	if !answered {
 		// A notification takes no answer, and Streamable HTTP acknowledges
@@ -115,7 +119,15 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(answer)
+	if tools.held == nil {
+		tools.held = handler.holdAnswer(len(answer))
+	}
+	if tools.held == nil {
+		_, _ = timely{w}.Write(answer)
+		return
+	}
+	tools.held.Keep(int64(cap(answer)))
+	paced.Send(w, bytes.NewReader(answer), int64(len(answer)), tools.held)
 }
 
 // mcpTools is the workflow's tools as the MCP server sees them, for one HTTP
@@ -124,6 +136,8 @@ type mcpTools struct {
 	handler *Handler
 	ctx     context.Context
 	binding repository.WebhookBinding
+	// held is the memory of the run's answer, if that is large.
+	held *runmemory.Account
 }
 
 var _ mcp.ToolLister = (*mcpTools)(nil)
@@ -134,9 +148,20 @@ func (tools *mcpTools) Tools() []mcp.Tool {
 	return listed
 }
 
+// run asks the workflow. The HTTP request is one message, so at most one answer
+// is held.
+func (tools *mcpTools) run(request MCPRequest) (mcpRun, error) {
+	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, request)
+	if answer.held != nil {
+		tools.held.Close()
+		tools.held = answer.held
+	}
+	return answer, err
+}
+
 // ListTools runs the workflow to build its tools and list them.
 func (tools *mcpTools) ListTools() ([]mcp.Tool, error) {
-	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, MCPRequest{Method: MCPMethodList})
+	answer, err := tools.run(MCPRequest{Method: MCPMethodList})
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +170,7 @@ func (tools *mcpTools) ListTools() ([]mcp.Tool, error) {
 
 // Call runs the workflow to call one of its tools.
 func (tools *mcpTools) Call(name string, arguments map[string]any) (mcp.Result, error) {
-	answer, err := tools.handler.runMCP(tools.ctx, tools.binding, MCPRequest{Method: MCPMethodCall, Name: name, Arguments: arguments})
+	answer, err := tools.run(MCPRequest{Method: MCPMethodCall, Name: name, Arguments: arguments})
 	if err != nil {
 		return mcp.Result{}, err
 	}
@@ -162,6 +187,7 @@ func (tools *mcpTools) Call(name string, arguments map[string]any) (mcp.Result, 
 type mcpRun struct {
 	MCPAnswer
 	executionID string
+	held        *runmemory.Account
 }
 
 // referenced adds the execution to an error the client is told, so the
@@ -197,22 +223,22 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 		return mcpRun{}, errMCPQueue
 	}
-	response, err := handler.awaitMCPAnswer(ctx, binding, record)
+	response, held, err := handler.awaitMCPAnswer(ctx, binding, record)
 	if err != nil {
-		return mcpRun{}, mcpReferenced(err, record.ID)
+		return mcpRun{held: held}, mcpReferenced(err, record.ID)
 	}
 	var answer MCPAnswer
 	if err := json.Unmarshal([]byte(response.body), &answer); err != nil {
-		return mcpRun{}, mcpReferenced(errMCPAnswerUnread, record.ID)
+		return mcpRun{held: held}, mcpReferenced(errMCPAnswerUnread, record.ID)
 	}
-	return mcpRun{MCPAnswer: answer, executionID: record.ID}, nil
+	return mcpRun{MCPAnswer: answer, executionID: record.ID, held: held}, nil
 }
 
 // awaitMCPAnswer waits for the trigger's answer the way awaitResponse waits for
 // a Respond node's: the live event when this process has the broker, the
 // answer recorded on the trigger's own run otherwise, bounded by the same
 // response timeout.
-func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.WebhookBinding, record execution.Record) (nodeResponse, error) {
+func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.WebhookBinding, record execution.Record) (nodeResponse, *runmemory.Account, error) {
 	var subscription *events.Subscription
 	if handler.events != nil {
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
@@ -237,28 +263,28 @@ func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.W
 				continue
 			}
 			if response, found := responseFromEvent(event); found {
-				return response, nil
+				return response, handler.holdAnswer(len(response.body)), nil
 			}
 			continue
 		case <-ticker.C:
 		case <-ctx.Done():
-			return nodeResponse{}, ctx.Err()
+			return nodeResponse{}, nil, ctx.Err()
 		}
 		if status, err := handler.executionStatus(ctx, tenant, record.ID); err == nil && terminal(status) {
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{responses: true, first: true})
 			if err != nil {
-				return nodeResponse{}, errMCPAnswerUnread
+				return nodeResponse{}, nil, errMCPAnswerUnread
 			}
 			if response, found := triggerResponse(finished.NodeRuns, binding.NodeID); found {
-				return response, nil
+				return response, held, nil
 			}
 			if finished.Status != execution.StatusSucceeded {
-				return nodeResponse{}, errMCPWorkflowFailed
+				return nodeResponse{}, held, errMCPWorkflowFailed
 			}
-			return nodeResponse{}, errMCPNoAnswer
+			return nodeResponse{}, held, errMCPNoAnswer
 		}
 		if time.Now().After(deadline) {
-			return nodeResponse{}, fmt.Errorf("%w (%s)", errMCPTimeout, handler.limits.ResponseTimeout)
+			return nodeResponse{}, nil, fmt.Errorf("%w (%s)", errMCPTimeout, handler.limits.ResponseTimeout)
 		}
 	}
 }

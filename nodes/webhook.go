@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -1027,6 +1028,9 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// The first item's response is the one the caller receives, which is
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
+			if err := holdAnswer(ctx, len(body)); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
 			if len(repeated) > 0 {
 				response[webhook.RepeatedHeadersKey] = repeated
@@ -1054,6 +1058,19 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		}
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// largeAnswer is from how much text on an answer is asked for.
+const largeAnswer = 256 << 10
+
+// holdAnswer asks for the memory of a large answer: the run has it as its
+// response until it is written, beside the one the caller is sent.
+func holdAnswer(ctx context.Context, size int) error {
+	if size < largeAnswer {
+		return nil
+	}
+	account, bytes := runmemory.From(ctx), int64(size)
+	return account.Need(ctx, runmemory.Ask{Data: 2 * bytes, Save: account.Saving(0, bytes)})
 }
 
 // respondHeaders reads the node's header list: one value of every name, and

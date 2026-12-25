@@ -180,27 +180,6 @@ func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (
 	return reads, held, err
 }
 
-// GetToAnswer is GetDecoded for a caller that answers somebody with the run, who
-// may be slow (see HoldAnswer).
-func (service *Service) GetToAnswer(ctx context.Context, tenant repository.TenantScope, executionID string) (record execution.Record, held *runmemory.Account, err error) {
-	if store, ok := service.executions.(runDataStore); ok && service.memory != nil {
-		total, err := store.DataTotal(ctx, tenant, executionID)
-		if err != nil && !errors.Is(err, repository.ErrNotFound) {
-			return execution.Record{}, nil, err
-		}
-		if total*decodedCopies > smallRead {
-			if held, err = service.takeToRead(ctx, service.memory.Reader(), total*decodedCopies); err != nil {
-				return execution.Record{}, nil, err
-			}
-		}
-	}
-	if record, err = service.Get(ctx, tenant, executionID); err != nil {
-		held.Close()
-		return execution.Record{}, nil, err
-	}
-	return record, held, nil
-}
-
 // takeToRead has an account take bytes for data that is read back.
 func (service *Service) takeToRead(ctx context.Context, account *runmemory.Account, bytes int64) (*runmemory.Account, error) {
 	waiting, cancel := context.WithTimeoutCause(ctx, readWait, ErrRunReadBusy)

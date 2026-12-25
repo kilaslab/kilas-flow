@@ -160,6 +160,10 @@ disk, or set `TMPDIR` to one. In a `tmpfs`, or with nowhere to write, the answer
 The largest run that can be downloaded is smaller then, and a slow download is cut off when a run
 needs its memory.
 
+An endpoint's or webhook's answer over 1 MB counts too, until its caller has it. A caller who takes
+nothing for 30 seconds is cut off, and so is a slow one after 30 seconds if a run needs the memory.
+For more than that, answer with a file, which is sent from storage.
+
 ## Measure your own
 
 You need the repository and a PostgreSQL server:
