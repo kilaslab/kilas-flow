@@ -81,7 +81,7 @@ func TestGeneratedExampleLoads(t *testing.T) {
 	if cfg.Server.Port != 8080 {
 		t.Errorf("example server.port = %d, want 8080", cfg.Server.Port)
 	}
-	if cfg.Execution.MaxConcurrent != 0 {
-		t.Errorf("example execution.max_concurrent = %d, want 0, which the server settles itself", cfg.Execution.MaxConcurrent)
+	if cfg.Execution.MaxConcurrent != 10 {
+		t.Errorf("example execution.max_concurrent = %d, want 10", cfg.Execution.MaxConcurrent)
 	}
 }

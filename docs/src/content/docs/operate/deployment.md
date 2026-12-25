@@ -167,8 +167,8 @@ has `singleProcessOOMKill`), so leave more room there.
 | Memory limit | What fits |
 | --- | --- |
 | 256 MiB | Everyday workflows, Code steps included |
-| 128 MiB | The same with less data at once. The smallest size for Code steps. |
-| 64 or 96 MiB | Small workflows without Code steps. The server logs a warning. |
+| 128 MiB | The same with less data at once. The smallest size we recommend. |
+| 64 or 96 MiB | Small workflows without Code steps. Larger runs can end the server, and it logs a warning. |
 
 A start with these values for Kubernetes, as part of the container's entry:
 
@@ -200,10 +200,12 @@ volumeMounts:
 - **CPU.** With little CPU, a busy server answers its health checks late. Kubernetes gives them
   one second by default and restarts the pod after three misses, so set `timeoutSeconds`. A CPU
   limit is optional.
-- **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs than one
-  per 64 MiB, even if the machine has many, and runs fewer workflows at once below 128 MiB: 3 at
-  96 and 2 at 64. The log says so at the start. `GOMAXPROCS`, `code.javascript_max_concurrent`
-  and `execution.max_concurrent` set other numbers.
+- **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs and script
+  processes than one per 64 MiB, even if the machine has many. The log says so at the start.
+  `GOMAXPROCS` and `code.javascript_max_concurrent` set other numbers.
+- **Below 128 MiB**, set `execution.max_concurrent` to 4 if your runs are few but heavy. Workflows
+  that mostly wait for other services get slower by it. Go no lower if workflows of this server call each
+  other over HTTP, because each call takes a place of its own. The Execute Workflow step takes none.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.

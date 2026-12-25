@@ -660,13 +660,11 @@ This section bounds workflow runs.
 
 ### execution.max_concurrent
 
-`KILASFLOW_EXECUTION_MAX_CONCURRENT` (integer). Default: `0`.
+`KILASFLOW_EXECUTION_MAX_CONCURRENT` (integer). Default: `10`.
 
 Bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always writes on one connection. Zero
-means 10, or fewer in a container with less than 128 MiB of memory: 3 at
-96 MiB and 2 at 64 MiB.
+raises the pool with it; SQLite always writes on one connection.
 
 ### execution.default_timeout
 

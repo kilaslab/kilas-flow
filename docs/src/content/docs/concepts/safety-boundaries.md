@@ -164,8 +164,8 @@ settings. `code.javascript_enabled: false` turns the node off.
 
 Scripts run in **workers**, processes of their own, and never in the server:
 
-- A worker serves one tenant. There are at most `code.javascript_max_concurrent`, one for each
-  CPU by default.
+- A worker serves one tenant. There are at most `code.javascript_max_concurrent`: by default one for
+  each CPU, and no more than one per 64 MiB of the container's memory.
 - It has none of the server's settings or secrets in its environment.
 - It ends after five idle minutes or a thousand runs.
 - A worker that runs over twice its time limit plus five seconds is killed.

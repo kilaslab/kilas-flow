@@ -427,11 +427,9 @@ branding:
 execution:
   # MaxConcurrent bounds how many workflow runs execute at once. The
   # PostgreSQL pool derives from it (workers plus headroom), so raising it
-  # raises the pool with it; SQLite always writes on one connection. Zero
-  # means 10, or fewer in a container with less than 128 MiB of memory: 3 at
-  # 96 MiB and 2 at 64 MiB.
+  # raises the pool with it; SQLite always writes on one connection.
   # Env: KILASFLOW_EXECUTION_MAX_CONCURRENT
-  max_concurrent: 0
+  max_concurrent: 10
   # DefaultTimeout bounds one workflow run end to end, for a workflow that
   # names no executionTimeout of its own. Two minutes rather than one: an
   # AI agent on a local or reasoning model routinely spends longer than a

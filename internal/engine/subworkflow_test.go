@@ -197,8 +197,8 @@ func TestASubWorkflowRunsAndReturnsItsItems(t *testing.T) {
 	}
 }
 
-// A small container has two places for runs. Two runs that each wait for the
-// workflow they call fill both, and what they wait for has to work all the same.
+// A server may have as few places for runs as its owner likes. Runs that each wait
+// for the workflow they call fill them, and what they wait for works all the same.
 func TestCallersThatFillEveryPlaceDoNotWaitForEachOther(t *testing.T) {
 	const places = 2
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)

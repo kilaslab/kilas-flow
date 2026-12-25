@@ -10,34 +10,34 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 )
 
-func TestASmallContainerGetsTheCPUsAndRunsThatFitItsMemory(t *testing.T) {
+func TestASmallContainerGetsTheCPUsThatFitItsMemory(t *testing.T) {
 	const mib = 1 << 20
 	for _, test := range []struct {
-		container      int64
-		seen           int
-		cpus, js, runs int
+		container int64
+		seen      int
+		cpus, js  int
 	}{
-		{64 * mib, 32, 2, 1, 2},
-		{96 * mib, 32, 2, 1, 3},
-		{128 * mib, 32, 2, 2, 10},
-		{256 * mib, 32, 4, 4, 10},
-		{512 * mib, 32, 8, 8, 10},
-		{1024 * mib, 32, 16, 16, 10},
-		{4096 * mib, 32, 32, 32, 10},
+		{64 * mib, 32, 2, 1},
+		{96 * mib, 32, 2, 1},
+		{128 * mib, 32, 2, 2},
+		{256 * mib, 32, 4, 4},
+		{512 * mib, 32, 8, 8},
+		{1024 * mib, 32, 16, 16},
+		{4096 * mib, 32, 32, 32},
 		// Never more than the CPU limit and the machine give.
-		{128 * mib, 1, 1, 1, 10},
-		{512 * mib, 2, 2, 2, 10},
-		{1024 * mib, 1, 1, 1, 10},
+		{128 * mib, 1, 1, 1},
+		{512 * mib, 2, 2, 2},
+		{1024 * mib, 1, 1, 1},
 		// Smaller than the server itself.
-		{16 * mib, 32, 2, 1, 2},
-		{1, 1, 1, 1, 2},
+		{16 * mib, 32, 2, 1},
+		{1, 1, 1, 1},
 		// No memory limit.
-		{0, 32, 32, 32, 10},
-		{0, 1, 1, 1, 10},
+		{0, 32, 32, 32},
+		{0, 1, 1, 1},
 	} {
-		if cpus, js, runs := cpusFor(test.container, test.seen, 2), cpusFor(test.container, test.seen, 1), runsFor(test.container); cpus != test.cpus || js != test.js || runs != test.runs {
-			t.Errorf("%d MiB and %d CPUs give %d CPUs, %d scripts and %d runs, want %d, %d and %d",
-				test.container/mib, test.seen, cpus, js, runs, test.cpus, test.js, test.runs)
+		if cpus, js := cpusFor(test.container, test.seen, 2), cpusFor(test.container, test.seen, 1); cpus != test.cpus || js != test.js {
+			t.Errorf("%d MiB and %d CPUs give %d CPUs and %d scripts, want %d and %d",
+				test.container/mib, test.seen, cpus, js, test.cpus, test.js)
 		}
 	}
 }
@@ -58,26 +58,24 @@ func TestWhatIsSetIsLeftAsItIs(t *testing.T) {
 	t.Setenv("GOMAXPROCS", "")
 
 	cfg, said := fit(96<<20, nil)
-	if got := runtime.GOMAXPROCS(0); got != 2 || cfg.Code.JavaScriptMaxConcurrent != 1 || cfg.Execution.MaxConcurrent != 3 {
-		t.Errorf("96 MiB: %d CPUs, %d scripts, %d runs", got, cfg.Code.JavaScriptMaxConcurrent, cfg.Execution.MaxConcurrent)
+	if got := runtime.GOMAXPROCS(0); got != 2 || cfg.Code.JavaScriptMaxConcurrent != 1 {
+		t.Errorf("96 MiB: %d CPUs, %d scripts", got, cfg.Code.JavaScriptMaxConcurrent)
 	}
-	for _, want := range []string{"GOMAXPROCS", "execution.max_concurrent", "less than 128 MiB"} {
+	for _, want := range []string{"set GOMAXPROCS", "less than 128 MiB"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the log does not say %q:\n%s", want, said)
 		}
 	}
 
-	cfg, _ = fit(96<<20, func(cfg *config.Config) {
-		cfg.Code.JavaScriptMaxConcurrent, cfg.Execution.MaxConcurrent = 5, 20
-	})
-	if cfg.Code.JavaScriptMaxConcurrent != 5 || cfg.Execution.MaxConcurrent != 20 {
-		t.Errorf("set to 5 scripts and 20 runs, it is %d and %d", cfg.Code.JavaScriptMaxConcurrent, cfg.Execution.MaxConcurrent)
+	cfg, _ = fit(96<<20, func(cfg *config.Config) { cfg.Code.JavaScriptMaxConcurrent = 5 })
+	if cfg.Code.JavaScriptMaxConcurrent != 5 {
+		t.Errorf("set to 5 scripts, it is %d", cfg.Code.JavaScriptMaxConcurrent)
 	}
 
 	for _, container := range []int64{0, 512 << 20, 8 << 30} {
 		cfg, said = fit(container, nil)
-		if got := runtime.GOMAXPROCS(0); got != 8 || cfg.Execution.MaxConcurrent != config.DefaultConcurrency || cfg.Code.JavaScriptMaxConcurrent != 8 || said != "" {
-			t.Errorf("%d MiB: %d CPUs, %d scripts, %d runs, and the log says %q", container>>20, got, cfg.Code.JavaScriptMaxConcurrent, cfg.Execution.MaxConcurrent, said)
+		if got := runtime.GOMAXPROCS(0); got != 8 || cfg.Code.JavaScriptMaxConcurrent != 8 || said != "" {
+			t.Errorf("%d MiB: %d CPUs, %d scripts, and the log says %q", container>>20, got, cfg.Code.JavaScriptMaxConcurrent, said)
 		}
 	}
 

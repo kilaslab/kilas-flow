@@ -116,8 +116,9 @@ type expander struct {
 }
 
 // expanding bounds the batches of the whole process that are being expanded and
-// are not counted yet.
-var expanding = make(chan struct{}, max(2, runtime.GOMAXPROCS(0)))
+// are not counted yet. Asked for with the first, since the server settles as it
+// starts how many CPUs it uses.
+var expanding = sync.OnceValue(func() chan struct{} { return make(chan struct{}, max(2, runtime.GOMAXPROCS(0))) })
 
 func newExpander(l limits, allowed func() int64, exceeded func()) (*expander, error) {
 	// The library's own decompressor is bounded only when a client makes it, so
@@ -148,8 +149,9 @@ func (e *expander) Decompress(source []byte, codec kgo.CompressionCodecType) ([]
 	if !e.count(nil, 1) {
 		return nil, errExpanded
 	}
-	expanding <- struct{}{}
-	defer func() { <-expanding }()
+	turns := expanding()
+	turns <- struct{}{}
+	defer func() { <-turns }()
 	expanded, err := e.inner.Decompress(source, codec)
 	if err != nil || len(expanded) == 0 {
 		return expanded, err

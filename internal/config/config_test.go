@@ -368,12 +368,9 @@ func TestThePostgresPoolCoversTheDefaultWorkerCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.Execution.MaxConcurrent != 0 {
-		t.Errorf("Execution.MaxConcurrent = %d, want 0, which the server settles by the container's memory", cfg.Execution.MaxConcurrent)
-	}
-	if cfg.Database.MaxOpenConns <= DefaultConcurrency {
+	if cfg.Database.MaxOpenConns <= cfg.Execution.MaxConcurrent {
 		t.Errorf("Database.MaxOpenConns = %d with %d workers: the workers queue on the pool",
-			cfg.Database.MaxOpenConns, DefaultConcurrency)
+			cfg.Database.MaxOpenConns, cfg.Execution.MaxConcurrent)
 	}
 	if cfg.Database.MaxIdleConns != cfg.Database.MaxOpenConns {
 		t.Errorf("Database.MaxIdleConns = %d, want it to match the open bound of %d",
