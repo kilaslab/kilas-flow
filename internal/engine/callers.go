@@ -8,10 +8,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
-// callers are the runs in the queue whose callers wait for them in this process. When
-// half of its caller's time is over, one of a workflow with small runs goes before the
-// other runs of its tenant: it holds them up for a moment only. A server that keeps up
-// runs everything in the order it came.
+// callers are the runs in the queue whose callers wait for them in this process. After
+// callerWaits, one of a workflow with small runs goes before the other runs of its
+// tenant: it holds them up for a moment only, and many callers give up after a few
+// seconds. A server with a shorter queue runs everything in the order it came.
 type callers struct {
 	mu      sync.Mutex
 	waiting []*caller // oldest first
@@ -24,6 +24,9 @@ type caller struct {
 }
 
 const (
+	// callerWaits is how long such a run waits in its turn, or half of its caller's time
+	// if that is less.
+	callerWaits = 2 * time.Second
 	// othersWait is how long the others of the tenant may wait while callers' runs go
 	// first. After that the oldest is next, whoever it is, so the others do not fall
 	// behind however long callers keep coming.
@@ -39,7 +42,7 @@ func (service *Service) Awaited(tenantID, executionID, workflowID string, most t
 	callers := &service.callers
 	callers.mu.Lock()
 	defer callers.mu.Unlock()
-	waits := &caller{tenant: tenantID, run: executionID, workflow: workflowID, first: time.Now().Add(most / 2)}
+	waits := &caller{tenant: tenantID, run: executionID, workflow: workflowID, first: time.Now().Add(min(callerWaits, most/2))}
 	callers.waiting = append(callers.waiting, waits)
 	return func() {
 		callers.mu.Lock()
