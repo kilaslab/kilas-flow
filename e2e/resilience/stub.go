@@ -81,7 +81,7 @@ func (stub *Stub) call(w http.ResponseWriter, r *http.Request) {
 	stub.mu.Unlock()
 	if ms, _ := strconv.Atoi(query.Get("ms")); ms > 0 {
 		select {
-		case <-time.After(time.Duration(min(ms, 60000)) * time.Millisecond):
+		case <-time.After(time.Duration(min(ms, 180000)) * time.Millisecond):
 		case <-r.Context().Done():
 			return
 		}

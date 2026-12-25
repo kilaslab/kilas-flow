@@ -468,7 +468,8 @@ func TestAnInlineRunThatWaitsAfterAllIsParked(t *testing.T) {
 		reads := h.reading(t)
 		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
-			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(100 * time.Millisecond)}
+			// Long enough to be seen waiting on a busy machine.
+			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(time.Second)}
 		}
 		active := h.activate(t, endpointDocument("Waits after all", automaticEndpoint("/waits", nil),
 			readingNode("look"), acts.node("wait"), respondNode(`{"ok":true}`, 200)))
