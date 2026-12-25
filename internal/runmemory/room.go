@@ -111,6 +111,9 @@ func (pool *Pool) WhenRoom(run string, most int64, since time.Time, call func())
 	defer pool.mu.Unlock()
 	waits := &room{run: run, most: most, since: since, call: call}
 	pool.rooms = slices.DeleteFunc(pool.rooms, func(other *room) bool { return other.run == run })
+	if run == pool.madeFor {
+		pool.madeMost = most
+	}
 	at, _ := slices.BinarySearchFunc(pool.rooms, since, func(other *room, since time.Time) int { return other.since.Compare(since) })
 	pool.rooms = slices.Insert(pool.rooms, at, waits)
 	pool.settle()
@@ -123,22 +126,27 @@ func (pool *Pool) NoRoom(run string) {
 	pool.rooms = slices.DeleteFunc(pool.rooms, func(other *room) bool { return other.run == run })
 }
 
-// MakeRoom makes room for a run until it is called with another, or with none. Those
-// that begin with much wait until then, and so do those that began with little before
-// they hold much, and all but a few bodies. Runs with little data go on as ever, and
-// so do the large ones that are under way.
-func (pool *Pool) MakeRoom(run string) {
+// MakeRoom makes room for a run that is expected to take most, until it is called with
+// another, or with none. Those that begin with much wait until then, and so do those
+// that began with little before they hold much, and all but a few bodies. Runs with
+// little data go on as ever, and so do the large ones that are under way, and answers.
+// A reader goes on that fits beside what the run needs.
+func (pool *Pool) MakeRoom(run string, most int64) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
-	pool.madeFor = run
+	pool.madeFor, pool.madeMost = run, most
 	pool.settle()
 }
 
 // makesRoom reports whether the account's run has to wait before it holds much, for
 // the one that room is made for. An error workflow does not: the run that failed gives
-// nothing back before it ends.
+// nothing back before it ends. Nor does the answer of a run that is over, and settle
+// has a reader wait where it is in the way.
 func (account *Account) makesRoom() bool {
 	pool := account.pool
+	if account.answer || account.reader {
+		return false
+	}
 	return pool.madeFor != "" && pool.madeFor != account.run && !account.counted() && account.failed == nil
 }
 

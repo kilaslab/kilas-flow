@@ -19,7 +19,7 @@ func (service *Service) RoomToAnswer(ctx context.Context, bytes int64, first boo
 	}
 	account, wait := service.memory.Reader(), readWait
 	if first {
-		account, wait = service.memory.Account(), answerWait
+		account, wait = service.memory.Answer(), answerWait
 	}
 	held, err = service.takeToRead(ctx, account, bytes*decodedCopies, wait)
 	return reads, held, err

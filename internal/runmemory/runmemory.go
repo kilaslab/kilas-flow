@@ -33,6 +33,7 @@
 //     each other and for memory, a few seconds (see Body).
 //  6. A run that is to begin and has waited for long may have room made for it:
 //     those that hold little wait before they hold much, for a while (see MakeRoom).
+//     Who waits for the answer of a run does not, nor does a reader who fits beside.
 //  7. A wait ends with its context, and after longestWait in any case, for what
 //     the pool cannot see, such as a run that waits for the answer of another.
 //
@@ -96,9 +97,11 @@ type Pool struct {
 	asking, savers []*waiter
 	bodies         lines
 	// rooms are the runs that are to begin when there is room, the one that waits
-	// for longest first (see WhenRoom), and madeFor is which of them room is made for.
-	rooms   []*room
-	madeFor string
+	// for longest first (see WhenRoom), and madeFor is which of them room is made for,
+	// which is expected to take madeMost.
+	rooms    []*room
+	madeFor  string
+	madeMost int64
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -125,6 +128,8 @@ type Account struct {
 	closed bool
 	// reader is set for one who reads a finished run back.
 	reader bool
+	// answer is set for one who waits for a run (see Answer).
+	answer bool
 	// busy is set once a step of the run was turned away (see TurnedAway).
 	busy bool
 	// body is set while it is a request's (see Body), and came is what a run got
@@ -174,6 +179,17 @@ func (pool *Pool) Reader() *Account {
 	account := pool.Account()
 	if account != nil {
 		account.reader = true
+	}
+	return account
+}
+
+// Answer is an account for somebody who waits for a run and hears how it ended, or how
+// it goes on after a wait. It counts as a run's that is under way: the run is of no use
+// without it.
+func (pool *Pool) Answer() *Account {
+	account := pool.Account()
+	if account != nil {
+		account.answer = true
 	}
 	return account
 }
@@ -560,8 +576,12 @@ func (pool *Pool) settle() {
 		return true
 	}
 	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
-	// What the runs that still wait will need once the others are done.
+	// What the runs that still wait will need once the others are done, and the one
+	// that room is made for once it begins.
 	needed := int64(0)
+	if pool.madeFor != "" {
+		needed = pool.madeMost + max(saves, pool.batch())
+	}
 	for _, waiting := range pool.asking {
 		if account, ask := waiting.account, waiting.asks(saves); !account.reader {
 			needed = max(needed, account.holds()+ask.Data-ask.Back+max(saves, ask.Save))

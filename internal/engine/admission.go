@@ -187,7 +187,7 @@ func (service *Service) makeRoom(claimCtx, runCtx context.Context) {
 		}
 		began := time.Now()
 		service.log.Debug("room is made for a run that waits in the queue for memory", "execution", run.id, "waited", waited)
-		service.memory.MakeRoom(run.id)
+		service.memory.MakeRoom(run.id, service.shortage.need(run.id))
 		enough := time.NewTimer(min(waited/3, roomFor))
 		for made := false; !made; {
 			select {
@@ -212,7 +212,7 @@ func (service *Service) makeRoom(claimCtx, runCtx context.Context) {
 			}
 		}
 		enough.Stop()
-		service.memory.MakeRoom("")
+		service.memory.MakeRoom("", 0)
 		next = time.Now().Add(2 * time.Since(began))
 	}
 }

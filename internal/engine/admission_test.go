@@ -329,3 +329,20 @@ func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
 		t.Errorf("%d runs are queued, want one, %v", len(page.Records), err)
 	}
 }
+
+// Who waits for a run that is over gets its answer while room is made for another run.
+func TestAnswersGoOnWhileRoomIsMadeForARun(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.pool.MakeRoom("another", 40*megabyte)
+	defer setup.pool.MakeRoom("", 0)
+	for name, first := range map[string]bool{"the first caller": true, "a reader": false} {
+		soon, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		if _, held, err := setup.service.RoomToAnswer(soon, 2*megabyte, first); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else {
+			held.Close()
+		}
+		cancel()
+	}
+	setup.idle(t)
+}

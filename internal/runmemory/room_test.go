@@ -61,7 +61,7 @@ func TestRoomIsMadeForOne(t *testing.T) {
 	grows.Hold(1000)
 	started := make(chan struct{})
 	pool.WhenRoom("it", 150*mb, time.Now(), func() { close(started) })
-	pool.MakeRoom("it")
+	pool.MakeRoom("it", 150*mb)
 
 	if err := small.TryTake(Ask{Data: mb / 2}); err != nil {
 		t.Errorf("a small run was refused: %v", err)
@@ -94,12 +94,49 @@ func TestRoomIsMadeForOne(t *testing.T) {
 		t.Errorf("the other did not wait: %v", err)
 	case <-time.After(20 * time.Millisecond):
 	}
-	pool.MakeRoom("")
+	pool.MakeRoom("", 0)
 	if err := <-grown; err != nil {
 		t.Errorf("the other got %v afterwards", err)
 	}
 	it.Close()
 	grows.Close()
 	small.Close()
+	pool.idle(t)
+}
+
+// Room that is made for a run takes nothing from who waits for a run that is over. One
+// who reads a run back goes on beside what the run needs, and otherwise waits.
+func TestAnswersGoOnWhileRoomIsMade(t *testing.T) {
+	pool := New(160*mb, true)
+	large := pool.Account()
+	if err := large.Take(t.Context(), Ask{Data: 20 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	pool.WhenRoom("it", 141*mb, time.Now(), func() {})
+	pool.MakeRoom("it", 100*mb)
+	answer, reader := pool.Answer(), pool.Reader()
+	if err := answer.TryTake(Ask{Data: 30 * mb}); err != nil {
+		t.Errorf("an answer had to wait: %v", err)
+	}
+	if err := reader.TryTake(Ask{Data: 20 * mb}); err != nil {
+		t.Errorf("a reader who fits beside the run had to wait: %v", err)
+	}
+	other := pool.Reader()
+	if err := other.TryTake(Ask{Data: 40 * mb}); !errors.Is(err, ErrBusy) {
+		t.Errorf("a reader took what the run needs: %v", err)
+	}
+	// It needs more than it did.
+	pool.WhenRoom("it", 135*mb, time.Now(), func() {})
+	if err := other.TryTake(Ask{Data: 8 * mb}); !errors.Is(err, ErrBusy) {
+		t.Errorf("a reader took what the run needs by now: %v", err)
+	}
+	pool.MakeRoom("", 0)
+	if err := other.TryTake(Ask{Data: 40 * mb}); err != nil {
+		t.Errorf("a reader had to wait afterwards: %v", err)
+	}
+	for _, account := range []*Account{large, answer, reader, other} {
+		account.Close()
+	}
+	pool.NoRoom("it")
 	pool.idle(t)
 }
