@@ -17,8 +17,10 @@ const (
 	// one of 256 MiB does nearly twice the work with four as it does with 32.
 	memoryPerCPU = 64 << 20
 
-	// smallestContainer has room for a script beside the server.
+	// smallestContainer has room for a script beside the server, and for the data
+	// of ten ordinary runs. In a smaller one runsBelow work at once.
 	smallestContainer = 128 << 20
+	runsBelow         = 4
 )
 
 // cpusFor is how many of the CPUs a container sees fit its memory, but at least
@@ -43,6 +45,9 @@ func fitContainer(cfg *config.Config, container int64, log *slog.Logger) {
 			"cpus", cpus, "seen", seen, "containerMiB", container>>20, "scripts", cfg.Code.JavaScriptMaxConcurrent)
 	}
 	if container > 0 && container < smallestContainer {
-		log.Warn("the container has less than 128 MiB of memory, which is enough for small workflows without Code steps", "containerMiB", container>>20)
+		cfg.LowerRuns(runsBelow)
+		log.Warn("the container has less than 128 MiB of memory, which is enough for small workflows without Code steps: "+
+			"set execution.max_concurrent to choose yourself how many run at once",
+			"containerMiB", container>>20, "atOnce", cfg.Execution.MaxConcurrent)
 	}
 }

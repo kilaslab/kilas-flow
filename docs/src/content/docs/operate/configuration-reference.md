@@ -664,7 +664,8 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always writes on one connection.
+raises the pool with it; SQLite always writes on one connection. In a
+container with less than 128 MiB of memory it is 4 unless it is set.
 
 ### execution.default_timeout
 

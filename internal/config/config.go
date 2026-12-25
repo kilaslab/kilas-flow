@@ -75,6 +75,11 @@ type Config struct {
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
 	MCP           MCP           `koanf:"mcp"`
+
+	// runsSet and poolSet are what an operator set of execution.max_concurrent and
+	// the connections to the database, for LowerRuns.
+	runsSet bool
+	poolSet Database
 }
 
 // MCP configures the address AI agents connect to, /mcp on this server.
@@ -801,7 +806,8 @@ type AI struct {
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs execute at once. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
-	// raises the pool with it; SQLite always writes on one connection.
+	// raises the pool with it; SQLite always writes on one connection. In a
+	// container with less than 128 MiB of memory it is 4 unless it is set.
 	// Env: KILASFLOW_EXECUTION_MAX_CONCURRENT. Default: 10.
 	MaxConcurrent int `koanf:"max_concurrent"`
 	// DefaultTimeout bounds one workflow run end to end, for a workflow that
@@ -1958,6 +1964,9 @@ func load(path string, mustExist bool) (Config, error) {
 		return Config{}, fmt.Errorf("load defaults: %w", err)
 	}
 
+	// Out of the defaults, so that a number somebody set can be told from the default.
+	k.Delete("execution.max_concurrent")
+
 	fileRead := false
 	if path != "" {
 		err := k.Load(file.Provider(path), yaml.Parser())
@@ -2006,6 +2015,10 @@ func load(path string, mustExist bool) (Config, error) {
 	// After the merge rather than before it, so an operator who raises only
 	// execution.max_concurrent sees the pool follow without also having to
 	// know that it exists.
+	cfg.poolSet = Database{Driver: cfg.Database.Driver, MaxOpenConns: cfg.Database.MaxOpenConns, MaxIdleConns: cfg.Database.MaxIdleConns}
+	if cfg.runsSet = k.Exists("execution.max_concurrent"); !cfg.runsSet {
+		cfg.Execution.MaxConcurrent = Default().Execution.MaxConcurrent
+	}
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
 	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
 
@@ -2015,6 +2028,18 @@ func load(path string, mustExist bool) (Config, error) {
 
 	warnUnknownKeys(cfg, fileKeys, suppliedBy, path, fileRead)
 	return cfg, nil
+}
+
+// LowerRuns has at most this many runs work at once, unless a number was set, and
+// the database pool follow where that was left open too. It reports whether that
+// changed anything.
+func (c *Config) LowerRuns(most int) bool {
+	if c.runsSet || c.Execution.MaxConcurrent <= most {
+		return false
+	}
+	c.Execution.MaxConcurrent = most
+	c.Database.MaxOpenConns, c.Database.MaxIdleConns = c.poolSet.PoolSize(most)
+	return true
 }
 
 // envValue maps one environment variable to a koanf path and value.

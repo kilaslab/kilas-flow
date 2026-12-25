@@ -61,7 +61,7 @@ func TestWhatIsSetIsLeftAsItIs(t *testing.T) {
 	if got := runtime.GOMAXPROCS(0); got != 2 || cfg.Code.JavaScriptMaxConcurrent != 1 {
 		t.Errorf("96 MiB: %d CPUs, %d scripts", got, cfg.Code.JavaScriptMaxConcurrent)
 	}
-	for _, want := range []string{"set GOMAXPROCS", "less than 128 MiB"} {
+	for _, want := range []string{"set GOMAXPROCS", "less than 128 MiB", "set execution.max_concurrent", "atOnce=4"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the log does not say %q:\n%s", want, said)
 		}
@@ -82,5 +82,43 @@ func TestWhatIsSetIsLeftAsItIs(t *testing.T) {
 	t.Setenv("GOMAXPROCS", "8")
 	if cfg, _ = fit(128<<20, nil); runtime.GOMAXPROCS(0) != 8 || cfg.Code.JavaScriptMaxConcurrent != 2 {
 		t.Errorf("GOMAXPROCS=8 gives %d CPUs and %d scripts, want 8, and the 2 scripts that fit", runtime.GOMAXPROCS(0), cfg.Code.JavaScriptMaxConcurrent)
+	}
+}
+
+// Below 128 MiB fewer runs work at once, and the connections to PostgreSQL follow.
+// A number that is set stays, also when it is the default's.
+func TestFewerRunsWorkAtOnceInAContainerThatHasNoRoomForThem(t *testing.T) {
+	before := runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(before)
+	for _, test := range []struct {
+		name        string
+		mib         int64
+		set         map[string]string
+		runs, conns int
+	}{
+		{name: "64 MiB", mib: 64, runs: 4, conns: 9},
+		{name: "127 MiB", mib: 127, runs: 4, conns: 9},
+		{name: "128 MiB", mib: 128, runs: 10, conns: 15},
+		{name: "no limit", mib: 0, runs: 10, conns: 15},
+		{name: "set to the default", mib: 64, set: map[string]string{"KILASFLOW_EXECUTION_MAX_CONCURRENT": "10"}, runs: 10, conns: 15},
+		{name: "set lower", mib: 64, set: map[string]string{"KILASFLOW_EXECUTION_MAX_CONCURRENT": "2"}, runs: 2, conns: 7},
+		{name: "connections set", mib: 64, set: map[string]string{"KILASFLOW_DATABASE_MAX_OPEN_CONNS": "20"}, runs: 4, conns: 20},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("KILASFLOW_DATABASE_DRIVER", "postgres")
+			t.Setenv("KILASFLOW_DATABASE_DSN", "postgres://localhost/kilasflow")
+			for name, value := range test.set {
+				t.Setenv(name, value)
+			}
+			cfg, err := config.Load("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fitContainer(&cfg, test.mib<<20, slog.New(slog.DiscardHandler))
+			if cfg.Execution.MaxConcurrent != test.runs || cfg.Database.MaxOpenConns != test.conns || cfg.Database.MaxIdleConns != test.conns {
+				t.Errorf("%d runs, %d connections and %d idle ones, want %d and %d",
+					cfg.Execution.MaxConcurrent, cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns, test.runs, test.conns)
+			}
+		})
 	}
 }

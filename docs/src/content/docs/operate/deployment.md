@@ -203,9 +203,10 @@ volumeMounts:
 - **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs and script
   processes than one per 64 MiB, even if the machine has many. The log says so at the start.
   `GOMAXPROCS` and `code.javascript_max_concurrent` set other numbers.
-- **Below 128 MiB**, set `execution.max_concurrent` to 4 if your runs are few but heavy. Workflows
-  that mostly wait for other services get slower by it. Go no lower if workflows of this server call each
-  other over HTTP, because each call takes a place of its own. The Execute Workflow step takes none.
+- **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
+  yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
+  server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
+  them all.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
