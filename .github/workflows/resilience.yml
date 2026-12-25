@@ -8,9 +8,10 @@ name: Resilience
 #   soak     weekly, or by hand for as long as a runner lives
 #
 # Not in ci.yml, because the paths filter there would have to be the whole
-# workflow's. Shared runners are slow at times, so nothing here fails for
-# being slow: the checks are about work that was lost, doubled or leaked, and
-# about a soak whose last hour is much worse than its first.
+# workflow's. Shared runners are slow at times, so hardly anything here fails
+# for being slow: the checks are about work that was lost, doubled or leaked, and
+# about a soak whose last hour is much worse than its first. The memory scenarios
+# want small runs answered within seconds.
 
 on:
   push:

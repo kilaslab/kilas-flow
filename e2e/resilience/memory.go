@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -22,20 +24,25 @@ const (
 	runMemory = 160
 	// mostMemory is what the server and its scripts may take, in bytes: that,
 	// what is counted in neither, and what the collector has yet to free.
-	mostMemory = 760 << 20
+	mostMemory = 650 << 20
 	// largeText is the size of one answer, and itemText of each of the three
 	// items that a script is handed.
 	largeText = 8 << 20
 	itemText  = 5 << 20
 	// silentCallers is how many callers ask for a large answer and take none of
-	// it, and droppedAfter how long after it was made such an answer may be held.
+	// it. The server gives each 30 seconds, and has no room for all at once.
 	silentCallers = 24
-	droppedAfter  = 50 * time.Second
+	droppedWithin = 2 * time.Minute
 	// scriptRuns is how many runs hand much data to a script at once.
 	scriptRuns = 10
-	// slowestSmall is how long a small run may take beside all that.
+	// slowestSmall is how long a small run may take beside all that: usually it
+	// is less than a fifth of a second.
 	slowestSmall = 5 * time.Second
 )
+
+// noMemory is in the message of every run that finds no memory. One that a
+// crash or another limit ended says something else.
+const noMemory = "run_memory_mb"
 
 func littleRunMemory(_ context.Context, bench *bench) error {
 	bench.Settings["execution"]["run_memory_mb"] = runMemory
@@ -45,31 +52,40 @@ func littleRunMemory(_ context.Context, bench *bench) error {
 // watched is what goes on beside a scenario: the most memory that the server
 // and its scripts take, and the slowest small run.
 type watched struct {
-	stop func()
-	done sync.WaitGroup
+	// tenant is the bench's, with addresses of its own: the load reads those of
+	// the other while this scenario adds some.
+	tenant *Tenant
+	stop   func()
+	done   sync.WaitGroup
 
 	mu      sync.Mutex
 	most    int64 // bytes
+	scripts bool  // whether a process of the server's was seen
 	asked   int
 	slowest time.Duration
 	wrong   []string
 }
 
 func (bench *bench) watch(ctx context.Context) (*watched, error) {
+	tenant := *bench.tenant
+	tenant.Workflows, tenant.Webhooks = maps.Clone(tenant.Workflows), maps.Clone(tenant.Webhooks)
 	small := chain("Small", webhookNode("small", "POST", "lastNode"), set("answer", object{"key": expr("$json.body.key")}))
-	if err := saveWorkflow(ctx, bench.tenant, "small", small, true); err != nil {
+	if err := saveWorkflow(ctx, &tenant, "small", small, true); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	watched := &watched{stop: cancel}
+	watched := &watched{tenant: &tenant, stop: cancel}
 	watched.done.Go(func() {
 		for ctx.Err() == nil {
-			taken := int64(0)
+			taken, scripts := int64(0), false
 			for _, process := range bench.Processes() {
-				taken += residentOf(process.PID())
+				own, children := memoryOf(process.PID())
+				taken += own + children
+				scripts = scripts || children > 0
 			}
 			watched.mu.Lock()
 			watched.most = max(watched.most, taken)
+			watched.scripts = watched.scripts || scripts
 			watched.mu.Unlock()
 			pause(ctx, 50*time.Millisecond)
 		}
@@ -78,7 +94,7 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 		for sequence := 0; ctx.Err() == nil; sequence++ {
 			watched.done.Go(func() {
 				key, began := fmt.Sprintf("small-%05d", sequence), time.Now()
-				reply, err := deliver(context.WithoutCancel(ctx), bench.tenant, "small", object{"key": key})
+				reply, err := deliver(context.WithoutCancel(ctx), watched.tenant, "small", object{"key": key})
 				watched.mu.Lock()
 				defer watched.mu.Unlock()
 				watched.asked++
@@ -93,15 +109,15 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 	return watched, nil
 }
 
-// judge ends the watch and checks what it saw. The server may take most bytes.
-func (watched *watched) judge(bench *bench, most int64) {
+// judge ends the watch and checks what it saw.
+func (watched *watched) judge(bench *bench) {
 	watched.stop()
 	watched.done.Wait()
 	bench.report.Facts["mostMiB"], bench.report.Facts["smallRuns"], bench.report.Facts["slowestSmallSeconds"] = watched.most>>20, watched.asked, watched.slowest.Seconds()
 	fmt.Printf("  at most %d MiB, %d small runs, the slowest took %.1fs\n", watched.most>>20, watched.asked, watched.slowest.Seconds())
 	var err error
-	if watched.most > most {
-		err = fmt.Errorf("%d MiB, want at most %d", watched.most>>20, most>>20)
+	if watched.most == 0 || watched.most > mostMemory {
+		err = fmt.Errorf("%d MiB, want some and at most %d", watched.most>>20, mostMemory>>20)
 	}
 	bench.report.check("the server kept to its memory", err)
 	err = nil
@@ -113,41 +129,43 @@ func (watched *watched) judge(bench *bench, most int64) {
 	bench.report.check("small runs were answered all the while", err)
 }
 
-// residentOf is the memory a process and its children take.
-func residentOf(pid int) (bytes int64) {
+// memoryOf is the memory that a process and its children have to themselves,
+// which leaves out the program that they share.
+func memoryOf(pid int) (own, children int64) {
 	directory := fmt.Sprintf("/proc/%d", pid)
 	status, err := os.ReadFile(directory + "/status")
 	if err != nil {
-		return 0
+		return 0, 0
 	}
-	if _, after, found := strings.Cut(string(status), "VmRSS:"); found {
+	if _, after, found := strings.Cut(string(status), "RssAnon:"); found {
 		kilobytes, _ := strconv.ParseInt(strings.Fields(after)[0], 10, 64)
-		bytes = kilobytes << 10
+		own = kilobytes << 10
 	}
 	threads, _ := os.ReadDir(directory + "/task")
 	for _, thread := range threads {
-		children, _ := os.ReadFile(directory + "/task/" + thread.Name() + "/children")
-		for child := range strings.FieldsSeq(string(children)) {
+		list, _ := os.ReadFile(directory + "/task/" + thread.Name() + "/children")
+		for child := range strings.FieldsSeq(string(list)) {
 			if number, err := strconv.Atoi(child); err == nil {
-				bytes += residentOf(number)
+				its, below := memoryOf(number)
+				children += its + below
 			}
 		}
 	}
-	return bytes
+	return own, children
 }
 
 // askAndTakeNothing sends silentCallers requests for a large answer, reads
-// nothing for a while, and wants the server to have let go of them by then.
+// nothing, and wants the server to let go of them.
 func askAndTakeNothing(ctx context.Context, bench *bench) error {
 	watched, err := bench.watch(ctx)
 	if err != nil {
 		return err
 	}
+	defer watched.stop()
 	large := chain("Large", webhookNode("large", "POST", "lastNode"), set("answer", object{"text": expr(fmt.Sprintf("'x'.repeat(%d)", largeText))}))
-	if err := saveWorkflow(ctx, bench.tenant, "large", large, true); err != nil {
+	if err := saveWorkflow(ctx, watched.tenant, "large", large, true); err != nil {
 		return err
 	}
-	bench.mayFail[bench.tenant.Workflows["large"]] = "memory"
 	host := strings.TrimPrefix(bench.BaseURL(), "http://")
 	var callers []net.Conn
 	defer func() {
@@ -165,28 +183,51 @@ func askAndTakeNothing(ctx context.Context, bench *bench) error {
 		if err := caller.(*net.TCPConn).SetReadBuffer(4 << 10); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(caller, "POST %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}", bench.tenant.Webhooks["large"], host); err != nil {
+		if _, err := fmt.Fprintf(caller, "POST %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nContent-Length: 2\r\nContent-Type: application/json\r\n\r\n{}", watched.tenant.Webhooks["large"], host); err != nil {
 			return err
 		}
 	}
-	pause(ctx, droppedAfter)
-	held, err := connectedTo(callers)
-	if err != nil {
+	began := time.Now()
+	err = eventually(ctx, droppedWithin, func() error {
+		held, err := connectedTo(callers)
+		if err == nil && held > 0 {
+			err = fmt.Errorf("%d of %d are still connected", held, silentCallers)
+		}
 		return err
-	}
-	bench.report.Facts["stillHeld"] = held
-	if held > silentCallers/3 {
-		err = fmt.Errorf("%d of %d were still connected after %s", held, silentCallers, droppedAfter)
-	}
+	})
+	bench.report.Facts["lastDroppedSeconds"] = time.Since(began).Seconds()
 	bench.report.check("a caller who takes nothing is dropped", err)
 
+	// What the system took for them says how each was answered.
+	begun, failed, told := 0, 0, map[int]int{}
+	for _, caller := range callers {
+		_ = caller.SetReadDeadline(time.Now().Add(5 * time.Second))
+		line, _ := bufio.NewReader(caller).ReadString('\n')
+		status := 0
+		_, _ = fmt.Sscanf(line, "HTTP/1.1 %d", &status)
+		told[status]++
+		switch status {
+		case http.StatusOK:
+			begun++
+		case http.StatusInternalServerError:
+			failed++
+		}
+	}
+	bench.report.Facts["silentCallersTold"] = fmt.Sprint(told)
+	err = nil
+	if begun < silentCallers/4 || told[0] > 0 {
+		err = fmt.Errorf("they were answered %v (0 is not at all), want 200 for %d or more", told, silentCallers/4)
+	}
+	bench.report.check("there was an answer that they did not take", err)
+
 	// One who does take it gets all of it.
-	reply, err := deliver(ctx, bench.tenant, "large", object{})
+	reply, err := deliver(ctx, watched.tenant, "large", object{})
 	if err == nil && len(reply.Body) < largeText {
 		err = fmt.Errorf("%d bytes", len(reply.Body))
 	}
 	bench.report.check("the next caller gets the whole answer", err)
-	watched.judge(bench, mostMemory)
+	bench.toldFailed[watched.tenant.Workflows["large"]] = failed
+	watched.judge(bench)
 	return nil
 }
 
@@ -218,23 +259,23 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	if err != nil {
 		return err
 	}
+	defer watched.stop()
 	scripts := chain("Scripts", webhookNode("scripts", "POST", "lastNode"),
 		javascript("items", "return [{json: {}}, {json: {}}, {json: {}}];"),
 		set("texts", object{"text": expr(fmt.Sprintf("'x'.repeat(%d)", itemText))}),
 		javascript("read", fmt.Sprintf(`if (items.some((item) => item.json.text.length !== %d)) throw new Error('part of the data is missing');
 			return [{json: {read: items.length}}];`, itemText)))
-	if err := saveWorkflow(ctx, bench.tenant, "scripts", scripts, true); err != nil {
+	if err := saveWorkflow(ctx, watched.tenant, "scripts", scripts, true); err != nil {
 		return err
 	}
-	bench.mayFail[bench.tenant.Workflows["scripts"]] = "memory"
-	succeeded := 0
+	succeeded, failed := 0, 0
 	var wrong []string
 	for range 3 {
 		var runs sync.WaitGroup
 		var mu sync.Mutex
 		for range scriptRuns {
 			runs.Go(func() {
-				reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, bench.tenant.Webhooks["scripts"], object{})
+				reply, err := newAPI(bench.tenant.Client.base, "").send(ctx, http.MethodPost, watched.tenant.Webhooks["scripts"], object{})
 				mu.Lock()
 				defer mu.Unlock()
 				switch {
@@ -242,7 +283,9 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 					wrong = append(wrong, err.Error())
 				case reply.Status/100 == 2 && strings.Contains(string(reply.Body), `"read":3`):
 					succeeded++
-				case reply.Status/100 == 2:
+				case reply.Status == http.StatusInternalServerError:
+					failed++
+				case reply.Status != http.StatusServiceUnavailable:
 					wrong = append(wrong, reply.text())
 				}
 			})
@@ -259,29 +302,44 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 		err = errors.New(strings.Join(wrong[:min(3, len(wrong))], "\n"))
 	}
 	bench.report.check("scripts with much data take turns, and what they answer is right", err)
-	watched.judge(bench, mostMemory)
+	bench.toldFailed[watched.tenant.Workflows["scripts"]] = failed
+	watched.judge(bench)
+	err = nil
+	if !watched.scripts {
+		err = errors.New("no process of a script was seen, so what they took is in no count")
+	}
+	bench.report.check("the memory of the scripts was counted", err)
 	return nil
 }
 
-// checkMayFail wants the runs of these workflows that failed to say that it was
-// for want of what their name says.
-func (ledger *ledger) checkMayFail(ctx context.Context, tables Tables) error {
+// checkToldFailed wants the runs that failed to say that it was for want of
+// memory, and a caller to be told so by a 500 only if its run did fail: whoever
+// is told that sends the work again.
+func (ledger *ledger) checkToldFailed(ctx context.Context, tables Tables) error {
 	db, err := ledger.bench.openDatabase()
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	for workflow, reason := range ledger.bench.mayFail {
-		// The snapshot keeps only the beginning of a long text.
-		say, err := column(ctx, db, "SELECT id FROM executions WHERE CAST(error AS TEXT) LIKE '%"+reason+"%'")
-		if err != nil {
-			return err
-		}
+	// The snapshot keeps only the beginning of a long text.
+	refused, err := column(ctx, db, "SELECT id FROM executions WHERE CAST(error AS TEXT) LIKE '%"+noMemory+"%'")
+	if err != nil {
+		return err
+	}
+	for workflow, told := range ledger.bench.toldFailed {
+		failed := 0
 		for id, row := range tables["executions"] {
-			if row["workflow_id"] == workflow && row["status"] == "failed" && !slices.Contains(say, id) {
+			if row["workflow_id"] != workflow || row["status"] != "failed" {
+				continue
+			}
+			failed++
+			if !slices.Contains(refused, id) {
 				why, _ := column(ctx, db, "SELECT CAST(error AS TEXT) FROM executions WHERE id = '"+id+"'")
 				return fmt.Errorf("%s failed with %.400s", id, strings.Join(why, ""))
 			}
+		}
+		if told != failed {
+			return fmt.Errorf("%d callers were told that their run failed, and %d runs did", told, failed)
 		}
 	}
 	return nil
