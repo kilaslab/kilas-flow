@@ -1,0 +1,23 @@
+# Test branch only: the "Small pods" values of the deployment page in a real Kubernetes.
+name: Small pods
+on:
+  push:
+    branches: [test/small-pods-k8s]
+permissions:
+  contents: read
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t kilasflow:test .
+      - run: |
+          kind version; docker info | grep -i cgroup
+          kind create cluster --wait 120s
+          docker pull -q postgres:17-alpine
+          kind load docker-image kilasflow:test postgres:17-alpine
+          kubectl version
+      - run: python3 -u smallpods/run.py
+      - if: always()
+        run: kubectl get pods; kubectl get events | tail -40
