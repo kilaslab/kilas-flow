@@ -406,7 +406,13 @@ func renderExample(sections []section) string {
 				fmt.Fprintf(&b, "  # %s\n", line)
 			}
 			fmt.Fprintf(&b, "  # Env: %s\n", f.env)
-			fmt.Fprintf(&b, "  %s: %s\n", f.key, f.defValue)
+			// The default depends on the container, so a copy of the file must not set it.
+			if sec.name == "execution" && f.key == "max_concurrent" {
+				b.WriteString("  # ")
+			} else {
+				b.WriteString("  ")
+			}
+			fmt.Fprintf(&b, "%s: %s\n", f.key, f.defValue)
 		}
 		if sec.name == "database" {
 			b.WriteString(`

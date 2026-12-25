@@ -65,6 +65,10 @@ const (
 	// besideRunMemory is what the server needs beside that, however small the
 	// container is.
 	besideRunMemory = 128 << 20
+	// leastRunMemory is for a container that has less than that to give. The server
+	// takes about 100 MiB under load, so half of 128 MiB does not fit beside it.
+	// It is enough for a run of some thousand items.
+	leastRunMemory = 32 << 20
 	// unknownRunMemory is for a machine that does not say what it has.
 	unknownRunMemory = 2 << 30
 )
@@ -76,7 +80,8 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 	case configuredMB > 0:
 		return int64(configuredMB) << 20
 	case container > 0:
-		return min(int64(float64(container)*runMemoryShare), max(container/2, container-besideRunMemory))
+		small := max(container/4, min(container/2, leastRunMemory))
+		return min(int64(float64(container)*runMemoryShare), max(small, container-besideRunMemory))
 	case machine > 0:
 		return int64(float64(machine) * machineRunShare)
 	default:
