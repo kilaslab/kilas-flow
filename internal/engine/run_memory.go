@@ -286,8 +286,8 @@ func outputsText(outputs map[string]workflow.NodeOutput) int64 {
 	return size
 }
 
-// whole waits until there is memory for the texts of a whole run, and with write
-// for writing them at once. It refuses a run that never could.
+// whole asks for the memory for the texts of a whole run, and with write waits
+// until they can be written at once. It refuses a run that never could.
 func (memory *runMemory) whole(result Result, rows, write bool) (done func(), err error) {
 	if !memory.large() {
 		return func() {}, nil
@@ -303,8 +303,9 @@ func (memory *runMemory) whole(result Result, rows, write bool) (done func(), er
 		size = memory.account.Saving(0, size)
 	}
 	if !write {
-		// Whoever is answered from them holds them while the rows are saved.
-		if err := memory.account.Take(memory.ctx, runmemory.Ask{Data: size}); err != nil {
+		// Whoever is answered from them holds them while the rows are saved. Once
+		// those are, the answer is there as well, so nobody waits for this.
+		if err := memory.account.TryTake(runmemory.Ask{Data: size}); err != nil {
 			return func() {}, err
 		}
 		return func() { memory.account.Give(size) }, nil

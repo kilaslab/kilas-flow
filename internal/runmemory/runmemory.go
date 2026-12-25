@@ -20,7 +20,8 @@
 //  2. A run says how much its saves will take when it asks for the data that is
 //     saved (Ask.Save), and data is only given while the largest of these still
 //     fits beside it. So a save waits for other saves, and never for data. One
-//     that nobody foresaw goes ahead after a moment, when no other is under way.
+//     that nobody foresaw goes ahead when no other is under way, after a moment
+//     in which somebody may give data back.
 //  3. A run waits for data while a save or another large run goes on. When all
 //     that hold data wait for more, nobody would give any back: the last to
 //     come is refused, fails, and gives back what it holds.
@@ -106,6 +107,8 @@ func New(limit int64, apart bool) *Pool {
 type Account struct {
 	pool *Pool
 	data int64
+	// loan is the part of data that is borrowed (see Borrow).
+	loan int64
 	// save is the most that one of its saves takes, as far as it said.
 	save int64
 	// waits is how many of the run's steps wait for data.
@@ -125,6 +128,9 @@ type Ask struct {
 	Data, Back int64
 	// Save is what the largest save will take that this leads to.
 	Save int64
+	// loan is set for what a step only borrows (see Borrow). A run that is alone
+	// always gets that: where it has too little room for it, less is counted.
+	loan bool
 }
 
 // waiter is somebody who waits, until answer has why it was refused, or nil.
@@ -134,6 +140,8 @@ type waiter struct {
 	bytes   int64
 	since   time.Time
 	answer  chan error
+	// given is how much data it was given.
+	given int64
 }
 
 // Account is a new run's.
@@ -221,9 +229,15 @@ func (account *Account) Data() int64 {
 // Take asks for data. It waits while other large runs hold it, for as long as
 // ctx allows, and whatever ctx says takes what is there. The caller must not
 // have a save under way.
-func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
+func (account *Account) Take(ctx context.Context, ask Ask) error {
+	_, err := account.take(ctx, ask)
+	return err
+}
+
+// take is Take, and says how much data was given.
+func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused error) {
 	if account == nil {
-		return nil
+		return 0, nil
 	}
 	pool := account.pool
 	pool.mu.Lock()
@@ -235,13 +249,16 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 	}
 	if account.closed || !counted || ask.Data <= ask.Back && ask.Save <= account.save {
 		account.set(after, ask.Save)
+		if ask.loan {
+			account.loan += ask.Data
+		}
 		pool.settle()
 		pool.mu.Unlock()
-		return nil
+		return ask.Data, nil
 	}
-	if need := after + ask.Save; need > pool.limit {
+	if need := after - account.loan + ask.Save; need > pool.limit && !ask.loan {
 		pool.mu.Unlock()
-		return &TooMuch{Need: need, Limit: pool.limit}
+		return 0, &TooMuch{Need: need, Limit: pool.limit}
 	}
 	waiting := &waiter{account: account, ask: ask, answer: make(chan error, 1)}
 	pool.asking = append(pool.asking, waiting)
@@ -255,15 +272,18 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 	}()
 	select {
 	case err := <-waiting.answer:
-		return err
+		return waiting.given, err
 	default:
+	}
+	if leave, _ := ctx.Value(placeKey{}).(func() func()); leave != nil {
+		defer leave()()
 	}
 	limit := time.NewTimer(longestWait)
 	defer limit.Stop()
 	var ended error
 	select {
 	case err := <-waiting.answer:
-		return err
+		return waiting.given, err
 	case <-ctx.Done():
 		if ended = context.Cause(ctx); errors.Is(ended, context.DeadlineExceeded) {
 			// The step's time was up while it waited, and not at its work.
@@ -277,12 +297,13 @@ func (account *Account) Take(ctx context.Context, ask Ask) (refused error) {
 	place := slices.Index(pool.asking, waiting)
 	if place < 0 {
 		// Answered in the meantime.
-		return <-waiting.answer
+		err := <-waiting.answer
+		return waiting.given, err
 	}
 	pool.asking = slices.Delete(pool.asking, place, place+1)
 	account.wait(-1)
 	pool.settle()
-	return ended
+	return 0, ended
 }
 
 // TryTake is Take for somebody who has other work to do than to wait. It answers
@@ -297,13 +318,18 @@ func (account *Account) TryTake(ask Ask) error {
 // because others hold the memory is over, whatever becomes of the error on its
 // way (see TurnedAway).
 func (account *Account) Need(ctx context.Context, ask Ask) error {
-	err := account.Take(ctx, ask)
+	_, err := account.need(ctx, ask)
+	return err
+}
+
+func (account *Account) need(ctx context.Context, ask Ask) (given int64, err error) {
+	given, err = account.take(ctx, ask)
 	if errors.Is(err, ErrBusy) {
 		account.pool.mu.Lock()
 		account.busy = true
 		account.pool.mu.Unlock()
 	}
-	return err
+	return given, err
 }
 
 // TurnedAway is ErrBusy once a step of the run was refused what it needed, and
@@ -479,7 +505,8 @@ func (pool *Pool) settle() {
 		saves = max(saves, waiting.bytes)
 	}
 	give := func(waiting *waiter) bool {
-		account, ask := waiting.account, waiting.ask
+		account, ask := waiting.account, waiting.asks(max(saves, pool.saving))
+		account.giveWay(ask, saves)
 		data := pool.data + ask.Data - ask.Back
 		if !account.counted() {
 			data += account.data
@@ -488,8 +515,12 @@ func (pool *Pool) settle() {
 			return false
 		}
 		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
+		if ask.loan {
+			account.loan += ask.Data
+		}
 		saves = max(saves, ask.Save)
 		account.wait(-1)
+		waiting.given = ask.Data
 		waiting.answer <- nil
 		return true
 	}
@@ -497,7 +528,7 @@ func (pool *Pool) settle() {
 	// What the runs that still wait will need once the others are done.
 	needed := int64(0)
 	for _, waiting := range pool.asking {
-		if account, ask := waiting.account, waiting.ask; !account.reader {
+		if account, ask := waiting.account, waiting.asks(saves); !account.reader {
 			needed = max(needed, account.holds()+ask.Data-ask.Back+max(saves, ask.Save))
 		}
 	}
@@ -516,6 +547,41 @@ func (pool *Pool) settle() {
 			}
 		}
 	}
+}
+
+// giveWay takes back of the run's loans what a firm ask of the run itself would
+// miss even without the other runs. A loan is an estimate, and the run cannot go
+// on without the other. The caller holds the lock.
+func (account *Account) giveWay(ask Ask, saves int64) {
+	if ask.loan || account.loan == 0 {
+		return
+	}
+	missing := account.holds() + ask.Data - ask.Back + max(saves, ask.Save) - account.pool.limit
+	if missing = min(missing, account.loan); missing > 0 {
+		account.loan -= missing
+		account.set(account.data-missing, account.save)
+	}
+}
+
+// repay gives back a loan, or what is left of it.
+func (account *Account) repay(bytes int64) {
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	bytes = min(bytes, account.loan)
+	account.loan -= bytes
+	account.set(account.data-bytes, account.save)
+	account.pool.settle()
+}
+
+// asks is what is waited for, with saves to be left beside it. The caller holds
+// the lock.
+func (waiting *waiter) asks(saves int64) Ask {
+	ask := waiting.ask
+	if ask.loan {
+		room := waiting.account.pool.limit - waiting.account.holds() - max(saves, ask.Save)
+		ask.Data = max(min(ask.Data, room), 0)
+	}
+	return ask
 }
 
 // told tells who keeps what might be used again how much there is left.
@@ -578,7 +644,21 @@ func (pool *Pool) stuck() bool {
 
 // maySave reports whether a save may go ahead now.
 func (pool *Pool) maySave(waiting *waiter) bool {
-	return pool.data+pool.saving+waiting.bytes <= pool.limit || pool.saving == 0 && time.Since(waiting.since) >= saveWait
+	if pool.data+pool.saving+waiting.bytes <= pool.limit {
+		return true
+	}
+	return pool.saving == 0 && (time.Since(waiting.since) >= saveWait || pool.nobodyGives())
+}
+
+// nobodyGives reports whether everybody who holds data waits, for more or for a
+// save. Then it is of no use to wait until some is given back.
+func (pool *Pool) nobodyGives() bool {
+	for account := range pool.large {
+		if account.waits == 0 && !slices.ContainsFunc(pool.savers, func(saver *waiter) bool { return saver.account == account }) {
+			return false
+		}
+	}
+	return true
 }
 
 // largestSave is the most that a save may take that a run said it will make.
@@ -699,10 +779,15 @@ func From(ctx context.Context) *Account {
 type Step struct {
 	account *Account
 	mu      sync.Mutex
-	taken   int64
+	// taken is what the step gathered, and loaned what it borrowed and has not
+	// given back.
+	taken, loaned int64
 }
 
-type stepKey struct{}
+type (
+	stepKey  struct{}
+	placeKey struct{}
+)
 
 // Begin is ctx for a step of the account's run.
 func Begin(ctx context.Context, account *Account) (context.Context, *Step) {
@@ -727,9 +812,12 @@ func (step *Step) Handed() int64 {
 		return 0
 	}
 	step.mu.Lock()
-	defer step.mu.Unlock()
-	taken := step.taken
-	step.taken = 0
+	taken, loaned := step.taken, step.loaned
+	step.taken, step.loaned = 0, 0
+	step.mu.Unlock()
+	if loaned > 0 {
+		step.account.repay(loaned)
+	}
 	return taken
 }
 
@@ -785,8 +873,78 @@ func Gather(ctx context.Context, bytes int64) error {
 	if err := step.account.Need(ctx, Ask{Data: bytes}); err != nil {
 		return err
 	}
-	step.mu.Lock()
-	step.taken += bytes
-	step.mu.Unlock()
+	step.add(bytes)
 	return nil
+}
+
+// Borrow is Gather for an estimate of what the step needs for a while, such as
+// the memory of a script. back gives it back; the end of the step does so too.
+// It waits for other runs, and can be refused because of them. A run that is
+// alone is not, since the estimate may be far too high: it gets what is left. And
+// what the run asks for otherwise comes first: the loan is less then.
+func Borrow(ctx context.Context, bytes int64) (back func(), err error) {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil || bytes <= 0 {
+		return func() {}, nil
+	}
+	given, err := step.account.need(ctx, Ask{Data: bytes, loan: true})
+	if err != nil {
+		return nil, err
+	}
+	step.mu.Lock()
+	defer step.mu.Unlock()
+	step.loaned += given
+	return sync.OnceFunc(func() {
+		step.mu.Lock()
+		// The end of the step may have been before.
+		given := min(given, step.loaned)
+		step.loaned -= given
+		step.mu.Unlock()
+		step.account.repay(given)
+	}), nil
+}
+
+// Holds counts what the step has already, whatever there is, until done or the
+// end of the step.
+func Holds(ctx context.Context, bytes int64) (done func()) {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil || bytes <= 0 {
+		return func() {}
+	}
+	step.account.Hold(bytes)
+	step.add(bytes)
+	return sync.OnceFunc(func() {
+		step.mu.Lock()
+		bytes := min(bytes, step.taken)
+		step.taken -= bytes
+		step.mu.Unlock()
+		step.account.Give(bytes)
+	})
+}
+
+func (step *Step) add(bytes int64) {
+	step.mu.Lock()
+	defer step.mu.Unlock()
+	step.taken += bytes
+}
+
+// InPlace is ctx for somebody who has one of a few places, such as one of the
+// scripts that may run at once. leave is called before a wait for memory, and
+// what it returns after it. Otherwise all places could be taken by runs that
+// wait for memory, and all memory by runs that wait for a place.
+func InPlace(ctx context.Context, leave func() (back func())) context.Context {
+	if outer, _ := ctx.Value(placeKey{}).(func() func()); outer != nil {
+		inner := leave
+		leave = func() func() {
+			innerBack, outerBack := inner(), outer()
+			return func() { outerBack(); innerBack() }
+		}
+	}
+	return context.WithValue(ctx, placeKey{}, leave)
+}
+
+// IsLarge reports whether ctx is a step's of a run that is counted.
+func IsLarge(ctx context.Context) bool {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	return step != nil && step.account.Large()
 }

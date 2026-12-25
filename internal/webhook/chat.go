@@ -1160,7 +1160,7 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 		}
 		chunks.finish()
 	case runUnread:
-		chunks.fail(binding.NodeID, "Error in workflow")
+		chunks.fail(binding.NodeID, unreadMessage(finished))
 	case runTimedOut:
 		chunks.fail(binding.NodeID, "The workflow did not finish in time.")
 	}

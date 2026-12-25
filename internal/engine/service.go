@@ -491,13 +491,15 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
 func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
+	var place *runPlace
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
 		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
 			return false, err
 		}
-		defer service.inline.places.release(workersPlace)
+		place = service.inline.places.placeOf(workersPlace, "")
+		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
@@ -514,6 +516,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
+	}
+	if place != nil {
+		place.workflow = record.WorkflowID
 	}
 	// A database that took most of the lease to answer the claim may have given
 	// the run to another worker since. The first step waits until that is known.
@@ -621,6 +626,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	runCtx, cancel := service.runBudget(ctx, document)
+	runCtx = place.during(runCtx)
 	service.activeMu.Lock()
 	service.active[record.ID] = cancel
 	service.activeMu.Unlock()
@@ -656,6 +662,10 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
 	// led to it.
+	place.ran(account.Large())
+	if runErr == nil || errorWorkflowID(document) == "" {
+		place.over(account.Large())
+	}
 	trace.drain()
 	service.activeMu.Lock()
 	delete(service.active, record.ID)
@@ -1216,7 +1226,9 @@ type traceWriter struct {
 	// the run began with. It is set while nothing works the queue off.
 	stored *execution.Record
 	// encoder belongs to that goroutine; two never run at once.
-	encoder   execution.ItemEncoder
+	encoder execution.ItemEncoder
+	// spared ends the offer to let go of what it keeps (see spareEncoded).
+	spared    func()
 	idle      chan struct{}
 	written   map[int]bool
 	published map[int]bool
@@ -1390,6 +1402,27 @@ func (writer *traceWriter) drain() {
 	if idle != nil {
 		<-idle
 	}
+	if writer.spared != nil {
+		writer.spared()
+	}
+}
+
+// spareEncoded lets go of what the encoder keeps of a large run for the next
+// row, which is up to encoderHeldBytes, once memory is short. Nobody counts it,
+// because it can go at any time.
+func (writer *traceWriter) spareEncoded(account *runmemory.Account) {
+	if runmemory.Short() {
+		writer.encoder.Forget()
+	} else if writer.spared == nil && account.Large() {
+		writer.spared = runmemory.Spare(func() {
+			writer.mu.Lock()
+			defer writer.mu.Unlock()
+			// While rows are stored, the next look at Short comes soon.
+			if writer.idle == nil {
+				writer.encoder.Forget()
+			}
+		})
+	}
 }
 
 // announcement is an event of a batch, with the sequence of the row that has
@@ -1414,6 +1447,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 		rowsOf++
 	}
 	steps = steps[:rowsOf]
+	defer writer.spareEncoded(batch.account)
 	defer batch.save()()
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]

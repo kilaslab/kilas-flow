@@ -370,6 +370,16 @@ func hostFor(roots Roots, handedOut *ledger) Host {
 			}
 			return string(encoded), true
 		},
+		Weigh: func(name string) (memory int64) {
+			if roots.Node == nil {
+				return 0
+			}
+			view, _ := roots.Node(name)
+			for _, item := range view.Items {
+				memory += runmemory.InScript(item)
+			}
+			return memory
+		},
 		Pair: func(name string, index int) (int, string) {
 			if roots.Pair == nil {
 				return -1, "item lineage is not available here"

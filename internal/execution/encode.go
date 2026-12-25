@@ -266,6 +266,12 @@ func (encoder *ItemEncoder) finish(text []byte) Redacted {
 	return Redacted{text: text}
 }
 
+// Keeps reports whether the encoder keeps texts for objects it may meet again.
+func (encoder *ItemEncoder) Keeps() bool { return len(encoder.written) > 0 }
+
+// Forget lets go of them. The same objects are encoded again then.
+func (encoder *ItemEncoder) Forget() { *encoder = ItemEncoder{keys: encoder.keys} }
+
 func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, error) {
 	if items == nil {
 		return append(text, "null"...), nil

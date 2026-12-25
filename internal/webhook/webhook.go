@@ -2021,8 +2021,8 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 					continue
 				}
 				waited()
-				status, detail := answerUnread(err)
-				problem(w, status, detail)
+				code, detail := answerUnread(status, record.ID, err)
+				problem(w, code, detail)
 				return
 			}
 			if held && finished.Status == execution.StatusCancelled {

@@ -41,12 +41,12 @@ func TestAPanicWhileSettlingARunEndsIt(t *testing.T) {
 		},
 		"in memory": func(service *Service, run *FastRun, record execution.Record) {
 			inline := &inlineRun{FastRun: run, service: service, record: record, cancel: func() {}}
-			inline.work(t.Context(), t.Context(), refused, resumeURLs{}, func() {}, func() {})
+			inline.work(t.Context(), t.Context(), refused, resumeURLs{}, nil, func() {})
 		},
 		"stored": func(service *Service, run *FastRun, record execution.Record) {
 			inline := &inlineRun{FastRun: run, service: service, record: record, cancel: func() {}, stored: true}
 			service.inline.leases.hold(record.ID, func() {})
-			inline.work(t.Context(), t.Context(), refused, resumeURLs{}, func() {}, func() {})
+			inline.work(t.Context(), t.Context(), refused, resumeURLs{}, nil, func() {})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

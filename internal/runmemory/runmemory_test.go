@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -216,6 +217,34 @@ func TestThereIsAlwaysRoomToSave(t *testing.T) {
 	})
 }
 
+// A save that finds no room, because of data that was there without being asked
+// for, has nothing to wait for when all the others wait.
+func TestASaveDoesNotWaitForRunsThatWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		saver, other := pool.Account(), pool.Account()
+		if err := errors.Join(take(t, saver, 30*mb, 20*mb), take(t, other, 40*mb, 0)); err != nil {
+			t.Fatal(err)
+		}
+		saver.Hold(20 * mb)
+		waited := make(chan error)
+		go func() { waited <- other.Take(t.Context(), Ask{Data: 20 * mb}) }()
+		synctest.Wait()
+		began := time.Now()
+		done := saver.Save(20 * mb)
+		if took := time.Since(began); took != 0 {
+			t.Errorf("it waited %s, though nobody would have given anything back", took)
+		}
+		done()
+		saver.Close()
+		if err := <-waited; err != nil {
+			t.Error(err)
+		}
+		other.Close()
+		pool.idle(t)
+	})
+}
+
 // player does what a run of the engine does with its account, in a random order.
 type player struct {
 	*testing.T
@@ -227,6 +256,8 @@ type player struct {
 	// careless runs save what they did not foresee, and hold what they did not
 	// ask for.
 	careless bool
+	// places are for the scripts of all runs, fewer than there are runs.
+	places chan struct{}
 	// most is the size of its largest output.
 	most    int64
 	refused *atomic.Int64
@@ -261,6 +292,11 @@ func (player player) step(ctx context.Context) error {
 		return refused
 	}
 	player.work()
+	if player.IntN(3) == 0 {
+		if err := player.script(ctx); err != nil {
+			return err
+		}
+	}
 	data := player.Int64N(player.most)
 	if player.IntN(3) > 0 {
 		data /= 20
@@ -276,6 +312,41 @@ func (player player) step(ctx context.Context) error {
 	}
 	player.rows <- saving
 	return nil
+}
+
+// script is a step's script. It is handed the input, sometimes asks for more of
+// it, and answers with something that is read.
+func (player player) script(ctx context.Context) error {
+	back, err := Borrow(ctx, player.Int64N(6*player.most))
+	if err != nil {
+		return err
+	}
+	defer back()
+	player.places <- struct{}{}
+	defer func() { <-player.places }()
+	ctx = InPlace(ctx, func() func() {
+		<-player.places
+		return func() { player.places <- struct{}{} }
+	})
+	player.work()
+	if player.IntN(3) == 0 {
+		if _, err := Borrow(ctx, player.Int64N(3*player.most)); err != nil {
+			return err
+		}
+		player.work()
+	}
+	if player.IntN(3) == 0 {
+		// It downloads something.
+		if err := Gather(ctx, player.Int64N(player.most/2)); err != nil {
+			return err
+		}
+		player.work()
+	}
+	if player.careless {
+		defer Holds(ctx, player.Int64N(player.most/2))()
+	}
+	back()
+	return Gather(ctx, player.Int64N(player.most/2))
 }
 
 func (player player) play(ctx context.Context) {
@@ -342,7 +413,7 @@ func TestEveryWaitEnds(t *testing.T) {
 					if testing.Verbose() {
 						t.Logf("seed %d", seed)
 					}
-					over := make(chan struct{})
+					over, places := make(chan struct{}), make(chan struct{}, 1+random.IntN(3))
 					var readers sync.WaitGroup
 					for range random.IntN(6) {
 						reads := rand.New(rand.NewPCG(random.Uint64(), 5))
@@ -358,7 +429,7 @@ func TestEveryWaitEnds(t *testing.T) {
 							defer cancel()
 						}
 						one := player{T: t, Rand: rand.New(rand.NewPCG(random.Uint64(), 3)), run: run, rows: make(chan int64, 100),
-							careless: test.careless, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
+							careless: test.careless, places: places, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
 						start := time.Duration(random.IntN(2000)) * time.Millisecond
 						runs.Go(func() {
 							time.Sleep(start)
@@ -683,4 +754,170 @@ func TestAnErrorWorkflowHasAnAccountOfItsOwn(t *testing.T) {
 		failed.Close()
 		pool.idle(t)
 	})
+}
+
+// A loan is an estimate. A run that is alone gets less of it counted where there
+// is no room, and beside others it waits like any other.
+func TestALoanWaitsForOthersAndNeverForItself(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		run := pool.Account()
+		ctx, step := Begin(t.Context(), run)
+		if err := run.Take(ctx, Ask{Data: 30 * mb, Save: 20 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		back, err := Borrow(ctx, 400*mb)
+		if err != nil || run.Data() != 80*mb {
+			t.Fatalf("alone it got %d MB in all with error %v, want 80 beside what its save takes", run.Data()/mb, err)
+		}
+		again, err := Borrow(ctx, 400*mb)
+		if err != nil || run.Data() != 80*mb {
+			t.Fatalf("a second one: %d MB, %v, want no more to be counted", run.Data()/mb, err)
+		}
+		again()
+
+		other := pool.Account()
+		otherCtx, otherStep := Begin(t.Context(), other)
+		waited := make(chan time.Duration)
+		began := time.Now()
+		var left, returned atomic.Bool
+		go func() {
+			_, err := Borrow(InPlace(otherCtx, func() func() {
+				left.Store(true)
+				return func() { returned.Store(true) }
+			}), 40*mb)
+			if err != nil {
+				t.Error(err)
+			}
+			waited <- time.Since(began)
+		}()
+		time.Sleep(time.Second)
+		if !left.Load() || returned.Load() {
+			t.Errorf("while it waits: the place was left %t and taken again %t, want it left", left.Load(), returned.Load())
+		}
+		back()
+		back()
+		if took := <-waited; took != time.Second || !returned.Load() {
+			t.Errorf("the other waited %s and has its place %t, want until the loan was given back", took, returned.Load())
+		}
+		if run.Data() != 30*mb || other.Data() != 40*mb {
+			t.Errorf("they hold %d and %d MB, want 30 and 40", run.Data()/mb, other.Data()/mb)
+		}
+		done := Holds(ctx, 60*mb)
+		if run.Data() != 90*mb {
+			t.Errorf("with what it has anyway it holds %d MB, want 90", run.Data()/mb)
+		}
+		done()
+		step.End()
+		otherStep.End()
+		run.Close()
+		other.Close()
+		pool.idle(t)
+	})
+}
+
+// What a run needs for sure comes before what it borrowed. Alone it is never
+// refused for its own estimate, and beside others it waits for them.
+func TestALoanGivesWayToWhatTheRunNeeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		run, other := pool.Account(), pool.Account()
+		ctx, step := Begin(t.Context(), run)
+		if err := run.Take(ctx, Ask{Data: 30 * mb, Save: 20 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		back, err := Borrow(ctx, 400*mb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Gather(ctx, 35*mb); err != nil {
+			t.Fatalf("alone, with room for it but for the loan: %v", err)
+		}
+		if run.Data() != 80*mb {
+			t.Errorf("it holds %d MB, want 80 with a loan of 15", run.Data()/mb)
+		}
+		var tooMuch *TooMuch
+		if err := Gather(ctx, 16*mb); !errors.As(err, &tooMuch) {
+			t.Errorf("more than there is without the loan: %v, want too much", err)
+		}
+		back()
+		if run.Data() != 65*mb {
+			t.Errorf("without the loan it holds %d MB, want 65", run.Data()/mb)
+		}
+
+		// One step waits for the others with what it needs, and another step of
+		// the run borrows all there is meanwhile.
+		if err := other.Take(t.Context(), Ask{Data: 10 * mb}); err != nil {
+			t.Fatal(err)
+		}
+		needed := make(chan error)
+		go func() { needed <- Gather(ctx, 14*mb) }()
+		synctest.Wait()
+		if back, err = Borrow(ctx, 5*mb); err != nil {
+			t.Fatal(err)
+		}
+		other.Close()
+		if err := <-needed; err != nil {
+			t.Errorf("beside a loan of another step: %v", err)
+		}
+		if taken := step.Handed(); taken != 49*mb || run.Data() != 79*mb {
+			t.Errorf("the step hands %d MB over and the run holds %d, want 49 and 79", taken/mb, run.Data()/mb)
+		}
+		back()
+		if run.Data() != 79*mb {
+			t.Errorf("the loan was given back twice: %d MB", run.Data()/mb)
+		}
+		run.Close()
+		pool.idle(t)
+	})
+}
+
+// What was measured with a script that reads its input: about 0.8 KB for each
+// field of small rows, and three to six times a long text, one of them here.
+func TestInScriptIsAboutWhatAScriptTakes(t *testing.T) {
+	for name, test := range map[string]struct {
+		json        string
+		least, most int64
+	}{
+		"small row":   {`{"id":1,"name":"n1","city":"Bandung","ok":true,"price":2,"tag":"abc","note":null,"x":1}`, 3300, 6000},
+		"nested row":  {`{"id":1,"a":{"b":"x","c":[1,2,3]},"d":{"e":{"f":"y"}},"g":[{"h":1},{"h":2}]}`, 8000, 12000},
+		"a long text": {`{"text":"` + strings.Repeat("x", mb) + `"}`, 4 * mb, 7 * mb},
+	} {
+		var value map[string]any
+		if err := json.Unmarshal([]byte(test.json), &value); err != nil {
+			t.Fatal(err)
+		}
+		if got := InScript(value); got < test.least || got > test.most {
+			t.Errorf("%s: %d bytes, want between %d and %d", name, got, test.least, test.most)
+		}
+	}
+	endless := map[string]any{}
+	endless["again"], endless["and again"] = endless, endless
+	InScript(endless)
+}
+
+// A script's slot is taken inside of a run's place. Who waits gives both up, and
+// has the place again before it asks for the slot, so that whoever has a slot
+// has a place too.
+func TestAPlaceInsideOfAnotherIsLeftWithIt(t *testing.T) {
+	var order []string
+	place := func(name string) func() func() {
+		return func() func() {
+			order = append(order, "leave "+name)
+			return func() { order = append(order, "back in "+name) }
+		}
+	}
+	pool := New(100*mb, true)
+	held, waits := pool.Account(), pool.Account()
+	if err := take(t, held, 90*mb, 0); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(20*time.Millisecond, held.Close)
+	if err := waits.Take(InPlace(InPlace(t.Context(), place("run")), place("script")), Ask{Data: 50 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	waits.Close()
+	if want := []string{"leave script", "leave run", "back in run", "back in script"}; !slices.Equal(order, want) {
+		t.Errorf("order = %q, want %q", order, want)
+	}
 }

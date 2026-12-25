@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -203,4 +206,70 @@ func TestAnAnswerIsReadBackWithoutTheStepsBeforeIt(t *testing.T) {
 			t.Errorf("one request ran %d times", calls)
 		}
 	})
+}
+
+// withoutRoom is an engine that has no memory left to read an answer with.
+type withoutRoom struct {
+	*recordingRunner
+	full atomic.Bool
+}
+
+func (runner *withoutRoom) RoomToAnswer(ctx context.Context, bytes int64, first bool) (context.Context, *runmemory.Account, error) {
+	if runner.full.Load() {
+		return ctx, nil, engine.ErrRunReadBusy
+	}
+	return runner.recordingRunner.RoomToAnswer(ctx, bytes, first)
+}
+
+// A caller whose run succeeded, and whose answer finds no room, is told so and
+// not to send its request again. The answer is there for a repeat with its key.
+func TestAnAnswerWithoutRoomIsThereForARepeat(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		runner := &withoutRoom{recordingRunner: h.runner}
+		runner.full.Store(true)
+		h.handler = webhook.NewHandler(h.workflows, runner, h.credentials, h.broker, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: 30 * time.Second}).
+			WithTriggers(mcpTriggers(t)).WithEndpointAnswers(repository.NewEndpointAnswerStore(h.db.DB), 0)
+		large := workflow.Node{ID: "large", Name: "Large", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"assignments": map[string]any{"text": map[string]any{"mode": "expression", "value": `{{ "x".repeat(2000000) }}`}}}}
+		h.activate(t, endpointDocument("Last", keyedEndpoint("/last", map[string]any{"responseMode": nodes.ResponseModeLastNode}), large))
+		h.activate(t, endpointDocument("Stream", keyedEndpoint("/stream", map[string]any{"responseMode": nodes.ResponseModeStreaming}), large))
+		router, base := h.endpointServer(t)
+		s := keyedServer{harness: h, router: router, base: base}
+
+		first := h.serveWhileDraining(router, s.request(http.MethodPost, "/v1/last", "once", `{}`))
+		if first.Code != http.StatusInsufficientStorage || first.Header().Get("Retry-After") != "" {
+			t.Errorf("the first caller is answered %d %v %.300s", first.Code, first.Header(), first.Body)
+		}
+		runs := runner.executions(t, h)
+		if len(runs) != 1 || !strings.Contains(first.Body.String(), "The workflow succeeded") || !strings.Contains(first.Body.String(), runs[0]) {
+			t.Errorf("the first caller of %v is told %.300s", runs, first.Body)
+		}
+		streamed := h.serveWhileDraining(router, s.request(http.MethodPost, "/v1/stream", "", `{}`))
+		if body := streamed.Body.String(); !strings.Contains(body, "event: error") || !strings.Contains(body, "The workflow succeeded") {
+			t.Errorf("a stream ends with %.300s", body)
+		}
+
+		runner.full.Store(false)
+		again := s.post("/v1/last", "once", `{}`)
+		if again.Code != http.StatusOK || strings.Count(again.Body.String(), "x") < 2_000_000 {
+			t.Errorf("a repeat = %d with %d bytes: %.200s", again.Code, again.Body.Len(), again.Body)
+		}
+		if runs := runner.executions(t, h); len(runs) != 2 {
+			t.Errorf("two requests and a repeat ran as %v", runs)
+		}
+	})
+}
+
+// executions are the IDs of all runs there are.
+func (runner *withoutRoom) executions(t *testing.T, h harness) []string {
+	t.Helper()
+	page, err := repository.NewExecutionStore(h.db.DB).List(t.Context(), h.tenant, repository.ExecutionFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, record := range page.Records {
+		ids = append(ids, record.ID)
+	}
+	return ids
 }

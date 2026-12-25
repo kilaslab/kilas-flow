@@ -192,16 +192,16 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		wait = 0
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, 0, wait); err != nil {
+	if err := inline.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	freePlace := sync.OnceFunc(func() { inline.places.release(binding.TenantID) })
+	place := inline.places.placeOf(binding.TenantID, binding.WorkflowID)
 	release := func() {
-		freePlace()
+		place.free()
 		finish()
 	}
 	record.StartedAt = service.clock().UTC()
@@ -231,7 +231,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if !run.stored {
 		service.unwritten.add(run.FastRun, record.TenantID)
 	}
-	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, freePlace, func() {
+	go run.work(runmemory.With(runCtx, account), cancellable, version, resume, place, func() {
 		account.Close()
 		release()
 	})
@@ -318,7 +318,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 }
 
 // work executes the run and hands its outcome over to be written.
-func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
+func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
@@ -331,6 +331,7 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	// Counted from here: what it took to store the run is not the workflow's.
 	runCtx, endBudget := service.runBudget(cancellable, version.document)
 	defer endBudget()
+	runCtx = place.during(runCtx)
 	run.trace = service.newTraceWriter(runCtx, repository.TenantScope{ID: run.record.TenantID}, run.record, version.document, version.nodeTypes, 0)
 	run.trace.held = true
 	shown := make(chan bool, 1)
@@ -359,7 +360,7 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 			service.logEnded(run.record)
 		}
 		visible := !timer.Stop() && <-shown
-		run.end(ctx, runCtx, version, result, runErr, resume, visible, freePlace)
+		run.end(ctx, runCtx, version, result, runErr, resume, visible, place)
 	}()
 	result, runErr = run.execute(runCtx, version, resume)
 	returned = true
@@ -372,7 +373,8 @@ func (run *inlineRun) fail(ctx context.Context, version fastVersion) {
 }
 
 // end settles the run in the way that suits who has seen it.
-func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs, visible bool, freePlace func()) {
+func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs, visible bool, place *runPlace) {
+	place.ran(runmemory.From(runCtx).Large())
 	if refused := run.refusal(); refused != nil {
 		result, runErr = Result{}, refused
 	}
@@ -390,12 +392,15 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 		visible = run.show(context.WithoutCancel(ctx))
 	}
 	if visible {
+		if runErr == nil || errorWorkflowID(version.document) == "" {
+			place.over(result.memory.large())
+		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
 		return
 	}
 	run.cancel()
-	run.settle(ctx, version, result, runErr, freePlace)
+	run.settle(ctx, version, result, runErr, place)
 }
 
 func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume resumeURLs) (result Result, err error) {
@@ -435,7 +440,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 }
 
 // settle hands over the outcome of a run nobody was shown.
-func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Result, runErr error, freePlace func()) {
+func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Result, runErr error, place *runPlace) {
 	service := run.service
 	outcome := service.outcomeOf(run.record, version, result, runErr, run.stored || !run.hasAnswered(), false)
 	defer outcome.saved()
@@ -447,7 +452,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 	}
 	run.FastRun.record = outcome.record
 	if run.stored {
-		run.settleStored(ctx, version, result, runErr, outcome, finished, freePlace)
+		run.settleStored(ctx, version, result, runErr, outcome, finished, place)
 		return
 	}
 	if errors.Is(runErr, ErrNotStored) && !run.hasAnswered() {
@@ -490,13 +495,13 @@ func (run *inlineRun) refuse(ctx context.Context, cause error) {
 // settleStored writes the outcome of a run that has a row, and only then acts
 // on it. The row says how the run ended: it may have been cancelled as it did,
 // and may be another worker's by now.
-func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, freePlace func()) {
+func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, place *runPlace) {
 	var status execution.Status
 	finished.Settled = &status
 	if !outcome.reports {
 		// Nothing of the workflow runs any more, so the next run need not wait
 		// for the write.
-		freePlace()
+		place.free()
 	}
 	if !run.service.inline.recorder.addThen(ctx, finished, true, run.letGo) || status == "" {
 		// Not this process's to tell. A caller still waiting is answered from
@@ -549,7 +554,9 @@ func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, resu
 	run.FastRun.record = outcome.record
 	defer close(run.done)
 	var suspended *SuspendError
-	run.parked = errors.As(runErr, &suspended)
+	// Where there is no memory to answer from this copy, the caller is answered
+	// from the rows, as after a pause. They say how the run ended.
+	run.parked = errors.As(runErr, &suspended) || outcome.unread
 	err := panics.Catch(service.log, "settling a run", func() error {
 		_, err := service.settleRun(ctx, run.record, version.document, version.nodeTypes, 0, result, runErr, resume, run.trace)
 		return err

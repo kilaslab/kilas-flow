@@ -321,3 +321,39 @@ func textLength(text string) int64 {
 	}
 	return size
 }
+
+// InScript is about what a script takes that is handed a value: the text here,
+// that text again in the script's process, and the values it is read into there.
+func InScript(value map[string]any) int64 {
+	return (1+scriptTexts)*TextOf(value) + (&levels{}).inScript(value)
+}
+
+// These are measured. A long text is there up to six times, garbage included. A
+// small field takes several times what it takes here.
+const (
+	scriptTexts  = 4
+	scriptObject = 700
+	scriptField  = 450
+	scriptEntry  = 100
+)
+
+func (levels *levels) inScript(value any) int64 {
+	defer levels.up()
+	if !levels.down() {
+		return 0
+	}
+	size := int64(0)
+	switch typed := value.(type) {
+	case map[string]any:
+		size = scriptObject + int64(len(typed))*scriptField
+		for _, entry := range typed {
+			size += levels.inScript(entry)
+		}
+	case []any:
+		size = scriptObject + int64(len(typed))*scriptEntry
+		for _, entry := range typed {
+			size += levels.inScript(entry)
+		}
+	}
+	return size
+}
