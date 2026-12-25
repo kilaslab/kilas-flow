@@ -195,5 +195,5 @@ for size in SIZES:
         print("restart during load        ", load(port, small, 5, 45, restart(name)), pods(name), flush=True)
         print("one server killed          ", load(port, small, 5, 30, kill(name)), pods(name), flush=True)
         stored = call(port, "GET", "/api/v1/workflows?limit=50")
-        print("workflows still there      ", len(stored.get("items", stored if isinstance(stored, list) else [])), "| events:", sh("bash", "-c", f"kubectl get events | grep '{name}-' | grep -iE 'unhealthy|oom|backoff' | awk '{{$1=\"\"; print}}' | sort | uniq -c | head -4", ok=False), flush=True)
+        print("workflows still there      ", len(stored if isinstance(stored, list) else stored["items"]), "| events:", sh("bash", "-c", f"kubectl get events | grep '{name}-' | grep -iE 'unhealthy|oom|backoff' | awk '{{$1=\"\"; print}}' | sort | uniq -c | head -4", ok=False), flush=True)
         k("delete", "deployment", name)
