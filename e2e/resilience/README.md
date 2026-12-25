@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # fourteen ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-one ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -71,7 +71,22 @@ answers as if all were well about a call that was not made.
 The panic scenarios build the server with a No Operation node that panics, for
 a node with a bug. That run fails, once, and nothing else notices.
 The scenario `long-expressions` has the server check, store and run expressions
-past the limits. Their runs fail and the server goes on.
+past the limits: too long, nested too deep, or short ones that ask for more
+memory or calls than there is. Their runs fail and the server goes on.
+
+The memory scenarios give the server little memory for runs with much data
+(`execution.run_memory_mb`), and then more of those at once than fit: callers
+who ask for a large answer and never read it, runs that all hand much data to a
+script, and callers who all send a large body. The server keeps to its memory, a
+run that finds none says so, nobody is told that a run failed that did not, and
+small runs are answered all the while. They read what
+the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
+writes about 4 GB under `-work-dir`, which stay there.
+
+`lose-database` and `read-only-database` keep PostgreSQL away, or refusing
+writes, for longer than a lease lasts, with workers full of long runs. Nobody
+may take a run from a worker that could not renew its lease because the database
+was gone, so none of their steps happens twice.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
@@ -85,13 +100,24 @@ during the commit or the run was started again. `salesInterrupted` in the
 report tells how many were cut off in the middle.
 
 A file sent to an endpoint is read from storage by the run, also by the process
-that begins the run again after a kill. It has to be that request's file.
+that begins the run again after a kill. It has to be that request's file. The
+same holds for a hosted form with a file field.
 
-**Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
-writes at a steady rate, with execution pruning on. It samples memory, open
+Runs that pause twice with much data go on with all of it, and
+`kill-big-pauses` and `kill-big-pauses-on-workers` send more of them while
+processes are killed. The upgrade holds runs with much data that wait through it.
+
+Ways that part at an IF meet again in a Merge, also in every batch of a loop and
+with a wait in each. The steps behind the Merge run, and the loop hands over all
+of its batches, whatever was killed on the way.
+
+**Soak.** A mix of webhooks, API endpoints, chats, forms, waits, files, loops, reports
+made by expressions and data table writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
 last quarter of the run with the second one, so that a slow leak shows and the
-warm-up does not count. Short soaks only prove that the harness works: an hour
+warm-up does not count. The sizes of what is pruned are compared from minute 35,
+when old runs have begun to go, and not at all in a soak too short for that.
+Short soaks only prove that the harness works: an hour
 is the least that says anything. Its log gets a line every ten minutes, which
 is what is left when the machine it ran on disappears.
 
