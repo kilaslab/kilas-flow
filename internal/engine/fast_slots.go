@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"sync"
 	"time"
 )
@@ -33,6 +34,12 @@ type fastSlots struct {
 	tenants map[string]*fastTenant
 	// turns is every tenant with a request waiting, next one first.
 	turns []*fastTenant
+	// returning are the runs that gave their place up for a while and want one
+	// again. They go before every request.
+	returning []*fastWaiter
+	// away is how many runs gave their place up for a while, and maxAway how
+	// many may: each has begun, and has some data that nobody counts.
+	away, maxAway int
 }
 
 type fastTenant struct {
@@ -44,9 +51,13 @@ type fastTenant struct {
 	// workers, of which there are few, and not requests.
 	patient bool
 	queue   []*fastWaiter // oldest first
+	// away is how many of its runs wait to have their place again.
+	away int
 }
 
 type fastWaiter struct {
+	// tenant is set for a run that comes back.
+	tenant *fastTenant
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -55,7 +66,7 @@ type fastWaiter struct {
 }
 
 func newFastSlots(places int) *fastSlots {
-	return &fastSlots{free: places, maxWaiting: places * 8, share: places - places/4, tenants: map[string]*fastTenant{}}
+	return &fastSlots{free: places, maxWaiting: places * 8, maxAway: places * 4, share: places - places/4, tenants: map[string]*fastTenant{}}
 }
 
 // acquire takes a place for one of tenant's runs, waiting at most wait. The
@@ -78,12 +89,7 @@ func (slots *fastSlots) acquireAny(ctx context.Context, holder string) error {
 
 func (slots *fastSlots) take(ctx context.Context, tenant string, most int) error {
 	slots.mu.Lock()
-	state := slots.tenants[tenant]
-	if state == nil {
-		state = &fastTenant{id: tenant}
-		slots.tenants[tenant] = state
-	}
-	state.limit, state.patient = most, most == math.MaxInt
+	state := slots.of(tenant, most)
 	if slots.free > 0 && len(state.queue) == 0 && state.mayRun() {
 		slots.free--
 		state.running++
@@ -132,13 +138,97 @@ func (slots *fastSlots) take(ctx context.Context, tenant string, most int) error
 	return cause
 }
 
+// of is the tenant, whose runs may have so many places. The caller holds the lock.
+func (slots *fastSlots) of(tenant string, most int) *fastTenant {
+	state := slots.tenants[tenant]
+	if state == nil {
+		state = &fastTenant{id: tenant}
+		slots.tenants[tenant] = state
+	}
+	state.limit, state.patient = most, most == math.MaxInt
+	return state
+}
+
+// goAway is release for a run that comes back (see takeAgain). It reports false
+// when it is to keep its place, because enough others are away.
+func (slots *fastSlots) goAway(tenant string) bool {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if slots.away >= slots.maxAway {
+		return false
+	}
+	slots.away++
+	slots.giveBack(tenant)
+	return true
+}
+
+// stayAway is for a run that is over before it comes back.
+func (slots *fastSlots) stayAway() {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	slots.away--
+}
+
+// takeAgain is take for a run that had a place and gave it up for a while. The
+// next one that its tenant may have is its own, before any request's. It reports
+// whether it got one before ctx ended.
+func (slots *fastSlots) takeAgain(ctx context.Context, tenant string, most int) bool {
+	slots.mu.Lock()
+	defer func() {
+		slots.away--
+		slots.mu.Unlock()
+	}()
+	state := slots.of(tenant, most)
+	waiter := &fastWaiter{tenant: state, settled: make(chan struct{})}
+	state.away++
+	slots.returning = append(slots.returning, waiter)
+	slots.handOut()
+	slots.mu.Unlock()
+	select {
+	case <-waiter.settled:
+	case <-ctx.Done():
+	}
+	slots.mu.Lock()
+	if waiter.given {
+		return true
+	}
+	slots.returning = slices.DeleteFunc(slots.returning, func(other *fastWaiter) bool { return other == waiter })
+	state.away--
+	slots.forget(state)
+	return false
+}
+
 // release gives back a place acquire handed out, to the next tenant in line.
 func (slots *fastSlots) release(tenant string) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
+	slots.giveBack(tenant)
+}
+
+// giveBack is release for who holds the lock.
+func (slots *fastSlots) giveBack(tenant string) {
 	state := slots.tenants[tenant]
 	state.running--
 	slots.free++
+	slots.handOut()
+	slots.forget(state)
+}
+
+// handOut gives the free places to those who wait. The caller holds the lock.
+func (slots *fastSlots) handOut() {
+	for index := 0; slots.free > 0 && index < len(slots.returning); {
+		waiter := slots.returning[index]
+		if !waiter.tenant.mayRun() {
+			index++
+			continue
+		}
+		slots.returning = slices.Delete(slots.returning, index, index+1)
+		slots.free--
+		waiter.tenant.running++
+		waiter.tenant.away--
+		waiter.given = true
+		close(waiter.settled)
+	}
 	for index := 0; slots.free > 0 && index < len(slots.turns); {
 		next := slots.turns[index]
 		if !next.mayRun() {
@@ -158,7 +248,6 @@ func (slots *fastSlots) release(tenant string) {
 			slots.turns = append(slots.turns, next)
 		}
 	}
-	slots.forget(state)
 }
 
 func (slots *fastSlots) count(tenant *fastTenant, waiting int) {
@@ -202,7 +291,7 @@ func (slots *fastSlots) leaveTurns(tenant *fastTenant) {
 
 // forget drops a tenant with nothing running and nothing waiting.
 func (slots *fastSlots) forget(tenant *fastTenant) {
-	if tenant.running == 0 && len(tenant.queue) == 0 {
+	if tenant.running == 0 && len(tenant.queue) == 0 && tenant.away == 0 {
 		delete(slots.tenants, tenant.id)
 	}
 }

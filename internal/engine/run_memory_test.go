@@ -555,3 +555,48 @@ func TestAStepStopsGatheringWhenThereIsNoMoreRoom(t *testing.T) {
 	document.Nodes[1].Parameters = map[string]any{"assignments": fields}
 	setup.tooMuch(t, setup.runManual(t, setup.save(t, document), `{}`), "set")
 }
+
+// Places for runs are few as well. A large run that waits for memory leaves its
+// own to a small one, and goes on in it when the memory is there.
+func TestALargeRunThatWaitsLeavesItsPlace(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	large := setup.save(t, chainOf("Large", "a test.fill 3", "b test.fill 3", "c test.fill 3", "d test.fill 3", "e test.fill 3", "f test.fill 3", "g test.fill 3", "h test.fill 3", "i test.fill 3", "j test.fill 3", "pause test.pause", "after test.little"))
+	small := setup.save(t, chainOf("Small", "little test.little", "again test.little"))
+	inside, leave := make(chan struct{}, 8), make(chan struct{})
+	setup.between = func(context.Context) error {
+		inside <- struct{}{}
+		<-leave
+		return nil
+	}
+	done := make(chan error, 2)
+	work := func() { _, err := setup.service.RunOnce(context.Background()); done <- err }
+	first := setup.queue(t, large)
+	go work()
+	<-inside
+	second := setup.queue(t, large)
+	go work()
+	setup.until(t, second, func(execution.Record) bool { return setup.fills["b"].Load() == 2 })
+	id := setup.queue(t, small)
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, err := setup.service.RunOnce(ctx); err != nil {
+		t.Fatalf("the small run found no place: %v", err)
+	}
+	if record := setup.read(t, id); record.Status != execution.StatusSucceeded || time.Since(started) > 5*time.Second {
+		t.Errorf("the small run is %s after %s", record.Status, time.Since(started))
+	}
+	close(leave)
+	if err := errors.Join(<-done, <-done); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{first, second} {
+		if record := setup.read(t, id); record.Status != execution.StatusSucceeded {
+			t.Errorf("a large run is %s with %s", record.Status, record.Error)
+		}
+	}
+	setup.idle(t)
+}

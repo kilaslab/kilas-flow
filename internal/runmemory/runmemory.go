@@ -24,7 +24,8 @@
 //     in which somebody may give data back.
 //  3. A run waits for data while a save or another large run goes on. When all
 //     that hold data wait for more, nobody would give any back: the last to
-//     come is refused, fails, and gives back what it holds.
+//     come is refused, fails, and gives back what it holds. So that this is
+//     rare, a run that holds none is given none while one that does waits.
 //  4. Who reads a finished run back asks for all of it at once, and lets go of
 //     it without asking for more that it needs. Runs come first: a reader is
 //     given nothing that a run which waits would miss once the other runs are
@@ -524,7 +525,12 @@ func (pool *Pool) settle() {
 		waiting.answer <- nil
 		return true
 	}
-	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
+	// Who holds data comes first (see 3 above).
+	begun := func(waiting *waiter) bool { return !waiting.account.reader && waiting.account.gives() }
+	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return begun(waiting) && give(waiting) })
+	if !slices.ContainsFunc(pool.asking, begun) {
+		pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
+	}
 	// What the runs that still wait will need once the others are done.
 	needed := int64(0)
 	for _, waiting := range pool.asking {
@@ -933,6 +939,13 @@ func (step *Step) add(bytes int64) {
 // what it returns after it. Otherwise all places could be taken by runs that
 // wait for memory, and all memory by runs that wait for a place.
 func InPlace(ctx context.Context, leave func() (back func())) context.Context {
+	if outer, _ := ctx.Value(placeKey{}).(func() func()); outer != nil {
+		inner := leave
+		leave = func() func() {
+			innerBack, outerBack := inner(), outer()
+			return func() { outerBack(); innerBack() }
+		}
+	}
 	return context.WithValue(ctx, placeKey{}, leave)
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -153,6 +154,40 @@ func TestRunsDoNotWaitForEachOther(t *testing.T) {
 
 // One run ends, and what it held is enough for one of two that wait. The other
 // waits on, and neither is refused.
+// While a run that holds data waits for more, no other begins to hold some: the
+// two would wait for each other in the end, and one be refused.
+func TestWhoHoldsDataComesFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, true)
+		first, second, third := pool.Account(), pool.Account(), pool.Account()
+		if err := errors.Join(take(t, first, 40*mb, 0), take(t, second, 20*mb, 0)); err != nil {
+			t.Fatal(err)
+		}
+		order := make(chan string, 2)
+		ask := func(name string, account *Account, data int64) {
+			go func() {
+				if err := take(t, account, data, 0); err != nil {
+					name = err.Error()
+				}
+				order <- name
+			}()
+			synctest.Wait()
+		}
+		ask("second", second, 50*mb)
+		ask("third", third, 10*mb)
+		if len(order) != 0 {
+			t.Fatalf("%s was given memory", <-order)
+		}
+		first.Close()
+		if got := []string{<-order, <-order}; !slices.Contains(got, "second") || !slices.Contains(got, "third") {
+			t.Errorf("both were to be given memory, and not %v", got)
+		}
+		second.Close()
+		third.Close()
+		pool.idle(t)
+	})
+}
+
 func TestWhoIsGivenMemoryDoesNotWaitAnyMore(t *testing.T) {
 	for range 300 {
 		synctest.Test(t, func(t *testing.T) {
@@ -893,4 +928,30 @@ func TestInScriptIsAboutWhatAScriptTakes(t *testing.T) {
 	endless := map[string]any{}
 	endless["again"], endless["and again"] = endless, endless
 	InScript(endless)
+}
+
+// A script's slot is taken inside of a run's place. Who waits gives both up, and
+// has the place again before it asks for the slot, so that whoever has a slot
+// has a place too.
+func TestAPlaceInsideOfAnotherIsLeftWithIt(t *testing.T) {
+	var order []string
+	place := func(name string) func() func() {
+		return func() func() {
+			order = append(order, "leave "+name)
+			return func() { order = append(order, "back in "+name) }
+		}
+	}
+	pool := New(100*mb, true)
+	held, waits := pool.Account(), pool.Account()
+	if err := take(t, held, 90*mb, 0); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(20*time.Millisecond, held.Close)
+	if err := waits.Take(InPlace(InPlace(t.Context(), place("run")), place("script")), Ask{Data: 50 * mb}); err != nil {
+		t.Fatal(err)
+	}
+	waits.Close()
+	if want := []string{"leave script", "leave run", "back in run", "back in script"}; !slices.Equal(order, want) {
+		t.Errorf("order = %q, want %q", order, want)
+	}
 }

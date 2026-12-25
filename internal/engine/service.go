@@ -491,13 +491,15 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
 func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
+	var place *runPlace
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
 		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
 			return false, err
 		}
-		defer service.inline.places.release(workersPlace)
+		place = service.inline.places.placeOfAny(workersPlace)
+		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
@@ -621,6 +623,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	runCtx, cancel := service.runBudget(ctx, document)
+	runCtx = place.during(runCtx)
 	service.activeMu.Lock()
 	service.active[record.ID] = cancel
 	service.activeMu.Unlock()
