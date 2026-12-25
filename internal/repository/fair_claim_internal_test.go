@@ -45,7 +45,9 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 	for _, query := range []func(*gorm.DB) *gorm.DB{
 		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, nil, true) },
 		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, []string{"t1"}, true) },
-		func(tx *gorm.DB) *gorm.DB { return olderElsewhereQuery(tx, "t1", time.Now(), true) },
+		func(tx *gorm.DB) *gorm.DB {
+			return olderElsewhereQuery(tx, []string{"t1"}, time.Now(), ClaimOf{}, true)
+		},
 	} {
 		var plan []struct{ Detail string }
 		statement := db.ToSQL(func(tx *gorm.DB) *gorm.DB { return query(tx).Scan(&[]string{}) })
@@ -127,13 +129,18 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 			}
 		}
 		then, older := began.Add(5*time.Second), false
+		tenants, of := append([]string{"t2"}, excluded...), ClaimOf{}
+		if round%2 == 0 {
+			of = ClaimOf{Except: []string{"run0", "run1"}, NotOf: []string{"t0-w"}}
+		}
 		for _, run := range runs {
-			older = older || run.status == "queued" && run.tenant != "t2" && !run.started.After(then)
+			older = older || run.status == "queued" && !slices.Contains(tenants, run.tenant) && !run.started.After(then) &&
+				!slices.Contains(of.Except, run.id) && !slices.Contains(of.NotOf, run.tenant+"-w")
 		}
 		if got, err := oneTenant(func(named bool) *gorm.DB {
-			return olderElsewhereQuery(db.DB, "t2", then, named)
-		}); err != nil || (got != "") != older || got == "t2" {
-			t.Fatalf("olderElsewhereQuery finds %q, %v, want one: %v, of %+v without t2", got, err, older, runs)
+			return olderElsewhereQuery(db.DB, tenants, then, of, named)
+		}); err != nil || (got != "") != older || slices.Contains(tenants, got) {
+			t.Fatalf("olderElsewhereQuery finds %q, %v, want one: %v, of %+v without %v and %+v", got, err, older, runs, tenants, of)
 		}
 		if got, ok, err := fairClaimTenant(db.DB, excluded); err != nil || ok != (want != "") || got != want {
 			t.Fatalf("fairClaimTenant = (%q, %v, %v), want %q of %+v without %v", got, ok, err, want, runs, excluded)

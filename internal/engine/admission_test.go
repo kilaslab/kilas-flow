@@ -192,9 +192,8 @@ func TestTheRunThatRoomIsMadeForGetsAPlace(t *testing.T) {
 	}
 }
 
-// A small run goes before older ones of its tenant that nobody waits for once half of
-// its caller's time is over. A large one stays where it is, and so does one whose caller
-// left.
+// A small run that its caller waited for long enough goes before older ones of its
+// tenant. A large one stays where it is, and so does one whose caller left.
 func TestARunGoesFirstBeforeItsCallerGivesUp(t *testing.T) {
 	setup := newLimited(t, 64*megabyte)
 	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
@@ -217,10 +216,8 @@ func TestARunGoesFirstBeforeItsCallerGivesUp(t *testing.T) {
 	}
 	defer setup.service.Awaited(setup.tenant.ID, queue("large", large), large, 0)()
 	setup.service.Awaited(setup.tenant.ID, queue("left", small), small, 0)()
-	defer setup.service.Awaited(setup.tenant.ID, queue("early", small), small, time.Hour)()
-	const soon = 400 * time.Millisecond
 	for index := range 3 {
-		defer setup.service.Awaited(setup.tenant.ID, queue(fmt.Sprint("small", index), small), small, 2*soon)()
+		defer setup.service.Awaited(setup.tenant.ID, queue(fmt.Sprint("small", index), small), small, 0)()
 	}
 	// Somebody waits for it, and another process has it already.
 	taken := setup.queue(t, small)
@@ -229,8 +226,7 @@ func TestARunGoesFirstBeforeItsCallerGivesUp(t *testing.T) {
 	}
 	defer setup.service.Awaited(setup.tenant.ID, taken, small, 0)()
 
-	time.Sleep(soon)
-	if got, want := setup.inOrder(t, len(names), names...), "small0 small1 small2 other0 other1 large left early"; got != want {
+	if got, want := setup.inOrder(t, len(names), names...), "small0 small1 small2 other0 other1 large left"; got != want {
 		t.Errorf("the runs went %q, want %q", got, want)
 	}
 	if worked, err := setup.service.RunOnce(t.Context()); err != nil || worked {
@@ -553,6 +549,43 @@ func TestATenantsCallersHoldNoOtherTenantUp(t *testing.T) {
 	}
 }
 
+// The runs of a tenant at its limit cannot begin, so however old they are, they do not
+// keep another tenant's callers from going first.
+func TestATenantAtItsLimitLeavesTheCallersOfOthersAlone(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	callers, limited := setup.tenant, repository.TenantScope{ID: setup.tenant.ID + "-2"}
+	setup.tenant = limited
+	theirs := setup.save(t, chainOf("Theirs", "other test.little"))
+	setup.tenant = callers
+	small, mine := setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Mine", "other test.little"))
+	setup.queue(t, small)
+	setup.inOrder(t, 1)
+
+	setup.tenant = limited
+	setup.limit(t, 1)
+	setup.queueAgo(t, theirs, 50*time.Second)
+	setup.queueAgo(t, theirs, 40*time.Second)
+	if _, _, claimed, err := setup.executions.ClaimNext(t.Context(), "another", time.Now().Add(time.Minute)); err != nil || !claimed {
+		t.Fatalf("ClaimNext() = %v, %v", claimed, err)
+	}
+	setup.tenant = callers
+	// Both tenants have one run in progress, so the other's old one is looked at first.
+	setup.queueAgo(t, mine, 50*time.Second)
+	if record, _, claimed, err := setup.executions.ClaimNext(t.Context(), "another", time.Now().Add(time.Minute)); err != nil || !claimed || record.TenantID != callers.ID {
+		t.Fatalf("ClaimNext() = %v of %q, %v", claimed, record.TenantID, err)
+	}
+	names := []string{setup.queueAgo(t, mine, 20*time.Second) + " mine"}
+	run := setup.queue(t, small)
+	names = append(names, run+" small")
+	defer setup.service.Awaited(callers.ID, run, small, 0)()
+	if got := setup.inOrder(t, len(names), names...); got != "small mine" {
+		t.Errorf("the runs went %q, want the one somebody waits for first", got)
+	}
+}
+
 // A tenant may have no more runs at once than its limit. Whoever waits for a run of its
 // own is next all the same as soon as there is room.
 func TestACallerKeepsItsTurnAtTheTenantsLimit(t *testing.T) {
@@ -563,15 +596,7 @@ func TestACallerKeepsItsTurnAtTheTenantsLimit(t *testing.T) {
 	small, others := setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Others", "other test.little"))
 	setup.queue(t, small)
 	setup.inOrder(t, 1)
-	settings := `{"limits":{"maxConcurrentExecutions":1}}`
-	if done := setup.db.Exec("UPDATE tenants SET settings = ? WHERE id = ?", settings, setup.tenant.ID); done.Error != nil {
-		t.Fatal(done.Error)
-	} else if done.RowsAffected == 0 {
-		now := time.Now().UTC()
-		if err := setup.db.Exec("INSERT INTO tenants (id, name, settings, created_at, updated_at) VALUES (?, 'Limited', ?, ?, ?)", setup.tenant.ID, settings, now, now).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
+	setup.limit(t, 1)
 	setup.queue(t, others)
 	held, _, claimed, err := setup.executions.ClaimNext(t.Context(), "another", time.Now().Add(time.Minute))
 	if err != nil || !claimed {
@@ -593,6 +618,20 @@ func TestACallerKeepsItsTurnAtTheTenantsLimit(t *testing.T) {
 	}
 	if got := setup.inOrder(t, len(names), names...); got != "small0 small1 held other" {
 		t.Errorf("the runs went %q, want those somebody waits for first", got)
+	}
+}
+
+// limit has the tenant run no more than so many at once.
+func (setup *limited) limit(t *testing.T, runs int) {
+	t.Helper()
+	settings := fmt.Sprintf(`{"limits":{"maxConcurrentExecutions":%d}}`, runs)
+	done := setup.db.Exec("UPDATE tenants SET settings = ? WHERE id = ?", settings, setup.tenant.ID)
+	if done.Error == nil && done.RowsAffected == 0 {
+		now := time.Now().UTC()
+		done = setup.db.Exec("INSERT INTO tenants (id, name, settings, created_at, updated_at) VALUES (?, 'Limited', ?, ?, ?)", setup.tenant.ID, settings, now, now)
+	}
+	if done.Error != nil {
+		t.Fatal(done.Error)
 	}
 }
 

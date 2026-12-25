@@ -2538,7 +2538,7 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 	}
 	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
 		if ok && fair && of.Sooner != nil {
-			if sooner, goes, err := soonerThan(queued, tx, of, beforeHead); err != nil || goes {
+			if sooner, goes, err := soonerThan(queued, tx, excluded, of, beforeHead); err != nil || goes {
 				return sooner, goes, err
 			}
 		}

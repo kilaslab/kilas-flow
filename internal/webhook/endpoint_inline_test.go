@@ -717,7 +717,7 @@ func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
 }
 
 // A request that waits for its run in the queue is served before older runs whose
-// callers left, once half of its time is over.
+// callers left, after two seconds.
 func TestARunSomebodyWaitsForIsNextInTheQueue(t *testing.T) {
 	const wait = 5 * time.Second
 	onEachDatabase(t, func(t *testing.T, h harness) {
@@ -773,7 +773,7 @@ func TestARunSomebodyWaitsForIsNextInTheQueue(t *testing.T) {
 		})
 		queued(4)
 		// The run is stored a moment before its request waits for it.
-		time.Sleep(wait/2 + 100*time.Millisecond)
+		time.Sleep(2100 * time.Millisecond)
 		close(release)
 		var order []string
 		for range 4 {
