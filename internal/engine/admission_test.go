@@ -198,8 +198,8 @@ func TestARunThatWasTakenOverWhileItsDataWasReadDoesNothing(t *testing.T) {
 		t.Error("a step ran though another worker has the run")
 	}
 	setup.idle(t)
-	// Nor is it left to the next test.
-	if err := setup.db.Exec("UPDATE executions SET status = 'cancelled' WHERE id = ?", run).Error; err != nil {
+	// Nor is it left to the next test, or to the next package on this database.
+	if err := setup.db.Exec("UPDATE executions SET status = 'cancelled', finished_at = ? WHERE id = ?", time.Now().UTC(), run).Error; err != nil {
 		t.Fatal(err)
 	}
 }
