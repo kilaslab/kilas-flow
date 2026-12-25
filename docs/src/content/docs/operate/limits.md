@@ -163,7 +163,8 @@ guarantee. It leaves out:
   nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux may stop
   a small one too. A Code step that has made no request and stored no file yet then runs again once.
   If that was not enough, a run from the queue starts again once, with no other large run beside it,
-  as described above. Otherwise the run fails with a message that says so.
+  as described above. One that begins small can still grow beside it. Otherwise the run fails with a
+  message that says so.
 
 Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
 shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data

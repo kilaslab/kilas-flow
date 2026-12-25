@@ -111,3 +111,48 @@ test('a run that waits for memory', async ({ page }) => {
 		stub.close();
 	}
 });
+
+test('a run taken over after a restart', async ({ page }) => {
+	await mkdir(OUT, { recursive: true });
+	process.env.KILASFLOW_EXECUTION_RUN_MEMORY_MB = '200';
+	let server = await startServer();
+	const { baseURL, port, dataDir } = server;
+	const api = async (method: string, path: string, body?: unknown) => (await fetch(`${baseURL}/api/v1${path}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).json();
+	const seen: unknown[] = [];
+	const asked: string[] = [];
+	const note = async (what: string) => {
+		const nodes = await page.locator('[data-run-status]').evaluateAll((all) => all.map((one) => `${one.closest('[data-id]')?.getAttribute('data-id')}: ${one.getAttribute('data-run-status')}`));
+		seen.push({ what, nodes, asked: asked.length, text: (await page.locator('body').innerText()).split('\n').filter((line) => /memor|queue|running|fail|succe/i.test(line)) });
+		await page.screenshot({ path: `${OUT}/restart-${seen.length}.png` });
+		await writeFile(`${OUT}/restart.json`, JSON.stringify(seen, null, 1));
+	};
+	try {
+		const flow = await createWorkflow(baseURL, chain('Taken over', node('m', 'manual', 0), node('before', 'set', 260, { assignments: { ok: 'yes' } }),
+			node('think', 'jsCode', 520, { jsCode: 'const until = Date.now() + 15000; while (Date.now() < until) {} return [{json:{}}]' }), node('end', 'limit', 780, { maxItems: 1 })) as never);
+		const run = await api('POST', `/workflows/${flow.id}/run`, {});
+		page.on('request', (request) => { if (request.url().includes(run.id)) asked.push(request.url()); });
+		await page.goto(`${baseURL}/executions/${run.id}`);
+		await expect(page.locator('[data-id="think"] [data-run-status="running"], [data-id="think"][data-run-status="running"]').first()).toBeAttached({ timeout: 30_000 });
+		await page.waitForTimeout(3000);
+		await note('before the restart');
+		process.kill(server.pid, 'SIGKILL');
+		await page.waitForTimeout(1000);
+		server = await startServer({ dataDir, pickPort: async () => port });
+		await note('server is back');
+		const from = Date.now();
+		const history: string[] = [];
+		for (let last = ''; Date.now() - from < 110_000; await page.waitForTimeout(500)) {
+			const { status, nodeRuns } = await api('GET', `/executions/${run.id}?data=false`);
+			const shown = (await page.locator('[data-run-status]').evaluateAll((all) => all.map((one) => one.getAttribute('data-run-status')))).join(',');
+			const line = `${status} ${nodeRuns?.length} | ${shown}`;
+			if (line !== last) history.push(`${Math.round((Date.now() - from) / 1000)}s, ${asked.length} requests: ${line}`);
+			last = line;
+			if (status === 'succeeded' || status === 'failed') break;
+		}
+		await page.waitForTimeout(2000);
+		seen.push({ history });
+		await note('over');
+	} finally {
+		await server.close();
+	}
+});

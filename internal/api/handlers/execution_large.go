@@ -45,6 +45,9 @@ const (
 	// largeAnswersPerTenant is how many of them one tenant may have on their
 	// way at once. Each holds a file as large as the answer.
 	largeAnswersPerTenant = 8
+	// readTries is how often a run is read whose data goes away in between. One
+	// that goes back to the queue loses its steps and is still there.
+	readTries = 3
 )
 
 // runDataReader reads a run a piece at a time (engine.Service).
@@ -88,26 +91,22 @@ func (handler *Executions) answerLarge(ctx huma.Context, next func(huma.Context)
 		return
 	}
 	defer free()
-	answer := &runAnswer{
-		handler: handler, reader: reader, tenant: tenant, executionID: executionID,
-		most: most, limited: limited, format: "application/json", ctx: ctx, reads: ctx.Context(),
-	}
-	defer func() { answer.spool.discard() }()
-	err = answer.write()
-	// A run that starts again while it is read loses the steps that were measured,
-	// and is still there. One that is gone answers so the second time too.
-	for again := 0; again < 2 && isNotFound(err); again++ {
-		answer.spool.discard()
+	var answer *runAnswer
+	for tries := range readTries {
 		answer = &runAnswer{
 			handler: handler, reader: reader, tenant: tenant, executionID: executionID,
 			most: most, limited: limited, format: "application/json", ctx: ctx, reads: ctx.Context(),
 		}
-		err = answer.write()
+		if err = answer.write(); err == nil {
+			break
+		}
+		answer.spool.discard()
+		if !isNotFound(err) || tries == readTries-1 {
+			handler.problem(ctx, err)
+			return
+		}
 	}
-	if err != nil {
-		handler.problem(ctx, err)
-		return
-	}
+	defer answer.spool.discard()
 	answer.send()
 }
 
@@ -139,6 +138,11 @@ func (handler *Executions) problem(ctx huma.Context, err error) {
 	_ = huma.WriteErr(handler.api, ctx, status.GetStatus(), status.Error())
 }
 
+func isNotFound(err error) bool {
+	var status huma.StatusError
+	return errors.As(err, &status) && status.GetStatus() == http.StatusNotFound
+}
+
 // runAnswer writes the answer for one run.
 type runAnswer struct {
 	handler     *Executions
@@ -156,7 +160,23 @@ type runAnswer struct {
 	ctx         huma.Context
 	// reads is what the run's data is read with.
 	reads context.Context
-	spool spool
+	// headers are added when the answer is sent.
+	headers laterHeaders
+	spool   spool
+}
+
+// request is huma.Context by a name that is not one of its methods.
+type request = huma.Context
+
+// laterHeaders is a request whose answer gets no header yet: it may be read again,
+// or become an error.
+type laterHeaders struct {
+	request
+	added [][2]string
+}
+
+func (later *laterHeaders) AppendHeader(name, value string) {
+	later.added = append(later.added, [2]string{name, value})
 }
 
 // leaveOut takes texts out of what is answered, the largest first, until the
@@ -223,7 +243,8 @@ func (answer *runAnswer) write() error {
 	later := &texts{nonce: rand.Text()}
 	resource.Input = later.add(answer.text("", repository.RunInput, answer.sizes.Input))
 	resource.Output = later.add(answer.text("", repository.RunOutput, answer.sizes.Output))
-	transformed, err := answer.handler.api.Transform(answer.ctx, "200", resource)
+	answer.headers.request = answer.ctx
+	transformed, err := answer.handler.api.Transform(&answer.headers, "200", resource)
 	if err != nil {
 		return serverProblem(ctx, "execution lookup failed", err)
 	}
@@ -478,6 +499,9 @@ func (answer *runAnswer) send() {
 		answer.handler.problem(answer.ctx, serverProblem(answer.ctx.Context(), "execution lookup failed", err))
 		return
 	}
+	for _, header := range answer.headers.added {
+		answer.ctx.AppendHeader(header[0], header[1])
+	}
 	answer.ctx.SetHeader("Content-Type", answer.format)
 	answer.ctx.SetHeader("Content-Length", strconv.FormatInt(size, 10))
 	answer.ctx.SetStatus(http.StatusOK)
@@ -576,9 +600,4 @@ func (spool *spool) discard() {
 	}
 	spool.pieces = nil
 	spool.held.Close()
-}
-
-func isNotFound(err error) bool {
-	var problem huma.StatusError
-	return errors.As(err, &problem) && problem.GetStatus() == http.StatusNotFound
 }

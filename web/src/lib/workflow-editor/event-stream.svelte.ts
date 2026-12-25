@@ -113,12 +113,12 @@ export function executionEvents(executionID: () => string, live: () => boolean =
 	let events = $state<ExecutionEvent[]>([]);
 	let connected = $state(false);
 	let finished = $state(false);
-	// Every read of the run changes what live() looks at. The stream opens again
-	// only when its answer does.
+	// Every read of the run changes what these look at. The stream opens anew only
+	// when their answer does.
+	const id = $derived(executionID());
 	const open = $derived(live());
 
 	$effect(() => {
-		const id = executionID();
 		if (!id || !open) return;
 
 		events = [];
