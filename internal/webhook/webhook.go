@@ -1922,9 +1922,25 @@ type runWait struct {
 	from answerFrom
 }
 
+// AwaitedRunner is told of a queued run while its caller waits for it. The engine's
+// Service implements it.
+type AwaitedRunner interface {
+	Awaited(tenantID, executionID, workflowID string) (leave func())
+}
+
+var _ AwaitedRunner = (*engine.Service)(nil)
+
+func (handler *Handler) awaited(binding repository.WebhookBinding, executionID string) (leave func()) {
+	if runner, ok := handler.runner.(AwaitedRunner); ok {
+		return runner.Awaited(binding.TenantID, executionID, binding.WorkflowID)
+	}
+	return func() {}
+}
+
 // awaitRun holds a request until its run answers or ends; see awaitResponse,
 // which is the webhook's use of it, for what each outcome is owed.
 func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record, wait runWait) {
+	defer handler.awaited(binding, record.ID)()
 	var subscription *events.Subscription
 	if handler.events != nil && wait.nodeAnswers {
 		// Subscribing replays the events already retained for this execution,

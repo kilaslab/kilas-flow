@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -188,6 +189,63 @@ func TestTheRunThatRoomIsMadeForGetsAPlace(t *testing.T) {
 	first, last := setup.read(t, run.Load().(string)).NodeRuns[0], setup.read(t, waits).NodeRuns[2]
 	if first.NodeID != "manual" || last.NodeID != "hold" || !first.StartedAt.Before(last.StartedAt) {
 		t.Errorf("%s of the run that room was made for began %s after %s of the other", first.NodeID, first.StartedAt.Sub(last.StartedAt), last.NodeID)
+	}
+}
+
+// A small run that its caller waits for is claimed before older ones that nobody waits
+// for, which still get their turn. A large one stays where it is, and so does one whose
+// caller left.
+func TestARunThatItsCallerWaitsForIsClaimedFirst(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	small, large, others := setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Large", "much test.fill 10")), setup.save(t, chainOf("Others", "other test.little"))
+	names, order := map[string]string{}, []string{}
+	queue := func(name, workflow string) string {
+		run := setup.queue(t, workflow)
+		names[run] = name
+		return run
+	}
+	work := func() {
+		if worked, err := setup.service.RunOnce(t.Context()); err != nil || !worked {
+			t.Fatalf("RunOnce() = %v, %v", worked, err)
+		}
+	}
+	// What the runs of each workflow are like is known then.
+	for _, workflow := range []string{small, large, others} {
+		setup.queue(t, workflow)
+		work()
+	}
+	for index := range 3 {
+		queue(fmt.Sprint("other", index), others)
+	}
+	defer setup.service.Awaited(setup.tenant.ID, queue("large", large), large)()
+	setup.service.Awaited(setup.tenant.ID, queue("left", small), small)()
+	for index := range 4 {
+		defer setup.service.Awaited(setup.tenant.ID, queue(fmt.Sprint("small", index), small), small)()
+	}
+	// Somebody waits for it, and another process has it already.
+	taken := queue("taken", small)
+	if _, _, claimed, err := setup.executions.ClaimNextOf(t.Context(), "another", time.Now().Add(time.Minute), repository.ClaimOf{Only: taken}); err != nil || !claimed {
+		t.Fatalf("ClaimNextOf() = %v, %v", claimed, err)
+	}
+	defer setup.service.Awaited(setup.tenant.ID, taken, small)()
+
+	over := map[string]bool{}
+	for range len(names) - 1 {
+		work()
+		for run, name := range names {
+			if !over[run] && ended(setup.read(t, run)) {
+				over[run], order = true, append(order, name)
+			}
+		}
+	}
+	if got, want := strings.Join(order, " "), "small0 small1 small2 other0 small3 other1 other2 large left"; got != want {
+		t.Errorf("the runs went %q, want %q", got, want)
+	}
+	if worked, err := setup.service.RunOnce(t.Context()); err != nil || worked {
+		t.Errorf("RunOnce() = %v, %v with nothing left", worked, err)
 	}
 }
 
@@ -425,7 +483,6 @@ func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
 			t.Errorf("QueueWebhook() = %q, %v, want that the time was up", record.ID, err)
 		}
 	}
-	setup.store.queued = nil
 	setup.together(t, 1)
 	page, err := setup.executions.List(t.Context(), setup.tenant, repository.ExecutionFilter{WorkflowID: id})
 	if err != nil || len(page.Records) != 1 {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -282,6 +283,7 @@ type Service struct {
 	relaySend              func(channel string, payloads []string) error
 	relay                  eventRelay
 	own                    ownRuns
+	callers                callers
 	publicBaseURL          string
 	subworkflowTriggerType string
 	errorTriggerType       string
@@ -537,13 +539,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return false, err
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	claim := service.executions.ClaimNext
-	if !of.Any() {
-		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
-			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
-		}
-	}
-	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
+	record, document, claimed, err := service.claim(claimCtx, workerID, leaseUntil.UTC(), of)
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -1880,6 +1876,26 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		case <-service.wake:
 		}
 	}
+}
+
+// claim is ClaimNextOf, with the runs before the others whose callers wait here.
+func (service *Service) claim(ctx context.Context, workerID string, leaseUntil time.Time, of repository.ClaimOf) (record execution.Record, document workflow.Document, claimed bool, err error) {
+	if service.inline != nil && of.Only == "" {
+		first := service.callers.next(func(run, workflow string) bool {
+			return service.inline.places.isSmall(workflow) && !slices.Contains(of.Except, run)
+		})
+		if first != "" {
+			record, document, claimed, err = service.executions.ClaimNextOf(ctx, workerID, leaseUntil, repository.ClaimOf{Only: first})
+			if claimed || err != nil {
+				return record, document, claimed, err
+			}
+			// Another worker has it, or its tenant may not have one more.
+		}
+	}
+	if of.Any() {
+		return service.executions.ClaimNext(ctx, workerID, leaseUntil)
+	}
+	return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 }
 
 // logIteration says what went wrong in one round of a worker.

@@ -379,6 +379,31 @@ func TestASmallRequestGetsIntoAFullLine(t *testing.T) {
 	})
 }
 
+// A request that waits for nothing, since its caller has the answer already, takes a
+// place that is free and no other request's in the line.
+func TestARequestThatDoesNotWaitLeavesTheLineAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(1)
+		slots.share, slots.maxWaiting = 1, 1
+		slots.know(t, "small")
+		if err := slots.acquire(t.Context(), "a", "small", 0, 0); err != nil {
+			t.Fatalf("a place is free: %v", err)
+		}
+		large := slots.begins(t, "a", "large")
+		for _, tenant := range []string{"a", "b"} {
+			if err := slots.acquire(t.Context(), tenant, "small", 0, 0); !errors.Is(err, ErrFastBusy) {
+				t.Errorf("the request of %q ends with %v", tenant, err)
+			}
+		}
+		if slots.waiting != 1 {
+			t.Errorf("%d requests wait, want the large one", slots.waiting)
+		}
+		slots.release("a")
+		(<-large).free()
+		slots.empty(t, 1)
+	})
+}
+
 // However many small requests come, the workers have their turn, and with them the
 // large runs in the queue.
 func TestSmallRequestsLeaveTheWorkersTheirTurn(t *testing.T) {

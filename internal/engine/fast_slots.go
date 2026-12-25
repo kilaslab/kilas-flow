@@ -131,6 +131,13 @@ func (slots *fastSlots) take(ctx context.Context, tenant, workflow string, most 
 		slots.mu.Unlock()
 		return nil
 	}
+	// One that waits for nothing does not get into the line, where it would take the
+	// place of another.
+	if ctx.Err() != nil {
+		slots.forget(state)
+		slots.mu.Unlock()
+		return context.Cause(ctx)
+	}
 	inTurns := len(state.queue) > 0
 	if !state.patient && slots.waiting >= slots.maxWaiting && !slots.dropFor(state, workflow) {
 		slots.forget(state)
@@ -207,6 +214,13 @@ func (slots *fastSlots) mayBegin(tenant *fastTenant, workflow string) bool {
 func (slots *fastSlots) small(workflow string) bool {
 	until, ran := slots.ran[workflow]
 	return ran && !time.Now().Before(until)
+}
+
+// isSmall is small for a caller without the lock.
+func (slots *fastSlots) isSmall(workflow string) bool {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	return slots.small(workflow)
 }
 
 // largeFor is how long a workflow counts as one with large runs after the last.

@@ -714,3 +714,70 @@ func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
 		}
 	})
 }
+
+// A request that waits for its run in the queue is served before older runs whose
+// callers left.
+func TestARunSomebodyWaitsForIsNextInTheQueue(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: 20 * time.Millisecond})
+		began, release := make(chan string, 20), make(chan struct{})
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			query, _ := input["main"][0].JSON["query"].(map[string]any)
+			who, _ := query["who"].(string)
+			began <- who
+			if who == "first" {
+				<-release
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		h.activate(t, endpointDocument("Asked", automaticEndpoint("/asked", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		asks := func(ctx context.Context, who string) *httptest.ResponseRecorder {
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, base+"/v1/asked?who="+who, nil).WithContext(ctx))
+			return recorder
+		}
+		queued := func(want int) {
+			t.Helper()
+			for deadline := time.Now().Add(10 * time.Second); h.queuedCount() < want; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("%d runs are queued, want %d", h.queuedCount(), want)
+				}
+			}
+		}
+		// What its runs are like is known after one.
+		asks(t.Context(), "known")
+		var group sync.WaitGroup
+		group.Go(func() { asks(t.Context(), "first") })
+		for _, want := range []string{"known", "first"} {
+			if who := <-began; who != want {
+				t.Fatalf("%q began, want %q", who, want)
+			}
+		}
+		for index := range 3 {
+			gone, leave := context.WithCancel(t.Context())
+			left := make(chan struct{})
+			go func() { defer close(left); asks(gone, "gone") }()
+			queued(index + 1)
+			leave()
+			<-left
+		}
+		group.Go(func() {
+			if response := asks(t.Context(), "waits"); response.Code != http.StatusOK {
+				t.Errorf("status = %d %s", response.Code, response.Body)
+			}
+		})
+		queued(4)
+		// The run is stored a moment before its request waits for it.
+		time.Sleep(50 * time.Millisecond)
+		close(release)
+		var order []string
+		for range 4 {
+			order = append(order, <-began)
+		}
+		group.Wait()
+		if got := strings.Join(order, " "); got != "waits gone gone gone" {
+			t.Errorf("the runs went %q", got)
+		}
+	})
+}
