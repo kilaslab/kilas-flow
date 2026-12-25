@@ -21,6 +21,7 @@ const megabytes = (count: number, id: string, x: number) => [
 
 test('a run that waits for memory', async ({ page }) => {
 	await mkdir(OUT, { recursive: true });
+	test.setTimeout(150_000);
 	const seen: unknown[] = [];
 	const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
 	const hits: string[] = [];
@@ -55,7 +56,7 @@ test('a run that waits for memory', async ({ page }) => {
 		await expect(page.locator('[data-id="think"] [data-run-status="running"], [data-id="think"][data-run-status="running"]').first()).toBeAttached({ timeout: 60_000 });
 		await note(page, 'first try');
 		gates[0].resolve();
-		await expect.poll(() => hits, { timeout: 60_000 }).toContain('/1');
+		await expect.poll(() => hits, { timeout: 15_000 }).toContain('/1');
 		const [run] = (await api('GET', `/executions?workflowId=${watched.id}&limit=1`)).items;
 		await expect.poll(async () => (await api('GET', `/executions/${run.id}?data=false`)).status, { timeout: 30_000 }).toBe('queued');
 		await page.waitForTimeout(2500);

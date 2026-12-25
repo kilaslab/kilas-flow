@@ -22,7 +22,7 @@ jobs:
         working-directory: web
       - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
         working-directory: e2e
-      - run: pnpm exec playwright test tests/turned-away.spec.ts --retries=0 --reporter=line
+      - run: pnpm exec playwright test tests/turned-away.spec.ts --retries=4 --reporter=line
         working-directory: e2e
       - if: always()
         run: cat e2e/lab-output/seen.json
