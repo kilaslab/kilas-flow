@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"math"
 	"math/rand/v2"
 	"sync"
 	"testing"
@@ -259,6 +260,168 @@ func TestSmallRunsLeaveOthersTheirPlace(t *testing.T) {
 	})
 }
 
+// A request of a workflow with small runs goes before the others of its tenant, however
+// many came before it, and not before those of another one.
+func TestASmallRequestIsNextInItsLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(2)
+		slots.share = 2
+		slots.know(t, "small", "large")
+		large := placeFor(t, slots, "a", "large")
+		large.ran(true)
+		running := placeFor(t, slots, "b", "other")
+		before, unknown := slots.begins(t, "a", "large"), slots.begins(t, "a", "without a run yet")
+		another := slots.begins(t, "b", "large")
+		first, second := slots.begins(t, "a", "small"), slots.begins(t, "a", "small")
+		// Nobody is away, so each of them could begin.
+		large.free()
+		synctest.Wait()
+		if len(first) != 1 || len(before)+len(unknown)+len(second)+len(another) != 0 {
+			t.Fatal("the first small request is not the next one of its tenant")
+		}
+		(<-first).free()
+		synctest.Wait()
+		if len(another) != 1 || len(second) != 0 {
+			t.Fatal("it was the other tenant's turn")
+		}
+		(<-another).free()
+		synctest.Wait()
+		if len(second) != 1 || len(before)+len(unknown) != 0 {
+			t.Fatal("the second small request is not the next one of its tenant")
+		}
+		(<-second).free()
+		synctest.Wait()
+		if len(before) != 1 || len(unknown) != 0 {
+			t.Fatal("the others do not begin in the order in which they came")
+		}
+		(<-before).free()
+		(<-unknown).free()
+		running.free()
+		slots.empty(t, 2)
+	})
+}
+
+// A full line has room for a request of a workflow with small runs as long as another
+// one is in it, whose run is queued instead: the newest of those.
+func TestASmallRequestGetsIntoAFullLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(1)
+		slots.share, slots.maxWaiting = 1, 2
+		slots.know(t, "small")
+		held := placeFor(t, slots, "a", "small")
+		asks := func(tenant, workflow string) chan error {
+			answer := make(chan error, 1)
+			go func() { answer <- slots.acquire(t.Context(), tenant, workflow, 0, time.Hour) }()
+			synctest.Wait()
+			return answer
+		}
+		older, newer := asks("a", "large"), asks("a", "large")
+		if refused := asks("a", "large"); len(refused) != 1 || !errors.Is(<-refused, ErrFastBusy) {
+			t.Fatal("a large request got into a full line")
+		}
+		first := asks("a", "small")
+		if len(newer) != 1 || !errors.Is(<-newer, ErrFastBusy) || len(older)+len(first) != 0 {
+			t.Fatal("the small request does not wait in the place of the newest large one")
+		}
+		second := asks("a", "small")
+		if len(older) != 1 || !errors.Is(<-older, ErrFastBusy) || len(first)+len(second) != 0 {
+			t.Fatal("the second does not wait in the place of the older one")
+		}
+		if refused := asks("a", "small"); len(refused) != 1 || !errors.Is(<-refused, ErrFastBusy) {
+			t.Fatal("with only small requests in the line it is full for one more")
+		}
+		held.free()
+		for _, request := range []chan error{first, second} {
+			synctest.Wait()
+			if len(request) != 1 || <-request != nil {
+				t.Fatal("a small request got no place")
+			}
+			slots.release("a")
+		}
+		slots.empty(t, 1)
+
+		// The only one of its tenant in the line is refused, and the tenant keeps its turn.
+		held = placeFor(t, slots, "b", "small")
+		slots.maxWaiting = 1
+		older = asks("a", "large")
+		first = asks("a", "small")
+		if len(older) != 1 || len(first) != 0 || len(slots.turns) != 1 {
+			t.Fatalf("the small request does not wait in the place of the large one: %d tenants are in line", len(slots.turns))
+		}
+		held.free()
+		if err := <-first; err != nil {
+			t.Fatal(err)
+		}
+		slots.release("a")
+		slots.empty(t, 1)
+
+		// Of another tenant with a longer line it is a large one too that goes.
+		slots.maxWaiting = 3
+		held = placeFor(t, slots, "b", "small")
+		older, first, second = asks("a", "large"), asks("a", "small"), asks("a", "small")
+		other := asks("b", "large")
+		if len(older) != 1 || len(first)+len(second)+len(other) != 0 {
+			t.Fatal("a small request was refused while a large one was in the line")
+		}
+		held.free()
+		for _, request := range []chan error{first, other, second} {
+			synctest.Wait()
+			if len(request) != 1 || <-request != nil {
+				t.Fatal("they do not begin in turns")
+			}
+			tenant := "a"
+			if request == other {
+				tenant = "b"
+			}
+			slots.release(tenant)
+		}
+		slots.empty(t, 1)
+	})
+}
+
+// However many small requests come, the workers have their turn, and with them the
+// large runs in the queue.
+func TestSmallRequestsLeaveTheWorkersTheirTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := newFastSlots(1)
+		slots.share = 1
+		slots.know(t, "small")
+		held := placeFor(t, slots, "a", "small")
+		// Two small requests wait all the time, and one worker.
+		begun := make(chan string)
+		begin := func(tenant, workflow string, most int) {
+			go func() {
+				if slots.take(t.Context(), tenant, workflow, most) == nil {
+					begun <- tenant
+				}
+			}()
+			synctest.Wait()
+		}
+		begin("a", "small", 1)
+		begin("a", "small", 1)
+		begin(workersPlace, "", math.MaxInt)
+		held.free()
+		turns := map[string]int{}
+		for range 20 {
+			tenant := <-begun
+			turns[tenant]++
+			if tenant == "a" {
+				begin("a", "small", 1)
+			} else {
+				begin(workersPlace, "", math.MaxInt)
+			}
+			slots.release(tenant)
+		}
+		if turns[workersPlace] != 10 {
+			t.Errorf("workers began %d of 20 runs, want every other one", turns[workersPlace])
+		}
+		for range 3 {
+			slots.release(<-begun)
+		}
+		slots.empty(t, 1)
+	})
+}
+
 // Workflows whose runs were small may all have a large one next, so many of those may
 // begin and leave. There is an end to that, and they come back all the same.
 func TestNoRunBeginsWhileManyAreAway(t *testing.T) {
@@ -392,6 +555,118 @@ func TestRunsLeaveTheirPlaceToWaitForMemory(t *testing.T) {
 			if pool.Taken() != 0 {
 				t.Errorf("seed %d: %d MB are taken", seed, pool.Taken()/mb)
 			}
+		})
+	}
+}
+
+// Requests, workers and runs that leave and come back, at random. After every step each
+// place is counted once, everybody who waits is in the line once, and nobody waits who
+// may begin.
+func TestPlacesAtRandom(t *testing.T) {
+	for seed := range uint64(300) {
+		synctest.Test(t, func(t *testing.T) {
+			random := rand.New(rand.NewPCG(seed, 0))
+			places := 1 + random.IntN(5)
+			slots := newFastSlots(places)
+			slots.maxWaiting = 1 + random.IntN(places*8)
+			if random.IntN(2) == 0 {
+				slots.share = places
+			}
+			type run struct {
+				place *runPlace
+				back  func()
+			}
+			var runs []*run
+			begun := make(chan *run, 1000)
+			check := func(after string) {
+				t.Helper()
+				synctest.Wait()
+				for len(begun) > 0 {
+					runs = append(runs, <-begun)
+				}
+				slots.mu.Lock()
+				defer slots.mu.Unlock()
+				running, away, waiting, inLine := 0, 0, 0, 0
+				for _, tenant := range slots.tenants {
+					running, away = running+tenant.running, away+tenant.away
+					if len(tenant.queue) > 0 {
+						inLine++
+					}
+					if !tenant.patient {
+						waiting += len(tenant.queue)
+					}
+				}
+				if slots.free < 0 || slots.free+running != places || away != slots.away || waiting != slots.waiting || waiting > slots.maxWaiting || inLine != len(slots.turns) {
+					t.Fatalf("seed %d, %s: %d places are free and %d taken of %d, %d and %d runs are away, %d and %d of at most %d requests wait, of %d and %d tenants",
+						seed, after, slots.free, running, places, slots.away, away, slots.waiting, waiting, slots.maxWaiting, len(slots.turns), inLine)
+				}
+				for _, tenant := range slots.turns {
+					for _, waiter := range tenant.queue {
+						if slots.mayBegin(tenant, waiter.workflow) {
+							t.Fatalf("seed %d, %s: %q of %q waits and may begin", seed, after, waiter.workflow, tenant.id)
+						}
+					}
+				}
+			}
+			take := func(index int) *run {
+				taken := runs[index]
+				runs = append(runs[:index], runs[index+1:]...)
+				return taken
+			}
+			workflow := func() string { return string(rune('p' + random.IntN(6))) }
+			waits, stop := context.WithTimeout(t.Context(), time.Hour)
+			defer stop()
+			for range 150 {
+				switch step := random.IntN(10); {
+				case step < 4:
+					tenant, workflow := string(rune('a'+random.IntN(3))), workflow()
+					wait := time.Duration(1+random.IntN(60)) * time.Second
+					go func() {
+						if slots.acquire(waits, tenant, workflow, 0, wait) == nil {
+							begun <- &run{place: slots.placeOf(tenant, workflow)}
+						}
+					}()
+					check("a request")
+				case step < 5:
+					kind, workflow := []string{anyRun, smallRuns, roomyRun}[random.IntN(3)], workflow()
+					go func() {
+						if slots.acquireWorkers(waits, kind) == nil {
+							place := slots.placeOf(workersPlace, "")
+							place.workflow = workflow
+							begun <- &run{place: place}
+						}
+					}()
+					check("a worker")
+				case step < 6:
+					time.Sleep(time.Duration(random.IntN(10)) * time.Second)
+					check("a while")
+				case len(runs) == 0:
+				case step < 8:
+					index := random.IntN(len(runs))
+					if runs[index].back == nil {
+						runs[index].back = runs[index].place.leave(t.Context())
+						check("one leaves")
+						continue
+					}
+					returns := take(index)
+					back := returns.back
+					returns.back = nil
+					go func() { back(); begun <- returns }()
+					check("one comes back")
+				default:
+					ends := take(random.IntN(len(runs)))
+					ends.place.ran(random.IntN(3) == 0)
+					ends.place.free()
+					check("one ends")
+				}
+			}
+			time.Sleep(time.Hour)
+			check("nobody waits any longer")
+			for len(runs) > 0 {
+				take(0).place.free()
+				check("another ends")
+			}
+			slots.empty(t, places)
 		})
 	}
 }
