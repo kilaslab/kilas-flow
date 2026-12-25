@@ -4,6 +4,7 @@ import (
 	"math"
 	"runtime/debug"
 	"testing"
+	"time"
 )
 
 // Go's limit gives way to what others take, past a part that is left for them,
@@ -15,7 +16,12 @@ func TestGoGivesWayToWhatIsOutsideOfIt(t *testing.T) {
 	debug.SetMemoryLimit(700 * mb)
 	Container(1000 * mb)
 	t.Cleanup(func() { Container(0) })
-	limit := func() int64 { return debug.SetMemoryLimit(-1) / mb }
+	limit := func() int64 {
+		for elsewhere.asked.Load() != 0 {
+			time.Sleep(time.Millisecond)
+		}
+		return debug.SetMemoryLimit(-1) / mb
+	}
 
 	small := Elsewhere(50 * mb)
 	if limit() != 700 {
@@ -78,6 +84,34 @@ func TestGoGivesWayToWhatIsOutsideOfIt(t *testing.T) {
 	Elsewhere(5000 * mb)()
 	if debug.SetMemoryLimit(-1) != math.MaxInt64 {
 		t.Error("a process without a limit got one")
+	}
+}
+
+// Telling Go may take until it has collected. A script that grows meanwhile is read
+// on, and has to go when the container is about to be full.
+func TestScriptsAreReadWhileGoCollects(t *testing.T) {
+	Container(1000 * mb)
+	t.Cleanup(func() { Container(0) })
+	elsewhere.telling.Lock()
+	var script Meter
+	crowded := make(chan bool, 1)
+	go func() {
+		script.Set(100 * mb)
+		script.Set(2000 * mb)
+		crowded <- script.Crowded()
+	}()
+	select {
+	case has := <-crowded:
+		if !has {
+			t.Error("a script that fills the container twice may stay")
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the reading waits for Go")
+	}
+	elsewhere.telling.Unlock()
+	script.Close()
+	for elsewhere.asked.Load() != 0 {
+		time.Sleep(time.Millisecond)
 	}
 }
 

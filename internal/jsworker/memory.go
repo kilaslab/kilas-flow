@@ -60,23 +60,92 @@ func textOf(outputs []string) (bytes int64) {
 // place is one job's slot. The job gives it up while it waits for memory: a run
 // that has the memory may need the slot to go on.
 type place struct {
-	slots  chan struct{}
+	pool   *Pool
 	ctx    context.Context
 	cancel context.CancelFunc
 
 	mu sync.Mutex
-	// away is how many of the job's calls wait for memory, and has whether the
-	// job has its slot.
-	away int
-	has  bool
+	// away is how many of the job's calls wait for memory, has whether the job has
+	// its slot, and begun whether it counts among the running ones then.
+	away       int
+	has, begun bool
 }
 
-// enter waits for a slot. The context it returns is the job's.
+// running has the scripts that have a slot and have begun, and since when.
+type running struct {
+	mu     sync.Mutex
+	places map[*place]time.Time
+	// ended has a value once one of them has ended since somebody looked.
+	ended chan struct{}
+	// largest is the most that one held with its process in the last minute or so,
+	// and at when.
+	largest int64
+	at      time.Time
+}
+
+// held notes the most that a script held with its process.
+func (running *running) held(bytes int64) {
+	running.mu.Lock()
+	defer running.mu.Unlock()
+	if now := time.Now(); bytes >= running.largest || now.Sub(running.at) > time.Minute {
+		running.largest, running.at = bytes, now
+	}
+}
+
+// roomEvery is how often a script that waits for memory looks for it, besides
+// whenever another one ends.
+const roomEvery = 50 * time.Millisecond
+
+const (
+	// scriptMemory is what a script comes to hold with ten thousand items, on top
+	// of the workerMemory of its process. One counts with more once another one
+	// has held more.
+	scriptMemory = 72 << 20
+	workerMemory = 24 << 20
+	// settled is after how long a script counts with what it holds. One that only
+	// waits for a service then takes the room of others no longer.
+	settled = time.Second
+)
+
+// begin adds a place. Unless it is the only one, there has to be memory for it, or it
+// was among them before.
+func (running *running) begin(place *place) bool {
+	running.mu.Lock()
+	defer running.mu.Unlock()
+	now, each := time.Now(), max(scriptMemory, running.largest-workerMemory)
+	need := each
+	for _, since := range running.places {
+		if now.Sub(since) < settled {
+			need += each
+		}
+	}
+	if !place.pool.hasIdle() {
+		need += workerMemory
+	}
+	if !place.begun && len(running.places) > 0 && !runmemory.Fits(need) {
+		return false
+	}
+	running.places[place] = now
+	return true
+}
+
+func (running *running) end(place *place) {
+	running.mu.Lock()
+	delete(running.places, place)
+	running.mu.Unlock()
+	select {
+	case running.ended <- struct{}{}:
+	default:
+	}
+}
+
+// enter waits for a slot, and for memory to use it. The context it returns is the
+// job's.
 func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
-	place := &place{slots: pool.slots}
+	place := &place{pool: pool}
 	place.ctx, place.cancel = context.WithCancel(ctx)
 	if !place.take() {
-		place.cancel()
+		place.done()
 		return nil, nil, ctx.Err()
 	}
 	return runmemory.InPlace(ctx, place.leave), place, nil
@@ -84,16 +153,27 @@ func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
 
 func (place *place) take() bool {
 	select {
-	case place.slots <- struct{}{}:
-		place.has = true
+	case place.pool.slots <- struct{}{}:
 	case <-place.ctx.Done():
+		return false
 	}
-	return place.has
+	for !place.pool.running.begin(place) {
+		select {
+		case <-place.pool.running.ended:
+		case <-time.After(roomEvery):
+		case <-place.ctx.Done():
+			<-place.pool.slots
+			return false
+		}
+	}
+	place.has, place.begun = true, true
+	return true
 }
 
 func (place *place) giveUp() {
 	if place.has {
-		<-place.slots
+		place.pool.running.end(place)
+		<-place.pool.slots
 		place.has = false
 	}
 }

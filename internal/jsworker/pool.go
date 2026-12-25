@@ -88,6 +88,7 @@ type Pool struct {
 	maxRuns     int
 	logger      *slog.Logger
 	slots       chan struct{}
+	running     running
 
 	// idle are the workers waiting for a job, the longest idle first, and
 	// workers how many are alive or starting, idle or not: what the cap
@@ -181,6 +182,7 @@ func New(options Options) *Pool {
 		concurrent = runtime.GOMAXPROCS(0)
 	}
 	pool.slots = make(chan struct{}, concurrent)
+	pool.running.places, pool.running.ended = map[*place]time.Time{}, make(chan struct{}, 1)
 	protectServer()
 	// The server's own runner only prepares jobs: it encodes the input and
 	// checks the caps. It never compiles or runs code.
@@ -287,6 +289,7 @@ func (pool *Pool) attempt(ctx context.Context, tenant string, job jsrun.Job, pro
 	}
 	ended := false
 	defer func() {
+		pool.running.held(int64(w.peak.Load()))
 		// A panic leaves the worker in the middle of a job, good for no other.
 		w.healthy = w.healthy && ended
 		pool.put(w)
@@ -371,6 +374,12 @@ func (pool *Pool) take(ctx context.Context, tenant string) (*worker, error) {
 	}
 	w.tenant = tenant
 	return w, nil
+}
+
+func (pool *Pool) hasIdle() bool {
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	return len(pool.idle) > 0
 }
 
 func (pool *Pool) put(w *worker) {
