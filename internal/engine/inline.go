@@ -192,14 +192,14 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		wait = 0
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, 0, wait); err != nil {
+	if err := inline.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := inline.places.placeOf(binding.TenantID)
+	place := inline.places.placeOf(binding.TenantID, binding.WorkflowID)
 	release := func() {
 		place.free()
 		finish()
@@ -392,9 +392,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	}
 	if visible {
 		if runErr == nil || errorWorkflowID(version.document) == "" {
-			// Nothing of the workflow runs any more: what is left waits for the
-			// database.
-			place.free()
+			place.over(result.memory.large())
 		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)

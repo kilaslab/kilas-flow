@@ -457,6 +457,9 @@ func TestLargeRunsTakeTurnsAndSmallOnesDoNotWait(t *testing.T) {
 			t.Errorf("a large run is %s with %s", record.Status, record.Error)
 		}
 	}
+	if err := setup.service.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	setup.idle(t)
 }
 
@@ -571,32 +574,42 @@ func TestALargeRunThatWaitsLeavesItsPlace(t *testing.T) {
 		<-leave
 		return nil
 	}
-	done := make(chan error, 2)
-	work := func() { _, err := setup.service.RunOnce(context.Background()); done <- err }
-	first := setup.queue(t, large)
-	go work()
-	<-inside
-	second := setup.queue(t, large)
-	go work()
-	setup.until(t, second, func(execution.Record) bool { return setup.fills["b"].Load() == 2 })
-	id := setup.queue(t, small)
-	started := time.Now()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if _, err := setup.service.RunOnce(ctx); err != nil {
-		t.Fatalf("the small run found no place: %v", err)
-	}
-	if record := setup.read(t, id); record.Status != execution.StatusSucceeded || time.Since(started) > 5*time.Second {
-		t.Errorf("the small run is %s after %s", record.Status, time.Since(started))
-	}
-	close(leave)
-	if err := errors.Join(<-done, <-done); err != nil {
+	if err := setup.service.Start(t.Context(), 2); err != nil {
 		t.Fatal(err)
 	}
+	first := setup.queue(t, large)
+	<-inside
+	second := setup.queue(t, large)
+	setup.until(t, second, func(execution.Record) bool { return setup.fills["b"].Load() == 2 })
+	start := func(workflowID string) (*engine.FastRun, error) {
+		stored, err := setup.workflows.Get(t.Context(), setup.tenant, workflowID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: workflowID, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: stored.ActiveVersion.Document.Nodes[0].ID}
+		return setup.service.StartInline(t.Context(), binding, engine.Payload{Text: []byte(`{}`)}, false)
+	}
+	run, err := start(small)
+	if err != nil {
+		t.Fatalf("the small run found no place: %v", err)
+	}
+	select {
+	case <-run.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the small run waits for the large ones")
+	}
+	if _, err := start(large); !errors.Is(err, engine.ErrNotInline) {
+		t.Errorf("a third large run in two places: error = %v, want it to wait in the queue", err)
+	}
+	close(leave)
 	for _, id := range []string{first, second} {
+		setup.until(t, id, func(record execution.Record) bool { return record.FinishedAt != nil })
 		if record := setup.read(t, id); record.Status != execution.StatusSucceeded {
 			t.Errorf("a large run is %s with %s", record.Status, record.Error)
 		}
+	}
+	if err := setup.service.Drain(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	setup.idle(t)
 }
