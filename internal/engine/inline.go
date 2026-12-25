@@ -555,7 +555,9 @@ func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, resu
 	run.FastRun.record = outcome.record
 	defer close(run.done)
 	var suspended *SuspendError
-	run.parked = errors.As(runErr, &suspended)
+	// Where there is no memory to answer from this copy, the caller is answered
+	// from the rows, as after a pause. They say how the run ended.
+	run.parked = errors.As(runErr, &suspended) || outcome.unread
 	err := panics.Catch(service.log, "settling a run", func() error {
 		_, err := service.settleRun(ctx, run.record, version.document, version.nodeTypes, 0, result, runErr, resume, run.trace)
 		return err

@@ -76,7 +76,7 @@ func (service *Service) WholeWait(ctx context.Context, wait repository.Wait) (wh
 	} else {
 		// Asked for as a run's: with it a run goes on, or is shown how it can.
 		var account *runmemory.Account
-		account, err = service.takeToRead(ctx, service.memory.Account(), bytes)
+		account, err = service.takeToRead(ctx, service.memory.Account(), bytes, readWait)
 		done = account.Close
 	}
 	if err != nil {

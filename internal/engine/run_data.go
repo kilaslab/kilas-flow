@@ -36,6 +36,8 @@ var (
 const (
 	// readWait is how long a read waits for memory.
 	readWait = 30 * time.Second
+	// answerWait is how long the answer to the first caller does.
+	answerWait = 2 * time.Minute
 	// dataCopies is how often a text exists while it is read: as the database
 	// hands it over, as it is kept, and with what is redacted taken out.
 	dataCopies = 3
@@ -157,7 +159,7 @@ func (service *Service) ReadMemory(ctx context.Context, bytes int64) (done func(
 		}
 		return sync.OnceFunc(func() { account.Give(bytes) }), nil
 	}
-	account, err := service.takeToRead(ctx, service.memory.Reader(), bytes)
+	account, err := service.takeToRead(ctx, service.memory.Reader(), bytes, readWait)
 	if err != nil {
 		return nil, err
 	}
@@ -176,13 +178,13 @@ func (service *Service) HoldAnswer(ctx context.Context, answer, largest int64) (
 	if service.memory == nil {
 		return reads, nil, nil
 	}
-	held, err = service.takeToRead(ctx, service.memory.Reader(), answer+largest*dataCopies)
+	held, err = service.takeToRead(ctx, service.memory.Reader(), answer+largest*dataCopies, readWait)
 	return reads, held, err
 }
 
 // takeToRead has an account take bytes for data that is read back.
-func (service *Service) takeToRead(ctx context.Context, account *runmemory.Account, bytes int64) (*runmemory.Account, error) {
-	waiting, cancel := context.WithTimeoutCause(ctx, readWait, ErrRunReadBusy)
+func (service *Service) takeToRead(ctx context.Context, account *runmemory.Account, bytes int64, wait time.Duration) (*runmemory.Account, error) {
+	waiting, cancel := context.WithTimeoutCause(ctx, wait, ErrRunReadBusy)
 	defer cancel()
 	var tooMuch *runmemory.TooMuch
 	switch err := account.Take(waiting, runmemory.Ask{Data: bytes}); {

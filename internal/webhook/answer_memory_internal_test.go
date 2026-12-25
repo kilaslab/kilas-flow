@@ -204,11 +204,11 @@ func TestAnAnswerWithoutRoomIsNoReasonToRunAgain(t *testing.T) {
 		if !errors.Is(err, refuse) || held != nil {
 			t.Fatalf("a refused read = %v, %v", held, err)
 		}
-		if status, detail := answerUnread(err); status != http.StatusServiceUnavailable || !strings.Contains(detail, "finished") {
+		if status, detail := answerUnread(execution.StatusSucceeded, "exec_1", err); status != http.StatusInsufficientStorage || !strings.Contains(detail, "succeeded") || !strings.Contains(detail, "exec_1") {
 			t.Errorf("the caller is told %d %q", status, detail)
 		}
 	}
-	if status, _ := answerUnread(errors.New("another")); status != http.StatusInternalServerError {
+	if status, _ := answerUnread(execution.StatusFailed, "exec_1", errors.New("another")); status != http.StatusInternalServerError {
 		t.Errorf("another error = %d", status)
 	}
 }

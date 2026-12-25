@@ -280,11 +280,29 @@ func (w timely) send(body io.Reader, size int) (int, error) {
 
 var errNotTaken = errors.New("the caller did not take the answer in time")
 
-// answerUnread is why a run that ended has no answer for its caller.
-func answerUnread(err error) (status int, detail string) {
+// answerUnread is what the caller of a run is told that ended, and whose answer
+// cannot be read. An error has a caller send its request again, so one whose run
+// succeeded hears that it did, with a status that is not to be tried again by
+// itself: 507 Insufficient Storage where there is no memory for the answer.
+func answerUnread(status execution.Status, executionID string, err error) (code int, detail string) {
+	code = http.StatusInternalServerError
 	if errors.Is(err, engine.ErrRunTooLarge) || errors.Is(err, engine.ErrRunReadBusy) {
-		return http.StatusServiceUnavailable, "The workflow finished, but this server has no memory left to send its answer. " +
-			"Check its execution before sending the request again."
+		code = http.StatusInsufficientStorage
 	}
-	return http.StatusInternalServerError, "The execution could not be read."
+	if status == execution.StatusSucceeded {
+		return code, succeededUnread(executionID)
+	}
+	return code, "The workflow finished, but how could not be read. Check its execution before sending the request again."
+}
+
+func succeededUnread(executionID string) string {
+	return "The workflow succeeded, but this server could not read its answer back. Do not send the request again: the answer is in execution " + executionID + "."
+}
+
+// unreadMessage is answerUnread for the callers that get no status.
+func unreadMessage(record execution.Record) string {
+	if record.Status == execution.StatusSucceeded {
+		return succeededUnread(record.ID)
+	}
+	return "Error in workflow"
 }

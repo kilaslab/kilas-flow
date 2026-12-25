@@ -71,12 +71,13 @@ var mcpServerInfo = mcp.Info{Name: "kilasflow-workflow", Title: "KilasFlow workf
 // the owner to look the run up by. A tool that ran and failed is answered by
 // the trigger itself, as nodes.MCPToolFailed, under the same rule.
 var (
-	errMCPWorkflowFailed = errors.New("the workflow failed before it answered")
-	errMCPNoAnswer       = errors.New("the workflow finished without answering")
-	errMCPTimeout        = errors.New("the workflow did not answer before the response timeout")
-	errMCPQueue          = errors.New("the workflow could not be queued")
-	errMCPAnswerUnread   = errors.New("the workflow's answer could not be read")
-	errMCPTooDeep        = fmt.Errorf("the tool's arguments nest more than %d levels deep", maxBodyDepth)
+	errMCPWorkflowFailed  = errors.New("the workflow failed before it answered")
+	errMCPNoAnswer        = errors.New("the workflow finished without answering")
+	errMCPTimeout         = errors.New("the workflow did not answer before the response timeout")
+	errMCPQueue           = errors.New("the workflow could not be queued")
+	errMCPAnswerUnread    = errors.New("the workflow's answer could not be read")
+	errMCPSucceededUnread = errors.New("the workflow succeeded, but its answer could not be read back. Do not call the tool again")
+	errMCPTooDeep         = fmt.Errorf("the tool's arguments nest more than %d levels deep", maxBodyDepth)
 )
 
 // mcpAuthenticationFailed is the one refusal a caller whose credential an MCP
@@ -272,6 +273,9 @@ func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.W
 		}
 		if status, err := handler.executionStatus(ctx, tenant, record.ID); err == nil && terminal(status) {
 			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{responses: true, first: true})
+			if err != nil && status == execution.StatusSucceeded {
+				return nodeResponse{}, nil, errMCPSucceededUnread
+			}
 			if err != nil {
 				return nodeResponse{}, nil, errMCPAnswerUnread
 			}

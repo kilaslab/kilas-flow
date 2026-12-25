@@ -130,7 +130,7 @@ func (handler *Handler) streamResponse(w http.ResponseWriter, r *http.Request, b
 			_ = controller.Flush()
 		}
 	case runUnread:
-		send("error", map[string]any{"message": "The execution could not be read."})
+		send("error", map[string]any{"message": unreadMessage(finished)})
 	case runTimedOut:
 		send("error", map[string]any{"message": "The workflow did not finish before the stream time limit."})
 	}
@@ -213,7 +213,8 @@ const (
 	// runFinished is a run that reached a terminal state; its record is
 	// returned whole.
 	runFinished runEnd = iota
-	// runUnread is a run that ended but whose record could not be read.
+	// runUnread is a run that ended but whose record could not be read. Only its
+	// ID and how it ended are returned.
 	runUnread
 	// runTimedOut is a run still going when the stream's ceiling was reached.
 	runTimedOut
@@ -322,7 +323,7 @@ func (handler *Handler) followRun(ctx context.Context, subscription *events.Subs
 			}
 			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{last: true, first: true})
 			if err != nil {
-				return execution.Record{}, nil, runUnread
+				return execution.Record{ID: record.ID, Status: status}, nil, runUnread
 			}
 			return finished, held, runFinished
 		}

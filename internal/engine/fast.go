@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -317,6 +318,8 @@ type runOutcome struct {
 	reports bool
 	// saved is called once the run is written.
 	saved func()
+	// unread is set where there was no memory for the record's data.
+	unread bool
 }
 
 // outcomeOf is the outcome of a run that this process executed, whose node
@@ -339,7 +342,10 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 	saved, refused := result.memory.whole(result, rows || !stored, !stored)
 	outcome.saved = saved
 	if refused != nil {
-		// The steps are kept without their data, and so say how far it got.
+		outcome.unread = true
+		// The steps are kept without their data, and so say how far it got. They
+		// are the caller's as well, who may still have to store them.
+		result.NodeRuns = slices.Clone(result.NodeRuns)
 		for index := range result.NodeRuns {
 			result.NodeRuns[index].Input, result.NodeRuns[index].Output = nil, nil
 		}

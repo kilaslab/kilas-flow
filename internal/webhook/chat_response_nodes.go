@@ -750,7 +750,7 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 			settled = true
 			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{responses: true, first: true})
 			if err != nil {
-				chunks.fail(binding.NodeID, "Error in workflow")
+				chunks.fail(binding.NodeID, unreadMessage(execution.Record{ID: record.ID, Status: status}))
 				return
 			}
 			defer held.Close()
