@@ -202,7 +202,7 @@ func (service *Service) makeRoom(claimCtx, runCtx context.Context) {
 					go func() {
 						defer service.workers.Done()
 						defer worker.Store(false)
-						if _, err := service.runOnce(claimCtx, runCtx, service.workerID+"-room", repository.ClaimOf{Only: run.id}); err != nil && claimCtx.Err() == nil {
+						if _, err := service.runOnce(claimCtx, runCtx, service.workerID+"-room", roomyRun, repository.ClaimOf{Only: run.id}); err != nil && claimCtx.Err() == nil {
 							service.log.Error("worker iteration failed", "worker", service.workerID+"-room", "error", err)
 						}
 					}()

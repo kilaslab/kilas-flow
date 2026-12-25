@@ -68,6 +68,8 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
+	// state is told of a run when somebody looks how it stands.
+	state func(id string)
 	// queued is told of a run once it is stored, or before with stored false.
 	queued func(stored bool) error
 }
@@ -103,6 +105,13 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 		}
 	}
 	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
+}
+
+func (store *memoryStore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	if store.state != nil {
+		store.state(id)
+	}
+	return store.GORMExecutionStore.ExecutionState(ctx, tenant, id)
 }
 
 func (store *memoryStore) WaitCheckpoint(ctx context.Context, id uint) (json.RawMessage, error) {

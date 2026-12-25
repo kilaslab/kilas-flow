@@ -88,6 +88,109 @@ func TestARunWithoutRoomHoldsUpNoOther(t *testing.T) {
 	}
 }
 
+// Large runs that wait for memory keep every worker busy and leave their places. A small
+// run in the queue goes past them, and no other large one begins there.
+func TestASmallRunInTheQueuePassesLargeOnesThatWait(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	other := setup.pool.Account()
+	other.Hold(60 * megabyte)
+	large, small := setup.save(t, chainOf("Large", "much test.fill 10", "after test.little")), setup.save(t, chainOf("Small", "little test.little"))
+	setup.works(t, 2)
+	var waiting []string
+	for range 5 {
+		waiting = append(waiting, setup.queue(t, large))
+	}
+	setup.until(t, waiting[1], func(execution.Record) bool { return setup.fills["much"].Load() == 2 })
+	for index := range 10 {
+		if took := setup.ends(t, setup.queue(t, small), 5*time.Second); took > 2*time.Second {
+			t.Errorf("small run %d took %s", index, took)
+		}
+	}
+	if begun := setup.fills["much"].Load(); begun != 2 {
+		t.Errorf("%d large runs have begun, want no more than there are places", begun)
+	}
+	other.Close()
+	for _, run := range waiting {
+		setup.ends(t, run, 20*time.Second)
+	}
+}
+
+// It passes many that are older too, all with much to begin with.
+func TestASmallRunPassesALongQueueOfLargeOnes(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	other := setup.pool.Account()
+	other.Hold(60 * megabyte)
+	defer other.Close()
+	large, small := setup.save(t, chainOf("Large", "much test.fill 10")), setup.save(t, chainOf("Small", "little test.little"))
+	body := json.RawMessage(`{"text":"` + strings.Repeat("x", 900<<10) + `"}`)
+	running := []string{setup.queue(t, large), setup.queue(t, large)}
+	for range 200 {
+		setup.queueWith(t, large, body)
+	}
+	setup.works(t, 2)
+	setup.until(t, running[1], func(execution.Record) bool { return setup.fills["much"].Load() == 2 })
+	for index := range 5 {
+		took := setup.ends(t, setup.queue(t, small), 5*time.Second)
+		t.Logf("small run %d took %s", index, took)
+		if took > time.Second {
+			t.Errorf("small run %d took %s", index, took)
+		}
+	}
+	if begun := setup.fills["much"].Load(); begun != 2 {
+		t.Errorf("%d large runs have begun, want no more than there are places", begun)
+	}
+}
+
+// The run that room was made for gets a place although the only one is left by a run
+// that waits for it. It would wait for that one otherwise, until there is no room again.
+func TestTheRunThatRoomIsMadeForGetsAPlace(t *testing.T) {
+	defer engine.RoomAfterForTest(500 * time.Millisecond)()
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	other := setup.pool.Account()
+	other.Hold(60 * megabyte)
+	grows, large := setup.save(t, chainOf("Grows", "much test.fill 10", "hold test.little")), setup.save(t, chainOf("Large", "after test.little"))
+	// Whether a run that was put back is still in the queue is asked when room is made.
+	var run atomic.Value
+	asked := make(chan bool, 100)
+	setup.store.state = func(id string) {
+		if id == run.Load() {
+			asked <- true
+		}
+	}
+	setup.works(t, 1)
+	_, input := largeInput(40_000)
+	run.Store(setup.queueWith(t, large, input))
+	for began := time.Now(); setup.service.PutBackForTest() == 0; time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatal("the large run was not put back")
+		}
+	}
+	waits := setup.queue(t, grows)
+	setup.until(t, waits, func(execution.Record) bool { return setup.fills["much"].Load() == 1 })
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no room was made")
+	}
+	time.Sleep(20 * time.Millisecond)
+	other.Close()
+	setup.ends(t, run.Load().(string), 20*time.Second)
+	setup.ends(t, waits, 20*time.Second)
+	first, last := setup.read(t, run.Load().(string)).NodeRuns[0], setup.read(t, waits).NodeRuns[2]
+	if first.NodeID != "manual" || last.NodeID != "hold" || !first.StartedAt.Before(last.StartedAt) {
+		t.Errorf("%s of the run that room was made for began %s after %s of the other", first.NodeID, first.StartedAt.Sub(last.StartedAt), last.NodeID)
+	}
+}
+
 // Many runs that begin with little and then hold much could keep a large one waiting
 // for good. Once it has waited for a while they wait for it.
 func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {

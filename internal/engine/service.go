@@ -428,7 +428,7 @@ func (service *Service) DiscardBinaries(tenantID, executionID string) error {
 // the application worker loop and deterministic integration tests share the
 // exact same processing path.
 func (service *Service) RunOnce(ctx context.Context) (bool, error) {
-	return service.runOnce(ctx, ctx, service.workerID, service.shortage.claimOf())
+	return service.runOnce(ctx, ctx, service.workerID, anyRun, service.shortage.claimOf())
 }
 
 // Get reads the durable execution record and its deterministic node-run log. A
@@ -508,13 +508,19 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
-func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string, of repository.ClaimOf) (worked bool, err error) {
+//
+// what is what its place is for (see acquireWorkers), and of which runs it claims.
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what string, of repository.ClaimOf) (worked bool, err error) {
 	var place *runPlace
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
-		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
+		if err := service.inline.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
+		}
+		if what == smallRuns {
+			// Which those are may have changed while it waited.
+			of = service.smallRuns()
 		}
 		place = service.inline.places.placeOf(workersPlace, "")
 		defer place.free()
@@ -1646,6 +1652,13 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			}()
 		}
 		go service.pollQueue(claimCtx, maxConcurrent)
+		if service.inline != nil {
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.smallWorker(claimCtx, runCtx)
+			}()
+		}
 		if service.memory != nil {
 			service.workers.Add(1)
 			go func() {
@@ -1856,27 +1869,8 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		if claimCtx.Err() != nil {
 			return
 		}
-		worked, err := service.runOnce(claimCtx, runCtx, workerID, service.shortage.claimOf())
-		// Logged rather than discarded. This error was assigned to _, and the
-		// silence is what let a PostgreSQL type mismatch repeat every
-		// customer's workflow once a minute without a line anywhere at any
-		// severity: the write of the terminal status was rejected, the lease
-		// expired, the row was reclaimed, and the whole thing ran again.
-		//
-		// Not fatal, and not a reason to stop the worker: a failure to record
-		// one execution's outcome must not stop the others from running. The
-		// point is only that it stops being invisible — during a shutdown
-		// too, where a settlement that failed is the line an operator needs.
-		// A claim the stop itself interrupted is not a failure and stays quiet.
-		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
-			// A database that is away fails every look for work, many times a
-			// second.
-			level := slog.LevelError
-			if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
-				level = slog.LevelDebug
-			}
-			service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
-		}
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, anyRun, service.shortage.claimOf())
+		service.logIteration(claimCtx, workerID, worked, err)
 		if worked {
 			continue
 		}
@@ -1886,6 +1880,61 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		case <-service.wake:
 		}
 	}
+}
+
+// logIteration says what went wrong in one round of a worker.
+func (service *Service) logIteration(claimCtx context.Context, workerID string, worked bool, err error) {
+	// Logged rather than discarded. This error was assigned to _, and the
+	// silence is what let a PostgreSQL type mismatch repeat every
+	// customer's workflow once a minute without a line anywhere at any
+	// severity: the write of the terminal status was rejected, the lease
+	// expired, the row was reclaimed, and the whole thing ran again.
+	//
+	// Not fatal, and not a reason to stop the worker: a failure to record
+	// one execution's outcome must not stop the others from running. The
+	// point is only that it stops being invisible — during a shutdown
+	// too, where a settlement that failed is the line an operator needs.
+	// A claim the stop itself interrupted is not a failure and stays quiet.
+	if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
+		// A database that is away fails every look for work, many times a
+		// second.
+		level := slog.LevelError
+		if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
+			level = slog.LevelDebug
+		}
+		service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
+	}
+}
+
+// smallWorker is a worker beside the others, for the time in which large runs wait for
+// memory. The others get none of the places that those left, and may all be busy with
+// such a run, so a small one in the queue would wait as long as they do. This one
+// begins on such a place, one run at a time.
+//
+// It does not keep large runs from their turn: it begins only where they could not, and
+// when a small run gives its place back, the other workers are asked first.
+func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
+	workerID := service.workerID + "-small"
+	for claimCtx.Err() == nil {
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, smallRuns, repository.ClaimOf{})
+		service.logIteration(claimCtx, workerID, worked, err)
+		if worked {
+			continue
+		}
+		// The wakes are for the others.
+		select {
+		case <-claimCtx.Done():
+		case <-time.After(service.pollIntervalOrDefault()):
+		}
+	}
+}
+
+// smallRuns is which runs are small as far as is known: they start with little, their
+// workflow had no large run lately, and they were not put back.
+func (service *Service) smallRuns() repository.ClaimOf {
+	of := service.shortage.claimOf()
+	of.Text, of.NotOf = lightRun, service.inline.places.large()
+	return of
 }
 
 // idlePollsPerInterval is how many times one process looks at the queue in a poll
