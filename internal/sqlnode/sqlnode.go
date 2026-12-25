@@ -990,7 +990,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	defer cancel()
 
 	result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows, tablesOnly)
-	if err == nil || queryCtx.Err() != nil {
+	if err == nil || queryCtx.Err() != nil || runmemory.Refused(err) {
 		return result, err
 	}
 	if tablesOnly {
@@ -1388,6 +1388,10 @@ func normalize(value any) any {
 func Sanitize(err error) error {
 	if err == nil {
 		return nil
+	}
+	if runmemory.Refused(err) {
+		// It is this server's own, and the engine has to know it.
+		return err
 	}
 	message := err.Error()
 	for _, scheme := range []string{"postgres://", "postgresql://", "mysql://"} {

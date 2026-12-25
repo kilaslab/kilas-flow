@@ -230,6 +230,13 @@ func (err *TooMuch) Error() string {
 // waited for long enough.
 var ErrBusy = errors.New("the run holds much data, and other large runs hold the memory it needs to go on. Run it again when they are done, give the server more memory, or raise " + Setting)
 
+// Refused reports whether err says that a run gets no memory for its data. What was
+// refused is not to be tried another way: that would ask for the same again.
+func Refused(err error) bool {
+	var tooMuch *TooMuch
+	return errors.As(err, &tooMuch) || errors.Is(err, ErrBusy)
+}
+
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
 // Large reports whether the run has to ask for more.

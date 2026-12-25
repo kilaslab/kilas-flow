@@ -297,17 +297,30 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 	return admitted, 0, nil
 }
 
+// whatBecame is what putBack did with a run.
+type whatBecame int
+
+const (
+	// anothers is a run that is not this worker's any more.
+	anothers whatBecame = iota
+	queuedAgain
+	toBeCancelled
+)
+
 // putBack returns a claimed run to the queue until there is room for it, with nothing
-// of what it did. It reports false when the run is to be cancelled instead.
-func (service *Service) putBack(ctx context.Context, record execution.Record, need int64, account *runmemory.Account) (bool, error) {
+// of what it did.
+func (service *Service) putBack(ctx context.Context, record execution.Record, need int64, account *runmemory.Account) (whatBecame, error) {
 	tenant := repository.TenantScope{ID: record.TenantID}
 	back, err := service.executions.PutBack(ctx, tenant, record)
 	if err != nil {
-		return true, err
+		return anothers, err
 	}
 	if !back {
 		_, cancelling, err := service.executions.ExecutionState(ctx, tenant, record.ID)
-		return !cancelling, err
+		if cancelling {
+			return toBeCancelled, err
+		}
+		return anothers, err
 	}
 	service.log.Debug("a run waits in the queue for memory", "execution", record.ID, "workflow", record.WorkflowID)
 	account.Close()
@@ -316,5 +329,5 @@ func (service *Service) putBack(ctx context.Context, record execution.Record, ne
 		service.shortage.tell(run)
 		service.Wake()
 	})
-	return true, nil
+	return queuedAgain, nil
 }

@@ -57,6 +57,9 @@ func TestATriggerWithoutAWebhookIsAnEventPicker(t *testing.T) {
 	if definition.Webhook != nil {
 		t.Error("the definition declares a webhook, so activation would bind a route nobody uses")
 	}
+	if definition.Harmless == nil || !definition.Harmless(nil) {
+		t.Error("the trigger counts as a step that does something, so its run would not start again from the queue")
+	}
 	if want := (&node.HostEventDeclaration{Parameter: "events"}); !reflect.DeepEqual(definition.HostEvents, want) {
 		t.Errorf("HostEvents = %+v, want %+v", definition.HostEvents, want)
 	}

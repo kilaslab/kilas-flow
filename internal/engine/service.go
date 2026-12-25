@@ -609,8 +609,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string, 
 	admitted, need, err := service.admit(runmemory.With(claimedCtx, account), record, resumeState)
 	if errors.Is(err, errNotNow) {
 		heartbeat.Stop()
-		settled, err := service.putBack(claimedCtx, record, need, account)
-		if err != nil || settled {
+		became, err := service.putBack(claimedCtx, record, need, account)
+		if err != nil || became != toBeCancelled {
 			return true, err
 		}
 		return cancelled()
@@ -704,12 +704,16 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string, 
 	cancel()
 	if service.startsAgain(ctx, record, runErr, trace.acted) {
 		heartbeat.Stop()
-		settled, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
+		became, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
 		if err != nil {
 			return true, err
 		}
-		if settled {
+		if became == queuedAgain {
 			service.wentBack(record)
+			return true, nil
+		}
+		if became == anothers {
+			service.turnedAway.over(record.ID)
 			return true, nil
 		}
 		runErr = fmt.Errorf("the run was cancelled while it waited for memory: %w", context.Canceled)
