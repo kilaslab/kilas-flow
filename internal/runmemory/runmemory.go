@@ -156,6 +156,8 @@ type Ask struct {
 	// loan is set for what a step only borrows (see Borrow). A run that is alone
 	// always gets that: where it has too little room for it, less is counted.
 	loan bool
+	// needed is set for what the run is over without (see Need).
+	needed bool
 }
 
 // waiter is somebody who waits, until answer has why it was refused, or nil.
@@ -379,6 +381,7 @@ func (account *Account) Need(ctx context.Context, ask Ask) error {
 }
 
 func (account *Account) need(ctx context.Context, ask Ask) (given int64, err error) {
+	ask.needed = true
 	given, err = account.take(ctx, ask)
 	if errors.Is(err, ErrBusy) {
 		account.pool.mu.Lock()
@@ -626,6 +629,9 @@ func (pool *Pool) settle() {
 			if waiting.account.gives() {
 				pool.asking = slices.Delete(pool.asking, index, index+1)
 				waiting.account.wait(-1)
+				// Known at once, and not once its step has heard it: what it gives back
+				// is not for a new run (see standsStill).
+				waiting.account.busy = waiting.account.busy || waiting.ask.needed
 				waiting.answer <- ErrBusy
 				break
 			}

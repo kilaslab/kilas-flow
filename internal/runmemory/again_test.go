@@ -68,6 +68,48 @@ func TestWhatARefusedRunGivesBackIsForThoseWhoWait(t *testing.T) {
 	})
 }
 
+// A new run that waits already gets nothing in the moment between the refusal and the
+// end of the refused run.
+func TestANewRunIsNotFasterThanTheEndOfTheRefused(t *testing.T) {
+	pool := New(128*mb, false)
+	asks := func(run *Account, ask Ask) *waiter {
+		waiting := &waiter{account: run, ask: ask, answer: make(chan error, 1)}
+		pool.asking = append(pool.asking, waiting)
+		run.wait(1)
+		return waiting
+	}
+	pool.mu.Lock()
+	var last *waiter
+	var runs []*Account
+	newcomer := asks(pool.Account(), Ask{Data: 11 * mb, Save: 35 * mb, needed: true})
+	for range 6 {
+		run := pool.Account()
+		run.set(11*mb, 35*mb)
+		runs = append(runs, run)
+		last = asks(run, Ask{Save: 70 * mb, needed: true})
+	}
+	pool.settle()
+	pool.settle()
+	pool.mu.Unlock()
+	select {
+	case err := <-last.answer:
+		if !errors.Is(err, ErrBusy) {
+			t.Errorf("the last got %v", err)
+		}
+	default:
+		t.Error("nobody was refused")
+	}
+	select {
+	case err := <-newcomer.answer:
+		t.Errorf("the new run was given what the others wait for: %v", err)
+	default:
+	}
+	for _, run := range append(runs, newcomer.account) {
+		run.Close()
+	}
+	pool.idle(t)
+}
+
 // However the wait of those who hold data ends, a new run gets its turn.
 func TestANewRunWaitsNoLongerThanTheOthers(t *testing.T) {
 	for name, end := range map[string]func(cancel func(), waiting *Account){
