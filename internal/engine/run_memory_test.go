@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -49,6 +50,13 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// harmless is set before serve for steps that a run may take twice. Then only
+	// test.send does something outside its run.
+	harmless bool
+	// events hears of the runs, if it is set before serve.
+	events *events.Broker
+	// sent counts the runs of test.send.
+	sent atomic.Int64
 	// lease is the workers', a minute if it is 0.
 	lease time.Duration
 }
@@ -156,6 +164,10 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 			}
 			return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
 		},
+		"test.send": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			setup.sent.Add(1)
+			return workflow.NodeOutput{input["main"]}, nil
+		},
 		"test.hold": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
 			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(50 * time.Millisecond)}
 		},
@@ -166,6 +178,9 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	for typeID := range steps {
 		definition := stepType(typeID, typeID)
 		definition.WholeBatch = typeID == "test.whole"
+		if setup.harmless && typeID != "test.send" {
+			definition.Harmless = func(map[string]any) bool { return true }
+		}
 		definitions = append(definitions, definition)
 	}
 	setup.catalog = testCatalog(t, definitions...)
@@ -180,11 +195,15 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	service, err := engine.NewService(engine.ServiceDeps{
+	deps := engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
-	})
+	}
+	if setup.events != nil {
+		deps.Events = setup.events
+	}
+	service, err := engine.NewService(deps)
 	if err != nil {
 		t.Fatal(err)
 	}

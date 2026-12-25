@@ -123,8 +123,13 @@ default 60% of the container's memory. Below 320 MB it is less, and half at 256 
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
+- A run from the queue does not fail for that. It goes back and starts again, or goes on from its
+  last Wait, once there is memory for it, for up to 30 minutes. It fails after all if it already ran
+  a step that may do something outside, which would then happen twice: an HTTP Request, even a
+  `GET`, a message, a write. Code steps and SQL queries that only read are fine.
 - Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
-  on more than that, or makes several times as much, counts while it does. Requests to a workflow whose last runs were
+  on more than that, or makes several times as much, counts while it does: from about 0.6 MB on the
+  smallest servers to 8 MB on large ones. Requests to a workflow whose last runs were
   small are answered while large runs wait. Its first run after the server starts, and runs from
   the queue, such as scheduled ones, can wait behind them.
 - A run from the queue begins once there is memory for its input. Until then it keeps its place

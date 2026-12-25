@@ -12,6 +12,8 @@ import (
 // Adding one is a promise about every one of its configurations. A value that
 // is an expression is not known before the node runs, and is not harmless.
 var harmless = map[string]func(parameters map[string]any) bool{
+	"kilasflow.manual":      always,
+	ScheduleType:            always,
 	APIEndpointNodeType:     always,
 	WebhookNodeType:         always,
 	RespondNodeType:         always,
