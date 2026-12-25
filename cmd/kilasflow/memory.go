@@ -71,9 +71,10 @@ const (
 	leastRunMemory = 32 << 20
 	// collecting is what a container of 256 MiB and more needs beside it. Large
 	// runs make a hundred MiB of garbage while the collector works, and scripts
-	// take as much; smallRunShare is what they get where that leaves too little.
-	collecting    = 280 << 20
-	smallRunShare = 0.5
+	// take as much. Where that leaves too little, they get runMemoryShare without
+	// what the first script takes at once.
+	collecting  = 280 << 20
+	firstScript = 51 << 20
 	// unknownRunMemory is for a machine that does not say what it has.
 	unknownRunMemory = 2 << 30
 )
@@ -88,7 +89,7 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 		least := max(container/4, min(container/2, leastRunMemory))
 		return min(int64(float64(container)*runMemoryShare),
 			max(least, container-besideRunMemory),
-			max(least, int64(float64(container)*smallRunShare), container-collecting))
+			max(least, int64(float64(container)*runMemoryShare)-firstScript, container-collecting))
 	case machine > 0:
 		return int64(float64(machine) * machineRunShare)
 	default:
