@@ -140,8 +140,8 @@ Give the container a memory limit, with `--memory` or Kubernetes' `resources.lim
 The server keeps itself to 70% of it, and to less while scripts need the room. Set
 `GOMEMLIMIT` to choose the number yourself.
 
-The data of large runs may take 60% of the container together. A run that needs more fails
-at the step that went past it, and the others go on. See [Runs with much
+The data of large runs may take 60% of the container together, or half at 256 MB or less.
+A run that needs more fails at the step that went past it, and the others go on. See [Runs with much
 data](/operate/limits/#runs-with-much-data).
 
 JavaScript code runs in worker processes beside the server, so leave room for them. There

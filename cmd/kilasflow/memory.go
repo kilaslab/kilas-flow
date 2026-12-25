@@ -62,6 +62,9 @@ func containerMemory(cgroup fs.FS) int64 {
 const (
 	runMemoryShare  = 0.6
 	machineRunShare = 0.5
+	// besideRunMemory is what the server needs beside that, however small the
+	// container is.
+	besideRunMemory = 128 << 20
 	// unknownRunMemory is for a machine that does not say what it has.
 	unknownRunMemory = 2 << 30
 )
@@ -73,7 +76,7 @@ func runMemory(configuredMB int, container, machine int64) int64 {
 	case configuredMB > 0:
 		return int64(configuredMB) << 20
 	case container > 0:
-		return int64(float64(container) * runMemoryShare)
+		return min(int64(float64(container)*runMemoryShare), max(container/2, container-besideRunMemory))
 	case machine > 0:
 		return int64(float64(machine) * machineRunShare)
 	default:

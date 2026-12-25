@@ -113,7 +113,7 @@ share few workers.
 
 A run keeps what its steps put out until it ends. All large runs of a process share
 [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
-default 60% of the container's memory.
+default 60% of the container's memory, and half of it at 256 MB or less.
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
@@ -146,8 +146,6 @@ This keeps a server alive in every case we load-tested, but it is an estimate an
 guarantee. It leaves out:
 
 - **Many small runs at once.** Only `execution.max_concurrent` bounds them.
-- **Ten or more large runs at once with 256 MB or less.** Set `execution.run_memory_mb` to `128` there
-  if the server ends under such a load. Each run can hold less then, and more of them take turns.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room
   they take there: about five times a long text, and more for many small fields. So a Code step may
   wait as well. What the script makes of them counts once it is returned. When a small container is

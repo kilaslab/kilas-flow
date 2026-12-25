@@ -857,7 +857,8 @@ type Execution struct {
 	// than there is at all fails, and names this setting. One that would fit
 	// without the other large runs waits for them, up to two minutes. Runs with
 	// less than 1 MB of data never wait. Zero is 60 percent of the container's
-	// memory limit, or half of the machine's memory where there is no limit.
+	// memory limit, half of a limit of 256 MB or less, or half of the machine's
+	// memory where there is no limit.
 	// Env: KILASFLOW_EXECUTION_RUN_MEMORY_MB. Default: 0.
 	RunMemoryMB int `koanf:"run_memory_mb"`
 	// MaxConsumersPerTenant bounds how many triggers of one tenant's active
