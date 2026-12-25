@@ -293,7 +293,7 @@ func (pool *Pool) settleBodies() {
 		}
 		more := waiting.bytes - body.bytes
 		always := lines.held[arriving]+lines.held[reading]+more <= pool.limit/alwaysShare
-		if !always && (len(pool.asking) > 0 || pool.madeFor != "" || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
+		if !always && (len(pool.asking) > 0 || len(pool.rooms) > 0 || pool.madeFor != "" || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
 			return false
 		}
 		body.put(at, waiting.bytes)

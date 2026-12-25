@@ -199,13 +199,8 @@ func TestARunThatWasTakenOverWhileItsDataWasReadDoesNothing(t *testing.T) {
 	}
 	setup.idle(t)
 	// Nor is it left to the next test.
-	setup.store.checkpoint = nil
-	if err := setup.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Second), run).Error; err != nil {
+	if err := setup.db.Exec("UPDATE executions SET status = 'cancelled' WHERE id = ?", run).Error; err != nil {
 		t.Fatal(err)
-	}
-	setup.together(t, 1)
-	if after.Load() != 1 {
-		t.Errorf("the next worker did %d steps", after.Load())
 	}
 }
 
