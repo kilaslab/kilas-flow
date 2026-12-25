@@ -93,7 +93,7 @@ def load(port, path, callers, seconds, during=None):
         while time.time() < end:
             start = time.time()
             try:
-                call(port, "POST", path, {"n": 1}, 30)
+                call(port, "POST", path, {"n": 1}, 2 if during else 30)
                 code = 200
             except urllib.error.HTTPError as e:
                 code = e.code
