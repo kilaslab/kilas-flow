@@ -84,7 +84,7 @@ type wakeNotices struct {
 const wakeNoticesWaiting = 10_000
 
 // executionQueued announces a committed execution. It does nothing unless db is
-// PostgreSQL: SQLite has no LISTEN/NOTIFY, and the engine's 100 ms poll remains
+// PostgreSQL: SQLite has no LISTEN/NOTIFY, and the engine's poll remains
 // the wake path there.
 func (notices *wakeNotices) executionQueued(db *gorm.DB, tenantID, executionID string) {
 	if !isPostgres(db) {
