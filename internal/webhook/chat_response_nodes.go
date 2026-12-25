@@ -748,11 +748,13 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 		switch {
 		case terminal(status):
 			settled = true
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{responses: true, first: true})
 			if err != nil {
 				chunks.fail(binding.NodeID, "Error in workflow")
 				return
 			}
+			defer held.Close()
+			chunks.held = held
 			if !send(sentChatMessages(finished, since)) {
 				return
 			}

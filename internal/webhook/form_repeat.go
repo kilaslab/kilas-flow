@@ -154,7 +154,12 @@ func (handler *Handler) sendsAgain(r *http.Request, binding repository.WebhookBi
 	if record.FinishedAt == nil || time.Since(*record.FinishedAt) < formSendFailureSeen {
 		return false
 	}
-	_, answered := findResponse(record.NodeRuns)
+	finished, held, err := handler.finishedRun(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID, answerFrom{responses: true})
+	if err != nil {
+		return false
+	}
+	defer held.Close()
+	_, answered := findResponse(finished.NodeRuns)
 	return !answered
 }
 

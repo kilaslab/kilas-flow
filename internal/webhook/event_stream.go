@@ -78,7 +78,7 @@ func (handler *Handler) openEventStream(w http.ResponseWriter, r *http.Request, 
 		if kept.replayed {
 			// The run let its caller in once, and a repeat does not ask it
 			// again. So the repeat has what is left of that stream's time.
-			record, err := handler.runner.Get(r.Context(), repository.TenantScope{ID: tenantID}, executionID)
+			record, err := handler.runHead(r.Context(), repository.TenantScope{ID: tenantID}, executionID)
 			if err != nil {
 				handler.logger.Error("the run behind a repeated event stream could not be read", "execution", executionID, "error", err)
 				problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)

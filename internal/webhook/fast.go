@@ -154,7 +154,9 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 				problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				return
 			}
-			handler.respondFromExecution(w, r, binding, record)
+			answerHeld(w, handler.holdAnswer(largestText(record)), func(w http.ResponseWriter) {
+				handler.respondFromExecution(w, r, binding, record)
+			})
 			return
 		case <-timer.C:
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
@@ -191,7 +193,7 @@ func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, bindi
 		writeWorkflowError(w)
 		return
 	}
-	writeResponse(w, handler.bound(r, response, binding, run.ID))
+	handler.answerNow(w, handler.bound(r, response, binding, run.ID))
 }
 
 // notStarted reports a run that was refused before it began, which is the
