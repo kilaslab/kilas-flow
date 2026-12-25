@@ -190,8 +190,12 @@ func (handler *FormWaiting) readAnswers(w http.ResponseWriter, r, released *http
 		return body, upload, nil
 	}
 	limit := handler.limits.MaxBodyBytes
-	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
-	if err != nil || int64(len(raw)) > limit {
+	ExpectBody(w, r, handler.waits, wait.TenantID, limit)
+	raw, more, err := ReadBody(r, handler.waits, wait.TenantID, contentType, limit)
+	if refusal, refused := refusalOf(err); refused {
+		return nil, nil, refusal
+	}
+	if err != nil || more {
 		return nil, nil, &bodyRefusal{status: http.StatusRequestEntityTooLarge, detail: fmt.Sprintf("The submission exceeds the %d byte limit.", limit)}
 	}
 	body := decodeBody(raw, contentType)

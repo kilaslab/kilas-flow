@@ -36,6 +36,20 @@ func (service *Service) SetClockForTest(now func() time.Time) {
 	service.now = now
 }
 
+// RoomAfterForTest has room made for a run that has waited for so long.
+func RoomAfterForTest(after time.Duration) (restore func()) {
+	before := roomAfter
+	roomAfter = after
+	return func() { roomAfter = before }
+}
+
+// PutBackForTest is how many runs the service knows that it put back.
+func (service *Service) PutBackForTest() int {
+	service.shortage.mu.Lock()
+	defer service.shortage.mu.Unlock()
+	return len(service.shortage.runs)
+}
+
 // SetTimerForTest replaces the scheduler wait suspensions arm their exact
 // deadline wake-up with. The test then fires that wake-up itself, so the
 // property "the deadline requeues the execution" is proven without a

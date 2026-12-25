@@ -74,9 +74,9 @@ func (service *Service) WholeWait(ctx context.Context, wait repository.Wait) (wh
 	if bytes := dataCopies * wait.CheckpointBytes; runmemory.From(ctx) != nil || service.memory == nil || bytes <= smallRead {
 		done, err = service.ReadMemory(ctx, bytes)
 	} else {
-		// Asked for as a run's: with it a run goes on, or is shown how it can.
+		// Asked for as an answer is: with it a run goes on, or is shown how it can.
 		var account *runmemory.Account
-		account, err = service.takeToRead(ctx, service.memory.Account(), bytes, readWait)
+		account, err = service.takeToRead(ctx, service.memory.Answer(), bytes, readWait)
 		done = account.Close
 	}
 	if err != nil {

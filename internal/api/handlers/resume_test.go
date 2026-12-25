@@ -22,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 type stubResumeService struct {
@@ -434,5 +435,44 @@ func TestResumeOfACallbackWaitTakesOneObject(t *testing.T) {
 	stub.resumeErr = engine.ErrWaitConsumed
 	if status, problem := decodeRefusal(t, resumeServe(handler, http.MethodPost, "/resume/token-1", `{}`)); status != http.StatusConflict || problem["code"] != "wait.answered" {
 		t.Errorf("a second answer = (%d, %v), want (409, wait.answered)", status, problem["code"])
+	}
+}
+
+// busyResumeService has no memory to read a large body, until it has.
+type busyResumeService struct {
+	*stubResumeService
+	pool *runmemory.Pool
+}
+
+func (service busyResumeService) RequestBody(tenantID string, drop func()) *runmemory.Body {
+	return service.pool.Body(tenantID, drop)
+}
+
+func TestALargeResumeCallWaitsForItsTurn(t *testing.T) {
+	defer func(wait time.Duration) { runmemory.BodyWait = wait }(runmemory.BodyWait)
+	runmemory.BodyWait = 50 * time.Millisecond
+	wait := resumeTestWait()
+	wait.Mode = engine.WaitModeWebhook
+	stub := busyResumeService{&stubResumeService{info: wait, wait: wait, record: execution.Record{ID: "exec_1"}}, runmemory.New(32<<20, false)}
+	handler := NewResume(stub, nil).Handler()
+	body := `{"text":"` + strings.Repeat("x", 200_000) + `"}`
+
+	other := stub.pool.Body("other", nil)
+	if err := other.Read(t.Context(), 32<<20); err != nil {
+		t.Fatal(err)
+	}
+	code, problem := decodeRefusal(t, resumeServe(handler, http.MethodPost, "/resume/token-1", body))
+	if code != http.StatusServiceUnavailable || problem["code"] != "wait.body_refused" || stub.calls != 0 {
+		t.Errorf("without a turn it got %d %v, and resumed %d runs", code, problem, stub.calls)
+	}
+	if answer := resumeServe(handler, http.MethodPost, "/resume/token-1", `{"a":1}`); answer.Code != http.StatusOK {
+		t.Errorf("a small call beside it got %d %s", answer.Code, answer.Body)
+	}
+	other.Close()
+	if answer := resumeServe(handler, http.MethodPost, "/resume/token-1", body); answer.Code != http.StatusOK || stub.calls != 2 {
+		t.Errorf("with a turn it got %d %s", answer.Code, answer.Body)
+	}
+	if stub.pool.Taken() != 0 {
+		t.Errorf("%d bytes are left", stub.pool.Taken())
 	}
 }

@@ -113,7 +113,7 @@ func pickCandidate(t *testing.T, db *gorm.DB, preferred string, fair bool) (exec
 		t.Fatalf("begin: %v", tx.Error)
 	}
 	t.Cleanup(func() { tx.Rollback() })
-	candidate, ok, err := nextClaimCandidate(tx, preferred, fair, nil, time.Now().UTC(), true)
+	candidate, ok, err := nextClaimCandidate(tx, preferred, fair, nil, time.Now().UTC(), true, ClaimOf{})
 	if err != nil || !ok {
 		t.Fatalf("nextClaimCandidate = (%s, %v, %v)", candidate.ID, ok, err)
 	}
