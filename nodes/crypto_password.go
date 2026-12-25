@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/bcrypt"
@@ -36,13 +37,15 @@ const (
 )
 
 // passwordTurns lets only as many passwords be worked on at once as there are
-// processors: each takes a whole one and its memory for as long as it runs.
-var passwordTurns = make(chan struct{}, max(runtime.GOMAXPROCS(0), 1))
+// processors: each takes a whole one and its memory for as long as it runs. How
+// many the server uses is settled as it starts, so it is asked with the first.
+var passwordTurns = sync.OnceValue(func() chan struct{} { return make(chan struct{}, max(runtime.GOMAXPROCS(0), 1)) })
 
 func passwordTurn(ctx context.Context) (func(), error) {
+	turns := passwordTurns()
 	select {
-	case passwordTurns <- struct{}{}:
-		return func() { <-passwordTurns }, nil
+	case turns <- struct{}{}:
+		return func() { <-turns }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

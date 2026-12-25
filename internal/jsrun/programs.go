@@ -13,8 +13,9 @@ import (
 // the process. Neither can be interrupted, and both run for the importer and
 // for validation as well as for a run, so without a bound a burst of hostile
 // bodies could hold every core; with it, they hold at most as many as the
-// scripts themselves may.
-var compileSlots = make(chan struct{}, runtime.GOMAXPROCS(0))
+// scripts themselves may. Asked for with the first, since the server settles as it
+// starts how many CPUs it uses.
+var compileSlots = sync.OnceValue(func() chan struct{} { return make(chan struct{}, runtime.GOMAXPROCS(0)) })
 
 // prepared is a body ready to run: analysed, and compiled when it can run.
 type prepared struct {
@@ -80,8 +81,9 @@ func (cache *programCache) prepare(source string, mode Mode) (*prepared, error) 
 	if err := checkSourceSize(source); err != nil {
 		return nil, err
 	}
-	compileSlots <- struct{}{}
-	defer func() { <-compileSlots }()
+	slots := compileSlots()
+	slots <- struct{}{}
+	defer func() { <-slots }()
 	w := wrap(source, mode)
 	parsed, err := parseWrapped(w)
 	if err != nil {

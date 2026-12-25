@@ -664,7 +664,8 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always writes on one connection.
+raises the pool with it; SQLite always writes on one connection. In a
+container with less than 128 MiB of memory it is 4 unless it is set.
 
 ### execution.default_timeout
 
@@ -1393,7 +1394,8 @@ can overrun its limit by up to this long.
 
 Bounds how many JavaScript Code nodes run at
 once across the server, and so how many worker processes run them;
-more wait their turn. Zero means one per CPU.
+more wait their turn. Zero means one per CPU, and in a container with a
+memory limit no more than one per 64 MiB of it.
 
 ### code.javascript_heap_ceiling_mb
 

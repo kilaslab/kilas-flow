@@ -129,6 +129,9 @@ func buildModel(sourcePath string) ([]section, error) {
 	sections := make([]section, 0, root.NumField())
 	for i := range root.NumField() {
 		sf := root.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
 		tag, ok := sf.Tag.Lookup("koanf")
 		if !ok || tag == "" {
 			return nil, fmt.Errorf("section %s has no koanf tag", sf.Name)

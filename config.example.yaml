@@ -427,7 +427,8 @@ branding:
 execution:
   # MaxConcurrent bounds how many workflow runs execute at once. The
   # PostgreSQL pool derives from it (workers plus headroom), so raising it
-  # raises the pool with it; SQLite always writes on one connection.
+  # raises the pool with it; SQLite always writes on one connection. In a
+  # container with less than 128 MiB of memory it is 4 unless it is set.
   # Env: KILASFLOW_EXECUTION_MAX_CONCURRENT
   max_concurrent: 10
   # DefaultTimeout bounds one workflow run end to end, for a workflow that
@@ -907,7 +908,8 @@ code:
   javascript_timeout: 10s
   # JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
   # once across the server, and so how many worker processes run them;
-  # more wait their turn. Zero means one per CPU.
+  # more wait their turn. Zero means one per CPU, and in a container with a
+  # memory limit no more than one per 64 MiB of it.
   # Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT
   javascript_max_concurrent: 0
   # JavaScriptHeapCeilingMB is one worker process's live heap, in MiB, at
