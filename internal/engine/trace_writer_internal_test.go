@@ -215,3 +215,36 @@ func TestTheTraceWriterLetsGoOfTextsWhenMemoryIsShort(t *testing.T) {
 		t.Error("it keeps the texts of a row written while memory is short")
 	}
 }
+
+// The word that memory is short can reach a writer late, when its run is being
+// settled with the encoder. Taking the encoder's data away then failed the run.
+func TestTheTraceWriterLeavesTheEncoderToWhoeverSettlesTheRun(t *testing.T) {
+	t.Parallel()
+	service := &Service{events: events.NewBroker(events.BrokerOptions{}), log: slog.New(slog.DiscardHandler)}
+	writer := &traceWriter{
+		service: service, ctx: t.Context(), record: execution.Record{ID: "exec_1", TenantID: "t"},
+		written: map[int]bool{}, published: map[int]bool{},
+	}
+	output := workflow.NodeOutput{{{JSON: map[string]any{"text": "x"}}}}
+	writer.sink(0, NodeRun{NodeID: "n", Output: output})
+	writer.drain()
+	if !writer.encoder.Keeps() {
+		t.Fatal("the writer keeps nothing for the flush")
+	}
+	late := make(chan struct{})
+	go func() {
+		defer close(late)
+		for range 1000 {
+			writer.letGo()
+		}
+	}()
+	for range 1000 {
+		if _, err := writer.encoder.Outputs(map[string]workflow.NodeOutput{"n": output}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-late
+	if !writer.encoder.Keeps() {
+		t.Error("a late call emptied the encoder")
+	}
+}

@@ -1225,8 +1225,10 @@ type traceWriter struct {
 	// stored is the record the rows are written beside, when it is not the one
 	// the run began with. It is set while nothing works the queue off.
 	stored *execution.Record
-	// encoder belongs to that goroutine; two never run at once.
+	// encoder belongs to that goroutine, two of which never run at once, and
+	// once drained to whoever settles the run.
 	encoder execution.ItemEncoder
+	drained bool
 	// spared ends the offer to let go of what it keeps (see spareEncoded).
 	spared    func()
 	idle      chan struct{}
@@ -1405,6 +1407,10 @@ func (writer *traceWriter) drain() {
 	if writer.spared != nil {
 		writer.spared()
 	}
+	// A call to letGo may be on its way already.
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.drained = true
 }
 
 // spareEncoded lets go of what the encoder keeps of a large run for the next
@@ -1414,14 +1420,17 @@ func (writer *traceWriter) spareEncoded(account *runmemory.Account) {
 	if runmemory.Short() {
 		writer.encoder.Forget()
 	} else if writer.spared == nil && account.Large() {
-		writer.spared = runmemory.Spare(func() {
-			writer.mu.Lock()
-			defer writer.mu.Unlock()
-			// While rows are stored, the next look at Short comes soon.
-			if writer.idle == nil {
-				writer.encoder.Forget()
-			}
-		})
+		writer.spared = runmemory.Spare(writer.letGo)
+	}
+}
+
+// letGo has the encoder forget what it keeps, unless somebody works with it.
+// While rows are stored, the next look at Short comes soon.
+func (writer *traceWriter) letGo() {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	if writer.idle == nil && !writer.drained {
+		writer.encoder.Forget()
 	}
 }
 
