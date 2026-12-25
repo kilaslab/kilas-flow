@@ -4,7 +4,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { chatReplyFromExecution, chatReplyTooLate, chatResponderReplies, liveChatMessage, newChatSessionId, sentChatMessages, waitingChatQuestion, type ChatReply, type ChatSendPayload } from './chat';
 import { IDLE_RECALL, recall, sentHistory, settleRecall, type RecallDirection, type RecallState } from './chat-history';
 import { reduceChatStream, type ChatToolStep } from './chat-stream';
-import type { ExecutionEvent } from './event-stream.svelte';
+import { startsOver, type ExecutionEvent } from './event-stream.svelte';
 import { hasStatus } from './save-feedback';
 import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from './validation';
 
@@ -206,6 +206,11 @@ export class ChatSession {
 				}
 				lastEvent = event.id;
 				if (event.type === 'execution.waiting') pausedAt = event.id;
+				// What it said until now comes again.
+				if (startsOver(event)) {
+					this.liveEvents = [];
+					this.liveSent = [];
+				}
 				if (event.type.startsWith('ai.')) this.liveEvents = [...this.liveEvents, event];
 				const sent = liveChatMessage(event);
 				if (sent !== null) this.liveSent = [...this.liveSent, { key: String(event.id), text: sent }];

@@ -10,6 +10,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -21,6 +22,10 @@ import (
 //
 // It begins once there is room for all that it had and was refused, so two of them
 // do not turn each other away again and again: at the latest each is alone.
+//
+// A run whose script was stopped because the server was out of memory starts again
+// too, but only once, and alone: what a script takes is not known, and one that is
+// stopped then as well is too large for this server.
 
 // turnedAwayFor is for how long a run starts again, from the first time on. Then it
 // fails: what is in its way may never end. It is a variable for tests.
@@ -37,10 +42,13 @@ type turnedAwayRun struct {
 	// as far as it is known.
 	first time.Time
 	need  int64
+	// alone is set once it was to start again with no other large run beside it.
+	alone bool
 }
 
 // again notes that a run was turned away, and reports whether it may start again.
-func (away *turnedAway) again(id string, need int64) bool {
+// alone is for one that has to be alone then, which it may be once.
+func (away *turnedAway) again(id string, need int64, alone bool) bool {
 	away.mu.Lock()
 	defer away.mu.Unlock()
 	now := time.Now()
@@ -57,9 +65,10 @@ func (away *turnedAway) again(id string, need int64) bool {
 		}
 		run.first = now
 	}
-	run.need = max(run.need, need)
+	may := now.Sub(run.first) < turnedAwayFor && !(alone && run.alone)
+	run.need, run.alone = max(run.need, need), run.alone || alone
 	away.runs[id] = run
-	return now.Sub(run.first) < turnedAwayFor
+	return may
 }
 
 // of is what is known of a run, or nothing.
@@ -78,8 +87,13 @@ func (away *turnedAway) over(id string) {
 
 // startsAgain reports whether a run that ended with err goes back to the queue.
 func (service *Service) startsAgain(ctx context.Context, record execution.Record, err error, acted *atomic.Bool) bool {
-	return errors.Is(err, runmemory.ErrBusy) && !acted.Load() && ctx.Err() == nil &&
-		service.turnedAway.again(record.ID, runmemory.From(ctx).Missed())
+	if acted.Load() || ctx.Err() != nil {
+		return false
+	}
+	if errors.Is(err, jsrun.ErrCrowded) && service.memory != nil {
+		return service.turnedAway.again(record.ID, service.memory.Limit(), true)
+	}
+	return errors.Is(err, runmemory.ErrBusy) && service.turnedAway.again(record.ID, runmemory.From(ctx).Missed(), false)
 }
 
 // wentBack tells who watches a run that it is in the queue again, and that they may

@@ -19,6 +19,9 @@ var (
 	// ErrMemoryLimit reports that the server's memory ceiling for scripts was
 	// reached while this script ran.
 	ErrMemoryLimit = errors.New("code exceeded its memory limit")
+	// ErrCrowded is an ErrMemoryLimit for want of memory on the whole server, which
+	// the script need not have used: it may do better with less beside it.
+	ErrCrowded = fmt.Errorf("%w with others beside it", ErrMemoryLimit)
 	// ErrOutputLimit reports that the returned items are larger than allowed.
 	ErrOutputLimit = errors.New("code produced more output than allowed")
 	// ErrInputLimit reports that the node's input is larger than a script may
@@ -122,13 +125,13 @@ func MemoryLimitError(ceiling uint64) error { return outOfMemory(ceiling) }
 // CrowdedError is a script that was stopped because it was the largest when the
 // server's container was about to run out of memory.
 func CrowdedError() error {
-	return named(ErrMemoryLimit, "code was stopped because scripts and the data of runs together nearly filled the server's memory, and it held the most of all scripts. Run it again when the others are done, give the server more memory, or lower code.javascript_max_concurrent")
+	return named(ErrCrowded, "code was stopped because scripts and the data of runs together nearly filled the server's memory, and it held the most of all scripts. Run it again when the others are done, give the server more memory, or lower code.javascript_max_concurrent")
 }
 
 // KilledError is a script whose process the operating system stopped because
 // memory had run out. The script need not have been the one that used it.
 func KilledError() error {
-	return named(ErrMemoryLimit, "code was stopped by the operating system because the server ran out of memory. Run it again when other runs are done, give the server more memory, or lower code.javascript_max_concurrent")
+	return named(ErrCrowded, "code was stopped by the operating system because the server ran out of memory. Run it again when other runs are done, give the server more memory, or lower code.javascript_max_concurrent")
 }
 
 // EngineFaultError: see TimeLimitError. detail says what happened to the

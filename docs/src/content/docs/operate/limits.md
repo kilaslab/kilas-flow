@@ -124,9 +124,12 @@ default 60% of the container's memory. Below 320 MB it is less: 128 MB of 256, 6
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
 - A run from the queue does not fail for that. It goes back and starts again, or goes on from its
-  last Wait, once there is memory for it, for up to 30 minutes. It fails after all if it already ran
-  a step that may do something outside, which would then happen twice: an HTTP Request, even a
-  `GET`, a message, a write, a file. Code steps and PostgreSQL queries that only read are fine.
+  last Wait, once there is memory for it, for up to 30 minutes, counted anew when the server
+  restarts. It fails after all if it already ran a step that may do something outside, which would
+  then happen twice: an HTTP Request, even a `GET`, a message, a write, a file, any MySQL query.
+  Code steps and PostgreSQL queries that only read are fine.
+- A webhook or endpoint call seldom goes through the queue, so its run can still fail this way,
+  also when the caller was answered at once.
 - Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
   on more than that, or makes several times as much, counts while it does: from about 0.6 MB on the
   smallest servers to 8 MB on large ones. Requests to a workflow whose last runs were
@@ -159,7 +162,8 @@ guarantee. It leaves out:
   wait as well. What the script makes of them counts once it is returned. When a small container is
   nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux may stop
   a small one too. A Code step that has made no request and stored no file yet then runs again once.
-  Otherwise its run fails with a message that says so.
+  If that was not enough, a run from the queue starts again once, with no other large run beside it,
+  as described above. Otherwise the run fails with a message that says so.
 
 Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
 shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data

@@ -48,6 +48,7 @@
 	"executions_live": "Langsung",
 	"executions_open_workflow": "Buka otomasi",
 	"executions_debug_in_editor": "Debug di editor",
+	"executions_waiting_memory": "Menunggu memori. Proses besar lain sedang memakainya, dan proses ini mulai lagi sendiri setelah mereka selesai.",
 	"executions_waiting_approval": "Menunggu persetujuan",
 	"executions_waiting_approval_body": "Proses ini ditangguhkan dan tidak memegang worker. Buka halaman persetujuan untuk mencatat keputusan, atau hentikan di bawah.",
 	"executions_open_approval_page": "Buka halaman persetujuan",

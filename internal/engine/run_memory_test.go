@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,7 +119,7 @@ func newLimited(t *testing.T, limit int64) *limited {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	target := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "limited.db")}
 	if dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN"); dsn != "" {
-		target = config.Database{Driver: "postgres", DSN: dsn}
+		target = config.Database{Driver: "postgres", DSN: ownDatabase(t, dsn)}
 	}
 	db, err := database.Open(context.Background(), target, quiet)
 	if err != nil {
@@ -135,6 +136,31 @@ func newLimited(t *testing.T, limit int64) *limited {
 	setup.serve(t, setup.pool, "memory-worker")
 	return setup
 }
+
+// ownDatabase is an empty database on the server of dsn. A worker takes any run that
+// is queued and a sweep any wait that is over, also what another test left.
+func ownDatabase(t *testing.T, dsn string) string {
+	t.Helper()
+	admin, err := database.Open(context.Background(), config.Database{Driver: "postgres", DSN: dsn}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close() })
+	name := fmt.Sprintf("kf_limited_%d_%d", os.Getpid(), databases.Add(1))
+	if err := admin.Exec("CREATE DATABASE " + name).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Exec("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)") })
+	own, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.Path = "/" + name
+	return own.String()
+}
+
+// databases numbers those of ownDatabase.
+var databases atomic.Int64
 
 // serve replaces the service, as after a restart with another setting.
 func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *engine.Service {

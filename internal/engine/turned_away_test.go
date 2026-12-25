@@ -11,6 +11,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -220,6 +221,86 @@ func TestARunIsCancelledWhileItIsTurnedAway(t *testing.T) {
 	}
 	if record := setup.read(t, run); record.Status != execution.StatusCancelled || record.FinishedAt == nil {
 		t.Errorf("the run is %s with %s", record.Status, record.Error)
+	}
+	if known := setup.service.TurnedAwayKnownForTest() + setup.service.PutBackForTest(); known != 0 {
+		t.Errorf("%d runs are still known", known)
+	}
+}
+
+// One whose script was stopped because the server was out of memory starts again once,
+// with no other large run beside it. It fails when that happens then too, or when it
+// did something before.
+func TestARunStartsAgainAfterAStoppedScript(t *testing.T) {
+	for name, test := range map[string]struct {
+		step         string
+		stops, tries int64
+		want         execution.Status
+	}{
+		"once":              {"send test.little", 1, 2, execution.StatusSucceeded},
+		"always":            {"send test.little", 9, 2, execution.StatusFailed},
+		"it sent something": {"send test.send", 9, 1, execution.StatusFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := crowded(t, 64*megabyte, 1)
+			var stopped int64
+			setup.between = func(context.Context) error {
+				if stopped++; stopped <= test.stops {
+					return jsrun.KilledError()
+				}
+				return nil
+			}
+			run := setup.queue(t, setup.save(t, chainOf("Stopped", test.step, "first test.fill 3", "script test.pause", "end test.little")))
+			other := setup.pool.Account()
+			defer other.Close()
+			other.Hold(3 * megabyte)
+			for range 2 {
+				if _, err := setup.service.RunOnce(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				// Time to hear that there is room, if that were so.
+				time.Sleep(50 * time.Millisecond)
+			}
+			if tries := setup.fills["first"].Load(); tries != 1 {
+				t.Errorf("it started %d times, also beside another large run", tries)
+			}
+			other.Close()
+			setup.worksUntil(t, 1, []string{run}, test.want)
+			if tries := setup.fills["first"].Load(); tries != test.tries {
+				t.Errorf("it is %s after %d tries, want %d", test.want, tries, test.tries)
+			}
+			if known := setup.service.TurnedAwayKnownForTest() + setup.service.PutBackForTest(); known != 0 {
+				t.Errorf("%d runs are still known", known)
+			}
+		})
+	}
+}
+
+// One that another worker has by now is that worker's to tell of.
+func TestARunThatIsAnothersIsNotSaidToWait(t *testing.T) {
+	setup := crowded(t, 64*megabyte, 1)
+	other := setup.pool.Account()
+	defer other.Close()
+	setup.between = func(ctx context.Context) error { return setup.crowdOut(ctx, other) }
+	setup.events = events.NewBroker(events.BrokerOptions{})
+	setup.serve(t, setup.pool, "slow-worker")
+	run := setup.queue(t, setup.save(t, chainOf("Taken over", "first test.fill 3", "meet test.pause", "second test.fill 3", "end test.little")))
+	setup.store.putBack = func(record execution.Record) error {
+		return setup.db.Exec("UPDATE executions SET lease_owner = 'another' WHERE id = ?", record.ID).Error
+	}
+	watch := setup.events.Subscribe(setup.tenant.ID, run, 0)
+	defer watch.Close()
+	if _, err := setup.service.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for done := false; !done; {
+		select {
+		case event := <-watch.Events():
+			if event.Status == execution.StatusQueued {
+				t.Error("it was said to be in the queue again")
+			}
+		case <-time.After(200 * time.Millisecond):
+			done = true
+		}
 	}
 	if known := setup.service.TurnedAwayKnownForTest() + setup.service.PutBackForTest(); known != 0 {
 		t.Errorf("%d runs are still known", known)
