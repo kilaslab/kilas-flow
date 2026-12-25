@@ -30,6 +30,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -517,6 +518,10 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 
 	uploading, arrived := handler.expectUpload(w, r, released, binding)
 	defer arrived()
+	if !uploading {
+		ExpectBody(w, r, handler.runner, binding.TenantID, handler.limits.MaxBodyBytes)
+	}
+	defer func() { BodyOf(r).Done() }()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
@@ -662,6 +667,9 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 	if readsBackAsItIs(item) {
 		payload.Item = item
 	}
+	// From here on only the payload is needed, and the request may wait for long.
+	delivery.RawBody, delivery.Body = nil, nil
+	payload.Body = BodyOf(r).keep(text)
 
 	// A crawler that found the URL is acknowledged and not run, which is what
 	// n8n's "Ignore Bots" option means: a preview fetch from a chat client must
@@ -817,6 +825,8 @@ type acceptance struct {
 
 // acceptRun claims a delivery and starts its run.
 func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run acceptance) (execution.Record, bool) {
+	// The run is stored then, or has it.
+	defer BodyOf(r).Done()
 	resume, start, fast := run.resume, run.start, run.fast
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
@@ -1799,15 +1809,28 @@ func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBind
 	kind := handler.triggers.Lookup(binding.NodeType)
 	naming, uploading := kind.takesUpload(binding, contentType)
 	if uploading {
-		body, upload, err = handler.readUpload(r, binding, naming, contentType)
-		return nil, body, upload, err
+		if body, upload, err = handler.readUpload(r, binding, naming, contentType); err != nil {
+			return nil, nil, nil, err
+		}
+		fields := runmemory.Size(body)
+		if err := weigh(r, handler.runner, binding.TenantID, bodyCopies*fields, fields); err != nil {
+			handler.discardUpload(binding, upload)
+			return nil, nil, nil, err
+		}
+		return nil, body, upload, nil
 	}
-	raw, err = io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	raw, more, err := readWhole(r, handler.limits.MaxBodyBytes)
+	if refusal, refused := refusalOf(err); refused {
+		return nil, nil, nil, refusal
+	}
 	if err != nil {
 		return nil, nil, nil, errors.New("The request body could not be read.")
 	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
+	if more {
 		return nil, nil, nil, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+	}
+	if err := WeighBody(r, handler.runner, binding.TenantID, raw, contentType); err != nil {
+		return nil, nil, nil, err
 	}
 	// A chat and an MCP server read the raw body themselves, each with its
 	// own bounds (a chat's multipart reader counts its parts; the generic one

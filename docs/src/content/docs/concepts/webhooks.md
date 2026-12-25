@@ -251,9 +251,10 @@ The first two settings are on the node, the others under its *Options*.
 | Status | What happened | What the sender does |
 | --- | --- | --- |
 | `404` | The route is unknown, the workflow is not active, or the method is wrong. The answer is the same for all three. | Check the address, the method and that the workflow is active. |
-| `413` | The body is too large. | Send less, or raise the limit. |
+| `408` | A large body arrived too slowly. Nothing ran. | Send it again. |
+| `413` | The body is too large, or holds too many values for the server's memory. | Send less, or raise the limit. |
 | `429` with `Retry-After` | The tenant is over its rate limit, or its queue is full. Nothing was stored. | Send it again later. |
-| `503` with `Retry-After` | The server was stopping or could not reach its database. Nothing ran. | Send it again. |
+| `503` with `Retry-After` | The server was stopping, could not reach its database, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
 | `503` without `Retry-After` | The server stopped while the caller waited for the answer. | Check the run first. A second delivery can run the work twice, unless it carries a delivery id. |
 | `504` | The run took longer than the wait. It goes on. | Answer immediately, or earlier with a Respond to Webhook node. |
 | `507` | The run ended, and the server had no memory left for its large answer. The text says so when the run succeeded, with its execution id. | Do not send it again after a success. With an idempotency key, the same request gets the answer later. |

@@ -30,7 +30,9 @@
 //     it without asking for more that it needs. Runs come first: a reader is
 //     given nothing that a run which waits would miss once the other runs are
 //     done, and stops sending from memory when it is wanted (see Wanted).
-//  5. A wait ends with its context, and after longestWait in any case, for what
+//  5. The bodies of requests have a small part of the pool, and wait only for
+//     each other and for memory, a few seconds (see Body).
+//  6. A wait ends with its context, and after longestWait in any case, for what
 //     the pool cannot see, such as a run that waits for the answer of another.
 //
 // Everything is decided under one lock, by settle, after each change: who waits
@@ -91,6 +93,9 @@ type Pool struct {
 	// asking wait for data, and savers for the memory to save, first come
 	// first.
 	asking, savers []*waiter
+	bodies         lines
+	// came is what the large runs have come with.
+	came int64
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -119,6 +124,10 @@ type Account struct {
 	reader bool
 	// busy is set once a step of the run was turned away (see TurnedAway).
 	busy bool
+	// body is set while it is a request's (see Body), and came is what a run got
+	// with the request that it was made of.
+	body bool
+	came int64
 	// failed is the account of the run whose error workflow this one is.
 	failed *Account
 }
@@ -129,6 +138,8 @@ type Ask struct {
 	Data, Back int64
 	// Save is what the largest save will take that this leads to.
 	Save int64
+	// came is set for what a run starts with (see TakeInput).
+	came bool
 	// loan is set for what a step only borrows (see Borrow). A run that is alone
 	// always gets that: where it has too little room for it, less is counted.
 	loan bool
@@ -198,24 +209,37 @@ var ErrBusy = errors.New("the run holds much data, and other large runs hold the
 
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
-// Large reports whether the run is counted.
+// Large reports whether the run has to ask for more.
 func (account *Account) Large() bool {
 	if account == nil {
 		return false
 	}
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
-	return account.counted()
+	return account.asks()
 }
 
-// counted is Large for who holds the lock.
+// asks is Large for who holds the lock. What a run came with is counted, but as
+// long as it adds little to it, it is as good as a small one.
+func (account *Account) asks() bool {
+	return account.data > account.came+small || account.save > smallSave
+}
+
+// counted reports whether the pool counts what the account holds.
 func (account *Account) counted() bool {
 	_, counted := account.pool.large[account]
 	return counted
 }
 
 // Would reports whether it would be with more bytes than it holds.
-func (account *Account) Would(more int64) bool { return account != nil && account.Data()+more > small }
+func (account *Account) Would(more int64) bool {
+	if account == nil {
+		return false
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.data+more > account.came+small
+}
 
 // Data is what the run holds.
 func (account *Account) Data() int64 {
@@ -244,7 +268,7 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 	pool.mu.Lock()
 	after := account.data + ask.Data - ask.Back
 	ask.Save = max(ask.Save, account.save)
-	counted := after > small || ask.Save > smallSave
+	counted := after > account.came+small || ask.Save > smallSave
 	if counted {
 		ask.Save = max(ask.Save, pool.batch())
 	}
@@ -406,6 +430,7 @@ func (account *Account) Close() {
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
 	account.set(0, 0)
+	account.come(0)
 	account.closed = true
 	account.pool.settle()
 }
@@ -423,7 +448,7 @@ func (account *Account) Save(bytes int64) (done func()) {
 	pool := account.pool
 	waiting := &waiter{account: account, bytes: bytes, since: time.Now(), answer: make(chan error, 1)}
 	pool.mu.Lock()
-	if !account.counted() && bytes <= smallSave {
+	if !account.asks() && bytes <= smallSave {
 		pool.mu.Unlock()
 		return func() {}
 	}
@@ -480,7 +505,7 @@ func (account *Account) set(data, save int64) {
 	}
 	pool.letGo(account.data - data)
 	account.data, account.save = data, save
-	if data > small || save > smallSave {
+	if data > small || save > smallSave || (account.body || account.came > 0) && data > 0 {
 		pool.data += data
 		if account.reader {
 			pool.read += data
@@ -493,6 +518,7 @@ func (account *Account) set(data, save int64) {
 // if nothing would ever be given back. The caller holds the lock.
 func (pool *Pool) settle() {
 	defer pool.told()
+	defer pool.settleBodies()
 	for len(pool.savers) > 0 && pool.maySave(pool.savers[0]) {
 		pool.saving += pool.savers[0].bytes
 		pool.savers[0].answer <- nil
@@ -512,8 +538,11 @@ func (pool *Pool) settle() {
 		if !account.counted() {
 			data += account.data
 		}
-		if data+max(saves, pool.saving, ask.Save) > pool.limit {
+		if data+max(saves, pool.saving, ask.Save) > pool.limit || ask.came && !pool.mayCome(ask.Data) {
 			return false
+		}
+		if ask.came {
+			account.come(ask.Data)
 		}
 		account.set(account.data+ask.Data-ask.Back, max(account.save, ask.Save))
 		if ask.loan {
@@ -525,8 +554,10 @@ func (pool *Pool) settle() {
 		waiting.answer <- nil
 		return true
 	}
-	// Who holds data comes first (see 3 above).
-	begun := func(waiting *waiter) bool { return !waiting.account.reader && waiting.account.gives() }
+	// Who holds data comes first (see 3 above), and more than it came with.
+	begun := func(waiting *waiter) bool {
+		return !waiting.account.reader && waiting.account.gives() && (waiting.account.came == 0 || waiting.account.asks())
+	}
 	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return begun(waiting) && give(waiting) })
 	if !slices.ContainsFunc(pool.asking, begun) {
 		pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
@@ -638,14 +669,20 @@ func cycles() uint64 {
 	return samples[0].Value.Uint64()
 }
 
-// stuck reports whether everybody who holds data waits for more.
+// stuck reports whether everybody who holds data waits for more. A body that
+// arrives does not count: how long that takes is up to its sender.
 func (pool *Pool) stuck() bool {
+	held := false
 	for account := range pool.large {
+		if account.body && slices.ContainsFunc(pool.bodies.here, func(body *Body) bool { return body.account == account }) {
+			continue
+		}
 		if account.waits == 0 {
 			return false
 		}
+		held = true
 	}
-	return len(pool.large) > 0
+	return held
 }
 
 // maySave reports whether a save may go ahead now.

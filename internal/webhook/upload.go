@@ -484,6 +484,11 @@ func (handler *Handler) readSignedUpload(r *http.Request, upload *arrival, raw [
 	if err := upload.holdInMemory(r.Context()); err != nil {
 		return nil, http.StatusServiceUnavailable, err
 	}
+	expected := limit
+	if r.ContentLength > 0 {
+		expected = r.ContentLength
+	}
+	upload.releases = append(upload.releases, holdUpload(handler.runner, upload.tenantID, expected))
 	buffer := bytes.NewBuffer(raw)
 	if _, err := buffer.ReadFrom(http.MaxBytesReader(nil, r.Body, limit-int64(len(raw)))); err != nil {
 		var tooLarge *http.MaxBytesError

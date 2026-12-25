@@ -1967,7 +1967,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	if err != nil {
 		return Result{}, err
 	}
-	item, err := inputItem(record.Input)
+	item, counted, err := readInput(ctx, record.Input)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1975,7 +1975,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
 		return Result{}, err
 	}
-	request.Input = item
+	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
 	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
 		return Result{}, err
@@ -2071,6 +2071,8 @@ func (service *Service) QueueWebhookClaimed(ctx context.Context, executionID str
 	if err != nil {
 		return execution.Record{}, err
 	}
+	// Whoever sent it waits for the run, maybe for long, and needs no text of it.
+	record.Input = nil
 	return record, nil
 }
 

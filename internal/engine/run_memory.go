@@ -19,6 +19,8 @@ type runMemory struct {
 	// counted is set once keep was asked about the output that the node ends
 	// with. Then the run also said what its row takes to be saved.
 	counted bool
+	// came is set where the run came with much.
+	came bool
 	// texts is how long the texts of that row are, if keep measured them.
 	texts rowTexts
 	// items is set while a node is resolved item by item.
@@ -41,21 +43,30 @@ func (memory *runMemory) step(ctx context.Context) (context.Context, *runmemory.
 	return runmemory.Begin(ctx, memory.account)
 }
 
+// has notes the texts of an item that the run's account has already, so that they
+// are not counted again when a step hands them on.
+func (memory *runMemory) has(item workflow.Item) {
+	if memory != nil {
+		memory.came = true
+		memory.data.Add(workflow.NodeOutput{{item}})
+	}
+}
+
 // input counts the copy of its input that a node gets, which goes with the step.
 func (memory *runMemory) input(ctx context.Context, input workflow.NodeInput) error {
 	if memory == nil {
 		return nil
 	}
-	size := int64(0)
+	size, large := int64(0), memory.came || memory.account.Large()
 	for _, items := range input {
-		if len(items) >= manyItems {
+		if large || len(items) >= manyItems {
 			size += runmemory.Copied(items)
 		}
 	}
 	return runmemory.Gather(ctx, size)
 }
 
-// manyItems is a list whose copy is worth counting.
+// manyItems is a list whose copy is worth counting in a run that is not large.
 const manyItems = 500
 
 // gatherer counts the results of a node's expressions, which it gathers for

@@ -213,10 +213,14 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		release()
 		return nil, err
 	}
+	account, handed := payload.account(service)
+	if !handed {
+		release()
+		return nil, ErrNotInline
+	}
 	run := &inlineRun{service: service, record: record, accepted: accepted,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
-	account := service.memory.Account()
 	cancellable, cancel := context.WithCancel(runmemory.With(runCtx, account))
 	run.cancel = cancel
 	if accepted {
@@ -225,6 +229,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 			service.inline.unstored.Add(-1)
 			cancel()
 			run.refuse(runCtx, err)
+			account.Close()
 			return nil, err
 		}
 	}
@@ -410,7 +415,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	if version.refused != nil {
 		return Result{}, version.refused
 	}
-	item, err := run.payload.item()
+	item, counted, err := run.payload.input(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -420,7 +425,7 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 	}); err != nil {
 		return Result{}, err
 	}
-	request.Input, request.TriggerNodeID = item, record.TriggerNodeID
+	request.Input, request.inputCounted, request.TriggerNodeID = item, counted, record.TriggerNodeID
 	request.Credentials = &fastCredentials{next: request.Credentials, cache: service.inline.credentials, tenant: record.TenantID}
 	request.BeforeEffects, request.ReportsFailure = run.beforeEffects, errorWorkflowID(version.document) != ""
 	watch := request.Events

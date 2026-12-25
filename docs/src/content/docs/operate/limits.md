@@ -164,6 +164,11 @@ An endpoint's or webhook's answer over 1 MB counts too, until its caller has it.
 nothing for 30 seconds is cut off, and so is a slow one after 30 seconds if a run needs the memory.
 For more than that, answer with a file, which is sent from storage.
 
+Large request bodies are read in turns, from a part of the same memory. One that gets no turn within
+10 seconds is answered `503` with `Retry-After`, and nothing was run. What counts is the size once it
+is read: a list of many small objects takes about 40 times its text. A large body that arrives too
+slowly is answered `408`, sooner when others wait. Small requests never wait.
+
 ## Measure your own
 
 You need the repository and a PostgreSQL server:

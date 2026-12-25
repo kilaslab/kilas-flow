@@ -110,6 +110,8 @@ func (handler *Handler) serveMCP(w http.ResponseWriter, r *http.Request, binding
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	tools := &mcpTools{handler: handler, ctx: r.Context(), binding: binding}
 	defer func() { tools.held.Close() }()
+	// What it says is there until it is answered.
+	BodyOf(r).keep(nil)
 	answer, answered := mcp.NewServer(mcpServerInfo, tools).Answer(delivery.RawBody)
 	if !answered {
 		// A notification takes no answer, and Streamable HTTP acknowledges
