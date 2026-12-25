@@ -75,6 +75,9 @@ func TestARunIsPutBackWhereItWas(t *testing.T) {
 		if record, err := store.Get(ctx, tenant, first); err != nil || record.Status != execution.StatusQueued || len(record.NodeRuns) != 0 {
 			t.Errorf("the run is %s with %d steps, %v", record.Status, len(record.NodeRuns), err)
 		}
+		if got, _, found, err := store.ClaimNextOf(ctx, "worker", time.Now().UTC().Add(time.Minute), repository.ClaimOf{NotOf: []string{"other", saved.ID}}); err != nil || found {
+			t.Errorf("%q was claimed, %v, and its workflow was left out", got.ID, err)
+		}
 		// It is somebody else's to give back only once.
 		putBack(claimed, false)
 		if got := claim(time.Minute, light).ID; got != small {
