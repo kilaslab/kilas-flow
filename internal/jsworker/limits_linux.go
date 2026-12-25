@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const (
@@ -96,11 +97,17 @@ func startCommand(cmd *exec.Cmd) error {
 // startToEndFirst starts a worker as the kernel's first choice when memory runs
 // out. The worker says so itself too (see limitSelf), but only once the program is
 // up, and until then the server would be the choice. A moment of that is left, before
-// this is written.
+// this is written: the kernel can refuse a user that isn't root right after the start.
 func startToEndFirst(cmd *exec.Cmd) error {
-	err := cmd.Start()
-	if err == nil {
-		_ = os.WriteFile("/proc/"+strconv.Itoa(cmd.Process.Pid)+"/oom_score_adj", []byte("1000"), 0)
+	if err := cmd.Start(); err != nil {
+		return err
 	}
-	return err
+	file := "/proc/" + strconv.Itoa(cmd.Process.Pid) + "/oom_score_adj"
+	for range 5 {
+		if os.WriteFile(file, []byte("1000"), 0) == nil {
+			break
+		}
+		time.Sleep(200 * time.Microsecond)
+	}
+	return nil
 }
