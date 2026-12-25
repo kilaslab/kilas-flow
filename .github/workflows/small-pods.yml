@@ -15,8 +15,7 @@ jobs:
       - run: |
           kind version; docker info | grep -i cgroup
           kind create cluster --wait 120s
-          docker pull -q postgres:17-alpine
-          kind load docker-image kilasflow:test postgres:17-alpine
+          kind load docker-image kilasflow:test
           kubectl version
       - run: python3 -u smallpods/run.py
       - if: always()
