@@ -1,0 +1,35 @@
+# Lab only, never merged: shows on a runner what the editor says of a run that
+# waits for memory, and commits the pictures to lab-out/turned-away-view.
+name: Lab view
+on:
+  push:
+    branches: ['lab/turned-away-view']
+permissions:
+  contents: write
+jobs:
+  view:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        working-directory: e2e
+      - run: pnpm exec playwright test tests/turned-away.spec.ts --retries=0 --reporter=line
+        working-directory: e2e
+      - if: always()
+        run: cat e2e/lab-output/seen.json
+      - if: always()
+        run: |
+          mkdir out && cp -R e2e/lab-output/. out/
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          cd out && git init --quiet -b lab-out/turned-away-view && git add -A && git commit --quiet -m "output of ${{ github.sha }}"
+          git push --quiet "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/lab-out/turned-away-view-${{ github.run_number }}
