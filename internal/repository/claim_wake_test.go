@@ -134,6 +134,7 @@ func openClaimPostgres(t *testing.T) (*database.DB, string) {
 	}
 	t.Cleanup(func() {
 		db.Exec(`DELETE FROM execution_node_runs WHERE tenant_id LIKE 'drv-%'`)
+		db.Exec(`DELETE FROM execution_waits WHERE tenant_id LIKE 'drv-%'`)
 		db.Exec(`DELETE FROM executions WHERE tenant_id LIKE 'drv-%'`)
 		db.Exec(`DELETE FROM workflow_publish_events WHERE tenant_id LIKE 'drv-%'`)
 		db.Exec(`DELETE FROM workflow_versions WHERE tenant_id LIKE 'drv-%'`)
@@ -320,7 +321,7 @@ func TestQueuedExecutionWakesAListenerOnPostgres(t *testing.T) {
 	if !woken {
 		t.Fatalf("no wake arrived for %d queued executions: the listener never fired", len(queuedIDs))
 	}
-	t.Logf("queue-to-wake latency %s against a 100ms poll tick (first wake on queue %d)", latency, wonAt)
+	t.Logf("queue-to-wake latency %s (first wake on queue %d)", latency, wonAt)
 	if got.TenantID != tenant.ID {
 		t.Errorf("wake tenant = %q, want %q", got.TenantID, tenant.ID)
 	}
@@ -339,6 +340,54 @@ func TestQueuedExecutionWakesAListenerOnPostgres(t *testing.T) {
 	if !queuedIDs[claimed.ID] {
 		t.Errorf("claimed %q names no row this test queued: the re-read left the queued set", claimed.ID)
 	}
+
+	// Whatever else queues a run tells the other processes too: they look at an
+	// idle queue only every 250 ms.
+	announced := func(what, id string) {
+		t.Helper()
+		for {
+			select {
+			case wake := <-wakes:
+				if wake.ExecutionID == id {
+					return
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("no wake arrived for %s", what)
+			}
+		}
+	}
+	for len(wakes) > 0 {
+		<-wakes
+	}
+	if back, err := store.PutBack(ctx, tenant, claimed); err != nil || !back {
+		t.Fatalf("PutBack() = %v, %v", back, err)
+	}
+	announced("a run that was put back", claimed.ID)
+	suspend := func(token string, expires time.Time) repository.Wait {
+		t.Helper()
+		run, _, found, err := store.ClaimNextOf(ctx, "drv-wake-worker", time.Now().Add(time.Minute), repository.ClaimOf{Only: claimed.ID})
+		if err != nil || !found {
+			t.Fatalf("ClaimNextOf() = %v, %v", found, err)
+		}
+		wait, _, err := store.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+			ExecutionID: run.ID, LeaseOwner: run.LeaseOwner, WorkflowID: saved.ID, NodeID: "manual", Mode: "webhook",
+			TokenHash: repository.HashWaitToken(token), ResumeToken: token, Checkpoint: []byte("{}"), ExpiresAt: expires,
+		})
+		if err != nil {
+			t.Fatalf("SuspendExecution() error = %v", err)
+		}
+		return wait
+	}
+	suspend("drv-token-1", time.Now().Add(time.Hour))
+	if _, _, err := store.ResumeWait(ctx, tenant.ID, repository.HashWaitToken("drv-token-1"), []byte("[]"), time.Now()); err != nil {
+		t.Fatalf("ResumeWait() error = %v", err)
+	}
+	announced("a wait that was answered", claimed.ID)
+	due := suspend("drv-token-2", time.Now())
+	if _, _, err := store.SettleExpiredWait(ctx, due.ID, repository.ExpiredResolution{Requeue: true, ResumeOutput: []byte("[]")}, time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("SettleExpiredWait() error = %v", err)
+	}
+	announced("a wait that was due", claimed.ID)
 	stop()
 	if err := <-watchDone; err != nil {
 		t.Errorf("WatchExecutions() = %v, want nil on context stop", err)

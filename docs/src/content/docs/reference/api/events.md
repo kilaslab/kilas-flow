@@ -11,7 +11,7 @@ sidebar:
 
 | Event | Meaning |
 | --- | --- |
-| `execution.started` | The run started. With `data.recovered`, a worker took the run over from one that stopped, so output you already have comes again. |
+| `execution.started` | The run started. With `data.recovered`, output you already have since the last wait comes again: a worker took the run over from one that stopped, or, with the status `queued`, the run waits in the queue until other large runs leave it memory. |
 | `execution.completed` | The run succeeded. The stream closes. |
 | `execution.failed` | The run failed. The stream closes. |
 | `execution.cancelled` | The run was cancelled. The stream closes. |

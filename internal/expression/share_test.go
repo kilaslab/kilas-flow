@@ -295,6 +295,12 @@ func TestALargeExpressionBorrowsWhatItMakes(t *testing.T) {
 		}
 	}
 
+	// What is written behind a large text moves it to where there is room for both.
+	var behind lender
+	if err := resolve(manyRows(&behind), "{{ $json.text }} b"); err != nil || behind.before < 2*behind.result {
+		t.Errorf("a text behind a large one: %d bytes were borrowed for a result of %d, %v", behind.before, behind.result, err)
+	}
+
 	var lender lender
 	ctx := manyRows(&lender)
 	lender.asks = func(func() func()) { t.Error("a small expression asked for memory") }

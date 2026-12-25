@@ -79,6 +79,24 @@ export function isTerminalStatus(status: string | null | undefined): status is s
 }
 
 /**
+ * Whether the run begins again with this event: a worker took it over, or it went
+ * back to the queue for want of memory. What it did since its last wait comes again.
+ */
+export function startsOver(event: ExecutionEvent): boolean {
+	return event.type === 'execution.started' && (event.data as { recovered?: unknown } | undefined)?.recovered === true;
+}
+
+/** Whether the run is in the queue again until other large runs leave it the memory. */
+export function waitsForMemory(event: ExecutionEvent): boolean {
+	return startsOver(event) && event.status === 'queued';
+}
+
+/** The events that still describe the run once it starts over. */
+export function beforeStartingOver(events: ExecutionEvent[]): ExecutionEvent[] {
+	return events.slice(0, events.findLastIndex((event) => event.type === 'execution.waiting') + 1);
+}
+
+/**
  * Live execution feed.
  *
  * `EventSource` handles reconnection and resends Last-Event-ID on its own, so
@@ -95,10 +113,13 @@ export function executionEvents(executionID: () => string, live: () => boolean =
 	let events = $state<ExecutionEvent[]>([]);
 	let connected = $state(false);
 	let finished = $state(false);
+	// Every read of the run changes what these look at. The stream opens anew only
+	// when their answer does.
+	const id = $derived(executionID());
+	const open = $derived(live());
 
 	$effect(() => {
-		const id = executionID();
-		if (!id || !live()) return;
+		if (!id || !open) return;
 
 		events = [];
 		connected = false;
@@ -113,7 +134,7 @@ export function executionEvents(executionID: () => string, live: () => boolean =
 			} catch {
 				return;
 			}
-			events = [...events, event];
+			events = [...(startsOver(event) ? beforeStartingOver(events) : events), event];
 			if (isTerminal(event.type)) {
 				finished = true;
 				source.close();

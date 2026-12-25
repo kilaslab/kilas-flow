@@ -453,6 +453,7 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 	if err != nil {
 		return Wait{}, execution.Record{}, err
 	}
+	store.wakes.executionQueued(store.db, queued.TenantID, queued.ID)
 	return waitFromModel(wait), executionFromModel(queued), nil
 }
 
@@ -606,6 +607,9 @@ func (store *GORMExecutionStore) SettleExpiredWait(ctx context.Context, waitID u
 	})
 	if err != nil {
 		return Wait{}, execution.Record{}, err
+	}
+	if execution.Status(settled.Status) == execution.StatusQueued {
+		store.wakes.executionQueued(store.db, settled.TenantID, settled.ID)
 	}
 	return waitFromModel(wait), executionFromModel(settled), nil
 }

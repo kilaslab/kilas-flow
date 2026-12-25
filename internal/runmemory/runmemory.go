@@ -130,8 +130,10 @@ type Account struct {
 	reader bool
 	// answer is set for one who waits for a run (see Answer).
 	answer bool
-	// busy is set once a step of the run was turned away (see TurnedAway).
-	busy bool
+	// busy is set once a step of the run was turned away (see TurnedAway), and
+	// missed is what the run would have held then.
+	busy   bool
+	missed int64
 	// body is set while it is a request's (see Body), and came is what a run got
 	// with the request that it was made of.
 	body bool
@@ -227,6 +229,13 @@ func (err *TooMuch) Error() string {
 // ErrBusy is a run that would have to wait for runs that wait for it, or that
 // waited for long enough.
 var ErrBusy = errors.New("the run holds much data, and other large runs hold the memory it needs to go on. Run it again when they are done, give the server more memory, or raise " + Setting)
+
+// Refused reports whether err says that a run gets no memory for its data. What was
+// refused is not to be tried another way: that would ask for the same again.
+func Refused(err error) bool {
+	var tooMuch *TooMuch
+	return errors.As(err, &tooMuch) || errors.Is(err, ErrBusy)
+}
 
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
@@ -373,9 +382,20 @@ func (account *Account) need(ctx context.Context, ask Ask) (given int64, err err
 	if errors.Is(err, ErrBusy) {
 		account.pool.mu.Lock()
 		account.busy = true
+		account.missed = max(account.missed, account.data+ask.Data-ask.Back)
 		account.pool.mu.Unlock()
 	}
 	return given, err
+}
+
+// Missed is what the run would have held with what it was turned away with, or 0.
+func (account *Account) Missed() int64 {
+	if account == nil {
+		return 0
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.missed
 }
 
 // TurnedAway is ErrBusy once a step of the run was refused what it needed, and

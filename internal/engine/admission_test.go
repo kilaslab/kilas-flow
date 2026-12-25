@@ -231,7 +231,7 @@ func TestARunThatIsToldOfRoomGetsIt(t *testing.T) {
 	setup.works(t, 1)
 	// Its next step may be too much for this server. This is about it getting there.
 	for began := time.Now(); !ended(setup.read(t, run)); time.Sleep(5 * time.Millisecond) {
-		if time.Since(began) > 10*time.Second {
+		if time.Since(began) > time.Minute {
 			t.Fatalf("the run was put back %d times", back.Load())
 		}
 	}

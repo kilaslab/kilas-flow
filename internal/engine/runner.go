@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/panics"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -2276,7 +2277,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// Not tried again: nobody knows how far a node got that panicked, and
 		// what it sent would be sent twice. A sub-workflow's panic counts too.
 		// Nor would a node whose output there is no room for do better.
-		if errors.Is(err, panics.ErrStopped) || refusedMemory(err) {
+		if errors.Is(err, panics.ErrStopped) || runmemory.Refused(err) {
 			return output, cause, code, attempt, nil, nil
 		}
 		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {

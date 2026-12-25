@@ -95,6 +95,8 @@ connections each process takes.
 ### What every process needs
 
 - **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
+  Processes tell each other about new runs with `LISTEN`. Behind a pooler in transaction mode that
+  does not work, and a run queued by an `api` process waits up to 250 ms.
 - **The same clock.** Run NTP on every machine. A worker whose clock is 40 seconds ahead of
   the others takes over runs that are still going, and their HTTP calls and messages
   happen twice. The log warns at the start when a clock is 10 seconds away from the
@@ -168,7 +170,8 @@ has `singleProcessOOMKill`), so leave more room there.
 | --- | --- |
 | 256 MiB | Everyday workflows, Code steps included |
 | 128 MiB | The same with less data at once. The smallest size we recommend. |
-| 64 or 96 MiB | Small workflows without Code steps. Larger runs can end the server, and it logs a warning. |
+| 96 MiB | Small workflows without Code steps. The server logs a warning. |
+| 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
 
 A start with these values for Kubernetes, as part of the container's entry:
 
@@ -208,13 +211,16 @@ volumeMounts:
   server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
   them all.
 - **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
-  at 192. One that needs more fails with a message, and the server goes on. Raise
-  `execution.run_memory_mb` if you have few runs at once, or the limit if you have many.
+  at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
+  server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
+  have many.
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
 - **More than one pod** needs PostgreSQL. See [Several processes](#several-processes), and count the
   [database connections](/operate/deploy-for-saas/#roles-and-sizing): 19 a pod, or 13 below 128 MiB.
+  Add `lifecycle: { preStop: { sleep: { seconds: 5 } } }`, so that a pod that goes gets no more
+  calls when it stops (Kubernetes 1.30 and later).
 
 ## Logs and stored runs
 

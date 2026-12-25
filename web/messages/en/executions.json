@@ -48,6 +48,7 @@
   "executions_live": "Live",
   "executions_open_workflow": "Open workflow",
   "executions_debug_in_editor": "Debug in editor",
+  "executions_waiting_memory": "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done.",
   "executions_waiting_approval": "Waiting for approval",
   "executions_waiting_approval_body": "This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below.",
   "executions_open_approval_page": "Open approval page",

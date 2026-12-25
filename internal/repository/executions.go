@@ -902,13 +902,35 @@ func (store *GORMExecutionStore) PutBack(ctx context.Context, tenant TenantScope
 	if record.Recovered {
 		back = map[string]any{"lease_expires_at": time.Now().UTC(), "reclaim_count": gorm.Expr("reclaim_count - 1")}
 	}
-	result := store.db.WithContext(ctx).Model(&executionModel{}).
-		Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?", tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
-		Updates(back)
-	if result.Error != nil {
-		return false, fmt.Errorf("put an execution back: %w", result.Error)
+	put := false
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&executionModel{}).
+			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?", tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
+			Updates(back)
+		if put = result.RowsAffected > 0; result.Error != nil || !put {
+			return result.Error
+		}
+		return clearAttempt(tx, tenant.ID, record.ID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("put an execution back: %w", err)
 	}
-	return result.RowsAffected > 0, nil
+	if put {
+		store.wakes.executionQueued(store.db, tenant.ID, record.ID)
+	}
+	return put, nil
+}
+
+// clearAttempt deletes what an attempt left in the trace of a run that starts again.
+// The runs before the suspension that it continues from stay: they are not part of
+// the attempt, and nothing would write them again.
+func clearAttempt(tx *gorm.DB, tenantID, executionID string) error {
+	if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", tenantID, executionID,
+		resumedWait(tx, tenantID, executionID).Select("run_count").Limit(1),
+	).Delete(&executionNodeRunModel{}).Error; err != nil {
+		return fmt.Errorf("clear abandoned execution trace: %w", err)
+	}
+	return nil
 }
 
 // ClaimNextOf is ClaimNext among some of the runs.
@@ -1091,12 +1113,8 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 				// process can die between individual trace writes, leaving a partial
 				// attempt that would otherwise conflict with the recovered attempt's
 				// (execution, sequence) and (execution, node, attempt) keys.
-				// The runs before the suspension a run continues from stay: they
-				// are not part of the attempt, and nothing would write them again.
-				if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", candidate.TenantID, candidate.ID,
-					resumedWait(tx, candidate.TenantID, candidate.ID).Select("run_count").Limit(1),
-				).Delete(&executionNodeRunModel{}).Error; err != nil {
-					return fmt.Errorf("clear abandoned execution trace: %w", err)
+				if err := clearAttempt(tx, candidate.TenantID, candidate.ID); err != nil {
+					return err
 				}
 			}
 			candidate.Status = string(nextStatus)
