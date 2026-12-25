@@ -24,6 +24,7 @@
 	import { untrack, type Component } from 'svelte';
 
 	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
+	import RunDataLeftOut from '#lib/components/workflow-editor/run-data-left-out.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { dateLocale } from '#lib/i18n/date-locale.js';
@@ -64,6 +65,8 @@
 		branchLabel,
 		dragFields = false,
 		fill = false,
+		leftOut = 0,
+		executionId = null,
 		pairedLineage = null,
 		onHoverItem
 	}: {
@@ -79,6 +82,10 @@
 		dragFields?: boolean;
 		/** Grow to the parent's height instead of capping the body. */
 		fill?: boolean;
+		/** How large the data is, in bytes, when there was too much of it to load. */
+		leftOut?: number;
+		/** The execution the data belongs to, to download what was left out. */
+		executionId?: string | null;
 		/**
 		 * The lineage of the row hovered in the pane on the other side of the
 		 * node. Rows that are the same item before or after it are marked, so
@@ -89,7 +96,7 @@
 		onHoverItem?: (lineage: string[] | null) => void;
 	} = $props();
 
-	const branches = $derived(runBranches(value, slot));
+	const branches = $derived(leftOut > 0 ? [] : runBranches(value, slot));
 	const structured = $derived(branches !== null);
 
 	let branchKey = $state<string | null>(null);
@@ -232,7 +239,7 @@
 <section class="flex min-h-0 flex-col {fill ? 'h-full' : ''}" data-run-pane={slot} aria-label={fill ? undefined : title ?? (slot === 'in' ? m.executions_input() : m.executions_output())}>
 	<header class="flex shrink-0 flex-wrap items-center gap-2 pb-2">
 		<h3 class="text-sm font-medium">{title ?? (slot === 'in' ? m.executions_input() : m.executions_output())}</h3>
-		{#if structured}
+		{#if structured && !leftOut}
 			<span class="text-xs text-muted-foreground" data-testid="run-pane-count">{query.trim() && branch ? m.ndv_search_matches({ shown: matches.length.toLocaleString(dateLocale()), total: itemsLabel(branch.items.length) }) : itemsLabel(total)}</span>
 		{/if}
 		<span class="ml-auto flex items-center gap-2">
@@ -243,7 +250,7 @@
 					<input bind:value={query} class="focus-delegate min-w-0 flex-1 bg-transparent text-xs placeholder:text-muted-foreground" placeholder={m.ndv_search_placeholder()} />
 				</label>
 			{/if}
-			{#if structured}
+			{#if structured && !leftOut}
 				<span role="radiogroup" aria-label={m.ndv_mode_aria()} class="inline-flex items-center rounded-md border border-border">
 					{#each modes as option (option.id)}
 						<button
@@ -275,7 +282,9 @@
 	{/if}
 
 	<div class="min-h-0 overflow-auto rounded-lg border border-border {fill ? 'flex-1' : 'max-h-96'}" data-run-body={mode}>
-		{#if mode === 'json'}
+		{#if leftOut > 0}
+			<RunDataLeftOut bytes={leftOut} {executionId} />
+		{:else if mode === 'json'}
 			{#if jsonText.length > LARGE_PAYLOAD_CHARS && !expanded.has(expandKey)}
 				<div class="p-3">
 					<p class="text-xs leading-5 text-muted-foreground">{m.executions_payload_too_large({ count: jsonText.length.toLocaleString(dateLocale()) })}</p>

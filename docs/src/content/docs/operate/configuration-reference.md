@@ -733,7 +733,8 @@ bound off.
 
 How much memory, in MiB, the data of large runs may take
 together in one process: what their steps put out, which a run keeps until
-it ends, and the copies made while a step is saved. A step that needs more
+it ends, the copies made while a step is saved, and finished runs that
+are read back, which wait up to 30 seconds. A step that needs more
 than there is at all fails, and names this setting. One that would fit
 without the other large runs waits for them, up to two minutes. Runs with
 less than 1 MB of data never wait. Zero is 60 percent of the container's

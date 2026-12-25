@@ -17,6 +17,7 @@
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { followRun } from '#lib/workflow-editor/follow-run.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { ActivationResource, CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
@@ -298,7 +299,7 @@
 		url.searchParams.delete('debug');
 		replaceState(url, page.state);
 		try {
-			const response = await getExecution(id);
+			const response = await getExecution(id, SHOWN_RUN);
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
 			if (response.data.workflowId !== workflowID) throw new Error(m.workflows_debug_other_workflow());
 			if (!target.debugExecution(response.data)) throw new Error(m.workflows_debug_locked());

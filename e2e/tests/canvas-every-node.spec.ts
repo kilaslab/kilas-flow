@@ -110,6 +110,18 @@ test('Tab pressed faster than the canvas draws loses no step', async ({ page, se
 	await expect(tile(page, 'n15')).toBeFocused();
 });
 
+test('Home pressed while the canvas zooms ends on the first step, in sight', async ({ page, server }) => {
+	await open(page, server.baseURL, large());
+	await page.evaluate(() => {
+		for (const key of ['0', 'Home']) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+	});
+	await expect.poll(() => canvas(page).locator('.svelte-flow__node').count()).toBeLessThan(LARGE);
+	// Longer than the zoom would have taken.
+	await page.waitForTimeout(600);
+	await expect(tile(page, 'n0')).toBeFocused();
+	expect((await focused(page)).inView).toBe(true);
+});
+
 test('a pan that the wheel cuts short does not bring the focus back later', async ({ page, server }) => {
 	const ids = Array.from({ length: 20 }, (_, i) => `s${i}`);
 	await open(page, server.baseURL, flow('Row', ids.map((id, i) => node(id, i ? `Step ${i}` : 'Manual Trigger', i ? 'noOp' : 'manual', i * 200, 0)), ids.slice(1).map((id, i) => wire(ids[i]!, 'main', id))));

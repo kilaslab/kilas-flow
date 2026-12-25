@@ -23,6 +23,7 @@
 	import { isFinishedStatus } from '#lib/dashboard/execution-list.js';
 	import { exactly } from '#lib/dashboard/when.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '#lib/workflow-editor/event-stream.svelte.js';
@@ -53,7 +54,7 @@
 	} = $props();
 	const pane = $derived(variant === 'pane');
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId, undefined, () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId, () => SHOWN_RUN, () => ({
 		query: {
 			select: (response) => {
 				if (response.status !== 200) throw new Error(m.executions_unexpected_execution());

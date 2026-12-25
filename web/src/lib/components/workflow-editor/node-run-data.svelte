@@ -55,8 +55,8 @@
 			<div class="mt-1"><RecordedError error={run.error} recordClass="bg-destructive/5" /></div>
 		</div>
 	{/if}
-	<RunDataPane value={run.input} slot="in" {nodeKey} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
-	<RunDataPane value={run.output} slot="out" {nodeKey} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
+	<RunDataPane value={run.input} slot="in" {nodeKey} leftOut={run.omitted?.input} {executionId} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+	<RunDataPane value={run.output} slot="out" {nodeKey} leftOut={run.omitted?.output} {executionId} pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} />
 	{#if attachments.length > 0}
 		<div>
 			<h3 class="text-sm font-medium">{m.executions_attachments()}</h3>

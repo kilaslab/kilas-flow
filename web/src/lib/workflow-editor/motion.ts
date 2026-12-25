@@ -226,3 +226,22 @@ export function afterExit(element: Element, done: () => void, env: FrameEnvironm
 		cancelFrame(frame);
 	};
 }
+
+/**
+ * Ends a zoom that is still animated at once, for whoever has to know what the
+ * view will show: a step in sight now can be out of it when the zoom is over.
+ */
+export function zoomUnderWay(now: () => number = () => performance.now()) {
+	let ends: { at: number; finish: () => void } | null = null;
+	return {
+		started(duration: number, finish: () => void): void {
+			ends = duration > 0 ? { at: now() + duration, finish } : null;
+		},
+		/** A zoom whose time is up is over, or the wheel took the view elsewhere. */
+		end(): void {
+			const zoom = ends;
+			ends = null;
+			if (zoom && now() < zoom.at) zoom.finish();
+		}
+	};
+}

@@ -95,10 +95,16 @@ func TestALargeRunWaitsForTheOthers(t *testing.T) {
 			t.Fatalf("the second run went on beside the first: %v", err)
 		default:
 		}
-		// A waiting run can be cancelled, and leaves nothing behind.
+		// A waiting run can be cancelled, and leaves nothing behind. One whose
+		// step has no more time is told what it waited for.
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		if err := third.Take(ctx, Ask{Data: 90 * mb}); !errors.Is(err, context.DeadlineExceeded) {
+		if err := third.Take(ctx, Ask{Data: 90 * mb}); !errors.Is(err, ErrBusy) {
+			t.Fatalf("a wait beyond the time of the step: error = %v", err)
+		}
+		gone, leave := context.WithCancel(t.Context())
+		time.AfterFunc(time.Second, leave)
+		if err := third.Take(gone, Ask{Data: 90 * mb}); !errors.Is(err, context.Canceled) {
 			t.Fatalf("a cancelled wait: error = %v", err)
 		}
 		first.Close()
@@ -336,6 +342,12 @@ func TestEveryWaitEnds(t *testing.T) {
 					if testing.Verbose() {
 						t.Logf("seed %d", seed)
 					}
+					over := make(chan struct{})
+					var readers sync.WaitGroup
+					for range random.IntN(6) {
+						reads := rand.New(rand.NewPCG(random.Uint64(), 5))
+						readers.Go(func() { readOn(reads, pool, over) })
+					}
 					for range 1 + random.IntN(12) {
 						ran++
 						run := pool.Account()
@@ -376,6 +388,8 @@ func TestEveryWaitEnds(t *testing.T) {
 						}()
 					}
 					runs.Wait()
+					close(over)
+					readers.Wait()
 					if took := time.Since(began); took > time.Hour {
 						t.Errorf("seed %d: the runs took %s: somebody waited for a limit", seed, took)
 					}
@@ -539,4 +553,134 @@ func TestOtherTypesAreCounted(t *testing.T) {
 			t.Errorf("%s: size %d, text %d, want about %d", name, size, text, 200<<10)
 		}
 	}
+}
+
+// readOn reads finished runs one after the other until over.
+func readOn(random *rand.Rand, pool *Pool, over chan struct{}) {
+	for {
+		reader := pool.Reader()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if reader.Take(ctx, Ask{Data: random.Int64N(50 * mb)}) == nil {
+			time.Sleep(time.Duration(random.IntN(2000)) * time.Millisecond)
+			reader.Keep(random.Int64N(10 * mb))
+			time.Sleep(time.Duration(random.IntN(2000)) * time.Millisecond)
+		}
+		reader.Close()
+		cancel()
+		select {
+		case <-over:
+			return
+		default:
+		}
+	}
+}
+
+// Whoever reads runs back all the time takes turns with the others who do, and
+// not with the runs: a run that waits has the memory of those who read when it
+// came, and no later one is let in before it.
+func TestRunsComeBeforeReaders(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool, over := New(100*mb, false), make(chan struct{})
+		var readers sync.WaitGroup
+		reads := atomic.Int64{}
+		for range 8 {
+			readers.Go(func() {
+				for {
+					select {
+					case <-over:
+						return
+					default:
+					}
+					reader := pool.Reader()
+					if reader.Take(t.Context(), Ask{Data: 30 * mb}) == nil {
+						time.Sleep(time.Second)
+						reads.Add(1)
+					}
+					reader.Close()
+				}
+			})
+		}
+		time.Sleep(5500 * time.Millisecond)
+		for range 3 {
+			run, began := pool.Account(), time.Now()
+			if err := take(t, run, 60*mb, 20*mb); err != nil {
+				t.Fatal(err)
+			}
+			if waited := time.Since(began); waited > time.Second {
+				t.Errorf("the run waited %s for those who read", waited)
+			}
+			run.Close()
+			time.Sleep(1300 * time.Millisecond)
+		}
+		if reads.Load() < 15 {
+			t.Errorf("only %d reads, with room for three at once", reads.Load())
+		}
+		// While runs wait for runs, whoever fits beside them can read.
+		first, second := pool.Account(), pool.Account()
+		if err := take(t, first, 50*mb, 0); err != nil {
+			t.Fatal(err)
+		}
+		close(over)
+		readers.Wait()
+		took := make(chan error, 1)
+		go func() { took <- take(t, second, 60*mb, 0) }()
+		synctest.Wait()
+		small, large := pool.Reader(), pool.Reader()
+		if !first.Wanted() || !small.Wanted() {
+			t.Error("nobody is said to wait")
+		}
+		if err := take(t, small, 20*mb, 0); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := large.Take(ctx, Ask{Data: 20 * mb}); !errors.Is(err, ErrBusy) {
+			t.Errorf("a reader in the way of the run that waits: %v", err)
+		}
+		first.Close()
+		if err := <-took; err != nil {
+			t.Error(err)
+		}
+		if first.Wanted() {
+			t.Error("somebody is said to wait")
+		}
+		small.Close()
+		second.Close()
+		pool.idle(t)
+	})
+}
+
+// An error workflow has nothing to do with how much the failed run holds, but
+// for one thing: that is not given back while it waits.
+func TestAnErrorWorkflowHasAnAccountOfItsOwn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, false)
+		failed, other := pool.Account(), pool.Account()
+		for account, data := range map[*Account]int64{failed: 40 * mb, other: 50 * mb} {
+			if err := take(t, account, data, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := failed.Need(t.Context(), Ask{Data: 200 * mb}); err == nil {
+			t.Fatal("the run had more than there is")
+		}
+		alert, began := failed.ForErrorWorkflow(), time.Now()
+		if err := errors.Join(take(t, alert, 1000, 2000), alert.TurnedAway()); err != nil || time.Since(began) > 0 {
+			t.Errorf("a small one: %v after %s", err, time.Since(began))
+		}
+		// A large one waits like any run. Once all wait, the last is refused.
+		took := make(chan error, 1)
+		go func() { took <- take(t, alert, 30*mb, 0) }()
+		time.Sleep(time.Second)
+		if err := take(t, other, 40*mb, 0); !errors.Is(err, ErrBusy) || time.Since(began) > 2*time.Second {
+			t.Errorf("the last to wait: %v after %s", err, time.Since(began))
+		}
+		other.Close()
+		if err := <-took; err != nil {
+			t.Errorf("the error workflow beside nobody: %v", err)
+		}
+		alert.Close()
+		failed.Close()
+		pool.idle(t)
+	})
 }

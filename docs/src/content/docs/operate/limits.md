@@ -122,6 +122,7 @@ default 60% of the container's memory.
   that is over, or sooner when all the large runs wait for each other. Run it again then.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
+  An error workflow that makes much data itself can be turned away too.
 - Runs with less than 1 MB of data are not counted and never wait.
 
 This much data, in MB, went through a single run, by the container's memory:
@@ -146,7 +147,16 @@ guarantee. It leaves out:
   is nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux
   may stop a small one too. A Code step that has made no request and stored no file yet then
   runs again once. Otherwise its run fails with a message that says so.
-- **Reading a large run back**, in the editor or through the API.
+
+Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
+shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data
+the server never has the memory for, and `503` when it had none for 30 seconds. Runs come first: while
+one waits for memory, opening another gets what is left beside it.
+
+A whole run is put together in a temporary file first. Give the container a temporary folder on a
+disk, or set `TMPDIR` to one. In a `tmpfs`, or with nowhere to write, the answer takes memory instead.
+The largest run that can be downloaded is smaller then, and a slow download is cut off when a run
+needs its memory.
 
 ## Measure your own
 

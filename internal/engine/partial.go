@@ -32,13 +32,14 @@ func (service *Service) partialFor(ctx context.Context, record execution.Record,
 		return partial, nil
 	}
 	tenant := repository.TenantScope{ID: record.TenantID}
-	previous, err := service.executions.Get(ctx, tenant, record.ReusedExecutionID)
+	previous, done, err := service.GetDecoded(ctx, tenant, record.ReusedExecutionID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return partial, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	// The earlier run must be this workflow's, started the way this one is.
 	// A run from another trigger produced its outputs from another start, and
 	// feeding them here would be data from a run that was not asked for.

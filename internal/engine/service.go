@@ -264,6 +264,7 @@ type Service struct {
 	variables              VariableSource
 	workerID               string
 	defaultTimeout         time.Duration
+	heads                  checkpointHeads
 	memory                 *runmemory.Pool
 	leaseDuration          time.Duration
 	pollInterval           time.Duration
@@ -2307,8 +2308,9 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 		service.log.Warn("no error trigger type is configured; the error workflow starts from every root",
 			"execution", record.ID, "errorWorkflow", target)
 	}
-	runmemory.From(ctx).Afresh()
-	invoked, err := service.invokeWorkflow(ctx, ExecutionContext{
+	account := runmemory.From(ctx).ForErrorWorkflow()
+	defer account.Close()
+	invoked, err := service.invokeWorkflow(runmemory.With(ctx, account), ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
 		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)

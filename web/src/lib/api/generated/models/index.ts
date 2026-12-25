@@ -213,6 +213,8 @@ export * from './notificationDeliveryResource';
 export * from './notificationDeliveryResourceStatus';
 export * from './notReadyProblem';
 export * from './oauthStartResource';
+export * from './omittedExecutionData';
+export * from './omittedNodeRunData';
 export * from './option';
 export * from './optionsLoader';
 export * from './otherEvent';

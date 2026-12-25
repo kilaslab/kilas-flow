@@ -2580,6 +2580,10 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}
 	w.Header().Set("Content-Length", strconv.FormatInt(stored.Size, 10))
+	if kept, ok := w.(*keptAnswer); ok && stored.Size > maxKeptAnswer {
+		// It goes from the disk to the caller, and needs nothing of the run.
+		kept.letGo()
+	}
 	w.WriteHeader(response.statusCode)
 	if written, err := io.Copy(w, contents); err != nil {
 		// The status and headers are gone, so the caller sees a short body;

@@ -4,6 +4,7 @@ import * as m from '#lib/paraglide/messages.js';
 
 import type { ExecutionEvent } from './event-stream.svelte';
 import { watchExecutionEvents } from './execution-watch';
+import { SHOWN_RUN } from './shown-run';
 
 /**
  * How following a run ended. `asked`: it waits for the chat's reply, and the
@@ -70,7 +71,7 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 			// own event by a commit: poll briefly rather than race a promise
 			// that is already settled, which would spin.
 			await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
-			const response = await getExecution(executionId);
+			const response = await getExecution(executionId, SHOWN_RUN);
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
 			const execution = response.data;
 			options.onStatus?.(execution.status);
