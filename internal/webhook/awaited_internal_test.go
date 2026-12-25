@@ -2,9 +2,11 @@ package webhook
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -15,8 +17,8 @@ type awaitedRunner struct {
 	told []string
 }
 
-func (runner *awaitedRunner) Awaited(tenant, run, workflow string) func() {
-	runner.told = append(runner.told, tenant+" "+run+" "+workflow)
+func (runner *awaitedRunner) Awaited(tenant, run, workflow string, most time.Duration) func() {
+	runner.told = append(runner.told, fmt.Sprint(tenant, " ", run, " ", workflow, " ", most))
 	return func() { runner.told = append(runner.told, "left") }
 }
 
@@ -33,7 +35,7 @@ func TestTheRunnerHearsOfARequestThatWaits(t *testing.T) {
 	} {
 		runner := &awaitedRunner{}
 		waits(&Handler{runner: runner, limits: DefaultLimits()})
-		if !slices.Equal(runner.told, []string{"tenant run workflow", "left"}) {
+		if !slices.Equal(runner.told, []string{"tenant run workflow 30s", "left"}) {
 			t.Errorf("%s: the runner heard %q", name, runner.told)
 		}
 	}

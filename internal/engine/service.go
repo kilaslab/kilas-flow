@@ -538,7 +538,13 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return false, err
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, claimed, err := service.claim(claimCtx, workerID, leaseUntil.UTC(), of)
+	claim := service.executions.ClaimNext
+	if of := service.callersSooner(of); !of.Any() {
+		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
+			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
+		}
+	}
+	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
 	}

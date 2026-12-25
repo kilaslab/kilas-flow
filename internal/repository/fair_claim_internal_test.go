@@ -42,9 +42,13 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 	}
 	db := open()
 
-	for _, excluded := range [][]string{nil, {"t1"}} {
+	for _, query := range []func(*gorm.DB) *gorm.DB{
+		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, nil, true) },
+		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, []string{"t1"}, true) },
+		func(tx *gorm.DB) *gorm.DB { return olderElsewhereQuery(tx, "t1", time.Now(), true) },
+	} {
 		var plan []struct{ Detail string }
-		statement := db.ToSQL(func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, excluded, true).Scan(&[]string{}) })
+		statement := db.ToSQL(func(tx *gorm.DB) *gorm.DB { return query(tx).Scan(&[]string{}) })
 		if err := db.Raw("EXPLAIN QUERY PLAN " + statement).Scan(&plan).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +57,7 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 			switch {
 			case strings.HasPrefix(step.Detail, "SEARCH") && strings.Contains(step.Detail, "idx_executions_queued_tenant"):
 				queued++
-			case strings.Contains(step.Detail, "SCAN "+prefix+"executions"), strings.Contains(step.Detail, "SCAN peer"), strings.Contains(step.Detail, "SCAN oldest"):
+			case strings.Contains(step.Detail, "SCAN "+prefix+"executions"), strings.Contains(step.Detail, "SCAN peer"), strings.Contains(step.Detail, "SCAN oldest"), strings.Contains(step.Detail, "SCAN older"):
 				t.Errorf("the whole index or table is read: %s", step.Detail)
 			}
 		}
@@ -62,16 +66,7 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 		}
 	}
 
-	for _, statement := range []string{
-		`INSERT INTO ` + prefix + `workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at) VALUES (?1 || '-w', ?1, 'Fair', false, 1, '', ?2, ?2)`,
-		`INSERT INTO ` + prefix + `workflow_versions (id, tenant_id, workflow_id, revision, schema_version, definition, created_at) VALUES (?1 || '-v', ?1, ?1 || '-w', 1, 1, '{"schemaVersion":1,"name":"Fair","nodes":[],"connections":[],"settings":{}}', ?2)`,
-	} {
-		for index := range 5 {
-			if err := db.Exec(statement, fmt.Sprint("t", index), time.Now().UTC()).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	seedFairTenants(t, db.DB, prefix, 5)
 
 	if _, _, claimed, err := NewExecutionStore(db.DB).ClaimNext(t.Context(), "worker", time.Now().Add(time.Minute)); err != nil || claimed {
 		t.Errorf("ClaimNext() = %v, %v from an empty queue", claimed, err)
@@ -106,10 +101,7 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 				parent:  []string{"", "", "", "another"}[random.IntN(4)],
 				started: began.Add(time.Duration(random.IntN(10)) * time.Second),
 			}
-			if err := db.Exec(`INSERT INTO `+prefix+`executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger, trigger_node_id, parent_execution_id, input, output, error, started_at, lease_owner)
-				VALUES (?, ?, ?, ?, ?, 'manual', 'manual', ?, '{}', '{}', '{}', ?, '')`, runs[index].id, runs[index].tenant, runs[index].tenant+"-w", runs[index].tenant+"-v", runs[index].status, runs[index].parent, runs[index].started).Error; err != nil {
-				t.Fatal(err)
-			}
+			insertFairRun(t, db.DB, prefix, runs[index].id, runs[index].tenant, runs[index].status, runs[index].parent, runs[index].started)
 		}
 		var excluded []string
 		if round%3 == 0 {
@@ -134,15 +126,134 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 				want = tenant
 			}
 		}
+		then, older := began.Add(5*time.Second), false
+		for _, run := range runs {
+			older = older || run.status == "queued" && run.tenant != "t2" && !run.started.After(then)
+		}
+		if got, err := oneTenant(func(named bool) *gorm.DB {
+			return olderElsewhereQuery(db.DB, "t2", then, named)
+		}); err != nil || (got != "") != older || got == "t2" {
+			t.Fatalf("olderElsewhereQuery finds %q, %v, want one: %v, of %+v without t2", got, err, older, runs)
+		}
 		if got, ok, err := fairClaimTenant(db.DB, excluded); err != nil || ok != (want != "") || got != want {
 			t.Fatalf("fairClaimTenant = (%q, %v, %v), want %q of %+v without %v", got, ok, err, want, runs, excluded)
-		} // And that is what a worker gets.
+		}
+		// And that is what a worker gets.
 		if excluded == nil && want != "" {
 			claimed, _, found, err := NewExecutionStore(db.DB).ClaimNext(t.Context(), "worker", time.Now().Add(time.Minute))
 			if err != nil || !found || claimed.TenantID != want {
 				t.Fatalf("ClaimNext() = %v of %q, %v, want one of %q", found, claimed.TenantID, err, want)
 			}
 		}
+	}
+}
 
+// Which runs of a tenant go sooner changes nothing for the other tenants: each claim
+// takes a run of the same tenant as it would without them.
+func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
+	quiet := slog.New(slog.DiscardHandler)
+	db, err := database.Open(t.Context(), config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "sooner.db")}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(db, quiet); err != nil {
+		t.Fatal(err)
+	}
+	seedFairTenants(t, db.DB, "", 3)
+	store := NewExecutionStore(db.DB)
+	random := rand.New(rand.NewPCG(3, 11))
+	moved := 0
+	for round := range 150 {
+		began, count := time.Now().UTC().Add(-time.Minute).Truncate(time.Second), 4+random.IntN(12)
+		type run struct {
+			id, tenant string
+			started    time.Time
+			// sooner is one that somebody waits for, and over is after how many claims
+			// it ends if it is the claim with that number.
+			sooner bool
+			over   int
+			// cutOff is one that another worker began and did not end.
+			cutOff bool
+		}
+		runs := make([]run, count)
+		for index := range runs {
+			runs[index] = run{fmt.Sprint("run", index), fmt.Sprint("t", random.IntN(3)), began.Add(time.Duration(random.IntN(30)) * time.Second), random.IntN(2) == 0, random.IntN(4), random.IntN(8) == 0}
+		}
+		leftOut := []string{runs[random.IntN(count)].id}
+		claims := func(of ClaimOf) (tenants, order string) {
+			if err := db.Exec("DELETE FROM executions").Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, run := range runs {
+				insertFairRun(t, db.DB, "", run.id, run.tenant, "queued", "", run.started)
+				if run.cutOff {
+					if err := db.Exec("UPDATE executions SET status = 'running', lease_owner = 'gone', lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Hour), run.id).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			of.Except = leftOut
+			var taken []string
+			for {
+				record, _, claimed, err := store.ClaimNextOf(t.Context(), "worker", time.Now().Add(time.Hour), of)
+				if err != nil || claimed && slices.Contains(leftOut, record.ID) {
+					t.Fatalf("ClaimNextOf() = %v, %v without %v", record.ID, err, leftOut)
+				}
+				if !claimed {
+					break
+				}
+				tenants, order, taken = tenants+" "+record.TenantID, order+" "+record.ID, append(taken, record.ID)
+				for index, id := range taken {
+					if index+runs[index].over == len(taken)-1 {
+						if err := db.Exec("UPDATE executions SET status = 'succeeded' WHERE id = ?", id).Error; err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
+			return tenants, order
+		}
+		tenants, order := claims(ClaimOf{})
+		withCallers, soonerOrder := claims(ClaimOf{Sooner: func(string, time.Time) (ids []string) {
+			for _, run := range runs {
+				if run.sooner {
+					ids = append(ids, run.id)
+				}
+			}
+			return ids
+		}})
+		if tenants != withCallers {
+			t.Fatalf("round %d: the claims are for%s, and for%s without runs that go sooner, of %+v", round, withCallers, tenants, runs)
+		}
+		if order != soonerOrder {
+			moved++
+		}
+	}
+	if moved < 15 {
+		t.Errorf("runs went sooner in %d of 150 rounds, so this test says little", moved)
+	}
+}
+
+// seedFairTenants saves a workflow for each of the tenants t0, t1 and so on.
+func seedFairTenants(t *testing.T, db *gorm.DB, prefix string, count int) {
+	t.Helper()
+	for _, statement := range []string{
+		`INSERT INTO ` + prefix + `workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at) VALUES (?1 || '-w', ?1, 'Fair', false, 1, '', ?2, ?2)`,
+		`INSERT INTO ` + prefix + `workflow_versions (id, tenant_id, workflow_id, revision, schema_version, definition, created_at) VALUES (?1 || '-v', ?1, ?1 || '-w', 1, 1, '{"schemaVersion":1,"name":"Fair","nodes":[],"connections":[],"settings":{}}', ?2)`,
+	} {
+		for index := range count {
+			if err := db.Exec(statement, fmt.Sprint("t", index), time.Now().UTC()).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func insertFairRun(t *testing.T, db *gorm.DB, prefix, id, tenant, status, parent string, started time.Time) {
+	t.Helper()
+	if err := db.Exec(`INSERT INTO `+prefix+`executions (id, tenant_id, workflow_id, workflow_version_id, status, trigger, trigger_node_id, parent_execution_id, input, output, error, started_at, lease_owner)
+		VALUES (?, ?, ?, ?, ?, 'manual', 'manual', ?, '{}', '{}', '{}', ?, '')`, id, tenant, tenant+"-w", tenant+"-v", status, parent, started).Error; err != nil {
+		t.Fatal(err)
 	}
 }

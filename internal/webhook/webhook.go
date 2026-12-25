@@ -1922,17 +1922,17 @@ type runWait struct {
 	from answerFrom
 }
 
-// AwaitedRunner is told of a queued run while its caller waits for it. The engine's
-// Service implements it.
+// AwaitedRunner is told of a queued run while its caller waits for it, and how long that
+// is at most. The engine's Service implements it.
 type AwaitedRunner interface {
-	Awaited(tenantID, executionID, workflowID string) (leave func())
+	Awaited(tenantID, executionID, workflowID string, most time.Duration) (leave func())
 }
 
 var _ AwaitedRunner = (*engine.Service)(nil)
 
 func (handler *Handler) awaited(binding repository.WebhookBinding, executionID string) (leave func()) {
 	if runner, ok := handler.runner.(AwaitedRunner); ok {
-		return runner.Awaited(binding.TenantID, executionID, binding.WorkflowID)
+		return runner.Awaited(binding.TenantID, executionID, binding.WorkflowID, handler.limits.ResponseTimeout)
 	}
 	return func() {}
 }

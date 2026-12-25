@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -716,9 +717,12 @@ func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
 }
 
 // A request that waits for its run in the queue is served before older runs whose
-// callers left.
+// callers left, once half of its time is over.
 func TestARunSomebodyWaitsForIsNextInTheQueue(t *testing.T) {
+	const wait = 5 * time.Second
 	onEachDatabase(t, func(t *testing.T, h harness) {
+		h.handler = webhook.NewHandler(h.workflows, h.runner, h.credentials, h.broker, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: wait}).
+			WithTriggers(mcpTriggers(t)).WithEndpointAnswers(repository.NewEndpointAnswerStore(h.db.DB), 0)
 		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: 20 * time.Millisecond})
 		began, release := make(chan string, 20), make(chan struct{})
 		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
@@ -769,7 +773,7 @@ func TestARunSomebodyWaitsForIsNextInTheQueue(t *testing.T) {
 		})
 		queued(4)
 		// The run is stored a moment before its request waits for it.
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(wait/2 + 100*time.Millisecond)
 		close(release)
 		var order []string
 		for range 4 {
