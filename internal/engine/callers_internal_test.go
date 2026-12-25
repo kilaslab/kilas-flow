@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,11 +20,18 @@ func TestRunsWhoseCallersWaitTakeTurns(t *testing.T) {
 	if next := callers.next(any); next != "" {
 		t.Fatalf("nobody waits, and %q is next", next)
 	}
-	for _, run := range []string{"a1", "a2", "a3", "a4", "b1", "b2", "c1"} {
-		callers.add(run[:1], run, "small")
+	var want []string
+	for index := range callersAhead + 2 {
+		want = append(want, fmt.Sprint("a", index))
+		callers.add("a", want[index], "small")
 	}
-	// Three of them, then one of the rest of the queue. The tenants take turns.
-	if got, want := take(10, any), "a1 b1 c1  a2 b2 a3  a4 "; got != want {
+	callers.add("b", "b0", "small")
+	callers.add("c", "c0", "small")
+	callers.add("b", "b1", "small")
+	// The tenants take turns, and so does the rest of the queue.
+	want = append([]string{"a0", "b0", "c0", "a1", "b1"}, want[2:]...)
+	want = slices.Insert(want, callersAhead, "")
+	if got, want := take(len(want)+1, any), strings.Join(want, " ")+" "; got != want {
 		t.Errorf("the turns are %q, want %q", got, want)
 	}
 	if len(callers.waiting) != 0 {

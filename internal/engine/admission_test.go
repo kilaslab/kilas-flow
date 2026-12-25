@@ -222,7 +222,7 @@ func TestARunThatItsCallerWaitsForIsClaimedFirst(t *testing.T) {
 	}
 	defer setup.service.Awaited(setup.tenant.ID, queue("large", large), large)()
 	setup.service.Awaited(setup.tenant.ID, queue("left", small), small)()
-	for index := range 4 {
+	for index := range 12 {
 		defer setup.service.Awaited(setup.tenant.ID, queue(fmt.Sprint("small", index), small), small)()
 	}
 	// Somebody waits for it, and another process has it already.
@@ -241,7 +241,7 @@ func TestARunThatItsCallerWaitsForIsClaimedFirst(t *testing.T) {
 			}
 		}
 	}
-	if got, want := strings.Join(order, " "), "small0 small1 small2 other0 small3 other1 other2 large left"; got != want {
+	if got, want := strings.Join(order, " "), "small0 small1 small2 small3 small4 small5 small6 small7 small8 small9 other0 small10 small11 other1 other2 large left"; got != want {
 		t.Errorf("the runs went %q, want %q", got, want)
 	}
 	if worked, err := setup.service.RunOnce(t.Context()); err != nil || worked {

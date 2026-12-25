@@ -24,8 +24,9 @@ type callers struct {
 
 type caller struct{ tenant, run, workflow string }
 
-// callersAhead is how many of those runs are claimed for each other one.
-const callersAhead = 3
+// callersAhead is how many of those runs are claimed for each other one. They are
+// short, so the others still get much of the time.
+const callersAhead = 10
 
 // Awaited notes that somebody waits here for a run that was queued, until the function
 // that it returns is called.
