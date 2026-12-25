@@ -213,7 +213,8 @@ volumeMounts:
 - **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
   run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
   `securityContext` so that the server may write there.
-- **More than one pod** needs PostgreSQL. See [Several processes](#several-processes).
+- **More than one pod** needs PostgreSQL. See [Several processes](#several-processes), and count the
+  [database connections](/operate/deploy-for-saas/#roles-and-sizing): 19 a pod, or 13 below 128 MiB.
 
 ## Logs and stored runs
 

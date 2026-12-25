@@ -104,14 +104,15 @@ origin may frame the dashboard.
 
 [Roles](/operate/deployment/#roles) says when to split the API from the workers. Each
 process keeps its own database connections: `execution.max_concurrent` plus 5, at least 4
-and at most 50. `database.max_open_conns` sets another number.
+and at most 50. `database.max_open_conns` sets another number. Beside them it listens for
+news on 2 more, and a `both` process on 4.
 
 | Processes | `execution.max_concurrent` | Connections each | In total |
 | --- | --- | ---: | ---: |
-| 1 `both` | 10 (default) | 15 | 15 |
-| 1 `api`, 2 `worker` | 10 | 15 | 45 |
-| 1 `api`, 4 `worker` | 10 | 15 | 75 |
-| 1 `api`, 4 `worker`, `max_open_conns=10` | 10 | 10 | 50 |
+| 1 `both` | 10 (default) | 19 | 19 |
+| 1 `api`, 2 `worker` | 10 | 17 | 51 |
+| 1 `api`, 4 `worker` | 10 | 17 | 85 |
+| 1 `api`, 4 `worker`, `max_open_conns=10` | 10 | 12 | 60 |
 
 PostgreSQL allows 100 connections by default (`max_connections`), and your app uses them
 too. Add everything up before you add workers.
