@@ -74,6 +74,30 @@ func TestAnIdleServerLooksAtItsQueueLessOften(t *testing.T) {
 	})
 }
 
+// While a run is under way the pace stays, however long nothing is found.
+func TestABusyServerLooksAtItsQueueAsOftenAsEver(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		service := pollingService()
+		service.active = map[string]context.CancelFunc{"exec_1": func() {}}
+		go service.pollQueue(ctx, 10)
+		nothing := func() {}
+		looksFor(service, 5*time.Second, nothing)
+		if looks := looksFor(service, time.Second, nothing); looks != 40 {
+			t.Errorf("%d looks a second beside a run, want 40", looks)
+		}
+		service.activeMu.Lock()
+		clear(service.active)
+		service.activeMu.Unlock()
+		looksFor(service, 5*time.Second, nothing)
+		if looks := looksFor(service, 10*time.Second, nothing); looks != 40 {
+			t.Errorf("%d looks in 10 seconds after it, want 40", looks)
+		}
+	})
+}
+
 // An interval longer than the slowest look stays as it is set.
 func TestALongPollIntervalIsKept(t *testing.T) {
 	t.Parallel()

@@ -1900,6 +1900,10 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 // With nothing to find the looks come further and further apart, down to one in
 // slowestLook, which costs an idle server a tenth. Every wake and every run found
 // brings the pace back.
+//
+// Not so while runs are under way. What is queued then waits for their places, in
+// one line with the requests that begin without the queue, and only a worker that
+// looks stands in that line: with fewer of them there, requests pass the queue.
 const (
 	idlePollsPerInterval = 4
 	slowestLook          = 250 * time.Millisecond
@@ -1920,7 +1924,7 @@ func (service *Service) pollQueue(claimCtx context.Context, workers int) {
 		case <-service.hurry:
 			pause = fastest
 		case <-timer.C:
-			if service.news.Swap(false) {
+			if service.news.Swap(false) || service.InFlight() > 0 {
 				pause = fastest
 			} else {
 				pause = max(min(pause+pause/4, slowestLook), fastest)
