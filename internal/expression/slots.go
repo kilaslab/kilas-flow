@@ -52,7 +52,10 @@ func FillSlots(template string, expression bool, slots map[string]string, ctx Co
 	if err != nil {
 		return "", err
 	}
-	return newEvaluation(&ctx).render(segments, replacer.Replace)
+	all := newEvaluation(&ctx)
+	defer func() { all.room.giveBack() }()
+	defer all.leave()
+	return all.render(segments, replacer.Replace)
 }
 
 // RewriteLiterals rewrites a template's literal text and keeps each `{{ … }}`

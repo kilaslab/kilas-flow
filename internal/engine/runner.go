@@ -551,8 +551,8 @@ type Request struct {
 	// The runner sets it per invocation, from the node's definition; nil keeps
 	// the stored path. See expression.Context.ParameterLabel.
 	ParameterLabel func(path []any, template string) string
-	// keep counts what the node's expressions gather (runMemory.gatherer).
-	keep func(any) error
+	// memory counts what the node's expressions make.
+	memory *expression.Memory
 	// Workflow identifies the workflow, backing `$workflow`.
 	Workflow expression.WorkflowContext
 	// Trigger is the node this run started from, for a node that answers its
@@ -2236,7 +2236,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 		execution.done = nodeCtx.Done()
 		stepCtx, step := state.memory.step(nodeCtx)
-		execution.keep = state.memory.gatherer(stepCtx)
+		execution.memory = state.memory.expressions(stepCtx)
 		if err = state.memory.input(stepCtx, input); err == nil {
 			output, err = executeNode(stepCtx, executor, node, cloneInput(input), execution, request.Log)
 		}
