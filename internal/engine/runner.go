@@ -1686,6 +1686,9 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	}
 	state.memory = runMemoryOf(ctx)
 	state.result.memory = state.memory
+	if request.inputCounted {
+		state.memory.has(request.Input)
+	}
 	state.memory.resumed(checkpoint)
 	ensureRequestMaps(&request, graph)
 	request.lineage = state.lineageView(graph)
@@ -1787,6 +1790,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 		}
 	} else {
 		state.stampProvenance(node, graph.incoming[checkpoint.SuspendNode], checkpoint.Input, output)
+		state.memory.gave(output)
 		state.complete(graph, node, checkpoint.Input, output, NodeRun{
 			NodeID: node.ID, Input: cloneInput(checkpoint.Input), Attempt: attempt,
 		}, &request)

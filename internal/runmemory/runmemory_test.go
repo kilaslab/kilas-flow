@@ -122,6 +122,38 @@ func TestALargeRunWaitsForTheOthers(t *testing.T) {
 	})
 }
 
+// A run that goes on was let in before, so it is not told that it is too large: it
+// waits until it is alone.
+func TestARunThatGoesOnIsNeverTooMuch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pool := New(100*mb, false)
+		first, second := pool.Account(), pool.Account()
+		if err := take(t, first, 40*mb, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := take(t, second, 5*mb, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := take(t, second, 145*mb, 0); err == nil {
+			t.Fatal("150 of 100 MB were given")
+		}
+		took := make(chan error, 1)
+		go func() { took <- second.GoOn(t.Context(), Ask{Data: 150 * mb, Back: 5 * mb}) }()
+		synctest.Wait()
+		select {
+		case err := <-took:
+			t.Fatalf("it went on beside another: %v", err)
+		default:
+		}
+		first.Close()
+		if err := <-took; err != nil || second.Data() != 150*mb {
+			t.Fatalf("alone it was given %d MB, %v", second.Data()>>20, err)
+		}
+		second.Close()
+		pool.idle(t)
+	})
+}
+
 // Runs that each wait for what the others hold would wait for good.
 func TestRunsDoNotWaitForEachOther(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

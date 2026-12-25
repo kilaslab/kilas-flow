@@ -208,6 +208,16 @@ func (memory *runMemory) resumed(checkpoint Checkpoint) {
 	memory.account.Hold(memory.kept - checkpoint.taken)
 }
 
+// gave counts what the node that waited puts out. The run asked for that much with
+// its checkpoint.
+func (memory *runMemory) gave(output workflow.NodeOutput) {
+	if memory != nil {
+		fresh, _ := memory.data.Add(output)
+		memory.kept += fresh
+		memory.account.Hold(fresh)
+	}
+}
+
 // pause is asked before a checkpoint is written, whose text the run holds until
 // it is saved.
 func (memory *runMemory) pause(checkpoint *Checkpoint) error {

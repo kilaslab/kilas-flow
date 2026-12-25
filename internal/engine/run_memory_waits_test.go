@@ -405,3 +405,59 @@ func TestTheAlertAboutARunNeedsNoRoom(t *testing.T) {
 	other.Close()
 	setup.idle(t)
 }
+
+// Runs that waited ask for all that their data takes once it is read, and not only
+// for its text: many small objects take forty times that.
+func TestRunsThatGoOnAskForWhatTheirDataTakes(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Go on", "hold test.hold", "pause test.pause", "after test.little"))
+	rows := make([]any, 30_000)
+	for index := range rows {
+		rows[index] = map[string]any{"a": 1.0}
+	}
+	input := map[string]any{"rows": rows}
+	text, _ := json.Marshal(input)
+	takes := runmemory.Size(input)
+	var queued []string
+	for range 3 {
+		record, err := setup.executions.QueueManualLatest(t.Context(), setup.tenant, id, setup.catalog, "", text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		queued = append(queued, record.ID)
+	}
+	setup.together(t, 3)
+	for _, run := range queued {
+		if record := setup.read(t, run); record.Status != execution.StatusWaiting {
+			t.Fatalf("the run is %s with %s", record.Status, record.Error)
+		}
+	}
+	setup.idle(t)
+	var within, most atomic.Int64
+	setup.between = func(context.Context) error {
+		inside := within.Add(1)
+		defer within.Add(-1)
+		most.Store(max(most.Load(), inside))
+		// The run holds what it came with, what the first step put out, and what the
+		// one that waited did.
+		if taken := setup.pool.Taken(); taken < inside*3*takes || taken > 64*megabyte {
+			t.Errorf("%d MB are taken by %d runs whose input takes %d", taken>>20, inside, takes>>20)
+		}
+		time.Sleep(50 * time.Millisecond)
+		return nil
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := setup.service.SweepWaits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	setup.together(t, 3)
+	for _, run := range queued {
+		if record := setup.read(t, run); record.Status != execution.StatusSucceeded {
+			t.Errorf("the run is %s with %s", record.Status, record.Error)
+		}
+	}
+	if most.Load() != 1 {
+		t.Errorf("%d runs went on at once, and there is room for one", most.Load())
+	}
+	setup.idle(t)
+}

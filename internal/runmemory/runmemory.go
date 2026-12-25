@@ -419,6 +419,22 @@ func (account *Account) Hold(bytes int64) {
 	account.pool.settle()
 }
 
+// GoOn is Take for a run that goes on, whose data was let in before. It is not too
+// much for that: with more than there may be, the run waits until it is alone.
+func (account *Account) GoOn(ctx context.Context, ask Ask) error {
+	err := account.Take(ctx, ask)
+	var tooMuch *TooMuch
+	if !errors.As(err, &tooMuch) {
+		return err
+	}
+	over := min(tooMuch.Need-tooMuch.Limit, ask.Data)
+	if err := account.Take(ctx, Ask{Data: ask.Data - over, Back: ask.Back, Save: ask.Save}); err != nil {
+		return err
+	}
+	account.Hold(over)
+	return nil
+}
+
 // Give takes back what Take or Hold added.
 func (account *Account) Give(bytes int64) { account.Hold(-bytes) }
 
