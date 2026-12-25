@@ -77,8 +77,8 @@ type running struct {
 	places map[*place]time.Time
 	// ended has a value once one of them has ended since somebody looked.
 	ended chan struct{}
-	// largest is the most that one held with its process in the last minute or so,
-	// and at when.
+	// largest is the most that one held with its process, and at when. It counts for
+	// rememberedFor.
 	largest int64
 	at      time.Time
 }
@@ -87,7 +87,7 @@ type running struct {
 func (running *running) held(bytes int64) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
-	if now := time.Now(); bytes >= running.largest || now.Sub(running.at) > time.Minute {
+	if now := time.Now(); bytes >= running.largest || now.Sub(running.at) > rememberedFor {
 		running.largest, running.at = bytes, now
 	}
 }
@@ -105,6 +105,8 @@ const (
 	// settled is after how long a script counts with what it holds. One that only
 	// waits for a service then takes the room of others no longer.
 	settled = time.Second
+	// rememberedFor is for how long others are expected to take what a large one took.
+	rememberedFor = time.Minute
 )
 
 // begin adds a place. Unless it is the only one, there has to be memory for it, or it
@@ -112,7 +114,11 @@ const (
 func (running *running) begin(place *place) bool {
 	running.mu.Lock()
 	defer running.mu.Unlock()
-	now, each := time.Now(), max(scriptMemory, running.largest-workerMemory)
+	now, each := time.Now(), int64(scriptMemory)
+	// Only another one that ends would forget the largest, and there may be none.
+	if now.Sub(running.at) < rememberedFor {
+		each = max(each, running.largest-workerMemory)
+	}
 	need := each
 	for _, since := range running.places {
 		if now.Sub(since) < settled {

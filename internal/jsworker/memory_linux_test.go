@@ -127,16 +127,23 @@ func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {
 		// second waits for that.
 		together bool
 		wait     time.Duration
+		// large is how long ago a script held 900 MB, or 0.
+		large time.Duration
 	}{
-		"no limit":            {0, true, 0},
-		"room for both":       {1000 * mb, true, 0},
-		"room once it is old": {170 * mb, true, settled / 2},
-		"room for one":        {100 * mb, false, 0},
+		"no limit":            {0, true, 0, 0},
+		"room for both":       {1000 * mb, true, 0, 0},
+		"room once it is old": {170 * mb, true, settled / 2, 0},
+		"room for one":        {100 * mb, false, 0, 0},
+		"a large one ended":   {1000 * mb, false, 0, time.Second},
+		"it ended long ago":   {1000 * mb, true, 0, 2 * rememberedFor},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool := newTestPool(t, Options{MaxConcurrent: 4})
 			runmemory.Container(test.container)
 			t.Cleanup(func() { runmemory.Container(0) })
+			if test.large > 0 {
+				pool.running.largest, pool.running.at = 900*mb, time.Now().Add(-test.large)
+			}
 			first, second := make(chan error, 1), make(chan error, 1)
 			go busy(pool, "3000", first)
 			until(t, "the first script", func() bool { return running(pool) == 1 })

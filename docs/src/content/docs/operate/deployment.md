@@ -161,8 +161,9 @@ each, should fit beside the server. With `code.javascript_engine: node`, count 1
 than the limit for each.
 
 When memory runs out on Linux, the kernel stops a script before it stops the server.
-Kubernetes from 1.28 ends the whole container instead (on cgroup v2, unless the kubelet
-has `singleProcessOOMKill`), so leave more room there.
+Kubernetes from 1.28 ends the whole container instead (on cgroup v2). The pod restarts, and its
+runs start again from the first step, or from the last wait. With `singleProcessOOMKill: true`
+in the kubelet's configuration (1.32 and later) only the script ends.
 
 ## Small pods
 
@@ -205,8 +206,9 @@ volumeMounts:
 - **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs and script
   processes than one per 64 MiB, even if the machine has many. The log says so at the start.
   `GOMAXPROCS` and `code.javascript_max_concurrent` set other numbers.
-- **Code steps.** Below 512 MiB fewer scripts run at once than there are places: about two at 256 MiB
-  and one at 128. Call slow services with the HTTP Request step, which does not take up a script.
+- **Code steps.** At 256 MiB about two scripts run at once, and one at 128, so that they fit beside
+  the server. Many Code steps at a time take up to twice as long there. Call slow services with the
+  HTTP Request step, which does not take up a script.
 - **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
   yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
   server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
