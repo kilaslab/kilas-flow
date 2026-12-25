@@ -175,7 +175,7 @@ wait("postgres")
 port = 30080
 for size in SIZES:
     for database, replicas, pre_stop in (("sqlite", 1, False), ("pg", 2, False), ("pg", 2, True)):
-        if pre_stop and size != SIZES[1 % len(SIZES)]:
+        if pre_stop and size != "128Mi/500m":
             continue
         name = f"{database}-{size.replace('/', '-').lower()}{'-pre' if pre_stop else ''}"
         port += 1
@@ -186,6 +186,12 @@ for size in SIZES:
             env = {"KILASFLOW_DATABASE_DRIVER": "postgres", "KILASFLOW_DATABASE_DSN": f"postgres://postgres@postgres:5432/{base}?sslmode=disable"}
         k("apply", "-f", "-", stdin=manifest(name, size, replicas, env, database == "sqlite", pre_stop, port))
         print(f"\n== {name}: ready after {wait(name)}", flush=True)
+        for _ in range(100):  # kube-proxy comes a moment later
+            try:
+                call(port, "GET", "/api/v1/ready", timeout=2)
+                break
+            except Exception:  # noqa: BLE001
+                time.sleep(0.1)
         small = hook(port, "small", node("a", "set", {"mode": "manual", "include": "all", "assignments": {"note": "x"}}))
         rows = hook(port, "rows", node("list", "jsCode", {"jsCode": "return Array.from({length: 1000}, (_, i) => ({json: {i}}))"}),
                     node("a", "set", {"mode": "manual", "include": "all", "assignments": {"name": {"mode": "expression", "value": "{{ 'customer ' + $json.i }}"}}}))
