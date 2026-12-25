@@ -430,7 +430,7 @@ execution:
   # raises the pool with it; SQLite always writes on one connection. In a
   # container with less than 128 MiB of memory it is 4 unless it is set.
   # Env: KILASFLOW_EXECUTION_MAX_CONCURRENT
-  max_concurrent: 10
+  # max_concurrent: 10
   # DefaultTimeout bounds one workflow run end to end, for a workflow that
   # names no executionTimeout of its own. Two minutes rather than one: an
   # AI agent on a local or reasoning model routinely spends longer than a
@@ -484,8 +484,8 @@ execution:
   # than there is at all fails, and names this setting. One that would fit
   # without the other large runs waits for them, up to two minutes. Runs with
   # less than 1 MB of data never wait. Zero is 60 percent of the container's
-  # memory limit, less than that below 320 MB and half at 256 MB or less, or
-  # half of the machine's memory where there is no limit.
+  # memory limit, less than that below 320 MB (128 MB of 256, 64 of 192, 32 of
+  # 128), or half of the machine's memory where there is no limit.
   # Env: KILASFLOW_EXECUTION_RUN_MEMORY_MB
   run_memory_mb: 0
   # MaxConsumersPerTenant bounds how many triggers of one tenant's active
