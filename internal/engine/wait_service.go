@@ -175,7 +175,7 @@ func (service *Service) mintResumeURLs() (resumeURLs, error) {
 }
 
 // WatchQueue LISTENs for queued executions and wakes an idle worker for each one
-// another process queued; for its own, this process woke one already. The 100 ms poll stays the fallback: a dropped notification
+// another process queued; for its own, this process woke one already. The poll stays the fallback: a dropped notification
 // costs latency, never a stuck execution. SQLite has no LISTEN/NOTIFY — call
 // this on PostgreSQL only; elsewhere it would only report dial errors while
 // the tick does the work.

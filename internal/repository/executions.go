@@ -915,6 +915,9 @@ func (store *GORMExecutionStore) PutBack(ctx context.Context, tenant TenantScope
 	if err != nil {
 		return false, fmt.Errorf("put an execution back: %w", err)
 	}
+	if put {
+		store.wakes.executionQueued(store.db, tenant.ID, record.ID)
+	}
 	return put, nil
 }
 

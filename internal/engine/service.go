@@ -194,8 +194,9 @@ type ServiceDeps struct {
 	// error workflow also carries a webhook or a schedule.
 	ErrorTriggerType string
 	// PollInterval bounds idle latency when no wake arrives. Non-positive
-	// keeps the 100 ms tick, which stays the fallback under every watcher:
-	// a dropped notification costs latency, never a stuck execution.
+	// keeps the 100 ms default. An idle server looks less often, at most
+	// slowestLook apart, and that stays the fallback under every watcher: a
+	// dropped notification costs latency, never a stuck execution.
 	PollInterval time.Duration
 	// SweepInterval is how often expired waits settle. Non-positive keeps
 	// one minute. There is no knob to disable it: without the sweep a
@@ -299,6 +300,10 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
+	// news is set with every wake, slowed while the queue is looked at less often than
+	// that asks for, and hurry then ends the pause. See pollQueue.
+	news, slowed atomic.Bool
+	hurry        chan struct{}
 	// shortage is set while a run waits in the queue for memory.
 	shortage shortage
 	// turnedAway has the runs that found no memory once they had begun.
@@ -391,6 +396,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		errorTriggerType:       deps.ErrorTriggerType,
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
+		hurry:                  make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
 	}
@@ -1882,29 +1888,47 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 	}
 }
 
-// idlePollsPerInterval is how many times one process looks at an idle queue in
-// a poll interval, once its pool has that many workers.
+// idlePollsPerInterval is how many times one process looks at the queue in a poll
+// interval, once its pool has that many workers.
 //
 // Every idle worker used to look for itself, so a pool of 32 asked an empty
 // queue 320 times a second, and that was most of what an idle server cost its
 // database. Work queued in this process wakes a worker at once; the poll finds
 // what another process queued, and four looks per interval keep that wait as
 // short as a pool of four had it.
-const idlePollsPerInterval = 4
+//
+// With nothing to find the looks come further and further apart, down to one in
+// slowestLook, which costs an idle server a tenth. Every wake and every run found
+// brings the pace back.
+const (
+	idlePollsPerInterval = 4
+	slowestLook          = 250 * time.Millisecond
+)
 
-// pollQueue wakes one idle worker at a steady pace until claimCtx ends. With
+// pollQueue wakes one idle worker, again and again, until claimCtx ends. With
 // every worker busy the wake waits for the first to come free, which looks at
 // the queue again anyway.
 func (service *Service) pollQueue(claimCtx context.Context, workers int) {
-	ticker := time.NewTicker(max(service.pollIntervalOrDefault()/time.Duration(min(max(workers, 1), idlePollsPerInterval)), time.Millisecond))
-	defer ticker.Stop()
+	fastest := max(service.pollIntervalOrDefault()/time.Duration(min(max(workers, 1), idlePollsPerInterval)), time.Millisecond)
+	pause := fastest
+	timer := time.NewTimer(pause)
+	defer timer.Stop()
 	for {
 		select {
 		case <-claimCtx.Done():
 			return
-		case <-ticker.C:
-			service.Wake()
+		case <-service.hurry:
+			pause = fastest
+		case <-timer.C:
+			if service.news.Swap(false) {
+				pause = fastest
+			} else {
+				pause = max(min(pause+pause/4, slowestLook), fastest)
+			}
+			service.wakeOne()
 		}
+		service.slowed.Store(pause > fastest)
+		timer.Reset(pause)
 	}
 }
 
@@ -1975,6 +1999,18 @@ func (service *Service) Events() *events.Broker {
 
 // Wake asks idle workers to poll immediately after an API queues work.
 func (service *Service) Wake() {
+	service.news.Store(true)
+	service.wakeOne()
+	if service.slowed.Load() {
+		// More may have come than the one that is woken takes.
+		select {
+		case service.hurry <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (service *Service) wakeOne() {
 	select {
 	case service.wake <- struct{}{}:
 	default:
