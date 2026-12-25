@@ -122,34 +122,44 @@ func TestALargeRunWaitsForTheOthers(t *testing.T) {
 	})
 }
 
-// A run that goes on was let in before, so it is not told that it is too large: it
-// waits until it is alone.
+// A run that goes on was let in before, so it is not told that it is too large. It
+// goes on once it is alone, and until then somebody is told when to look again.
 func TestARunThatGoesOnIsNeverTooMuch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pool := New(100*mb, false)
-		first, second := pool.Account(), pool.Account()
+		first, second, body := pool.Account(), pool.Account(), pool.Body("a", nil)
 		if err := take(t, first, 40*mb, 0); err != nil {
 			t.Fatal(err)
 		}
-		if err := take(t, second, 5*mb, 0); err != nil {
+		if err := body.Read(t.Context(), 12*mb); err != nil {
 			t.Fatal(err)
 		}
-		if err := take(t, second, 145*mb, 0); err == nil {
-			t.Fatal("150 of 100 MB were given")
+		if err := second.GoOn(Ask{Data: 150 * mb}, 160*mb); !errors.Is(err, ErrBusy) || second.Data() != 0 {
+			t.Fatalf("beside another it was given %d MB, %v", second.Data()>>20, err)
 		}
-		took := make(chan error, 1)
-		go func() { took <- second.GoOn(t.Context(), Ask{Data: 150 * mb, Back: 5 * mb}) }()
+		room := make(chan struct{}, 2)
+		pool.WhenRoom(160*mb, func() { room <- struct{}{} })
 		synctest.Wait()
-		select {
-		case err := <-took:
-			t.Fatalf("it went on beside another: %v", err)
-		default:
+		if len(room) != 0 {
+			t.Fatal("there is no room yet")
 		}
 		first.Close()
-		if err := <-took; err != nil || second.Data() != 150*mb {
+		synctest.Wait()
+		if len(room) != 1 {
+			t.Fatalf("it was told %d times that there is room, want once", len(room))
+		}
+		if err := second.GoOn(Ask{Data: 150 * mb}, 160*mb); err != nil || second.Data() != 150*mb {
 			t.Fatalf("alone it was given %d MB, %v", second.Data()>>20, err)
 		}
+		if err := second.GoOn(Ask{Data: 20 * mb, Back: 150 * mb}, 60*mb); err != nil || second.Data() != 20*mb {
+			t.Fatalf("for less it has %d MB, %v", second.Data()>>20, err)
+		}
+		// What it is expected to take is kept for it.
+		if err := first.Start(5 * mb); !errors.Is(err, ErrBusy) {
+			t.Fatalf("a run that takes 30 MB beside 60 and a body got %v", err)
+		}
 		second.Close()
+		body.Close()
 		pool.idle(t)
 	})
 }

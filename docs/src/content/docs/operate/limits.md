@@ -125,6 +125,8 @@ default 60% of the container's memory.
   An error workflow that makes much data itself can be turned away too.
 - Runs with less than 1 MB of data are not counted and never wait. Requests to other workflows are
   answered while large runs wait. Runs from the queue, such as scheduled ones, can wait behind them.
+- A run from the queue begins once there is memory for its input. Until then it keeps its place
+  there, and small runs go first.
 
 This much data, in MB, went through a single run, by the container's memory:
 

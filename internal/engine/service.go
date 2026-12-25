@@ -32,6 +32,11 @@ import (
 // these repository-shaped operations.
 type ExecutionStore interface {
 	ClaimNext(context.Context, string, time.Time) (execution.Record, workflow.Document, bool, error)
+	// ClaimNextLight is ClaimNext without the runs that start with more text than
+	// that, and PutBack undoes a claim whose run has not begun. It reports false
+	// when the run is not the worker's any more, or is being cancelled.
+	ClaimNextLight(context.Context, string, time.Time, int64) (execution.Record, workflow.Document, bool, error)
+	PutBack(context.Context, repository.TenantScope, execution.Record) (bool, error)
 	QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
 	// already stored files under.
@@ -293,6 +298,8 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
+	// shortage is set while a run waits in the queue for memory.
+	shortage shortage
 	// claimFailures says which failed looks for work are logged as errors.
 	claimFailures seldom
 	log           *slog.Logger
@@ -513,7 +520,13 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		return false, err
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
+	claim := service.executions.ClaimNext
+	if service.shortage.now() {
+		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
+			return service.executions.ClaimNextLight(ctx, workerID, leaseUntil, lightRun)
+		}
+	}
+	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
 	}
@@ -554,11 +567,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// Where there was one there may be more: a burst queued faster than wakes
 	// are taken leaves a single token, and another process's burst leaves none.
 	service.Wake()
-	// The claim is the one moment queue latency is knowable: StartedAt is the
-	// queue time, and the claim is the first instant a worker held it.
-	if service.metrics != nil {
-		service.metrics.ExecutionClaimed(record.TenantID, string(record.Trigger), time.Since(record.StartedAt))
-	}
 	tenant := repository.TenantScope{ID: record.TenantID}
 	// From here on the execution is this worker's, and it must end in a
 	// terminal write or a suspension whatever happens to ctx. A cancellation
@@ -574,7 +582,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	defer account.Close()
 	defer account.Input(record.Input)()
 	ctx = runmemory.With(ctx, account)
-	if record.Status == execution.StatusCancelling {
+	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
 		record.Output = json.RawMessage("null")
@@ -588,6 +596,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.applySaving(claimedCtx, recovered, &document)
 		return true, nil
 	}
+	if record.Status == execution.StatusCancelling {
+		return cancelled()
+	}
 	// A re-queued wait carries its checkpoint beside the execution row. Fresh
 	// executions have no wait rows and read as not-found, which simply means
 	// a fresh run. Anything else fails the claim loudly rather than running
@@ -595,6 +606,24 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	resumeState, err := service.loadResumeState(claimedCtx, tenant, record.ID)
 	if err != nil {
 		return true, err
+	}
+	admitted, need, err := service.admit(runmemory.With(claimedCtx, account), record, resumeState)
+	if errors.Is(err, errNotNow) {
+		account.Close()
+		settled, err := service.putBack(claimedCtx, record, need)
+		if err != nil || settled {
+			return true, err
+		}
+		return cancelled()
+	}
+	if err != nil {
+		// Not the run's failure: it is tried again when the lease runs out.
+		return true, err
+	}
+	// The claim is the one moment queue latency is knowable: StartedAt is the
+	// queue time, and this is the first instant a worker began it.
+	if service.metrics != nil {
+		service.metrics.ExecutionClaimed(record.TenantID, string(record.Trigger), time.Since(record.StartedAt))
 	}
 	seqBase := 0
 	if resumeState != nil {
@@ -654,9 +683,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
 	result, runErr := service.guarded(record, func() (Result, error) {
 		if resumeState != nil {
-			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, resumeState, resume, trace)
+			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, resumeState, admitted, resume, trace)
 		}
-		return service.run(runCtx, record, document, resume, trace)
+		return service.run(runCtx, record, document, admitted, resume, trace)
 	})
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
@@ -670,11 +699,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
-	var unread *unreadCheckpoint
-	if errors.As(runErr, &unread) {
-		// Not the run's failure: it is tried again when the lease runs out.
-		return true, unread.cause
-	}
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
 }
 
@@ -1937,8 +1961,8 @@ func (service *Service) Capacity() int {
 	return service.capacity
 }
 
-func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, resume resumeURLs, trace *traceWriter) (Result, error) {
-	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, resume, trace)
+func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, admitted admission, resume resumeURLs, trace *traceWriter) (Result, error) {
+	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace)
 }
 
 // compile turns a stored document into a plan under the catalogue the
@@ -1968,12 +1992,12 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 //
 // A top-level run's stack is just itself; a sub-workflow's carries every
 // workflow above it, which is what lets the next call refuse a cycle by name.
-func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) (Result, error) {
+func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter) (Result, error) {
 	ir, err := service.compile(record, document)
 	if err != nil {
 		return Result{}, err
 	}
-	item, counted, err := readInput(ctx, record.Input)
+	item, counted, err := admitted.item(ctx, record.Input)
 	if err != nil {
 		return Result{}, err
 	}
@@ -2554,7 +2578,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
-		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
 	})
 	// What the caller is handed counts as the output of the node that called.
 	defer result.memory.release()

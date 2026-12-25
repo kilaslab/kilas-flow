@@ -140,8 +140,37 @@ func TestASlowBodyMakesRoom(t *testing.T) {
 	pool.idle(t)
 }
 
+// A workspace that waits for its own part to come free holds up no other one.
+func TestAWorkspaceOverItsPartHoldsUpNobody(t *testing.T) {
+	waitFor(t, 10*time.Second, time.Hour)
+	pool := New(160*mb, false)
+	first := pool.Body("one", nil)
+	if err := first.Read(t.Context(), 28*mb); err != nil {
+		t.Fatal(err)
+	}
+	// It is over its own part, and over all of the line's.
+	second, answered := pool.Body("one", nil), make(chan error, 1)
+	go func() { answered <- second.Read(t.Context(), 15*mb) }()
+	for waiting := 0; waiting == 0; time.Sleep(time.Millisecond) {
+		pool.mu.Lock()
+		waiting = len(pool.bodies.waiting)
+		pool.mu.Unlock()
+	}
+	other, began := pool.Body("other", nil), time.Now()
+	if err := other.Read(t.Context(), 10*mb); err != nil || time.Since(began) > time.Second {
+		t.Errorf("another workspace waited %s and got %v", time.Since(began), err)
+	}
+	first.Close()
+	if err := <-answered; err != nil {
+		t.Errorf("the one that waited got %v", err)
+	}
+	other.Close()
+	second.Close()
+	pool.idle(t)
+}
+
 // What a body holds is the run's once that has started, which is not asked again
-// for as much. Only so many start with much.
+// for as much. It starts when there is room for its steps too.
 func TestARunHasWhatItsBodyHad(t *testing.T) {
 	pool := New(160*mb, false)
 	start := func(bytes int64) (*Body, *Account, bool) {
@@ -156,23 +185,24 @@ func TestARunHasWhatItsBodyHad(t *testing.T) {
 		}
 		return body, account, handed
 	}
-	body, first, handed := start(25 * mb)
-	if !handed || pool.Taken() != 25*mb {
+	body, first, handed := start(15 * mb)
+	if !handed || pool.Taken() != 15*mb {
 		t.Fatalf("the run was handed its body: %v, and the pool has %d MB", handed, pool.Taken()>>20)
 	}
 	body.Close()
-	if pool.Taken() != 25*mb || first.Large() {
+	if pool.Taken() != 15*mb || first.Large() {
 		t.Errorf("after the request the run has %d MB, and is large: %v", pool.Taken()>>20, first.Large())
 	}
 	if first.Would(mb/2) || !first.Would(2*mb) {
 		t.Error("what the run came with counts as what it made of it")
 	}
-	second, _, handed := start(25 * mb)
+	// Each may take six times what it came with: 90 MB and 60, but not 90 twice.
+	second, _, handed := start(15 * mb)
 	if handed {
-		t.Error("too many runs came with much")
+		t.Error("a run started without room for its steps")
 	}
-	if pool.Taken() != 50*mb {
-		t.Errorf("a body that no run took holds %d MB beside the run", (pool.Taken()-25*mb)>>20)
+	if pool.Taken() != 30*mb {
+		t.Errorf("a body that no run took holds %d MB beside the run", (pool.Taken()-15*mb)>>20)
 	}
 	second.Close()
 	third, small, handed := start(mb / 2)
@@ -181,32 +211,52 @@ func TestARunHasWhatItsBodyHad(t *testing.T) {
 	}
 	third.Close()
 
-	// Those that wait in the queue read what they start with one after another.
-	queued, answered := pool.Account(), make(chan error, 1)
-	go func() { answered <- queued.TakeInput(t.Context(), 25*mb) }()
+	// One from the queue goes back there, and nobody passes it.
+	queued, room := pool.Account(), make(chan struct{}, 1)
+	if err := queued.Start(15 * mb); !errors.Is(err, ErrBusy) {
+		t.Errorf("a second run started with much: %v", err)
+	}
+	pool.WhenRoom(StartNeeds*15*mb, func() { room <- struct{}{} })
+	fourth, _, handed := start(2 * mb)
+	if handed {
+		t.Error("a run started ahead of one that waits in the queue")
+	}
+	fourth.Close()
 	select {
-	case err := <-answered:
-		t.Fatalf("a second run started with much: %v", err)
-	case <-time.After(100 * time.Millisecond):
+	case <-room:
+		t.Error("there was no room yet")
+	case <-time.After(20 * time.Millisecond):
 	}
 	first.Close()
-	if err := <-answered; err != nil {
+	<-room
+	if err := queued.Start(15 * mb); err != nil {
 		t.Errorf("the run after it got %v", err)
+	}
+	var tooMuch *TooMuch
+	if err := pool.Account().Start(155 * mb); !errors.As(err, &tooMuch) {
+		t.Errorf("a run there is never room for got %v", err)
 	}
 	queued.Close()
 	small.Close()
 	pool.idle(t)
-	if pool.came != 0 {
-		t.Errorf("nobody is left, and runs came with %d bytes", pool.came)
+}
+
+// Bodies are no reason for runs that wait for each other to wait any longer: one
+// that arrives, one that is read, or an upload that is held.
+func TestRunsThatWaitForEachOtherDoNotWaitForBodies(t *testing.T) {
+	for name, hold := range map[string]func(*Body) error{
+		"arrives": func(body *Body) error { return body.Arrive(t.Context(), 2*mb) },
+		"is read": func(body *Body) error { return body.Read(t.Context(), 2*mb) },
+		"is held": func(body *Body) error { body.Hold(2 * mb); return nil },
+	} {
+		t.Run(name, func(t *testing.T) { runsBesideABody(t, hold) })
 	}
 }
 
-// A body that arrives slowly is no reason for runs that wait for each other to
-// wait any longer.
-func TestRunsDoNotWaitForABodyToArrive(t *testing.T) {
+func runsBesideABody(t *testing.T, hold func(*Body) error) {
 	pool := New(160*mb, false)
 	body := pool.Body("one", nil)
-	if err := body.Arrive(t.Context(), 2*mb); err != nil {
+	if err := hold(body); err != nil {
 		t.Fatal(err)
 	}
 	one, other := pool.Account(), pool.Account()
@@ -278,9 +328,9 @@ func TestEveryBodyEnds(t *testing.T) {
 			pool.idle(t)
 			pool.mu.Lock()
 			defer pool.mu.Unlock()
-			if pool.came != 0 || pool.bodies.held != [places]int64{} || len(pool.bodies.waiting)+len(pool.bodies.here) != 0 ||
+			if pool.bodies.held != [places]int64{} || len(pool.bodies.waiting)+len(pool.bodies.here) != 0 ||
 				len(pool.bodies.tenants[arriving])+len(pool.bodies.tenants[reading]) != 0 {
-				t.Errorf("seed %d: left over: came %d, %+v", seed, pool.came, pool.bodies)
+				t.Errorf("seed %d: left over: %+v", seed, pool.bodies)
 			}
 			if ran.Load() == 0 {
 				t.Errorf("seed %d: no request got a run, %d were turned away", seed, turnedAway.Load())
@@ -316,9 +366,14 @@ func oneRequest(ctx context.Context, random *rand.Rand, pool *Pool) bool {
 	if !handed {
 		// As a worker does with a run from the queue.
 		body.Close()
-		if account = pool.Account(); account.TakeInput(ctx, made) != nil {
-			account.Close()
-			return false
+		account = pool.Account()
+		for errors.Is(account.Start(made), ErrBusy) {
+			room := make(chan struct{})
+			pool.WhenRoom(StartNeeds*made, func() { close(room) })
+			select {
+			case <-room:
+			case <-time.After(20 * time.Millisecond):
+			}
 		}
 	}
 	defer account.Close()

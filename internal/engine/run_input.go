@@ -39,7 +39,7 @@ func inputBytes(payload json.RawMessage) int64 {
 func readInput(ctx context.Context, payload json.RawMessage) (item workflow.Item, counted bool, err error) {
 	if account := runmemory.From(ctx); account != nil && !runmemory.Gathering(ctx) {
 		if came := inputBytes(payload); came > 0 {
-			if err := account.TakeInput(ctx, came); err != nil {
+			if err := account.Need(ctx, runmemory.Ask{Data: came}); err != nil {
 				return workflow.Item{}, false, err
 			}
 			counted = true
@@ -47,6 +47,19 @@ func readInput(ctx context.Context, payload json.RawMessage) (item workflow.Item
 	}
 	item, err = inputItem(payload)
 	return item, counted, err
+}
+
+// item is readInput for a run that was admitted; a nil admission is one that was
+// not.
+func (admitted *admission) item(ctx context.Context, payload json.RawMessage) (workflow.Item, bool, error) {
+	if admitted == nil {
+		return readInput(ctx, payload)
+	}
+	if admitted.refused != nil {
+		return workflow.Item{}, false, admitted.refused
+	}
+	item, err := inputItem(payload)
+	return item, admitted.input > 0, err
 }
 
 // input is readInput for a request, whose body may be counted.

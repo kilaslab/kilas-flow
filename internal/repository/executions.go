@@ -859,6 +859,38 @@ func decodeExecutionCursor(cursor string) (time.Time, string, error) {
 // process. A tenant with no quota costs one primary-key read of its settings
 // per claimed run and nothing else.
 func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
+	return store.claimNext(ctx, workerID, leaseUntil, 0)
+}
+
+// ClaimNextLight is ClaimNext for a process that has no memory left for a run with
+// much data. It passes over those with more than text bytes of input, or of what
+// they go on with after a wait, and they stay where they are in the queue.
+func (store *GORMExecutionStore) ClaimNextLight(ctx context.Context, workerID string, leaseUntil time.Time, text int64) (execution.Record, workflow.Document, bool, error) {
+	return store.claimNext(ctx, workerID, leaseUntil, text)
+}
+
+// PutBack undoes a claim whose run has not begun: it is queued again, where it was.
+// It reports false for a run that is not this worker's any more, or is being
+// cancelled. A run that was taken over from another worker stays one, with the
+// attempt that this claim took given back.
+func (store *GORMExecutionStore) PutBack(ctx context.Context, tenant TenantScope, record execution.Record) (bool, error) {
+	if err := tenant.validate(); err != nil {
+		return false, err
+	}
+	back := map[string]any{"status": string(execution.StatusQueued), "lease_owner": "", "lease_expires_at": nil}
+	if record.Recovered {
+		back = map[string]any{"lease_expires_at": time.Now().UTC(), "reclaim_count": gorm.Expr("reclaim_count - 1")}
+	}
+	result := store.db.WithContext(ctx).Model(&executionModel{}).
+		Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?", tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
+		Updates(back)
+	if result.Error != nil {
+		return false, fmt.Errorf("put an execution back: %w", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
+func (store *GORMExecutionStore) claimNext(ctx context.Context, workerID string, leaseUntil time.Time, light int64) (execution.Record, workflow.Document, bool, error) {
 	if workerID == "" || leaseUntil.IsZero() {
 		return execution.Record{}, workflow.Document{}, false, fmt.Errorf("worker ID and lease expiry are required")
 	}
@@ -960,7 +992,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			if err != nil {
 				return err
 			}
-			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, expired, lastAttempts)
+			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, expired, lastAttempts, light)
 			if err != nil {
 				return err
 			}
@@ -2407,8 +2439,11 @@ func ownBytes(text []byte) json.RawMessage {
 // without a lock, and a queued run is looked for only before it; a second
 // locked row would sit out every other claimer until this transaction ends,
 // and could leave one of them empty-handed with work waiting.
-func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool) (executionModel, bool, error) {
+func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, light int64) (executionModel, bool, error) {
 	first := func(query *gorm.DB) (executionModel, bool, error) {
+		if light > 0 {
+			query = query.Where(lightRun(tx), light, light)
+		}
 		var row executionModel
 		err := query.First(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2453,6 +2488,15 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 	}
 	return first(claimQueuedQuery(tx, "", excluded))
+}
+
+// lightRun is the condition of a run with little data to begin with. Its values are
+// how many bytes that is, for its input and for what it goes on with after a wait.
+func lightRun(db *gorm.DB) string {
+	quote := func(table string) string { return db.Statement.Quote(db.NamingStrategy.TableName(table)) }
+	return fmt.Sprintf(`LENGTH(input) <= ? AND NOT EXISTS (SELECT 1 FROM %[2]s AS wait
+WHERE wait.tenant_id = %[1]s.tenant_id AND wait.execution_id = %[1]s.id AND wait.consumed_at IS NOT NULL
+AND LENGTH(wait.checkpoint) + COALESCE(LENGTH(wait.resume_output), 0) > ?)`, quote("executions"), quote("execution_waits"))
 }
 
 // claimWorkWaiting reports whether there is anything a claim could take: a

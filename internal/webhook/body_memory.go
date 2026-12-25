@@ -62,11 +62,15 @@ type bodyKey struct{}
 // RequestBody is the body of a request with its memory. A nil one is small.
 type RequestBody struct {
 	io.ReadCloser
-	memory     *runmemory.Body
+	memory *runmemory.Body
+	// ctx is the request's.
+	ctx        context.Context
 	connection *http.ResponseController
 	// length is how many bytes its sender says there are, if they do, and expects
 	// how many may come.
 	length, expects, received int64
+	// asks is whether the sender waits to be told to send it.
+	asks bool
 	// turn is set once the body may arrive, at began.
 	turn  bool
 	began time.Time
@@ -88,7 +92,8 @@ func ExpectBody(w http.ResponseWriter, r *http.Request, runs any, tenantID strin
 	if !counts || r.Body == nil || r.Body == http.NoBody || r.ContentLength >= 0 && r.ContentLength <= largeBody {
 		return
 	}
-	body := &RequestBody{ReadCloser: r.Body, connection: http.NewResponseController(w), length: r.ContentLength, expects: limit}
+	body := &RequestBody{ReadCloser: r.Body, ctx: r.Context(), connection: http.NewResponseController(w), length: r.ContentLength, expects: limit,
+		asks: strings.EqualFold(r.Header.Get("Expect"), "100-continue")}
 	if r.ContentLength > 0 {
 		body.expects = min(r.ContentLength, limit)
 	}
@@ -149,14 +154,23 @@ func (body *RequestBody) arrive() error {
 	if body.turn {
 		return nil
 	}
-	if err := body.memory.Arrive(context.Background(), body.expects); err != nil {
-		// Who still sends would not see an answer.
-		body.setDeadline(time.Now().Add(refusedBody))
-		_, _ = io.Copy(io.Discard, io.LimitReader(body.ReadCloser, body.expects))
+	if err := body.memory.Arrive(body.ctx, body.expects); err != nil {
+		body.discard()
 		return refusedBodyFor(err)
 	}
 	body.turn, body.began = true, time.Now()
 	return nil
+}
+
+// discard reads what a refused body still sends, up to what would have been read
+// of it: its sender would not see an answer before that. One who asked first
+// whether to send it has not begun, and is told no by the answer.
+func (body *RequestBody) discard() {
+	if body.asks && body.received == 0 {
+		return
+	}
+	body.setDeadline(time.Now().Add(refusedBody))
+	_, _ = io.Copy(io.Discard, io.LimitReader(body.ReadCloser, body.expects))
 }
 
 func refusedBodyFor(err error) error {
@@ -204,6 +218,11 @@ func readWhole(r *http.Request, limit int64) (raw []byte, more bool, err error) 
 		r.Body = http.NoBody
 		return read.raw, int64(len(read.raw)) > limit, nil
 	}
+	if BodyOf(r) != nil && r.ContentLength > limit {
+		// It is refused whatever is in it, and needs no turn for that.
+		BodyOf(r).discard()
+		return nil, true, nil
+	}
 	source := io.LimitReader(r.Body, limit+1)
 	if BodyOf(r) != nil && r.ContentLength > 0 && r.ContentLength <= limit {
 		// Read into one text, and not into one twice as large each time.
@@ -245,9 +264,13 @@ func WeighBody(r *http.Request, runs any, tenantID string, raw []byte, contentTy
 // it.
 func weigh(r *http.Request, runs any, tenantID string, weight, values int64) error {
 	body := BodyOf(r)
+	if weight <= smallWeight && (body == nil || !body.turn) {
+		// One that did not say how long it is may be small as well.
+		return nil
+	}
 	if body == nil {
 		source, counts := runs.(bodyMemory)
-		if weight <= smallWeight || !counts {
+		if !counts {
 			return nil
 		}
 		body = &RequestBody{memory: source.RequestBody(tenantID, nil)}

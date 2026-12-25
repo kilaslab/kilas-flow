@@ -2,6 +2,7 @@ package webhook_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,9 +18,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 const megabyte = 1 << 20
@@ -179,57 +183,73 @@ func TestManyLargeBodiesAtOnce(t *testing.T) {
 	})
 }
 
+// begun is a request on a connection of its own, with the first bytes of its body.
+func begun(t *testing.T, server *httptest.Server, target, headers, body string) net.Conn {
+	t.Helper()
+	connection, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = connection.Close() })
+	at, _ := url.Parse(target)
+	_, _ = fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: test\r\nContent-Type: application/json\r\n%s\r\n\r\n%s", at.Path, headers, body)
+	return connection
+}
+
+func answerTo(t *testing.T, connection net.Conn) (int, string) {
+	t.Helper()
+	_ = connection.SetReadDeadline(time.Now().Add(20 * time.Second))
+	response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	text, _ := io.ReadAll(response.Body)
+	return response.StatusCode, string(text)
+}
+
+// room reports whether so many bytes can be had for bodies that arrive.
+func (h harness) room(t *testing.T, bytes int64) bool {
+	t.Helper()
+	probe := h.runtime.RequestBody("others", nil)
+	defer probe.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+	defer cancel()
+	return probe.Arrive(ctx, bytes) == nil
+}
+
 // A sender who takes their time is left alone, until somebody else waits for the
 // memory.
 func TestASlowBodyMakesRoomForAnother(t *testing.T) {
 	impatient(t, 20*time.Second)
 	defer func(slow time.Duration) { runmemory.SlowBody = slow }(runmemory.SlowBody)
-	runmemory.SlowBody = 500 * time.Millisecond
+	runmemory.SlowBody = 10 * time.Millisecond
 	s := newKeyedServer(t, newHarness(t).roomy(t))
 	s.activate(t, endpointDocument("Open", keyedEndpoint("/open", nil), respondNode(`{{ $json.body.text.length }}`, 200)))
 	server := httptest.NewServer(s.router)
 	defer server.Close()
 	body := `{"text":"` + strings.Repeat("x", 900_000) + `"}`
 	begin := func() net.Conn {
-		connection, err := net.Dial("tcp", server.Listener.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = connection.Close() })
-		target, _ := url.Parse(s.base + "/v1/open")
-		_, _ = fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: test\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", target.Path, len(body), body[:100_000])
-		return connection
-	}
-	answer := func(connection net.Conn) (int, string) {
-		_ = connection.SetReadDeadline(time.Now().Add(20 * time.Second))
-		response, err := http.ReadResponse(bufio.NewReader(connection), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = response.Body.Close() }()
-		text, _ := io.ReadAll(response.Body)
-		return response.StatusCode, string(text)
+		return begun(t, server, s.base+"/v1/open", "Content-Length: "+strconv.Itoa(len(body)), body[:100_000])
 	}
 	// Alone it is as slow as it likes.
 	alone := begin()
-	time.Sleep(time.Second)
+	eventually(t, "it arrives", func() bool { return !s.room(t, 4*megabyte) })
+	time.Sleep(5 * runmemory.SlowBody)
 	_, _ = io.WriteString(alone, body[100_000:])
-	if code, text := answer(alone); code != http.StatusOK || text != "900000" {
+	if code, text := answerTo(t, alone); code != http.StatusOK || text != "900000" {
 		t.Errorf("a slow sender got %d %s", code, text)
 	}
-	// Three have all the turns there are to arrive.
-	var slow []net.Conn
-	for range 3 {
-		slow = append(slow, begin())
-	}
-	time.Sleep(200 * time.Millisecond)
+	// Three have all the turns there are for one workspace, of the 4 MB there are.
+	slow := []net.Conn{begin(), begin(), begin()}
+	eventually(t, "three arrive", func() bool { return !s.room(t, 4*megabyte-2_600_000) })
 	if got := s.post("/v1/open", "", body); got.Code != http.StatusOK {
 		t.Errorf("behind slow senders one got %d %s", got.Code, got.Body)
 	}
 	dropped := 0
 	for _, connection := range slow {
 		_, _ = io.WriteString(connection, body[100_000:])
-		switch code, text := answer(connection); code {
+		switch code, text := answerTo(t, connection); code {
 		case http.StatusRequestTimeout:
 			dropped++
 		case http.StatusOK:
@@ -239,6 +259,92 @@ func TestASlowBodyMakesRoomForAnother(t *testing.T) {
 	}
 	if dropped != 1 {
 		t.Errorf("%d slow senders were dropped for one other, want 1", dropped)
+	}
+}
+
+// What needs no turn does not wait for one: a small body whose length nobody said,
+// and one that is refused for its length alone. Who asks before sending a body is
+// told no without sending it.
+func TestWhatNeedsNoTurnDoesNotWait(t *testing.T) {
+	impatient(t, 100*time.Millisecond)
+	s := newKeyedServer(t, newHarness(t).roomy(t))
+	s.activate(t, endpointDocument("Open", keyedEndpoint("/open", nil), respondNode(`{{ $json.body.a }}`, 200)))
+	server := httptest.NewServer(s.router)
+	defer server.Close()
+	for _, arriving := range []bool{false, true} {
+		free := s.busy(t, arriving)
+		small := `{"a":7,"text":"` + strings.Repeat("x", 6000) + `"}`
+		if code, text := answerTo(t, begun(t, server, s.base+"/v1/open", "Transfer-Encoding: chunked", fmt.Sprintf("%x\r\n%s\r\n0\r\n\r\n", len(small), small))); code != http.StatusOK || text != "7" {
+			t.Errorf("a small body without a length got %d %s", code, text)
+		}
+		large := strings.Repeat("x", megabyte+1)
+		if code, _ := answerTo(t, begun(t, server, s.base+"/v1/open", "Content-Length: "+strconv.Itoa(len(large)), large)); code != http.StatusRequestEntityTooLarge {
+			t.Errorf("a body over the limit got %d", code)
+		}
+		if arriving {
+			// 100 Continue would be the first answer.
+			if code, _ := answerTo(t, begun(t, server, s.base+"/v1/open", "Expect: 100-continue\r\nContent-Length: 900000", "")); code != http.StatusServiceUnavailable {
+				t.Errorf("one who asked before sending a large body got %d", code)
+			}
+		}
+		free()
+	}
+}
+
+// Once the run has what a request says, nothing is held for the request, however
+// long the answer takes.
+func TestABodyIsLetGoOnceItsRunHasIt(t *testing.T) {
+	impatient(t, 200*time.Millisecond)
+	h := newHarness(t).roomy(t)
+	tools := h.url(t, h.activate(t, mcpDocument(map[string]any{"path": "tools"})))
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"calculator","arguments":` + manyObjects(3000) + `}}`
+
+	chat := newChatSite(t, nil, webhook.Limits{MaxBodyBytes: megabyte, ResponseTimeout: 30 * time.Second})
+	asks := chat.url(t, chat.activate(t, chatDocument("Asks", publicChat(map[string]any{"responseMode": webhook.ChatRespondNodes}, nil), workflow.Node{
+		ID: "ask", Name: "Ask", Type: engine.RespondToChatNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"message": "Which one?", "waitUserReply": true},
+	}, replyNode("reply", "got it"))))
+	message := `{"action":"sendMessage","sessionId":"s-1","chatInput":"the first","more":"` + strings.Repeat("x", 100_000) + `"}`
+	if answer := chat.serve(chatPost(asks, message)); answer.Code != http.StatusOK {
+		t.Fatalf("the chat answered %d %s", answer.Code, answer.Body)
+	}
+	waiting := chat.lastExecution(t)
+
+	for _, surface := range []struct {
+		name          string
+		harness       harness
+		handler       http.Handler
+		address, body string
+		queued        func() bool
+	}{
+		{"a tool", h, h.handler, tools, call, func() bool { return h.queuedCount() == 1 }},
+		{"a reply that a chat waits for", chat.harness, chat.boundary, asks, message, func() bool {
+			record, err := chat.runtime.Get(t.Context(), chat.tenant, waiting)
+			return err == nil && record.Status == execution.StatusQueued
+		}},
+	} {
+		t.Run(surface.name, func(t *testing.T) {
+			answer := make(chan *httptest.ResponseRecorder, 1)
+			go func() { answer <- serve(surface.handler, chatPost(surface.address, surface.body)) }()
+			// Nobody works on the queue yet, so there is no answer.
+			eventually(t, "the run is queued", surface.queued)
+			surface.harness.allRoom(t)
+			stop := surface.harness.working(t)
+			defer stop()
+			if got := <-answer; got.Code != http.StatusOK {
+				t.Errorf("it answered %d %.200s", got.Code, got.Body)
+			}
+		})
+	}
+}
+
+// allRoom checks that no body holds anything.
+func (h harness) allRoom(t *testing.T) {
+	t.Helper()
+	left := h.runtime.RequestBody("others", nil)
+	defer left.Close()
+	if err := left.Read(t.Context(), testReadMemory); err != nil {
+		t.Errorf("a body is held while its run is waited for: %v", err)
 	}
 }
 

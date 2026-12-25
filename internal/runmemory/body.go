@@ -32,8 +32,6 @@ const (
 	arrivingShare = 16
 	readingShare  = 4
 	alwaysShare   = 8
-	// cameShare is what runs may have come with together.
-	cameShare = 4
 )
 
 // They are variables for tests, which would wait for them.
@@ -195,9 +193,9 @@ func (body *Body) Keep(bytes int64) {
 }
 
 // Run hands what the body holds to the run that is made of it, which closes the
-// account. came is how much that is; the body holds nothing then. Where enough
-// runs have come with much, it reports false and the body keeps it: such a run is
-// to wait without it, in the queue.
+// account. came is how much that is; the body holds nothing then. Where there is no
+// room for such a run (see Start), or one waits for that already, it reports false
+// and the body keeps it: the run is to wait without it, in the queue.
 func (body *Body) Run() (account *Account, came int64, handed bool) {
 	if body == nil {
 		return nil, 0, true
@@ -206,37 +204,20 @@ func (body *Body) Run() (account *Account, came int64, handed bool) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
 	came = body.bytes
-	if came > small && !pool.mayCome(came) {
+	if came > small && (pool.waitsForRoom != nil || !pool.mayStart(body.account, StartNeeds*came)) {
 		return nil, 0, false
 	}
 	account = body.account
 	body.leave()
 	account.body = false
-	account.set(came, 0)
 	if came > small {
-		account.come(came)
+		account.begin(came, StartNeeds*came, came)
+	} else {
+		account.set(came, 0)
 	}
 	body.account = pool.Account()
 	pool.settle()
 	return account, came, true
-}
-
-// TakeInput is Need for what a run starts with, before it is read. All its steps
-// need as much again or more, so only a part of the memory is given to such.
-func (account *Account) TakeInput(ctx context.Context, bytes int64) error {
-	return account.Need(ctx, Ask{Data: bytes, came: true})
-}
-
-// mayCome reports whether one more run may start with so many bytes. The caller
-// holds the lock.
-func (pool *Pool) mayCome(bytes int64) bool {
-	return pool.came == 0 || pool.came+bytes <= pool.limit/cameShare
-}
-
-// come sets what the run came with. The caller holds the lock.
-func (account *Account) come(bytes int64) {
-	account.pool.came += bytes - account.came
-	account.came = bytes
 }
 
 // Close gives back everything, unless a run has it.
@@ -301,18 +282,18 @@ func (pool *Pool) settleBodies() {
 		if full[at] {
 			return false
 		}
-		held := lines.held[at]
-		// One that is larger than the share gets its turn alone.
-		if held > 0 && held+waiting.bytes > share[at] {
-			full[at] = true
+		// A workspace that has its part waits, and holds up nobody else.
+		if tenant := lines.tenants[at][body.tenant]; tenant > 0 && tenant+waiting.bytes > share[at]*3/4 {
 			return false
 		}
-		if tenant := lines.tenants[at][body.tenant]; tenant > 0 && tenant+waiting.bytes > share[at]*3/4 {
+		// One that is larger than the share gets its turn alone.
+		if held := lines.held[at]; held > 0 && held+waiting.bytes > share[at] {
+			full[at] = true
 			return false
 		}
 		more := waiting.bytes - body.bytes
 		always := lines.held[arriving]+lines.held[reading]+more <= pool.limit/alwaysShare
-		if !always && (len(pool.asking) > 0 || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
+		if !always && (len(pool.asking) > 0 || pool.waitsForRoom != nil || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
 			return false
 		}
 		body.put(at, waiting.bytes)
