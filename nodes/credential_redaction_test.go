@@ -2,27 +2,14 @@ package nodes_test
 
 import (
 	"context"
-	"net"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
-
-// closedLoopback is a loopback address nothing listens on, so a request to it
-// fails with a transport error — Go's *url.Error, which prints the whole URL.
-func closedLoopback(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen() error = %v", err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
-	return address
-}
 
 // The live reproduction from 2026-09-25: an httpQueryAuth credential on an HTTP
 // Request node aimed at a closed port failed with
@@ -36,7 +23,7 @@ func TestHTTPRequestTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
 		ID: "cred-1", Name: "Query key", Type: "httpQueryAuth",
 		Fields: map[string]string{"name": "api_key", "value": secret},
 	}}
-	endpoint := closedLoopback(t)
+	endpoint := nobody.Address(t)
 	ir := httpNode(map[string]any{"method": "GET", "url": "http://" + endpoint + "/closed"})
 	ir.Credentials = map[string]string{"httpQueryAuth": "cred-1"}
 
@@ -60,7 +47,7 @@ func TestHTTPRequestTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
 func TestATelegramLifecycleTransportErrorDoesNotCarryTheBotToken(t *testing.T) {
 	t.Parallel()
 
-	closed := "http://" + closedLoopback(t)
+	closed := "http://" + nobody.Address(t)
 	lifecycleContext := telegramLifecycleContext(t, localPolicy(), closed, map[string]any{"delivery": "polling"})
 	err := nodes.NewTelegramLifecycle(nodes.NewTelegramPollers(context.Background(), localPolicy(), nil)).
 		Create(context.Background(), lifecycleContext)

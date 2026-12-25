@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -37,6 +38,19 @@ func children(t *testing.T) []int {
 		}
 	}
 	return pids
+}
+
+// A worker that has not said it yet is chosen before the server all the same.
+func TestANewWorkerIsKilledBeforeTheServer(t *testing.T) {
+	worker := exec.Command("sleep", "60")
+	if err := startCommand(worker); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = worker.Process.Kill(); _ = worker.Wait() }()
+	score, err := os.ReadFile("/proc/" + strconv.Itoa(worker.Process.Pid) + "/oom_score_adj")
+	if err != nil || strings.TrimSpace(string(score)) != "1000" {
+		t.Errorf("its oom_score_adj is %q, %v", score, err)
+	}
 }
 
 // Linux frees memory by killing a script, and not always the one that took it.
