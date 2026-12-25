@@ -205,6 +205,8 @@ volumeMounts:
 - **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs and script
   processes than one per 64 MiB, even if the machine has many. The log says so at the start.
   `GOMAXPROCS` and `code.javascript_max_concurrent` set other numbers.
+- **Code steps.** Below 512 MiB fewer scripts run at once than there are places: about two at 256 MiB
+  and one at 128. Call slow services with the HTTP Request step, which does not take up a script.
 - **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
   yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
   server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
