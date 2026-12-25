@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
-	"net"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -21,12 +21,7 @@ import (
 func TestALifecycleTransportErrorCarriesOnlyTheSchemeAndHost(t *testing.T) {
 	t.Parallel()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen() error = %v", err)
-	}
-	endpoint := listener.Addr().String()
-	_ = listener.Close()
+	endpoint := nobody.Address(t)
 	closed := "http://" + endpoint
 
 	const token = "k-lifecycle-7d3a"
@@ -53,7 +48,7 @@ func TestALifecycleTransportErrorCarriesOnlyTheSchemeAndHost(t *testing.T) {
 		"https://flows.example.test", slog.New(slog.NewTextHandler(&logged, nil)))
 	declared := map[string]string{"pack.stubTrigger": "test.lifecycle"}
 
-	_, err = coordinator.Activated(context.Background(), "tenant-a", "wf_1", declared)
+	_, err := coordinator.Activated(context.Background(), "tenant-a", "wf_1", declared)
 	if err == nil {
 		t.Fatal("activation against a closed port succeeded")
 	}
