@@ -92,8 +92,19 @@ func (handler *Executions) answerLarge(ctx huma.Context, next func(huma.Context)
 		handler: handler, reader: reader, tenant: tenant, executionID: executionID,
 		most: most, limited: limited, format: "application/json", ctx: ctx, reads: ctx.Context(),
 	}
-	defer answer.spool.discard()
-	if err := answer.write(); err != nil {
+	defer func() { answer.spool.discard() }()
+	err = answer.write()
+	// A run that starts again while it is read loses the steps that were measured,
+	// and is still there. One that is gone answers so the second time too.
+	for again := 0; again < 2 && isNotFound(err); again++ {
+		answer.spool.discard()
+		answer = &runAnswer{
+			handler: handler, reader: reader, tenant: tenant, executionID: executionID,
+			most: most, limited: limited, format: "application/json", ctx: ctx, reads: ctx.Context(),
+		}
+		err = answer.write()
+	}
+	if err != nil {
 		handler.problem(ctx, err)
 		return
 	}
@@ -565,4 +576,9 @@ func (spool *spool) discard() {
 	}
 	spool.pieces = nil
 	spool.held.Close()
+}
+
+func isNotFound(err error) bool {
+	var problem huma.StatusError
+	return errors.As(err, &problem) && problem.GetStatus() == http.StatusNotFound
 }

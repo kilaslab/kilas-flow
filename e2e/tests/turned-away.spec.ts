@@ -61,8 +61,27 @@ test('a run that waits for memory', async ({ page }) => {
 		await page.waitForTimeout(2500);
 		await note(page, 'back in the queue');
 		const second = await page.context().newPage();
+		const asked: string[] = [];
+		const began = Date.now();
+		second.on('request', (request) => { if (request.url().includes(run.id)) asked.push(`${Date.now() - began} ${request.url().split(run.id)[1]}`); });
 		await second.goto(`${server.baseURL}/executions/${run.id}`);
 		await second.waitForTimeout(3000);
+		const shown = await second.evaluate(async () => {
+			const states: string[] = [];
+			for (let i = 0; i < 200; i += 1) {
+				const state = document.querySelector('[data-testid="waiting-memory"]') ? 'text' : 'none';
+				if (states.at(-1)?.split(' ')[1] !== state) states.push(`${i * 10} ${state}`);
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+			return states;
+		});
+		const stream = await second.evaluate((id) => new Promise<string[]>((resolve) => {
+			const got: string[] = [];
+			const source = new EventSource(`/api/v1/executions/${id}/events`);
+			source.addEventListener('execution.started', (event) => got.push((event as MessageEvent).data));
+			setTimeout(() => { source.close(); resolve(got); }, 1500);
+		}), run.id);
+		seen.push({ shown, count: asked.length, asked: asked.slice(0, 40), stream });
 		await note(second, 'run page opened meanwhile');
 		await second.reload();
 		await second.waitForTimeout(3000);
