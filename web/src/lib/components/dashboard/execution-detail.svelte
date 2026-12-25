@@ -169,8 +169,9 @@
 	const startedOver = $derived(live.events.findLast(startsOver));
 	const forMemory = $derived(startedOver && waitsForMemory(startedOver) && status === 'queued');
 	// The trace that was fetched still has what the run did before that.
+	const startedOverAt = $derived(startedOver?.id);
 	$effect(() => {
-		if (startedOver) untrack(() => void execution.refetch());
+		if (startedOverAt !== undefined) untrack(() => void execution.refetch());
 	});
 	// Who queued a manual run or a retry, or which workflow started this one in
 	// the background; other trigger-started runs name nobody.

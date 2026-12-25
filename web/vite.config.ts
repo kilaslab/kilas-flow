@@ -5,7 +5,7 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // Vite's native config loader needs the extension. `allowImportingTsExtensions`
 // would allow it, but orval reads that flag and writes `.ts` suffixes into
@@ -47,6 +47,10 @@ const designHarness = process.env.KILASFLOW_DESIGN_HARNESS === '1';
 // build without the file fails on this line instead of shipping an empty
 // dialog; the Dockerfile copies the file beside web/ for that reason.
 const changelog = parseLatestRelease(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'));
+
+// Tests of what runs in a browser only, such as `$effect`: the others get Svelte's
+// server build, where an effect does nothing.
+const clientTests = 'src/**/*.client.test.ts';
 
 export default defineConfig({
 	define: {
@@ -120,6 +124,17 @@ export default defineConfig({
 				}
 			}
 		}
+	},
+
+	test: {
+		projects: [
+			{ extends: true, test: { name: 'node', exclude: [...configDefaults.exclude, clientTests] } },
+			{
+				extends: true,
+				resolve: { conditions: ['browser'] },
+				test: { name: 'client', include: [clientTests], environment: './src/lib/testing/client-environment.ts' }
+			}
+		]
 	},
 
 	server: {
