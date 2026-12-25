@@ -126,7 +126,7 @@ default 60% of the container's memory. Below 320 MB it is less, and half at 256 
 - A run from the queue does not fail for that. It goes back and starts again, or goes on from its
   last Wait, once there is memory for it, for up to 30 minutes. It fails after all if it already ran
   a step that may do something outside, which would then happen twice: an HTTP Request, even a
-  `GET`, a message, a write. Code steps and SQL queries that only read are fine.
+  `GET`, a message, a write, a file. Code steps and PostgreSQL queries that only read are fine.
 - Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
   on more than that, or makes several times as much, counts while it does: from about 0.6 MB on the
   smallest servers to 8 MB on large ones. Requests to a workflow whose last runs were

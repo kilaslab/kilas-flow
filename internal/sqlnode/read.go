@@ -32,7 +32,7 @@ var errNotRead = errors.New("not sent as a read")
 // as it was, and what the driver learnt about the query is kept for the next
 // run.
 //
-// Any error but the caller's own sends the query again the ordinary way, which
+// Any error but the caller's own and a run's lack of memory sends the query again the ordinary way, which
 // costs a second look at a wrong query and gives the answer it always had. It
 // also covers what was learnt about a table that has changed since.
 //
@@ -86,6 +86,9 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 	case ctx.Err() != nil:
 		// The driver ends the connection of a query it gives up on.
 		connection.unclean = true
+		return Result{}, fmt.Errorf("query failed: %w", err)
+	case runmemory.Refused(err):
+		// The ordinary way would read all of it once more, to be refused again.
 		return Result{}, fmt.Errorf("query failed: %w", err)
 	case errors.As(err, &refusal) && refusal.Code == "25006":
 		return Result{}, fmt.Errorf("%w: %w", ErrMayAct, err)

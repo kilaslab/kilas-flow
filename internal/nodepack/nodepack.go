@@ -552,6 +552,9 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 	definition.Outputs = trigger.Ports()
 	definition.Webhook = trigger.Webhook
 	definition.ExecutorID = TriggerExecutorID
+	// It hands the delivery on. Media it fetches first goes through
+	// Request.Binaries, which asks before it stores any.
+	definition.Harmless = func(map[string]any) bool { return true }
 	if trigger.HostEvents != nil {
 		// The opt-in half: the events are the ports, and the item an event
 		// becomes routes by the same path a webhook delivery does. The

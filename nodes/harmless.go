@@ -12,10 +12,31 @@ import (
 // Adding one is a promise about every one of its configurations. A value that
 // is an expression is not known before the node runs, and is not harmless.
 var harmless = map[string]func(parameters map[string]any) bool{
-	"kilasflow.manual":      always,
-	ScheduleType:            always,
-	APIEndpointNodeType:     always,
-	WebhookNodeType:         always,
+	// A trigger hands on what its run was started with. The files that some fetch
+	// first go through Request.Binaries, which asks before it stores one. The MCP
+	// Server Trigger is missing because it runs tools.
+	"kilasflow.manual":            always,
+	ScheduleType:                  always,
+	APIEndpointNodeType:           always,
+	WebhookNodeType:               always,
+	FormTriggerNodeType:           always,
+	ChatTriggerNodeType:           always,
+	ToolTriggerNodeType:           always,
+	HostEventNodeType:             always,
+	ErrorTriggerNodeType:          always,
+	ExecuteWorkflowTriggerType:    always,
+	TelegramTriggerNodeType:       always,
+	SlackTriggerNodeType:          always,
+	WhatsAppTriggerNodeType:       always,
+	EmailReadImapNodeType:         always,
+	GmailTriggerNodeType:          always,
+	GoogleDriveTriggerNodeType:    always,
+	GoogleSheetsTriggerNodeType:   always,
+	GoogleCalendarTriggerNodeType: always,
+	RssFeedReadTriggerNodeType:    always,
+	KafkaTriggerNodeType:          always,
+	RabbitMQTriggerNodeType:       always,
+
 	RespondNodeType:         always,
 	StopAndErrorNodeType:    always,
 	NoOpNodeType:            always,
