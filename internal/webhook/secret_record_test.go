@@ -3,13 +3,13 @@ package webhook_test
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -27,12 +27,7 @@ func TestAQueryCredentialNeverReachesTheExecutionRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create() credential error = %v", err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen() error = %v", err)
-	}
-	closed := "http://" + listener.Addr().String()
-	_ = listener.Close()
+	closed := "http://" + nobody.Address(t)
 
 	for _, onError := range []string{"stopWorkflow", "continueRegularOutput"} {
 		call := workflow.Node{
