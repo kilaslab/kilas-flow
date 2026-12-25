@@ -56,8 +56,8 @@ func oneTenant(query func(named bool) *gorm.DB) (string, error) {
 //
 // Tenants share the workers as they would without it. A tenant whose oldest run stays
 // in the queue would go before the others for as long, so this is only for a run that
-// waited longer than any of theirs.
-func soonerThan(oldest executionModel, tx *gorm.DB, of ClaimOf, claimable func(*gorm.DB) *gorm.DB) (sooner executionModel, ok bool, err error) {
+// waited longer than any of theirs that this claim could take.
+func soonerThan(oldest executionModel, tx *gorm.DB, excluded []string, of ClaimOf, claimable func(*gorm.DB) *gorm.DB) (sooner executionModel, ok bool, err error) {
 	runs := of.Sooner(oldest.TenantID, oldest.StartedAt)
 	if len(runs) == 0 {
 		return executionModel{}, false, nil
@@ -69,7 +69,9 @@ func soonerThan(oldest executionModel, tx *gorm.DB, of ClaimOf, claimable func(*
 	if err != nil {
 		return executionModel{}, false, fmt.Errorf("find a run that goes sooner: %w", err)
 	}
-	older, err := oneTenant(func(named bool) *gorm.DB { return olderElsewhereQuery(tx, oldest.TenantID, sooner.StartedAt, named) })
+	older, err := oneTenant(func(named bool) *gorm.DB {
+		return olderElsewhereQuery(tx, append([]string{oldest.TenantID}, excluded...), sooner.StartedAt, of, named)
+	})
 	if err != nil {
 		return executionModel{}, false, fmt.Errorf("look for older runs of other tenants: %w", err)
 	}
@@ -105,15 +107,22 @@ LIMIT 1`,
 	return tx.Raw(query, args...)
 }
 
-// olderElsewhereQuery finds another tenant than this one with a run that was queued by
-// then.
-func olderElsewhereQuery(tx *gorm.DB, tenant string, then time.Time, named bool) *gorm.DB {
+// olderElsewhereQuery finds a tenant other than these with a run that was queued by
+// then and that of does not leave out by its ID or its workflow.
+func olderElsewhereQuery(tx *gorm.DB, tenants []string, then time.Time, of ClaimOf, named bool) *gorm.DB {
 	queuedTenants, executions, index := queuedTenantsQuery(tx, named)
+	leftOut, args := "", []any{tenants, then}
+	if len(of.Except) > 0 {
+		leftOut, args = leftOut+" AND older.id NOT IN ?", append(args, of.Except)
+	}
+	if len(of.NotOf) > 0 {
+		leftOut, args = leftOut+" AND older.workflow_id NOT IN ?", append(args, of.NotOf)
+	}
 	return tx.Raw(fmt.Sprintf(`%[1]s
 SELECT queued_tenants.tenant_id FROM queued_tenants
-WHERE queued_tenants.tenant_id <> ?
-	AND EXISTS (SELECT 1 FROM %[2]s AS older%[3]s WHERE older.status = %[4]s AND older.tenant_id = queued_tenants.tenant_id AND older.started_at <= ?)
-LIMIT 1`, queuedTenants, executions, index, statusLiteral(execution.StatusQueued)), tenant, then)
+WHERE queued_tenants.tenant_id NOT IN ?
+	AND EXISTS (SELECT 1 FROM %[2]s AS older%[3]s WHERE older.status = %[4]s AND older.tenant_id = queued_tenants.tenant_id AND older.started_at <= ?%[5]s)
+LIMIT 1`, queuedTenants, executions, index, statusLiteral(execution.StatusQueued), leftOut), args...)
 }
 
 // queuedTenantsQuery begins a statement that reads the tenants with a queued run from

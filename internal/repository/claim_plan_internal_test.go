@@ -59,7 +59,7 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 		}, "idx_executions_queued_tenant"},
 		{"older queued run of another tenant", func(tx *gorm.DB) *gorm.DB {
 			var found []string
-			return olderElsewhereQuery(tx, "drv-plan-noisy", now.Add(-24*time.Hour), true).Scan(&found)
+			return olderElsewhereQuery(tx, []string{"drv-plan-noisy"}, now.Add(-24*time.Hour), ClaimOf{Except: []string{"one"}, NotOf: []string{"two"}}, true).Scan(&found)
 		}, "idx_executions_queued_tenant"},
 		{"queued runs of the picked tenant by name", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
