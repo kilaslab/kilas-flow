@@ -231,6 +231,12 @@ func TestARunThatItsCallerWaitsForIsClaimedFirst(t *testing.T) {
 		t.Fatalf("ClaimNextOf() = %v, %v", claimed, err)
 	}
 	defer setup.service.Awaited(setup.tenant.ID, taken, small)()
+	looks := 0
+	setup.store.state = func(run string) {
+		if run == taken {
+			looks++
+		}
+	}
 
 	over := map[string]bool{}
 	for range len(names) - 1 {
@@ -246,6 +252,9 @@ func TestARunThatItsCallerWaitsForIsClaimedFirst(t *testing.T) {
 	}
 	if worked, err := setup.service.RunOnce(t.Context()); err != nil || worked {
 		t.Errorf("RunOnce() = %v, %v with nothing left", worked, err)
+	}
+	if looks != 1 {
+		t.Errorf("the run that another process has was asked for %d times, want once", looks)
 	}
 }
 
@@ -505,4 +514,124 @@ func TestAnswersGoOnWhileRoomIsMadeForARun(t *testing.T) {
 		cancel()
 	}
 	setup.idle(t)
+}
+
+func TestRunsNobodyWaitsForDoNotFallBehind(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 1}); err != nil {
+		t.Fatal(err)
+	}
+	small, others := setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Others", "other test.little"))
+	setup.queue(t, small)
+	setup.inOrder(t, 1) // What the runs of the workflow are like is known then.
+
+	var names []string
+	add := func(name, workflow string, ago time.Duration) {
+		run := setup.queue(t, workflow)
+		names = append(names, run+" "+name)
+		if err := setup.db.Exec("UPDATE executions SET started_at = ? WHERE id = ?", time.Now().UTC().Add(-ago), run).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index := range 3 {
+		add(fmt.Sprint("late", index), others, time.Hour-time.Duration(index)*time.Second)
+	}
+	add("other", others, time.Second)
+	for index := range 12 {
+		add(fmt.Sprint("small", index), small, 0)
+		run, _, _ := strings.Cut(names[len(names)-1], " ")
+		defer setup.service.Awaited(setup.tenant.ID, run, small)()
+	}
+	// How long they wait is known from the first of them.
+	if got, want := setup.inOrder(t, len(names), names...), "small0 small1 small2 small3 small4 small5 small6 small7 small8 small9 late0 late1 late2 other small10 small11"; got != want {
+		t.Errorf("the runs went %q, want %q", got, want)
+	}
+}
+
+// A tenant may have no more runs at once than its limit. Whoever waits for a run of its
+// own is next all the same as soon as there is room, and keeps nobody busy until then.
+func TestACallerKeepsItsTurnAtTheTenantsLimit(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	small, others := setup.save(t, chainOf("Small", "little test.little")), setup.save(t, chainOf("Others", "other test.little"))
+	setup.queue(t, small)
+	setup.inOrder(t, 1)
+	settings := `{"limits":{"maxConcurrentExecutions":1}}`
+	if done := setup.db.Exec("UPDATE tenants SET settings = ? WHERE id = ?", settings, setup.tenant.ID); done.Error != nil {
+		t.Fatal(done.Error)
+	} else if done.RowsAffected == 0 {
+		now := time.Now().UTC()
+		if err := setup.db.Exec("INSERT INTO tenants (id, name, settings, created_at, updated_at) VALUES (?, 'Limited', ?, ?, ?)", setup.tenant.ID, settings, now, now).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	setup.queue(t, others)
+	held, _, claimed, err := setup.executions.ClaimNext(t.Context(), "another", time.Now().Add(time.Minute))
+	if err != nil || !claimed {
+		t.Fatalf("ClaimNext() = %v, %v", claimed, err)
+	}
+	names := []string{setup.queue(t, others) + " other"}
+	for index := range 2 {
+		run := setup.queue(t, small)
+		names = append(names, fmt.Sprint(run, " small", index))
+		defer setup.service.Awaited(setup.tenant.ID, run, small)()
+	}
+
+	// The tenant's callers are asked for once in each look, not one after the other.
+	looks := 0
+	setup.store.state = func(string) { looks++ }
+	const times = 5
+	for range times {
+		if worked, err := setup.service.RunOnce(t.Context()); err != nil || worked {
+			t.Fatalf("RunOnce() = %v, %v, want nothing at the tenant's limit", worked, err)
+		}
+	}
+	if looks != times {
+		t.Errorf("%d looks for a run asked for %d, want one each", times, looks)
+	}
+	// Those of others go before the rest all the same.
+	limited := setup.tenant
+	setup.tenant.ID += "-2"
+	theirs := setup.save(t, chainOf("Theirs", "little test.little"))
+	setup.queue(t, theirs)
+	setup.inOrder(t, 1)
+	runs := []string{setup.queue(t, theirs) + " rest"}
+	for index := range 2 {
+		run := setup.queue(t, theirs)
+		runs = append(runs, fmt.Sprint(run, " waits", index))
+		defer setup.service.Awaited(setup.tenant.ID, run, theirs)()
+	}
+	if got := setup.inOrder(t, len(runs), runs...); got != "waits0 waits1 rest" {
+		t.Errorf("the other tenant's runs went %q, want those somebody waits for first", got)
+	}
+	setup.tenant = limited
+
+	if ok, err := setup.executions.PutBack(t.Context(), setup.tenant, held); err != nil || !ok {
+		t.Fatalf("PutBack() = %v, %v", ok, err)
+	}
+	if got := setup.inOrder(t, 4, append(names, held.ID+" held")...); got != "small0 small1 held other" {
+		t.Errorf("the runs went %q, want those somebody waits for first", got)
+	}
+}
+
+// inOrder has the next runs of the queue run, and says in which order they went by their
+// names, "id name" each.
+func (setup *limited) inOrder(t *testing.T, count int, names ...string) string {
+	t.Helper()
+	var order []string
+	over := map[string]bool{}
+	for range count {
+		if worked, err := setup.service.RunOnce(t.Context()); err != nil || !worked {
+			t.Fatalf("RunOnce() = %v, %v", worked, err)
+		}
+		for _, line := range names {
+			run, name, _ := strings.Cut(line, " ")
+			if !over[run] && ended(setup.read(t, run)) {
+				over[run], order = true, append(order, name)
+			}
+		}
+	}
+	return strings.Join(order, " ")
 }
