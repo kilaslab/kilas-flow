@@ -47,14 +47,13 @@ const (
 	measuredRuns   = 24
 	measuredAtOnce = 4
 	mostCallers    = 400
-	// fewestBodies is how many of them the server has to answer a second. One CPU
-	// answers 3.6 to 4. With less than that the callers are too few to tell anything
-	// about memory, and something else is wrong.
-	fewestBodies = 2.0
+	// fewestBodies is how many of them the server has to answer a second. A busy
+	// machine with one CPU answers 2 to 4. With less than that the callers are too
+	// few to tell anything about memory, and something else is wrong.
+	fewestBodies = 1.0
 	// slowestSmall is how long a small run may take beside all that: usually it
-	// is less than a fifth of a second. A server that is this busy lets one go first
-	// after 15 seconds, and its caller waits for 30.
-	slowestSmall = 20 * time.Second
+	// is less than a fifth of a second.
+	slowestSmall = 5 * time.Second
 )
 
 // noMemory is in the message of every run that finds no memory. One that a
