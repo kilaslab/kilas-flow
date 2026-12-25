@@ -28,6 +28,16 @@ func (slots *fastSlots) empty(t *testing.T, places int) {
 	}
 }
 
+// know has every one of the workflows run once, with little data.
+func (slots *fastSlots) know(t *testing.T, workflows ...string) {
+	t.Helper()
+	for _, workflow := range workflows {
+		place := placeFor(t, slots, "a", workflow)
+		place.ran(false)
+		place.free()
+	}
+}
+
 // begins starts a run as soon as it may, and reports on the channel.
 func (slots *fastSlots) begins(t *testing.T, tenant, workflow string) chan *runPlace {
 	begun := make(chan *runPlace, 1)
@@ -41,6 +51,7 @@ func (slots *fastSlots) begins(t *testing.T, tenant, workflow string) chan *runP
 func TestARunThatComesBackIsNext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slots := newFastSlots(4) // Of which one tenant may have three.
+		slots.know(t, "small")
 		large, others := placeFor(t, slots, "a", "large"), []*runPlace{placeFor(t, slots, "a", "small"), placeFor(t, slots, "a", "small")}
 		back := large.leave(t.Context())
 		others = append(others, placeFor(t, slots, "a", "small"))
@@ -71,6 +82,7 @@ func TestARunThatIsOverTakesNoPlace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slots := newFastSlots(1)
 		slots.share = 1
+		slots.know(t, "small")
 		cancelled, cancel := context.WithCancel(t.Context())
 		first := placeFor(t, slots, "a", "large")
 		back := first.leave(cancelled)
@@ -96,26 +108,31 @@ func TestOnlySmallRunsBeginOnAPlaceThatIsLeft(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slots := newFastSlots(1)
 		slots.share = 1
+		slots.know(t, "small", "large")
 		large := placeFor(t, slots, "a", "large")
 		// It waits before a small one does, of another workflow of its tenant.
 		next, unknown := slots.begins(t, "a", "large"), make(chan bool, 1)
 		go func() { unknown <- slots.acquireAny(t.Context(), workersPlace) == nil }()
+		first := slots.begins(t, "a", "without a run yet")
 		small := slots.begins(t, "a", "small")
 		back := large.leave(t.Context())
 		synctest.Wait()
-		if len(small) != 1 || len(next) != 0 || len(unknown) != 0 {
-			t.Fatalf("the small run begins: %v, the large: %v, and the unknown: %v", len(small) == 1, len(next) == 1, len(unknown) == 1)
+		if len(small) != 1 || len(next) != 0 || len(unknown) != 0 || len(first) != 0 {
+			t.Fatalf("the small run begins: %v, the large: %v, the unknown: %v, and a first one: %v", len(small) == 1, len(next) == 1, len(unknown) == 1, len(first) == 1)
 		}
 		(<-small).free()
 		synctest.Wait()
-		if len(next) != 0 || len(unknown) != 0 {
+		if len(next) != 0 || len(unknown) != 0 || len(first) != 0 {
 			t.Fatal("a run that may be large began while the first one is away")
 		}
 		back()
 		large.free()
-		for range 2 {
+		for range 3 {
 			select {
 			case place := <-next:
+				place.free()
+			case place := <-first:
+				place.ran(false)
 				place.free()
 			case <-unknown:
 				slots.release(workersPlace)
@@ -123,8 +140,19 @@ func TestOnlySmallRunsBeginOnAPlaceThatIsLeft(t *testing.T) {
 		}
 		slots.empty(t, 1)
 
-		time.Sleep(largeFor + time.Second)
+		// One that was large waits, and one small run in between changes nothing.
+		large.ran(false)
 		away := placeFor(t, slots, "a", "other")
+		away.over(true)
+		(<-slots.begins(t, "a", "without a run yet")).free()
+		next = slots.begins(t, "a", "large")
+		if len(next) != 0 {
+			t.Fatal("a workflow with a large run lately began on a place that was left")
+		}
+		away.free()
+		(<-next).free()
+		time.Sleep(largeFor + time.Second)
+		away = placeFor(t, slots, "a", "other")
 		away.over(true)
 		(<-slots.begins(t, "a", "large")).free()
 		away.free()
@@ -132,12 +160,13 @@ func TestOnlySmallRunsBeginOnAPlaceThatIsLeft(t *testing.T) {
 	})
 }
 
-// A workflow is not known as large before its first large run, so many of its runs
-// may begin and leave. There is an end to that, and they come back all the same.
+// Workflows whose runs were small may all have a large one next, so many of those may
+// begin and leave. There is an end to that, and they come back all the same.
 func TestNoRunBeginsWhileManyAreAway(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slots := newFastSlots(1)
 		slots.share = 1
+		slots.know(t, "small", "a", "b", "c")
 		var places []*runPlace
 		var backs []func()
 		for index := range slots.maxAway {
@@ -168,7 +197,7 @@ func TestNoRunBeginsWhileManyAreAway(t *testing.T) {
 // Large runs that wait for memory and small ones that wait for a place never wait
 // for each other in a circle, never are more at once than there are places, and a
 // small one does not wait until a large one gets its memory. No more large runs
-// have begun than there are places, once it is known that they are large.
+// have begun than there are places, unless their workflows only had small ones yet.
 func TestRunsLeaveTheirPlaceToWaitForMemory(t *testing.T) {
 	const mb = 1 << 20
 	for seed := range uint64(200) {
@@ -179,6 +208,12 @@ func TestRunsLeaveTheirPlaceToWaitForMemory(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			random := rand.New(rand.NewPCG(seed, 1))
 			slots, pool := newFastSlots(4), runmemory.New(100*mb, true)
+			slots.know(t, "small")
+			if seed%4 == 0 {
+				for run := range runs {
+					slots.know(t, string(rune('a'+run)))
+				}
+			}
 			var mu sync.Mutex
 			working, begun := 0, 0
 			count := func(at *int, by int) int {

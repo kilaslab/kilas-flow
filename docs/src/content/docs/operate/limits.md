@@ -123,8 +123,9 @@ default 60% of the container's memory.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
-- Runs with less than 1 MB of data are not counted and never wait. Requests to other workflows are
-  answered while large runs wait. Runs from the queue, such as scheduled ones, can wait behind them.
+- Runs with less than 1 MB of data are not counted and never wait. Requests to a
+  workflow whose last runs were that small are answered while large runs wait. Its first run after
+  the server starts, and runs from the queue, such as scheduled ones, can wait behind them.
 
 This much data, in MB, went through a single run, by the container's memory:
 
