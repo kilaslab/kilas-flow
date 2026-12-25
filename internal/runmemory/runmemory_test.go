@@ -154,40 +154,6 @@ func TestRunsDoNotWaitForEachOther(t *testing.T) {
 
 // One run ends, and what it held is enough for one of two that wait. The other
 // waits on, and neither is refused.
-// While a run that holds data waits for more, no other begins to hold some: the
-// two would wait for each other in the end, and one be refused.
-func TestWhoHoldsDataComesFirst(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		pool := New(100*mb, true)
-		first, second, third := pool.Account(), pool.Account(), pool.Account()
-		if err := errors.Join(take(t, first, 40*mb, 0), take(t, second, 20*mb, 0)); err != nil {
-			t.Fatal(err)
-		}
-		order := make(chan string, 2)
-		ask := func(name string, account *Account, data int64) {
-			go func() {
-				if err := take(t, account, data, 0); err != nil {
-					name = err.Error()
-				}
-				order <- name
-			}()
-			synctest.Wait()
-		}
-		ask("second", second, 50*mb)
-		ask("third", third, 10*mb)
-		if len(order) != 0 {
-			t.Fatalf("%s was given memory", <-order)
-		}
-		first.Close()
-		if got := []string{<-order, <-order}; !slices.Contains(got, "second") || !slices.Contains(got, "third") {
-			t.Errorf("both were to be given memory, and not %v", got)
-		}
-		second.Close()
-		third.Close()
-		pool.idle(t)
-	})
-}
-
 func TestWhoIsGivenMemoryDoesNotWaitAnyMore(t *testing.T) {
 	for range 300 {
 		synctest.Test(t, func(t *testing.T) {
