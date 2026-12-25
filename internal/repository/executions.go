@@ -874,11 +874,14 @@ type ClaimOf struct {
 	// Text leaves out those with more bytes than that of input, or of what they go on
 	// with after a wait. 0 is without an end.
 	Text int64
+	// Sooner is asked for the runs of a tenant that may go before its oldest queued
+	// one, which was queued at since, if it is set.
+	Sooner func(tenant string, since time.Time) []string
 }
 
 // Any reports whether it is any run.
 func (of ClaimOf) Any() bool {
-	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0
+	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.Sooner == nil
 }
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
@@ -2534,6 +2537,11 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		tenant = preferred
 	}
 	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
+		if ok && fair && of.Sooner != nil {
+			if sooner, goes, err := soonerThan(queued, tx, of, beforeHead); err != nil || goes {
+				return sooner, goes, err
+			}
+		}
 		return queued, ok, err
 	}
 	// An expired lease, locked now. It need not be the row read above:

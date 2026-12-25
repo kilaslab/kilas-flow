@@ -51,12 +51,20 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 	}{
 		{"fair tenant pick", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, nil).Scan(&picked)
+			return fairClaimTenantQuery(tx, nil, true).Scan(&picked)
 		}, "idx_executions_queued_tenant"},
 		{"fair tenant pick with a tenant excluded", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}).Scan(&picked)
+			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}, true).Scan(&picked)
 		}, "idx_executions_queued_tenant"},
+		{"older queued run of another tenant", func(tx *gorm.DB) *gorm.DB {
+			var found []string
+			return olderElsewhereQuery(tx, "drv-plan-noisy", now.Add(-24*time.Hour), true).Scan(&found)
+		}, "idx_executions_queued_tenant"},
+		{"queued runs of the picked tenant by name", func(tx *gorm.DB) *gorm.DB {
+			var row executionModel
+			return claimQueuedQuery(tx, "drv-plan-noisy", nil).Where("id IN ?", []string{"one", "two"}).First(&row)
+		}, ""},
 		{"queued run of the picked tenant", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
 			return claimQueuedQuery(tx, "drv-plan-noisy", nil).First(&row)

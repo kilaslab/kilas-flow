@@ -282,6 +282,7 @@ type Service struct {
 	relaySend              func(channel string, payloads []string) error
 	relay                  eventRelay
 	own                    ownRuns
+	callers                callers
 	publicBaseURL          string
 	subworkflowTriggerType string
 	errorTriggerType       string
@@ -538,7 +539,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if !of.Any() {
+	if of := service.callersSooner(of); !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
 			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}

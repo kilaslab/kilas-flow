@@ -245,6 +245,7 @@ func (handler *Handler) runMCP(ctx context.Context, binding repository.WebhookBi
 // answer recorded on the trigger's own run otherwise, bounded by the same
 // response timeout.
 func (handler *Handler) awaitMCPAnswer(ctx context.Context, binding repository.WebhookBinding, record execution.Record) (nodeResponse, *runmemory.Account, error) {
+	defer handler.awaited(binding, record.ID)()
 	var subscription *events.Subscription
 	if handler.events != nil {
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
