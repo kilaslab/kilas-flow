@@ -31,7 +31,9 @@
 //     done, and stops sending from memory when it is wanted (see Wanted).
 //  5. The bodies of requests have a small part of the pool, and wait only for
 //     each other and for memory, a few seconds (see Body).
-//  6. A wait ends with its context, and after longestWait in any case, for what
+//  6. A run that is to begin and has waited for long may have room made for it:
+//     those that hold little wait before they hold much, for a while (see MakeRoom).
+//  7. A wait ends with its context, and after longestWait in any case, for what
 //     the pool cannot see, such as a run that waits for the answer of another.
 //
 // Everything is decided under one lock, by settle, after each change: who waits
@@ -93,8 +95,10 @@ type Pool struct {
 	// first.
 	asking, savers []*waiter
 	bodies         lines
-	// waitsForRoom is a run that is to begin when there is room (see WhenRoom).
-	waitsForRoom *roomCall
+	// rooms are the runs that are to begin when there is room, the one that waits
+	// for longest first (see WhenRoom), and madeFor is which of them room is made for.
+	rooms   []*room
+	madeFor string
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -127,8 +131,10 @@ type Account struct {
 	// with the request that it was made of.
 	body bool
 	came int64
-	// most is what a run that started with much is expected to take (see Start).
+	// most is what a run that started with much is expected to take (see Start),
+	// and run is which one it is.
 	most int64
+	run  string
 	// failed is the account of the run whose error workflow this one is.
 	failed *Account
 }
@@ -418,97 +424,6 @@ func (account *Account) Hold(bytes int64) {
 	account.pool.settle()
 }
 
-// Start takes what a run starts with, once there is room for its steps too, and
-// answers ErrBusy until then: a run that has begun can only wait for others, and
-// two that wait for each other cannot both go on. It answers a TooMuch when there
-// will never be enough.
-func (account *Account) Start(bytes int64) error {
-	if account == nil {
-		return nil
-	}
-	if limit := account.pool.limit; bytes+account.pool.batch() > limit {
-		return &TooMuch{Need: bytes + account.pool.batch(), Limit: limit}
-	}
-	return account.start(Ask{Data: bytes}, StartNeeds*bytes, bytes)
-}
-
-// GoOn is Start for a run that goes on after a wait. most is what its next steps
-// are expected to take, with what it has. Its data was let in before, so it is not
-// too much: with more than there may be, the run goes on once it is alone.
-func (account *Account) GoOn(ask Ask, most int64) error {
-	if account == nil {
-		return nil
-	}
-	return account.start(ask, most, 0)
-}
-
-func (account *Account) start(ask Ask, most, came int64) error {
-	pool := account.pool
-	pool.mu.Lock()
-	if !pool.mayStart(account, max(ask.Data, most)) {
-		pool.mu.Unlock()
-		return ErrBusy
-	}
-	account.begin(account.data+ask.Data-ask.Back, most, came)
-	pool.settle()
-	pool.mu.Unlock()
-	pool.collect()
-	return nil
-}
-
-// begin has a run hold what it starts with. The caller holds the lock.
-func (account *Account) begin(data, most, came int64) {
-	account.most, account.came = most, came
-	account.set(data, account.save)
-}
-
-// StartNeeds is how often a run that comes with much is expected to hold that. Each
-// of its steps that hands it on makes a copy, and one for its own work.
-const StartNeeds = 6
-
-// mayStart reports whether there is room for a run that is expected to take most,
-// beside the others with what they are expected to take, or none of them is left.
-// account is the run's, whose own data does not count. The caller holds the lock.
-func (pool *Pool) mayStart(account *Account, most int64) bool {
-	runs, bodies := int64(0), int64(0)
-	for other := range pool.large {
-		switch {
-		case other == account:
-		case other.body:
-			bodies += other.data
-		default:
-			runs += max(other.data, other.most)
-		}
-	}
-	if runs == 0 && bodies <= pool.limit/alwaysShare {
-		return true
-	}
-	return runs+bodies+most+max(pool.saving, pool.largestSave(), pool.batch()) <= pool.limit
-}
-
-// roomCall is who is told once there is room.
-type roomCall struct {
-	most int64
-	call func()
-}
-
-// WhenRoom calls call once a run that was told ErrBusy may start. Only the last one
-// who asked is told, and until then no other run starts with much.
-func (pool *Pool) WhenRoom(most int64, call func()) {
-	pool.mu.Lock()
-	defer pool.mu.Unlock()
-	pool.waitsForRoom = &roomCall{most: most, call: call}
-	pool.settle()
-}
-
-// tellRoom is the end of settle.
-func (pool *Pool) tellRoom() {
-	if waits := pool.waitsForRoom; waits != nil && pool.mayStart(nil, waits.most) {
-		pool.waitsForRoom = nil
-		go waits.call()
-	}
-}
-
 // Give takes back what Take or Hold added.
 func (account *Account) Give(bytes int64) { account.Hold(-bytes) }
 
@@ -622,6 +537,9 @@ func (pool *Pool) settle() {
 		saves = max(saves, waiting.bytes)
 	}
 	give := func(waiting *waiter) bool {
+		if waiting.account.makesRoom() {
+			return false
+		}
 		account, ask := waiting.account, waiting.asks(max(saves, pool.saving))
 		account.giveWay(ask, saves)
 		data := pool.data + ask.Data - ask.Back

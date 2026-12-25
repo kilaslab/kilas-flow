@@ -194,8 +194,8 @@ func (body *Body) Keep(bytes int64) {
 
 // Run hands what the body holds to the run that is made of it, which closes the
 // account. came is how much that is; the body holds nothing then. Where there is no
-// room for such a run (see Start), or one waits for that already, it reports false
-// and the body keeps it: the run is to wait without it, in the queue.
+// room for such a run (see Start) it reports false and the body keeps it: the run is
+// to wait without it, in the queue.
 func (body *Body) Run() (account *Account, came int64, handed bool) {
 	if body == nil {
 		return nil, 0, true
@@ -204,7 +204,7 @@ func (body *Body) Run() (account *Account, came int64, handed bool) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
 	came = body.bytes
-	if came > small && (pool.waitsForRoom != nil || !pool.mayStart(body.account, StartNeeds*came)) {
+	if came > small && !pool.mayStart(body.account, StartNeeds*came) {
 		return nil, 0, false
 	}
 	account = body.account
@@ -293,7 +293,7 @@ func (pool *Pool) settleBodies() {
 		}
 		more := waiting.bytes - body.bytes
 		always := lines.held[arriving]+lines.held[reading]+more <= pool.limit/alwaysShare
-		if !always && (len(pool.asking) > 0 || pool.waitsForRoom != nil || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
+		if !always && (len(pool.asking) > 0 || pool.madeFor != "" || pool.data+max(pool.saving, pool.largestSave())+more > pool.limit) {
 			return false
 		}
 		body.put(at, waiting.bytes)

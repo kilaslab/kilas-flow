@@ -1,0 +1,332 @@
+package engine_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
+)
+
+// works starts so many workers, and stops them before the test ends.
+func (setup *limited) works(t *testing.T, workers int) {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	if err := setup.service.Start(ctx, workers); err != nil {
+		t.Fatal(err)
+	}
+	service := setup.service
+	t.Cleanup(func() {
+		stop()
+		drained, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := service.Drain(drained); err != nil {
+			t.Errorf("Drain() error = %v", err)
+		}
+	})
+}
+
+// ends waits until the run is over, and is how long it was in the queue and at work.
+func (setup *limited) ends(t *testing.T, run string, within time.Duration) time.Duration {
+	t.Helper()
+	for began := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		if record := setup.read(t, run); ended(record) {
+			if record.Status != execution.StatusSucceeded {
+				t.Errorf("the run is %s with %s", record.Status, record.Error)
+			}
+			return record.FinishedAt.Sub(record.StartedAt)
+		} else if time.Since(began) > within {
+			t.Fatalf("the run is still %s after %s", record.Status, within)
+		}
+	}
+}
+
+// A run that waits for memory holds up nobody else, whatever their input: they are
+// claimed, and go back on their own if they have to.
+func TestARunWithoutRoomHoldsUpNoOther(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Ordinary", "after test.little"))
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	_, much := largeInput(40_000)
+	setup.works(t, 4)
+	var large []string
+	for range 6 {
+		large = append(large, setup.queueWith(t, id, much))
+	}
+	for began := time.Now(); setup.service.PutBackForTest() < len(large); time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("%d of %d large runs were put back", setup.service.PutBackForTest(), len(large))
+		}
+	}
+	_, objects := largeInput(3000)
+	inputs := []json.RawMessage{objects, json.RawMessage(`{"text":"` + strings.Repeat("x", 20_000) + `"}`), json.RawMessage(`{}`)}
+	for index := range 30 {
+		run := setup.queueWith(t, id, inputs[index%len(inputs)])
+		if took := setup.ends(t, run, 5*time.Second); took > 2*time.Second {
+			t.Errorf("run %d took %s", index, took)
+		}
+	}
+	for _, run := range large {
+		if record := setup.read(t, run); record.Status != execution.StatusQueued {
+			t.Errorf("without room a large run is %s", record.Status)
+		}
+	}
+	other.Close()
+	for _, run := range large {
+		setup.ends(t, run, 20*time.Second)
+	}
+	if known := setup.service.PutBackForTest(); known != 0 {
+		t.Errorf("%d runs that are over are still known", known)
+	}
+}
+
+// Many runs that begin with little and then hold much could keep a large one waiting
+// for good. Once it has waited for a while they wait for it.
+func TestALargeRunBeginsAmongManyThatGrow(t *testing.T) {
+	defer engine.RoomAfterForTest(time.Second)()
+	setup := newLimited(t, 64*megabyte)
+	// At every moment one of these has its 3 MB.
+	setup.between = func(context.Context) error { time.Sleep(200 * time.Millisecond); return nil }
+	grows, large := setup.save(t, chainOf("Grows", "some test.fill 3", "hold test.pause")), setup.save(t, chainOf("Large", "after test.little"))
+	setup.works(t, 4)
+	stop, stopped := make(chan struct{}), make(chan int)
+	go func() {
+		queued := 0
+		for ; ; queued++ {
+			select {
+			case <-stop:
+				stopped <- queued
+				return
+			case <-time.After(40 * time.Millisecond):
+				setup.queue(t, grows)
+			}
+		}
+	}()
+	time.Sleep(300 * time.Millisecond)
+	_, much := largeInput(40_000)
+	run := setup.queueWith(t, large, much)
+	took := setup.ends(t, run, 15*time.Second)
+	close(stop)
+	t.Logf("it took %s, beside %d others", took, <-stopped)
+	if took < 500*time.Millisecond {
+		t.Error("the run did not have to wait, so this test says little")
+	}
+	for began := time.Now(); setup.pool.Taken() > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Since(began) > 30*time.Second {
+			t.Fatal("the others do not end")
+		}
+	}
+}
+
+// A run is this worker's while its data is read, however long that takes.
+func TestARunIsNotTakenOverWhileItsDataIsRead(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.lease = 300 * time.Millisecond
+	first := setup.serve(t, setup.pool, "slow")
+	second := setup.serve(t, nil, "other")
+	setup.service = first
+	var after atomic.Int64
+	setup.between = func(context.Context) error { after.Add(1); return nil }
+	run := setup.queue(t, setup.save(t, chainOf("Waits", "hold test.hold", "send test.pause")))
+	setup.together(t, 1)
+	time.Sleep(100 * time.Millisecond)
+	if _, err := first.SweepWaits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var reads atomic.Int64
+	setup.store.checkpoint = func(uint) error {
+		if reads.Add(1) == 1 {
+			time.Sleep(4 * setup.lease)
+		}
+		return nil
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := first.RunOnce(context.Background()); err != nil {
+			t.Errorf("RunOnce() error = %v", err)
+		}
+	}()
+	for reads.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	for waiting := true; waiting; {
+		select {
+		case <-done:
+			waiting = false
+		case <-time.After(20 * time.Millisecond):
+			if _, err := second.RunOnce(t.Context()); err != nil {
+				t.Errorf("RunOnce() error = %v", err)
+			}
+		}
+	}
+	setup.ends(t, run, time.Second)
+	if after.Load() != 1 {
+		t.Errorf("the step after the wait ran %d times", after.Load())
+	}
+}
+
+// A run that has lost its lease while its data was read does nothing more.
+func TestARunThatWasTakenOverWhileItsDataWasReadDoesNothing(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	var after atomic.Int64
+	setup.between = func(context.Context) error { after.Add(1); return nil }
+	run := setup.queue(t, setup.save(t, chainOf("Waits", "hold test.hold", "send test.pause")))
+	setup.together(t, 1)
+	time.Sleep(100 * time.Millisecond)
+	if _, err := setup.service.SweepWaits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	setup.store.checkpoint = func(uint) error {
+		defer time.Sleep(2 * setup.lease)
+		return setup.db.Exec("UPDATE executions SET lease_owner = 'somebody', lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(time.Hour), run).Error
+	}
+	setup.lease = 100 * time.Millisecond
+	setup.serve(t, setup.pool, "slow")
+	if _, err := setup.service.RunOnce(t.Context()); err != nil {
+		t.Errorf("RunOnce() error = %v", err)
+	}
+	if after.Load() != 0 {
+		t.Error("a step ran though another worker has the run")
+	}
+	setup.idle(t)
+	// Nor is it left to the next test.
+	setup.store.checkpoint = nil
+	if err := setup.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Second), run).Error; err != nil {
+		t.Fatal(err)
+	}
+	setup.together(t, 1)
+	if after.Load() != 1 {
+		t.Errorf("the next worker did %d steps", after.Load())
+	}
+}
+
+// Whoever is told that there is room gets it. A run that goes on with more than fits
+// beside a body was told so again and again.
+func TestARunThatIsToldOfRoomGetsIt(t *testing.T) {
+	setup := newLimited(t, 256*megabyte)
+	text := json.RawMessage(`{"text":"` + strings.Repeat("x", 14*megabyte) + `"}`)
+	run := setup.queueWith(t, setup.save(t, chainOf("Goes on", "hold test.hold", "after test.little")), text)
+	setup.together(t, 1)
+	time.Sleep(100 * time.Millisecond)
+	if _, err := setup.service.SweepWaits(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	setup.pool = runmemory.New(64*megabyte, true)
+	setup.serve(t, setup.pool, "smaller")
+	body := setup.pool.Body("others", nil)
+	if err := body.Read(t.Context(), 8*megabyte); err != nil {
+		t.Fatal(err)
+	}
+	var back atomic.Int64
+	setup.store.checkpoint = func(uint) error { body.Close(); return nil }
+	setup.store.putBack = func(execution.Record) error { back.Add(1); return nil }
+	setup.works(t, 1)
+	// Its next step may be too much for this server. This is about it getting there.
+	for began := time.Now(); !ended(setup.read(t, run)); time.Sleep(5 * time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("the run was put back %d times", back.Load())
+		}
+	}
+	if back.Load() > 1 {
+		t.Errorf("the run was put back %d times", back.Load())
+	}
+}
+
+// A worker that ends between the claim and putting the run back leaves it to the
+// next, as at any other time.
+func TestARunWhoseWorkerEndsBeforePuttingItBackIsTakenOver(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.lease = 200 * time.Millisecond
+	setup.serve(t, setup.pool, "ends")
+	var ran atomic.Int64
+	setup.between = func(context.Context) error { ran.Add(1); return nil }
+	_, much := largeInput(40_000)
+	run := setup.queueWith(t, setup.save(t, chainOf("Large", "once test.pause")), much)
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	gone := errors.New("the worker is gone")
+	setup.store.putBack = func(execution.Record) error { return gone }
+	if _, err := setup.service.RunOnce(t.Context()); !errors.Is(err, gone) {
+		t.Fatalf("RunOnce() error = %v", err)
+	}
+	setup.store.putBack = nil
+	setup.serve(t, setup.pool, "next")
+	setup.works(t, 2)
+	time.Sleep(3 * setup.lease)
+	if record := setup.read(t, run); ended(record) || ran.Load() != 0 {
+		t.Errorf("without room the run is %s and did %d steps", record.Status, ran.Load())
+	}
+	other.Close()
+	setup.ends(t, run, 10*time.Second)
+	if ran.Load() != 1 {
+		t.Errorf("its step ran %d times", ran.Load())
+	}
+}
+
+// Who cancels a run that waits for memory has it cancelled at once.
+func TestARunThatWaitsForMemoryIsCancelled(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	_, much := largeInput(40_000)
+	run := setup.queueWith(t, setup.save(t, chainOf("Large", "after test.little")), much)
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	defer other.Close()
+	setup.together(t, 1)
+	if record, err := setup.service.Cancel(t.Context(), setup.tenant, run); err != nil || record.Status != execution.StatusCancelled {
+		t.Errorf("the run is %s, %v", record.Status, err)
+	}
+	// While it is claimed the worker that puts it back sees to it.
+	again := setup.queueWith(t, setup.save(t, chainOf("Large again", "after test.little")), much)
+	setup.store.putBack = func(record execution.Record) error {
+		_, err := setup.executions.Cancel(t.Context(), setup.tenant, record.ID)
+		return err
+	}
+	setup.together(t, 1)
+	if record := setup.read(t, again); record.Status != execution.StatusCancelled {
+		t.Errorf("the run that was cancelled meanwhile is %s", record.Status)
+	}
+}
+
+// The time to queue a run can be up before or after it was stored. Whoever sent it is
+// not told that it was refused when it is there.
+func TestARunIsQueuedAfterItsTimeWasUp(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Late", "after test.little"))
+	stored, err := setup.workflows.Get(t.Context(), setup.tenant, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := repository.WebhookBinding{TenantID: setup.tenant.ID, WorkflowID: id, WorkflowVersionID: stored.ActiveVersion.ID, NodeID: "manual"}
+	for _, late := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		setup.store.queued = func(stored bool) error {
+			if stored != late {
+				return nil
+			}
+			<-ctx.Done()
+			return errors.New("interrupted")
+		}
+		record, err := setup.service.QueueWebhook(ctx, binding, json.RawMessage(`{}`))
+		cancel()
+		if late && (err != nil || record.ID == "" || record.TenantID != setup.tenant.ID) {
+			t.Errorf("a run that is stored was refused: %+v, %v", record, err)
+		} else if !late && !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("QueueWebhook() = %q, %v, want that the time was up", record.ID, err)
+		}
+	}
+	setup.store.queued = nil
+	setup.together(t, 1)
+	page, err := setup.executions.List(t.Context(), setup.tenant, repository.ExecutionFilter{WorkflowID: id})
+	if err != nil || len(page.Records) != 1 {
+		t.Errorf("%d runs are queued, want one, %v", len(page.Records), err)
+	}
+}

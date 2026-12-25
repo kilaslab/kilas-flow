@@ -1041,7 +1041,7 @@ func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository
 	// Logged rather than only answered: the caller gets a generic 500 on
 	// purpose, and without this the cause — a workflow that fails to compile, a
 	// version that was archived — is invisible to the operator.
-	if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+	if unexpected(err) {
 		handler.logger.Error("a webhook delivery could not be queued",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 	}

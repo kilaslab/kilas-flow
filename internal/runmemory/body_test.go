@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -211,17 +212,12 @@ func TestARunHasWhatItsBodyHad(t *testing.T) {
 	}
 	third.Close()
 
-	// One from the queue goes back there, and nobody passes it.
+	// One from the queue goes back there, until there is room.
 	queued, room := pool.Account(), make(chan struct{}, 1)
 	if err := queued.Start(15 * mb); !errors.Is(err, ErrBusy) {
 		t.Errorf("a second run started with much: %v", err)
 	}
-	pool.WhenRoom(StartNeeds*15*mb, func() { room <- struct{}{} })
-	fourth, _, handed := start(2 * mb)
-	if handed {
-		t.Error("a run started ahead of one that waits in the queue")
-	}
-	fourth.Close()
+	pool.WhenRoom("queued", StartNeeds*15*mb, time.Now(), func() { room <- struct{}{} })
 	select {
 	case <-room:
 		t.Error("there was no room yet")
@@ -369,7 +365,7 @@ func oneRequest(ctx context.Context, random *rand.Rand, pool *Pool) bool {
 		account = pool.Account()
 		for errors.Is(account.Start(made), ErrBusy) {
 			room := make(chan struct{})
-			pool.WhenRoom(StartNeeds*made, func() { close(room) })
+			pool.WhenRoom(strconv.FormatUint(random.Uint64(), 36), StartNeeds*made, time.Now(), func() { close(room) })
 			select {
 			case <-room:
 			case <-time.After(20 * time.Millisecond):

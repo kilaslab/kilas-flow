@@ -138,7 +138,7 @@ func TestARunThatGoesOnIsNeverTooMuch(t *testing.T) {
 			t.Fatalf("beside another it was given %d MB, %v", second.Data()>>20, err)
 		}
 		room := make(chan struct{}, 2)
-		pool.WhenRoom(160*mb, func() { room <- struct{}{} })
+		pool.WhenRoom("goes on", 160*mb, time.Now(), func() { room <- struct{}{} })
 		synctest.Wait()
 		if len(room) != 0 {
 			t.Fatal("there is no room yet")

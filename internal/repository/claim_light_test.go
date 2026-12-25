@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -41,7 +43,7 @@ func TestARunIsPutBackWhereItWas(t *testing.T) {
 			var record execution.Record
 			var err error
 			if until := time.Now().UTC().Add(lease); text > 0 {
-				record, _, _, err = store.ClaimNextLight(ctx, "worker", until, text)
+				record, _, _, err = store.ClaimNextOf(ctx, "worker", until, repository.ClaimOf{Text: text})
 			} else {
 				record, _, _, err = store.ClaimNext(ctx, "worker", until)
 			}
@@ -114,11 +116,72 @@ func TestARunWithALargeCheckpointIsNotLight(t *testing.T) {
 			t.Fatal(err)
 		}
 		until := time.Now().UTC().Add(time.Minute)
-		if got, _, found, err := store.ClaimNextLight(ctx, "worker", until, 1000); err != nil || found {
+		if got, _, found, err := store.ClaimNextOf(ctx, "worker", until, repository.ClaimOf{Text: 1000}); err != nil || found {
 			t.Errorf("a run with much to go on with was claimed as a small one: %q, %v", got.ID, err)
 		}
-		if got, _, _, err := store.ClaimNextLight(ctx, "worker", until, 4000); err != nil || got.ID != record.ID {
+		if got, _, _, err := store.ClaimNextOf(ctx, "worker", until, repository.ClaimOf{Text: 4000}); err != nil || got.ID != record.ID {
 			t.Errorf("claimed %q, %v, want %s", got.ID, err, record.ID)
+		}
+	})
+}
+
+// A run is cancelled whatever a worker does with it in that moment.
+func TestARunThatIsPutBackMeanwhileIsCancelled(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := t.Context()
+		tenant, store, record := queueAndClaimWaitFixture(t, db, "drv-light-cancel", "drv_wf_light_cancel")
+		// Between the look at the run and the write.
+		once := false
+		if err := db.Callback().Query().After("gorm:query").Register("put back", func(*gorm.DB) {
+			if !once {
+				once = true
+				if back, err := store.PutBack(ctx, tenant, record); err != nil || !back {
+					t.Errorf("PutBack() = %v, %v", back, err)
+				}
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cancelled, err := store.Cancel(ctx, tenant, record.ID)
+		if err != nil || !once || cancelled.Status != execution.StatusCancelled {
+			t.Errorf("Cancel() = %s, %v", cancelled.Status, err)
+		}
+	})
+}
+
+// A claim passes over runs, but not over one that is to be cancelled.
+func TestAClaimPassesOverRuns(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := t.Context()
+		tenant, store, record := queueAndClaimWaitFixture(t, db, "drv-light-over", "drv_wf_light_over")
+		other := queueOneNodeExecution(t, db, tenant, "drv_wf_light_over_other")
+		if back, err := store.PutBack(ctx, tenant, record); err != nil || !back {
+			t.Fatalf("PutBack() = %v, %v", back, err)
+		}
+		until := time.Now().UTC().Add(-time.Second)
+		claim := func(of repository.ClaimOf) string {
+			t.Helper()
+			got, _, _, err := store.ClaimNextOf(ctx, "worker", until, of)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.ID
+		}
+		if got := claim(repository.ClaimOf{Except: []string{record.ID, other.ID}}); got != "" {
+			t.Errorf("claimed %q, and both were to be passed over", got)
+		}
+		if got := claim(repository.ClaimOf{Only: other.ID}); got != other.ID {
+			t.Errorf("claimed %q, want %s", got, other.ID)
+		}
+		// Its lease has run out, so it can be taken over.
+		if _, err := store.Cancel(ctx, tenant, other.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := claim(repository.ClaimOf{Except: []string{record.ID, other.ID}}); got != other.ID {
+			t.Errorf("claimed %q, want %s, which is being cancelled", got, other.ID)
+		}
+		if got := claim(repository.ClaimOf{}); got != record.ID {
+			t.Errorf("claimed %q, want %s", got, record.ID)
 		}
 	})
 }

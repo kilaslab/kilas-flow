@@ -127,7 +127,8 @@ default 60% of the container's memory.
   workflow whose last runs were that small are answered while large runs wait. Its first run after
   the server starts, and runs from the queue, such as scheduled ones, can wait behind them.
 - A run from the queue begins once there is memory for its input. Until then it keeps its place
-  there, and small runs go first.
+  there and others go ahead. When it has waited for 30 seconds, new runs with much data wait for
+  it at times, up to 30 seconds each time.
 
 This much data, in MB, went through a single run, by the container's memory:
 

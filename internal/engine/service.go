@@ -32,10 +32,10 @@ import (
 // these repository-shaped operations.
 type ExecutionStore interface {
 	ClaimNext(context.Context, string, time.Time) (execution.Record, workflow.Document, bool, error)
-	// ClaimNextLight is ClaimNext without the runs that start with more text than
-	// that, and PutBack undoes a claim whose run has not begun. It reports false
-	// when the run is not the worker's any more, or is being cancelled.
-	ClaimNextLight(context.Context, string, time.Time, int64) (execution.Record, workflow.Document, bool, error)
+	// ClaimNextOf is ClaimNext among some of the runs, and PutBack undoes a claim
+	// whose run has not begun. It reports false when the run is not the worker's any
+	// more, or is being cancelled.
+	ClaimNextOf(context.Context, string, time.Time, repository.ClaimOf) (execution.Record, workflow.Document, bool, error)
 	PutBack(context.Context, repository.TenantScope, execution.Record) (bool, error)
 	QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
@@ -417,7 +417,7 @@ func (service *Service) DiscardBinaries(tenantID, executionID string) error {
 // the application worker loop and deterministic integration tests share the
 // exact same processing path.
 func (service *Service) RunOnce(ctx context.Context) (bool, error) {
-	return service.runOnce(ctx, ctx, service.workerID)
+	return service.runOnce(ctx, ctx, service.workerID, service.shortage.claimOf())
 }
 
 // Get reads the durable execution record and its deterministic node-run log. A
@@ -497,7 +497,7 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
-func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string, of repository.ClaimOf) (worked bool, err error) {
 	var place *runPlace
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
@@ -521,9 +521,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	claim := service.executions.ClaimNext
-	if service.shortage.now() {
+	if !of.Any() {
 		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
-			return service.executions.ClaimNextLight(ctx, workerID, leaseUntil, lightRun)
+			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
 		}
 	}
 	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
@@ -532,28 +532,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	}
 	if place != nil {
 		place.workflow = record.WorkflowID
-	}
-	// A database that took most of the lease to answer the claim may have given
-	// the run to another worker since. The first step waits until that is known.
-	for lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3; {
-		until := time.Now().Add(lease)
-		held, err := service.renewClaim(ctx, record, until)
-		switch {
-		case err == nil && !held:
-			return true, nil
-		case err == nil:
-			leaseUntil = until
-		case ctx.Err() != nil:
-			return true, err
-		default:
-			// Nothing has run yet, and giving the run up would cost it one of its
-			// attempts. The database says in the end whose it is.
-			service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
-			select {
-			case <-ctx.Done():
-			case <-time.After(lease / 12):
-			}
-		}
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -603,6 +581,17 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// executions have no wait rows and read as not-found, which simply means
 	// a fresh run. Anything else fails the claim loudly rather than running
 	// the graph from the start and firing every non-idempotent node twice.
+	//
+	// Reading it, and its data, can take longer than the lease. So the lease is
+	// renewed from here until this worker has settled the execution: through the
+	// run, and through the trace write that used to fall outside the lease. Losing
+	// the fence ends the run. The execution has been reclaimed, so it is somebody
+	// else's work now, and every node this one still executed would be a side effect
+	// performed twice.
+	fence, lost := context.WithCancel(context.Background())
+	defer lost()
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, lost)
+	defer heartbeat.Stop()
 	resumeState, err := service.loadResumeState(claimedCtx, tenant, record.ID)
 	if err != nil {
 		return true, err
@@ -610,6 +599,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	admitted, need, err := service.admit(runmemory.With(claimedCtx, account), record, resumeState)
 	if errors.Is(err, errNotNow) {
 		account.Close()
+		heartbeat.Stop()
 		settled, err := service.putBack(claimedCtx, record, need)
 		if err != nil || settled {
 			return true, err
@@ -620,6 +610,13 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		// Not the run's failure: it is tried again when the lease runs out.
 		return true, err
 	}
+	// A database that took most of the lease to answer the claim, or these reads, may
+	// have given the run to another worker since. The first step waits until that is
+	// known.
+	if held, err := heartbeat.confirm(ctx); !held {
+		return true, err
+	}
+	service.shortage.done(record.ID)
 	// The claim is the one moment queue latency is knowable: StartedAt is the
 	// queue time, and this is the first instant a worker began it.
 	if service.metrics != nil {
@@ -659,13 +656,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	service.activeMu.Lock()
 	service.active[record.ID] = cancel
 	service.activeMu.Unlock()
-	// Renewed from the moment the claim lands until this worker has settled the
-	// execution — through the run, and through the trace write that used to
-	// fall outside the lease. Losing the fence cancels the run: the execution
-	// has been reclaimed, so it is somebody else's work now, and every node
-	// this one still executed would be a side effect performed twice.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, cancel)
-	defer heartbeat.Stop()
+	defer context.AfterFunc(fence, cancel)()
 	// Cross-process cancellation floor. Cancel persists cancelling in the
 	// row; a holder in another process finds it here and interrupts the run
 	// between nodes (see the runner's ctx check), without waiting for the
@@ -701,14 +692,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	service.activeMu.Unlock()
 	cancel()
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
-}
-
-// renewClaim renews the lease of a run that has not started. A drain does not
-// interrupt it.
-func (service *Service) renewClaim(ctx context.Context, record execution.Record, until time.Time) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, until.UTC())
 }
 
 // guarded runs an execution on a goroutine of its own, so that nothing its
@@ -972,6 +955,24 @@ func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, 
 		}
 	}
 	return held, nil
+}
+
+// confirm renews the lease if less than half of it is left, however long that takes,
+// and reports whether the execution is still this worker's. Nothing of it may have run
+// yet: giving it up would cost it one of its attempts, and going on without knowing
+// could do it twice.
+func (beat *leaseHeartbeat) confirm(ctx context.Context) (bool, error) {
+	for {
+		held, err := beat.renew(context.WithoutCancel(ctx), true)
+		if err == nil || ctx.Err() != nil {
+			return held, err
+		}
+		beat.service.log.Debug("execution lease renewal failed", "execution", beat.executionID, "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(beat.service.leaseDurationOrDefault() / 12):
+		}
+	}
 }
 
 // renewOverdueLeases renews the leases of this process that its heartbeats
@@ -1604,6 +1605,13 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			}()
 		}
 		go service.pollQueue(claimCtx, maxConcurrent)
+		if service.memory != nil {
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.makeRoom(claimCtx, runCtx)
+			}()
+		}
 		// The sweep re-queues and fails waits: new work for the pool, which a
 		// draining process has stopped taking, so it ends with the claiming.
 		go service.sweepLoop(claimCtx)
@@ -1807,7 +1815,7 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		if claimCtx.Err() != nil {
 			return
 		}
-		worked, err := service.runOnce(claimCtx, runCtx, workerID)
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, service.shortage.claimOf())
 		// Logged rather than discarded. This error was assigned to _, and the
 		// silence is what let a PostgreSQL type mismatch repeat every
 		// customer's workflow once a minute without a line anywhere at any
@@ -2085,7 +2093,19 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	if err != nil {
 		return execution.Record{}, err
 	}
-	return service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+	record, err := service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+	if err != nil && ctx.Err() != nil {
+		// The time may have run out after the run was stored. Only here is it known
+		// under which ID.
+		look, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if stored, readErr := service.GetOutline(look, repository.TenantScope{ID: binding.TenantID}, executionID); readErr == nil {
+			service.Wake()
+			return stored, nil
+		}
+		return execution.Record{}, fmt.Errorf("%w: %w", context.Cause(ctx), err)
+	}
+	return record, err
 }
 
 // QueueWebhookClaimed is QueueWebhook under an execution ID the caller minted

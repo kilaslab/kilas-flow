@@ -59,7 +59,7 @@ func (*idleExecutionStore) Get(context.Context, repository.TenantScope, string) 
 	return execution.Record{}, nil
 }
 
-func (*idleExecutionStore) ClaimNextLight(context.Context, string, time.Time, int64) (execution.Record, workflow.Document, bool, error) {
+func (*idleExecutionStore) ClaimNextOf(context.Context, string, time.Time, repository.ClaimOf) (execution.Record, workflow.Document, bool, error) {
 	return execution.Record{}, workflow.Document{}, false, nil
 }
 
