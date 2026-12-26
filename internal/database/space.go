@@ -49,7 +49,14 @@ func Locked(err error) bool {
 	return errors.As(err, &sqlite) && slices.Contains([]int{5, 6}, sqlite.Code()&0xff)
 }
 
-// Refused reports whether the database answered that it did not write, because
-// its disk is full or another program holds its lock. Nothing of the statement or
-// its transaction is stored then, and the same write succeeds later.
-func Refused(err error) bool { return OutOfSpace(err) || Locked(err) }
+// Refused reports whether it is certain that the database did not write, and that this
+// passes: its disk is full, another program holds its lock, it only stands by for
+// another server, or no connection to it was made. Nothing of the statement or its
+// transaction is stored then, and the same write succeeds later. A connection lost on
+// the way is not among them, since the answer to a commit may be what was lost.
+func Refused(err error) bool {
+	var unconnected *pgconn.ConnectError
+	var postgres *pgconn.PgError
+	return OutOfSpace(err) || Locked(err) || errors.As(err, &unconnected) ||
+		(errors.As(err, &postgres) && postgres.Code == "25006") // read_only_sql_transaction
+}

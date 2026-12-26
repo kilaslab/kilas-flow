@@ -47,3 +47,22 @@ func TestOutOfSpaceKnowsAFullDisk(t *testing.T) {
 		t.Error("an error without a code was taken for a full disk")
 	}
 }
+
+func TestRefusedIsOnlyWhatIsSurelyNotWritten(t *testing.T) {
+	_, unconnected := pgconn.Connect(t.Context(), "postgres://nobody@127.0.0.1:1/none?sslmode=disable&connect_timeout=2")
+	for name, test := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"no connection":         {fmt.Errorf("queue: %w", unconnected), true},
+		"a standby":             {&pgconn.PgError{Code: "25006"}, true},
+		"a full disk":           {&pgconn.PgError{Code: "53100"}, true},
+		"a connection lost":     {io.ErrUnexpectedEOF, false},
+		"a server that stops":   {&pgconn.PgError{Code: "57P01"}, false},
+		"a write it can't take": {&pgconn.PgError{Code: "22003"}, false},
+	} {
+		if got := database.Refused(test.err); got != test.want {
+			t.Errorf("%s: Refused(%v) = %v, want %v", name, test.err, got, test.want)
+		}
+	}
+}

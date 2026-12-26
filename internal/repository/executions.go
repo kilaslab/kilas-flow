@@ -571,6 +571,7 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		Input: inputPayload, Output: []byte("null"), Error: []byte("null"), StartedAt: time.Now().UTC(),
 	}
 	var record execution.Record
+	committing := false
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Re-reading the workflow inside the transaction is what stops a
 		// deactivation racing a queued trigger into an execution nobody wanted.
@@ -594,9 +595,16 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if record.CustomData, err = createStartCustomData(ctx, tx, tenant.ID, executionID); err != nil {
 			return err
 		}
-		return atcommit.Run(ctx, tx, record)
+		err := atcommit.Run(ctx, tx, record)
+		committing = err == nil
+		return err
 	})
 	if err != nil {
+		if !committing && ConnectionLost(err) {
+			// Without a commit nothing is queued, which cannot be told of one whose
+			// answer was lost.
+			err = fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 		return execution.Record{}, err
 	}
 	store.wakes.executionQueued(store.db, tenant.ID, executionID)
