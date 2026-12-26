@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 const megabyte = 1 << 20
@@ -230,6 +231,44 @@ func TestAnUpdateCountsItsRowsOnce(t *testing.T) {
 			updated, err := eng.Update(ctx, "tenant-1", id, nil, map[string]any{"note": strings.Repeat("y", 2000)}, false)
 			if err != nil || updated.Matched != 3000 || len(updated.Rows) != 3000 || updated.Rows[0]["note"] != strings.Repeat("y", 2000) {
 				t.Errorf("updated %+v, error %v", updated, err)
+			}
+		})
+	}
+}
+
+// The zone of the server changes neither what a step asks for its rows nor what the
+// engine asks for them once the step is over.
+func TestRowsCountTheSameInEveryZone(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip(err)
+	}
+	before := time.Local
+	t.Cleanup(func() { time.Local = before })
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			id := tableOf(t, eng, notes(2000, 300)...)
+			count := func(zone *time.Location) (asked, fresh int64) {
+				time.Local = zone
+				account := runmemory.New(64*megabyte, false).Account()
+				defer account.Close()
+				ctx, step := runmemory.Begin(t.Context(), account)
+				page, err := eng.List(ctx, "tenant-1", id, RowQuery{ReturnAll: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				items := make([]workflow.Item, len(page.Rows))
+				for index, row := range page.Rows {
+					items[index].JSON = row
+				}
+				fresh, _ = new(runmemory.Data).Add(workflow.NodeOutput{items})
+				return step.Handed(), fresh
+			}
+			asked, fresh := count(time.UTC)
+			askedThere, freshThere := count(berlin)
+			if askedThere != asked || freshThere != fresh {
+				t.Errorf("the step counts %d bytes and the engine %d, and in Berlin %d and %d", asked, fresh, askedThere, freshThere)
 			}
 		})
 	}

@@ -107,11 +107,7 @@ type rowCount struct {
 
 // cell counts one value of a row, which the database gave as raw.
 func (count *rowCount) cell(name string, col ColumnDef, raw, value any) {
-	size := int64(timeBytes)
-	if _, ok := value.(time.Time); !ok {
-		size = runmemory.Size(value)
-	}
-	text := textOf(raw)
+	size, text := runmemory.Size(value), textOf(raw)
 	switch textIn(col) {
 	case longText:
 		count.long += text
@@ -120,6 +116,9 @@ func (count *rowCount) cell(name string, col ColumnDef, raw, value any) {
 		count.unpacked += size
 	default:
 		text = shortText
+		if _, isTime := value.(time.Time); isTime {
+			text = runmemory.TextOf(value)
+		}
 	}
 	count.size += size
 	count.text += text + int64(len(name)) + aroundName
@@ -156,12 +155,10 @@ func (count *rowCount) expect(all tableText) rowsWeight {
 const (
 	// aroundName is what a value has around its name as JSON.
 	aroundName = 4
-	// shortText is about how long a number or a date is as JSON.
+	// shortText is about how long a number is as JSON.
 	shortText = 12
 	// unpackedText is what JSON takes in memory for each byte, where none was seen yet.
 	unpackedText = 4.0
-	// timeBytes is a time in a row: three words.
-	timeBytes = 24
 )
 
 // tableText is how many rows there are and how much text they have.
