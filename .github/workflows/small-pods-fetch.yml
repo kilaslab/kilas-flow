@@ -14,8 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 8f6d48c7bc8d943d906de47701b65aa01505269a, path: code }
-      - run: docker build -t kilasflow:test code
+        with: { ref: 0800aa6a66d7ea2dadd9030d2cbaad3d3610360d, path: code }
+      - run: |
+          cd code; for i in 1-stream 2-settle; do git apply ../smallpods/patches/$i.patch; docker build -q -t kilasflow:$i .; done
       - run: |
           uname -r; sysctl net.ipv4.tcp_rmem vm.dirty_ratio vm.dirty_background_ratio; lsblk; mount | grep -E ' / |docker'
           cat > /tmp/watch.sh <<'S'
@@ -28,9 +29,7 @@ jobs:
           done
           S
           sudo bash /tmp/watch.sh > /tmp/watch.out 2>/dev/null &
-      - run: python3 -u smallpods/day.py kilasflow:test 128 0.5 pg fetches,fetches,fetches,fetches,fetches,fetches
-        if: always()
-      - run: python3 -u smallpods/day.py kilasflow:test 128 0.5 sqlite fetches,fetches,fetches
+      - run: for i in 1-stream 2-settle; do for d in pg sqlite; do echo "== $i $d"; python3 -u smallpods/day.py kilasflow:$i 128 0.5 $d fetches,fetches,fetches,files_default,files_default; done; done
         if: always()
       - run: sudo dmesg | grep -v audit | tail -400 | cut -c1-220
         if: always()

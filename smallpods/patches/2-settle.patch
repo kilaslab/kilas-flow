@@ -1,0 +1,155 @@
+diff --git a/cmd/kilasflow/main.go b/cmd/kilasflow/main.go
+index 424ac736..530c4f73 100644
+--- a/cmd/kilasflow/main.go
++++ b/cmd/kilasflow/main.go
+@@ -838,6 +838,9 @@ func run(args []string) error {
+ 		if err != nil {
+ 			return fmt.Errorf("configure binary storage: %w", err)
+ 		}
++		if memory > 0 && memory < settledBelow {
++			fileStore.Settle()
++		}
+ 		binaries = fileStore
+ 		// Data table file columns keep their bytes in the same store, under
+ 		// a directory no execution can name. A file is bounded by both
+diff --git a/cmd/kilasflow/memory.go b/cmd/kilasflow/memory.go
+index 983c8ef7..e3ef0999 100644
+--- a/cmd/kilasflow/memory.go
++++ b/cmd/kilasflow/memory.go
+@@ -110,6 +110,10 @@ func finishedHistory(container int64) int {
+ // between runs may take. One that is not kept is compiled again for its next run.
+ const compiledShare = 16
+ 
++// settledBelow is the size of a container that files on their way to the disk could
++// fill.
++const settledBelow = 1 << 30
++
+ // machineMemory is how much memory the machine has, in bytes, as Linux says it
+ // in proc's meminfo, or 0.
+ func machineMemory(proc fs.FS) int64 {
+diff --git a/internal/binary/binary.go b/internal/binary/binary.go
+index 7da635fd..241555c2 100644
+--- a/internal/binary/binary.go
++++ b/internal/binary/binary.go
+@@ -108,6 +108,7 @@ var safeSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+ type FileStore struct {
+ 	root     string
+ 	maxBytes int64
++	settles  bool
+ }
+ 
+ var _ Store = (*FileStore)(nil)
+@@ -150,7 +151,7 @@ func (store *FileStore) Put(scope Scope, name, mediaType string, body io.Reader)
+ 	if err != nil {
+ 		return workflow.BinaryRef{}, fmt.Errorf("create binary payload: %w", err)
+ 	}
+-	written, copyErr := io.Copy(file, io.LimitReader(body, store.maxBytes+1))
++	written, copyErr := store.write(file, io.LimitReader(body, store.maxBytes+1))
+ 	closeErr := file.Close()
+ 	if copyErr != nil || closeErr != nil {
+ 		_ = os.Remove(path)
+diff --git a/internal/binary/datastore_files.go b/internal/binary/datastore_files.go
+index bcb13037..f9b73d7b 100644
+--- a/internal/binary/datastore_files.go
++++ b/internal/binary/datastore_files.go
+@@ -55,7 +55,7 @@ func (store *FileStore) PutDatastoreFile(tenantID, datastoreID string, body io.R
+ 	if err != nil {
+ 		return "", 0, fmt.Errorf("create data table file: %w", err)
+ 	}
+-	written, copyErr := io.Copy(file, io.LimitReader(body, limit+1))
++	written, copyErr := store.write(file, io.LimitReader(body, limit+1))
+ 	closeErr := file.Close()
+ 	if copyErr != nil || closeErr != nil {
+ 		_ = os.Remove(path)
+diff --git a/internal/binary/settle.go b/internal/binary/settle.go
+new file mode 100644
+index 00000000..db970575
+--- /dev/null
++++ b/internal/binary/settle.go
+@@ -0,0 +1,43 @@
++package binary
++
++import (
++	"io"
++	"os"
++)
++
++// settleEvery is how much of a file may be on its way to the disk.
++const settleEvery = 1 << 20
++
++// Settle has the store wait for the disk while it writes files of more than a
++// megabyte. What was written and is not on the disk yet takes memory of the
++// container, and none of it can be let go: with many files on a slow disk that is
++// all of a small container's memory.
++func (store *FileStore) Settle() *FileStore {
++	store.settles = true
++	return store
++}
++
++// write copies body into the file.
++func (store *FileStore) write(file *os.File, body io.Reader) (written int64, err error) {
++	if !store.settles {
++		return io.Copy(file, body)
++	}
++	for {
++		count, err := io.CopyN(file, body, settleEvery)
++		if count > 0 && written > 0 {
++			// The part before this one, which is on its way since the last turn.
++			awaitDisk(file, written-settleEvery, settleEvery)
++		}
++		written += count
++		if err != nil {
++			if err == io.EOF {
++				err = nil
++			}
++			if written > settleEvery {
++				awaitDisk(file, 0, 0)
++			}
++			return written, err
++		}
++		startWriting(file, written-count, count)
++	}
++}
+diff --git a/internal/binary/settle_linux.go b/internal/binary/settle_linux.go
+new file mode 100644
+index 00000000..3ad4f84f
+--- /dev/null
++++ b/internal/binary/settle_linux.go
+@@ -0,0 +1,22 @@
++package binary
++
++import (
++	"os"
++
++	"golang.org/x/sys/unix"
++)
++
++// A file system that can't do this writes in its own time, as it does without it,
++// so neither has an error to tell.
++
++// startWriting has the kernel begin to write a part of the file to the disk.
++func startWriting(file *os.File, from, bytes int64) {
++	_ = unix.SyncFileRange(int(file.Fd()), from, bytes, unix.SYNC_FILE_RANGE_WRITE)
++}
++
++// awaitDisk returns once a part of the file is written, or all from there on where
++// bytes is 0.
++func awaitDisk(file *os.File, from, bytes int64) {
++	_ = unix.SyncFileRange(int(file.Fd()), from, bytes,
++		unix.SYNC_FILE_RANGE_WAIT_BEFORE|unix.SYNC_FILE_RANGE_WRITE|unix.SYNC_FILE_RANGE_WAIT_AFTER)
++}
+diff --git a/internal/binary/settle_other.go b/internal/binary/settle_other.go
+new file mode 100644
+index 00000000..fd077e7d
+--- /dev/null
++++ b/internal/binary/settle_other.go
+@@ -0,0 +1,9 @@
++//go:build !linux
++
++package binary
++
++import "os"
++
++func startWriting(*os.File, int64, int64) {}
++
++func awaitDisk(*os.File, int64, int64) {}

@@ -1,0 +1,260 @@
+diff --git a/internal/safehttp/safehttp.go b/internal/safehttp/safehttp.go
+index ae4d2ed8..2151052c 100644
+--- a/internal/safehttp/safehttp.go
++++ b/internal/safehttp/safehttp.go
+@@ -559,6 +559,44 @@ func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
+ 	return contents, false, nil
+ }
+ 
++// File is a body that goes straight to where files are stored. It ends with an error
++// after MaxResponseBytes, and never as if a part of it were the whole file.
++type File struct {
++	body    io.Reader
++	left    int64
++	tooMuch error
++	// Err is why the body could not be read whole, to tell it from a failure to
++	// store it.
++	Err error
++}
++
++// File reads a body that a step stores and does not keep. what names it in the error
++// for one that is too large.
++func (policy Policy) File(body io.Reader, what string) *File {
++	return &File{body: body, left: policy.responseLimit(), tooMuch: policy.TooLarge(what)}
++}
++
++func (file *File) Read(into []byte) (int, error) {
++	if file.Err != nil {
++		return 0, file.Err
++	}
++	// One byte past the limit is asked for, since that is how it shows.
++	if int64(len(into)) > file.left+1 {
++		into = into[:file.left+1]
++	}
++	count, err := file.body.Read(into)
++	if int64(count) > file.left {
++		file.Err = file.tooMuch
++		return int(file.left), file.Err
++	}
++	file.left -= int64(count)
++	if err != nil && err != io.EOF {
++		err = fmt.Errorf("read response: %w", err)
++		file.Err = err
++	}
++	return count, err
++}
++
+ // ReadResponse is ReadBody for the answer to a request. What a workflow's step
+ // reads this way it keeps, so it counts for the step's run as it comes in.
+ func (policy Policy) ReadResponse(response *http.Response) ([]byte, bool, error) {
+diff --git a/nodes/http.go b/nodes/http.go
+index dfae09db..55efc080 100644
+--- a/nodes/http.go
++++ b/nodes/http.go
+@@ -612,11 +612,18 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
+ 	}
+ 	defer response.Body.Close()
+ 
++	format := textValue(parameters["responseFormat"], "autodetect")
++	responseType := response.Header.Get("Content-Type")
++	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
++	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
++		return executor.storeFile(ir, request, parameters, target, response)
++	}
++
+ 	contents, truncated, err := executor.policy.ReadResponse(response)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
+ 	}
+-	if !boolValue(parameters["neverError"]) && response.StatusCode >= 400 {
++	if failed {
+ 		// The body read above is what the service said went wrong, so the
+ 		// error carries it, with the request it answered.
+ 		return nil, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
+@@ -628,16 +635,14 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
+ 		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
+ 	}
+ 
+-	format := textValue(parameters["responseFormat"], "autodetect")
+-	responseType := response.Header.Get("Content-Type")
+-
+-	if !storesAFile(format, responseType, request.Binaries != nil) {
+-		if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
+-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+-		}
+-		return decodeItems(response, contents, format, responseType, parameters), nil
++	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
++		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+ 	}
++	return decodeItems(response, contents, format, responseType, parameters), nil
++}
+ 
++// storeFile stores the answer as it arrives, so a large file is never in memory.
++func (executor *HTTPExecutor) storeFile(ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
+ 	if request.Binaries == nil {
+ 		// The shared error names the setting and its environment variable,
+ 		// because the node that needed storage is rarely where the mistake was
+@@ -645,7 +650,12 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
+ 		return nil, fmt.Errorf("node %q: %w", ir.Name, binary.ErrNotConfigured)
+ 	}
+ 	fileName := responseFileName(response, target)
+-	reference, err := request.Binaries.Put(fileName, binary.MediaType(mediaType(responseType), fileName, contents), bytes.NewReader(contents))
++	file := executor.policy.File(response.Body, "the response")
++	media, body := binary.Identify(mediaType(response.Header.Get("Content-Type")), fileName, file)
++	reference, err := request.Binaries.Put(fileName, media, body)
++	if file.Err != nil {
++		return nil, fmt.Errorf("node %q: %w", ir.Name, file.Err)
++	}
+ 	if err != nil {
+ 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
+ 	}
+diff --git a/nodes/http_download_test.go b/nodes/http_download_test.go
+new file mode 100644
+index 00000000..dc3c223f
+--- /dev/null
++++ b/nodes/http_download_test.go
+@@ -0,0 +1,144 @@
++package nodes_test
++
++import (
++	"bytes"
++	"context"
++	"io"
++	"io/fs"
++	"net/http"
++	"net/http/httptest"
++	"path/filepath"
++	"runtime"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/kilaslab/kilas-flow/internal/binary"
++	"github.com/kilaslab/kilas-flow/internal/engine"
++	"github.com/kilaslab/kilas-flow/internal/workflow"
++	"github.com/kilaslab/kilas-flow/nodes"
++)
++
++// downloads is a store of files in a folder, whose files can be counted.
++func downloads(t *testing.T) (engine.BinaryStore, func() int) {
++	t.Helper()
++	root := t.TempDir()
++	store, err := binary.NewFileStore(root, 1<<30)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return binary.For(store, "tenant-1", "exec-1"), func() int {
++		files := 0
++		if err := filepath.WalkDir(root, func(_ string, entry fs.DirEntry, err error) error {
++			if err == nil && !entry.IsDir() {
++				files++
++			}
++			return err
++		}); err != nil {
++			t.Fatal(err)
++		}
++		return files
++	}
++}
++
++// A file goes to the store as it arrives and is never in memory whole.
++func TestHTTPRequestDoesNotHoldAFileInMemory(t *testing.T) {
++	const megabytes = 32
++	part := bytes.Repeat([]byte("0123456789abcdef"), 1<<16)
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.Header().Set("Content-Length", strconv.Itoa(megabytes<<20))
++		for range megabytes {
++			if _, err := w.Write(part); err != nil {
++				return
++			}
++		}
++	}))
++	defer server.Close()
++
++	policy := localPolicy()
++	policy.MaxResponseBytes = megabytes << 20
++	store, files := downloads(t)
++	var before runtime.MemStats
++	runtime.ReadMemStats(&before)
++	output, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(),
++		httpNode(map[string]any{"method": "GET", "url": server.URL + "/film.bin", "responseFormat": "file"}),
++		workflow.NodeInput{}, engine.Request{Binaries: store})
++	if err != nil {
++		t.Fatalf("Execute() error = %v", err)
++	}
++	var after runtime.MemStats
++	runtime.ReadMemStats(&after)
++	if taken := (after.TotalAlloc - before.TotalAlloc) >> 20; taken > megabytes/4 {
++		t.Errorf("%d MB were taken for a file of %d MB", taken, megabytes)
++	}
++	reference := output[0][0].Binary["data"]
++	if reference.Size != megabytes<<20 || files() != 1 {
++		t.Fatalf("stored %+v, %d files", reference, files())
++	}
++	stored, _, err := store.Get(reference.ID)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer stored.Close()
++	if contents, err := io.ReadAll(stored); err != nil || !bytes.Equal(contents, bytes.Repeat(part, megabytes)) {
++		t.Errorf("the stored file is not what was sent (%v)", err)
++	}
++}
++
++// A download that does not end well is an error and leaves no part of itself.
++func TestHTTPRequestLeavesNoPartOfAFileBehind(t *testing.T) {
++	t.Parallel()
++
++	part := strings.Repeat("x", 1<<20)
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("Content-Type", "application/zip")
++		if r.URL.Path != "/large" {
++			w.Header().Set("Content-Length", strconv.Itoa(3<<20))
++		}
++		_, _ = io.WriteString(w, part)
++		w.(http.Flusher).Flush()
++		switch r.URL.Path {
++		case "/large":
++			for r.Context().Err() == nil { // Ends when the step hangs up.
++				if _, err := io.WriteString(w, part); err != nil {
++					return
++				}
++			}
++		case "/cancelled":
++			<-r.Context().Done()
++		case "/broken":
++			panic(http.ErrAbortHandler)
++		}
++	}))
++	defer server.Close()
++
++	policy := localPolicy()
++	policy.MaxResponseBytes = 4 << 20
++	for path, want := range map[string]string{
++		"/large":     "the response is larger than the 4194304 bytes this server reads",
++		"/broken":    "read response: unexpected EOF",
++		"/cancelled": "read response: context canceled",
++	} {
++		ctx, cancel := context.WithCancel(context.Background())
++		store, files := downloads(t)
++		if path == "/cancelled" {
++			go func() {
++				for ctx.Err() == nil && files() == 0 {
++					time.Sleep(time.Millisecond)
++				}
++				cancel()
++			}()
++		}
++		output, err := nodes.NewHTTPExecutor(policy).Execute(ctx,
++			httpNode(map[string]any{"method": "GET", "url": server.URL + path}),
++			workflow.NodeInput{}, engine.Request{Binaries: store})
++		cancel()
++		if err == nil || !strings.Contains(err.Error(), want) {
++			t.Errorf("%s: %v, %v; want an error with %q", path, output, err, want)
++		}
++		if left := files(); left != 0 {
++			t.Errorf("%s: %d files were left behind", path, left)
++		}
++	}
++}
