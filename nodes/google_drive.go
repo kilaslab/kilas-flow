@@ -592,7 +592,7 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 	}
 	// The type goes with the file, or Drive keeps a picture or a PDF as a file
 	// of no kind, which it neither shows nor searches.
-	meta := map[string]any{"name": name, "mimeType": driveMediaType(reference)}
+	meta := map[string]any{"name": name, "mimeType": driveFileType(reference)}
 	if folder := driveParentID(ir, item); folder != "" {
 		meta["parents"] = []string{folder}
 	}
@@ -613,6 +613,13 @@ func driveMediaType(reference workflow.BinaryRef) string {
 		return "application/octet-stream"
 	}
 	return reference.MediaType
+}
+
+// driveFileType is the type Drive files the upload under, which takes no
+// parameters such as a charset.
+func driveFileType(reference workflow.BinaryRef) string {
+	mediaType, _, _ := strings.Cut(driveMediaType(reference), ";")
+	return strings.TrimSpace(mediaType)
 }
 
 // driveInputFile reads the item's file that an upload or an update sends.

@@ -545,6 +545,14 @@ func TestGoogleDriveUploadNamesTheKindOfFile(t *testing.T) {
 	if fake.calls[0].body["mimeType"] != "application/pdf" || fake.calls[1].mediaType != "application/pdf" {
 		t.Errorf("sent %v, then %s, want a PDF both times", fake.calls[0].body, fake.calls[1].mediaType)
 	}
+	table, err := store.Put("a.csv", "text/csv; charset=utf-8", strings.NewReader("a,b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.run(t, map[string]any{"operation": "upload"}, workflow.Item{Binary: map[string]workflow.BinaryRef{"data": table}}, store)
+	if calls := fake.calls[len(fake.calls)-2:]; calls[0].body["mimeType"] != "text/csv" || calls[1].mediaType != "text/csv; charset=utf-8" {
+		t.Errorf("sent %v, then %s, want the plain type on the file", calls[0].body, calls[1].mediaType)
+	}
 	fake.run(t, map[string]any{"operation": "createFromText", "content": "hello"}, item, store)
 	if upload := fake.lastCall(t); upload.mediaType != "text/plain; charset=utf-8" {
 		t.Errorf("text went as %s", upload.mediaType)
