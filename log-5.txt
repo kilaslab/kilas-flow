@@ -1,0 +1,20 @@
+
+Running 16 tests using 3 workers, shard 5 of 8
+
+[1/16] tests/fields-not-json.spec.ts:166:3 › Indonesian, 390 px › emptying the only name keeps its field, and removing one keeps the keyboard
+[2/16] tests/fields-not-json.spec.ts:210:3 › Indonesian, 390 px › an output parser is a list of fields
+[3/16] tests/fields-not-json.spec.ts:194:3 › Indonesian, 390 px › Escape closes an open list, not the panel it is in
+[4/16] tests/fields-not-json.spec.ts:252:3 › Indonesian, 390 px › a saved schema that is an object, or no list of fields, is kept
+[5/16] tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[6/16] tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[7/16] tests/inspector-controls.spec.ts:35:1 › an on/off property is a switch that shows what it reveals and is saved
+[8/16] tests/inspector-controls.spec.ts:60:1 › Fixed | Expression is one 24 px switch whose filled segment follows the mode
+[9/16] tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[10/16] tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[11/16] tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[12/16] tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[13/16] tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[14/16] tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[15/16] tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[16/16] tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+  16 passed (14.8s)

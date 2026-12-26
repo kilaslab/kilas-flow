@@ -1,0 +1,52 @@
+
+Running 16 tests using 3 workers, shard 3 of 8
+
+[1/16] tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[2/16] tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[3/16] tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[4/16] tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[5/16] tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[6/16] tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[7/16] tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[8/16] tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[9/16] tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[10/16] tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[11/16] tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[12/16] tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[13/16] tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[14/16] tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[15/16] tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
+[16/16] tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+  1) tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it ─────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('canvas-notes')
+    Expected substring: "No answer from the server"
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('canvas-notes') with timeout 10000ms
+      - waiting for getByTestId('canvas-notes')
+
+
+      53 | 	await page.getByTestId('toolbar-run').click();
+      54 | 	const notes = page.getByTestId('canvas-notes');
+    > 55 | 	await expect(notes).toContainText('No answer from the server');
+         | 	                    ^
+      56 | 	await expect(notes).toContainText('Run succeeded', { timeout: 15_000 });
+      57 | 	expect(refused).toBeGreaterThan(2);
+      58 | 	await expect(page.getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="slow"] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-save-and-line.spec.ts:55:22
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-editor-save-and-line-47334-get-no-answer-do-not-end-it/attachments/kilasflow-server-log-7538135d7334c693be8de5ee7314943924a7e02b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-editor-save-and-line-47334-get-no-answer-do-not-end-it/error-context.md
+
+
+  1 failed
+    tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it ──────
+  15 passed (23.0s)

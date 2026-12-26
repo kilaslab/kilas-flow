@@ -1,0 +1,56 @@
+ok   arabic Subject lies on the text: {"ink":474,"stray":0}
+ok   arabic Subject at the end: {"ink":474,"stray":0}
+ok   arabic Text lies on the text: {"ink":734,"stray":0}
+ok   arabic Text at the end: {"ink":734,"stray":0}
+--- arabic
+ok   hebrew Subject lies on the text: {"ink":470,"stray":0}
+ok   hebrew Subject at the end: {"ink":470,"stray":0}
+ok   hebrew Text lies on the text: {"ink":470,"stray":0}
+ok   hebrew Text at the end: {"ink":470,"stray":0}
+--- hebrew
+ok   emoji Subject lies on the text: {"ink":627,"stray":0}
+ok   emoji Subject at the end: {"ink":627,"stray":0}
+ok   emoji Text lies on the text: {"ink":627,"stray":0}
+ok   emoji Text at the end: {"ink":627,"stray":0}
+--- emoji
+ok   cjk Subject lies on the text: {"ink":546,"stray":0}
+ok   cjk Subject at the end: {"ink":546,"stray":0}
+ok   cjk Text lies on the text: {"ink":546,"stray":0}
+ok   cjk Text at the end: {"ink":546,"stray":0}
+--- cjk
+ok   tabs Subject lies on the text: {"ink":452,"stray":0}
+ok   tabs Subject at the end: {"ink":452,"stray":0}
+ok   tabs Text lies on the text: {"ink":452,"stray":0}
+ok   tabs Text at the end: {"ink":452,"stray":0}
+--- tabs
+ok   spaces Subject lies on the text: {"ink":181,"stray":0}
+ok   spaces Subject at the end: {"ink":181,"stray":0}
+ok   spaces Text lies on the text: {"ink":441,"stray":0}
+ok   spaces Text at the end: {"ink":441,"stray":0}
+--- spaces
+ok   long Subject lies on the text: {"ink":2882,"stray":0}
+ok   long Subject at the end: {"ink":2882,"stray":0}
+ok   long Text lies on the text: {"ink":3396,"stray":0}
+ok   long Text at the end: {"ink":3396,"stray":0}
+--- long
+ok   urls Subject lies on the text: {"ink":1224,"stray":0}
+ok   urls Subject at the end: {"ink":1224,"stray":0}
+ok   urls Text lies on the text: {"ink":1484,"stray":0}
+ok   urls Text at the end: {"ink":1484,"stray":0}
+--- urls
+ok   lines Subject lies on the text: {"ink":5096,"stray":0}
+ok   lines Subject at the end: {"ink":5282,"stray":0}
+ok   lines Text lies on the text: {"ink":5300,"stray":0}
+ok   lines Text at the end: {"ink":5588,"stray":0}
+--- lines
+ok   crlf Subject lies on the text: {"ink":479,"stray":0}
+ok   crlf Subject at the end: {"ink":479,"stray":0}
+ok   crlf Text lies on the text: {"ink":479,"stray":0}
+ok   crlf Text at the end: {"ink":479,"stray":0}
+--- crlf
+ok   zero Subject lies on the text: {"ink":606,"stray":0}
+ok   zero Subject at the end: {"ink":606,"stray":0}
+ok   zero Text lies on the text: {"ink":606,"stray":0}
+ok   zero Text at the end: {"ink":606,"stray":0}
+--- zero
+errors: 0

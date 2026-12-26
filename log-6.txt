@@ -1,0 +1,20 @@
+
+Running 16 tests using 3 workers, shard 6 of 8
+
+[1/16] tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[2/16] tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[3/16] tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[4/16] tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[5/16] tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[6/16] tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[7/16] tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[8/16] tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[9/16] tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[10/16] tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[11/16] tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[12/16] tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[13/16] tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[14/16] tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[15/16] tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[16/16] tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+  16 passed (17.6s)

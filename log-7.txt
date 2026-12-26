@@ -1,0 +1,54 @@
+
+Running 16 tests using 3 workers, shard 7 of 8
+
+[1/16] tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[2/16] tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[3/16] tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[4/16] tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[5/16] tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[6/16] tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open
+[7/16] tests/owner-setup.spec.ts:43:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[8/16] tests/owner-setup.spec.ts:77:1 › a session that ends while a workflow is being edited keeps the edits
+[9/16] tests/owner-setup.spec.ts:113:1 › a server that was used without a sign-in keeps working and invites its owner
+[10/16] tests/owner-setup.spec.ts:159:1 › a server with sign-in switched off invites nobody
+[11/16] tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[12/16] tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[13/16] tests/panel-fields.spec.ts:113:1 › the panel says that there are unsaved changes, and saves them
+[14/16] tests/panel-fields.spec.ts:131:1 › a condition fits the panel, and a new row is ready to type in
+[15/16] tests/panel-fields.spec.ts:172:1 › HTTP Request asks once how it signs in
+[16/16] tests/panel-fields.spec.ts:203:1 › an operation follows its resource
+  1) tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open ──
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('dialog').getByRole('textbox').first()
+    Expected: focused
+    Received: inactive
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('dialog').getByRole('textbox').first() with timeout 10000ms
+      - waiting for getByRole('dialog').getByRole('textbox').first()
+        24 × locator resolved to <input autofocus="" maxlength="255" data-slot="input" id="workflow-name" placeholder="e.g. Qualify a new lead" class="h-7 rounded-lg border border-input bg-transparent px-2 py-0 text-base transition-colors hover:border-(--kf-border-hover) file:h-6 file:text-sm file:font-medium disabled:bg-input/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 w-full min-w-0 file:inline-flex file:border-0 file:bg-transparent file:text-fore…/>
+           - unexpected value "inactive"
+
+
+      131 | 	await page.getByRole('button', { name: 'New workflow' }).first().dblclick({ delay: 40 });
+      132 | 	const dialog = page.getByRole('dialog');
+    > 133 | 	await expect(dialog.getByRole('textbox').first()).toBeFocused();
+          | 	                                                  ^
+      134 | 	// Longer than a double click later, a press beside it closes it as before.
+      135 | 	await page.waitForTimeout(600);
+      136 | 	await expect(dialog).toBeVisible();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/overlays.spec.ts:133:52
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-overlays-a-double-cl-f2992-ens-a-dialog-leaves-it-open/attachments/kilasflow-server-log-3236a744a8956dcd17c7d8c4306622c0febe1d2f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-overlays-a-double-cl-f2992-ens-a-dialog-leaves-it-open/error-context.md
+
+
+  1 failed
+    tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open ───
+  15 passed (17.2s)

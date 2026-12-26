@@ -1,0 +1,20 @@
+
+Running 16 tests using 3 workers, shard 4 of 8
+
+[1/16] tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
+[2/16] tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
+[3/16] tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
+[4/16] tests/fields-not-json.spec.ts:88:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
+[5/16] tests/fields-not-json.spec.ts:108:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
+[6/16] tests/fields-not-json.spec.ts:123:3 › English, 1440 px › a whole list can be an expression, and its text survives the switch
+[7/16] tests/fields-not-json.spec.ts:149:3 › English, 1440 px › a row that is removed leaves the others and the keyboard where they are
+[8/16] tests/fields-not-json.spec.ts:166:3 › English, 1440 px › emptying the only name keeps its field, and removing one keeps the keyboard
+[9/16] tests/fields-not-json.spec.ts:194:3 › English, 1440 px › Escape closes an open list, not the panel it is in
+[10/16] tests/fields-not-json.spec.ts:210:3 › English, 1440 px › an output parser is a list of fields
+[11/16] tests/fields-not-json.spec.ts:252:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
+[12/16] tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
+[13/16] tests/fields-not-json.spec.ts:88:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
+[14/16] tests/fields-not-json.spec.ts:108:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
+[15/16] tests/fields-not-json.spec.ts:123:3 › Indonesian, 390 px › a whole list can be an expression, and its text survives the switch
+[16/16] tests/fields-not-json.spec.ts:149:3 › Indonesian, 390 px › a row that is removed leaves the others and the keyboard where they are
+  16 passed (10.7s)

@@ -1,0 +1,21 @@
+
+Running 17 tests using 3 workers, shard 1 of 8
+
+[1/17] sweep/hunt.ts:160:2 › undo-every-edit
+[2/17] sweep/hunt.ts:160:2 › undo-in-fields
+[3/17] sweep/hunt.ts:160:2 › box-select-then-arrows-and-drag
+[4/17] sweep/hunt.ts:160:2 › json-code-and-list-undo
+[5/17] sweep/hunt.ts:160:2 › names
+[6/17] sweep/hunt.ts:160:2 › copy-between-tabs
+[7/17] sweep/hunt.ts:160:2 › duplicate-cut-paste
+[8/17] sweep/hunt.ts:160:2 › paste-odd-things
+[9/17] sweep/hunt.ts:160:2 › two-tabs-save
+[10/17] sweep/hunt.ts:160:2 › api-changes-it-meanwhile
+[11/17] sweep/hunt.ts:160:2 › old-answer-arrives-after-a-save
+[12/17] sweep/hunt.ts:160:2 › leave-with-unsaved
+[13/17] tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[14/17] tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[15/17] tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[16/17] tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[17/17] tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+  17 passed (2.3m)
