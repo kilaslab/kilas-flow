@@ -29,8 +29,9 @@ type ScheduleResource struct {
 
 // Schedules is the REST surface over cron schedules.
 type Schedules struct {
-	store   repository.ScheduleRepository
-	tenants TenantResolver
+	store     repository.ScheduleRepository
+	tenants   TenantResolver
+	workflows repository.WorkflowRepository
 }
 
 // NewSchedules constructs the schedule handler.
@@ -39,6 +40,28 @@ func NewSchedules(store repository.ScheduleRepository, tenants TenantResolver) *
 		tenants = defaultTenantResolver{}
 	}
 	return &Schedules{store: store, tenants: tenants}
+}
+
+// WithWorkflows lets Create check that the schedule's workflow is one of the
+// caller's tenant.
+func (handler *Schedules) WithWorkflows(workflows repository.WorkflowRepository) *Schedules {
+	handler.workflows = workflows
+	return handler
+}
+
+// ownWorkflow answers 404 for a workflow the caller's tenant does not have. An
+// empty id is left to the store, which says that one is needed.
+func (handler *Schedules) ownWorkflow(ctx context.Context, workflowID string) error {
+	if handler.workflows == nil || workflowID == "" {
+		return nil
+	}
+	if _, err := handler.workflows.Get(ctx, handler.tenants.Resolve(ctx), workflowID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return huma.Error404NotFound("workflow not found")
+		}
+		return handler.problem(ctx, err)
+	}
+	return nil
 }
 
 type scheduleBody struct {
@@ -188,6 +211,9 @@ func (handler *Schedules) List(ctx context.Context, input *listSchedulesInput) (
 func (handler *Schedules) Create(ctx context.Context, input *createScheduleInput) (*createdScheduleOutput, error) {
 	if handler.store == nil {
 		return nil, huma.Error503ServiceUnavailable("schedules unavailable")
+	}
+	if err := handler.ownWorkflow(ctx, input.Body.WorkflowID); err != nil {
+		return nil, err
 	}
 	next, err := handler.nextRun(input.Body.Cron, input.Body.Active)
 	if err != nil {

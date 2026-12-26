@@ -21,6 +21,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/ledongthuc/pdf"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
 )
 
 const (
@@ -343,6 +346,18 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 	case ExtractOperationCSV:
 		// A CSV file has no types: RAW Data reads its text as it is, which
 		// is how it is always read.
+		payload, err := fileText(ctx, payload)
+		if err != nil {
+			return nil, err
+		}
+		if !utf8.Valid(payload) && !mostlyUTF8(payload) {
+			// Excel's plain "CSV" is saved in the computer's code page. It is
+			// Windows-1252 in most of the world; as UTF-8 every letter outside
+			// ASCII would be lost.
+			if payload, err = decodeFileText(ctx, payload, charmap.Windows1252); err != nil {
+				return nil, err
+			}
+		}
 		return extractCSVRows(ctx, payload, delimiter)
 	case ExtractOperationXLSX:
 		return extractXLSXRows(ctx, payload, raw)
@@ -353,6 +368,10 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 	}
 	if operation == ExtractOperationJSON || strings.Contains(strings.ToLower(mediaType), "json") && operation != ExtractOperationPDF && operation != ExtractOperationText {
 		if err := runmemory.Gather(ctx, runmemory.Unpacked(payload)); err != nil {
+			return nil, err
+		}
+		payload, err := fileText(ctx, payload)
+		if err != nil {
 			return nil, err
 		}
 		var decoded any
@@ -368,10 +387,59 @@ func extractBytes(ctx context.Context, operation string, payload []byte, mediaTy
 		}
 		return text, nil
 	}
+	payload, err := fileText(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
 	if !utf8.Valid(payload) {
 		return nil, fmt.Errorf("the file is not valid UTF-8 text")
 	}
 	return string(payload), nil
+}
+
+// fileText is a text file's content without the byte order mark some programs
+// put in front of it. The mark is no part of the text: left there it became
+// part of the first column's name in a CSV file, and made JSON unreadable. A
+// mark for UTF-16, as in Excel's "Unicode text", says how to read the rest.
+func fileText(ctx context.Context, payload []byte) ([]byte, error) {
+	switch {
+	case bytes.HasPrefix(payload, []byte("\xef\xbb\xbf")):
+		return payload[3:], nil
+	case bytes.HasPrefix(payload, []byte("\xff\xfe")), bytes.HasPrefix(payload, []byte("\xfe\xff")):
+		return decodeFileText(ctx, payload, unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM))
+	}
+	return payload, nil
+}
+
+// mostlyUTF8 tells UTF-8 with a broken letter or two, such as a file that was cut
+// off, from text in a code page, which hardly ever has a whole UTF-8 letter
+// outside ASCII. Read as Windows-1252, all of the first's letters would be wrong.
+func mostlyUTF8(payload []byte) bool {
+	whole, broken := 0, 0
+	for at := 0; at < len(payload); {
+		letter, size := utf8.DecodeRune(payload[at:])
+		switch {
+		case letter == utf8.RuneError && size == 1:
+			broken++
+		case size > 1:
+			whole++
+		}
+		at += size
+	}
+	return whole > broken
+}
+
+// decodeFileText turns a file in another encoding into UTF-8. A byte takes up
+// to three there.
+func decodeFileText(ctx context.Context, payload []byte, from encoding.Encoding) ([]byte, error) {
+	if err := runmemory.Gather(ctx, 3*int64(len(payload))); err != nil {
+		return nil, err
+	}
+	text, err := from.NewDecoder().Bytes(payload)
+	if err != nil {
+		return nil, fmt.Errorf("the file's text cannot be read: %w", err)
+	}
+	return text, nil
 }
 
 func extractPDFText(payload []byte) (string, error) {
@@ -458,6 +526,8 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 	var current []sheetCell
 	var cellText strings.Builder
 	inCell := false
+	inText := false // inside the value, or a run of the text kept in the cell
+	readings := 0   // depth inside rPh, as in the shared strings
 	cellType := ""
 	cellColumn := -1
 	cells := 0
@@ -489,15 +559,23 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 					}
 				}
 			case "v", "t":
-				if inCell {
-					cellText.Reset()
-				}
+				inText = inCell && readings == 0
+			case "rPh":
+				readings++
 			}
 		case xml.EndElement:
 			switch element.Name.Local {
+			case "v", "t":
+				inText = false
+			case "rPh":
+				readings--
 			case "c":
 				inCell = false
-				cell := xlsxReadCell(cellType, strings.TrimSpace(cellText.String()), shared)
+				text := cellText.String()
+				if cellType != "inlineStr" && cellType != "str" {
+					text = strings.TrimSpace(text)
+				}
+				cell := xlsxReadCell(cellType, text, shared)
 				if (cellType == "" || cellType == "n") && !cell.typed && cell.text == "" {
 					// A cell with no value, as Excel writes for a styled
 					// empty cell, holds nothing SheetJS reads: it reads
@@ -539,7 +617,7 @@ func extractXLSXRows(ctx context.Context, payload []byte, raw bool) (any, error)
 				rows = append(rows, current)
 			}
 		case xml.CharData:
-			if inCell {
+			if inText {
 				cellText.Write(element)
 			}
 		}
@@ -651,6 +729,7 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 	var table []string
 	var builder strings.Builder
 	inside := false
+	readings := 0 // depth inside rPh, how a Japanese cell's text is pronounced
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
@@ -661,17 +740,23 @@ func xlsxSharedStrings(ctx context.Context, archive *zip.Reader) ([]string, erro
 		}
 		switch element := token.(type) {
 		case xml.StartElement:
-			if element.Name.Local == "si" {
+			switch element.Name.Local {
+			case "si":
 				inside = true
 				builder.Reset()
+			case "rPh":
+				readings++
 			}
 		case xml.EndElement:
-			if element.Name.Local == "si" {
+			switch element.Name.Local {
+			case "si":
 				inside = false
 				table = append(table, builder.String())
+			case "rPh":
+				readings--
 			}
 		case xml.CharData:
-			if inside {
+			if inside && readings == 0 {
 				builder.Write(element)
 			}
 		}

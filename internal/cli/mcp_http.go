@@ -187,7 +187,11 @@ func runMCPServeHTTP(ctx *Context, handler *mcpHandler, flags *mcpServeFlags) er
 
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
-		return &ExitError{Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error()}
+		// Nothing was served yet, so there is no client to restart it from.
+		return &ExitError{
+			Code: ExitFailure, ErrCode: "mcp_transport", Message: mcpServeVerb + ": " + err.Error(),
+			Next: "pass --http another port or address, or stop the program that has this one",
+		}
 	}
 
 	// From here the server owns the process: it writes no envelope over its

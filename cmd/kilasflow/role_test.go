@@ -68,3 +68,21 @@ func TestSplitRoleOnSQLiteIsRefusedAtStartup(t *testing.T) {
 		}
 	}
 }
+
+// A process that runs workflows needs a place for them, and is told which
+// setting gives it one. An api process runs none, so it starts without.
+func TestAProcessThatRunsWorkflowsNeedsAPlaceForThem(t *testing.T) {
+	for _, role := range []processRole{processRoleBoth, processRoleWorker} {
+		for _, most := range []int{0, -1} {
+			if err := validateRuns(role, most); err == nil || !strings.Contains(err.Error(), "execution.max_concurrent") {
+				t.Errorf("%s with %d places = %v, want a refusal that names the setting", role, most, err)
+			}
+		}
+		if err := validateRuns(role, 1); err != nil {
+			t.Errorf("%s with one place = %v, want nil", role, err)
+		}
+	}
+	if err := validateRuns(processRoleAPI, 0); err != nil {
+		t.Errorf("api without places = %v, want nil", err)
+	}
+}

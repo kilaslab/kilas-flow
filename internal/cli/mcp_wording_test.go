@@ -193,7 +193,7 @@ func TestARewordedSentenceKeepsItsValues(t *testing.T) {
 
 	var failure *ExitError
 	errors.As(annotatePathError("/tmp/--file.json", usageError("--file %q is empty", "--file")), &failure)
-	if want := `/tmp/--file.json: file "--file" is empty; `; !strings.HasPrefix(mcpFailureMessage(failure, verb), want) {
-		t.Errorf("failed with %q, want %q", mcpFailureMessage(failure, verb), want)
+	if want := `/tmp/--file.json: file "--file" is empty; `; !strings.HasPrefix(mcpFailureMessage(failure, verb, false), want) {
+		t.Errorf("failed with %q, want %q", mcpFailureMessage(failure, verb, false), want)
 	}
 }

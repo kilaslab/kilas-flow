@@ -138,9 +138,9 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 	if tenantID == "" {
 		return nil, errors.New("datastore: tenant id is required")
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, errNameRequired()
+	name, err := tableName(name)
+	if err != nil {
+		return nil, err
 	}
 	// Counted before anything is minted or written, so a refused creation
 	// leaves neither a catalogue row nor a table and names what is full.
@@ -320,7 +320,7 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 		return columnRequestError(err)
 	}
 	added := cols[len(cols)-1]
-	added.Position = len(existing)
+	added.Position = nextPosition(existing)
 	// Only the added column: a table whose file columns predate the storage
 	// being switched off can still take other columns.
 	if err := e.refuseFileColumnsWithoutStorage([]ColumnDef{added}, func(int) string { return "type" }); err != nil {
@@ -373,6 +373,11 @@ func (e *Engine) AddColumn(ctx context.Context, tenantID, id string, in ColumnIn
 			index := createUniqueIndexStatement(e.dialect(), e.prefix, row.Surrogate, added)
 			e.emit(index)
 			if err := tx.Exec(index).Error; err != nil {
+				if isUniqueViolation(err) {
+					return fielderr.New("default",
+						"Column %q cannot be unique with this default: the table already has rows, and each would get the same value. Leave the default out, or make the column not unique.",
+						added.Name)
+				}
 				return fmt.Errorf("datastore: make %s unique in %s: %w", added.Name, id, err)
 			}
 		}
@@ -527,6 +532,17 @@ func (e *Engine) lookup(ctx context.Context, tenantID, id string) (*datastoreMod
 		cols = append(cols, columnDefOf(col))
 	}
 	return &row, cols, nil
+}
+
+// nextPosition is one past the highest position a table's columns hold. The
+// number of columns is not it: once a column was deleted, that is the position
+// of one that is left, and a unique index and a foreign key are named after it.
+func nextPosition(existing []ColumnDef) int {
+	next := 0
+	for _, col := range existing {
+		next = max(next, col.Position+1)
+	}
+	return next
 }
 
 // columnInputs renders stored columns back into inputs for revalidation.

@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -1370,6 +1371,18 @@ func normalize(value any) any {
 		return string(typed)
 	case time.Time:
 		return typed.UTC().Format(time.RFC3339Nano)
+	case float64:
+		// JSON has no number for these, and one of them kept the whole run
+		// from being stored. They are the text a numeric column gives.
+		switch {
+		case math.IsNaN(typed):
+			return "NaN"
+		case math.IsInf(typed, 1):
+			return "Infinity"
+		case math.IsInf(typed, -1):
+			return "-Infinity"
+		}
+		return typed
 	default:
 		return typed
 	}

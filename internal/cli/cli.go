@@ -433,7 +433,7 @@ func renderResultWithDuration(env Env, ctx *Context, runErr error, duration time
 	// Every reported failure ends with what to do about it; see nextActions.
 	message := messageWithNext(failure, ctx.Verb)
 	if env.overMCP {
-		message = mcpFailureMessage(failure, ctx.Verb)
+		message = mcpFailureMessage(failure, ctx.Verb, env.agent)
 	}
 	if mode == modeJSON && !ctx.Streamed {
 		writeEnvelope(stdout(env), Envelope{
