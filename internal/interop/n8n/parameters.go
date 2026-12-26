@@ -740,7 +740,7 @@ func filterToN8N(value any) map[string]any {
 		converted = append(converted, map[string]any{
 			"id":         row["id"],
 			"leftValue":  toN8NValue(row["leftValue"]),
-			"operator":   row["operator"],
+			"operator":   operatorToN8N(row["operator"]),
 			"rightValue": toN8NValue(row["rightValue"]),
 		})
 	}
@@ -748,9 +748,10 @@ func filterToN8N(value any) map[string]any {
 	if combinator, ok := declared["combinator"].(string); ok && combinator != "" {
 		written["combinator"] = combinator
 	}
-	if options, ok := declared["options"].(map[string]any); ok {
-		written["options"] = options
-	}
+	// Without a word about it this server converts a value before it compares
+	// it, and n8n refuses one of the wrong type.
+	stored, _ := declared["options"].(map[string]any)
+	written["options"] = mergeOptions(maps.Clone(stored), map[string]any{"typeValidation": "loose"})
 	return written
 }
 
@@ -781,6 +782,28 @@ func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lo
 		return written, nil
 	case []any:
 		if len(typed) == 0 {
+// numberOperationsToN8N are the names version 1's conditions gave their number
+// comparisons. This server still runs them under those names. n8n does not
+// know them in the list of conditions an export writes, and its node then
+// sends every item to false.
+var numberOperationsToN8N = map[string]string{
+	"larger": "gt", "largerEqual": "gte", "smaller": "lt", "smallerEqual": "lte",
+}
+
+func operatorToN8N(value any) any {
+	operator, ok := value.(map[string]any)
+	if !ok || operator["type"] != "number" {
+		return value
+	}
+	renamed, legacy := numberOperationsToN8N[textOf(operator["operation"])]
+	if !legacy {
+		return value
+	}
+	operator = maps.Clone(operator)
+	operator["operation"] = renamed
+	return operator
+}
+
 			return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
 		}
 		entries := make([]any, 0, len(typed))

@@ -109,3 +109,29 @@ func TestVersionOneConditionsKeepAnyOf(t *testing.T) {
 		})
 	}
 }
+
+// An export writes conditions n8n's own nodes run the same way: with the names
+// it has for them, and converting a value before it is compared, as here.
+func TestExportedConditionsAreOnesN8nRuns(t *testing.T) {
+	t.Parallel()
+	imported, _ := importOne(t, "n8n-nodes-base.if", 1, `{"conditions":{"number":[
+	  {"value1":"={{ $json.n }}","operation":"larger","value2":1},{"value1":"={{ $json.n }}","operation":"largerEqual","value2":1},
+	  {"value1":"={{ $json.n }}","operation":"smaller","value2":1},{"value1":"={{ $json.n }}","value2":1},
+	  {"value1":"={{ $json.n }}","operation":"smallerEqual","value2":1},{"value1":"={{ $json.n }}","operation":"notEqual","value2":1}]}}`)
+	document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Nodes: []workflow.Node{imported}}
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter, _ := exported.Document.Nodes[0].Parameters["conditions"].(map[string]any)
+	names := make([]any, 0)
+	for _, entry := range filter["conditions"].([]any) {
+		names = append(names, entry.(map[string]any)["operator"].(map[string]any)["operation"])
+	}
+	if encoded, _ := json.Marshal(names); string(encoded) != `["gt","gte","lt","lt","lte","notEquals"]` {
+		t.Errorf("operations = %s", encoded)
+	}
+	if options, _ := filter["options"].(map[string]any); options["typeValidation"] != "loose" {
+		t.Errorf("options = %v, want loose type validation, which is how these conditions run here", options)
+	}
+}
