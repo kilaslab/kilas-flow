@@ -187,10 +187,13 @@ test('typing, undo, selecting and composing work as in a plain box', async ({ pa
 	await subject.press('ControlOrMeta+Shift+z');
 	await expect(subject).toHaveValue('Hi {{ $json.name }}, bye');
 
-	// A double click selects a word through the copy.
-	const box = (await subject.boundingBox())!;
-	await subject.dblclick({ position: { x: 14, y: box.height > 30 ? 14 : box.height / 2 } });
-	expect(await subject.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd).trim())).toBe('Hi');
+	// The pointer reaches the text through the copy, and drags a selection over it.
+	const { x, y } = (await subject.boundingBox())!;
+	await page.mouse.move(x + 9, y + 14);
+	await page.mouse.down();
+	await page.mouse.move(x + 23, y + 14, { steps: 3 });
+	await page.mouse.up();
+	expect(await subject.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd))).toBe('Hi');
 	// Tab leaves the box and never stops at its copy.
 	await subject.press('Escape');
 	await subject.press('Tab');
