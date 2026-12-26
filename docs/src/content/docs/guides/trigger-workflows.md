@@ -241,7 +241,7 @@ version, even one that is not live, so use an event or a webhook for production 
 
 | Field | Meaning |
 | --- | --- |
-| `input` | A JSON object, which the trigger passes on. With a list or a plain value the run fails, after a `202`. |
+| `input` | A JSON object, which the trigger passes on. A list or a plain value gets `422`, and nothing runs. |
 | `workflowVersionId` | The version to run |
 | `triggerNodeId` | The trigger to start from. Without it, the run starts from every trigger. |
 | `test` | `true` marks a [test run](/guides/test-runs/) |

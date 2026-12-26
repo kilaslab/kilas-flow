@@ -7,6 +7,12 @@ The [Database Transaction](/reference/nodes/database-transaction/) node saves th
 together. If one step fails, the database takes all of them back. A single statement doesn't need
 it.
 
+:::caution[One node, many items]
+A PostgreSQL or MySQL node runs its statement once for each item. If item 3 fails, items 1 and 2 stay
+saved, and *Retry on fail* writes them again on each try. To save all items or none, set the node's
+option *Query batching* to **Transaction**.
+:::
+
 ## Take an order
 
 This endpoint takes one piece out of stock and writes the order. Create the tables in PostgreSQL:

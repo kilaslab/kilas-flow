@@ -61,7 +61,7 @@ Each entry is a node type and one tenant. In the environment, set
 nodes:
   deny:
     - kilasflow.sqlite            # nobody may use SQLite
-    - kilasflow.code=acme         # acme may not use Code
+    - kilasflow.jsCode=acme       # acme may not use Code (JavaScript)
   allow:
     - kilasflow.httpRequest=trial # trial tenants may use HTTP Request only
     - kilasflow.set=trial
@@ -79,8 +79,19 @@ An entry without `=tenant` applies to everybody. In the environment these are
 - A tool form follows its node: denying `kilasflow.gmail` hides `kilasflow.gmailTool`.
 
 For customers you don't know, think about these nodes. **SQLite** opens files on your
-server, **Code** runs scripts, and **PostgreSQL**, **MySQL** and **HTTP Request** connect to
-other machines.
+server, and **PostgreSQL**, **MySQL** and **HTTP Request** connect to other machines.
+
+### Code nodes
+
+More than one node runs code. To take it all away, deny each of these:
+
+| Type | What it runs |
+| --- | --- |
+| `kilasflow.jsCode` | JavaScript, in **Code (JavaScript)** |
+| `kilasflow.codeTool` | JavaScript, in an agent's **Code Tool** |
+| `kilasflow.foreignCode` | JavaScript, in an imported **Code (JavaScript or Python)** |
+| `kilasflow.code` | Go, in **Code** |
+| `kilasflow.sort` | A JavaScript comparator, if *Sort type* is **Code**. Denying it hides all of Sort. |
 
 ### For one tenant, without a restart
 
@@ -88,7 +99,7 @@ other machines.
 curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
   -H "Authorization: Bearer $OPERATOR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"settings":{"nodes":{"deny":["kilasflow.sqlite","kilasflow.code"]}}}'
+  -d '{"settings":{"nodes":{"deny":["kilasflow.sqlite","kilasflow.jsCode"]}}}'
 ```
 
 `allow`, `deny` and `grant` are lists of node types. They are added to the server's lists,
@@ -131,7 +142,7 @@ exists, so look for a typing mistake in the startup log:
 
 ```text
 level=info msg="node type is scoped to tenants" type=pack.acme.crm tenants=[acme]
-level=info msg="built-in node types are denied" entries="[kilasflow.code=acme kilasflow.sqlite]"
+level=info msg="built-in node types are denied" entries="[kilasflow.jsCode=acme kilasflow.sqlite]"
 ```
 
 To test a limit, use an API key of a tenant that should not see the node:
