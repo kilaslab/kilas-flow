@@ -51,6 +51,9 @@ func TestAnExpressionArrivesWhereTheNodeEvaluatesIt(t *testing.T) {
 			map[string]any{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": 1.0, "limitUnit": "hours"}},
 		"wait limit at a time": {"n8n-nodes-base.wait", 1.1, `{"resume":"webhook","limitWaitTime":true,"limitType":"atSpecifiedTime","maxDateAndTime":"={{ $json.until }}"}`,
 			map[string]any{"limitType": "atSpecifiedTime", "limitAt": expressionMarker("{{ $json.until }}")}},
+		"model locator": {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"={{ $json.model }}"},"options":{"temperature":"={{ $json.t }}"}}`,
+			map[string]any{"model": map[string]any{"__rl": true, "mode": "id", "value": expressionMarker("{{ $json.model }}")}, "options": map[string]any{"temperature": expressionMarker("{{ $json.t }}")}}},
+		"provider model": {"@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model":"={{ $json.model }}","options":{}}`, map[string]any{"model": expressionMarker("{{ $json.model }}")}},
 		// Nested in a node pack's collection, where it used to stay text.
 		"nested in a pack": {"n8n-nodes-base.redis", 1, `{"operation":"set","key":"k","value":"={{ $json.v }}","options":{"deep":[{"at":"={{ $json.d }}"}]}}`,
 			map[string]any{"options": map[string]any{"deep": []any{map[string]any{"at": expressionMarker("{{ $json.d }}")}}}}},
@@ -92,10 +95,6 @@ func TestAnExpressionNobodyWouldEvaluateIsReported(t *testing.T) {
 		"summarize split 2": {"n8n-nodes-base.summarize", 1, `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"={{ $json.f }}"}`, "fieldsToSplitBy", n8n.SeverityBlocking},
 		"remove duplicates": {"n8n-nodes-base.removeDuplicates", 2, `{"compare":"selectedFields","fieldsToCompare":"={{ $json.f }}"}`, "fieldsToCompare", n8n.SeverityBlocking},
 		"item lists":        {"n8n-nodes-base.itemLists", 3, `{"operation":"limit","maxItems":"={{ $json.n }}"}`, "maxItems", n8n.SeverityBlocking},
-		"model locator":     {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"={{ $json.model }}"},"options":{}}`, "model.value", n8n.SeverityBlocking},
-		"model text":        {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1, `{"model":"={{ $json.model }}","options":{}}`, "model", n8n.SeverityBlocking},
-		"model option":      {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"gpt-5-mini"},"options":{"temperature":"={{ $json.t }}"}}`, "options.temperature", n8n.SeverityLossy},
-		"provider model":    {"@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model":"={{ $json.model }}","options":{}}`, "model", n8n.SeverityBlocking},
 		"webhook body":      {"n8n-nodes-base.webhook", 1, `{"path":"p","options":{"responseData":"={{ $json.b }}"}}`, "options.responseData", n8n.SeverityLossy},
 		"loader option":     {"@n8n/n8n-nodes-langchain.documentDefaultDataLoader", 1, `{"jsonMode":"expressionData","jsonData":"={{ $json.text }}","options":{"pointers":"={{ $json.at }}"}}`, "options.pointers", n8n.SeverityLossy},
 		"tool description":  {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, "description", n8n.SeverityLossy},
@@ -300,8 +299,8 @@ func TestALostExpressionIsMissedBesideItsTwin(t *testing.T) {
 	}
 }
 
-// The nodes the net calls unable to evaluate really are: a chat model and an
-// embeddings node hand on the marker itself, and a Limit keeps its default.
+// The nodes the net calls unable to evaluate really are: an embeddings
+// node hands on the marker itself, and a Limit keeps its default.
 // When one learns to, this fails, and it leaves the net's list.
 func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
 	t.Parallel()
@@ -320,8 +319,8 @@ func TestTheNodesReadAsWrittenEvaluateNothing(t *testing.T) {
 			t.Errorf("the splitter's chunk size is %v, so it evaluates it now", size)
 		}
 	}
-	model := executeImported(t, workflow.Node{ID: "m", Name: "M", Type: nodes.ChatModelNodeType, TypeVersion: workflow.V(1),
-		Parameters: map[string]any{"model": marker}}, nodes.ChatModelExecutorID, items)
+	model := executeImported(t, workflow.Node{ID: "m", Name: "M", Type: nodes.EmbeddingsNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"model": marker, "mode": nodes.EmbeddingsModeCluster}}, nodes.EmbeddingsExecutorID, items)
 	for _, descriptor := range model[0][0].JSON {
 		if name, _ := descriptor.(map[string]any)["model"].(string); !strings.Contains(name, "{{ $json.n }}") {
 			t.Errorf("the model is %q, so its name is evaluated now", name)
