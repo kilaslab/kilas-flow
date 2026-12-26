@@ -16,8 +16,11 @@ const LoopExecutorID = "core.loop"
 // LoopNodeType dispatches its input in batches, one batch per iteration.
 const LoopNodeType = "kilasflow.loop"
 
-// DefaultLoopMaxIterations bounds a loop that never converges.
-const DefaultLoopMaxIterations = 100
+// DefaultLoopMaxIterations is how many batches a loop hands out when its node
+// sets no maximum of its own: as many as this server allows. The list a loop
+// works through only gets shorter, so it always ends, and a smaller number
+// here failed every list that was longer than that.
+const DefaultLoopMaxIterations = workflow.MaxLoopIterations
 
 // loopNode dispatches its input a batch at a time.
 //
@@ -47,7 +50,7 @@ func loopNode() node.Definition {
 			{Key: "batchSize", Label: "Batch size", Kind: node.PropertyNumber, Default: 1,
 				Description: "How many items each iteration receives."},
 			{Key: "maxIterations", Label: "Maximum iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
-				Description: "Fails the execution rather than looping forever. A truncated loop that reported success would be worse."},
+				Description: "A list with more batches than this fails the run. Lower it to stop a list that is longer than you expect."},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     LoopExecutorID,
@@ -138,7 +141,11 @@ func executeLoop(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		// Failing beats emitting `done`: a truncated loop that reported success
 		// would hand downstream nodes a partial result they cannot tell from a
 		// complete one.
-		return nil, fmt.Errorf("loop node %q exceeded its maximum of %d iterations", ir.Name, maxIterations)
+		advice := "raise Maximum iterations or the batch size"
+		if maxIterations >= workflow.MaxLoopIterations {
+			advice = "raise the batch size"
+		}
+		return nil, fmt.Errorf("loop node %q exceeded its maximum of %d iterations; %s", ir.Name, maxIterations, advice)
 	}
 
 	size := batchSize

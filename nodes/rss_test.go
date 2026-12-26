@@ -211,6 +211,19 @@ func TestRSSReadTruncatesTheSnippetAndParsesAtom(t *testing.T) {
 	}
 }
 
+// A feed may declare another charset than UTF-8. It was refused as no feed.
+func TestRSSReadReadsAFeedInAnotherCharset(t *testing.T) {
+	t.Parallel()
+	server := feedServer(t, `<?xml version="1.0" encoding="ISO-8859-1"?>`+"<rss version=\"2.0\"><channel><title>Caf\xe9</title><item><title>Men\xfc</title></item></channel></rss>")
+	output, err := runRssRead(t, map[string]any{"url": server.URL})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(output[0]) != 1 || output[0][0].JSON["title"] != "Menü" {
+		t.Errorf("entries = %v, want the one titled Menü", output[0])
+	}
+}
+
 func TestRSSReadRefusesADocumentThatIsNoFeed(t *testing.T) {
 	t.Parallel()
 
