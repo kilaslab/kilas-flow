@@ -2837,7 +2837,7 @@
 				retry: false,
 				refetchInterval: (query) => {
 					const response = query.state.data;
-					return response ? triggerRefetchInterval(response.status === 200 ? response.data : []) : 10_000;
+					return response ? triggerRefetchInterval(response.status === 200 ? response.data : undefined) : 10_000;
 				},
 				select: (response) => (response.status === 200 ? response.data : [])
 			}

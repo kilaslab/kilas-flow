@@ -592,9 +592,6 @@ func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, bi
 		page.SendKey = newSendKey()
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
-			if handler.formClosed(w, r, binding) {
-				return
-			}
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
 			writePage(w, http.StatusOK, renderForm(pageLanguage(r), page, requestURL(r), nil, nil))
 			return
@@ -939,16 +936,17 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				}
 			}
 			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
-				if refused := handler.monthUsed(r, binding); refused != nil {
+				// Claimed by the run that failed as well, so of two that
+				// send it again at once one is the repeat of the other.
+				again := formSendID(deliveryID, ownerID)
+				if refused := handler.monthUsed(r, binding); refused != nil && !handler.claimed(r, binding, again) {
 					// It arrived before, and would start a run all the same.
 					handler.refuseMonth(w, r, binding, refused)
 					return execution.Record{}, false
 				}
-				// Claimed by the run that failed as well, so of two that
-				// send it again at once one is the repeat of the other.
 				retries++
 				attempt = 0
-				deliveryID = formSendID(deliveryID, ownerID)
+				deliveryID = again
 				executionID, _ = repository.DeliveryExecution(pending)
 				continue
 			}
@@ -3089,21 +3087,26 @@ var _ claimReader = (*repository.GORMWorkflowStore)(nil)
 
 // arrivedBefore reports a delivery that was taken already.
 func (handler *Handler) arrivedBefore(r *http.Request, binding repository.WebhookBinding) bool {
-	named := handler.nameDelivery(r, binding)
+	return handler.claimed(r, binding, handler.nameDelivery(r, binding).id)
+}
+
+func (handler *Handler) claimed(r *http.Request, binding repository.WebhookBinding, deliveryID string) bool {
 	reader, ok := handler.bindings.(claimReader)
-	if !ok || named.id == "" {
+	if !ok || deliveryID == "" {
 		return false
 	}
-	claimed, err := reader.DeliveryClaimed(r.Context(), binding.TenantID, binding.Route, named.id)
+	claimed, err := reader.DeliveryClaimed(r.Context(), binding.TenantID, binding.Route, deliveryID)
 	if err != nil {
 		handler.logger.Warn("a delivery's claim could not be read", "route", binding.Route, "error", err)
 	}
 	return claimed
 }
 
-// admitNewRun is what a request asks that may start a run and nothing else.
+// admitNewRun is what a request asks that may start a run and nothing else. Who
+// asks it does not go by a delivery's header, so one that arrived before is no
+// repeat for it.
 func (handler *Handler) admitNewRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
-	return handler.admitMonth(w, r, binding) && handler.admitQueue(w, r, binding)
+	return handler.admitMonth(w, r, withoutDeliveryHeader(binding)) && handler.admitQueue(w, r, binding)
 }
 
 // RequestHeaders is a request's headers as an item carries them: one value

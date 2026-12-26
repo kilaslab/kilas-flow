@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -96,7 +97,7 @@ func TestTheMonthsRunsAreCountedNowAndThenAndOftenerNearTheLimit(t *testing.T) {
 	if refused == nil || refused.Limit != 1000 || refused.Used != 1000 || !refused.ResetsAt.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("refused = %+v, want 1000 of 1000 until January", refused)
 	}
-	if month.refused(t); month.store.asked != 3 {
+	if _ = month.refused(t); month.store.asked != 3 {
 		t.Errorf("the runs were counted %d times, want three: a refusal stands for a while", month.store.asked)
 	}
 	// Counted again they are what the database says.
@@ -161,7 +162,8 @@ func TestANewMonthStartsAtNoneAndARaisedLimitCountsAtOnce(t *testing.T) {
 		t.Errorf("logged %d times that December's runs are used, want once:\n%s", got, month.log.String())
 	}
 	month.store.runs["2027-01"], month.at = 2, month.at.Add(time.Hour+monthCountedFor)
-	if month.refused(t) == nil || month.refused(t) == nil {
+	first, second := month.refused(t), month.refused(t)
+	if first == nil || second == nil {
 		t.Fatal("admitted with January's runs used")
 	}
 	if got := strings.Count(month.log.String(), "has used its runs for the month"); got != 2 {
@@ -174,7 +176,7 @@ func TestANewMonthStartsAtNoneAndARaisedLimitCountsAtOnce(t *testing.T) {
 func TestARunNotedTwiceRefusesNothing(t *testing.T) {
 	month := newMonthFixture(5)
 	month.store.runs["2026-12"] = 4
-	month.refused(t)
+	_ = month.refused(t)
 	month.months.started("acme")
 	if refused := month.refused(t); refused != nil {
 		t.Errorf("refused = %+v with 4 runs in the database", refused)
@@ -191,7 +193,7 @@ func TestARunNotedTwiceRefusesNothing(t *testing.T) {
 func TestACountHoldsUpOnlyWhoItWouldRefuse(t *testing.T) {
 	month := newMonthFixture(3)
 	month.store.runs["2026-12"] = 1
-	month.refused(t)
+	_ = month.refused(t)
 	month.at = month.at.Add(monthCountedFor)
 	month.store.mu.Lock() // The database is slow.
 	counting := make(chan error, 1)
@@ -224,7 +226,9 @@ func TestACountHoldsUpOnlyWhoItWouldRefuse(t *testing.T) {
 func TestACountThatSpansTheEndOfAMonthIsDropped(t *testing.T) {
 	month := newMonthFixture(100)
 	month.store.runs["2026-12"] = 100
-	december, january := month.at, month.at.Add(2*time.Minute)
+	december := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	january := december.Add(2 * time.Second)
+	month.at = december
 	known := month.months.of("acme", december)
 	month.store.during = func(context.Context) {
 		month.store.during = nil
@@ -287,7 +291,7 @@ func TestACountThatPanicsHoldsUpNobody(t *testing.T) {
 	month.store.during = func(context.Context) { panic("a driver's") }
 	func() {
 		defer func() { _ = recover() }()
-		month.refused(t)
+		_ = month.refused(t)
 	}()
 	month.store.during = nil
 	if month.refused(t) == nil {
@@ -329,7 +333,7 @@ func TestRunsThatCannotBeCountedAreNotRefusedForIt(t *testing.T) {
 	if refused := month.refused(t); refused != nil {
 		t.Fatalf("refused = %v without a count", refused)
 	}
-	month.refused(t)
+	_ = month.refused(t)
 	if month.store.asked != 1 {
 		t.Errorf("a database that is away was asked %d times at once, want once", month.store.asked)
 	}
@@ -341,6 +345,82 @@ func TestRunsThatCannotBeCountedAreNotRefusedForIt(t *testing.T) {
 	if month.refused(t) == nil {
 		t.Fatal("the last count did not stand")
 	}
+}
+
+// A count that hangs is tried once by one caller and holds up no queue of them,
+// however many runs were started since the last one.
+func TestACountThatHangsIsNotTriedByEveryCaller(t *testing.T) {
+	month := newMonthFixture(4)
+	if refused := month.refused(t); refused != nil {
+		t.Fatal(refused)
+	}
+	for range 4 {
+		month.months.started("acme")
+	}
+	month.store.err = errors.New("timed out")
+	for range 5 {
+		if refused := month.refused(t); refused != nil {
+			t.Fatalf("refused = %v without a count", refused)
+		}
+	}
+	if month.store.asked != 2 {
+		t.Errorf("the database was asked %d times, want once more", month.store.asked)
+	}
+	month.store.err, month.store.runs["2026-12"], month.at = nil, 4, month.at.Add(monthCountedFor)
+	if month.refused(t) == nil {
+		t.Error("admitted with every run used, once they can be counted again")
+	}
+}
+
+// A count is as old as its end: one that takes long is not old when it is there.
+func TestASlowCountIsUsedOnceItIsThere(t *testing.T) {
+	month := newMonthFixture(1)
+	month.unwritten.add(&FastRun{ID: "a"}, "acme")
+	month.store.during = func(context.Context) { month.at = month.at.Add(2 * fastFlushEvery) }
+	for range 3 {
+		if month.refused(t) == nil {
+			t.Fatal("admitted past the limit")
+		}
+	}
+	if month.store.asked != 1 {
+		t.Errorf("counted %d times, want once", month.store.asked)
+	}
+}
+
+// Of a batch that is written in parts, those that have their row by now are in the
+// database's count and not in this process's.
+func TestARunIsNotCountedTwiceWhileItsBatchIsWritten(t *testing.T) {
+	recorder := &fastRecorder{log: slog.New(slog.DiscardHandler), healthy: func(context.Context) bool { return true }}
+	for _, id := range []string{"a", "b", "bad", "d"} {
+		recorder.pending = append(recorder.pending, pendingRun{run: repository.FinishedRun{Record: execution.Record{ID: id, TenantID: "acme"}}})
+	}
+	var seen [][]string
+	recorder.store = finishedRuns(func(runs []repository.FinishedRun) error {
+		if len(runs) == 1 {
+			var left []string
+			recorder.each("acme", func(id string) { left = append(left, id) })
+			seen = append(seen, left)
+		}
+		for _, run := range runs {
+			if run.Record.ID == "bad" {
+				return errors.New("its workflow is gone")
+			}
+		}
+		return nil
+	})
+	if done, reached := recorder.write(context.Background(), recorder.pending); done != 4 || !reached {
+		t.Fatalf("write() = %d, %v", done, reached)
+	}
+	want := [][]string{{"bad", "d"}, {"bad", "d"}, {"d"}}
+	if !reflect.DeepEqual(seen, want) {
+		t.Errorf("without a row = %v, want %v", seen, want)
+	}
+}
+
+type finishedRuns func([]repository.FinishedRun) error
+
+func (record finishedRuns) RecordFinished(_ context.Context, runs []repository.FinishedRun) error {
+	return record(runs)
 }
 
 // A caller that leaves while the runs are counted does not leave the next one

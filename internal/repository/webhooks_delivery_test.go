@@ -363,8 +363,10 @@ func TestDeliveryClaimedOnlyLooks(t *testing.T) {
 			}
 			return found
 		}
-		if claimed("drv-look-a", "d-1") || claimed("drv-look-a", "d-1") {
-			t.Error("a delivery nobody claimed is claimed")
+		for range 2 {
+			if claimed("drv-look-a", "d-1") {
+				t.Error("a delivery nobody claimed is claimed")
+			}
 		}
 		for id, window := range map[string]time.Duration{"d-1": time.Minute, "d-old": time.Nanosecond} {
 			if _, first, err := store.ClaimDelivery(ctx, "drv-look-a", "drv-look-route", id, "exec-1", window); err != nil || !first {

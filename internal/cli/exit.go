@@ -134,12 +134,13 @@ func refusals() []refusal {
 		{forbidden, "a `403`, or a guarded verb called with a scoped agent token: this credential may not do this, whatever the flags"},
 		{unauthorised, "a `401`: no usable credential was presented"},
 		{confirmationCode, "a guarded verb was called without `--yes`"},
+		{monthlyLimitCode, "a `429` with this code from the server, the one that waiting does not help: the workspace has used its [runs for the month](/operate/tenants/#runs-per-month)"},
 	}
 }
 
 // RenderExitCodeReference is the markdown reference/cli.md holds between its
 // generated:exit-codes markers: the exit-code table, the status mapping, and the
-// three refusals that share code 3. The prose around it is hand-written.
+// four refusals that share code 3. The prose around it is hand-written.
 func RenderExitCodeReference() string {
 	var out strings.Builder
 
@@ -159,7 +160,7 @@ func RenderExitCodeReference() string {
 	}
 
 	fmt.Fprintf(&out, "\nCode %d is the important one, because it is not one condition. "+
-		"Three different refusals share it and are told apart by `error.code`:\n\n", ExitRefused)
+		"Four different refusals share it and are told apart by `error.code`:\n\n", ExitRefused)
 	out.WriteString("| `error.code` | Means |\n| --- | --- |\n")
 	for _, row := range refusals() {
 		fmt.Fprintf(&out, "| `%s` | %s |\n", row.ErrCode, row.Means)

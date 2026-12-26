@@ -101,7 +101,7 @@ func (unwritten *unwrittenRuns) each(tenantID string, name func(executionID stri
 func (recorder *fastRecorder) each(tenantID string, name func(executionID string)) {
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	for _, entry := range recorder.pending {
+	for _, entry := range recorder.pending[recorder.stored:] {
 		if record := entry.run.Record; record.TenantID == tenantID && !entry.prompt() && !entry.run.Withdrawn {
 			name(record.ID)
 		}

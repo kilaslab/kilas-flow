@@ -132,7 +132,7 @@ func TestStatusExitsAreWhatExitForStatusAnswers(t *testing.T) {
 	}
 }
 
-// Code 3 is three refusals told apart by error.code, so each code in its table
+// Code 3 is four refusals told apart by error.code, so each code in its table
 // has to be one the CLI really uses with that exit.
 func TestRefusalTableNamesTheCodesCodeThreeCarries(t *testing.T) {
 	var codes []string
@@ -143,7 +143,7 @@ func TestRefusalTableNamesTheCodesCodeThreeCarries(t *testing.T) {
 		}
 	}
 	sort.Strings(codes)
-	want := []string{confirmationCode, scopeDeniedCode, "unauthenticated"}
+	want := []string{confirmationCode, monthlyLimitCode, scopeDeniedCode, "unauthenticated"}
 	sort.Strings(want)
 	if strings.Join(codes, ",") != strings.Join(want, ",") {
 		t.Fatalf("refusals() names %v, want %v", codes, want)

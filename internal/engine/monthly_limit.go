@@ -65,6 +65,9 @@ type tenantMonth struct {
 	rowless int64
 	// since is what this process started after the runs were counted.
 	since int64
+	// failed is a last try that got no count. The one before stands until the
+	// next try, however many runs were started since.
+	failed bool
 	// told is the month it was logged for that the tenant's runs are used up.
 	told time.Time
 }
@@ -72,7 +75,7 @@ type tenantMonth struct {
 // turn has month be the one that begins at start. The caller holds mu.
 func (month *tenantMonth) turn(start time.Time) {
 	if !month.start.Equal(start) {
-		month.start, month.asked, month.counted, month.rowless, month.since = start, time.Time{}, 0, 0, 0
+		month.start, month.asked, month.counted, month.rowless, month.since, month.failed = start, time.Time{}, 0, 0, 0, false
 	}
 }
 
@@ -89,7 +92,7 @@ func (month *tenantMonth) enough(start, now time.Time, limit int64) (answers, kn
 		usableFor = fastFlushEvery
 	}
 	fresh := !month.asked.IsZero() && now.Sub(month.asked) < usableFor
-	return fresh && (left <= 0 || month.since < (left+monthCountedPart-1)/monthCountedPart), !month.asked.IsZero() && month.since < left
+	return fresh && (month.failed || left <= 0 || month.since < (left+monthCountedPart-1)/monthCountedPart), !month.asked.IsZero() && month.since < left
 }
 
 // of is what is known of a tenant, which starts out empty.
@@ -150,7 +153,7 @@ func (service *Service) AdmitMonth(ctx context.Context, tenantID string) error {
 	if !month.start.Equal(start) || used < limit {
 		return nil
 	}
-	if !month.told.Equal(start) {
+	if month.counted >= limit && !month.told.Equal(start) {
 		month.told = start
 		service.log.Warn("a workspace has used its runs for the month; its workflows start again next month, or once its limit is raised",
 			"tenant", tenantID, "limit", limit, "used", used, "until", next, "setting", "limits.maxExecutionsPerMonth")
@@ -184,7 +187,8 @@ func (service *Service) recount(ctx context.Context, tenantID string, month *ten
 	bounded, cancel := context.WithTimeout(ctx, monthCountTimeout)
 	defer cancel()
 	counted, err := service.executions.(monthRunCounter).RunsInMonth(bounded, repository.TenantScope{ID: tenantID}, now)
-	// Asked after the count: a run that has no row by now was not in it, and one
+	ended := service.clock()
+	// Looked at after the count: a run that has no row by now was not in it, and one
 	// that got its row meanwhile is left out of both until the next count.
 	rowless := service.rowlessRuns(tenantID)
 
@@ -194,9 +198,9 @@ func (service *Service) recount(ctx context.Context, tenantID string, month *ten
 	case !month.start.Equal(start):
 		// Another month began while they were counted.
 	case err == nil:
-		month.asked, month.counted, month.rowless, month.since = now, counted, rowless, month.since-before
+		month.asked, month.counted, month.rowless, month.since, month.failed = ended, counted, rowless, month.since-before, false
 	case ctx.Err() == nil:
-		month.asked = now
+		month.asked, month.failed = ended, true
 		service.log.Warn("a workspace's runs of the month could not be counted; the last count stands", "tenant", tenantID, "error", err)
 	}
 	// Otherwise the caller left, and whoever asks next counts.

@@ -143,6 +143,27 @@ func TestARepeatedRequestIsAnsweredWithoutRunsLeft(t *testing.T) {
 	}
 }
 
+// A key is what tells two requests to an endpoint apart, whatever delivery they say
+// they are: a known delivery's name starts nothing past the limit.
+func TestAKnownDeliveryIsNoWayAroundTheLimit(t *testing.T) {
+	var limit runsPerMonth
+	limit.Store(1)
+	s := newKeyedServer(t, newHarnessWith(t, limit.of(testTenant)))
+	s.orders(t, map[string]any{"deliveryIdHeader": "X-Delivery-Id", "options": map[string]any{"execution": "durable"}})
+	send := func(key string) *httptest.ResponseRecorder {
+		return s.post("/v1/orders", key, `{}`, "X-Delivery-Id", "d1")
+	}
+	if first := send(""); first.Code >= 300 {
+		t.Fatalf("the first request = %d %s", first.Code, first.Body)
+	}
+	for _, key := range []string{"a", "b"} {
+		outOfRuns(t, "the same delivery with key "+key, send(key))
+	}
+	if s.queuedCount() != 1 {
+		t.Errorf("%d runs, want 1", s.queuedCount())
+	}
+}
+
 func TestAnUploadIsRefusedAndNotKeptWithoutRunsLeft(t *testing.T) {
 	var limit runsPerMonth
 	limit.Store(1)
@@ -250,6 +271,14 @@ func TestAFormSentTwiceIsNotRefusedWithoutRunsLeft(t *testing.T) {
 		}
 		if again := site.do(t, http.MethodPost, address, answers); again.Code != http.StatusTooManyRequests || h.queuedCount() != 1 {
 			t.Errorf("tried again = %d with %d runs: %s", again.Code, h.queuedCount(), again.Body)
+		}
+		// The other try had the last run, and its button was pressed twice.
+		limit.Store(2)
+		defer limit.Store(1)
+		retried := site.do(t, http.MethodPost, address, answers)
+		waitForStatus(t, h, h.lastExecution(t), execution.StatusFailed)
+		if again := site.do(t, http.MethodPost, address, answers); retried.Code != http.StatusInternalServerError || again.Code != retried.Code || h.queuedCount() != 2 {
+			t.Errorf("the other try = %d, and pressed twice %d with %d runs: %s", retried.Code, again.Code, h.queuedCount(), again.Body)
 		}
 	})
 }
