@@ -71,6 +71,29 @@ func TestCodeToolRunsTheDefaultBodyOnTheQuery(t *testing.T) {
 	}
 }
 
+// A model that is asked for a text sends a number now and then. The code gets
+// it as text, and never an empty text in its place.
+func TestCodeToolReadsAQueryThatIsNoText(t *testing.T) {
+	t.Parallel()
+
+	tool := codeToolOf(t, localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{}), map[string]any{"jsCode": "return typeof query + ' ' + query"})
+	for arguments, want := range map[string]string{
+		`{"query":5}`:                    "string 5",
+		`{"query":62812345678901234567}`: "string 62812345678901234567",
+		`{"query":true}`:                 "string true",
+		`{"query":{"order": 5}}`:         `string {"order":5}`,
+		`{"query":null,"input":7}`:       "string 7",
+		`{"query":null}`:                 "string ",
+		`{"other":1}`:                    "string ",
+		`2026`:                           "string 2026",
+		``:                               "string ",
+	} {
+		if answer, err := tool.Invoke(context.Background(), json.RawMessage(arguments)); err != nil || answer != want {
+			t.Errorf("Invoke(%s) = %q, %v; want %q", arguments, answer, err, want)
+		}
+	}
+}
+
 // n8n turns a number into a string and refuses everything else; the number's
 // text is JavaScript's, not Go's.
 func TestCodeToolCoercesTheResultAsN8NDoes(t *testing.T) {
