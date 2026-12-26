@@ -353,6 +353,9 @@ func scenarios() []scenario {
 		{
 			name: "memory-bodies", breaks: "as many callers as the server answers in half a minute send 900 kB each at once, to a workflow that makes 3 MB of each, on a server with little memory for that", little: true, prepare: littleRunMemory, act: sendMuch,
 		},
+		{
+			name: "memory-many-runs", breaks: "30 runs of 12,000 items each start at once, on a server set up as in a container of 512 MB", postgres: true, little: true, prepare: smallContainer, act: startManyRuns,
+		},
 	}
 }
 

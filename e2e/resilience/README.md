@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-one ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # twenty-two ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -77,7 +77,8 @@ memory or calls than there is. Their runs fail and the server goes on.
 The memory scenarios give the server little memory for runs with much data
 (`execution.run_memory_mb`), and then more of those at once than fit: callers
 who ask for a large answer and never read it, runs that all hand much data to a
-script, and callers who all send a large body. The server keeps to its memory, a
+script, callers who all send a large body, and 30 large runs that start at the
+same moment. The server keeps to its memory, a
 run that finds none says so, nobody is told that a run failed that did not, and
 small runs are answered all the while. They read what
 the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
