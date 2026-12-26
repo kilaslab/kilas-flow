@@ -1237,7 +1237,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			expression
 			combobox
 			rows={Math.max(2, typeOptions.rows ?? 2)}
-			class="rounded-md border-(--kf-selection) bg-(--kf-selection-row) px-2 font-mono text-xs"
+			class="rounded-md border-(--kf-selection) px-2 font-mono text-xs leading-5"
 			describedBy={`property-${fieldID}-hint`}
 			nodeNames={upstreamNodeNames}
 			fieldPaths={upstreamFieldPaths}
