@@ -194,8 +194,12 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 		}
 	}
 
-	// Set v2's pre-assignment control: a fixed collection whose type lives in
-	// the *key* — `stringValue`, `numberValue` — rather than in a type field.
+	// Set v1 and v2: a fixed collection whose type lives in the *key* the row
+	// is listed under. That key only chose the control the value was typed
+	// into. The node writes what an expression gives as it arrives, so a list
+	// or an object kept under `string` is still one in the output, and the row
+	// declares no type here.
+	untyped := false
 	if values, ok := node.Parameters["values"].(map[string]any); ok {
 		for _, kind := range sortedKeys(values) {
 			list, ok := values[kind].([]any)
@@ -212,10 +216,21 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 					continue
 				}
 				identifier, _ := fields["id"].(string)
+				declared := assignmentTypeOf(kind)
+				if loneExpression(fields["value"]) {
+					declared, untyped = "", true
+				}
 				entries = append(entries, assignmentEntry(node, len(entries), identifier, name,
-					assignmentTypeOf(kind), fromN8NValue(fields["value"])))
+					declared, fromN8NValue(fields["value"])))
 			}
 		}
+	}
+	if untyped {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "values",
+			Reason: fmt.Sprintf("version %v of this node writes what an expression gives without converting it, and so do the rows here. "+
+				"The editor shows them as text: if you change the fields of this node, choose the type of each list, object, number or boolean again", node.TypeVersion),
+		})
 	}
 
 	if node.Parameters["duplicateItem"] == true {
@@ -234,6 +249,16 @@ func setToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// loneExpression reports a value that is one expression and no text around it,
+// so that what it gives may be anything. With text around it, it is text.
+func loneExpression(value any) bool {
+	text, _ := value.(string)
+	body, found := strings.CutPrefix(text, "=")
+	body = strings.TrimSpace(body)
+	return found && strings.HasPrefix(body, "{{") && strings.HasSuffix(body, "}}") &&
+		strings.Count(body, "{{") == 1 && strings.Count(body, "}}") == 1
 }
 
 // fieldsValueOf reads one v3.0-3.2 `fields.values` row: the declared type is
@@ -297,6 +322,8 @@ func setIncludeToKilas(node Node, converted map[string]any) []Unsupported {
 	case "except":
 		converted["include"] = "except"
 		converted["excludeFields"] = includeFieldList(node.Parameters["excludeFields"])
+	case "none":
+		converted["include"] = "none"
 	default:
 		converted["include"] = "all"
 	}
@@ -322,8 +349,6 @@ func includeFieldList(value any) string {
 
 // setModeToKilas maps n8n's raw JSON mode and options onto the executor's
 // mode/jsonOutput/options.
-	case "none":
-		converted["include"] = "none"
 func setModeToKilas(node Node, converted map[string]any) []Unsupported {
 	issues := make([]Unsupported, 0)
 	if mode := stringParameter(node.Parameters, "mode"); mode == "raw" {
@@ -757,33 +782,6 @@ func filterToN8N(value any) map[string]any {
 	return written
 }
 
-func ifToKilas(node Node) (map[string]any, []Unsupported) {
-	filter, issues := filterToKilas(node.Parameters["conditions"])
-	if filter == nil {
-		return map[string]any{}, issues
-	}
-	return map[string]any{"conditions": filter}, issues
-}
-
-func ifToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	written, lossy := conditionsToN8N(node, "the IF node")
-	return map[string]any{"conditions": written, "options": map[string]any{}}, lossy
-}
-
-// conditionsToN8N writes a node's conditions parameter back out in either of
-// the shapes it may be stored in.
-//
-// The flat shape is what IF stored when it accepted exactly one condition, and
-// a workflow saved then still has to export. Its `field` is a path rather than
-// a resolved value, so it becomes the expression n8n would have written.
-func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lossy) {
-	switch typed := node.Parameters["conditions"].(type) {
-	case map[string]any:
-		written := filterToN8N(typed)
-		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true, "version": 2})
-		return written, nil
-	case []any:
-		if len(typed) == 0 {
 // numberOperationsToN8N are the names version 1's conditions gave their number
 // comparisons. This server still runs them under those names. n8n does not
 // know them in the list of conditions an export writes, and its node then
@@ -806,6 +804,47 @@ func operatorToN8N(value any) any {
 	return operator
 }
 
+func ifToKilas(node Node) (map[string]any, []Unsupported) {
+	filter, issues := filterToKilas(node.Parameters["conditions"])
+	if filter == nil {
+		return map[string]any{}, issues
+	}
+	legacyCombinator(node, filter)
+	return map[string]any{"conditions": filter}, issues
+}
+
+// legacyCombinator carries how a version 1 node joins its conditions. That
+// stands beside them and not among them: `combineOperation: any` on an If and
+// `combineConditions: OR` on a Filter. Both default to all of them.
+func legacyCombinator(node Node, filter map[string]any) {
+	if _, named := filter["combinator"]; named {
+		return
+	}
+	if stringParameter(node.Parameters, "combineOperation") == "any" ||
+		strings.EqualFold(stringParameter(node.Parameters, "combineConditions"), "or") {
+		filter["combinator"] = "or"
+	}
+}
+
+func ifToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	written, lossy := conditionsToN8N(node, "the IF node")
+	return map[string]any{"conditions": written, "options": map[string]any{}}, lossy
+}
+
+// conditionsToN8N writes a node's conditions parameter back out in either of
+// the shapes it may be stored in.
+//
+// The flat shape is what IF stored when it accepted exactly one condition, and
+// a workflow saved then still has to export. Its `field` is a path rather than
+// a resolved value, so it becomes the expression n8n would have written.
+func conditionsToN8N(node workflow.Node, described string) (map[string]any, []Lossy) {
+	switch typed := node.Parameters["conditions"].(type) {
+	case map[string]any:
+		written := filterToN8N(typed)
+		written["options"] = mergeOptions(written["options"], map[string]any{"caseSensitive": true, "version": 2})
+		return written, nil
+	case []any:
+		if len(typed) == 0 {
 			return map[string]any{}, []Lossy{{Field: "conditions", Reason: described + " had no condition to export"}}
 		}
 		entries := make([]any, 0, len(typed))
@@ -834,23 +873,9 @@ func mergeOptions(existing any, defaults map[string]any) map[string]any {
 	options, _ := existing.(map[string]any)
 	if options == nil {
 		options = map[string]any{}
-	legacyCombinator(node, filter)
 	}
 	for key, value := range defaults {
 		if _, present := options[key]; !present {
-// legacyCombinator carries how a version 1 node joins its conditions. That
-// stands beside them and not among them: `combineOperation: any` on an If and
-// `combineConditions: OR` on a Filter. Both default to all of them.
-func legacyCombinator(node Node, filter map[string]any) {
-	if _, named := filter["combinator"]; named {
-		return
-	}
-	if stringParameter(node.Parameters, "combineOperation") == "any" ||
-		strings.EqualFold(stringParameter(node.Parameters, "combineConditions"), "or") {
-		filter["combinator"] = "or"
-	}
-}
-
 			options[key] = value
 		}
 	}
@@ -1094,6 +1119,7 @@ func filterNodeToKilas(node Node) (map[string]any, []Unsupported) {
 	if filter == nil {
 		return map[string]any{}, issues
 	}
+	legacyCombinator(node, filter)
 	return map[string]any{"conditions": filter}, issues
 }
 
@@ -1144,7 +1170,6 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		if name, _ := rule["outputKey"].(string); name != "" {
 			built["outputKey"] = name
 		} else if name, _ := rule["renameOutput"].(string); name != "" {
-	legacyCombinator(node, filter)
 			built["outputKey"] = name
 		}
 		converted = append(converted, built)

@@ -143,3 +143,23 @@ func TestASetThatKeepsNoOtherFieldsKeepsNone(t *testing.T) {
 	sameResult{"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"k","stringValue":"={{ $json.id }}"}]},"options":{}}`,
 		[]string{`[{"id":1,"secret":"x"}]`}, []string{`[{"k":"1"}]`}}.run(t)
 }
+
+// Versions 1 and 2 of the Set list a row under a type and convert nothing.
+func TestAnOldSetWritesWhatItsExpressionsGive(t *testing.T) {
+	t.Parallel()
+	for _, version := range []float64{1, 2} {
+		own := sameResult{"n8n-nodes-base.set", version, `{"keepOnlySet":true,"values":{
+		  "string":[{"name":"list","value":"={{ $json.tags }}"},{"name":"object","value":"={{ $json.o }}"},{"name":"number","value":"={{ $json.n }}"},
+		    {"name":"text","value":"=no {{ $json.n }}"},{"name":"two","value":"={{ $json.n }}{{ $json.n }}"},{"name":"plain","value":"5"}],
+		  "number":[{"name":"kept","value":"={{ $json.s }}"},{"name":"fixed","value":5}],
+		  "boolean":[{"name":"flag","value":"={{ $json.n > 1 }}"},{"name":"on","value":true}]},"options":{}}`,
+			[]string{`[{"tags":["a","b"],"o":{"x":1},"n":4,"s":"x7"}]`},
+			[]string{`[{"fixed":5,"flag":true,"kept":"x7","list":["a","b"],"number":4,"object":{"x":1},"on":true,"plain":"5","text":"no 4","two":"44"}]`}}.run(t)
+		if len(own.Unsupported) != 1 || own.Unsupported[0].Field != "values" {
+			t.Errorf("issues = %+v, want one that says how the editor shows these rows", own.Unsupported)
+		}
+	}
+	if _, own := importOne(t, "n8n-nodes-base.set", 2, `{"values":{"string":[{"name":"a","value":"x"}]}}`); len(own.Unsupported) > 0 {
+		t.Errorf("issues = %+v, want none for fixed values", own.Unsupported)
+	}
+}
