@@ -1,5 +1,0 @@
-ok   the unsaved edit is there after a change of language
-undo true save true
-ok   saved
-new step in Indonesian: Manual Trigger,Call API,Last,Form Page
-errors: 0

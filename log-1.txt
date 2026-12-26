@@ -1,7 +1,128 @@
 
-Running 3 tests using 3 workers, shard 1 of 4
+Running 24 tests using 3 workers, shard 1 of 2
 
-[1/3] [chromium] › sweep/hunt.ts:160:2 › history
-[2/3] [chromium] › sweep/hunt.ts:160:2 › credential-inside-a-step
-[3/3] [chromium] › sweep/hunt.ts:160:2 › workflow-settings
-  3 passed (14.7s)
+[1/24] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[2/24] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[3/24] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[4/24] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[5/24] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[6/24] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[7/24] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[8/24] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[9/24] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[10/24] [chromium] › tests/dashboard-lists.spec.ts:29:1 › the executions list pages by cursor and says what it holds
+[11/24] [chromium] › tests/dashboard-lists.spec.ts:45:1 › a run is opened from its row, retried, filtered by start date and deleted
+[12/24] [chromium] › tests/dashboard-lists.spec.ts:124:1 › the execution page retries on either revision, links the run it retries and deletes
+[13/24] [chromium] › tests/dashboard-lists.spec.ts:147:1 › the editor links to its own workflow's executions
+[14/24] [chromium] › tests/dashboard-lists.spec.ts:162:1 › auto-refresh keeps working while more pages exist
+[15/24] [chromium] › tests/dashboard-lists.spec.ts:185:1 › auto-refresh does not cut a list that was loaded to its end
+  1) [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one 
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator:  getByTestId('toolbar-save')
+    Expected: enabled
+    Received: disabled
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeEnabled" getByTestId('toolbar-save') with timeout 10000ms
+      - waiting for getByTestId('toolbar-save')
+        24 × locator resolved to <button disabled type="button" aria-label="Save" title="Save (Ctrl+S)" data-testid="toolbar-save" aria-keyshortcuts="Control+S" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed border-border hover:bg-muted disabled:opacity-40">…</button>
+           - unexpected value "disabled"
+
+
+      272 | 	await expect(page.locator('.svelte-flow__selection-wrapper')).toBeFocused();
+      273 | 	for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowDown');
+    > 274 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+          | 	                                               ^
+      275 | 	await page.keyboard.press('ControlOrMeta+s');
+      276 | 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+      277 | 	const stored = async () => (await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`)).latestVersion.document.nodes;
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:274:49
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-canvas-hands-on-arro-3783b-tied-name-keeps-the-old-one-chromium/attachments/kilasflow-server-log-a591a96d4733664f75e04512100feb6d43e0943d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-canvas-hands-on-arro-3783b-tied-name-keeps-the-old-one-chromium/error-context.md
+
+
+[16/24] [chromium] › tests/dashboard-lists.spec.ts:229:1 › auto-refresh pauses while the tab is hidden and resumes when it is shown
+[17/24] [chromium] › tests/dashboard-lists.spec.ts:261:1 › auto-refresh keeps running after a poll that finds nothing new
+[18/24] [chromium] › tests/dashboard-lists.spec.ts:286:1 › the workflows heading counts the workspace and the list header counts the search
+[19/24] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
+[20/24] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
+[21/24] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
+[22/24] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
+[23/24] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
+  2) [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByRole('dialog').getByRole('combobox', { name: 'Time zone', exact: true })
+    Expected: "UTC"
+    Received: "Asia/Jakarta"
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveValue" getByRole('dialog').getByRole('combobox', { name: 'Time zone', exact: true }) with timeout 10000ms
+      - waiting for getByRole('dialog').getByRole('combobox', { name: 'Time zone', exact: true })
+        24 × locator resolved to <input role="combobox" autocomplete="off" spellcheck="false" data-state="closed" aria-expanded="false" id="schedule-timezone" data-combobox-input="" aria-autocomplete="list" data-value="Asia/Jakarta" placeholder="Search time zones" class="h-7 w-full min-w-0 rounded-lg border border-input bg-transparent py-0 pr-7 pl-2 text-base transition-colors hover:border-(--kf-border-hover) placeholder:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive md:text-sm…/>
+           - unexpected value "Asia/Jakarta"
+
+
+      398 | 	// before it is submitted.
+      399 | 	await expect(cron).toHaveAccessibleDescription(/Five fields: minute, hour, day of month, month, day of week\. Seconds can go first as a sixth\./);
+    > 400 | 	await expect(dialog.getByRole('combobox', { name: 'Time zone', exact: true })).toHaveValue('UTC');
+          | 	                                                                               ^
+      401 | 	await expect(picker).toHaveValue('');
+      402 | 	await expect(picker).toHaveAccessibleDescription(/No workflow is activated yet/);
+      403 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:400:81
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-dashboard-lists-the--329e4-field-and-clears-it-on-edit-chromium/attachments/kilasflow-server-log-14b90bf63dde4b33a6d6c3434495510370b4c3ca.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-dashboard-lists-the--329e4-field-and-clears-it-on-edit-chromium/error-context.md
+
+
+[24/24] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+  3) [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('dialog').locator('[data-schedule-preview]').getByRole('listitem').first()
+    Expected pattern: /09:00.*UTC$/
+    Received string:  "Mon, Dec 28, 09:00 AM GMT+7"
+    Timeout: 10000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('dialog').locator('[data-schedule-preview]').getByRole('listitem').first() with timeout 10000ms
+      - waiting for getByRole('dialog').locator('[data-schedule-preview]').getByRole('listitem').first()
+        24 × locator resolved to <li>Mon, Dec 28, 09:00 AM GMT+7</li>
+           - unexpected value "Mon, Dec 28, 09:00 AM GMT+7"
+
+
+      479 | 	const runs = preview.getByRole('listitem');
+      480 | 	await expect(runs).toHaveCount(3);
+    > 481 | 	await expect(runs.first()).toContainText(/09:00.*UTC$/);
+          | 	                           ^
+      482 |
+      483 | 	await zone.fill('jakarta');
+      484 | 	await page.getByRole('option', { name: 'Asia/Jakarta' }).click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:481:29
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-dashboard-lists-the--0800f-eviews-the-cron-in-its-zone-chromium/attachments/kilasflow-server-log-6e3e67f939a812a7032706afa553aef68fe18140.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-dashboard-lists-the--0800f-eviews-the-cron-in-its-zone-chromium/error-context.md
+
+
+  3 failed
+    [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one 
+    [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit 
+    [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone 
+  21 passed (41.6s)

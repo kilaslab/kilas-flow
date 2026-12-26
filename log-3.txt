@@ -1,6 +1,0 @@
-
-Running 2 tests using 2 workers, shard 3 of 4
-
-[1/2] [chromium] › sweep/hunt.ts:160:2 › schedules-and-variables
-[2/2] [chromium] › sweep/hunt.ts:160:2 › chat
-  2 passed (14.0s)

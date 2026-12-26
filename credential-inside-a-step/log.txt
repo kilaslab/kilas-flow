@@ -1,6 +1,0 @@
-ok   one credential from a double click: ["Kunci 🚀"]
-ok   it is on the step: {"httpHeaderAuth":"cred_01a2b2c9-9948-722b-b8a2-8a3dcf184d47"}
-after undo: null
-delete while used: Error: DELETE /credentials/cred_01a2b2c9-9948-722b-b8a2-8a3dcf184d47: status 409, want 204 (body: {"$schema":"http://127.0.0.1:26499/api/schemas/ErrorModel.json","title":"Conflict","status":409,"detai
-panel after the credential is gone: Node name HTTP Request Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication HTTP Header Auth CREDENTIAL HTTP Header Auth Kunci 🚀 Send query parameters Send headers Send body Response format Fixed Expression Autodetect Include response headers and status Follow redir
-errors: 0

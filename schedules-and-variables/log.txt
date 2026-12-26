@@ -1,5 +1,0 @@
-wf_01a2b2c9-3717-737c-b3b5-637e86654c65
-New schedule The workflow must be activated before a schedule can start it. Workflow No workflow is activated yet. Activate one in the editor, then schedule it. Cron expression Five fields: minute, hour, day of month, month, day of week. Seconds can go first as a sixth. For example 0 9 * * 1-5 is weekdays at 09:00. Time zone Every hour at :00 Next runs Sat, Dec 26, 10:00 PM GMT+7 Sat, Dec 26, 11:00 PM GMT+7 Sun, Dec 27, 12:00 AM GMT+7 Active Cancel Save schedule Close
-empty: 
-FAIL variables: TimeoutError: locator.fill: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('dialog').getByRole('textbox').first() / 
-errors: 0
