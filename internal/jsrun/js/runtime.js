@@ -1622,6 +1622,11 @@
     console.trace = console.debug;
     console.dir = function (value) { console.log(value); };
     console.table = function (value) { console.log(value); };
+    // The rest of console prints nothing, so that code which times or groups
+    // what it prints runs.
+    ['assert', 'clear', 'count', 'countReset', 'dirxml', 'group', 'groupCollapsed', 'groupEnd', 'time', 'timeEnd', 'timeLog'].forEach(function (name) {
+      console[name] = function () {};
+    });
     define('console', console);
 
     // this.helpers is n8n's host API for code. The helpers module fills in
