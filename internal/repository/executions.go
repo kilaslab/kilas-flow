@@ -1059,6 +1059,23 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 				return nil
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
+			called := false
+			if reclaimingExpiredLease {
+				if called, err = calledRun(tx, candidate); err != nil {
+					return err
+				}
+			}
+			if called {
+				scans++
+				crashed, err := settleCalledExecution(tx, store.outboxRouter(), candidate, now, expired)
+				if err != nil {
+					return err
+				}
+				if crashed != nil {
+					settledCrashed = append(settledCrashed, *crashed)
+				}
+				continue
+			}
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
 				scans++
 				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now, expired)
@@ -1195,8 +1212,35 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 // executions this call ended.
 func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
 	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", candidate.ReclaimCount)
+	return settleAbandoned(tx, router, candidate, now, expired, message)
+}
+
+// settleCalledExecution ends a called run whose worker died, and its caller's with it:
+// the caller had it in its own goroutine. The caller begins again and calls anew, so a
+// worker that took this one over too would do everything in it twice.
+func settleCalledExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
+	return settleAbandoned(tx, router, candidate, now, expired,
+		"the server stopped during this run; the run that called it starts it anew when it begins again")
+}
+
+func settleAbandoned(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time, message string) (*execution.Record, error) {
 	still := tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
 	return settleAsFailed(tx, router, candidate, still, now, "execution.crashed", message)
+}
+
+// calledRun reports whether another run waits, or waited, for the result of this one.
+// The run of an error workflow has a parent too, but one that had ended before.
+func calledRun(tx *gorm.DB, candidate executionModel) (bool, error) {
+	if candidate.ParentExecutionID == "" {
+		return false, nil
+	}
+	var callers int64
+	if err := tx.Model(&executionModel{}).
+		Where("tenant_id = ? AND id = ? AND (finished_at IS NULL OR finished_at > ?)", candidate.TenantID, candidate.ParentExecutionID, candidate.StartedAt).
+		Count(&callers).Error; err != nil {
+		return false, fmt.Errorf("read the calling execution: %w", err)
+	}
+	return callers > 0, nil
 }
 
 // loadClaimed reads what a claimed run executes. unreadable is a fault of the
