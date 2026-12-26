@@ -3,29 +3,65 @@ package engine
 import (
 	"context"
 	"sync"
+	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
-// runPlace is the place of one run among those that run at once, or nil where
-// they are not counted. The run gives it up for as long as it waits for memory: a
-// small run needs none, and would wait behind large ones that do nothing.
+// runPlace is the place of one run among those that work at once, or nil where
+// they are not counted. The run gives it up for as long as it waits, for memory or for
+// another service.
+//
+// One that waits for memory is large, and only small runs may begin on its place:
+// they need none, and would wait behind large ones that do nothing. One that waits for
+// a service is small, and anything may begin on its place, as long as those that wait
+// do not hold too much together.
 type runPlace struct {
 	slots  *fastSlots
 	tenant string
 	// workflow is whose run it is, which a worker knows once it has claimed one.
 	workflow string
+	// text is the size of what the run was started with.
+	text int
+	// standIn is called when the run waits for a service, whose worker does so too.
+	standIn func()
 
 	mu sync.Mutex
-	// held is whether the run has its place, and away whether it gave it up for
-	// a while.
-	held, away bool
+	is placeState
+	// service is set while the run is without its place for a service it waits for.
+	service bool
+	// serving is how many of the run's steps wait for a service, and asking how many for
+	// memory. soon ends the moment for which the run keeps its place while some do.
+	serving, asking int
+	soon            *time.Timer
+	// unaside is set while the run is out, and has its data no longer counted for it.
+	unaside func()
 }
+
+type placeState int
+
+const (
+	// placeless is a run that is over, or was cancelled before it had its place again.
+	placeless placeState = iota
+	placed
+	// away is a run whose place is for small ones, and out one whose place is for any.
+	away
+	out
+)
+
+// outAfter is how long a run keeps its place while a step of it waits for a service. Most
+// answer sooner, and then it does not have to wait for another run to have one again.
+const outAfter = 20 * time.Millisecond
+
+// lightWait is what a run may take that waits for a service without a place and leaves
+// its workflow among the small ones.
+const lightWait = 256 << 10
 
 // placeOf is the place that acquire took for a run of the workflow, or
 // acquireWorkers for one that is not known yet.
 func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
-	return &runPlace{slots: slots, tenant: tenant, workflow: workflow, held: true}
+	return &runPlace{slots: slots, tenant: tenant, workflow: workflow, is: placed}
 }
 
 // leave gives the place up until back is called, which waits for it for as long
@@ -34,12 +70,14 @@ func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
 // place: while one of them waits, the others work on without it.
 func (place *runPlace) leave(ctx context.Context) (back func()) {
 	place.goAway()
+	place.mu.Lock()
+	defer place.mu.Unlock()
+	place.asking++
 	return func() {
 		place.mu.Lock()
 		defer place.mu.Unlock()
-		if place.away {
-			place.away, place.held = false, place.slots.comeBack(ctx, place.tenant)
-		}
+		place.asking--
+		place.comeBack(ctx)
 	}
 }
 
@@ -50,19 +88,107 @@ func (place *runPlace) goAway() {
 	}
 	place.mu.Lock()
 	defer place.mu.Unlock()
-	if place.held {
-		place.slots.goAway(place.tenant, place.workflow)
-		place.held, place.away = false, true
+	if place.is == placed {
+		place.slots.goAway(place.tenant, place.workflow, false)
+		place.is, place.service = away, false
 	}
 }
 
-// during is ctx for the run's steps, which leave the place while they wait for
-// memory.
+// await is leave for a step that waits for another service. The run keeps its place for
+// a moment, and then leaves it to any other.
+func (place *runPlace) await(ctx context.Context) (answered func()) {
+	place.mu.Lock()
+	defer place.mu.Unlock()
+	if place.serving++; place.serving == 1 {
+		place.goSoon(ctx)
+	}
+	return func() {
+		place.mu.Lock()
+		defer place.mu.Unlock()
+		place.serving--
+		place.soon.Stop()
+		place.comeBack(ctx)
+	}
+}
+
+// goSoon has the run leave its place in a moment, if a step of it waits then. The caller
+// holds the lock.
+func (place *runPlace) goSoon(ctx context.Context) {
+	if place.soon == nil {
+		place.soon = time.AfterFunc(outAfter, func() { place.goOut(ctx) })
+		return
+	}
+	place.soon.Reset(outAfter)
+}
+
+func (place *runPlace) goOut(ctx context.Context) {
+	place.mu.Lock()
+	defer place.mu.Unlock()
+	switch {
+	case place.is != placed || ctx.Err() != nil:
+		return
+	case place.asking > 0:
+		place.slots.goAway(place.tenant, place.workflow, false)
+		place.is, place.service = away, false
+		return
+	case place.serving == 0:
+		return
+	}
+	back, takes, ok := runmemory.From(ctx).Aside(int64(place.text))
+	if ok && place.slots.goOut(place.tenant) {
+		place.is, place.service, place.unaside = out, true, back
+		if place.standIn != nil {
+			place.standIn()
+		}
+		return
+	}
+	if ok {
+		back()
+	}
+	// The place is still of use to a small run.
+	place.slots.goAway(place.tenant, place.workflow, takes <= lightWait)
+	place.is, place.service = away, true
+}
+
+// comeBack waits for the place that the run gave up, if it did. The caller holds the
+// lock.
+func (place *runPlace) comeBack(ctx context.Context) {
+	if was := place.is; was == away || was == out {
+		place.is = placeless
+		if place.slots.comeBack(ctx, place.tenant, was == out, place.service) {
+			place.is = placed
+		}
+		place.counted()
+	}
+	// The step that goes on may be the last that does anything but wait.
+	if place.serving+place.asking > 0 {
+		place.goSoon(ctx)
+	}
+}
+
+// counted ends what holds while the run is out. The caller holds the lock.
+func (place *runPlace) counted() {
+	if place.unaside != nil {
+		place.unaside()
+		place.unaside = nil
+	}
+}
+
+// during is ctx for the run's steps, which leave the place while they wait.
 func (place *runPlace) during(ctx context.Context) context.Context {
 	if place == nil {
 		return ctx
 	}
+	ctx = place.serves(ctx)
 	return runmemory.InPlace(ctx, func() func() { return place.leave(ctx) })
+}
+
+// serves is during for a run that keeps its place while it waits for memory.
+func (place *runPlace) serves(ctx context.Context) context.Context {
+	if place.slots.maxOut == 0 {
+		return ctx
+	}
+	return awaiting.With(ctx, func() func() { return place.await(ctx) })
 }
 
 // ran is called when all steps of the run are done, with whether it was large.
@@ -89,11 +215,12 @@ func (place *runPlace) free() {
 	}
 	place.mu.Lock()
 	defer place.mu.Unlock()
-	switch {
-	case place.held:
+	switch place.is {
+	case placed:
 		place.slots.release(place.tenant)
-	case place.away:
-		place.slots.stayAway(place.tenant)
+	case away, out:
+		place.slots.stayAway(place.tenant, place.is == out)
 	}
-	place.held, place.away = false, false
+	place.is = placeless
+	place.counted()
 }

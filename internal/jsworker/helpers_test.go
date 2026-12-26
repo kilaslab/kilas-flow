@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -30,6 +31,7 @@ func (helpers *serverHelpers) HTTPRequest(ctx context.Context, request jsrun.HTT
 	helpers.mu.Lock()
 	helpers.urls = append(helpers.urls, request.URL)
 	helpers.mu.Unlock()
+	defer awaiting.Begin(ctx)()
 	if helpers.barrier != nil {
 		helpers.barrier.Done()
 		arrived := make(chan struct{})
@@ -98,6 +100,19 @@ func TestHelpersCrossTheProcessBoundary(t *testing.T) {
 	}
 	if result.StaticData["global"] != `{"runs":42}` {
 		t.Fatalf("static data = %v", result.StaticData)
+	}
+}
+
+// A script that waits for an answer keeps its process, for which other runs wait. So its
+// run keeps its place, or those would have all places and wait for one another.
+func TestARunKeepsItsPlaceWhileItsScriptWaits(t *testing.T) {
+	pool := newTestPool(t, Options{})
+	ctx := awaiting.With(t.Context(), func() func() {
+		t.Error("the run would leave its place")
+		return func() {}
+	})
+	if _, err := pool.Run(ctx, jsrun.Task{Roots: jsrun.Roots{Helpers: &serverHelpers{}}, Source: "return [{ json: { body: await this.helpers.httpRequest({ url: 'https://example.com/x' }) } }]"}); err != nil {
+		t.Fatal(err)
 	}
 }
 

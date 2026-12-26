@@ -172,6 +172,7 @@ func (service *Service) EnableFast(options FastOptions) error {
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
+	service.fast.slots.maxOut = service.waitingRuns
 	return nil
 }
 
@@ -206,8 +207,10 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		finish()
 		return nil, err
 	}
+	place := fast.slots.placeOf(binding.TenantID, binding.WorkflowID)
+	place.text = len(payload.Text)
 	release := func() {
-		fast.slots.release(binding.TenantID)
+		place.free()
 		finish()
 	}
 	record := execution.Record{
@@ -233,7 +236,12 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
-	go service.runFast(runmemory.With(runCtx, account), run, record, version, func() {
+	runCtx = runmemory.With(runCtx, account)
+	if limit <= 0 {
+		// Of a tenant that may have so many runs at once each counts, waiting or not.
+		runCtx = place.serves(runCtx)
+	}
+	go service.runFast(runCtx, run, record, version, func() {
 		account.Close()
 		release()
 	})

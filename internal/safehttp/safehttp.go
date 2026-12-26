@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
@@ -473,8 +474,14 @@ func (transport *policyTransport) RoundTrip(request *http.Request) (*http.Respon
 		}
 		return nil, err
 	}
+	answered := awaiting.Begin(request.Context())
 	response, err := transport.base.RoundTrip(sentAsMatched(request))
+	answered()
 	if response != nil {
+		// A connection that changed its protocol is written to as well.
+		if response.Body != nil && response.StatusCode != http.StatusSwitchingProtocols {
+			response.Body = awaiting.Body(request.Context(), response.Body)
+		}
 		// Callers read the address they asked for from here.
 		response.Request = request
 	}

@@ -150,10 +150,16 @@ has not ended cannot be retried (`409`).
 | [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout) | 2 minutes | One run, unless its workflow has a limit of its own. Waiting does not count. |
 | `settings.executionTimeout` in the workflow | none | The same, in seconds. A negative number means no limit. |
 | [`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout) | 1 hour | The longest limit a workflow can choose |
-| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs at the same time in one server process |
+| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs that work at the same time in one server process |
 
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
+
+A run with little data that only waits for another service, such as a slow API or an AI model, leaves
+its place to the next one after a moment, so slow services do not hold up other workflows. One server
+process has up to 500 such runs under way, and fewer with little memory. If you set
+`execution.max_concurrent` yourself, runs that wait count as well. Set it if a service of yours
+cannot take many calls at once.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much

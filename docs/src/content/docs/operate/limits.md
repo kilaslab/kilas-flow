@@ -14,7 +14,7 @@ own](#measure-your-own).
 
 | Setting | What it did here |
 | --- | --- |
-| `execution.max_concurrent` | Raises the ceiling for workflows that wait on other services. With a call of 50 ms, 10 workers peaked at 150 runs/s, and 32 workers sustained 293. For small workflows the processor was the limit: 4 and 32 workers both sustained 205/s. |
+| `execution.max_concurrent` | Usually best left alone. Unset, 10 runs work at once, and runs with little data that wait for another service do not count. Set, it limits every run under way, also those that wait. For small workflows the processor was the limit: 4 and 32 workers both sustained 205/s. |
 | `execution.max_queued_per_tenant` | Limits how many webhook runs one tenant may have waiting. During a flood of 600/s, a limit of 1,000 gave more completed runs than the default of 10,000: 166/s, not 105/s. |
 | `ratelimit.webhook_per_minute`, or a tenant's `rateLimit.webhookPerMinute` | Limits how fast one tenant's deliveries come in. Keep it below what the server sustains. |
 | A tenant's `limits.maxConcurrentExecutions` | Protects the other tenants. Workers stay idle when that tenant has most of the work. |
@@ -167,7 +167,8 @@ server, on SQLite more easily than on PostgreSQL. Once it is back, unfinished ru
 carry on. Give it [more memory](/operate/deployment/#small-pods), or lower `execution.max_concurrent`.
 The estimate leaves out:
 
-- **Many small runs at once.** Only `execution.max_concurrent` bounds them.
+- **Many small runs at once.** `execution.max_concurrent` bounds those that work. Those that wait for
+  another service share a quarter of `execution.run_memory_mb`. The rest wait in the queue.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room
   they take there: about five times a long text, and more for many small fields. So a Code step may
   wait as well. What the script makes of them counts once it is returned. When a small container is

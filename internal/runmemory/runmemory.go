@@ -86,7 +86,9 @@ type Pool struct {
 	// data is what the large runs hold, and saving what the saves under way do.
 	// read is the part of data that readers hold.
 	data, saving, read int64
-	large              map[*Account]struct{}
+	// aside is what the runs may take that stand aside (see Aside).
+	aside int64
+	large map[*Account]struct{}
 	// known is what the shortage knows of the two.
 	known int64
 	// garbage is what was given back since the collection that began after
@@ -284,6 +286,41 @@ func (account *Account) Data() int64 {
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
 	return account.data
+}
+
+const (
+	// asideShare is the part of the pool that the runs may take which stand aside.
+	asideShare = 4
+	// asideRun is what a run takes beside its data while it waits.
+	asideRun = 128 << 10
+)
+
+// Aside is asked before a run gives its place up to any other, because it only waits
+// for another service. back is called when it goes on. A run with little data is not
+// counted, since only a few work at once. How many wait is not bounded like that, so
+// here their sum is, with text for what the run came with.
+//
+// It reports false for a run that is counted, and where the others leave no room. Then
+// bytes is what the run takes.
+func (account *Account) Aside(text int64) (back func(), bytes int64, ok bool) {
+	if account == nil {
+		return func() {}, 0, true
+	}
+	pool := account.pool
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+	// Its steps are kept as text as well, to be saved when it ends.
+	bytes = 2*account.data + text + asideRun
+	aside := pool.aside + bytes
+	if account.counted() || aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
+		return nil, bytes, false
+	}
+	pool.aside += bytes
+	return func() {
+		pool.mu.Lock()
+		defer pool.mu.Unlock()
+		pool.aside -= bytes
+	}, bytes, true
 }
 
 // Take asks for data. It waits while other large runs hold it, for as long as

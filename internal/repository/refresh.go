@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -160,6 +161,8 @@ func (store *RefreshingCredentialStore) Resolve(ctx context.Context, tenant Tena
 	if skipsTokenRenewal(ctx) {
 		return record, fields, nil
 	}
+	// The other runs with this credential wait for its lock.
+	ctx = awaiting.Stay(ctx)
 	if credentials.IsOAuth2(record.Type) {
 		if !credentials.OAuth2NeedsToken(fields, time.Now().UTC()) {
 			return record, fields, nil

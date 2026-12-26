@@ -950,6 +950,7 @@ func run(args []string) error {
 		// How deep one tenant's queue may grow from webhook deliveries before
 		// the next is refused with 429 (execution.max_queued_per_tenant).
 		MaxQueuedPerTenant: cfg.Execution.MaxQueuedPerTenant,
+		WaitingRuns:        cfg.WaitingRuns(),
 		// Named so a called workflow starts from its sub-workflow trigger and
 		// not from a webhook or schedule it also happens to carry.
 		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,

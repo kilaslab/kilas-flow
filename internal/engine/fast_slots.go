@@ -43,9 +43,9 @@ type fastSlots struct {
 	// maxWaiting refuses at once what could not be served in time anyway, so
 	// an overload costs the server a refusal and not a queue.
 	maxWaiting int
-	// share is how many places one tenant may have.
-	share   int
-	tenants map[string]*fastTenant
+	// places is how many there are, and share how many of them one tenant may have.
+	places, share int
+	tenants       map[string]*fastTenant
 	// turns is every tenant with a request waiting, next one first.
 	turns []*fastTenant
 	// away is how many runs gave their place up for a while, and maxAway from how
@@ -54,6 +54,10 @@ type fastSlots struct {
 	// returning are those of them that want one again. They go before every
 	// request.
 	returning []*fastWaiter
+	// out is how many runs wait for another service without a place, and maxOut how
+	// many may, or 0 for none. They are small (see runmemory.Account.Aside), so that
+	// anything may begin on a place that such a run left.
+	out, maxOut int
 	// ran has the workflows that had a run, and until when one counts as one with
 	// large runs.
 	ran map[string]time.Time
@@ -68,16 +72,21 @@ type fastTenant struct {
 	// workers, of which there are few, and not requests.
 	patient bool
 	queue   []*fastWaiter // oldest first
-	// away is how many of its runs gave their place up for a while.
-	away int
+	// away is how many of its runs gave their place up for a while, and out how many
+	// wait for another service.
+	away, out int
+	// cameBack is when the last of them had one again.
+	cameBack time.Time
 }
 
 type fastWaiter struct {
 	// workflow is whose run is to begin, or empty if that is not known, or one of
 	// anyRun, smallRuns and roomyRun for a worker.
 	workflow string
-	// tenant is set for a run that comes back.
+	// tenant is set for a run that comes back, and out if it does from a wait for
+	// another service.
 	tenant *fastTenant
+	out    bool
 	// settled is closed when the request got a place or lost its turn.
 	settled chan struct{}
 	// given and lost say which. They are set under the lock, so a request that
@@ -86,7 +95,7 @@ type fastWaiter struct {
 }
 
 func newFastSlots(places int) *fastSlots {
-	return &fastSlots{free: places, maxWaiting: places * 8, maxAway: places * 2, share: places - places/4,
+	return &fastSlots{free: places, places: places, maxWaiting: places * 8, maxAway: places * 2, share: places - places/4,
 		tenants: map[string]*fastTenant{}, ran: map[string]time.Time{}}
 }
 
@@ -194,7 +203,7 @@ func (slots *fastSlots) of(tenant string, most int) *fastTenant {
 
 // mayBegin reports whether a run may begin now. The caller holds the lock.
 func (slots *fastSlots) mayBegin(tenant *fastTenant, workflow string) bool {
-	if slots.free == 0 || !tenant.mayRun() {
+	if slots.free <= 0 || !tenant.mayRun() {
 		return false
 	}
 	switch workflow {
@@ -251,11 +260,40 @@ func (slots *fastSlots) large() (workflows []string) {
 	return workflows
 }
 
-// goAway is release for a large run that comes back, or that is over soon.
-func (slots *fastSlots) goAway(tenant, workflow string) {
+// goOut is release for a small run that waits for another service and comes back. It
+// reports false if as many do already as may. One tenant may have three quarters of
+// them, as it may of the places, and so may the runs of the queue.
+func (slots *fastSlots) goOut(tenant string) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
-	slots.note(workflow, true)
+	state := slots.tenants[tenant]
+	if slots.out >= slots.maxOut || state.out >= slots.maxOut-slots.maxOut/4 {
+		return false
+	}
+	slots.out++
+	state.out++
+	slots.giveBack(tenant)
+	return true
+}
+
+// outOf is how many runs of the tenant wait for another service.
+func (slots *fastSlots) outOf(tenant string) int {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if state := slots.tenants[tenant]; state != nil {
+		return state.out
+	}
+	return 0
+}
+
+// goAway is release for a run that comes back, or that is over soon. A large one waits
+// for memory, and small says that this one only holds more than may go out.
+func (slots *fastSlots) goAway(tenant, workflow string, small bool) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if !small {
+		slots.note(workflow, true)
+	}
 	slots.away++
 	slots.tenants[tenant].away++
 	slots.giveBack(tenant)
@@ -263,40 +301,90 @@ func (slots *fastSlots) goAway(tenant, workflow string) {
 
 // comeBack takes a place again for a run that went away: the next one that its
 // tenant may have, before any request. It waits as long as ctx goes on, and
-// reports whether it has one.
-func (slots *fastSlots) comeBack(ctx context.Context, tenant string) bool {
+// reports whether it has one. A run that waited for another service does not wait
+// without end (see unstick).
+func (slots *fastSlots) comeBack(ctx context.Context, tenant string, out, service bool) bool {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
 	state := slots.tenants[tenant]
-	waiter := &fastWaiter{tenant: state, settled: make(chan struct{})}
+	waiter := &fastWaiter{tenant: state, out: out, settled: make(chan struct{})}
 	slots.returning = append(slots.returning, waiter)
 	slots.handOut()
-	slots.mu.Unlock()
-	select {
-	case <-waiter.settled:
-	case <-ctx.Done():
+	since, stuck := time.Now(), time.NewTimer(stuckAfter)
+	defer stuck.Stop()
+	for !waiter.given && ctx.Err() == nil {
+		slots.mu.Unlock()
+		tries := false
+		select {
+		case <-waiter.settled:
+		case <-ctx.Done():
+		case <-stuck.C:
+			tries = true
+		}
+		slots.mu.Lock()
+		if tries && service && !waiter.given {
+			stuck.Reset(slots.unstick(waiter, since))
+		}
 	}
-	slots.mu.Lock()
 	if !waiter.given {
 		slots.returning = slices.DeleteFunc(slots.returning, func(other *fastWaiter) bool { return other == waiter })
-		slots.isBack(state)
+		slots.isBack(state, out)
 	}
 	return waiter.given
 }
 
 // stayAway is for a run that is over while it is away.
-func (slots *fastSlots) stayAway(tenant string) {
+func (slots *fastSlots) stayAway(tenant string, out bool) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
-	slots.isBack(slots.tenants[tenant])
+	slots.isBack(slots.tenants[tenant], out)
 }
 
 // isBack is called for a run that is not away any more. The caller holds the lock.
-func (slots *fastSlots) isBack(tenant *fastTenant) {
-	slots.away--
-	tenant.away--
+func (slots *fastSlots) isBack(tenant *fastTenant, out bool) {
+	slots.returned(tenant, out)
 	slots.handOut()
 	slots.forget(tenant)
+}
+
+// back gives a run its place again. The caller holds the lock.
+func (slots *fastSlots) back(waiter *fastWaiter) {
+	slots.returned(waiter.tenant, waiter.out)
+	waiter.tenant.cameBack = time.Now()
+	slots.give(waiter.tenant, waiter)
+}
+
+// stuckAfter is how long a run waits for its place while no other of its tenant gets one
+// again either, until it goes on beside those that work.
+const stuckAfter = 2 * time.Second
+
+// unstick has the run go on without a place that came free, if it is the first of its
+// tenant's and nothing has moved for so long. Those that work may wait for something
+// that this one holds. It returns how long to wait until it is worth another try. The
+// caller holds the lock.
+func (slots *fastSlots) unstick(waiter *fastWaiter, since time.Time) time.Duration {
+	if waiter.tenant.cameBack.After(since) {
+		since = waiter.tenant.cameBack
+	}
+	if left := stuckAfter - time.Since(since); left > 0 {
+		return left
+	}
+	first := slices.IndexFunc(slots.returning, func(other *fastWaiter) bool { return other.tenant == waiter.tenant })
+	if first >= 0 && slots.returning[first] == waiter && slots.free > -slots.places {
+		slots.returning = slices.Delete(slots.returning, first, first+1)
+		slots.back(waiter)
+	}
+	return stuckAfter
+}
+
+func (slots *fastSlots) returned(tenant *fastTenant, out bool) {
+	if out {
+		slots.out--
+		tenant.out--
+		return
+	}
+	slots.away--
+	tenant.away--
 }
 
 // release gives back a place acquire handed out, to the next tenant in line.
@@ -323,9 +411,7 @@ func (slots *fastSlots) handOut() {
 			continue
 		}
 		slots.returning = slices.Delete(slots.returning, index, index+1)
-		slots.away--
-		waiter.tenant.away--
-		slots.give(waiter.tenant, waiter)
+		slots.back(waiter)
 	}
 	for index := 0; slots.free > 0 && index < len(slots.turns); {
 		next := slots.turns[index]
@@ -406,7 +492,7 @@ func (slots *fastSlots) leaveTurns(tenant *fastTenant) {
 
 // forget drops a tenant with nothing running and nothing waiting.
 func (slots *fastSlots) forget(tenant *fastTenant) {
-	if tenant.running == 0 && len(tenant.queue) == 0 && tenant.away == 0 {
+	if tenant.running == 0 && len(tenant.queue) == 0 && tenant.away == 0 && tenant.out == 0 {
 		delete(slots.tenants, tenant.id)
 	}
 }

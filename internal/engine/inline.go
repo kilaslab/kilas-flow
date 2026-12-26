@@ -87,7 +87,6 @@ type InlineOptions struct {
 
 type inlineRuns struct {
 	options     InlineOptions
-	places      *fastSlots
 	recorder    *fastRecorder
 	leases      *inlineLeases
 	compiled    *freshcache.Cache[fastVersion]
@@ -115,7 +114,7 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		return err
 	}
 	inline := &inlineRuns{
-		options: options, places: newFastSlots(options.Concurrency),
+		options:     options,
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
 		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
@@ -123,7 +122,8 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
 	inline.recorder.refused = service.failRefused
-	service.inline = inline
+	service.inline, service.places = inline, newFastSlots(options.Concurrency)
+	service.places.maxOut = service.waitingRuns
 	return nil
 }
 
@@ -192,14 +192,15 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if accepted {
 		wait = 0
 	}
-	if err := inline.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
+	if err := service.places.acquire(ctx, binding.TenantID, binding.WorkflowID, 0, wait); err != nil {
 		finish()
 		if errors.Is(err, ErrFastBusy) {
 			err = ErrNotInline
 		}
 		return nil, err
 	}
-	place := inline.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place := service.places.placeOf(binding.TenantID, binding.WorkflowID)
+	place.text = len(record.Input)
 	release := func() {
 		place.free()
 		finish()

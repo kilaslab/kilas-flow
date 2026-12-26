@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
@@ -194,7 +195,8 @@ func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
 		place.done()
 		return nil, nil, ctx.Err()
 	}
-	return runmemory.InPlace(ctx, place.leave), place, nil
+	// What a script asks another service for keeps its slot, so its run keeps its place.
+	return awaiting.Stay(runmemory.InPlace(ctx, place.leave)), place, nil
 }
 
 func (place *place) take() bool {

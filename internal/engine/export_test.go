@@ -116,3 +116,10 @@ var PageQuestion = pageQuestion
 func UnmarshalCheckpointForTest(raw []byte) (Checkpoint, error) {
 	return unmarshalCheckpoint(raw)
 }
+
+// StandInsForTest is how many workers stand in for others now.
+func (service *Service) StandInsForTest() int {
+	service.standIns.mu.Lock()
+	defer service.standIns.mu.Unlock()
+	return service.standIns.are
+}

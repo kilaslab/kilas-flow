@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
@@ -3343,6 +3344,7 @@ func sleepBetweenAttempts(ctx context.Context, wait time.Duration) bool {
 	if wait <= 0 {
 		return ctx.Err() == nil
 	}
+	defer awaiting.Begin(ctx)()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {

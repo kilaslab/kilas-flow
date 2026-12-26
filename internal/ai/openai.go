@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -513,6 +514,7 @@ var waitBeforeRetry = func(ctx context.Context, delay time.Duration) error {
 	if delay <= 0 {
 		return nil
 	}
+	defer awaiting.Begin(ctx)()
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {

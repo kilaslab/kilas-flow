@@ -40,6 +40,8 @@ const megabyte = 1 << 20
 // limited is an install whose runs may take 64 MB: about 15 of data in one
 // step, which is saved in SQLite at three times its size beside itself.
 type limited struct {
+	// waitingRuns is ServiceDeps.WaitingRuns.
+	waitingRuns int
 	composition
 	db   *gorm.DB
 	pool *runmemory.Pool
@@ -244,7 +246,7 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	deps := engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
-		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
+		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType, WaitingRuns: setup.waitingRuns,
 	}
 	if setup.over != nil {
 		deps.Executions = setup.over

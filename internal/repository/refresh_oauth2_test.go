@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -46,6 +47,35 @@ func oauth2Store(t *testing.T) repository.CredentialRepository {
 		t.Fatalf("NewCipher() error = %v", err)
 	}
 	return repository.NewCredentialStore(db.DB, cipher)
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (trip roundTrip) RoundTrip(request *http.Request) (*http.Response, error) { return trip(request) }
+
+// Other runs wait for the credential while one of them renews its token. That one keeps
+// its place, or those would have all places and wait for it.
+func TestARunThatRenewsATokenKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	client := &http.Client{Transport: roundTrip(func(request *http.Request) (*http.Response, error) {
+		awaiting.Begin(request.Context())()
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Request: request,
+			Body: io.NopCloser(strings.NewReader(`{"access_token": "new", "expires_in": 3600, "token_type": "Bearer"}`))}, nil
+	})}
+	inner, tenant := oauth2Store(t), repository.TenantScope{ID: "default"}
+	created, err := inner.Create(t.Context(), tenant, credentials.Record{Name: "API", Type: credentials.OAuth2Type, AllowedDomains: []string{"example.com"}, Fields: map[string]string{
+		"grantType": credentials.OAuth2GrantClientCredentials, "accessTokenUrl": "https://example.com/token", "clientId": "cid", "clientSecret": "csec",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := awaiting.With(t.Context(), func() func() {
+		t.Error("the run would leave its place")
+		return func() {}
+	})
+	if _, fields, err := repository.NewRefreshingCredentialStore(inner, client, "", "", "").Resolve(ctx, tenant, created.ID); err != nil || fields["access_token"] != "new" {
+		t.Errorf("Resolve() = %q, %v", fields["access_token"], err)
+	}
 }
 
 func TestRefreshingStoreFetchesCachesAndRenewsAClientCredentialsToken(t *testing.T) {

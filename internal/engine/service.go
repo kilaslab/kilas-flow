@@ -240,6 +240,9 @@ type ServiceDeps struct {
 	// It needs an ExecutionStore that can count one tenant's queue; one that
 	// cannot is never refused.
 	MaxQueuedPerTenant int
+	// WaitingRuns is how many runs with little data may wait for another service beside
+	// those that work. With 0 each keeps its place while it waits.
+	WaitingRuns int
 }
 
 // tenantQueueCounter counts one tenant's queued executions, for the webhook
@@ -322,8 +325,14 @@ type Service struct {
 	// queued. See EnableFast.
 	fast *fastRuns
 	// inline is set by EnableInline.
-	inline    *inlineRuns
-	unwritten unwrittenRuns
+	inline *inlineRuns
+	// places are those of the runs that work at once, or nil where only the number of
+	// workers bounds them.
+	places *fastSlots
+	// waitingRuns is ServiceDeps.WaitingRuns.
+	waitingRuns int
+	standIns    standIns
+	unwritten   unwrittenRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -402,6 +411,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		settling:               make(chan struct{}, settledAtOnce),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
+		waitingRuns:            deps.WaitingRuns,
 	}
 	if service.eventStreams != nil && service.relaySend != nil {
 		service.eventStreams.RelayThrough(func(payloads []string) error {
@@ -515,17 +525,17 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // what is what its place is for (see acquireWorkers), and of which runs it claims.
 func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what string, of repository.ClaimOf) (worked bool, err error) {
 	var place *runPlace
-	if service.inline != nil {
+	if service.places != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
-		if err := service.inline.places.acquireWorkers(claimCtx, what); err != nil {
+		if err := service.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
 		}
 		if what == smallRuns {
 			// Which those are may have changed while it waited.
 			of = service.smallRuns()
 		}
-		place = service.inline.places.placeOf(workersPlace, "")
+		place = service.places.placeOf(workersPlace, "")
 		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
@@ -551,7 +561,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return claimed, err
 	}
 	if place != nil {
-		place.workflow = record.WorkflowID
+		place.workflow, place.text = record.WorkflowID, len(record.Input)
+		place.standIn = service.standIn
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -1647,6 +1658,10 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 	}
 	service.startOnce.Do(func() {
 		service.capacity = maxConcurrent
+		if service.places == nil && service.waitingRuns > 0 {
+			service.places = newFastSlots(maxConcurrent)
+			service.places.maxOut = service.waitingRuns
+		}
 		claimCtx, runCtx := service.lifecycle.start(ctx)
 		if store, ok := service.executions.(interface{ ServeWorkers(time.Duration) }); ok {
 			store.ServeWorkers(service.leaseDurationOrDefault())
@@ -1656,11 +1671,11 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
-				service.worker(claimCtx, runCtx, workerID)
+				service.worker(claimCtx, runCtx, workerID, nil)
 			}()
 		}
 		go service.pollQueue(claimCtx, maxConcurrent)
-		if service.inline != nil {
+		if service.places != nil {
 			service.workers.Add(1)
 			go func() {
 				defer service.workers.Done()
@@ -1798,6 +1813,7 @@ type drainLifecycle struct {
 	stopped  bool
 	claim    context.CancelFunc
 	run      context.CancelFunc
+	claimCtx context.Context
 	runCtx   context.Context
 	draining chan struct{}
 }
@@ -1812,7 +1828,7 @@ func (lifecycle *drainLifecycle) start(ctx context.Context) (context.Context, co
 	runCtx, cancelRuns := context.WithCancel(ctx)
 	lifecycle.claim = stopClaiming
 	lifecycle.run = cancelRuns
-	lifecycle.runCtx = runCtx
+	lifecycle.claimCtx, lifecycle.runCtx = claimCtx, runCtx
 	if lifecycle.stopped {
 		stopClaiming()
 	}
@@ -1871,10 +1887,16 @@ func (lifecycle *drainLifecycle) drainBegun() <-chan struct{} {
 
 // worker claims and runs executions until claimCtx ends. The claim is gated on
 // claimCtx and the run executes under runCtx, so a drain that ends claimCtx
-// lets the run this worker is in finish before the worker returns.
-func (service *Service) worker(claimCtx, runCtx context.Context, workerID string) {
+// lets the run this worker is in finish before the worker returns. It returns before it
+// looks for another run as well, once leaves says so.
+func (service *Service) worker(claimCtx, runCtx context.Context, workerID string, leaves func() bool) {
 	for {
 		if claimCtx.Err() != nil {
+			return
+		}
+		if leaves != nil && leaves() {
+			// It may have been woken for a run.
+			service.wakeOne()
 			return
 		}
 		worked, err := service.runOnce(claimCtx, runCtx, workerID, anyRun, service.shortage.claimOf())
@@ -1941,7 +1963,7 @@ func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
 // workflow had no large run lately, and they were not put back.
 func (service *Service) smallRuns() repository.ClaimOf {
 	of := service.shortage.claimOf()
-	of.Text, of.NotOf = lightRun, service.inline.places.large()
+	of.Text, of.NotOf = lightRun, service.places.large()
 	return of
 }
 
@@ -2010,16 +2032,17 @@ func (service *Service) pollIntervalOrDefault() time.Duration {
 // second, for an answer that is one small column — which is the largest,
 // dumbest reader of the biggest rows in the database.
 func (service *Service) pollCancellation(runCtx context.Context, cancel context.CancelFunc, tenant repository.TenantScope, executionID string, stop <-chan struct{}) {
-	ticker := time.NewTicker(service.pollIntervalOrDefault())
-	defer ticker.Stop()
+	pause := time.NewTimer(service.cancellationPause())
+	defer pause.Stop()
 	for {
 		select {
 		case <-runCtx.Done():
 			return
 		case <-stop:
 			return
-		case <-ticker.C:
+		case <-pause.C:
 		}
+		pause.Reset(service.cancellationPause())
 		pollCtx, stopPoll := context.WithTimeout(context.Background(), 5*time.Second)
 		_, cancelling, err := service.executions.ExecutionState(pollCtx, tenant, executionID)
 		stopPoll()
@@ -2032,6 +2055,18 @@ func (service *Service) pollCancellation(runCtx context.Context, cancel context.
 		}
 	}
 }
+
+// cancellationPause is the time between two looks of a run for its cancellation. Hundreds
+// may wait for other services at once, and together they look no more often than
+// cancellationLooks do.
+func (service *Service) cancellationPause() time.Duration {
+	service.activeMu.Lock()
+	runs := len(service.active)
+	service.activeMu.Unlock()
+	return service.pollIntervalOrDefault() * time.Duration(max(runs, cancellationLooks)) / cancellationLooks
+}
+
+const cancellationLooks = 32
 
 // publish delivers a standardized event when a broker is configured, and
 // relays its identifiers to listening processes when a relay is configured.
