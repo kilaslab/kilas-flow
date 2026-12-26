@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         size: [256Mi/500m]
-        code: [main, p623]
-        round: [1, 2]
+        code: [p623]
+        round: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.code == 'main'
@@ -27,6 +27,6 @@ jobs:
           kind load docker-image kilasflow:test
           kubectl version
       - run: python3 -u smallpods/run.py ${{ matrix.size }}
-        env: { BURSTS: '3' }
+        env: { BURSTS: '3', RUNS: '3' }
       - if: always()
         run: kubectl get pods; kubectl get events | tail -40

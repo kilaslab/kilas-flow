@@ -214,11 +214,11 @@ for size in SIZES:
             continue
         name = f"{database}-{size.replace('/', '-').lower()}{'-pre' if pre_stop else ''}"
         port += 1
-        env = {}
+        env = {"KILASFLOW_EXECUTION_MAX_CONCURRENT": os.environ["RUNS"]} if os.environ.get("RUNS") else {}
         if database == "pg":
             base = name.replace("-", "_")
             k("exec", "deployment/postgres", "--", "createdb", "-U", "postgres", base)
-            env = {"KILASFLOW_DATABASE_DRIVER": "postgres", "KILASFLOW_DATABASE_DSN": f"postgres://postgres@postgres:5432/{base}?sslmode=disable"}
+            env |= {"KILASFLOW_DATABASE_DRIVER": "postgres", "KILASFLOW_DATABASE_DSN": f"postgres://postgres@postgres:5432/{base}?sslmode=disable"}
         k("apply", "-f", "-", stdin=manifest(name, size, replicas, env, database == "sqlite", pre_stop, port))
         print(f"\n== {name}: ready after {wait(name)}", flush=True)
         for _ in range(100):  # kube-proxy comes a moment later
