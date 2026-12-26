@@ -603,7 +603,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 	// right item.
 	trueItems, falseItems := []workflow.Item{}, []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(node.Parameters, expressionContext(item, input, request, index))
+		resolved, err := expression.Resolve(node.Parameters, comparisonContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}

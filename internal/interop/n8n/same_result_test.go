@@ -30,6 +30,9 @@ func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string 
 	if !found {
 		t.Fatalf("no definition for %s", imported.Type)
 	}
+	if definition.PortsFor != nil {
+		definition.Inputs, definition.Outputs = definition.PortsFor(imported.Parameters, imported.TypeVersion)
+	}
 	executor, found := executors.Lookup(definition.ExecutorID)
 	if !found {
 		t.Fatalf("no executor for %s", imported.Type)
@@ -265,5 +268,33 @@ func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
 		if got := exported.Document.Nodes[0].Parameters; !reflect.DeepEqual(got, test.want) {
 			t.Errorf("%s = %#v\nwant %#v", name, got, test.want)
 		}
+	}
+}
+
+// A field an item does not have is not a small number: "stock below 5" was
+// true for every item without a stock. Version 1 of the If does count it as
+// zero, and so does a null.
+func TestAMissingFieldIsNotBelowANumber(t *testing.T) {
+	t.Parallel()
+	items := `[{"id":1},{"id":2,"stock":null},{"id":3,"stock":3},{"id":4,"stock":9}]`
+	low, rest := `[{"id":2,"stock":null},{"id":3,"stock":3}]`, `[{"id":1},{"id":4,"stock":9}]`
+	filter := func(operation string) string {
+		return `{"options":{"caseSensitive":true,"leftValue":"","typeValidation":"strict","version":2},"combinator":"and","conditions":[
+		  {"id":"a","leftValue":"={{ $json.stock }}","rightValue":5,"operator":{"type":"number","operation":"` + operation + `"}}]}`
+	}
+	for name, test := range map[string]sameResult{
+		"if":     {"n8n-nodes-base.if", 2.2, `{"conditions":` + filter("lt") + `,"options":{}}`, []string{items}, []string{low, rest}},
+		"filter": {"n8n-nodes-base.filter", 2.2, `{"conditions":` + filter("lte") + `,"options":{}}`, []string{items}, []string{low}},
+		"switch": {"n8n-nodes-base.switch", 3.2, `{"rules":{"values":[{"conditions":` + filter("lt") + `},{"conditions":` + filter("gte") + `}]},"options":{}}`,
+			[]string{items}, []string{low, `[{"id":4,"stock":9}]`}},
+		"if version 1": {"n8n-nodes-base.if", 1, `{"conditions":{"number":[{"value1":"={{ $json.stock }}","operation":"smaller","value2":5}]}}`,
+			[]string{items}, []string{`[{"id":1},{"id":2,"stock":null},{"id":3,"stock":3}]`, `[{"id":4,"stock":9}]`}},
+		"exists": {"n8n-nodes-base.if", 2.2, `{"conditions":` + filter("exists") + `,"options":{}}`,
+			[]string{items}, []string{`[{"id":3,"stock":3},{"id":4,"stock":9}]`, `[{"id":1},{"id":2,"stock":null}]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
 	}
 }

@@ -328,7 +328,16 @@ func matchNumber(condition Condition, options Options, present bool) (bool, erro
 	}
 
 	// A relational comparison: null counts as zero, undefined satisfies
-	// nothing.
+	// nothing. Under version 1's names (see numberOperation) both count as
+	// zero, which is how that If compared.
+	if operation != condition.Operator.Operation {
+		if leftKind == kindUndefined {
+			leftKind = kindNull
+		}
+		if rightKind == kindUndefined {
+			rightKind = kindNull
+		}
+	}
 	if leftKind == kindUndefined || rightKind == kindUndefined {
 		return false, nil
 	}
