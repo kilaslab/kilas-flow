@@ -1,0 +1,8 @@
+focus now=0 focus:0
+end now=814.6666870117188 scroll:814.6666870117188 selectionchange:814.6666870117188 keyup:814.6666870117188
+type now=830.433349609375 scroll:822.5499877929688 selectionchange:822.5499877929688 keyup:822.5499877929688 selectionchange:822.5499877929688 keyup:822.5499877929688 scroll:830.433349609375
+home now=0 scroll:0 selectionchange:0 keyup:0
+dragselect now=830.433349609375 selectionchange:0 selectionchange:0 selectionchange:0 scroll:8 selectionchange:8 scroll:44 selectionchange:44 scroll:108 selectionchange:108 scroll:172 selectionchange:172 selectionchange:236 scroll:236 selectionchange:300 scroll:300 selectionchange:364 scroll:364 selectionchange:428 scroll:428 selectionchange:492 scroll:492 selectionchange:556 scroll:556 selectionchange:620 scroll:620 selectionchange:684 scroll:684 selectionchange:748 scroll:748 selectionchange:812 scroll:812 selectionchange:830.433349609375 scroll:830.433349609375
+mouseup now=830.433349609375 select:830.433349609375
+wheel now=770.433349609375 scroll:770.433349609375
+blur now=770.433349609375 blur:770.433349609375
