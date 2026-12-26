@@ -72,7 +72,6 @@ func TestGoCollectsLessWhereThereIsRoom(t *testing.T) {
 		t.Errorf("with %d MB in use it is %d%%", len(much)/mb, percent())
 	}
 	runtime.KeepAlive(much)
-	much = nil
 	if !becomes(percent, mostGarbage) {
 		t.Errorf("with little in use again it is %d%%", percent())
 	}
@@ -91,7 +90,6 @@ func TestGarbageGivesWayToScripts(t *testing.T) {
 		garbage[index] = 1
 	}
 	runtime.KeepAlive(garbage)
-	garbage = nil
 	runtime.GC()
 	if footprint() < 200*mb {
 		t.Fatalf("Go has %d MB", footprint()/mb)
