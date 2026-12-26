@@ -171,7 +171,8 @@ in the kubelet's configuration (1.32 and later) only the script ends.
 
 | Memory limit | What fits |
 | --- | --- |
-| 256 MiB | Everyday workflows, Code steps included. The size we recommend for real use. |
+| 512 MiB | Many large runs at once too, also on SQLite. |
+| 256 MiB | Everyday workflows, Code steps included. A good size to start with. On SQLite, many large runs at once can now and then restart the server. |
 | 128 MiB | Small workflows, Code steps included. Many large runs at once can end a script or the server. |
 | 96 MiB | Small workflows without Code steps. The server logs a warning. |
 | 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |

@@ -208,7 +208,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   that collect much data: [how much fits](/operate/limits/#runs-with-much-data). Raise the setting, or give
   the container more memory.
 - [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
-  another number. We recommend 256 MiB for real use: see [Small pods](/operate/deployment/#small-pods).
+  another number. We suggest at least 256 MiB: see [Small pods](/operate/deployment/#small-pods).
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
   256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
   [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
