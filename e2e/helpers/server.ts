@@ -111,7 +111,8 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 			KILASFLOW_SQL_SQLITE_ROOT: sqliteRoot,
 			// Same for the files runs store: per instance, never in the checkout.
 			KILASFLOW_BINARY_ROOT: join(dataDir, 'binary'),
-			KILASFLOW_OUTBOUND_ALLOWED_HOSTS: '127.0.0.1',
+			KILASFLOW_OUTBOUND_ALLOWED_HOSTS: process.env.KILASFLOW_FILM_OUTBOUND ? 'api.kopikilas.example,api.orderly.example' : '127.0.0.1',
+			...(process.env.KILASFLOW_FILM_OUTBOUND ? { KILASFLOW_OUTBOUND_ALLOW_PRIVATE_NETWORKS: 'true' } : {}),
 			...(options.stubEndpoint
 				? { KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS: options.stubEndpoint }
 				: {}),
