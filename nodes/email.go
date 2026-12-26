@@ -1123,13 +1123,14 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 // decodeText is a text part's body in UTF-8, whatever charset it was written in.
 // Much mail is still in ISO-8859-1 or Windows-1252, and some of it does not say
 // so: bytes that are no UTF-8 are read as the latter, which is what they mostly
-// are. A charset nobody knows leaves the text as it came.
+// are. In a text that says it is UTF-8 they are a letter cut in half, and the
+// rest of it stays. A charset nobody knows leaves the text as it came.
 func decodeText(body []byte, transferEncoding, label string) string {
 	decoded := decodeTransfer(body, transferEncoding)
 	if utf8.ValidString(decoded) && (label == "" || strings.EqualFold(label, "utf-8") || strings.EqualFold(label, "us-ascii")) {
 		return decoded
 	}
-	if label == "" || strings.EqualFold(label, "utf-8") {
+	if label == "" {
 		label = "windows-1252"
 	}
 	reader, err := charset.NewReaderLabel(label, strings.NewReader(decoded))

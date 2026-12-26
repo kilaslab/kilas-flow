@@ -771,6 +771,10 @@ func TestTheImapTriggerReadsMailInOtherCharsets(t *testing.T) {
 			mail:    "Subject: report\r\nContent-Type: text/plain\r\n\r\ncaf\xe9",
 			subject: "report", plain: "café",
 		},
+		"UTF-8 with a letter cut in half": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=utf-8\r\n\r\ncaf\xc3\xa9 \xf0\x9f",
+			subject: "report", plain: "caf\u00e9 \ufffd",
+		},
 		"a charset nobody knows": {
 			mail:    "Subject: report\r\nContent-Type: text/plain; charset=x-unknown\r\n\r\nplain",
 			subject: "report", plain: "plain",
