@@ -14,7 +14,9 @@ const LINES = Array.from({ length: 30 }, (_, index) => `${index + 1}. {{ $json.i
 const COPY = '[data-template-colours]';
 
 // Real scrollbars, which headless Chromium hides: they take width from the text.
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+// And one kind of smoothing: a box that scrolls is drawn on a layer of its own,
+// where Chromium smooths letters in grey and not in colour.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-lcd-text'] } });
 
 async function open(page: Page, baseURL: string, parameters: Record<string, unknown>) {
 	const workflow = await createWorkflow(baseURL, {

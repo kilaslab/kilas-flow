@@ -1037,3 +1037,35 @@ describe('a schema', () => {
 		expect(markup).toContain('<option value="string" selected');
 	});
 });
+
+describe('the box an expression is typed in', () => {
+	const TEXT: PropertyDefinition = { key: 'text', label: 'Text', kind: 'string', required: false, typeOptions: { rows: 3 } };
+	const template = "Hi {{ $json.name.trim() || 'you' }}";
+	const copy = (markup: string) => /<div[^>]*data-template-colours[^>]*>(.*?)<\/div>/s.exec(markup);
+	const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+
+	it('shows its template in colours, on a copy no assistive technology meets', () => {
+		const markup = html(TEXT, { mode: 'expression', value: template });
+		const [element, inner] = copy(markup)!;
+
+		expect(textOf(inner)).toBe(template);
+		expect(element).toContain('aria-hidden="true"');
+		expect(element).toContain('tabindex="-1"');
+		expect(inner).toMatch(/<span class="text-\(--code-keyword\)">\$json<\/span>/);
+		expect(inner).toMatch(/<span class="text-\(--code-string\)">'you'<\/span>/);
+		// The box itself keeps the text, and only its ink is given up.
+		expect(markup).toMatch(/<textarea[^>]*class="[^"]*text-transparent[^"]*"[^>]*>/);
+	});
+
+	it('keeps its own ink where nothing is coloured: a fixed text, an empty or a very long expression', () => {
+		for (const value of ['Hi {there}', { mode: 'expression', value: '' }, { mode: 'expression', value: `{{ $json.a }}${'x'.repeat(20_000)}` }]) {
+			const markup = html(TEXT, value);
+			expect(copy(markup)).toBeNull();
+			expect(markup).not.toContain('text-transparent');
+		}
+	});
+
+	it('writes the example under it in the code face', () => {
+		expect(html(TEXT, { mode: 'expression', value: template })).toMatch(/for example <code class="font-mono[^"]*">\{\{ \$json\.id \}\}<\/code>\./);
+	});
+});
