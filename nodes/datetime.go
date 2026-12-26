@@ -220,7 +220,9 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		}
 		// Dot notation on, as the Set node does, so `result.date` writes a
 		// nested object rather than a key with a dot in its name.
-		writeField(produced, defaultString(textValue(parameters["outputField"], ""), "date"), value, true)
+		if err := writeField(produced, defaultString(textValue(parameters["outputField"], ""), "date"), value, true); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		binary := item.Binary
 		if request.FromAIArguments != nil {
 			binary = nil
