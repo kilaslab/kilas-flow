@@ -81,6 +81,10 @@ type ToolCall struct {
 	// replaced, so the runtime can answer the call with the parse error; code
 	// that needs JSON checks it first.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// ProviderData is what the provider sent beside the call and has to get
+	// back with it, kept as received: Gemini's thought signature. Kept out of
+	// JSON for the reason ReasoningBlocks are.
+	ProviderData json.RawMessage `json:"-"`
 }
 
 // ToolDefinition describes a tool to a model.
