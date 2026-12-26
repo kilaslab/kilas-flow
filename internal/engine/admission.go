@@ -223,6 +223,8 @@ func (service *Service) makeRoom(claimCtx, runCtx context.Context) {
 
 // admission is what a run got before it began.
 type admission struct {
+	// text is the input that was left out of the claim (execution.Record.InputLeftOut).
+	text json.RawMessage
 	// input is what is counted for its input, which it keeps.
 	input int64
 	// checkpoint is the text it goes on from, and taken what is counted for that
@@ -238,6 +240,24 @@ type admission struct {
 func (service *Service) admit(ctx context.Context, record execution.Record, wait *repository.Wait) (admitted admission, need int64, err error) {
 	account := runmemory.From(ctx)
 	account.Run(record.ID)
+	if left := record.InputLeftOut; left > 0 {
+		if err := account.TooMuch(left); err != nil {
+			admitted.refused = err
+			return admitted, 0, nil
+		}
+		// Its text is no more than a guess of what it takes, and less than that. What is
+		// known of a run that came back is better.
+		need := max(runmemory.StartNeeds*left, service.shortage.need(record.ID))
+		if account.GoOn(runmemory.Ask{Data: left}, need) != nil {
+			return admitted, need, errNotNow
+		}
+		// Given back once the run has what it takes, so that nobody comes between.
+		defer account.Give(left)
+		if admitted.text, err = service.executions.LoadData(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, "", repository.RunInput, left); err != nil {
+			return admitted, 0, fmt.Errorf("load the run's input: %w", err)
+		}
+		record.Input = admitted.text
+	}
 	admitted.input = inputBytes(record.Input)
 	before := service.turnedAway.of(record.ID).need
 	if wait == nil {

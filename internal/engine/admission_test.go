@@ -89,6 +89,40 @@ func TestARunWithoutRoomHoldsUpNoOther(t *testing.T) {
 	}
 }
 
+// A large input is read once there is memory for it. Every worker takes a run at once,
+// and what they read before they ask is counted nowhere.
+func TestALargeInputIsReadOnceThereIsRoom(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	id := setup.save(t, chainOf("Input", "after test.count"))
+	other := setup.pool.Account()
+	other.Hold(50 * megabyte)
+	much := json.RawMessage(`{"text":"` + strings.Repeat("x", 3*megabyte) + `"}`)
+	var runs []string
+	for range 6 {
+		runs = append(runs, setup.queueWith(t, id, much))
+	}
+	setup.works(t, 4)
+	for began := time.Now(); setup.service.PutBackForTest() < len(runs); time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatalf("%d of %d runs were put back", setup.service.PutBackForTest(), len(runs))
+		}
+	}
+	if read := setup.store.inputs.Load(); read != 0 {
+		t.Errorf("%d inputs were read without room for them", read)
+	}
+	other.Close()
+	for _, run := range runs {
+		setup.ends(t, run, 20*time.Second)
+		if record := setup.read(t, run); !strings.Contains(string(record.Output), fmt.Sprint(3*megabyte)) || len(record.Input) != len(much) {
+			t.Errorf("the run gave %.200s and is stored with %d bytes of input, want what its input is long", record.Output, len(record.Input))
+		}
+	}
+	if read := setup.store.inputs.Load(); read != int64(len(runs)) {
+		t.Errorf("%d inputs were read for %d runs", read, len(runs))
+	}
+	setup.idle(t)
+}
+
 // Large runs that wait for memory keep every worker busy and leave their places. A small
 // run in the queue goes past them, and no other large one begins there.
 func TestASmallRunInTheQueuePassesLargeOnesThatWait(t *testing.T) {
