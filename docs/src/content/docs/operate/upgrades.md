@@ -206,8 +206,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Large runs have a limit.** Their data shares a part of the server's memory. A run that needs
   more than all of it fails at that step, and the message names
   [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb). Look at loops
-  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). Raise the setting, or give
-  the container more memory.
+  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). On a small server a run
+  that went through before can fail now, above all one with a Wait: such a run could end the server.
+  Raise the setting, or give the container more memory.
 - [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
   another number. We recommend 256 MiB for everyday work, and 512 MiB for many large runs at once on
   SQLite: see [Small pods](/operate/deployment/#small-pods).
