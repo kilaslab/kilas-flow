@@ -1050,6 +1050,46 @@ func Gather(ctx context.Context, bytes int64) error {
 	return nil
 }
 
+// TryGather is Gather for a step that holds something others need, such as a
+// database connection, and can let go of it. It answers ErrBusy where Gather would
+// have waited, and the step is not refused by that: it gives back what it gathered
+// (Return) and asks for all of it at once.
+func TryGather(ctx context.Context, bytes int64) error {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return nil
+	}
+	if err := step.account.TryTake(Ask{Data: bytes}); err != nil {
+		return err
+	}
+	step.add(bytes)
+	return nil
+}
+
+// Saving is what the engine will ask for beside data to save so many items with so
+// much text, once the step returns them. A step that asks for it as well can go on
+// once it has its data. It is 0 for a run that is not counted with that data.
+func Saving(ctx context.Context, data, items, text int64) int64 {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil || !step.account.Would(data) {
+		return 0
+	}
+	return step.account.Saving(0, text+items*itemRoom)
+}
+
+// Return gives back some of what the step gathered.
+func Return(ctx context.Context, bytes int64) {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return
+	}
+	step.mu.Lock()
+	bytes = min(bytes, step.taken)
+	step.taken -= bytes
+	step.mu.Unlock()
+	step.account.Give(bytes)
+}
+
 // Borrow is Gather for an estimate of what the step needs for a while, such as
 // the memory of a script. back gives it back; the end of the step does so too.
 // It waits for other runs, and can be refused because of them. A run that is

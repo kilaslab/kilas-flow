@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/bits"
 	"reflect"
+	"time"
 	"unsafe"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -144,6 +145,13 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 	if !levels.down() {
 		return 0
 	}
+	if value.IsValid() && value.Type() == timeType {
+		// Not its zone, which all times share.
+		if levels.text {
+			return timeText
+		}
+		return timeBytes
+	}
 	switch value.Kind() {
 	case reflect.String:
 		return int64(value.Len())
@@ -184,6 +192,14 @@ func otherSize(value reflect.Value, levels *levels) int64 {
 		return numberBytes
 	}
 }
+
+var timeType = reflect.TypeFor[time.Time]()
+
+// timeBytes is a time, and timeText its text.
+const (
+	timeBytes = 24
+	timeText  = 32
+)
 
 // Size is the memory a value takes.
 func Size(value any) int64 {
