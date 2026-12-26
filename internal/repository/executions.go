@@ -2511,6 +2511,7 @@ func executionFromModel(model executionModel) execution.Record {
 		ParentExecutionID:       model.ParentExecutionID,
 		RetryOf:                 model.RetryOf,
 		Input:                   ownBytes(model.Input),
+		InputLeftOut:            model.InputLeftOut,
 		Output:                  ownBytes(model.Output),
 		Error:                   ownBytes(model.Error),
 		StartedAt:               model.StartedAt,
@@ -2575,15 +2576,16 @@ func ownBytes(text []byte) json.RawMessage {
 // and could leave one of them empty-handed with work waiting.
 func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []string, now time.Time, lastAttempts bool, of ClaimOf) (executionModel, bool, error) {
 	first := func(query *gorm.DB) (executionModel, bool, error) {
-		var row executionModel
-		err := of.scope(query).First(&row).Error
+		var row candidateRow
+		err := withoutMuchInput(of.scope(query)).First(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return executionModel{}, false, nil
 		}
 		if err != nil {
 			return executionModel{}, false, fmt.Errorf("find an execution to claim: %w", err)
 		}
-		return row, true, nil
+		row.Execution.InputLeftOut = row.InputLeftOut
+		return row.Execution, true, nil
 	}
 	head, haveHead, err := first(claimExpiredQuery(tx, excluded, now, false, lastAttempts))
 	if err != nil {
@@ -2624,6 +2626,34 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		}
 	}
 	return first(claimQueuedQuery(tx, "", excluded))
+}
+
+// claimedInput is how much input is read with the run that a worker claims. A worker
+// looks at several runs until it has one, all workers do at once, and none of them has
+// asked for memory by then.
+const claimedInput = 256 << 10
+
+type candidateRow struct {
+	Execution    executionModel `gorm:"embedded"`
+	InputLeftOut int64
+}
+
+// withoutMuchInput leaves out an input with more than that, and says how much it is
+// (see execution.Record.InputLeftOut).
+func withoutMuchInput(query *gorm.DB) *gorm.DB {
+	query = query.Model(&executionModel{})
+	if err := query.Statement.Parse(&executionModel{}); err != nil {
+		_ = query.AddError(err)
+		return query
+	}
+	columns := make([]string, 0, len(query.Statement.Schema.DBNames)+1)
+	for _, column := range query.Statement.Schema.DBNames {
+		if column != "input" {
+			columns = append(columns, query.Statement.Quote(column))
+		}
+	}
+	return query.Select(strings.Join(columns, ", ")+", CASE WHEN LENGTH(input) <= ? THEN input END AS input, CASE WHEN LENGTH(input) <= ? THEN 0 ELSE LENGTH(input) END AS input_left_out",
+		claimedInput, claimedInput)
 }
 
 // lightRun is the condition of a run with little data to begin with. Its values are

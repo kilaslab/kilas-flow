@@ -12,7 +12,9 @@
 	 * overlay surface at elevation 2, the theme's text and border, and the
 	 * status colours for each kind's glyph. svelte-sonner announces through its
 	 * own aria-live region. Its built-in light/dark palette is not used: the
-	 * tokens already follow data-theme, including an embed host's choice.
+	 * tokens already follow data-theme, including an embed host's choice. The
+	 * library's own dark grey for a description has no variable and comes after
+	 * the utilities, so that one needs the exclamation mark.
 	 */
 	let { ...restProps }: SonnerProps = $props();
 </script>
@@ -23,7 +25,7 @@
 	toastOptions={{
 		classes: {
 			toast: 'shadow-(--kf-shadow-2) font-sans text-sm',
-			description: 'text-(--kf-fg-muted)',
+			description: 'text-(--kf-fg-muted)!',
 			success: '[&_[data-icon]]:text-(--kf-success)',
 			error: '[&_[data-icon]]:text-(--kf-danger)',
 			warning: '[&_[data-icon]]:text-(--kf-warning)',

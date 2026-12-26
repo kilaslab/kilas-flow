@@ -54,8 +54,10 @@ export function formatTimestamp(value: string | undefined, locale?: string): str
 		return m.executions_timestamp_unknown();
 	}
 	// `locale` is the embed's: a host that named its editor's language wants
-	// its dates in it too. Left out, the app's own language decides.
-	return date.toLocaleString(locale ?? dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	// its dates in it too. Left out, the app's own language decides. The year
+	// is there when it is another one: a data table's date may be long past.
+	const year = date.getFullYear() === new Date().getFullYear() ? {} : ({ year: 'numeric' } as const);
+	return date.toLocaleString(locale ?? dateLocale(), { ...year, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 /**

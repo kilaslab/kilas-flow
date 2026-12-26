@@ -111,6 +111,8 @@ None.
 - is deprecated, and you set `skipDeprecated`
 - takes a body that is not `application/json`, or that names no properties
 - takes a body with `oneOf` or `anyOf`
+- has a `{name}` in its address that no path parameter describes, or a reference that the
+  document can't resolve
 
 **Degraded or merged** operations are in the pack, but differ from the document:
 
@@ -118,6 +120,8 @@ None.
   text.
 - The operation has a header or cookie parameter. The pack has the operation without it.
 - Your manifest gave a parameter another default.
+- A parameter is called `resource`, `operation` or `triggerFilter`, which a node keeps for
+  itself. The field is then called `resourceValue` and so on. The request keeps your name.
 
 ## The generation manifest
 
@@ -127,7 +131,7 @@ None.
 | `version` | yes | A whole number, such as `1` or `202502`. |
 | `displayName`, `category` | yes | The name and section in the node picker. |
 | `security` | if the document has security schemes | Which [credential type](/guides/build-nodes-for-your-api/#credentials-for-your-api) stands for each scheme. A missing one stops the generator. With several, only the first by name is used, and the report says so. |
-| `baseUrl` | if the document has no `servers` | Your API's address. It replaces the first server of the document. It can be a template such as `{{ $credentials.baseUrl }}`. |
+| `baseUrl` | if the document has no `servers`, or a relative one such as `/api` | Your API's address. It replaces the first server of the document. It can be a template such as `{{ $credentials.baseUrl }}`. |
 | `skipDeprecated` | no | Leaves deprecated operations out. |
 | `parameterDefaults` | no | Defaults by parameter key. A parameter with one is no longer required. |
 | `trigger` | no | Also makes a [trigger](#generate-a-trigger). |

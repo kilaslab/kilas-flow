@@ -392,13 +392,15 @@ type executionModel struct {
 	// RetryOf is the execution a retry was started from (000038). Not a
 	// foreign key and not indexed: the original may be deleted while its
 	// retries stay, and nothing reads the link in the other direction.
-	RetryOf    string    `gorm:"not null;size:64;default:''"`
-	Input      []byte    `gorm:"not null"`
-	Output     []byte    `gorm:"not null"`
-	Error      []byte    `gorm:"not null"`
-	StartedAt  time.Time `gorm:"not null;index:idx_executions_tenant_started,priority:2"`
-	FinishedAt *time.Time
-	LeaseOwner string `gorm:"size:128"`
+	RetryOf   string    `gorm:"not null;size:64;default:''"`
+	Input     []byte    `gorm:"not null"`
+	Output    []byte    `gorm:"not null"`
+	Error     []byte    `gorm:"not null"`
+	StartedAt time.Time `gorm:"not null;index:idx_executions_tenant_started,priority:2"`
+	// InputLeftOut is no column: it is how much input a claim did not read.
+	InputLeftOut int64 `gorm:"-"`
+	FinishedAt   *time.Time
+	LeaseOwner   string `gorm:"size:128"`
 	// LeaseExpiresAt has an index over the runs that hold a lease (000060);
 	// it is the migration's alone.
 	LeaseExpiresAt          *time.Time
