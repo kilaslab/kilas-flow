@@ -20,17 +20,17 @@ export interface Mount {
 export async function hostPage(h: Hunt, mounts: Mount[], options: { page?: Page; css?: string; renew?: boolean; before?: string; after?: string } = {}): Promise<Page> {
 	const page = options.page ?? h.page;
 	const origin = h.stub.origin;
-	await page.route(`${origin}/customer/**`, async (route) => {
-		const path = new URL(route.request().url()).pathname.replace('/customer/', '');
+	const pages = ((globalThis as any).__customer ??= new Map());
+	// Served by the stub: a page made up by page.route may not frame a local address.
+	pages.set(new URL(origin).host, (path: string, response: any) => {
+		const send = (type: string, body: string, status = 200) => { response.writeHead(status, { 'content-type': type }); response.end(body); };
 		if (path.startsWith('sdk/')) {
 			const file = join(SDK, path.slice(4));
-			if (!existsSync(file)) return route.fulfill({ status: 404, body: 'no' });
-			return route.fulfill({ contentType: 'text/javascript', body: readFileSync(file, 'utf8') });
+			return existsSync(file) ? send('text/javascript', readFileSync(file, 'utf8')) : send('text/plain', 'no', 404);
 		}
 		const boxes = mounts.map((m, i) => `<div id="m${i}" style="${m.style ?? 'height:640px'}"></div>`).join('\n');
-		return route.fulfill({
-			contentType: 'text/html',
-			body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Customer app</title>
+		send('text/html',
+			`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Customer app</title>
 <style>body{margin:0;font:14px system-ui;background:#fff;color:#222}header{padding:10px 16px;border-bottom:1px solid #ddd}${options.css ?? ''}</style></head>
 <body><header><b>Customer app</b> <input id="outside" placeholder="Search the app"> <button id="hostsave">Save</button></header>${options.before ?? ''}
 ${boxes}${options.after ?? ''}
@@ -48,7 +48,7 @@ window.mount = (i, session) => {
 };
 mounts.forEach((m, i) => window.mount(i));
 </script></body></html>`
-		});
+		);
 	});
 	return page;
 }
