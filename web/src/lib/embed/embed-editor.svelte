@@ -69,7 +69,9 @@
 	let credentials = $state<CredentialResource[]>([]);
 	// False until the listing has settled, so an empty list is not read as "no credentials".
 	let credentialsLoaded = $state(false);
-	onMount(async () => {
+	let credentialsFailed = false;
+	async function loadCredentials() {
+		credentialsFailed = false;
 		try {
 			credentials = await drainPages(async (cursor) => {
 				const response = await listCredentials({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined });
@@ -78,10 +80,12 @@
 			});
 		} catch {
 			credentials = [];
+			credentialsFailed = true;
 		} finally {
 			credentialsLoaded = true;
 		}
-	});
+	}
+	onMount(loadCredentials);
 
 	let currentWorkflow = $state<WorkflowResource | null>(null);
 	let saving = $state(false);
@@ -177,6 +181,7 @@
 			}
 			if (workflow.isError) void workflow.refetch();
 			if (nodeTypes.isError) void nodeTypes.refetch();
+			if (credentialsFailed) void loadCredentials();
 		});
 	});
 

@@ -121,6 +121,7 @@ export function parseExpiry(value: unknown): number | null {
 const MESSAGE_TYPE = 'kilasflow:embed-session';
 const READY_TYPE = 'kilasflow:embed-ready';
 const EXPIRING_TYPE = 'kilasflow:session-expiring';
+const ERROR_TYPE = 'kilasflow:error';
 
 /**
  * The parent's origin, taken from `document.referrer`.
@@ -344,6 +345,12 @@ export function embedSession(subjectOf: () => string | EmbedSubject) {
 				// A message that is not ours leaves the handshake still waiting
 				// for the real one.
 				if (accepted.notSessionMessage) return;
+				if (session) {
+					// A renewal that cannot be used says so to the host and leaves the
+					// frame as it is: what the reader has not saved is in there.
+					window.parent.postMessage({ type: ERROR_TYPE, ...subjectFields(expected), code: 'session-refused', message: accepted.error }, expectedOrigin);
+					return;
+				}
 				error = accepted.error;
 				waiting = false;
 				return;
