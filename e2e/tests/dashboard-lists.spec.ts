@@ -615,3 +615,31 @@ for (const missing of [
 		await expect(page).toHaveURL(`${server.baseURL}${missing.list}`);
 	});
 }
+
+test('a workflow renamed and switched on in the list opens as it is now', async ({ page, server }) => {
+	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Opened Before'));
+	await page.goto(`${server.baseURL}/app/workflows`);
+	const row = (name: string) => page.getByRole('link', { name, exact: true });
+	await row('E2E Opened Before').click();
+	await expect(page.getByTestId('workflow-title')).toHaveText('E2E Opened Before');
+	await page.getByRole('link', { name: 'All workflows' }).click();
+
+	await page.getByRole('button', { name: 'Actions for E2E Opened Before' }).click();
+	await page.getByRole('menuitem', { name: 'Rename' }).click();
+	await page.getByRole('dialog').getByLabel('Workflow name').fill('E2E Renamed Since');
+	await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
+	await expect(row('E2E Renamed Since')).toBeVisible();
+	await page.getByTestId('workflow-active-switch').click();
+	await expect(page.getByTestId('workflow-active-switch')).toHaveAttribute('aria-checked', 'true');
+
+	await row('E2E Renamed Since').click();
+	await expect(page.getByTestId('workflow-title')).toHaveText('E2E Renamed Since');
+	await expect(page.getByTestId('editor-active-switch')).toHaveAttribute('aria-checked', 'true');
+	// And the next save is based on the newest revision, not refused as somebody else's change.
+	await page.getByTestId('toolbar-add-step').click();
+	await page.keyboard.type('No Operation');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Reload theirs' })).toHaveCount(0);
+});

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { goto, preloadCode } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount, tick } from 'svelte';
@@ -27,6 +28,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
+	import { cacheWorkflow, forgetWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import {
 		buildWorkflowListSearch,
@@ -59,6 +61,10 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
 	import SampleWorkflows from './sample-workflows.svelte';
+
+	// The editor opens a workflow from this cache, so what is changed here has
+	// to reach it: it showed the old name, and "Inactive" over a live workflow.
+	const queryClient = useQueryClient();
 
 	// The list is paged by the server, and the search, filter, sort and page
 	// controls below work over what the page holds — so the whole list is read
@@ -268,10 +274,12 @@
 			if (workflow.active) {
 				const response = await deactivateWorkflow(workflow.id);
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_deactivate());
+				cacheWorkflow(queryClient, response.data);
 				toast.success(m.workflows_deactivated_toast({ name: workflow.name }));
 			} else {
 				const response = await activateWorkflow(workflow.id);
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_activate());
+				cacheWorkflow(queryClient, response.data);
 				notices = activationNotices(response.data.notices, response.data.latestVersion.document.nodes);
 				noticesFor = response.data.name;
 				toast.success(m.workflows_activated_toast({ name: workflow.name }));
@@ -287,6 +295,7 @@
 			// The row is what says whether a workflow is live, so after a failure
 			// it is read again: one the server rolled back must not go on claiming
 			// otherwise.
+			forgetWorkflow(queryClient, workflow.id);
 			await loadWorkflows();
 		} finally {
 			toggling.delete(workflow.id);
@@ -327,6 +336,7 @@
 				renamedWorkflowInput(document, trimmed, tagsEdited ? parsedTags.tags : null)
 			);
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_rename());
+			cacheWorkflow(queryClient, response.data);
 			await loadWorkflows();
 			renameOpen = false;
 			renaming = null;
@@ -395,6 +405,7 @@
 		try {
 			const count = selected.size;
 			for (const id of selected) {
+				forgetWorkflow(queryClient, id);
 				const response = active ? await activateWorkflow(id) : await deactivateWorkflow(id);
 				if (response.status !== 200) throw new Error(
 					active ? m.workflows_unexpected_bulk_activate() : m.workflows_unexpected_bulk_deactivate()
