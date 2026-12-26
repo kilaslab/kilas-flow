@@ -284,9 +284,10 @@ export function runOverlayViews(
 		}
 		if (!event.nodeId) continue;
 		if (event.type === 'execution.waiting') {
-			const detail = (event.data ?? {}) as { mode?: unknown; expiresAt?: unknown };
-			const timer = typeof detail.mode === 'string' && TIMER_WAIT_MODES[detail.mode] === true && typeof detail.expiresAt === 'string';
-			live.set(event.nodeId, timer ? { status: 'waiting', resumeAt: detail.expiresAt as string } : { status: 'waiting' });
+			const detail = (event.data ?? {}) as { mode?: unknown; expiresAt?: unknown; continuesAtLimit?: unknown };
+			// A person's answer can have a limit too, at which the run goes on without it.
+			const goesOn = (typeof detail.mode === 'string' && TIMER_WAIT_MODES[detail.mode] === true) || detail.continuesAtLimit === true;
+			live.set(event.nodeId, goesOn && typeof detail.expiresAt === 'string' ? { status: 'waiting', resumeAt: detail.expiresAt as string } : { status: 'waiting' });
 			continue;
 		}
 		if (event.type.startsWith('node.') && event.status) live.set(event.nodeId, { status: event.status });

@@ -1560,7 +1560,16 @@ func TestAnApprovalWithALimitIsAnsweredOrGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveDraft() error = %v", err)
 	}
-	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
+	broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 256, BufferPerExecution: 256})
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: catalog, Runner: engine.NewRunner(executors), WorkerID: "worker-1",
+		DefaultTimeout: 30 * time.Second, Events: broker,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	service.SetClockForTest(clock.Now)
+	service.SetTimerForTest(timers.AfterFunc)
 
 	for _, answered := range []bool{true, false} {
 		queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{"customer":"Ada"}`))
@@ -1573,6 +1582,17 @@ func TestAnApprovalWithALimitIsAnsweredOrGoesOn(t *testing.T) {
 		links, ok := service.WaitingLinks(ctx, tenant, queued.ID)
 		if !ok || links.ApprovalURL == "" || links.ResumeAt == nil || !links.ResumeAt.Equal(clock.Now().Add(time.Minute)) {
 			t.Fatalf("WaitingLinks() = %+v, %t, want the approval page and the limit", links, ok)
+		}
+		live := broker.Subscribe(tenant.ID, queued.ID, 0)
+		said := ""
+		for _, event := range drainEvents(live) {
+			if event.Type == engine.EventExecutionWaiting {
+				said = string(event.Data)
+			}
+		}
+		live.Close()
+		if !strings.Contains(said, `"continuesAtLimit":true`) {
+			t.Errorf("the live view is told %s, want that the run goes on at the limit", said)
 		}
 		want := `"customer":"Ada"`
 		if answered {

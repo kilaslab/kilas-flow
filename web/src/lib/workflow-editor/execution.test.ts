@@ -400,6 +400,7 @@ describe('waitingNotice', () => {
 
 	it('offers the approval page only to a run waiting on an approval', () => {
 		expect(waitingNotice({ approvalUrl: '/approve/tok', resumeUrl: '/resume/tok' })).toEqual({ kind: 'approval', approvalUrl: '/approve/tok' });
+		expect(waitingNotice({ approvalUrl: '/approve/tok', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({ kind: 'approval', approvalUrl: '/approve/tok', resumeAt: '2026-09-23T10:05:00Z' });
 	});
 
 	it('says when a timer wait resumes, with no approval to record', () => {

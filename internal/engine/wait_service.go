@@ -935,11 +935,15 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	// cost up to a minute and made every webhook whose workflow waits answer
 	// 504 before the wait ever ended.
 	service.armWaitTimer(wait)
-	data, _ := json.Marshal(map[string]any{
+	waiting := map[string]any{
 		"nodeId":    wait.NodeID,
 		"mode":      wait.Mode,
 		"expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339),
-	})
+	}
+	if suspended.ContinueAtLimit {
+		waiting["continuesAtLimit"] = true
+	}
+	data, _ := json.Marshal(waiting)
 	// The waiting event carries the node and the deadline — never the token
 	// and never the payload, both of which would put run data on a live feed.
 	service.publish(events.Event{
