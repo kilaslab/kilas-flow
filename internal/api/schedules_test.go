@@ -7,6 +7,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/api"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/scheduler"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // TestCreatingAScheduleWithAnImpossibleCronIsRefused is BUG-g7ffj1's API-level
@@ -75,9 +80,8 @@ func TestARefusedCronIsLocatedOnTheCronFieldInWords(t *testing.T) {
 
 // The cron field's documentation says an expression is read in UTC unless it
 // starts with a TZ= prefix, and that is the only zone the REST surface takes:
-// the resource carries no timezone field, because a schedule a workflow's
-// Schedule Trigger registers takes its zone from the workflow's settings
-// instead. A reference that said "evaluated in UTC" without the prefix sent a
+// the resource carries no timezone field, and shows the zone a workflow's
+// Schedule Trigger took from the workflow's settings in that prefix too. A reference that said "evaluated in UTC" without the prefix sent a
 // reader in Jakarta to write 02:00 for nine in the morning.
 func TestAScheduleCronReadsInUTCUnlessItCarriesATimezonePrefix(t *testing.T) {
 	server, keys := newAuthenticatedAPI(t, "acme")
@@ -179,5 +183,52 @@ func TestEveryListedScheduleTimezoneIsAcceptedInACron(t *testing.T) {
 	preview := server.callJSON(t, http.MethodGet, "/api/v1/schedules/preview?cron="+url.QueryEscape("TZ="+last+" 0 9 * * *"), keys["acme"], nil, http.StatusOK)
 	if preview["timezone"] != last {
 		t.Errorf("a cron in the listed zone %q previews in %v", last, preview["timezone"])
+	}
+}
+
+// A Schedule node's row keeps the workflow's zone beside its expression, and
+// the API shows the two as one, the way a caller writes them. Without the zone
+// the dashboard showed 09:00 in Jakarta as 09:00 UTC, and pausing the schedule
+// there and starting it again made it so.
+func TestAScheduleNodesZoneSurvivesTheAPI(t *testing.T) {
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		deps.Workflows = deps.Workflows.(*repository.GORMWorkflowStore).WithSchedules(scheduler.Extract(nodes.ScheduleType), scheduler.Next)
+	}, "acme")
+	workflowID := server.callJSON(t, http.MethodPost, "/api/v1/workflows", keys["acme"], map[string]any{
+		"schemaVersion": 1, "name": "Every morning", "settings": map[string]any{"timezone": "Asia/Jakarta"},
+		"nodes": []any{
+			map[string]any{"id": "schedule", "name": "Schedule", "type": "kilasflow.schedule", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0},
+				"parameters": map[string]any{"rule": map[string]any{"interval": []any{
+					map[string]any{"field": "days", "triggerAtHour": 9},
+					// One that names a zone of its own, which could not be activated.
+					map[string]any{"field": "cronExpression", "expression": "TZ=Europe/Paris 0 9 * * *"},
+				}}}},
+		},
+		"connections": []any{},
+	}, http.StatusCreated)["id"].(string)
+	server.callJSON(t, http.MethodPost, "/api/v1/workflows/"+workflowID+"/activate", keys["acme"], nil, http.StatusOK)
+
+	list := func() []map[string]any {
+		t.Helper()
+		var schedules []map[string]any
+		if err := json.Unmarshal(server.call(t, http.MethodGet, "/api/v1/schedules", keys["acme"], nil).Body.Bytes(), &schedules); err != nil {
+			t.Fatalf("decode schedules: %v", err)
+		}
+		return schedules
+	}
+	before := list()
+	if len(before) != 2 || before[0]["cron"] != "TZ=Asia/Jakarta 0 9 * * *" || before[1]["cron"] != "TZ=Europe/Paris 0 9 * * *" {
+		t.Fatalf("schedules = %v, want each expression with its zone", before)
+	}
+	for _, schedule := range before {
+		for _, active := range []bool{false, true} {
+			server.callJSON(t, http.MethodPut, "/api/v1/schedules/"+schedule["id"].(string), keys["acme"],
+				map[string]any{"cron": schedule["cron"], "active": active}, http.StatusOK)
+		}
+	}
+	for index, schedule := range list() {
+		if schedule["cron"] != before[index]["cron"] || schedule["nextRunAt"] != before[index]["nextRunAt"] {
+			t.Errorf("after a pause the schedule is %v at %v, want %v at %v", schedule["cron"], schedule["nextRunAt"], before[index]["cron"], before[index]["nextRunAt"])
+		}
 	}
 }

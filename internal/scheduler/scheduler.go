@@ -159,20 +159,9 @@ func sameWallClock(left, right time.Time, zone *time.Location) bool {
 
 // zoneOf reads the zone a spec's TZ= prefix names, defaulting to UTC.
 func zoneOf(expression string) *time.Location {
-	trimmed := strings.TrimSpace(expression)
-	for _, prefix := range []string{"CRON_TZ=", "TZ="} {
-		if !strings.HasPrefix(trimmed, prefix) {
-			continue
-		}
-		rest := trimmed[len(prefix):]
-		name := rest
-		if space := strings.IndexAny(rest, " \t"); space >= 0 {
-			name = rest[:space]
-		}
-		if location, err := time.LoadLocation(name); err == nil {
-			return location
-		}
-		return time.UTC
+	name, _ := splitZone(expression)
+	if location, err := time.LoadLocation(name); err == nil {
+		return location
 	}
 	return time.UTC
 }
@@ -203,17 +192,25 @@ func FieldCount(expression string) int {
 // stripZonePrefix removes the TZ= or CRON_TZ= prefix robfig understands, so the
 // remaining fields can be counted.
 func stripZonePrefix(expression string) string {
+	_, fields := splitZone(expression)
+	return fields
+}
+
+// splitZone separates the zone a TZ= or CRON_TZ= prefix names from the fields
+// after it. The zone is empty when there is no prefix.
+func splitZone(expression string) (zone, fields string) {
 	trimmed := strings.TrimSpace(expression)
 	for _, prefix := range []string{"TZ=", "CRON_TZ="} {
-		if !strings.HasPrefix(trimmed, prefix) {
+		rest, prefixed := strings.CutPrefix(trimmed, prefix)
+		if !prefixed {
 			continue
 		}
-		if space := strings.IndexAny(trimmed, " \t"); space >= 0 {
-			return strings.TrimSpace(trimmed[space+1:])
+		if space := strings.IndexAny(rest, " \t"); space >= 0 {
+			return rest[:space], strings.TrimSpace(rest[space+1:])
 		}
-		return ""
+		return rest, ""
 	}
-	return trimmed
+	return "", trimmed
 }
 
 // InZone renders a cron expression with an explicit zone, which is the form
@@ -261,7 +258,12 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		if item.Schedule.LastRunAt != nil {
 			dueAt = *item.Schedule.LastRunAt
 		}
-		payload, err := json.Marshal(TriggerItem(item.Schedule.ID, dueAt, item.Schedule.Timezone))
+		zone := item.Schedule.Timezone
+		if zone == "" {
+			// One made over the API names its zone in the expression.
+			zone, _ = splitZone(item.Schedule.Cron)
+		}
+		payload, err := json.Marshal(TriggerItem(item.Schedule.ID, dueAt, zone))
 		if err != nil {
 			return queued, fmt.Errorf("encode schedule payload: %w", err)
 		}
