@@ -253,7 +253,10 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 		}
 		// Given back once the run has what it takes, so that nobody comes between.
 		defer account.Give(left)
-		if admitted.text, err = service.executions.LoadData(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, "", repository.RunInput, left); err != nil {
+		if err := service.beforeSteps(ctx, record, func() (err error) {
+			admitted.text, err = service.executions.LoadData(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, "", repository.RunInput, left)
+			return err
+		}); err != nil {
 			return admitted, 0, fmt.Errorf("load the run's input: %w", err)
 		}
 		record.Input = admitted.text

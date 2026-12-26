@@ -70,8 +70,9 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
-	// inputs counts those that were read apart from the run they are of.
-	inputs atomic.Int64
+	// inputs counts those that were read apart from the run they are of, and noInput
+	// is how many of these reads fail first.
+	inputs, noInput atomic.Int64
 	// state is told of a run when somebody looks how it stands.
 	state func(id string)
 	// queued is told of a run once it is stored, or before with stored false.
@@ -114,6 +115,9 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 func (store *memoryStore) LoadData(ctx context.Context, tenant repository.TenantScope, id, nodeRunID string, text repository.RunData, size int64) ([]byte, error) {
 	if text == repository.RunInput && nodeRunID == "" {
 		store.inputs.Add(1)
+		if store.noInput.Add(-1) >= 0 {
+			return nil, errors.New("the database is away")
+		}
 	}
 	return store.GORMExecutionStore.LoadData(ctx, tenant, id, nodeRunID, text, size)
 }

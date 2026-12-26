@@ -117,8 +117,23 @@ func TestALargeInputIsReadOnceThereIsRoom(t *testing.T) {
 			t.Errorf("the run gave %.200s and is stored with %d bytes of input, want what its input is long", record.Output, len(record.Input))
 		}
 	}
-	if read := setup.store.inputs.Load(); read != int64(len(runs)) {
-		t.Errorf("%d inputs were read for %d runs", read, len(runs))
+	// One goes back once more when others have grown while it read its input.
+	if read := setup.store.inputs.Load(); read < int64(len(runs)) || read > 3*int64(len(runs)) {
+		t.Errorf("%d inputs were read for %d runs, want each once and a few again", read, len(runs))
+	}
+	setup.idle(t)
+}
+
+// A read that the database does not answer is tried again, and not only once the lease
+// of the run is over.
+func TestALargeInputIsReadAgainAfterAnError(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.store.noInput.Store(2)
+	run := setup.queueWith(t, setup.save(t, chainOf("Input", "after test.count")), json.RawMessage(`{"text":"`+strings.Repeat("x", 3*megabyte)+`"}`))
+	setup.works(t, 1)
+	setup.ends(t, run, 10*time.Second)
+	if record := setup.read(t, run); record.Recovered || setup.store.inputs.Load() != 3 {
+		t.Errorf("the run was taken over = %t, its input read %d times, want 3 by one worker", record.Recovered, setup.store.inputs.Load())
 	}
 	setup.idle(t)
 }
