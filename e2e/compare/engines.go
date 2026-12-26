@@ -14,9 +14,12 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
 )
 
 // Every container and database this tool makes carries this prefix, and it
@@ -39,8 +42,12 @@ type Options struct {
 	KilasImage, KilasNodeImage, N8nImage, PostgresImage, RedisImage string
 	AppCPUs, BackendCPUs                                            string
 	MemoryMiB                                                       int
-	KilasWorkers, Pool                                              int
-	Stub                                                            string // host:port
+	CPUs                                                            float64 // docker's --cpus; 0 is no limit
+	KilasWorkers, Pool                                              int     // 0 is each product's own default
+	N8nHeapMiB                                                      int     // 0 leaves it to Node.js
+	Stub                                                            string  // host:port
+	slow                                                            *slowService
+	model                                                           *openaitest.Server
 }
 
 // Engine is one running engine with its own fresh database.
@@ -132,6 +139,13 @@ func (e *Engine) run(ctx context.Context, name, image string, memoryMiB int, sec
 	_, _ = docker(ctx, nil, "rm", "-f", "-v", full)
 	arguments := []string{"run", "-d", "--name", full, "--network", "host", "--cpuset-cpus", e.options.AppCPUs,
 		"--memory", strconv.Itoa(memoryMiB) + "m", "--memory-swap", strconv.Itoa(memoryMiB) + "m"}
+	if e.options.CPUs > 0 {
+		cpus := e.options.CPUs
+		if e.Kind == "n8n-queue" {
+			cpus /= 3 // one share for each of its three processes
+		}
+		arguments = append(arguments, "--cpus", strconv.FormatFloat(cpus, 'f', 2, 64))
+	}
 	if e.Kind == kilasNode {
 		// Docker's own profile refuses the namespaces the workers are confined in.
 		arguments = append(arguments, "--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined")
@@ -162,13 +176,18 @@ func (e *Engine) startKilas(ctx context.Context) error {
 	public := []string{
 		"KILASFLOW_SERVER_HOST=127.0.0.1", "KILASFLOW_SERVER_PORT=" + strconv.Itoa(kilasPort),
 		"KILASFLOW_AUTH_ENABLED=true", "KILASFLOW_LOG_LEVEL=warn",
-		"KILASFLOW_EXECUTION_MAX_CONCURRENT=" + strconv.Itoa(e.options.KilasWorkers),
 		// n8n has no webhook allowance; leaving this one on would measure it.
 		"KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000",
 		"KILASFLOW_OUTBOUND_ALLOWED_HOSTS=" + host, "KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=" + e.options.Stub,
 	}
+	if e.options.KilasWorkers > 0 {
+		public = append(public, "KILASFLOW_EXECUTION_MAX_CONCURRENT="+strconv.Itoa(e.options.KilasWorkers))
+	}
 	if e.Database == "postgres" {
-		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres", "KILASFLOW_DATABASE_MAX_OPEN_CONNS="+strconv.Itoa(e.options.Pool),
+		if e.options.Pool > 0 {
+			public = append(public, "KILASFLOW_DATABASE_MAX_OPEN_CONNS="+strconv.Itoa(e.options.Pool))
+		}
+		public = append(public, "KILASFLOW_DATABASE_DRIVER=postgres",
 			fmt.Sprintf("KILASFLOW_DATABASE_DSN=postgres://bench@127.0.0.1:%d/%s?sslmode=disable", postgresPort, e.dbName))
 	}
 	image := e.options.KilasImage
@@ -212,14 +231,18 @@ func (e *Engine) startN8n(ctx context.Context) error {
 		"N8N_DIAGNOSTICS_ENABLED=false", "N8N_VERSION_NOTIFICATIONS_ENABLED=false", "N8N_TEMPLATES_ENABLED=false",
 		"N8N_PERSONALIZATION_ENABLED=false", "N8N_COMMUNITY_PACKAGES_ENABLED=false", "N8N_SECURE_COOKIE=false",
 	}
+	if e.options.N8nHeapMiB > 0 {
+		public = append(public, "NODE_OPTIONS=--max-old-space-size="+strconv.Itoa(e.options.N8nHeapMiB))
+	}
 	if e.Database == "postgres" {
-		pool := e.options.Pool
-		if e.Kind == "n8n-queue" {
-			pool = max(pool/3, 2) // one share for each of its three processes
-		}
 		public = append(public, "DB_TYPE=postgresdb", "DB_POSTGRESDB_HOST=127.0.0.1", "DB_POSTGRESDB_PORT="+strconv.Itoa(postgresPort),
-			"DB_POSTGRESDB_DATABASE="+e.dbName, "DB_POSTGRESDB_USER=bench", "DB_POSTGRESDB_PASSWORD=unused",
-			"DB_POSTGRESDB_POOL_SIZE="+strconv.Itoa(pool))
+			"DB_POSTGRESDB_DATABASE="+e.dbName, "DB_POSTGRESDB_USER=bench", "DB_POSTGRESDB_PASSWORD=unused")
+		if pool := e.options.Pool; pool > 0 {
+			if e.Kind == "n8n-queue" {
+				pool = max(pool/3, 2) // one share for each of its three processes
+			}
+			public = append(public, "DB_POSTGRESDB_POOL_SIZE="+strconv.Itoa(pool))
+		}
 	}
 	secrets := map[string]string{"N8N_ENCRYPTION_KEY": hex.EncodeToString(secret(24))}
 	e.base = "http://127.0.0.1:" + strconv.Itoa(n8nPort)
@@ -342,7 +365,7 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	doc := workload.Document("http://" + e.options.Stub)
 	called := map[string]string{}
 	if workload.Child != nil {
-		child, err := e.activate(ctx, workload.Child(), nil, progress)
+		child, err := e.activate(ctx, workload.Child(), nil, nil, progress)
 		if err != nil {
 			return fmt.Errorf("%s: the called workflow: %w", workload.Key, err)
 		}
@@ -356,7 +379,14 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 		}
 		called[child] = child
 	}
-	id, err := e.activate(ctx, doc, called, progress)
+	var attach *attachment
+	if workload.Credential != nil {
+		var err error
+		if attach, err = e.createCredential(ctx, *workload.Credential); err != nil {
+			return fmt.Errorf("%s: the credential: %w", workload.Key, err)
+		}
+	}
+	id, err := e.activate(ctx, doc, called, attach, progress)
 	if err != nil {
 		return fmt.Errorf("%s: %w", workload.Key, err)
 	}
@@ -379,11 +409,46 @@ func (e *Engine) Install(ctx context.Context, workload Workload, progress bool) 
 	return nil
 }
 
+// attachment is a credential the engine holds and the node that uses it.
+type attachment struct{ node, credentialType, id string }
+
+func (e *Engine) createCredential(ctx context.Context, credential Credential) (*attachment, error) {
+	path, values := "/rest/credentials", "data"
+	if e.isKilas() {
+		path, values = "/api/v1/credentials", "fields"
+	}
+	var created struct {
+		ID   string
+		Data struct{ ID string }
+	}
+	err := e.call(ctx, http.MethodPost, path, map[string]any{
+		"name": credential.Type, "type": credential.Type, values: credential.Fields("http://" + e.options.Stub),
+	}, &created)
+	return &attachment{credential.Node, credential.Type, created.ID + created.Data.ID}, err
+}
+
+// to gives the node its credential, where value is the reference the engine's
+// own document format wants.
+func (a *attachment) to(nodes []any, value any) error {
+	for _, entry := range nodes {
+		if node := entry.(map[string]any); node["name"] == a.node {
+			node["credentials"] = map[string]any{a.credentialType: value}
+			return nil
+		}
+	}
+	return fmt.Errorf("no node is named %q", a.node)
+}
+
 // activate loads one exported document, activates it and returns its ID. called
 // maps the workflow IDs in the document to those of this engine, for an import
-// that asks.
-func (e *Engine) activate(ctx context.Context, doc map[string]any, called map[string]string, progress bool) (string, error) {
+// that asks. attach is the credential one of its nodes needs, or nil.
+func (e *Engine) activate(ctx context.Context, doc map[string]any, called map[string]string, attach *attachment, progress bool) (string, error) {
 	doc["settings"].(map[string]any)["saveExecutionProgress"] = progress
+	if attach != nil {
+		if err := attach.to(doc["nodes"].([]any), map[string]any{"id": attach.id, "name": attach.credentialType}); err != nil {
+			return "", err
+		}
+	}
 	if !e.isKilas() {
 		var created struct {
 			Data struct{ ID, VersionID string } `json:"data"`
@@ -394,18 +459,37 @@ func (e *Engine) activate(ctx context.Context, doc map[string]any, called map[st
 		return created.Data.ID, e.call(ctx, http.MethodPost, "/rest/workflows/"+created.Data.ID+"/activate", map[string]any{"versionId": created.Data.VersionID}, nil)
 	}
 	var imported struct {
-		Workflow    struct{ ID string }
-		Unsupported []struct{ Severity, Field, NodeName, Reason string }
+		Workflow struct {
+			ID            string
+			LatestVersion struct{ Document map[string]any }
+		}
+		Unsupported []struct {
+			Severity, Field, NodeName, Reason string
+			CredentialTypes                   []string
+		}
 	}
 	if err := e.call(ctx, http.MethodPost, "/api/v1/workflows/import", map[string]any{"format": "n8n", "name": doc["name"], "workflow": doc, "workflowIds": called}, &imported); err != nil {
 		return "", err
 	}
 	for _, issue := range imported.Unsupported {
-		if issue.Severity == "blocking" {
+		// An import leaves credentials behind, and says so on each node.
+		missing := attach != nil && issue.NodeName == attach.node && slices.Contains(issue.CredentialTypes, attach.credentialType)
+		if issue.Severity == "blocking" && !missing {
 			return "", fmt.Errorf("the import blocks on %s %s: %s", issue.NodeName, issue.Field, issue.Reason)
 		}
 	}
-	return imported.Workflow.ID, e.call(ctx, http.MethodPost, "/api/v1/workflows/"+imported.Workflow.ID+"/activate", nil, nil)
+	path := "/api/v1/workflows/" + imported.Workflow.ID
+	if attach != nil {
+		draft := imported.Workflow.LatestVersion.Document
+		delete(draft, "id")
+		if err := attach.to(draft["nodes"].([]any), attach.id); err != nil {
+			return "", err
+		}
+		if err := e.call(ctx, http.MethodPut, path, draft, nil); err != nil {
+			return "", err
+		}
+	}
+	return imported.Workflow.ID, e.call(ctx, http.MethodPost, path+"/activate", nil, nil)
 }
 
 // Saved counts the workload's runs the engine itself recorded as succeeded and
@@ -468,6 +552,21 @@ func (e *Engine) Restart(ctx context.Context, workload Workload) (time.Duration,
 		time.Sleep(10 * time.Millisecond)
 	}
 	return 0, fmt.Errorf("%s did not serve again: %w", e.Kind, err)
+}
+
+// dead says why the engine no longer runs, or nothing. It asks Docker only when
+// a container's cgroup is gone, so it may be called often.
+func (e *Engine) dead() error {
+	if _, err := e.usage.MemoryMiB(); err == nil {
+		return nil
+	}
+	for _, name := range e.containers {
+		state, err := docker(context.Background(), nil, "inspect", "-f", "exit code {{.State.ExitCode}}, out of memory: {{.State.OOMKilled}}", name)
+		if err != nil || !strings.HasPrefix(state, "exit code 0,") {
+			return errors.Join(fmt.Errorf("%s stopped: %s", name, state), err)
+		}
+	}
+	return fmt.Errorf("%s stopped", e.Kind)
 }
 
 // Stop removes the engine's containers and its database.
