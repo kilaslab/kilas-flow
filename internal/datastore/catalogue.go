@@ -226,9 +226,9 @@ func (e *Engine) RenameDatastore(ctx context.Context, tenantID, id, name string)
 	if e == nil || e.db == nil {
 		return errors.New("datastore: engine is not configured")
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return errNameRequired()
+	name, err := tableName(name)
+	if err != nil {
+		return err
 	}
 	row, _, err := e.lookup(ctx, tenantID, id)
 	if err != nil {

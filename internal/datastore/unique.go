@@ -284,7 +284,7 @@ func (e *Engine) upsertOnUnique(ctx context.Context, tenantID, dsID, table strin
 	if err := checkRequired(cols, bound, false); err != nil {
 		return nil, err
 	}
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
@@ -375,7 +375,7 @@ func (e *Engine) upsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName 
 		if err := checkRequired(cols, canonical, false); err != nil {
 			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
 		}
-		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
+		if err := e.checkValues(canonical); err != nil {
 			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
 		}
 		bound[index] = canonical

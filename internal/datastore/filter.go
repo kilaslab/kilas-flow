@@ -427,6 +427,11 @@ func buildFilterGroup(dialect string, cols []ColumnDef, filter *Filter, depth in
 			if err != nil {
 				return "", nil, err
 			}
+			if dialect == "postgres" {
+				if err := checkPostgresText(col.Name, arg); err != nil {
+					return "", nil, err
+				}
+			}
 			if (c.Condition == CondLike || c.Condition == CondILike) && !patternMatchable(col.Type) {
 				// PostgreSQL stores these as BIGINT, NUMERIC or DATE, which
 				// LIKE does not take: the statement would fail there as a

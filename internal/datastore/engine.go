@@ -138,9 +138,9 @@ func (e *Engine) Create(ctx context.Context, tenantID, name string, in []ColumnI
 	if tenantID == "" {
 		return nil, errors.New("datastore: tenant id is required")
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, errNameRequired()
+	name, err := tableName(name)
+	if err != nil {
+		return nil, err
 	}
 	// Counted before anything is minted or written, so a refused creation
 	// leaves neither a catalogue row nor a table and names what is full.
