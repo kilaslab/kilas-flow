@@ -1064,6 +1064,17 @@ func chatReplyText(item map[string]any) (string, bool) {
 	return "", false
 }
 
+// answersEmpty reports whether an item has the field an answer is read from
+// and holds an empty text in it.
+func answersEmpty(item map[string]any) bool {
+	for _, key := range []string{"output", "text"} {
+		if text, ok := item[key].(string); ok && text == "" {
+			return true
+		}
+	}
+	return false
+}
+
 func fieldText(value any) (string, bool) {
 	switch typed := value.(type) {
 	case nil:
@@ -1147,6 +1158,12 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 			// item is sent, rather than "{}" or an earlier node's text.
 			if reply, nodeID, found := chatReply(finished, binding.NodeID); found {
 				text, says := chatReplyText(reply)
+				if !says && answersEmpty(reply) {
+					// An agent whose model answered with nothing said
+					// nothing; the rest of its item is not for a visitor.
+					chunks.finish()
+					return
+				}
 				if !says {
 					encoded, _ := json.Marshal(reply)
 					text = string(encoded)

@@ -303,6 +303,13 @@ func NewVectorStoreSupabaseExecutor(policy safehttp.Policy, embedder *Embeddings
 
 // Execute implements engine.Executor.
 func (executor *VectorStoreSupabaseExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+	return withStoreParameters(ir, input, request, func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error) {
+		return executor.run(ctx, ir, input, request)
+	})
+}
+
+// run is Execute with every parameter a value.
+func (executor *VectorStoreSupabaseExecutor) run(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -439,11 +446,11 @@ func (executor *VectorStoreSupabaseExecutor) search(ctx context.Context, ir work
 	if err != nil {
 		return nil, err
 	}
-	vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
+	vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 	if err != nil {
 		return nil, err
 	}
-	matches, err := executor.rest.match(ctx, request, ir.Name, cfg, vectors[0])
+	matches, err := executor.rest.match(ctx, request, ir.Name, cfg, vector)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}

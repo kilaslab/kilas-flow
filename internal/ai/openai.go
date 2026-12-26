@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -140,8 +141,15 @@ func (model *OpenAICompatible) Complete(ctx context.Context, request ModelReques
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return ModelResponse{}, fmt.Errorf("decode model response: %w", err)
 	}
-	if len(payload.Choices) == 0 {
-		return ModelResponse{}, fmt.Errorf("model returned no choices")
+	if len(payload.Choices) == 0 || payload.Choices[0].FinishReason == "error" {
+		// Some gateways answer 200 and put the provider's failure in the body.
+		if err := payload.failure("model request", body); err != nil {
+			return ModelResponse{}, err
+		}
+		if len(payload.Choices) == 0 {
+			return ModelResponse{}, fmt.Errorf("model returned no choices")
+		}
+		return ModelResponse{}, fmt.Errorf("model request failed: the provider ended the answer with finish reason error")
 	}
 	return ModelResponse{
 		Message:      payload.Choices[0].Message.toMessage(),
@@ -163,7 +171,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 
 	var content, reasoning strings.Builder
 	assembled := ModelResponse{Message: Message{Role: RoleAssistant}}
-	toolCalls := map[int]*ToolCall{}
+	var toolCalls streamedToolCalls
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	// A stream that ends without the provider saying it is done was cut off:
@@ -175,12 +183,20 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	// sends the usage frame between the two, so a stream cut off there has the
 	// whole answer and only lacks its token count.
 	finished := false
+	// notStream is what came before any data line: a server that fails before
+	// it starts to stream may answer 200 with the error as a plain body.
+	var notStream bytes.Buffer
+	streaming := false
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if !strings.HasPrefix(line, "data:") {
+			if !streaming && notStream.Len()+len(line) < 64*1024 {
+				notStream.WriteString(line)
+			}
 			continue
 		}
+		streaming = true
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
 			finished = true
@@ -195,7 +211,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 		// A provider that fails after the response has started cannot change
 		// the status, so it says so in a frame; the stream then usually ends,
 		// often with [DONE], and what came before it is not an answer.
-		if err := chunk.streamFailure([]byte(payload)); err != nil {
+		if err := chunk.failure("model stream", []byte(payload)); err != nil {
 			return ModelResponse{}, err
 		}
 		if chunk.Usage != nil {
@@ -219,32 +235,25 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			reasoning.WriteString(text)
 			assembled.Message.ReasoningField = wireReasoningContent
 		}
-		if text := choice.Delta.Content; text != "" {
+		if text := string(choice.Delta.Content); text != "" {
 			content.WriteString(text)
 			if onChunk != nil {
 				onChunk(text)
 			}
 		}
-		// Tool calls arrive in fragments keyed by index, so they are assembled
-		// rather than replaced.
+		// Tool calls arrive in fragments, so they are assembled rather than
+		// replaced.
 		for _, delta := range choice.Delta.ToolCalls {
-			call, found := toolCalls[delta.Index]
-			if !found {
-				call = &ToolCall{}
-				toolCalls[delta.Index] = call
-			}
-			if delta.ID != "" {
-				call.ID = delta.ID
-			}
-			if delta.Function.Name != "" {
-				call.Name = delta.Function.Name
-			}
-			if delta.Function.Arguments != "" {
-				call.Arguments = append(call.Arguments, delta.Function.Arguments...)
-			}
+			toolCalls.add(delta)
 		}
 	}
 	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
+		var refused providerError
+		if errors.Is(err, errStreamCutOff) && json.Unmarshal(notStream.Bytes(), &refused) == nil {
+			if failure := refused.failure("model request", notStream.Bytes()); failure != nil {
+				return ModelResponse{}, failure
+			}
+		}
 		return ModelResponse{}, err
 	}
 	// OpenRouter ends an answer its upstream failed with finish_reason
@@ -256,14 +265,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	assembled.Message.Content = content.String()
 	assembled.Message.Reasoning = reasoning.String()
 	assembled.Message = withoutLeakedReasoning(assembled.Message)
-	for index := 0; index < len(toolCalls); index++ {
-		call, found := toolCalls[index]
-		if !found || call.Name == "" {
-			continue
-		}
-		call.Arguments = toolCallArguments(string(call.Arguments))
-		assembled.Message.ToolCalls = append(assembled.Message.ToolCalls, *call)
-	}
+	assembled.Message.ToolCalls = toolCalls.complete()
 	return assembled, nil
 }
 
@@ -288,7 +290,16 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		Model: request.Model, Stream: stream,
 		Temperature: request.Temperature, TopP: request.TopP,
 		FrequencyPenalty: request.FrequencyPenalty, PresencePenalty: request.PresencePenalty,
-		MaxTokens: request.MaxTokens, ReasoningEffort: request.ReasoningEffort,
+		ReasoningEffort: request.ReasoningEffort,
+	}
+	// OpenAI's reasoning models refuse max_tokens, and its other models read
+	// either name. Compatible servers may know only the older one, so it is
+	// what everyone else is sent.
+	openAI := model.isOpenAI()
+	if openAI {
+		payload.MaxCompletionTokens = request.MaxTokens
+	} else {
+		payload.MaxTokens = request.MaxTokens
 	}
 	if request.ResponseFormat != "" {
 		payload.ResponseFormat = &responseFormat{Type: request.ResponseFormat}
@@ -304,7 +315,15 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		payload.StreamOptions = &streamOptions{IncludeUsage: true}
 	}
 	for _, message := range request.Messages {
-		payload.Messages = append(payload.Messages, wireMessageFrom(message))
+		wire := wireMessageFrom(message)
+		if openAI {
+			// Another provider's extras, on the calls of a run that went on
+			// here after its model failed, mean nothing to OpenAI.
+			for index := range wire.ToolCalls {
+				wire.ToolCalls[index].ExtraContent = nil
+			}
+		}
+		payload.Messages = append(payload.Messages, wire)
 	}
 	for _, tool := range request.Tools {
 		parameters := tool.Parameters
@@ -325,6 +344,29 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		payload.ToolChoice = string(request.ToolChoice)
 	}
 
+	response, err := model.sendPayload(ctx, request, stream, payload)
+	if err != nil || response.StatusCode != http.StatusBadRequest || payload.MaxTokens == 0 {
+		return response, err
+	}
+	// An OpenAI model behind Azure or a gateway refuses max_tokens and names
+	// the field it wants. Which model stands behind them is not known before.
+	refusal, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+	response.Body.Close()
+	if err != nil || !bytes.Contains(refusal, []byte("max_completion_tokens")) {
+		response.Body = io.NopCloser(bytes.NewReader(refusal))
+		return response, nil
+	}
+	payload.MaxTokens, payload.MaxCompletionTokens = 0, payload.MaxTokens
+	return model.sendPayload(ctx, request, stream, payload)
+}
+
+// isOpenAI reports whether requests go to OpenAI itself.
+func (model *OpenAICompatible) isOpenAI() bool {
+	target, err := url.Parse(model.baseURL)
+	return err == nil && model.completionsURL == "" && strings.EqualFold(target.Hostname(), "api.openai.com")
+}
+
+func (model *OpenAICompatible) sendPayload(ctx context.Context, request ModelRequest, stream bool, payload chatRequest) (*http.Response, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)
@@ -548,8 +590,22 @@ func modelStatusError(response *http.Response, apiKey string) error {
 	if detail == "" {
 		return fmt.Errorf("model request failed with status %d", response.StatusCode)
 	}
-	return fmt.Errorf("model request failed with status %d: %s", response.StatusCode, detail)
+	refused := fmt.Errorf("model request failed with status %d: %s", response.StatusCode, detail)
+	if response.StatusCode == http.StatusBadRequest && slices.ContainsFunc(textRefusals, func(sign string) bool { return strings.Contains(detail, sign) }) {
+		return declinedError{refused}
+	}
+	return refused
 }
+
+// textRefusals are what a provider says of a 400 that is about this text, and
+// not about the request: its filter stopped it, as Azure's does, or it is too
+// long.
+var textRefusals = []string{"content_filter", "content_policy_violation", "context_length_exceeded", "prompt is too long"}
+
+// declinedError is a refusal that counts as ErrDeclined and keeps its own words.
+type declinedError struct{ error }
+
+func (declinedError) Is(target error) bool { return target == ErrDeclined }
 
 // withholdKey replaces every occurrence of the key in text. A key shorter
 // than the run's scrubbing minimum is left alone, as the run leaves it.
@@ -561,19 +617,20 @@ func withholdKey(text, apiKey string) string {
 }
 
 type chatRequest struct {
-	Model            string          `json:"model"`
-	Messages         []wireMessage   `json:"messages"`
-	Tools            []wireTool      `json:"tools,omitempty"`
-	ToolChoice       string          `json:"tool_choice,omitempty"`
-	Temperature      *float64        `json:"temperature,omitempty"`
-	TopP             *float64        `json:"top_p,omitempty"`
-	FrequencyPenalty *float64        `json:"frequency_penalty,omitempty"`
-	PresencePenalty  *float64        `json:"presence_penalty,omitempty"`
-	MaxTokens        int             `json:"max_tokens,omitempty"`
-	ReasoningEffort  string          `json:"reasoning_effort,omitempty"`
-	ResponseFormat   *responseFormat `json:"response_format,omitempty"`
-	Stream           bool            `json:"stream,omitempty"`
-	StreamOptions    *streamOptions  `json:"stream_options,omitempty"`
+	Model               string          `json:"model"`
+	Messages            []wireMessage   `json:"messages"`
+	Tools               []wireTool      `json:"tools,omitempty"`
+	ToolChoice          string          `json:"tool_choice,omitempty"`
+	Temperature         *float64        `json:"temperature,omitempty"`
+	TopP                *float64        `json:"top_p,omitempty"`
+	FrequencyPenalty    *float64        `json:"frequency_penalty,omitempty"`
+	PresencePenalty     *float64        `json:"presence_penalty,omitempty"`
+	MaxTokens           int             `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat      *responseFormat `json:"response_format,omitempty"`
+	Stream              bool            `json:"stream,omitempty"`
+	StreamOptions       *streamOptions  `json:"stream_options,omitempty"`
 }
 
 // responseFormat is the `response_format` object of the chat-completions API,
@@ -591,7 +648,7 @@ type streamOptions struct {
 
 type wireMessage struct {
 	Role       string         `json:"role"`
-	Content    string         `json:"content,omitempty"`
+	Content    wireText       `json:"content,omitempty"`
 	Name       string         `json:"name,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
@@ -603,6 +660,34 @@ type wireMessage struct {
 	// Images never carry their own JSON: MarshalJSON folds them into the
 	// content parts, and a decoded response has none.
 	Images []string `json:"-"`
+}
+
+// wireText is a turn's content. It is sent as a string and read as either form
+// the API has: a string, or a list of parts, which Mistral's reasoning models
+// and some gateways answer with. Only text parts are the answer; a part that
+// holds thinking is not.
+type wireText string
+
+func (text *wireText) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 || data[0] != '[' {
+		return json.Unmarshal(data, (*string)(text))
+	}
+	var parts []struct {
+		Type string          `json:"type"`
+		Text json.RawMessage `json:"text"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	var joined strings.Builder
+	for _, part := range parts {
+		var words string
+		if (part.Type == "text" || part.Type == "") && json.Unmarshal(part.Text, &words) == nil {
+			joined.WriteString(words)
+		}
+	}
+	*text = wireText(joined.String())
+	return nil
 }
 
 // The wire names a provider's thinking arrives under, as
@@ -655,7 +740,7 @@ func (wire wireMessage) MarshalJSON() ([]byte, error) {
 
 func wireMessageFrom(message Message) wireMessage {
 	wire := wireMessage{
-		Role: string(message.Role), Content: message.Content,
+		Role: string(message.Role), Content: wireText(message.Content),
 		Name: message.Name, ToolCallID: message.ToolCallID,
 		Images: message.Images,
 	}
@@ -677,7 +762,7 @@ func wireMessageFrom(message Message) wireMessage {
 		}
 		wire.ToolCalls = append(wire.ToolCalls, wireToolCall{
 			ID: call.ID, Type: "function",
-			Function: wireToolCallFunction{Name: call.Name, Arguments: arguments},
+			Function: wireToolCallFunction{Name: call.Name, Arguments: arguments}, ExtraContent: call.ProviderData,
 		})
 	}
 	return wire
@@ -685,7 +770,7 @@ func wireMessageFrom(message Message) wireMessage {
 
 func (wire wireMessage) toMessage() Message {
 	message := Message{
-		Role: Role(wire.Role), Content: wire.Content,
+		Role: Role(wire.Role), Content: string(wire.Content),
 		Name: wire.Name, ToolCallID: wire.ToolCallID,
 	}
 	if wire.Reasoning != "" {
@@ -695,7 +780,8 @@ func (wire wireMessage) toMessage() Message {
 	}
 	for _, call := range wire.ToolCalls {
 		message.ToolCalls = append(message.ToolCalls, ToolCall{
-			ID: call.ID, Name: call.Function.Name, Arguments: toolCallArguments(call.Function.Arguments),
+			ID: toolCallID(call.ID), Name: call.Function.Name, Arguments: toolCallArguments(call.Function.Arguments),
+			ProviderData: providerData(call.ExtraContent),
 		})
 	}
 	return withoutLeakedReasoning(message)
@@ -779,6 +865,118 @@ type wireToolCall struct {
 	ID       string               `json:"id"`
 	Type     string               `json:"type"`
 	Function wireToolCallFunction `json:"function"`
+	// ExtraContent is what a provider adds to a call and wants back with it.
+	// Gemini puts its thought signature here and refuses the tool's result
+	// when the call comes back without it.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+}
+
+// toolCallDelta is one fragment of a streamed tool call.
+type toolCallDelta struct {
+	// Index is nil when the provider sent none.
+	Index    *int   `json:"index"`
+	ID       string `json:"id"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+	ExtraContent json.RawMessage `json:"extra_content"`
+}
+
+// streamedToolCalls puts the fragments of a turn's tool calls together, in the
+// order the calls began.
+//
+// OpenAI numbers the calls and repeats the number on every fragment. Compatible
+// servers do not all keep to that: some number every call 0, some send no
+// number, and some start at 1 or leave a number out. So the number only says
+// which call a fragment continues, never how many calls there are, and a
+// fragment that plainly opens a call is not joined to the one before it.
+type streamedToolCalls []*streamedToolCall
+
+type streamedToolCall struct {
+	index     int
+	id, name  string
+	arguments []byte
+	extra     json.RawMessage
+}
+
+func (calls *streamedToolCalls) add(delta toolCallDelta) {
+	var call *streamedToolCall
+	// The last call of a number: a number used twice belongs to the later one.
+	for position := len(*calls) - 1; position >= 0; position-- {
+		if delta.Index == nil || (*calls)[position].index == *delta.Index {
+			call = (*calls)[position]
+			break
+		}
+	}
+	if call == nil || call.endsBefore(delta) {
+		call = &streamedToolCall{index: len(*calls)}
+		if delta.Index != nil {
+			call.index = *delta.Index
+		}
+		*calls = append(*calls, call)
+	}
+	if delta.ID != "" {
+		call.id = delta.ID
+	}
+	if delta.Function.Name != "" {
+		call.name = delta.Function.Name
+	}
+	call.arguments = append(call.arguments, delta.Function.Arguments...)
+	if extra := providerData(delta.ExtraContent); extra != nil {
+		call.extra = extra
+	}
+}
+
+// endsBefore reports whether delta opens another call although it carries this
+// one's number, or none. Only a fragment that names a tool can: a server that
+// repeats the name on every fragment of one call repeats the id with it, and
+// its arguments are not whole until the last.
+func (call *streamedToolCall) endsBefore(delta toolCallDelta) bool {
+	if delta.Function.Name == "" {
+		return false
+	}
+	otherID := delta.ID != "" && call.id != "" && delta.ID != call.id
+	if otherID && call.name != "" && delta.Function.Name != call.name {
+		return true
+	}
+	whole := bytes.HasPrefix(bytes.TrimSpace(call.arguments), []byte("{")) && json.Valid(call.arguments)
+	return whole && (otherID || strings.TrimSpace(delta.Function.Arguments) != "")
+}
+
+// complete is the assembled calls. A call that never got a name cannot be run
+// and is left out.
+func (calls streamedToolCalls) complete() []ToolCall {
+	var assembled []ToolCall
+	for _, call := range calls {
+		if call.name == "" {
+			continue
+		}
+		assembled = append(assembled, ToolCall{
+			ID: toolCallID(call.id), Name: call.name, Arguments: toolCallArguments(string(call.arguments)),
+			ProviderData: call.extra,
+		})
+	}
+	return assembled
+}
+
+// toolCallID is the call's id, or a new one when the provider sent none: a
+// result is matched to its call by id, and a provider that forgets to send one
+// may still refuse to be answered without it.
+func toolCallID(id string) string {
+	if id != "" {
+		return id
+	}
+	return fmt.Sprintf("call_%016x", rand.Uint64())
+}
+
+// providerData is what a provider sent beside a tool call, nil when it sent
+// nothing.
+func providerData(raw json.RawMessage) json.RawMessage {
+	if raw = bytes.TrimSpace(raw); len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	return raw
 }
 
 type wireToolCallFunction struct {
@@ -803,38 +1001,37 @@ type chatCompletion struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage wireUsage `json:"usage"`
+	providerError
 }
 
 type chatCompletionChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content          string `json:"content"`
-			Reasoning        string `json:"reasoning"`
-			ReasoningContent string `json:"reasoning_content"`
-			ToolCalls        []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id"`
-				Function struct {
-					Name      string `json:"name"`
-					Arguments string `json:"arguments"`
-				} `json:"function"`
-			} `json:"tool_calls"`
+			Content          wireText        `json:"content"`
+			Reasoning        string          `json:"reasoning"`
+			ReasoningContent string          `json:"reasoning_content"`
+			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage"`
-	// Error is a failure reported inside the stream. It stays raw because
-	// providers disagree on its shape: OpenAI and OpenRouter send an object,
-	// some gateways a bare string.
+	providerError
+}
+
+// providerError is a failure reported in an answer whose status said nothing
+// of it: a frame of a stream, or the body of a 200.
+type providerError struct {
+	// Error stays raw because providers disagree on its shape: OpenAI and
+	// OpenRouter send an object, some gateways a bare string.
 	Error json.RawMessage `json:"error"`
 }
 
-// streamFailure is the error a stream frame reports, or nil for an ordinary
-// frame. Besides an `error` field it knows vLLM's older form, the error
-// response itself as the frame: {"object":"error","message":…}.
-func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
+// failure is the error payload reports, or nil for an ordinary answer. what
+// names the thing that failed. Besides an `error` field it knows vLLM's older
+// form, the error response itself: {"object":"error","message":…}.
+func (reported providerError) failure(what string, payload []byte) error {
 	var kind, message string
-	raw := bytes.TrimSpace(chunk.Error)
+	raw := bytes.TrimSpace(reported.Error)
 	switch {
 	case len(raw) > 0 && raw[0] == '"':
 		_ = json.Unmarshal(raw, &message)
@@ -852,7 +1049,7 @@ func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
 				kind = code
 			}
 		}
-	case len(chunk.Choices) == 0:
+	case bytes.Contains(payload, []byte(`"error"`)):
 		var legacy struct {
 			Object  string `json:"object"`
 			Message string `json:"message"`
@@ -872,17 +1069,17 @@ func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
 	}
 	switch {
 	case kind != "" && message != "":
-		return fmt.Errorf("model stream failed: %s: %s", kind, message)
+		return fmt.Errorf("%s failed: %s: %s", what, kind, message)
 	case message != "":
-		return fmt.Errorf("model stream failed: %s", message)
+		return fmt.Errorf("%s failed: %s", what, message)
 	case kind != "":
-		return fmt.Errorf("model stream failed: %s", kind)
-	case chunk.Error != nil:
+		return fmt.Errorf("%s failed: %s", what, kind)
+	case reported.Error != nil:
 		// An `error` key that names nothing — null, "", {} — is not a
 		// failure: an ordinary frame that carries it must not end the run.
 		return nil
 	}
-	return fmt.Errorf("model stream failed")
+	return fmt.Errorf("%s failed", what)
 }
 
 // errStreamCutOff is a streamed answer that stopped arriving before the

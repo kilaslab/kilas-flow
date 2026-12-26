@@ -67,11 +67,11 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MySQLExecutorID:                  NewDatabaseExecutor(sqlnode.DriverMySQL, "mysql", databaseGuard, settings.databaseCeiling),
 		MySQLV2ExecutorID:                NewMySQLV2Executor(databaseGuard, settings.databaseCeiling),
 		SQLiteExecutorID:                 NewDatabaseExecutor(sqlnode.DriverSQLite, "sqlite", databaseGuard, settings.databaseCeiling),
-		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModel),
-		OpenAIChatModelExecutorID:        executeProviderChatModel(openAIChatModelProvider()),
-		OpenRouterChatModelExecutorID:    executeProviderChatModel(openRouterChatModelProvider()),
-		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeAnthropicChatModel),
-		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
+		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModelNode),
+		OpenAIChatModelExecutorID:        engine.ExecutorFunc(executeChatModelNode),
+		OpenRouterChatModelExecutorID:    engine.ExecutorFunc(executeChatModelNode),
+		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeChatModelNode),
+		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeChatModelNode),
 		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
 		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
@@ -193,7 +193,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 
 		// Hugging Face's router, over the OpenAI-compatible adapter.
-		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeHuggingFaceInferenceModel),
+		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeChatModelNode),
 		APITemplateIoExecutorID:             NewAPITemplateIoExecutor(httpPolicy),
 	} {
 		if err := registry.Register(id, executor); err != nil {
@@ -482,7 +482,9 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			writeField(built.JSON, row.Name, place(value), dotted)
+			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+				return workflow.Item{}, err
+			}
 		}
 	}
 
@@ -563,22 +565,12 @@ func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
 // a nested object. Defaulting it off would make every imported Set with a
 // dotted name subtly wrong in a way nobody notices until an HTTP node sends the
 // wrong body.
-func writeField(target map[string]any, name string, value any, dotted bool) {
-	if !dotted || !strings.Contains(name, ".") {
-		target[name] = value
-		return
+func writeField(target map[string]any, name string, value any, dotted bool) error {
+	if dotted {
+		return setPath(target, name, value)
 	}
-	segments := strings.Split(name, ".")
-	current := target
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			next = map[string]any{}
-			current[segment] = next
-		}
-		current = next
-	}
-	current[segments[len(segments)-1]] = value
+	target[name] = value
+	return nil
 }
 
 // executeIF routes each item by its condition.

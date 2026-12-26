@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +41,11 @@ type mcpStubServer struct {
 	slowTools map[string]time.Duration
 	// sseList serves tools/list as text/event-stream instead of plain JSON.
 	sseList bool
+	// tools replaces the listed tools, and pageSize lists them in pages.
+	tools    []string
+	pageSize int
+	// versions is the MCP-Protocol-Version header of each request.
+	versions []string
 }
 
 func startMCPStub(t *testing.T, stub *mcpStubServer) *httptest.Server {
@@ -83,6 +91,7 @@ func (stub *mcpStubServer) serve(w http.ResponseWriter, r *http.Request) {
 	stub.mu.Lock()
 	stub.methods = append(stub.methods, method)
 	stub.authHeaders = append(stub.authHeaders, r.Header.Get("Authorization"))
+	stub.versions = append(stub.versions, r.Header.Get("MCP-Protocol-Version"))
 	stub.mu.Unlock()
 
 	switch method {
@@ -121,6 +130,23 @@ func (stub *mcpStubServer) serve(w http.ResponseWriter, r *http.Request) {
 				"description": "Answers too late.",
 				"inputSchema": map[string]any{"type": "object"},
 			},
+		}
+		if stub.tools != nil {
+			tools = nil
+			for _, name := range stub.tools {
+				tools = append(tools, map[string]any{"name": name, "inputSchema": map[string]any{"type": "object"}})
+			}
+		}
+		if stub.pageSize > 0 {
+			cursor, _ := params["cursor"].(string)
+			start, _ := strconv.Atoi(cursor)
+			end := min(start+stub.pageSize, len(tools))
+			page := map[string]any{"tools": tools[start:end]}
+			if end < len(tools) {
+				page["nextCursor"] = strconv.Itoa(end)
+			}
+			stub.writeResult(w, id, page)
+			return
 		}
 		if stub.sseList {
 			w.Header().Set("Content-Type", "text/event-stream")
@@ -711,5 +737,74 @@ func TestMCPClientToolScrubsARefusalBeforeTheCut(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret[:6]) {
 		t.Errorf("Execute() error = %q keeps part of the secret", err)
+	}
+}
+
+// TestMCPClientToolReadsEveryPageOfTheList: a server may hand its tools out in
+// pages, and names the next one in nextCursor.
+func TestMCPClientToolReadsEveryPageOfTheList(t *testing.T) {
+	t.Parallel()
+	stub := &mcpStubServer{pageSize: 1}
+	output, err := nodes.NewMCPClientToolExecutor(localPolicy()).Execute(context.Background(),
+		mcpToolIR(startMCPStub(t, stub).URL, map[string]any{}), workflow.NodeInput{}, mcpToolRequest())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	var names []string
+	for _, descriptor := range mcpDescriptors(t, output) {
+		names = append(names, descriptor["name"].(string))
+	}
+	if want := []string{"get_weather", "echo", "failing_tool", "slow_tool"}; !slices.Equal(names, want) {
+		t.Errorf("tools = %v, want %v", names, want)
+	}
+	// Every request after the first names the version the first one settled.
+	if want := []string{"", "2025-06-18", "2025-06-18", "2025-06-18", "2025-06-18", "2025-06-18"}; !slices.Equal(stub.versions, want) {
+		t.Errorf("MCP-Protocol-Version = %q, want %q", stub.versions, want)
+	}
+}
+
+// TestMCPClientToolNamesAreOnesAModelTakes: MCP allows names that OpenAI and
+// Anthropic refuse a request over. The model gets a name it takes, and the
+// server is still called by its own.
+func TestMCPClientToolNamesAreOnesAModelTakes(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("long", 30)
+	stub := &mcpStubServer{tools: []string{"files.read", "files_read", "files/read", long + "a", long + "b", "keep-this"}}
+	output, err := nodes.NewMCPClientToolExecutor(localPolicy()).Execute(context.Background(),
+		mcpToolIR(startMCPStub(t, stub).URL, map[string]any{}), workflow.NodeInput{}, mcpToolRequest())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	names := map[string]string{}
+	for index, descriptor := range mcpDescriptors(t, output) {
+		name := descriptor["name"].(string)
+		if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(name) {
+			t.Errorf("%q goes to the model as %q, which it refuses", stub.tools[index], name)
+		}
+		names[name] = stub.tools[index]
+	}
+	if len(names) != len(stub.tools) || names["files_read"] != "files_read" || names["keep-this"] != "keep-this" {
+		t.Errorf("names = %v, want one each and a good name kept", names)
+	}
+
+	var dotted string
+	for name, own := range names {
+		if own == "files.read" {
+			dotted = name
+		}
+	}
+	provider := scriptProvider(t, []string{
+		assistantToolCalls(`{"name":"` + dotted + `","arguments":"{\"path\":\"a\"}"}`),
+		assistantAnswer("read"),
+	})
+	_, err = nodes.NewAgentExecutor(ai.NewLoopRuntime(), localPolicy(), nil).Execute(context.Background(),
+		agentIR(t, map[string]any{"prompt": "Read a"}),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}}, "model": {modelItem(provider.URL)}, "tools": output[0]},
+		engine.Request{Credentials: agentCredentials(), Execution: agentExecution(), Events: func(engine.NodeEvent) {}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if args, found := stub.callsTo("files.read"); !found || args["path"] != "a" {
+		t.Errorf("the server was asked for %v, want files.read", stub.callNames)
 	}
 }

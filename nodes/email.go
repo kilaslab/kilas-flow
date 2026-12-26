@@ -28,9 +28,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/quotedprintable"
 	netmail "net/mail"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -710,7 +712,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	write := func(format string, arguments ...any) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
-	write("From: %s", message.from)
+	write("From: %s", headerRecipients([]string{message.from}))
 	write("To: %s", headerRecipients(message.to))
 	if len(message.cc) > 0 {
 		write("Cc: %s", headerRecipients(message.cc))
@@ -718,7 +720,7 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	// Bcc recipients are on the envelope only: a header naming them is the
 	// leak the field exists to prevent.
 	if message.replyTo != "" {
-		write("Reply-To: %s", message.replyTo)
+		write("Reply-To: %s", headerRecipients(emailAddresses(message.replyTo)))
 	}
 	write("Subject: %s", mime.QEncoding.Encode("utf-8", message.subject))
 	write("Date: %s", time.Now().Format(time.RFC1123Z))
@@ -775,12 +777,17 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	}
 	for _, attachment := range message.attachments {
 		write("--%s", boundary)
-		write("Content-Type: %s; name=%q", attachment.mediaType, attachment.fileName)
+		mediaType, parameters, err := mime.ParseMediaType(attachment.mediaType)
+		if err != nil {
+			mediaType, parameters = "application/octet-stream", map[string]string{}
+		}
+		parameters["name"] = attachment.fileName
+		write("Content-Type: %s", emailPartHeader(mediaType, parameters))
 		write("Content-Transfer-Encoding: base64")
 		if attachment.contentID != "" {
 			write("Content-ID: <%s>", attachment.contentID)
 		}
-		write("Content-Disposition: %s; filename=%q", attachment.disposition, attachment.fileName)
+		write("Content-Disposition: %s", emailPartHeader(attachment.disposition, map[string]string{"filename": attachment.fileName}))
 		write("")
 		if err := writeBase64(&out, attachment.contents); err != nil {
 			return nil, err
@@ -788,6 +795,25 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 	}
 	write("--%s--", boundary)
 	return out.Bytes(), nil
+}
+
+// emailPartHeader is a part's header value with a file name in it. A plain name
+// is quoted; any other is written so that every mail client reads it, where the
+// bytes as they are would leave it to the client to guess.
+func emailPartHeader(value string, parameters map[string]string) string {
+	for _, key := range slices.Sorted(maps.Keys(parameters)) {
+		parameter := parameters[key]
+		if strings.ContainsFunc(parameter, func(char rune) bool { return char > unicode.MaxASCII }) {
+			continue
+		}
+		value += fmt.Sprintf("; %s=%q", key, parameter)
+		delete(parameters, key)
+	}
+	if len(parameters) == 0 {
+		return value
+	}
+	_, encoded, _ := strings.Cut(mime.FormatMediaType("x/x", parameters), ";")
+	return value + ";" + encoded
 }
 
 // writeBase64 writes bytes wrapped at 76 characters, the line length every
@@ -1145,21 +1171,32 @@ func decodeText(body []byte, transferEncoding, label string) string {
 }
 
 // splitMultipart divides a multipart body on its boundary, dropping the
-// preamble and the epilogue.
+// preamble and the epilogue. The boundary stands on a line of its own: a part
+// inside may have one that begins the same way.
 func splitMultipart(body []byte, boundary string) [][]byte {
-	delimiter := []byte("--" + boundary)
 	segments := [][]byte{}
-	split := bytes.Split(body, delimiter)
-	for index, segment := range split {
-		if index == 0 {
-			continue
+	start := -1
+	for offset := 0; offset < len(body); {
+		end := len(body)
+		if newline := bytes.IndexByte(body[offset:], '\n'); newline >= 0 {
+			end = offset + newline + 1
 		}
-		segment = bytes.TrimPrefix(segment, []byte("\r\n"))
-		if bytes.HasPrefix(segment, []byte("--")) {
-			break
+		line := string(bytes.TrimRight(body[offset:end], " \t\r\n"))
+		if line == "--"+boundary || line == "--"+boundary+"--" {
+			if start >= 0 {
+				segment := bytes.TrimSuffix(body[start:offset], []byte("\n"))
+				segments = append(segments, bytes.TrimSuffix(segment, []byte("\r")))
+			}
+			start = end
+			if line != "--"+boundary {
+				return segments
+			}
 		}
-		segment = bytes.TrimSuffix(segment, []byte("\r\n"))
-		segments = append(segments, segment)
+		offset = end
+	}
+	if start >= 0 {
+		// Cut off before its last boundary: what arrived is still read.
+		segments = append(segments, body[start:])
 	}
 	return segments
 }

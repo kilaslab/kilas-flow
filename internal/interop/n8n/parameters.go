@@ -7504,12 +7504,7 @@ func providerModelToKilas(n8nType string) func(Node) (map[string]any, []Unsuppor
 				name = "maxTokens"
 			}
 			if slices.Contains(n8nChatModelOptionKeys, name) {
-				value, ok := numberOrExpression(options[key])
-				if expression.IsExpression(value) {
-					issues = append(issues, computedModelOption(key, options[key]))
-					continue
-				}
-				if ok {
+				if value, ok := numberOrExpression(options[key]); ok {
 					if slices.Contains(chatModelTopLevelOptions, name) {
 						parameters[name] = value
 					} else {
@@ -8062,19 +8057,13 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 	options, _ := node.Parameters["options"].(map[string]any)
 	carried := map[string]any{}
 	for _, key := range n8nChatModelOptionKeys {
-		value, ok := numberOrExpression(options[key])
-		if expression.IsExpression(value) {
-			issues = append(issues, computedModelOption(key, options[key]))
-		} else if ok {
+		if value, ok := numberOrExpression(options[key]); ok {
 			carried[key] = value
 		}
 	}
 	// A word, so it is not among the numeric keys. n8n declares it on its
 	// OpenAI node only; both provider nodes here carry it under the same name.
-	effort := constantOrMarker(stringParameter(options, n8nReasoningEffortOption))
-	if expression.IsExpression(effort) {
-		issues = append(issues, computedModelOption(n8nReasoningEffortOption, options[n8nReasoningEffortOption]))
-	} else if effort != "" {
+	if effort := constantOrMarker(stringParameter(options, n8nReasoningEffortOption)); effort != "" {
 		carried[n8nReasoningEffortOption] = effort
 	}
 	if len(carried) > 0 {
@@ -8111,17 +8100,6 @@ func chatModelToKilas(node Node, defaultModel string) (map[string]any, []Unsuppo
 		})
 	}
 	return parameters, issues
-}
-
-// computedModelOption is a model setting an expression decides. A chat model
-// here reads its settings as they are written, and an expression would be read
-// as zero, so it is left out and the provider's own default applies.
-func computedModelOption(key string, value any) Unsupported {
-	return Unsupported{
-		Severity: SeverityLossy, Field: "options." + key,
-		Reason: fmt.Sprintf("this model's %s is the expression %s, and a chat model here takes fixed settings, so it was left out and "+
-			"the provider's own default applies; set a fixed value", key, shownText(textOf(value))),
-	}
 }
 
 // modelLocator normalises n8n's two model shapes into the resource locator this

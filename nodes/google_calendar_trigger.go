@@ -75,7 +75,7 @@ type GoogleCalendarPoller struct {
 
 // NewGoogleCalendarPoller builds the trigger's poll handler.
 func NewGoogleCalendarPoller(policy safehttp.Policy) *GoogleCalendarPoller {
-	return &GoogleCalendarPoller{google: NewGoogleClient(policy)}
+	return &GoogleCalendarPoller{google: newGooglePollClient(policy)}
 }
 
 // calendarPollCursor is what one tick leaves for the next.
