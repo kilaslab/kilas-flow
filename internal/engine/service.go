@@ -88,9 +88,9 @@ type ExecutionStore interface {
 	// LoadResumeState returns the wait a re-queued run resumes from, without
 	// its checkpoint.
 	LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error)
-	// ListExpiredWaits returns unconsumed waits past their deadline, without
-	// their checkpoints.
-	ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error)
+	// ListExpiredWaits returns unconsumed waits past their deadline that come
+	// after another, without their checkpoints.
+	ListExpiredWaits(context.Context, time.Time, repository.Wait, int) ([]repository.Wait, error)
 	// WaitCheckpointBytes is how long one wait's checkpoint is, and
 	// WaitCheckpoint reads it.
 	WaitCheckpointBytes(context.Context, uint) (int64, error)
@@ -308,6 +308,8 @@ type Service struct {
 	shortage shortage
 	// turnedAway has the runs that found no memory once they had begun.
 	turnedAway turnedAway
+	// settling has a place for each timer that settles its wait right now.
+	settling chan struct{}
 	// largeWait is set while a wait takes its turn (see settleInTurn).
 	largeWait atomic.Bool
 	// claimFailures says which failed looks for work are logged as errors.
@@ -397,6 +399,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
 		hurry:                  make(chan struct{}, 1),
+		settling:               make(chan struct{}, settledAtOnce),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
 	}

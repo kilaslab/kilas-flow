@@ -694,11 +694,9 @@ until this key existed it had no way to do at all.
 
 `KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL` (duration). Default: `10s`.
 
-How often expired durable waits are settled when no
-exact timer is armed for them. The wait suspender arms an exact timer
-in-process for a wait it is holding, so this is the restart-recovery
-floor: a wait whose process died is settled within one interval of the
-next boot.
+How often the server looks for waits that are over and
+whose own timer is lost: a wait goes on at its exact time, unless the server that
+held the timer has gone. The server looks once when it starts, too.
 
 ### execution.max_timeout
 
