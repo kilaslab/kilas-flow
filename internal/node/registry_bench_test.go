@@ -68,14 +68,10 @@ func benchRegistry(b *testing.B) *node.Registry {
 // BenchmarkRegistryLookup compares a raw registry lookup with the same lookup
 // through a tenant view, one pair of sub-benchmarks per kind of node.
 //
-// Read the numbers from ONE run. allocs/op and B/op are deterministic and must
-// be equal within each pair (raw/builtin with tenant/builtin, raw/pack with
-// tenant/unscoped, raw/scoped with tenant/scoped-visible): the view adds one map
-// lookup, never an allocation, and a refused lookup allocates nothing at all
-// because it never resolves and clones the definition. ns/op should sit within
-// noise of its partner. Wall-clock numbers taken minutes apart on a shared
-// machine — about a dozen worktrees build at once — are not comparable, so
-// before.txt is context for the raw sub-benchmarks only.
+// Read the numbers from ONE run. Nothing here allocates: an answer is built once
+// and shared, and the view adds one map lookup. ns/op should sit within noise
+// of its partner; wall-clock numbers taken minutes apart on a shared machine are
+// not comparable.
 func BenchmarkRegistryLookup(b *testing.B) {
 	registry := benchRegistry(b)
 	version := workflow.V(1)
