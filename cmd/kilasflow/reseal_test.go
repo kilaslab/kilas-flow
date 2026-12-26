@@ -165,9 +165,7 @@ func TestAnotherEncryptionKeyIsSaidAtBoot(t *testing.T) {
 	check := func(cipher *credentials.Cipher) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := warnOtherKey(ctx, cfg, repository.NewCredentialStore(db.DB, cipher), slog.New(slog.NewTextHandler(&out, nil))); err != nil {
-			t.Fatalf("warnOtherKey() error = %v", err)
-		}
+		warnOtherKey(ctx, cfg, repository.NewCredentialStore(db.DB, cipher), slog.New(slog.NewTextHandler(&out, nil)))
 		return out.String()
 	}
 	if said := check(other); said != "" {

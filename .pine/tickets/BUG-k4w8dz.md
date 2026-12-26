@@ -17,12 +17,12 @@ Found by going through the start, the CLI and the MCP tools as a new user and as
 
 # Acceptance Criteria
 - [x] An agent sees the rows that a Data table step put out: `TestTheRowsOfADataTableStepAreShown`
-- [x] The answer of a tool made from a workflow arrives whole: `TestAToolsAnswerIsWhole`
+- [x] The answer of a tool made from a workflow arrives whole: `TestAToolsAnswerIsWhole`, `TestAnAnswerCutTwiceCountsFromTheWhole`, `TestAnAnswerNestedTooDeepToCutIsLeftOut`
 - [x] The advice after a failed call names only tools of the agent's own set: `TestTheAdviceToAgentsNamesTheirTools`
 - [x] A resource locator's list loads when the request names no mode, and a wrong mode is answered with the right ones: `TestALocatorLoadsTheListOfTheModeThatAsked`
 - [x] An MCP client that knows only revision 2024-11-05 can connect: `TestNegotiateEchoesASupportedVersionAndFallsBackToTheNewest`
 - [x] The bootstrap settings make no owner that the setup page would refuse: `TestBootstrapSettingsAreHeldToTheSetupPagesRules`
-- [x] `execution.max_concurrent` below 1 is refused by its name: `TestValidateRejectsBadConfig`
+- [x] `execution.max_concurrent` below 1 is refused by its name where the process runs workflows: `TestAProcessThatRunsWorkflowsNeedsAPlaceForThem`
 - [x] An unknown `log.level` is said in the log: `TestALogLevelThatIsNoneIsSaid`
 - [x] A server started with another encryption key says so at boot: `TestAnotherEncryptionKeyIsSaidAtBoot`
 - [x] `kilasflow --help` names `kilasflow help`: `TestTheServersHelpNamesTheCommandsHelp`

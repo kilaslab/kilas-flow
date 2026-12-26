@@ -17,10 +17,9 @@
 // the later ones added to an answer is extra members an older client passes
 // over, so a server that implements the handshake implements all four. A client
 // that knows only the oldest disconnects when it is answered with another. The
-// modern revisions
-// (2026-07-28 and later) carry version, identity and capabilities as per-request
-// `_meta` and drop the handshake entirely; that is out of scope for this ticket,
-// and a modern client probing with `server/discover` gets the method-not-found
+// modern revisions (2026-07-28 and later) carry version, identity and
+// capabilities as per-request `_meta` and drop the handshake entirely; that is
+// out of scope for this ticket, and a modern client probing with `server/discover` gets the method-not-found
 // this server answers for every method it does not implement, which is the
 // fall-back signal the specification defines.
 package mcp

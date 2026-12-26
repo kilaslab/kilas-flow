@@ -222,6 +222,9 @@ func run(args []string) error {
 	if err := validateRoleForDriver(role, cfg.Database.Driver); err != nil {
 		return err
 	}
+	if err := validateRuns(role, cfg.Execution.MaxConcurrent); err != nil {
+		return err
+	}
 
 	log := newLogger(cfg.Log)
 	log.Info("starting kilasflow", "version", version, "role", string(role), "config", *configPath, "config_named", configNamed)
@@ -640,9 +643,7 @@ func run(args []string) error {
 		oauthSigningKey, derivedSessionKey = keys.oauthState, keys.sessions
 		credentialStore = repository.NewCredentialStore(db.DB, keys.cipher)
 		credentialCipher = keys.cipher
-		if err := warnOtherKey(ctx, cfg, credentialStore, log); err != nil {
-			return err
-		}
+		warnOtherKey(ctx, cfg, credentialStore, log)
 	}
 	oauthHTTP := safehttp.NewClient(outboundPolicy(cfg.Outbound))
 	credentialsRepo := repository.NewRefreshingCredentialStore(
@@ -1639,6 +1640,17 @@ func validateRoleForDriver(role processRole, driver string) error {
 	return nil
 }
 
+// validateRuns refuses a server that has no place for a run, by the setting's
+// name: the engine would, in words an operator cannot look up. An api process
+// runs none, so there 0 is as good as any number.
+func validateRuns(role processRole, most int) error {
+	if role.runsWorkers() && most < 1 {
+		return fmt.Errorf("execution.max_concurrent is %d; it must be at least 1, or remove it for the default of %d",
+			most, config.Default().Execution.MaxConcurrent)
+	}
+	return nil
+}
+
 // resolveWorkerID returns the explicit --worker-id when set, otherwise a
 // host-qualified unique default. Two processes must never share an identity:
 // the pid alone repeats across hosts (every container starts at 1), so the
@@ -2414,16 +2426,15 @@ func unopenableHint(cfg config.Config) string {
 // credentials were saved with. Otherwise the first sign of it is a run that
 // fails, hours later. The server starts all the same: a person who lost the key
 // for good has to be able to make the credentials again.
-func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORMCredentialStore, log *slog.Logger) error {
+func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORMCredentialStore, log *slog.Logger) {
 	other, err := store.OpensNone(ctx)
 	if err != nil {
-		return err
+		log.Warn("the encryption key was not checked against the stored credentials", "error", err)
 	}
 	if other {
 		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
 			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
 	}
-	return nil
 }
 
 // resealCredentials is the -reseal-credentials pass: every credential and

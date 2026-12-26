@@ -532,7 +532,8 @@ type Auth struct {
 	// remove.
 	BootstrapEmail string `koanf:"bootstrap_email"`
 	// BootstrapPasswordEnv names the variable holding the first account's
-	// password. The password never comes from the file, and it is used once.
+	// password, which needs at least 8 characters. The password never comes
+	// from the file, and it is used once.
 	BootstrapPasswordEnv string `koanf:"bootstrap_password_env"`
 	// OperatorKeyEnv names the variable holding the operator's API key: the
 	// one credential that may provision customers. It is registered at boot
@@ -2358,12 +2359,6 @@ func (c Config) Validate() error {
 
 	if c.Database.DSN == "" {
 		return fmt.Errorf("database.dsn is required")
-	}
-	// Said here, by the setting's name: the engine refuses to start with no
-	// place for a run, in words that name nothing an operator can look up.
-	if c.Execution.MaxConcurrent < 1 {
-		return fmt.Errorf("execution.max_concurrent is %d; it must be at least 1, or remove it for the default of %d",
-			c.Execution.MaxConcurrent, Default().Execution.MaxConcurrent)
 	}
 
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
