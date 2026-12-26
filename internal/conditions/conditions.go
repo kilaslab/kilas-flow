@@ -69,6 +69,11 @@ type Options struct {
 	// default would quietly match rows the author did not mean.
 	CaseSensitive  bool       `json:"caseSensitive"`
 	TypeValidation Validation `json:"typeValidation,omitempty"`
+	// Zone is the workflow's time zone, set by whoever evaluates the filter and
+	// never read from a document. A text without an offset is read in it when
+	// the other side is a date, because the expression that made that date read
+	// its own text there. Without one, and between two texts, it is UTC.
+	Zone *time.Location `json:"-"`
 }
 
 // Filter is an ordered list of conditions and how to join them.
@@ -459,11 +464,11 @@ func matchDateTime(condition Condition, options Options, present bool) (bool, er
 	}
 	// Both sides are read first, so a value that is neither a date nor empty
 	// still names itself instead of being hidden by the other side's absence.
-	left, err := asTime(condition.LeftValue, options, "left")
+	left, err := asTime(condition.LeftValue, options, "left", textZone(condition.RightValue, options))
 	if err != nil {
 		return false, err
 	}
-	right, err := asTime(condition.RightValue, options, "right")
+	right, err := asTime(condition.RightValue, options, "right", textZone(condition.LeftValue, options))
 	if err != nil {
 		return false, err
 	}
@@ -845,7 +850,15 @@ var timeLayouts = []string{
 	"2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02",
 }
 
-func asTime(value any, options Options, side string) (time.Time, error) {
+// textZone is the zone a text without an offset is read in beside other.
+func textZone(other any, options Options) *time.Location {
+	if _, isDate := other.(time.Time); isDate && options.Zone != nil {
+		return options.Zone
+	}
+	return time.UTC
+}
+
+func asTime(value any, options Options, side string, zone *time.Location) (time.Time, error) {
 	if absent(value) {
 		// An absent value is not a date-format error: n8n accepts it and then
 		// refuses to compare, which matchDateTime does.
@@ -856,7 +869,7 @@ func asTime(value any, options Options, side string) (time.Time, error) {
 		return typed, nil
 	case string:
 		for _, layout := range timeLayouts {
-			if parsed, err := time.Parse(layout, strings.TrimSpace(typed)); err == nil {
+			if parsed, err := time.ParseInLocation(layout, strings.TrimSpace(typed), zone); err == nil {
 				return parsed.UTC(), nil
 			}
 		}

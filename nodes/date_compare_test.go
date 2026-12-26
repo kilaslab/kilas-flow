@@ -97,6 +97,53 @@ func TestATriggerFilterComparesDates(t *testing.T) {
 	}
 }
 
+// An expression reads a day in the workflow's time zone, so the day written
+// beside it is read there too. It was read in UTC, and the 1st of February was
+// not the 1st of February for anybody else.
+func TestADateIsComparedWithATextInTheWorkflowsZone(t *testing.T) {
+	t.Parallel()
+
+	day, text := dateExpression("{{ $json.day.toDateTime() }}"), "2026-02-01"
+	for name, test := range map[string]struct {
+		condition map[string]any
+		want      bool
+	}{
+		"the same day":                {dateCondition(day, "dateTime", "equals", text), true},
+		"the same day, sides swapped": {dateCondition(text, "dateTime", "equals", day), true},
+		"not before itself":           {dateCondition(day, "dateTime", "before", text), false},
+		"from that day on":            {dateCondition(day, "dateTime", "afterOrEquals", text), true},
+		"a text with an offset":       {dateCondition(day, "dateTime", "equals", "2026-01-31T17:00:00Z"), true},
+		// Two texts are read alike, in UTC as before.
+		"two texts": {dateCondition("2026-01-31T20:00:00Z", "dateTime", "before", text), true},
+	} {
+		item := workflow.Item{JSON: map[string]any{"day": "2026-02-01"}}
+		run := func(nodeType, executorID string, parameters map[string]any) bool {
+			output, err := flowExecutor(t, executorID).Execute(context.Background(), flowNode(t, nodeType, parameters),
+				workflow.NodeInput{"main": {item}}, engine.Request{Workflow: expression.WorkflowContext{Timezone: "Asia/Jakarta"}})
+			if err != nil {
+				t.Fatalf("%s: %s: Execute() error = %v", name, nodeType, err)
+			}
+			return len(output[0]) == 1
+		}
+		parameters := map[string]any{"conditions": test.condition}
+		if got := run("kilasflow.if", "core.if", parameters); got != test.want {
+			t.Errorf("IF, %s = %v", name, got)
+		}
+		if got := run(nodes.FilterNodeType, nodes.FilterExecutorID, parameters); got != test.want {
+			t.Errorf("Filter, %s = %v", name, got)
+		}
+		if got := run(nodes.SwitchNodeType, nodes.SwitchExecutorID, map[string]any{"rules": []any{parameters}}); got != test.want {
+			t.Errorf("Switch, %s = %v", name, got)
+		}
+		got, err := triggerfilter.Check(map[string]any{triggerfilter.ParameterKey: test.condition}, item, triggerfilter.Clock{
+			Timezone: func() (string, error) { return "Asia/Jakarta", nil },
+		})
+		if err != nil || got.Matched != test.want {
+			t.Errorf("trigger filter, %s = %v (%s), %v", name, got.Matched, got.Reason, err)
+		}
+	}
+}
+
 // Dates still held as dates sort in time order. Compared as their text, a
 // whole second came after its own fraction, and an offset decided before the
 // instant did.
