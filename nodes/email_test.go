@@ -830,9 +830,9 @@ func TestTheImapTriggerEmitsItsInputOnAManualRun(t *testing.T) {
 	}
 }
 
-// TestAMailInAnotherCharacterSetIsRead: the bytes of a body mean what its part
-// says they mean, and a text file sent along is not the body.
-func TestAMailInAnotherCharacterSetIsRead(t *testing.T) {
+// TestAPartsBoundaryMayBeginLikeTheOneAroundIt: a boundary stands on a line of
+// its own, so the inner "b-1" does not end a part of "b".
+func TestAPartsBoundaryMayBeginLikeTheOneAroundIt(t *testing.T) {
 	t.Parallel()
 	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
 	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
@@ -841,17 +841,16 @@ func TestAMailInAnotherCharacterSetIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.deliver(2, "From: =?windows-1252?Q?Ren=E9_=80?= <r@example.test>\r\nSubject: Caf\r\nMIME-Version: 1.0\r\n"+
+	server.deliver(2, "From: r@example.test\r\nSubject: Hi\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n"+
-		"--b\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=notes.txt\r\n\r\nthe notes\r\n"+
 		"--b\r\nContent-Type: multipart/alternative; boundary=\"b-1\"\r\n\r\n"+
-		"--b-1\r\nContent-Type: text/plain; charset=\"iso-8859-1\"\r\n\r\nCaf\xe9 \x80 5\r\n"+
-		"--b-1\r\nContent-Type: text/html; charset=windows-1252\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>Caf=E9</p>\r\n--b-1--\r\n--b--\r\n")
+		"--b-1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCafé --b 5\r\n"+
+		"--b-1\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Café</p>\r\n--b-1--\r\n--b--\r\n")
 	items, _, err := handler.Poll(context.Background(), imapPollClaim(t, server, resolver, cursor))
 	if err != nil || len(items) != 1 {
 		t.Fatalf("Poll() = %v, %v, want the new message", items, err)
 	}
-	for key, want := range map[string]string{"textPlain": "Café € 5", "textHtml": "<p>Café</p>", "from": "René € <r@example.test>"} {
+	for key, want := range map[string]string{"textPlain": "Café --b 5", "textHtml": "<p>Café</p>"} {
 		if got := items[0].JSON[key]; got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
