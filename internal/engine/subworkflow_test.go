@@ -599,7 +599,7 @@ func TestAnInactiveSubWorkflowIsRefusedWithAReason(t *testing.T) {
 	if record.Status != execution.StatusFailed {
 		t.Fatalf("status = %s, want a refusal", record.Status)
 	}
-	if !strings.Contains(string(record.Error), "active workflow") {
+	if !strings.Contains(string(record.Error), "is not active") {
 		t.Errorf("error = %s, want the activation requirement named", record.Error)
 	}
 }
