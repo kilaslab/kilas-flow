@@ -471,7 +471,7 @@ func (g *guard) inScope(host, port string) error {
 // is no second lookup for the name to change its answer in.
 func (g *guard) dial(ctx context.Context, _, address string) (net.Conn, error) {
 	connection, err := g.connect(ctx, address)
-	if ctx.Err() != nil && err != nil {
+	if err != nil && ended(ctx) {
 		// The client is closing, or gave up waiting: nothing about the broker.
 		return nil, err
 	}
@@ -495,6 +495,13 @@ func (g *guard) dial(ctx context.Context, _, address string) (net.Conn, error) {
 	failure.latest, failure.err = time.Now(), err
 	g.failing[address], g.last = failure, err
 	return nil, err
+}
+
+// ended also counts a deadline that has passed: a dial can fail on it a moment
+// before the context says so.
+func ended(ctx context.Context) bool {
+	deadline, limited := ctx.Deadline()
+	return ctx.Err() != nil || (limited && !time.Now().Before(deadline))
 }
 
 // refuse ends the client for a reason that trying again does not change.
