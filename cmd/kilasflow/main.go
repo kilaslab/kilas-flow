@@ -924,15 +924,16 @@ func run(args []string) error {
 		triggerCoordinator.WithState(workflows)
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
-		Logger:      log,
-		Memory:      runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
-		Executions:  executions,
-		Binaries:    binaries,
-		Events:      eventBroker,
-		Metrics:     metricsObserver(metricsRegistry),
-		Catalog:     nodeRegistry,
-		Runner:      engine.NewRunner(executorRegistry),
-		Credentials: credentialsRepo,
+		Logger:         log,
+		Memory:         runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		CompiledMemory: memory / compiledShare,
+		Executions:     executions,
+		Binaries:       binaries,
+		Events:         eventBroker,
+		Metrics:        metricsObserver(metricsRegistry),
+		Catalog:        nodeRegistry,
+		Runner:         engine.NewRunner(executorRegistry),
+		Credentials:    credentialsRepo,
 		// What a workflow's Code nodes keep between runs with
 		// $getWorkflowStaticData, saved after its successful production runs.
 		StaticData: repository.NewStaticDataStore(db.DB),

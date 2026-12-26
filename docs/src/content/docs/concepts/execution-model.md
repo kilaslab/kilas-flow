@@ -209,6 +209,9 @@ active, and its published version runs. *Mode* says what the caller does meanwhi
 | **Wait, and continue without its output** | Goes on with its own items. |
 | **Start it in the background and continue at once** | Goes on with its own items, and never learns how the other run ended. |
 
+The files on the items go along, and the ones that the sub-workflow returns come back. Each
+run keeps its own, so you can delete one and still open the files of the other.
+
 A background run is a run of its own: it may wait, and a failure starts its own error workflow.
 The node fails when the tenant already has
 [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)

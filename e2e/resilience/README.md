@@ -38,12 +38,13 @@ logs are in the directory the first line names.
 ## What is checked
 
 **Upgrade.** An installation of two workspaces is filled through 0.1.0's own
-API: users, keys, credentials, variables, data tables, about eighteen workflows
+API: users, keys, credentials, variables, data tables, about twenty workflows
 with their history, finished runs with files, and work that is queued, waiting
 or executing at the moment 0.1.0 stops. Then the new binary starts on it.
 
 - Everything the API and the tables showed before reads the same after.
-- Queued and waiting runs finish, each once.
+- Queued and waiting runs finish, each once, also those that wait for a
+  person's approval, answered after the upgrade or left until their limit.
 - Old webhook addresses, forms, chats, embed tokens, sessions, API keys,
   idempotency keys and schedules still work, and so does `flow-sdk` 0.1.0.
 - `-reseal-credentials` and `security.legacy_seals: refuse` work.
@@ -80,7 +81,9 @@ who ask for a large answer and never read it, runs that all hand much data to a
 script, callers who all send a large body, and 30 large runs that start at the
 same moment. The server keeps to its memory, a
 run that finds none says so, nobody is told that a run failed that did not, and
-small runs are answered all the while. For the 30 runs only the server is judged,
+small runs are answered all the while. How long one may take depends on the
+machine: 5 seconds, and what the machine needs for as many large runs as the
+server takes at once, but never more than 15. For the 30 runs only the server is judged,
 without its scripts: it has the settings of a 512 MB container there, but doesn't
 know of one, and so holds back no script. They read what
 the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
