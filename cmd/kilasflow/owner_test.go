@@ -126,6 +126,36 @@ func TestBootSettlesWhoSignsIn(t *testing.T) {
 	}
 }
 
+// The settings make no owner the setup page would refuse, and say so.
+func TestBootstrapSettingsAreHeldToTheSetupPagesRules(t *testing.T) {
+	const variable = "KILASFLOW_TEST_WEAK_PASSWORD"
+	for _, c := range []struct{ name, email, password, says string }{
+		{"a short password", "ops@example.com", "short", "at least 8 characters"},
+		{"not an address", "ops", "correct horse", "not an email address"},
+		{"two addresses", "ops@example.com,me@example.com", "correct horse", "not an email address"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			store := ownerStore(t, repository.SignInSetup)
+			cfg := config.Default().Auth
+			cfg.BootstrapEmail, cfg.BootstrapPasswordEnv = c.email, variable
+			t.Setenv(variable, c.password)
+			var logged bytes.Buffer
+			if err := bootstrapIdentity(t.Context(), cfg, store, slog.New(slog.NewTextHandler(&logged, nil))); err != nil {
+				t.Fatalf("bootstrapIdentity() error = %v", err)
+			}
+			if got, err := store.CountUsers(t.Context()); got != 0 || err != nil {
+				t.Errorf("the server has %d accounts (%v), want none", got, err)
+			}
+			if stateOf(t, store) != repository.SignInSetup {
+				t.Error("the server no longer waits for its owner")
+			}
+			if !strings.Contains(logged.String(), c.says) || c.password != "" && strings.Contains(logged.String(), c.password) {
+				t.Errorf("the log says %q, want %q and never the password", logged.String(), c.says)
+			}
+		})
+	}
+}
+
 // A server that ran with sign-in switched off is not a new one when the setting
 // goes: what was built on it waits for its owner behind the code.
 func TestAServerWithSignInSwitchedOffIsInUse(t *testing.T) {

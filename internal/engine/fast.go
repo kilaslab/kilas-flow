@@ -77,7 +77,6 @@ type fastRuns struct {
 	options     FastOptions
 	slots       *fastSlots
 	recorder    *fastRecorder
-	compiled    *freshcache.Cache[fastVersion]
 	variables   *freshcache.Cache[map[string]any]
 	credentials *freshcache.Cache[Credential]
 	running     atomic.Int64
@@ -88,11 +87,44 @@ type fastVersion struct {
 	ir        workflow.IR
 	nodeTypes map[string]string
 	saving    workflow.ExecutionSaving
-	// pauses is whether a node of it may park the run.
+	// pauses is whether a node of it may park a run; see mayPause.
 	pauses bool
 	// refused is why the version does not compile any more: a node that was
 	// removed, or that the tenant may no longer use. Its runs fail with it.
 	refused error
+	// bytes is about what it takes in memory.
+	bytes int64
+}
+
+// mayPause is whether a run that starts at a trigger may be parked. A workflow
+// with several triggers is kept once, so this is asked for each run.
+func (version fastVersion) mayPause(triggerNodeID string) bool {
+	return version.pauses && workflow.MayPause(version.ir, triggerNodeID)
+}
+
+// What a step and a connection of a compiled workflow take beside what the author
+// wrote in them.
+const (
+	compiledStep       = 3 << 10
+	compiledConnection = 300
+)
+
+// newVersion is document as it runs: ir and refused are what came of compiling it.
+func newVersion(document workflow.Document, ir workflow.IR, refused error) fastVersion {
+	types := make(map[string]string, len(document.Nodes))
+	// The steps to run have their own maps and lists, and share their texts with
+	// the document.
+	steps := make([]workflow.Item, 0, 2*len(document.Nodes))
+	for _, node := range document.Nodes {
+		types[node.ID] = node.Type
+		steps = append(steps, workflow.Item{JSON: node.Parameters}, workflow.Item{JSON: node.Settings})
+	}
+	return fastVersion{
+		document: document, ir: ir, nodeTypes: types, refused: refused,
+		pauses: workflow.HasPauses(ir), saving: workflow.ReadExecutionSaving(document.Settings),
+		bytes: runmemory.Size(document) + runmemory.Copied(steps) +
+			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection,
+	}
 }
 
 // Payload is what a run starts from: the item its trigger made, as the text
@@ -170,7 +202,6 @@ func (service *Service) EnableFast(options FastOptions) error {
 	service.fast = &fastRuns{
 		options: options, slots: newFastSlots(options.Concurrency),
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
-		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
@@ -220,7 +251,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
 		Input: payload.Text, StartedAt: service.clock().UTC(),
 	}
-	version, err := service.cachedVersion(ctx, fast.compiled, record)
+	version, err := service.cachedVersion(ctx, record)
 	if err == nil {
 		record.ID, err = workflow.NewID("exec")
 	}
@@ -251,8 +282,8 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 
 // cachedVersion is the version record runs, compiled, from memory when it was
 // read a moment ago.
-func (service *Service) cachedVersion(ctx context.Context, cache *freshcache.Cache[fastVersion], record execution.Record) (fastVersion, error) {
-	return cache.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
+func (service *Service) cachedVersion(ctx context.Context, record execution.Record) (fastVersion, error) {
+	return service.versions.Get(ctx, record.TenantID+"\x00"+record.WorkflowVersionID, func(ctx context.Context) (fastVersion, error) {
 		document, err := service.executions.RanDocument(ctx, repository.TenantScope{ID: record.TenantID}, record)
 		if err != nil {
 			if !errors.Is(err, repository.ErrNotFound) {
@@ -261,11 +292,7 @@ func (service *Service) cachedVersion(ctx context.Context, cache *freshcache.Cac
 			return fastVersion{}, fmt.Errorf("read the workflow: %w", err)
 		}
 		ir, refused := service.compile(record, document)
-		types := make(map[string]string, len(document.Nodes))
-		for _, node := range document.Nodes {
-			types[node.ID] = node.Type
-		}
-		return fastVersion{document: document, ir: ir, nodeTypes: types, pauses: workflow.MayPause(ir, record.TriggerNodeID), refused: refused, saving: workflow.ReadExecutionSaving(document.Settings)}, nil
+		return newVersion(document, ir, refused), nil
 	})
 }
 

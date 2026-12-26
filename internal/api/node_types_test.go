@@ -149,12 +149,25 @@ func TestALocatorLoadsTheListOfTheModeThatAsked(t *testing.T) {
 		t.Errorf("options = %#v, want the internal loader's answer", result.Options)
 	}
 
+	// Without a mode it is the list there is: a caller who knows only the
+	// property cannot know what its modes are called.
+	result = requestJSON[struct {
+		Options []struct{ Value string } `json:"options"`
+	}](t, handler, http.MethodPost, "/api/v1/node-types/test.locator/load-options",
+		map[string]any{"property": "target", "workflowId": "wf_1"}, http.StatusOK)
+	if len(result.Options) != 1 || result.Options[0].Value != "wf_1" {
+		t.Errorf("options without a mode = %#v, want the internal loader's answer", result.Options)
+	}
+
 	// A mode that offers no list is a 422, not an empty answer: "there is no
 	// list here" and "the list is empty" are different things.
 	requestProblem(t, handler, http.MethodPost, "/api/v1/node-types/test.locator/load-options",
 		map[string]any{"property": "target", "mode": "id"}, http.StatusUnprocessableEntity)
-	requestProblem(t, handler, http.MethodPost, "/api/v1/node-types/test.locator/load-options",
+	refused := requestJSON[struct{ Detail string }](t, handler, http.MethodPost, "/api/v1/node-types/test.locator/load-options",
 		map[string]any{"property": "target", "mode": "nonsense"}, http.StatusUnprocessableEntity)
+	if !strings.Contains(refused.Detail, `the modes with a list are: "list"`) {
+		t.Errorf("detail = %q, want it to name the mode that has a list", refused.Detail)
+	}
 }
 
 func TestAnEmbedSessionCannotLoadOptionsForAnotherWorkflow(t *testing.T) {

@@ -495,7 +495,11 @@
 							event.currentTarget.blur();
 						}
 					}}
-					onchange={(event) => onRename?.(event.currentTarget.value)}
+					onchange={(event) => {
+						// Left empty, it shows the name the node still has.
+						if (event.currentTarget.value.trim() === '') event.currentTarget.value = node.name;
+						else onRename?.(event.currentTarget.value);
+					}}
 				/>
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
@@ -505,7 +509,8 @@
 			     description, at the end of the panel. -->
 			<p class="truncate text-2xs leading-tight text-muted-foreground" data-testid="panel-node-kind">{node.name.startsWith(definition.displayName) ? definition.category : definition.displayName}</p>
 		</div>
-		{#if definition.documentationUrl}
+		<!-- Not in a host's page, whose frame opens no window: the link did nothing there. -->
+		{#if definition.documentationUrl && !embedded}
 			<a href={definition.documentationUrl} target="_blank" rel="noreferrer" class="shrink-0 rounded-md border border-border px-1 py-0 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">{m.properties_docs()}</a>
 		{/if}
 	</div>

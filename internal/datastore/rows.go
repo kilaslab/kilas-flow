@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,7 +225,7 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 	case ColumnDate:
 		switch v := value.(type) {
 		case time.Time:
-			return v.UTC(), nil
+			return storableDate(col.Name, v)
 		case string:
 			return parseDateValue(col.Name, v)
 		case []byte:
@@ -298,12 +299,38 @@ var dateLayouts = []string{
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
+	got, err := parseDateText(column, raw)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return storableDate(column, got)
+}
+
+func parseDateText(column, raw string) (time.Time, error) {
 	for _, layout := range dateLayouts {
 		if got, err := time.Parse(layout, raw); err == nil {
-			return got.UTC(), nil
+			return got, nil
 		}
 	}
 	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
+}
+
+// inJSONYears reports whether a time can be written as JSON, which has four
+// digits for the year.
+func inJSONYears(t time.Time) bool {
+	year := t.UTC().Year()
+	return year >= 0 && year <= 9999
+}
+
+// storableDate is a date as it is bound: in UTC, and inside the years a read
+// can answer with. The last hours of 9999 west of Greenwich, which is what
+// .NET's largest date gives, are in 10000 there, and one of them kept a whole
+// table from being listed.
+func storableDate(column string, t time.Time) (time.Time, error) {
+	if !inJSONYears(t) {
+		return time.Time{}, fmt.Errorf("datastore: column %q takes a date in the years 0000 to 9999 in UTC, and %s is outside them", column, t.Format(time.RFC3339))
+	}
+	return t.UTC(), nil
 }
 
 // canonicalValues resolves caller-supplied keys against the catalogue's live
@@ -403,6 +430,11 @@ func normaliseValue(name string, col ColumnDef, raw any) any {
 		return boolOf(raw)
 	case ColumnDate:
 		if t, ok := deref(raw).(time.Time); ok {
+			if !inJSONYears(t) {
+				// Stored before such dates were refused. As text it leaves
+				// the rest of the table readable.
+				return t.UTC().Format(time.RFC3339Nano)
+			}
 			return t
 		}
 		if t, err := parseDateValue(name, stringOf(raw)); err == nil {
@@ -525,7 +557,7 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	// Both bounds refuse before any value is bound to SQL: the byte bound is
 	// free to check, and the row probe stops at the limit-th row rather than
 	// scanning the table behind SQLite's single connection.
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
@@ -657,7 +689,7 @@ func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []ma
 		if err := checkRequired(cols, canonical, true); err != nil {
 			return 0, &BatchRowError{Index: index, Err: err}
 		}
-		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
+		if err := e.checkValues(canonical); err != nil {
 			return 0, &BatchRowError{Index: index, Err: err}
 		}
 		bound[index] = canonical
@@ -853,7 +885,7 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	}
 	// An update binds values too, so the byte bound applies here as well —
 	// still before any SQL is composed.
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
@@ -1045,20 +1077,28 @@ func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error
 	return deleted, nil
 }
 
+// rowsByIDsChunk is how many ids one statement names: SQLite takes 32,766 bound
+// values and PostgreSQL 65,535.
+const rowsByIDsChunk = 10_000
+
 // rowsByIDs reads the given ids back in id order for committed
-// after-images.
+// after-images. The ids are in ascending order.
 func (e *Engine) rowsByIDs(ctx context.Context, dialect, table string, cols []ColumnDef, ids []int64) ([]Row, error) {
-	if len(ids) == 0 {
-		return []Row{}, nil
+	out := make([]Row, 0, len(ids))
+	for chunk := range slices.Chunk(ids, rowsByIDsChunk) {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		holders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		rows, err := e.selectProjection(ctx, dialect, table, cols,
+			" WHERE "+quoteIdent(dialect, "id")+" IN ("+holders+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
 	}
-	holders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		holders[i] = "?"
-		args[i] = id
-	}
-	return e.selectProjection(ctx, dialect, table, cols,
-		" WHERE "+quoteIdent(dialect, "id")+" IN ("+strings.Join(holders, ",")+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+	return out, nil
 }
 
 // countRows returns the row count for tests and smoke evidence.

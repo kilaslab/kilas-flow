@@ -160,6 +160,9 @@ type ServiceDeps struct {
 	DefaultTimeout time.Duration
 	// Memory is what the data of large runs may take. Nil sets no limit.
 	Memory *runmemory.Pool
+	// CompiledMemory is what the compiled workflows that are kept between runs
+	// may take, in bytes. Zero sets no limit.
+	CompiledMemory int64
 	// MaxTimeout caps the timeout a workflow asks for in its own settings
 	// (settings.executionTimeout, n8n's own EXECUTIONS_TIMEOUT_MAX). Zero
 	// applies no ceiling of its own: a workflow that names a timeout gets it,
@@ -257,6 +260,8 @@ type tenantQueueCounter interface {
 type Service struct {
 	// timezones is the zone of each workflow version a trigger asked about.
 	timezones *freshcache.Cache[string]
+	// versions are the workflows that ran a moment ago, compiled.
+	versions *freshcache.Cache[fastVersion]
 
 	executions             ExecutionStore
 	binaries               binary.Store
@@ -375,31 +380,33 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		unsavedGrace = DefaultUnsavedGrace
 	}
 	service := &Service{
-		metrics:                deps.Metrics,
-		log:                    logger,
-		executionLogLevel:      normalizeExecutionLogLevel(deps.ExecutionLogLevel),
-		executions:             deps.Executions,
-		binaries:               deps.Binaries,
-		catalog:                deps.Catalog,
-		runner:                 deps.Runner,
-		credentials:            deps.Credentials,
-		staticData:             deps.StaticData,
-		dedupe:                 deps.Dedupe,
-		eventStreams:           deps.EventStreams,
-		customData:             deps.CustomData,
-		workflowManager:        deps.WorkflowManager,
-		events:                 deps.Events,
-		environment:            environment,
-		variables:              deps.Variables,
-		workerID:               deps.WorkerID,
-		defaultTimeout:         deps.DefaultTimeout,
-		memory:                 deps.Memory,
-		leaseDuration:          deps.LeaseDuration,
-		pollInterval:           pollInterval,
-		sweepInterval:          sweepInterval,
-		maxTimeout:             deps.MaxTimeout,
-		defaultTimezone:        strings.TrimSpace(deps.DefaultTimezone),
-		timezones:              freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		metrics:           deps.Metrics,
+		log:               logger,
+		executionLogLevel: normalizeExecutionLogLevel(deps.ExecutionLogLevel),
+		executions:        deps.Executions,
+		binaries:          deps.Binaries,
+		catalog:           deps.Catalog,
+		runner:            deps.Runner,
+		credentials:       deps.Credentials,
+		staticData:        deps.StaticData,
+		dedupe:            deps.Dedupe,
+		eventStreams:      deps.EventStreams,
+		customData:        deps.CustomData,
+		workflowManager:   deps.WorkflowManager,
+		events:            deps.Events,
+		environment:       environment,
+		variables:         deps.Variables,
+		workerID:          deps.WorkerID,
+		defaultTimeout:    deps.DefaultTimeout,
+		memory:            deps.Memory,
+		leaseDuration:     deps.LeaseDuration,
+		pollInterval:      pollInterval,
+		sweepInterval:     sweepInterval,
+		maxTimeout:        deps.MaxTimeout,
+		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
+		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
+			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
 		relaySend:              deps.RelaySend,
 		publicBaseURL:          strings.TrimSuffix(deps.PublicBaseURL, "/"),
@@ -725,6 +732,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	if hasNotBegun(record, runErr) {
+		return true, runErr
+	}
 	if service.startsAgain(ctx, record, runErr, trace.acted) {
 		heartbeat.Stop()
 		became, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
@@ -2174,15 +2184,25 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 		return Result{}, err
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
-	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return Result{}, err
 	}
 	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
-	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
-		return Result{}, err
-	}
 	return service.runner.Run(ctx, ir, request)
+}
+
+// readFor has the request carry what is read of the database before the first step.
+func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
+	return service.beforeSteps(ctx, record, func() (err error) {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+			return err
+		}
+		// A partial run that suspended resumes as the same partial run: the graph
+		// its checkpoint was taken in is the narrowed one.
+		request.Partial, err = service.partialFor(ctx, record, document)
+		return err
+	})
 }
 
 // tenantCredentials binds credential resolution to the tenant that owns the
@@ -2725,17 +2745,27 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, _, err := callInput(call.Items)
 	if err != nil {
 		handed()
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		handed()
+		return WorkflowCallResult{}, err
+	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, err := service.executions.StartChild(ctx, tenant, repository.ChildExecution{
-		WorkflowID: target, ParentExecutionID: parent.ID,
-		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-		Test: parent.Test,
+	var record execution.Record
+	var document workflow.Document
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, false, call.Items, func() (err error) {
+		record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
+			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
+			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
+			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
+			Test: parent.Test,
+		})
+		return err
 	})
 	handed()
 	if err != nil {
@@ -2763,6 +2793,13 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
+		ctx := ctx
+		if seconds, set := settingNumber(document.Settings[ExecutionTimeoutSetting]); set && seconds != 0 {
+			// Within the caller's budget, which is all that bounds one that sets none.
+			budget, cancel := service.runBudget(ctx, document)
+			defer cancel()
+			ctx = budget
+		}
 		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
 	})
 	// What the caller is handed counts as the output of the node that called.
@@ -2792,7 +2829,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if !call.Wait {
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
-	return WorkflowCallResult{ExecutionID: record.ID, Items: terminalItems(result.Output)}, nil
+	items := terminalItems(result.Output)
+	if err := service.shareFiles(parent.TenantID, record.ID, parent.ID, items); err != nil {
+		return WorkflowCallResult{ExecutionID: record.ID}, err
+	}
+	return WorkflowCallResult{ExecutionID: record.ID, Items: items}, nil
 }
 
 // queueWorkflow queues another workflow of the same tenant as a run of its own.
@@ -2821,25 +2862,28 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		return WorkflowCallResult{}, err
 	}
 	defer handed()
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, named, err := callInput(call.Items)
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
-	executionID, err := detachedExecutionID(parent.ID, target, call.Key, input)
+	executionID, err := detachedExecutionID(parent.ID, target, call.Key, named)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
-		record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
-			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-			Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, true, call.Items, func() error {
+		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
+			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+			})
+			return record, err
 		})
-		return record, err
+		return err
 	})
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	return WorkflowCallResult{ExecutionID: record.ID}, nil
+	return WorkflowCallResult{ExecutionID: executionID}, nil
 }
 
 // detachedExecutionID names a background run after the call that asks for it, so

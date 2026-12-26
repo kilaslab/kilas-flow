@@ -245,3 +245,19 @@ test('a stored value outside the options survives an edit', async ({ page, serve
 	await expect(dialog).toBeHidden();
 	expect((await credentialFields(server.baseURL, 'E2E Legacy Postgres renamed')).sslMode).toBe('prefer');
 });
+
+test('a failed test stays with the credential it was made for', async ({ page, server }) => {
+	await createCredential(server.baseURL, { name: 'E2E Unreachable', type: 'postgres', fields: { host: 'db.example.test', database: 'app', user: 'ada', password: 'hunter2' } });
+	await createCredential(server.baseURL, { name: 'E2E Other', type: 'httpHeaderAuth', fields: { name: 'X-Key', value: 'k' } });
+	await page.goto(`${server.baseURL}/credentials`);
+	const edit = (name: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
+	const dialog = page.getByRole('dialog');
+	await edit('E2E Unreachable');
+	await dialog.getByRole('button', { name: 'Test' }).click();
+	const failed = dialog.getByRole('status').filter({ hasText: 'failed' });
+	await expect(failed).toBeVisible({ timeout: 30_000 });
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await edit('E2E Other');
+	await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('E2E Other');
+	await expect(failed).toHaveCount(0);
+});

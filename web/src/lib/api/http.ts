@@ -64,18 +64,24 @@ let embedToken: string | null = null;
 let embedParent: string | null = null;
 
 /**
- * Called once when an API request is refused with 401 while an embed token is
+ * Called when an API request is refused with 401 while an embed token is
  * attached — the token has expired or been revoked, and no retry with it can
  * succeed.
  *
- * The embedded editor registers this to tell its host (`kilasflow:unauthorized`),
- * which is the only party that can mint a fresh session. Set and cleared with
- * the embed editor's lifetime, never the request's.
+ * An embedded surface registers this to tell its host (`kilasflow:unauthorized`),
+ * which is the only party that can mint a fresh session. The newest one is
+ * called: a trace opened over the run list speaks for the frame, and the list
+ * does again once it is closed.
  */
-let embedUnauthorizedListener: (() => void) | null = null;
+const embedUnauthorizedListeners: (() => void)[] = [];
 
-export function setEmbedUnauthorizedListener(listener: (() => void) | null): void {
-	embedUnauthorizedListener = listener;
+/** Returns what takes the listener away again. */
+export function onEmbedUnauthorized(listener: () => void): () => void {
+	embedUnauthorizedListeners.push(listener);
+	return () => {
+		const at = embedUnauthorizedListeners.indexOf(listener);
+		if (at >= 0) embedUnauthorizedListeners.splice(at, 1);
+	};
 }
 
 /**
@@ -184,8 +190,8 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 	if (response.status === 401 && currentEmbedToken()) {
 		// A 401 on the frame's own identity is not a navigation problem: the
 		// host is the only party that can mint a replacement session, so the
-		// listener says so once per token and the error still throws below.
-		embedUnauthorizedListener?.();
+		// listener says so and the error still throws below.
+		embedUnauthorizedListeners.at(-1)?.();
 	}
 	if (response.status === 401 && typeof window !== 'undefined' && !currentEmbedToken()) {
 		const pathname = window.location.pathname;
@@ -233,7 +239,7 @@ export async function apiDownload(url: string, headers?: HeadersInit, signal?: A
 
 	const response = await answered(fetch(url, { headers: requestHeaders, signal }));
 
-	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListener?.();
+	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListeners.at(-1)?.();
 	if (!response.ok) {
 		const problem = await readProblem(response);
 		throw new ApiError(response.status, problem?.detail ?? problem?.title ?? response.statusText, problem);

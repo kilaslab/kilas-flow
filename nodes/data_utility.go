@@ -176,7 +176,9 @@ func executeRenameKeys(ctx context.Context, ir workflow.IRNode, input workflow.N
 				continue
 			}
 			unsetPath(built.JSON, row.current)
-			setPath(built.JSON, row.renamed, value)
+			if err := setPath(built.JSON, row.renamed, value); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 		}
 		renamed = append(renamed, built)
 	}
@@ -204,7 +206,10 @@ func lookupPath(object map[string]any, path string) (any, bool) {
 // setPath writes a value at a dotted path, creating the objects on the way. An
 // intermediate that is not an object is replaced by one: the caller asked for
 // a value at that path, and a path through a string has no other reading.
-func setPath(object map[string]any, path string, value any) {
+func setPath(object map[string]any, path string, value any) error {
+	if strings.Count(path, ".") >= maxPathDepth {
+		return fmt.Errorf("the field name %q names more than %d fields inside one another; use a shorter one", truncateUTF8(path, 40), maxPathDepth)
+	}
 	segments := strings.Split(path, ".")
 	current := object
 	for _, segment := range segments[:len(segments)-1] {
@@ -216,7 +221,13 @@ func setPath(object map[string]any, path string, value any) {
 		current = next
 	}
 	current[segments[len(segments)-1]] = value
+	return nil
 }
+
+// maxPathDepth bounds the objects one dotted name makes, as the expression
+// language bounds what is written in it: the name may come from data, and
+// everything that reads the item goes into it object by object.
+const maxPathDepth = 1000
 
 // unsetPath removes the value at a dotted path and leaves the objects that held
 // it, empty or not, where they are.

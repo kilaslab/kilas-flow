@@ -59,6 +59,11 @@ func MayPause(ir IR, startNodeID string) bool {
 	return false
 }
 
+// HasPauses reports whether any node of ir may park a run, wherever it starts.
+func HasPauses(ir IR) bool {
+	return slices.ContainsFunc(ir.Nodes, func(node IRNode) bool { return nodePauses(node, node.Definition) })
+}
+
 func nodePauses(node IRNode, definition NodeDefinition) bool {
 	operation, _ := node.Parameters["operation"].(string)
 	return !node.Disabled && (definition.Pauses || operation == "sendAndWait")
