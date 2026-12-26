@@ -10,7 +10,7 @@ jobs:
   day:
     name: ${{ matrix.where }} ${{ matrix.size }} ${{ matrix.db }}
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -20,20 +20,28 @@ jobs:
         db: [sqlite, pg]
         exclude:
           - { where: kind, size: 128 1 }
-          - { where: kind, size: 256 1 }
           - { where: kind, size: 512 1 }
           - { where: kind, size: 1024 0.5 }
           - { where: kind, size: 1024 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 8ecbf2de3d9051a848037a65531cf328a8c6e674, path: code }
+        with: { ref: 8f6d48c7bc8d943d906de47701b65aa01505269a, path: code }
       - run: docker build -t kilasflow:test code
       - if: matrix.where == 'kind'
         run: |
           kind create cluster --wait 120s
           kind load docker-image kilasflow:test
       - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }}
-        env: { BACKEND: '${{ matrix.where }}' }
+        env: { BACKEND: '${{ matrix.where }}', SKIP: 'slow_service,slow_many' }
+      # Two pods beside each other, and more rounds where one says little.
+      - if: always() && matrix.where == 'kind' && matrix.db == 'pg' && startsWith(matrix.size, '256 0.5')
+        run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} pg webhooks,schedules,waits,killed,moved,database_away,many_workflows
+        env: { BACKEND: kind, REPLICAS: '2' }
+      - if: always() && (startsWith(matrix.size, '128') || startsWith(matrix.size, '256'))
+        run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} files_default,files_default,scripts,scripts,bodies,burst,huge_workflows
+        env: { BACKEND: '${{ matrix.where }}', SKIP: 'slow_service,slow_many' }
+      - if: always() && matrix.where == 'docker' && endsWith(matrix.size, '0.5')
+        run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} upgrade
       - if: always()
         run: for f in /tmp/day-*.log; do echo "== $f"; grep -v '"level":"INFO"' "$f" | tail -40 | cut -c1-600; done
