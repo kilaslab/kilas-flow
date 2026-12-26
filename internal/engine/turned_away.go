@@ -71,6 +71,12 @@ func (away *turnedAway) again(id string, need int64, alone bool) bool {
 	return may
 }
 
+// may reports whether a run that is turned away now would start again.
+func (away *turnedAway) may(id string) bool {
+	run := away.of(id)
+	return run.first.IsZero() || time.Since(run.first) < turnedAwayFor
+}
+
 // of is what is known of a run, or nothing.
 func (away *turnedAway) of(id string) turnedAwayRun {
 	away.mu.Lock()

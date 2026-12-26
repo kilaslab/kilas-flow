@@ -119,7 +119,8 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
   how much memory it takes and names the setting, and the steps before it stay readable.
   With *Continue on error* it goes on without that data.
 - A run that would fit without the others waits for them, up to two minutes. It fails when
-  that is over, or sooner when all the large runs wait for each other. Run it again then.
+  that is over, or sooner when all the large runs wait for each other: then one that can start
+  again goes back to the queue first (see below). Run a failed one again.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
