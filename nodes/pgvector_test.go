@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -277,6 +278,25 @@ func TestEmbeddingsOfManyTextsGoOutInBatches(t *testing.T) {
 		if vector[0] != float64(index) {
 			t.Fatalf("text %d got the vector of text %v", index, vector[0])
 		}
+	}
+}
+
+// A compatible server may leave the vectors' numbers out. All but the last were
+// stored without a vector.
+func TestEmbeddingsWithNoNumbersKeepTheirOrder(t *testing.T) {
+	t.Parallel()
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":[{"embedding":[1]},{"embedding":[2]},{"embedding":[3]}]}`)
+	}))
+	t.Cleanup(provider.Close)
+	target, _ := url.Parse(provider.URL)
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = []string{target.Host}
+	vectors, err := nodes.NewEmbeddingsExecutor(policy, availableVectorStub{}).EmbedFromDescriptor(context.Background(), "Store", map[string]any{
+		"kind": "embeddings", "model": "m", "baseUrl": provider.URL,
+	}, vectorTenantRequest(nil), []string{"a", "b", "c"})
+	if err != nil || !reflect.DeepEqual(vectors, [][]float64{{1}, {2}, {3}}) {
+		t.Errorf("vectors = %v, %v, want them in the order of the texts", vectors, err)
 	}
 }
 

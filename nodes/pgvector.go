@@ -1039,6 +1039,13 @@ func (executor *EmbeddingsExecutor) embedBatch(ctx context.Context, baseURL, api
 		}
 		embeddings[datum.Index] = datum.Embedding
 	}
+	if slices.ContainsFunc(embeddings, func(vector []float64) bool { return vector == nil }) {
+		// A server that numbers no vector, or all alike, sends them in the
+		// order of the texts.
+		for position, datum := range decoded.Data {
+			embeddings[position] = datum.Embedding
+		}
+	}
 	return embeddings, nil
 }
 
