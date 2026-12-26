@@ -1,0 +1,33 @@
+# Test branch only: what a small server goes through in real use, in every size.
+name: Small pods day
+on:
+  push:
+    branches: [test/small-pods-k8s]
+    paths: [.github/workflows/small-pods-day.yml]
+permissions:
+  contents: read
+jobs:
+  day:
+    name: ${{ matrix.where }} ${{ matrix.size }} ${{ matrix.db }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        where: [kind]
+        size: [256 0.5]
+        db: [sqlite, pg]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 8ecbf2de3d9051a848037a65531cf328a8c6e674, path: code }
+      - run: docker build -t kilasflow:test code
+      - if: matrix.where == 'kind'
+        run: |
+          kind create cluster --wait 120s
+          kind load docker-image kilasflow:test
+      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} webhooks,killed,moved,agents
+        env: { BACKEND: '${{ matrix.where }}' }
+      - if: always()
+        run: for f in /tmp/day-*.log; do echo "== $f"; grep -v '"level":"INFO"' "$f" | tail -40 | cut -c1-600; done
