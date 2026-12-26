@@ -3744,7 +3744,10 @@
 				ondblclick={finishDoubleClickOnNode}
 			>
 				<RailGrip />
-				<div class="flex h-full min-h-0 flex-col bg-card">
+				<!-- `nokey`: Svelte Flow hears Delete anywhere on the page, and on a
+				     button or a switch of the panel it is not meant for the step. On
+				     the panel itself, focused as a step is added, it is. -->
+				<div class="nokey flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
 							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
@@ -3807,7 +3810,7 @@
 		{/if}
 
 		{#if narrow.current && inspecting && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+			<div bind:this={propertyDialog} class="nokey focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
 					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />

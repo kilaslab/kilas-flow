@@ -5,7 +5,8 @@ import { expect, test } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
 
 // What is typed in a field stays in that field: a box that takes another's
-// place takes the focus too, and a number is stored as it was typed.
+// place takes the focus too, a Delete meant for a button never reaches the
+// step, and a number is stored as it was typed.
 
 const step = (id: string, name: string, type: string, x: number, parameters: Record<string, unknown> = {}) => ({ id, name, type: `kilasflow.${type}`, typeVersion: 1, position: { x, y: 0 }, parameters });
 const DOCUMENT = {
@@ -56,6 +57,35 @@ test('Backspace held down empties a field and stops there', async ({ page, serve
 	expect(nodes[1].parameters.url).toBe('plain');
 	expect(nodes[2].parameters.assignments.assignments[0].value).toBe('dp');
 	expect(nodes[2].disabled ?? false).toBe(false);
+});
+
+test('Delete on a button of the panel or of a window over the canvas leaves the step', async ({ page, server }) => {
+	const saved = await open(page, server.baseURL);
+	await node(page, 'http').click();
+	await panel(page, 'Call API').getByRole('switch', { name: 'Send headers' }).focus();
+	await page.keyboard.press('Backspace');
+	await expect(node(page, 'http')).toBeVisible();
+
+	await node(page, 'http').dblclick();
+	const view = page.getByTestId('node-view');
+	await view.getByRole('button').last().focus();
+	await page.keyboard.press('Delete');
+	await expect(view).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	await node(page, 'http').click();
+	await page.keyboard.press('p');
+	const pinned = page.getByTestId('pinned-data-dialog');
+	await pinned.getByRole('button', { name: 'Cancel' }).focus();
+	await page.keyboard.press('Backspace');
+	await expect(pinned).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(node(page, 'http')).toBeVisible();
+
+	// On the canvas it is meant for the step.
+	await node(page, 'http').click();
+	await page.keyboard.press('Delete');
+	expect((await saved()).map((step) => step.id)).toEqual(['manual', 'set']);
 });
 
 test('a number typed into a row or a number field is stored as it was typed', async ({ page, server }) => {
