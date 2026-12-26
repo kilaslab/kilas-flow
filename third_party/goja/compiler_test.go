@@ -6180,3 +6180,27 @@ func TestJumpsInCodeThatNeverRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestArgumentsInArrowFunctions(t *testing.T) {
+	for source, want := range map[string]string{
+		`(function () { const g = () => arguments[0]; return g() })(5)`:                                                "5",
+		`(function (a) { let x = 1; const g = () => () => arguments.length + x; return g()() })(5, 6)`:                 "3",
+		`(function (a) { let g; for (let i = 0; i < 2; i++) { let k = i; g = () => arguments[k] } return g() })(5, 6)`: "6",
+		`(function (a) { const g = () => { arguments[0] = 7 }; g(); return a })(5)`:                                    "7",
+		`(function (a) { 'use strict'; const g = () => { arguments[0] = 7 }; g(); return a })(5)`:                      "5",
+		`(function (a = 1) { const g = () => arguments.length; return g() + a })()`:                                    "1",
+		`(function (f = () => arguments[1]) { return f() })(undefined, 4)`:                                             "4",
+		`[...(function* (a) { const g = () => arguments[0]; yield g(); a = 3; yield g() })(5)].join()`:                 "5,3",
+		`({ m(a) { return [1, 2].map((x) => x + arguments[0]).join() } }).m(5)`:                                        "6,7",
+		`(function (a) { const g = () => eval('arguments[0]'); return g() })(5)`:                                       "5",
+		`(function (arguments) { const g = () => arguments; return g() })(5)`:                                          "5",
+		`(function (a) { const g = () => arguments[0]; var arguments = 9; return g() + ',' + a })([5])`:                "undefined,5",
+	} {
+		v, err := New().RunString(source)
+		if err != nil {
+			t.Errorf("%s: %v", source, err)
+		} else if got := v.String(); got != want {
+			t.Errorf("%s = %s, want %s", source, got, want)
+		}
+	}
+}

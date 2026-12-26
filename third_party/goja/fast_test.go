@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -115,6 +116,16 @@ func TestTranslatedLoops(t *testing.T) {
 			`(function () { let n = 0; for (let i = 0; i < 50; i++) { try { [1, 2, 3].forEach((x) => { for (let j = 0; j < 30; j++) if (j === 25 && x === 2) throw new Error('' + n); n += x }) } catch (e) { n += 10 } } return n })()`, "550"},
 		{"an iterator closed by a break",
 			`(function () { let closed = 0, n = 0; const it = { [Symbol.iterator]() { return { next: () => ({ value: 1, done: false }), return() { closed++; return {} } } } }; for (let k = 0; k < 30; k++) for (const x of it) { n += x; if (n % 30 === 0) break } return closed + ',' + n })()`, "30,900"},
+		{"a generator that throws once the loop over it is hot",
+			`(function () { function* pages() { for (let i = 0; i < 30; i++) yield i; throw new Error('page 30') } let n = 0; try { for (const p of pages()) n += p } catch (e) { return n + e.message } return n })()`, "435page 30"},
+		{"an iterator that throws, caught by the caller",
+			`(function () { const bad = { [Symbol.iterator]() { let i = 0; return { next() { if (i++ >= 30) throw new Error('page 30'); return { value: 1, done: false } } } } }; function total() { let n = 0; for (const x of bad) n += x; return n } try { return total() } catch (e) { return 'caught ' + e.message } })()`, "caught page 30"},
+		{"a getter that throws after it looped itself",
+			`(function () { let n = 0; const o = { get x() { let s = 0; for (let i = 0; i < 40; i++) s += i; if (n > 50) throw new Error('at ' + n); return s } }; try { for (let i = 0; i < 90; i++) n += o.x > 0 ? 1 : 0 } catch (e) { return e.message } return n })()`, "at 51"},
+		{"a case that skips a declaration and comes back from a call",
+			`(function () { const id = (v) => v; let sum = 0; try { for (let j = 0; j < 60; j++) { switch (j < 50 ? 0 : 2) { case 0: let x = 5; case id(...[2]): sum += id(1); sum = sum + x } } } catch (e) { return sum + e.name } return sum })()`, "301ReferenceError"},
+		{"push when the prototype has a setter for the element",
+			`(function () { const a = [1]; let n; Object.defineProperty(Array.prototype, '1', { set(v) {}, configurable: true }); try { for (let i = 0; i < 50; i++) { a.length = 1; n = a.push(i) } } finally { delete Array.prototype[1] } return [n, a.length].join() })()`, "2,2"},
 		{"the line of an uncaught exception",
 			"function f(a) {\n  let s = 0;\n  for (let i = 0; i < 99; i++) {\n    s += i;\n    if (i > 60)\n      s += a.b.c;\n  }\n}\nf({})", ""},
 		{"the line of an exception in a function the loop calls",
@@ -209,6 +220,64 @@ func TestTranslatedLoopsStopWhenInterrupted(t *testing.T) {
 				t.Errorf("after the interrupt: %v, %v", v, err)
 			}
 		})
+	}
+}
+
+// Finding the loops takes one walk over the code, however many there are.
+func TestManyLoopsCompileQuickly(t *testing.T) {
+	flat := "const f = (x) => x; let n = 0;\n" + strings.Repeat("for (let i = 0; i < 1; i++) n += f(i);\n", 20000)
+	deep := "const f = (x) => x; let n = 0;\n" + strings.Repeat("for (let i = 0; i < 1; i++) {", 300) + strings.Repeat("f(n);\n", 5000) + strings.Repeat("}", 300)
+	for name, source := range map[string]string{"flat": flat, "deep": deep} {
+		parsed, err := Parse("loops.js", source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		begun := time.Now()
+		p, err := CompileAST(parsed, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		compiled := time.Since(begun)
+		for i, ins := range p.code {
+			p.code[i] = fastUnwrap(ins)
+		}
+		begun = time.Now()
+		p.installLoops()
+		if took := time.Since(begun); took > compiled/2+50*time.Millisecond {
+			t.Errorf("%s: finding the loops took %s of %s", name, took, compiled)
+		}
+	}
+}
+
+// A value a loop let go of can be collected while the loop still runs.
+func TestTranslatedLoopsLetGoOfValues(t *testing.T) {
+	r := New()
+	freed := make(chan struct{})
+	r.Set("big", func() *Object {
+		o := r.NewObject()
+		runtime.AddCleanup(o, func(struct{}) { close(freed) }, struct{}{})
+		return o
+	})
+	r.Set("done", func() bool {
+		runtime.GC()
+		select {
+		case <-freed:
+			return true
+		case <-time.After(time.Millisecond):
+			return false
+		}
+	})
+	v, err := r.RunString(`(function () {
+		let held = big(), n = 0;
+		for (let i = 0; i < 100000; i++) {
+			if (i === 50) held = 0;
+			n += i & 1;
+			if (i > 5000 && i % 5000 === 0 && done()) return 'freed';
+		}
+		return 'held' + held;
+	})()`)
+	if err != nil || v.String() != "freed" {
+		t.Errorf("got %v, %v", v, err)
 	}
 }
 

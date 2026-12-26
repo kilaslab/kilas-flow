@@ -17,6 +17,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Hot loops run on registers.** `fast.go` says how and why it gives the same results; `fast_translate.go` and `fast_run.go` do it. Hooks: `compileAST` in `runtime.go`, `throw` and `run` in `vm.go`, and `fastMethodProp` on the built-ins a loop calls directly.
 - **Small objects keep their properties in a list,** not a map (`object_props.go`), and a function holds room for its usual ones (`func.go`).
 - **Fixed: `break` and `continue` in code that never runs,** such as `if (false) { break; }` in a loop, overwrote other instructions (`enterDummyMode` in `compiler.go`).
+- **Fixed: `arguments` first named in an arrow function** made the engine fail (`lookupName` in `compiler.go`).
 - **Fixed: zero times a negative number is `-0`** (`_mul` in `vm.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 

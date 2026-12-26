@@ -31,6 +31,7 @@ package goja
 
 import (
 	"math"
+	"slices"
 	"sync/atomic"
 
 	"github.com/dop251/goja/unistring"
@@ -44,6 +45,9 @@ const (
 	fastMaxRegs = 256
 	// fastMaxCode bounds the instructions one translation covers.
 	fastMaxCode = 1 << 14
+	// fastMaxLoops bounds the loops around an instruction that it can be
+	// entered through, the innermost ones.
+	fastMaxLoops = 12
 	// fastMaxDepth bounds the translated loops that run inside each other,
 	// through native functions that call back. Each holds its registers.
 	fastMaxDepth = 16
@@ -93,6 +97,7 @@ type fastBound struct {
 type fastPoint struct {
 	op    int32
 	depth int32
+	sure  fastBits
 }
 
 // fastUnwrap returns the instruction the compiler emitted.
@@ -237,36 +242,32 @@ func (p *Program) installLoops() {
 	if len(loops) == 0 {
 		return
 	}
-	enclosing := func(pc int) []*fastLoop {
-		var in []*fastLoop
-		for _, loop := range loops {
-			if loop.head <= pc && pc <= loop.last && loop.last-loop.head < fastMaxCode {
-				in = append(in, loop)
+	// One walk over the code, with the loops around each instruction at hand,
+	// outermost first.
+	slices.SortFunc(loops, func(a, b *fastLoop) int { return a.head - b.head })
+	var around, shared []*fastLoop
+	afterCall := false
+	for pc, ins := range p.code {
+		changed := false
+		if slices.ContainsFunc(around, func(loop *fastLoop) bool { return loop.last < pc }) {
+			around = slices.DeleteFunc(around, func(loop *fastLoop) bool { return loop.last < pc })
+			changed = true
+		}
+		isHead := len(loops) > 0 && loops[0].head == pc
+		if isHead {
+			if loops[0].last-pc < fastMaxCode {
+				around = append(around, loops[0])
+				changed = true
 			}
+			loops = loops[1:]
 		}
-		// Outermost first.
-		for i := 1; i < len(in); i++ {
-			for j := i; j > 0 && in[j].last-in[j].head > in[j-1].last-in[j-1].head; j-- {
-				in[j], in[j-1] = in[j-1], in[j]
-			}
+		if changed {
+			shared = slices.Clone(around[max(0, len(around)-fastMaxLoops):])
 		}
-		return in
-	}
-	wrap := func(pc int) {
-		if _, done := p.code[pc].(*fastEntry); done {
-			return
+		if (isHead || afterCall) && len(shared) > 0 {
+			p.code[pc] = &fastEntry{orig: ins, loops: shared, pc: pc}
 		}
-		if in := enclosing(pc); len(in) > 0 {
-			p.code[pc] = &fastEntry{orig: p.code[pc], loops: in, pc: pc}
-		}
-	}
-	for _, loop := range loops {
-		wrap(loop.head)
-	}
-	for pc := range p.code {
-		if _, ok := fastUnwrap(p.code[pc]).(call); ok && pc+1 < len(p.code) {
-			wrap(pc + 1)
-		}
+		_, afterCall = ins.(call)
 	}
 }
 

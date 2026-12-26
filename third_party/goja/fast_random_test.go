@@ -114,7 +114,7 @@ func (w *loopWriter) number(depth int) string {
 		}
 	case 18:
 		if name, ok := w.variable(loopObject, false); ok {
-			return name + "." + w.pick("a", "b", "count")
+			return w.pick(name+".a", name+".b", name+".count", "moody.value")
 		}
 	case 19:
 		if name, ok := w.variable(loopArray, false); ok {
@@ -170,7 +170,7 @@ func (w *loopWriter) any(depth int) string {
 	case 5:
 		return "typeof " + w.number(0)
 	case 6:
-		return "special"
+		return w.pick("special", "moody")
 	}
 	return w.number(depth)
 }
@@ -304,7 +304,7 @@ func (w *loopWriter) statement() {
 	case 27:
 		w.line("switch (%s) {", w.number(1))
 		for range 1 + w.IntN(3) {
-			w.line("case %s:", w.constant())
+			w.line("case %s:", w.pick(w.constant(), w.constant(), "same(...["+w.constant()+"])"))
 			w.block(2)
 			if w.IntN(2) == 0 {
 				w.line("  break;")
@@ -346,7 +346,10 @@ func (w *loopWriter) loop() {
 	w.labels = append(w.labels, label)
 	w.line("%s:", label)
 	closing := "}"
-	switch w.IntN(7) {
+	switch w.IntN(8) {
+	case 7:
+		w.line("for (const %s of %s(%s)) {", counter, w.pick("breaks", "yields"), passes)
+		w.vars = append(w.vars, loopVar{counter, loopNumber, true})
 	case 0, 1, 2:
 		keyword := w.pick("let", "let", "var")
 		step := w.pick(counter+"++", "++"+counter, counter+" += 1", counter+" += 2")
@@ -388,6 +391,10 @@ func writeLoops(seed uint64) string {
 	}
 	w.line("const log = [], later = []; let fuel = 3000;")
 	w.line("const special = { valueOf() { log.push('valueOf'); return 4; }, toString() { return 'S'; } };")
+	w.line("let calls = 0, mood = true; const moody = { get value() { if (++calls %% 37 === 0 && mood) throw new Error('get ' + calls); return calls %% 5; }, valueOf() { if (++calls %% 41 === 0 && mood) throw new TypeError('valueOf ' + calls); return calls %% 9 - 4; } };")
+	w.line("const breaks = (n) => ({ [Symbol.iterator]() { let i = 0; return { next() { if (i >= n && n %% 2 === 0) throw new Error('next ' + i); return { value: i, done: i++ >= n }; }, return() { log.push('closed'); return {}; } }; } });")
+	w.line("function* yields(n) { try { for (let i = 0; i < n; i++) yield i; if (n === 12) throw new Error('yields'); } finally { log.push('end'); } }")
+	w.line("const same = (v) => v;")
 	w.line("const clip = (v) => typeof v === 'string' && v.length > 200 ? 's' : Array.isArray(v) && String(v).length > 200 ? [7] : v;")
 	outer := w.vars
 	for range w.IntN(3) {
@@ -421,6 +428,7 @@ func writeLoops(seed uint64) string {
 	}
 	w.loop()
 	w.line("} catch (e) { end = 'threw ' + (e && e.name) + ' ' + (e && e.message); }")
+	w.line("mood = false;")
 	w.line("const show = (v) => typeof v === 'bigint' ? v + 'n' : Object.is(v, -0) ? '-0' : typeof v === 'object' && v !== null ? Object.keys(v).slice(0, 60).map((k) => k + '=' + String(v[k])).join() : typeof v + ' ' + String(v);")
 	w.line("return [end, fuel, show(n0), show(n1), show(s0), show(a0), show(o0), log.slice(0, 400).map(show).join('|'), log.length, later.slice(0, 40).map((f) => { try { return show(f()); } catch (e) { return e.name; } }).join('|')].join('\\n');")
 	return w.out.String()

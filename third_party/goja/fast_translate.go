@@ -945,7 +945,7 @@ func (t *fastTranslator) finish() *fastRegion {
 	r.rotate()
 	for pc, op := range t.opAt {
 		if _, ok := t.prg.code[pc].(*fastEntry); ok {
-			r.points[pc] = fastPoint{op: op, depth: int32(t.depth[pc-t.head])}
+			r.points[pc] = fastPoint{op: op, depth: int32(t.depth[pc-t.head]), sure: t.sure[pc-t.head]}
 		}
 	}
 	for p := range fastMaxRegs {

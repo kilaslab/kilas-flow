@@ -500,6 +500,10 @@ func (s *scope) lookupName(name unistring.String) (binding *binding, noDynamics 
 			}
 			curScope.argsNeeded = true
 			binding, _ = curScope.bindName(name)
+			if toStash && !binding.inStash {
+				// Its first mention is in an arrow function.
+				binding.moveToStash()
+			}
 			return
 		}
 		if curScope.isFunction() {

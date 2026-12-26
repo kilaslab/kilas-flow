@@ -388,7 +388,7 @@ type vm struct {
 	// throw panics, so that the loop can store its registers first.
 	fastFrames []*fastFrame
 	fastDepth  int
-	fastPanics bool
+	fastPanics int
 }
 
 type instruction interface {
@@ -617,7 +617,6 @@ func (vm *vm) halted() bool {
 }
 
 func (vm *vm) run() {
-	vm.fastPanics = false
 	if vm.profTracker != nil && !vm.runWithProfiler() {
 		return
 	}
@@ -853,7 +852,7 @@ func (vm *vm) handleThrow(arg interface{}) *Exception {
 // Calls to this method must be made from the run() loop and must be the last statement before 'return'.
 // In all other cases exceptions must be thrown using panic().
 func (vm *vm) throw(v interface{}) {
-	if vm.fastPanics {
+	if vm.fastPanics == len(vm.callStack)+1 {
 		panic(v)
 	}
 	if ex := vm.handleThrow(v); ex != nil {

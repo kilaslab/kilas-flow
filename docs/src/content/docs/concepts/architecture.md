@@ -159,7 +159,7 @@ nodes/                  the built-in node definitions and executors
 pkg/sdk/                the Go module authors of WebAssembly node packs build against
 packs/                  declarative node packs: WAHA (generated) and Telegram (hand-written)
 sidecar/                the JavaScript sidecar process for community nodes
-third_party/            vendored upstream specs the packs are generated from, and the Code node's JS libraries
+third_party/            vendored upstream specs the packs are generated from, the JavaScript engine and the Code node's JS libraries
 sdk/                    @kilaslab/flow-sdk, the TypeScript host SDK
 sdk-react/, sdk-vue/, sdk-svelte/   the embedding components for each framework
 sdk-chat/               @kilaslab/flow-chat, the chat widget's source

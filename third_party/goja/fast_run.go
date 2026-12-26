@@ -123,6 +123,11 @@ func (r *fastRegion) enter(vm *vm, point fastPoint) bool {
 			return false
 		}
 	}
+	for i := range depth {
+		if p := r.base + i; point.sure.has(p) && vm.stack[origin+p] == nil {
+			return false
+		}
+	}
 	f := vm.acquireFast()
 	if f == nil {
 		return false
@@ -152,7 +157,7 @@ func (r *fastRegion) enter(vm *vm, point fastPoint) bool {
 		f.n[c.reg], f.v[c.reg] = c.num, c.ref
 	}
 	vm.sp = origin + r.top
-	run := fastRun{vm: vm, r: r, f: f, origin: origin, sb: vm.sb}
+	run := fastRun{vm: vm, r: r, f: f, origin: origin, sb: vm.sb, outer: vm.fastPanics}
 	defer run.leave()
 	run.run(int(point.op))
 	run.done = true
@@ -165,7 +170,7 @@ func (r *fastRegion) enter(vm *vm, point fastPoint) bool {
 		r.short.Add(-4)
 	}
 	if run.again != nil {
-		vm.fastPanics = false
+		vm.fastPanics = 0
 		run.again.exec(vm)
 	}
 	return true
@@ -180,6 +185,7 @@ type fastRun struct {
 	sb     int
 	passes int
 	done   bool
+	outer  int
 	// again is the instruction to run after leaving.
 	again instruction
 }
@@ -200,13 +206,24 @@ func (run *fastRun) store() {
 // blocks are gone by then.
 func (run *fastRun) leave() {
 	vm := run.vm
-	vm.fastPanics = false
+	vm.fastPanics = run.outer
 	if !run.done {
 		run.store()
 	}
 	clear(run.f.v[:run.r.top+1])
 	clear(run.f.v[run.r.low:])
 	vm.fastDepth--
+}
+
+// forget drops the values of registers that hold a number by now, which would
+// keep them from being collected for as long as the loop runs.
+func (run *fastRun) forget() {
+	f := run.f
+	for i := range f.v {
+		if f.n[i].kind != fastRef {
+			f.v[i] = nil
+		}
+	}
 }
 
 // exit stores the whole frame and goes on at the instruction pc.
@@ -229,7 +246,7 @@ func (run *fastRun) exec(pc int32, operands ...uint8) Value {
 		vm.push(run.f.box(reg))
 	}
 	vm.pc = int(pc)
-	vm.fastPanics = true
+	vm.fastPanics = len(vm.callStack) + 1
 	fastUnwrap(run.r.prg.code[pc]).exec(vm)
 	top := vm.stack[vm.sp-1]
 	vm.sp = run.origin + run.r.top
@@ -437,7 +454,7 @@ func (run *fastRun) run(pc int) {
 		case fastCheck:
 			if n[op.a].kind == fastRef && v[op.a] == nil {
 				vm.pc = int(op.pc)
-				vm.fastPanics = true
+				vm.fastPanics = len(vm.callStack) + 1
 				vm.throw(errAccessBeforeInit)
 			}
 
@@ -823,7 +840,7 @@ func (run *fastRun) run(pc int) {
 			value := vm.fastStash(op.t).values[op.t&0xFFFFFF]
 			if value == nil {
 				vm.pc = int(op.pc)
-				vm.fastPanics = true
+				vm.fastPanics = len(vm.callStack) + 1
 				vm.throw(errAccessBeforeInit)
 			}
 			f.set(op.c, value)
@@ -858,6 +875,9 @@ func (run *fastRun) run(pc int) {
 	jump:
 		if int(op.t) < pc {
 			run.passes++
+			if run.passes&0xFFF == 0 {
+				run.forget()
+			}
 			if atomic.LoadUint32(&vm.interrupted) != 0 {
 				run.interrupted(op.pc)
 			}
@@ -889,7 +909,7 @@ func (run *fastRun) instr(op *fastOp) {
 		vm.push(f.box(first + i))
 	}
 	vm.pc = int(op.pc)
-	vm.fastPanics = true
+	vm.fastPanics = len(vm.callStack) + 1
 	ins.exec(vm)
 	at := vm.sp - int(op.b)
 	for i := range op.b {
@@ -907,7 +927,7 @@ func (run *fastRun) instrJump(op *fastOp) bool {
 		vm.push(f.box(first + i))
 	}
 	vm.pc = int(op.pc)
-	vm.fastPanics = true
+	vm.fastPanics = len(vm.callStack) + 1
 	fastUnwrap(run.r.prg.code[op.pc]).exec(vm)
 	at := run.origin + run.r.top
 	for i := at; i < vm.sp; i++ {
@@ -933,7 +953,7 @@ func (run *fastRun) call(op *fastOp) bool {
 					vm.push(f.box(this + uint8(i)))
 				}
 				vm.pc = int(op.pc)
-				vm.fastPanics = true
+				vm.fastPanics = len(vm.callStack) + 1
 				native.vmCall(vm, int(op.a))
 				f.set(this, vm.stack[vm.sp-1])
 				vm.sp = run.origin + r.top
@@ -995,8 +1015,13 @@ func (run *fastRun) known(which uint8, this, args uint8, pc int32) bool {
 		if !ok || !a.lengthProp.writable || a.length >= 1<<30 {
 			return false
 		}
+		length := a.length + 1
 		a._setOwnIdx(a.length, f.box(first), true)
-		n[this] = fastIntOf(int64(a.length))
+		if a.length != length {
+			// A setter on the prototype took the element; push sets length all the same.
+			o.self.setOwnStr("length", intToValue(int64(length)), true)
+		}
+		n[this] = fastIntOf(int64(length))
 		return true
 	case fastMathMin, fastMathMax:
 		if args != 2 || (n[first].kind|n[first+1].kind)&^(fastInt|fastFloat) != 0 {
