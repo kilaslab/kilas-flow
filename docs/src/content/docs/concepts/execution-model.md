@@ -155,6 +155,9 @@ has not ended cannot be retried (`409`).
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
 
+A sub-workflow that another one waits for ends at its own limit, or with the workflow that
+called it, whichever comes first.
+
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much
 data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
@@ -205,6 +208,9 @@ active, and its published version runs. *Mode* says what the caller does meanwhi
 | **Wait for the sub-workflow to finish** | Goes on with the sub-workflow's items. |
 | **Wait, and continue without its output** | Goes on with its own items. |
 | **Start it in the background and continue at once** | Goes on with its own items, and never learns how the other run ended. |
+
+The files on the items go along, and the ones that the sub-workflow returns come back. Each
+run keeps its own, so you can delete one and still open the files of the other.
 
 A background run is a run of its own: it may wait, and a failure starts its own error workflow.
 The node fails when the tenant already has
