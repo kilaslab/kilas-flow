@@ -544,7 +544,7 @@ func openPostgres(ctx context.Context, fields map[string]string, guard Guard) (*
 	// failed there because its statement "already exists". What a statement
 	// takes and returns is remembered until the run closes the connection.
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
-	return stdlib.OpenDB(*cfg), nil
+	return stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(textForText)), nil
 }
 
 // openMySQL checks the credential's host against the guard and opens through
