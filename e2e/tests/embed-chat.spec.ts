@@ -70,6 +70,9 @@ test('the embedded chat answers a question a run asks, with a token the host ref
 	await expect(chat.answers).toHaveCount(2, { timeout: 30_000 });
 	await expect(chat.answers.nth(1)).toContainText('You picked Large.');
 	await expect(chat.errors).toHaveCount(0);
+	// A reply leads to its logs in the frame, never to a page of the dashboard.
+	await expect(chat.frame.getByTestId('workflow-chat-show-run').last()).toBeVisible();
+	await expect(chat.frame.getByTestId('workflow-chat-messages').getByRole('link')).toHaveCount(0);
 	expect(replies).toHaveLength(1);
 	expect(replies[0].body).toMatchObject({ chatInput: 'Large' });
 	expect(replies[0].token).toBe(second.token);
