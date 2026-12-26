@@ -399,7 +399,7 @@ const runs = mountExecutions({
   filters: { status: 'failed', trigger: 'webhook' }, // where the list opens
   onEvent(event) {
     if (event.type === 'execution-selected') console.log('opened', event.executionId);
-    if (event.type === 'session-expiring') {
+    if (event.type === 'session-expiring' || event.type === 'unauthorized') {
       void fetch('/api/embed-session').then((r) => r.json()).then((next) => runs.setSession(next));
     }
   }

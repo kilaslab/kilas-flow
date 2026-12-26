@@ -5,7 +5,7 @@
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
-	import { errorStatus, message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
+	import { errorStatus, message, onEmbedUnauthorized } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -18,6 +18,7 @@
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { runFailure } from './run-failure';
+	import { unauthorizedNotice } from './unauthorized-notice';
 	import { parseHostCommand, refuseRun, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
@@ -69,7 +70,9 @@
 	let credentials = $state<CredentialResource[]>([]);
 	// False until the listing has settled, so an empty list is not read as "no credentials".
 	let credentialsLoaded = $state(false);
-	onMount(async () => {
+	let credentialsFailed = false;
+	async function loadCredentials() {
+		credentialsFailed = false;
 		try {
 			credentials = await drainPages(async (cursor) => {
 				const response = await listCredentials({ limit: DRAIN_PAGE_LIMIT, cursor: cursor || undefined });
@@ -78,10 +81,12 @@
 			});
 		} catch {
 			credentials = [];
+			credentialsFailed = true;
 		} finally {
 			credentialsLoaded = true;
 		}
-	});
+	}
+	onMount(loadCredentials);
 
 	let currentWorkflow = $state<WorkflowResource | null>(null);
 	let saving = $state(false);
@@ -158,16 +163,13 @@
 	// selection (focusNode), which only the mounted component can do.
 	let editorInstance = $state<ReturnType<typeof WorkflowEditor>>();
 
-	// The 401 latch: every request the frame makes shares one token, so the
-	// first refusal says everything later ones would repeat. A refreshed
-	// session (a new token over the same channel) re-arms it.
-	let unauthorizedAnnounced = false;
+	const unauthorized = unauthorizedNotice(() => notifyHost('unauthorized'));
 	let heldToken = untrack(() => session.token);
 	$effect(() => {
 		const token = session.token;
-		unauthorizedAnnounced = false;
 		if (token === heldToken) return;
 		heldToken = token;
+		unauthorized.settled();
 		// The host renewed the session: what only the old one stood in the way
 		// of is asked again, and an error it caused is no longer true.
 		untrack(() => {
@@ -177,15 +179,12 @@
 			}
 			if (workflow.isError) void workflow.refetch();
 			if (nodeTypes.isError) void nodeTypes.refetch();
+			if (credentialsFailed) void loadCredentials();
 		});
 	});
 
 	onMount(() => {
-		setEmbedUnauthorizedListener(() => {
-			if (unauthorizedAnnounced) return;
-			unauthorizedAnnounced = true;
-			notifyHost('unauthorized');
-		});
+		const forget = onEmbedUnauthorized(unauthorized.refused);
 
 		// Host commands, protocol v2. Both checks are load-bearing: the origin
 		// is the same browser-verified parent the session came from, and
@@ -199,7 +198,8 @@
 		window.addEventListener('message', onMessage);
 
 		return () => {
-			setEmbedUnauthorizedListener(null);
+			forget();
+			unauthorized.settled();
 			window.removeEventListener('message', onMessage);
 		};
 	});
@@ -227,6 +227,7 @@
 					replyHostCommand({ requestId: command.requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:write scope.' });
 					return;
 				}
+				const before = currentWorkflow?.latestVersion.id;
 				await editorInstance.saveDraft();
 				replyHostCommand(
 					saveError || saveConflict
@@ -237,7 +238,7 @@
 								message: saveError ?? undefined,
 								dirty: editorDirty
 							}
-						: { requestId: command.requestId, ok: true, saved: !editorDirty, dirty: editorDirty, revision: currentWorkflow?.latestVersion.revision }
+						: { requestId: command.requestId, ok: true, saved: currentWorkflow?.latestVersion.id !== before, dirty: editorDirty, revision: currentWorkflow?.latestVersion.revision }
 				);
 				return;
 			}

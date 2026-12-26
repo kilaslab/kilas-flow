@@ -416,6 +416,13 @@
 		return detailFailure === null && failure === null;
 	}
 
+	/** Reads again what could not be read, as "Try again" does: rows on screen stay, and the page after them is read. */
+	export function retryFailed(): void {
+		if (detailFailure !== null) void loadDetail(id);
+		if (pagingFailure) void loadMore();
+		else if (failure !== null) void load(id);
+	}
+
 	/** Whether the rows shown are a search's or a filter's, not the whole table. */
 	const narrowed = $derived(search.trim() !== '' || appliedConditions.length > 0);
 
