@@ -351,6 +351,51 @@ func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 	}
 }
 
+// n8n runs any JavaScript in an expression. One this server cannot run fails
+// the node on its first item, and the import said nothing about it.
+func TestImportNamesTheExpressionsThatCannotRun(t *testing.T) {
+	t.Parallel()
+	for template, severity := range map[string]n8n.IssueSeverity{
+		`={{ $json.a.replace(/a/g, 'b') }}`:      n8n.SeverityBlocking,
+		`={{ new Date().toISOString() }}`:        n8n.SeverityBlocking,
+		`={{ typeof $json.a }}`:                  n8n.SeverityBlocking,
+		`=Hi {{ $json.a.toTitleCase() }}`:        n8n.SeverityBlocking,
+		`={{ $jmespath($json, 'a') }}`:           n8n.SeverityBlocking,
+		`={{ $json.a || $prevNode.name }}`:       n8n.SeverityLossy,
+		`={{ $json.a.toUpperCase() }}`:           "",
+		`={{ $now.minus(1, 'day').toISO() }}`:    "",
+		`a text with {{ typeof x }}`:             "",
+		`={{ $('Not run yet').first().json.a }}`: "",
+	} {
+		t.Run(template, func(t *testing.T) {
+			t.Parallel()
+			value, err := json.Marshal(template)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for nodeType, parameters := range map[string]string{
+				"n8n-nodes-base.set":          `{"assignments":{"assignments":[{"id":"1","name":"x","type":"string","value":` + string(value) + `}]},"options":{}}`,
+				"n8n-nodes-base.stopAndError": `{"errorMessage":` + string(value) + `}`,
+			} {
+				version := 3.4
+				if nodeType != "n8n-nodes-base.set" {
+					version = 1
+				}
+				_, own := importOne(t, nodeType, version, parameters)
+				var said n8n.IssueSeverity
+				for _, issue := range own.Unsupported {
+					if strings.Contains(issue.Reason, "cannot be evaluated here") {
+						said = issue.Severity
+					}
+				}
+				if said != severity {
+					t.Errorf("%s: severity = %q, want %q (%+v)", nodeType, said, severity, own.Unsupported)
+				}
+			}
+		})
+	}
+}
+
 // n8n moves a file into a field as base64 text, and here the field holds an
 // object with that text in it.
 func TestFileMovedAsBase64SaysWhereTheTextIs(t *testing.T) {
