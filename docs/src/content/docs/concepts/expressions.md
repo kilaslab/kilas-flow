@@ -16,7 +16,9 @@ Hello {{ $json.name }}, your order ships on {{ $now.plusDays(7).format('yyyy-MM-
 ```
 
 In the editor, type `{{` in a text field. It switches to **Expression**, adds the
-closing braces, and suggests the fields and nodes you can read. After a run, the line
+closing braces, and suggests the fields and nodes you can read. Data, functions, text in
+quotes and numbers each have a colour, so what is filled in stands apart from what is
+sent as written. After a run, the line
 under the field shows the result for an item of that run, or the error. The arrows step
 through the items.
 
