@@ -3,6 +3,7 @@ package datastore
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -32,9 +33,9 @@ func TestImportJobSucceedsWithItsRowsOrNotAtAll(t *testing.T) {
 			if err := eng.StartImportJob(ctx, "tenant-1", job.ID); err != nil {
 				t.Fatalf("StartImportJob: %v", err)
 			}
-			count, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, job.ID, "", []map[string]any{
+			count, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, job.ID, "", slices.Values([]map[string]any{
 				{"email": "a@example.com", "score": 1.0}, {"email": "b@example.com", "score": 2.0},
-			}, 1)
+			}), 1)
 			if err != nil || count.Inserted != 2 {
 				t.Fatalf("RunImportJob = %+v, %v; want 2 inserted", count, err)
 			}
@@ -51,9 +52,9 @@ func TestImportJobSucceedsWithItsRowsOrNotAtAll(t *testing.T) {
 			if err != nil {
 				t.Fatalf("CreateImportJob(keyed): %v", err)
 			}
-			if _, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, keyed.ID, "email", []map[string]any{
+			if _, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, keyed.ID, "email", slices.Values([]map[string]any{
 				{"email": "a@example.com", "score": 5.0}, {"email": "c@example.com", "score": 3.0},
-			}, 0); err != nil {
+			}), 0); err != nil {
 				t.Fatalf("RunImportJob(keyed): %v", err)
 			}
 			if got, _ := eng.GetImportJob(ctx, "tenant-1", ds.ID, keyed.ID); got.State != ImportJobSucceeded || got.Inserted != 1 || got.Updated != 1 {
@@ -66,9 +67,9 @@ func TestImportJobSucceedsWithItsRowsOrNotAtAll(t *testing.T) {
 			if err != nil {
 				t.Fatalf("CreateImportJob(refused): %v", err)
 			}
-			_, err = eng.RunImportJob(ctx, "tenant-1", ds.ID, refused.ID, "", []map[string]any{
+			_, err = eng.RunImportJob(ctx, "tenant-1", ds.ID, refused.ID, "", slices.Values([]map[string]any{
 				{"email": "d@example.com"}, {"email": "a@example.com"},
-			}, 0)
+			}), 0)
 			var rowErr *BatchRowError
 			if !errors.As(err, &rowErr) || rowErr.Index != 1 {
 				t.Fatalf("RunImportJob(clash) = %v, want a BatchRowError at index 1", err)
@@ -102,7 +103,7 @@ func TestImportJobSucceedsWithItsRowsOrNotAtAll(t *testing.T) {
 			if err != nil {
 				t.Fatalf("CreateImportJob(empty): %v", err)
 			}
-			if _, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, empty.ID, "", nil, 2); err != nil {
+			if _, err := eng.RunImportJob(ctx, "tenant-1", ds.ID, empty.ID, "", slices.Values([]map[string]any(nil)), 2); err != nil {
 				t.Fatalf("RunImportJob(empty): %v", err)
 			}
 			if got, _ := eng.GetImportJob(ctx, "tenant-1", ds.ID, empty.ID); got.State != ImportJobSucceeded || got.Skipped != 2 {

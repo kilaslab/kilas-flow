@@ -31,6 +31,10 @@ type Datastores struct {
 	// Optional: a nil service refuses a request that carries an
 	// Idempotency-Key rather than writing unprotected.
 	idempotency *idempotency.Service
+	// importMemory is what the files of all imports may take together, or 0
+	// for no limit but the number of imports.
+	importMemory int64
+	api          huma.API
 }
 
 // NewDatastores constructs the datastore handler.
@@ -318,6 +322,7 @@ type incrementRowsOutput struct {
 // pair, which lives in datastores_csv.go and is mounted here so every
 // datastore operation registers in one place.
 func (handler *Datastores) Register(api huma.API) {
+	handler.api = api
 	huma.Register(api, huma.Operation{
 		OperationID: "list-datastores", Method: http.MethodGet, Path: "/datastores",
 		Summary: "List datastores", Description: "Returns one page of data tables, in name order. The next page's cursor is in the X-Next-Cursor response header, empty on the last page.", Tags: []string{"Datastores"},
@@ -1187,5 +1192,12 @@ type datastoreColumnPathInput struct {
 // unprotected.
 func (handler *Datastores) WithIdempotency(service *idempotency.Service) *Datastores {
 	handler.idempotency = service
+	return handler
+}
+
+// WithImportMemory bounds the memory that the files of all imports take
+// together. A file that finds no room beside others is refused with 429.
+func (handler *Datastores) WithImportMemory(bytes int64) *Datastores {
+	handler.importMemory = bytes
 	return handler
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
+	"slices"
 	"strings"
 	"time"
 
@@ -342,10 +344,16 @@ type KeyedUpsertCount struct {
 // refused row rolls the batch back and comes back as a BatchRowError naming
 // its index.
 func (e *Engine) UpsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows []map[string]any) (KeyedUpsertCount, error) {
-	return e.upsertAllOnUnique(ctx, tenantID, dsID, keyName, rows, nil)
+	return e.UpsertEachOnUnique(ctx, tenantID, dsID, keyName, slices.Values(rows))
 }
 
-func (e *Engine) upsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows []map[string]any, onCommit batchCommitHook) (KeyedUpsertCount, error) {
+// UpsertEachOnUnique is UpsertAllOnUnique for rows that are made one at a time (see
+// InsertEach).
+func (e *Engine) UpsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows iter.Seq[map[string]any]) (KeyedUpsertCount, error) {
+	return e.upsertEachOnUnique(ctx, tenantID, dsID, keyName, rows, nil)
+}
+
+func (e *Engine) upsertEachOnUnique(ctx context.Context, tenantID, dsID, keyName string, rows iter.Seq[map[string]any], onCommit batchCommitHook) (KeyedUpsertCount, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return KeyedUpsertCount{}, err
@@ -360,27 +368,20 @@ func (e *Engine) upsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName 
 	if key == nil || !key.Unique {
 		return KeyedUpsertCount{}, fmt.Errorf("datastore: upsert key %q is not a unique column of %s", keyName, dsID)
 	}
-	if len(rows) == 0 {
-		return KeyedUpsertCount{}, nil
-	}
-	bound := make([]map[string]any, len(rows))
-	for index, values := range rows {
-		canonical, err := canonicalValues(cols, values)
+	batch, err := e.checkBatch(ctx, tenantID, dsID, cols, rows, func(values map[string]any) (map[string]any, error) {
+		bound, err := canonicalValues(cols, values)
 		if err != nil {
-			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
+			return nil, err
 		}
-		if canonical[key.Name] == nil {
-			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: fmt.Errorf("datastore: row has no value for the key column %q", key.Name)}
+		if bound[key.Name] == nil {
+			return nil, fmt.Errorf("datastore: row has no value for the key column %q", key.Name)
 		}
-		if err := checkRequired(cols, canonical, false); err != nil {
-			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
+		if err := checkRequired(cols, bound, false); err != nil {
+			return nil, err
 		}
-		if err := e.checkValues(canonical); err != nil {
-			return KeyedUpsertCount{}, &BatchRowError{Index: index, Err: err}
-		}
-		bound[index] = canonical
-	}
-	if err := e.checkReferences(ctx, tenantID, dsID, cols, bound); err != nil {
+		return bound, e.checkValues(bound)
+	})
+	if err != nil || batch.size == 0 {
 		return KeyedUpsertCount{}, err
 	}
 	limits, err := e.limitsFor(ctx, tenantID)
@@ -391,29 +392,29 @@ func (e *Engine) upsertAllOnUnique(ctx context.Context, tenantID, dsID, keyName 
 	var count KeyedUpsertCount
 	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		count = KeyedUpsertCount{}
-		for index, values := range bound {
+		if err := batch.each(func(values map[string]any) error {
 			statement, args := upsertOnUniqueStatement(dialect, table, cols, *key, values, limits.MaxRowsPerDatastore)
 			e.emit(statement)
 			sqlRows, err := tx.Raw(statement, args...).Rows()
 			if err != nil {
-				return &BatchRowError{Index: index, Err: e.writeViolation(fmt.Errorf("datastore: upsert row on %s: %w", key.Name, err), dsID, table, cols)}
+				return e.writeViolation(fmt.Errorf("datastore: upsert row on %s: %w", key.Name, err), dsID, table, cols)
 			}
 			written, err := scanRows(sqlRows, cols)
 			if err != nil {
-				return &BatchRowError{Index: index, Err: e.writeViolation(err, dsID, table, cols)}
+				return e.writeViolation(err, dsID, table, cols)
 			}
 			if len(written) == 0 {
 				maximum := limits.MaxRowsPerDatastore
-				return &BatchRowError{Index: index, Err: fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)}
+				return fmt.Errorf("datastore: table holds %d rows, at the maximum %d", maximum, maximum)
 			}
-			if wasInserted(written[0]) {
-				if err := checkInsertedRequired(cols, written[0]); err != nil {
-					return &BatchRowError{Index: index, Err: err}
-				}
-				count.Inserted++
-			} else {
+			if !wasInserted(written[0]) {
 				count.Updated++
+				return nil
 			}
+			count.Inserted++
+			return checkInsertedRequired(cols, written[0])
+		}); err != nil {
+			return err
 		}
 		if onCommit != nil {
 			return onCommit(tx, count)
