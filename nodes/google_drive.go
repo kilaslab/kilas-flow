@@ -829,7 +829,7 @@ type GoogleDrivePoller struct {
 
 // NewGoogleDrivePoller builds the Drive trigger poll handler.
 func NewGoogleDrivePoller(policy safehttp.Policy) *GoogleDrivePoller {
-	return &GoogleDrivePoller{google: NewGoogleClient(policy)}
+	return &GoogleDrivePoller{google: newGooglePollClient(policy)}
 }
 
 type drivePollCursor struct {

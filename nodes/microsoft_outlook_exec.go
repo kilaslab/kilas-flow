@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -75,6 +76,10 @@ func newMicrosoftOutlookExecutor(policy safehttp.Policy, root string) *Microsoft
 	stopping.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &MicrosoftOutlookExecutor{policy: policy, root: parsed, client: client, stopping: &stopping}
 }
+
+// outlookRateLimitWaits bound how often a call Graph refuses with a 429 is sent
+// again, after the wait Graph asks for.
+var outlookRateLimitWaits = make([]time.Duration, 3)
 
 // outlookMailbox is the mailbox one item's requests address: the signed-in
 // user's own (/me), or the shared mailbox the credential names.
@@ -675,7 +680,7 @@ func (executor *MicrosoftOutlookExecutor) open(ctx context.Context, ir workflow.
 	if method != http.MethodGet && method != http.MethodHead {
 		client = executor.stopping
 	}
-	response, err := client.Do(httpRequest)
+	response, err := toomany.Do(client, httpRequest, outlookRateLimitWaits)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: Microsoft Graph could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}

@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -43,6 +45,21 @@ type GoogleClient struct {
 	// by every run of the node this client serves; see ServiceAccountTokens
 	// for why a cached token cannot reach another tenant.
 	serviceAccounts *credentials.ServiceAccountTokens
+	// rateLimitWaits are the waits before a call refused with a 429 is sent
+	// again; see googleRateLimitWaits.
+	rateLimitWaits []time.Duration
+}
+
+// googleRateLimitWaits come to a minute, because Google counts its quotas by
+// the minute (Sheets takes sixty reads) and says nothing of when to ask again.
+var googleRateLimitWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second}
+
+// newGooglePollClient is the client of a trigger's poll, which does not wait
+// out a limit: the next poll asks again.
+func newGooglePollClient(policy safehttp.Policy) *GoogleClient {
+	client := NewGoogleClient(policy)
+	client.rateLimitWaits = nil
+	return client
 }
 
 // NewGoogleClient builds the shared Drive/Gmail HTTP client.
@@ -51,6 +68,7 @@ func NewGoogleClient(policy safehttp.Policy) *GoogleClient {
 	return &GoogleClient{
 		policy: policy, client: client,
 		serviceAccounts: credentials.NewServiceAccountTokens(client, googleServiceAccountTokenURL),
+		rateLimitWaits:  googleRateLimitWaits,
 	}
 }
 
@@ -208,7 +226,7 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	} else if err := request.AuthenticateAs(ctx, ir, auth.credentialType, httpRequest); err != nil {
 		return nil, nil, err
 	}
-	response, err := google.client.Do(httpRequest)
+	response, err := toomany.Do(google.client, httpRequest, google.rateLimitWaits)
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %w", ir.Name, safehttp.RedactError(err))
 	}
