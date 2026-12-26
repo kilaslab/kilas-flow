@@ -683,6 +683,12 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 		return nil, fmt.Errorf("node %q: sort %q is not one Slack's search takes: desc, asc or relevance", ir.Name, sort)
 	}
 	limit := slackLimit(ir)
+	// The size stays the same for every page: Slack counts pages in it, so a
+	// smaller last page would be a page of the results read already.
+	size := slackSearchPage
+	if limit > 0 {
+		size = min(size, limit)
+	}
 	matches := make([]workflow.Item, 0)
 	for page := 1; ; page++ {
 		if page > slackSearchMaxPages {
@@ -692,10 +698,6 @@ func (executor *SlackExecutor) search(ctx context.Context, ir workflow.IRNode, i
 		params := url.Values{}
 		for name, values := range base {
 			params[name] = values
-		}
-		size := slackSearchPage
-		if limit > 0 && limit-len(matches) < size {
-			size = limit - len(matches)
 		}
 		params.Set("count", strconv.Itoa(size))
 		params.Set("page", strconv.Itoa(page))
