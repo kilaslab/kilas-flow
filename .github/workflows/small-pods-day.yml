@@ -15,9 +15,15 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        where: [kind]
-        size: [256 0.5]
+        where: [docker, kind]
+        size: [128 0.5, 256 0.5, 512 0.5, 128 1, 256 1, 512 1, 1024 0.5, 1024 1]
         db: [sqlite, pg]
+        exclude:
+          - { where: kind, size: 128 1 }
+          - { where: kind, size: 256 1 }
+          - { where: kind, size: 512 1 }
+          - { where: kind, size: 1024 0.5 }
+          - { where: kind, size: 1024 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,7 +33,7 @@ jobs:
         run: |
           kind create cluster --wait 120s
           kind load docker-image kilasflow:test
-      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }} webhooks,killed,moved,agents
+      - run: python3 -u smallpods/day.py kilasflow:test ${{ matrix.size }} ${{ matrix.db }}
         env: { BACKEND: '${{ matrix.where }}' }
       - if: always()
         run: for f in /tmp/day-*.log; do echo "== $f"; grep -v '"level":"INFO"' "$f" | tail -40 | cut -c1-600; done
