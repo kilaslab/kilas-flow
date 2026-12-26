@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -440,6 +441,9 @@ func ParseAndValidateOutput(schema map[string]any, raw string) (any, error) {
 	text := unwrapCodeFence(raw)
 	var value any
 	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		if fenced, found := fencedJSON(raw); found && ValidateValue(schema, fenced, "output") == nil {
+			return fenced, nil
+		}
 		return nil, fmt.Errorf("output is not valid JSON: %w; raw output: %s", err, raw)
 	}
 	if err := ValidateValue(schema, value, "output"); err != nil {
@@ -464,6 +468,32 @@ func unwrapCodeFence(raw string) string {
 		lines = lines[:len(lines)-1]
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// fencedJSON is the first JSON value that a fence inside raw holds and nothing
+// else: a model often says a word before or after the block, or writes the
+// block on one line.
+func fencedJSON(raw string) (any, bool) {
+	// More fences than this is a document about code, not an answer.
+	for range 20 {
+		_, rest, found := strings.Cut(raw, "```")
+		if !found {
+			return nil, false
+		}
+		raw = rest
+		rest = strings.TrimLeftFunc(rest, func(character rune) bool {
+			return unicode.IsLetter(character) || unicode.IsDigit(character)
+		})
+		decoder := json.NewDecoder(strings.NewReader(rest))
+		var value any
+		if decoder.Decode(&value) != nil {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(rest[decoder.InputOffset():]), "```") {
+			return value, true
+		}
+	}
+	return nil, false
 }
 
 // ValidateValue checks a decoded value against a schema, naming the
