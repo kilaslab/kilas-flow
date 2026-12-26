@@ -136,10 +136,11 @@ default 60% of the container's memory. Below 320 MB it is less: 128 MB of 256, 6
   answered while large runs wait. Small runs from the queue, such as scheduled ones, go past them
   too, one at a time. The first request to a workflow after the server starts can wait behind them,
   and so can every run of a process that has only the worker role.
-- When a request has waited for its run in the queue for 2 seconds, or half of
-  `webhook.response_timeout` if that is less, a small run goes before the older ones of its tenant,
-  unless one of these has waited for a minute. So on an overloaded server, scheduled runs can start up
-  to a minute later. Other tenants' runs are not held up by it.
+- On a busy server, runs of workflows that carry large data can start up to a minute later than small
+  ones: a small run that has waited for 2 seconds goes before older large ones of its tenant, unless
+  one of these has waited for a minute. When small runs alone nearly fill the server, callers of
+  workflows with large data can wait longer than `webhook.response_timeout`. A process that has only
+  the worker role runs everything in the order it came.
 - A run from the queue begins once there is memory for its input. Until then it keeps its place
   there and others go ahead. When it has waited for 30 seconds, new runs with much data wait for
   it at times, up to 30 seconds each time.

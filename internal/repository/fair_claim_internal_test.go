@@ -42,7 +42,11 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 	}
 	db := open()
 
-	for _, query := range []func(*gorm.DB) *gorm.DB{
+	small := ClaimOf{NotOf: []string{"t1-l"}, QueuedBy: time.Now()}
+	for number, query := range []func(*gorm.DB) *gorm.DB{
+		func(tx *gorm.DB) *gorm.DB {
+			return small.scope(claimQueuedQuery(tx.Model(&executionModel{}), "t1", nil))
+		},
 		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, nil, true) },
 		func(tx *gorm.DB) *gorm.DB { return fairClaimTenantQuery(tx, []string{"t1"}, true) },
 		func(tx *gorm.DB) *gorm.DB {
@@ -63,8 +67,8 @@ func theFairTenantOnSQLite(t *testing.T, prefix string) {
 				t.Errorf("the whole index or table is read: %s", step.Detail)
 			}
 		}
-		if queued != 3 {
-			t.Errorf("%d of 3 looks at the queue use its index: %v", queued, plan)
+		if want := min(3, 1+2*number); queued != want {
+			t.Errorf("%d of %d looks at the queue use its index: %v", queued, want, plan)
 		}
 	}
 
@@ -176,10 +180,10 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 		type run struct {
 			id, tenant string
 			started    time.Time
-			// sooner is one that somebody waits for, and over is after how many claims
-			// it ends if it is the claim with that number.
-			sooner bool
-			over   int
+			// large is one of the workflow whose runs others go before, and over is
+			// after how many claims it ends if it is the claim with that number.
+			large bool
+			over  int
 			// cutOff is one that another worker began and did not end.
 			cutOff bool
 		}
@@ -187,13 +191,21 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 		for index := range runs {
 			runs[index] = run{fmt.Sprint("run", index), fmt.Sprint("t", random.IntN(3)), began.Add(time.Duration(random.IntN(30)) * time.Second), random.IntN(2) == 0, random.IntN(4), random.IntN(8) == 0}
 		}
-		leftOut := []string{runs[random.IntN(count)].id}
+		var leftOut []string
+		if round%3 == 0 {
+			leftOut = []string{runs[random.IntN(count)].id}
+		}
 		claims := func(of ClaimOf) (tenants, order string) {
 			if err := db.Exec("DELETE FROM executions").Error; err != nil {
 				t.Fatal(err)
 			}
 			for _, run := range runs {
 				insertFairRun(t, db.DB, "", run.id, run.tenant, "queued", "", run.started)
+				if run.large {
+					if err := db.Exec("UPDATE executions SET workflow_id = tenant_id || '-l' WHERE id = ?", run.id).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
 				if run.cutOff {
 					if err := db.Exec("UPDATE executions SET status = 'running', lease_owner = 'gone', lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Hour), run.id).Error; err != nil {
 						t.Fatal(err)
@@ -222,16 +234,30 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 			return tenants, order
 		}
 		tenants, order := claims(ClaimOf{})
-		withCallers, soonerOrder := claims(ClaimOf{Sooner: func(string, time.Time) (ids []string) {
-			for _, run := range runs {
-				if run.sooner {
-					ids = append(ids, run.id)
-				}
-			}
-			return ids
+		by := began.Add(time.Duration(random.IntN(40)) * time.Second)
+		withSooner, soonerOrder := claims(ClaimOf{Sooner: func(workflow string, _ time.Time) (ClaimOf, bool) {
+			return ClaimOf{NotOf: []string{"t0-l", "t1-l", "t2-l"}, QueuedBy: by}, strings.HasSuffix(workflow, "-l")
 		}})
-		if tenants != withCallers {
-			t.Fatalf("round %d: the claims are for%s, and for%s without runs that go sooner, of %+v", round, withCallers, tenants, runs)
+		// A tenant goes by the age of a run that is left out too, but such a run keeps no
+		// other tenant's from going sooner, so this holds without them.
+		if tenants != withSooner && leftOut == nil {
+			t.Fatalf("round %d: the claims are for%s, and for%s without runs that go sooner, of %+v", round, withSooner, tenants, runs)
+		}
+		// What goes sooner is the oldest small run, so small ones keep their order, and
+		// so do large ones.
+		for _, large := range []bool{true, false} {
+			only := func(order string) (kept []string) {
+				for _, id := range strings.Fields(order) {
+					if index := slices.IndexFunc(runs, func(run run) bool { return run.id == id }); runs[index].large == large && !runs[index].cutOff {
+						kept = append(kept, runs[index].tenant+id)
+					}
+				}
+				slices.SortStableFunc(kept, func(a, b string) int { return cmp.Compare(a[:2], b[:2]) })
+				return kept
+			}
+			if got, want := only(soonerOrder), only(order); !slices.Equal(got, want) {
+				t.Fatalf("round %d: those with large = %v go %v, want %v, of %+v", round, large, got, want, runs)
+			}
 		}
 		if order != soonerOrder {
 			moved++
@@ -242,11 +268,12 @@ func TestRunsThatGoSoonerLeaveTheOtherTenantsTheirTurns(t *testing.T) {
 	}
 }
 
-// seedFairTenants saves a workflow for each of the tenants t0, t1 and so on.
+// seedFairTenants saves two workflows, -w and -l, for each of the tenants t0, t1 and so
+// on.
 func seedFairTenants(t *testing.T, db *gorm.DB, prefix string, count int) {
 	t.Helper()
 	for _, statement := range []string{
-		`INSERT INTO ` + prefix + `workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at) VALUES (?1 || '-w', ?1, 'Fair', false, 1, '', ?2, ?2)`,
+		`INSERT INTO ` + prefix + `workflows (id, tenant_id, name, active, latest_revision, active_version_id, created_at, updated_at) VALUES (?1 || '-w', ?1, 'Fair', false, 1, '', ?2, ?2), (?1 || '-l', ?1, 'Fair too', false, 1, '', ?2, ?2)`,
 		`INSERT INTO ` + prefix + `workflow_versions (id, tenant_id, workflow_id, revision, schema_version, definition, created_at) VALUES (?1 || '-v', ?1, ?1 || '-w', 1, 1, '{"schemaVersion":1,"name":"Fair","nodes":[],"connections":[],"settings":{}}', ?2)`,
 	} {
 		for index := range count {
