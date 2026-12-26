@@ -109,7 +109,7 @@ func (memory *runMemory) byItem(input workflow.NodeInput, sofar workflow.NodeOut
 	}
 	memory.items = &itemRow{input: input}
 	if memory.account.Large() {
-		memory.items.out = outputText(sofar)
+		memory.items.out = outputRoom(sofar)
 	}
 	return func() { memory.items = nil }
 }
@@ -146,15 +146,15 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 }
 
 func (memory *runMemory) rowSaving(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) int64 {
-	into, out := int64(0), outputText(output)
+	into, out := int64(0), outputRoom(output)
 	if row := memory.items; row != nil {
 		if row.into == 0 {
-			row.into = inputText(row.input)
+			row.into = inputRoom(row.input)
 		}
 		row.out += out
 		into, out = row.into, row.out
 	} else {
-		into = inputText(input)
+		into = inputRoom(input)
 	}
 	memory.texts = rowTexts{into, out}
 	saving := memory.account.Saving(into, out)
@@ -186,13 +186,20 @@ func (memory *runMemory) row(run *NodeRun) {
 	}
 	counted := memory.counted
 	memory.counted = false
-	if counted {
+	if counted && memory.texts != (rowTexts{}) {
+		// Each item has its origin by now, and the save counts them in full.
 		run.texts = memory.texts
+		for _, items := range run.Input {
+			run.texts.into += runmemory.Origins(items)
+		}
+		for _, items := range run.Output {
+			run.texts.out += runmemory.Origins(items)
+		}
 	}
 	if counted || !memory.account.Large() {
 		return
 	}
-	saving := memory.account.Saving(inputText(run.Input), outputText(run.Output))
+	saving := memory.account.Saving(inputRoom(run.Input), outputRoom(run.Output))
 	if memory.account.Take(memory.ctx, runmemory.Ask{Save: saving}) != nil {
 		run.Input = nil
 	}
@@ -297,6 +304,24 @@ func outputText(output workflow.NodeOutput) int64 {
 	size := int64(0)
 	for _, items := range output {
 		size += runmemory.Text(items)
+	}
+	return size
+}
+
+// inputRoom and outputRoom are what is set aside for those texts before the run
+// goes on (see runmemory.Room).
+func inputRoom(input workflow.NodeInput) int64 {
+	size := int64(0)
+	for _, items := range input {
+		size += runmemory.Room(items)
+	}
+	return size
+}
+
+func outputRoom(output workflow.NodeOutput) int64 {
+	size := int64(0)
+	for _, items := range output {
+		size += runmemory.Room(items)
 	}
 	return size
 }

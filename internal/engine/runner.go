@@ -2057,7 +2057,7 @@ func (state *runState) otherEnds(graph preparedGraph, nodeID string) func() int6
 		size := int64(0)
 		for ended, output := range state.result.Output {
 			if ended != nodeID {
-				size += outputText(output)
+				size += outputRoom(output)
 			}
 		}
 		return size

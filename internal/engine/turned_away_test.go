@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,6 +90,38 @@ func TestARunThatIsTurnedAwayStartsAgain(t *testing.T) {
 	}
 	if known := setup.service.TurnedAwayKnownForTest(); known != 0 {
 		t.Errorf("%d runs are still known", known)
+	}
+	setup.idle(t)
+}
+
+// A run that has sent something would be lost, and the others are not. Whoever comes
+// last, they go back to the queue for it.
+func TestARunThatSentSomethingIsNotTurnedAwayForOthers(t *testing.T) {
+	const runs = 4
+	setup := crowded(t, 128*megabyte, runs)
+	meet, met := setup.between, atomic.Int64{}
+	setup.between = func(ctx context.Context) error {
+		if met.Add(1) > runs {
+			// The second pause of the one that sends: the others wait already.
+			time.Sleep(300 * time.Millisecond)
+		}
+		return meet(ctx)
+	}
+	others := setup.save(t, chainOf("Starts again", "first test.fill 10", "meet test.pause", "second test.fill 14", "third test.fill 14", "end test.little"))
+	sends := setup.queue(t, setup.save(t, chainOf("Sends", "send test.send", "fill test.fill 10", "together test.pause", "later test.pause", "more test.fill 14", "most test.fill 14", "over test.little")))
+	queued := []string{sends}
+	for range runs - 1 {
+		queued = append(queued, setup.queue(t, others))
+	}
+	setup.works(t, runs)
+	for _, run := range queued {
+		setup.ends(t, run, time.Minute)
+		if record := setup.read(t, run); record.Status != execution.StatusSucceeded {
+			t.Errorf("a run is %s with %s", record.Status, record.Error)
+		}
+	}
+	if sent, tries := setup.sent.Load(), setup.fills["first"].Load(); sent != 1 || tries < runs {
+		t.Errorf("it sent %d times, and the others began %d times", sent, tries)
 	}
 	setup.idle(t)
 }

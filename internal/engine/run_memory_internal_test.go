@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,5 +92,41 @@ func TestARunKeepsTheDataThatItsRecordGoesWithout(t *testing.T) {
 	}
 	if len(result.NodeRuns[0].Output) == 0 {
 		t.Error("the run lost its data")
+	}
+}
+
+// What a run holds while it waits is saved whole, and its items name where they
+// come from in every step that has them.
+func TestTheLengthOfAPausedRunWithManySmallItemsIsKnown(t *testing.T) {
+	hook := &workflow.PairedItem{SourceNodeID: "hook", From: []workflow.ItemRef{{NodeID: "hook", Port: "main"}}}
+	rows := make([]workflow.Item, 12_000)
+	for index := range rows {
+		rows[index] = workflow.Item{
+			JSON: map[string]any{"id": float64(index), "text": strings.Repeat("x", 100)},
+			Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index, Parent: hook,
+				From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}},
+		}
+	}
+	output := workflow.NodeOutput{rows}
+	checkpoint := Checkpoint{
+		Input:     workflow.NodeInput{"main": slices.Clone(rows)},
+		Completed: map[string]workflow.NodeOutput{"a": {slices.Clone(rows)}, "b": {slices.Clone(rows)}},
+		Runs:      map[string][]workflow.NodeOutput{"a": {output}, "b": {{slices.Clone(rows)}}},
+	}
+	counted := checkpoint.text()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	raw, err := marshalShared(checkpoint)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	length := int64(len(raw))
+	if counted < length*90/100 || counted > length*150/100 {
+		t.Errorf("%d bytes are counted for a checkpoint of %d", counted, length)
+	}
+	// Only the text itself is counted, so there is little beside it.
+	if took := int64(after.TotalAlloc - before.TotalAlloc); took > 2*length+8<<20 {
+		t.Errorf("writing a checkpoint of %d bytes took %d", length, took)
 	}
 }

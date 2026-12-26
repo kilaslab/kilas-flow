@@ -25,8 +25,14 @@ const (
 	emptyMap     = 48
 	elementBytes = 16
 	numberBytes  = 8
-	// itemText is what an item has beside its data: where it comes from.
-	itemText = 128
+	// itemText is what an item has beside its data and its origin, and itemRoom
+	// what is set aside for both.
+	itemText = 12
+	itemRoom = 128
+	// originText is what one level of an origin has besides its names and what it
+	// was made from, and hopText one of those.
+	originText = 80
+	hopText    = 60
 	// fractionText is a number with a fraction as text, such as those of an
 	// embedding.
 	fractionText = 18
@@ -282,7 +288,41 @@ func (levels *levels) copied(value any) int64 {
 func Text(items []workflow.Item) int64 {
 	size := int64(0)
 	for _, item := range items {
-		size += TextOf(item.JSON) + itemText
+		size += TextOf(item.JSON) + itemText + Origin(item.Paired)
+	}
+	return size
+}
+
+// Room is what is set aside to save the items later, before what else a run asks
+// for. Where they come from is seldom longer than this has it, except in lists of
+// small items. One save may take more than was set aside when it comes to it, if no
+// other is under way. Setting all of it aside would refuse runs that go through.
+func Room(items []workflow.Item) int64 {
+	size := int64(0)
+	for _, item := range items {
+		size += TextOf(item.JSON) + itemRoom
+	}
+	return size
+}
+
+// Origins is what Text has the items take that Room does not.
+func Origins(items []workflow.Item) int64 {
+	size := int64(0)
+	for _, item := range items {
+		size += itemText + Origin(item.Paired) - itemRoom
+	}
+	return size
+}
+
+// Origin is about how long what an item has to say about where it comes from is
+// as JSON. For a small item that is more than its data.
+func Origin(paired *workflow.PairedItem) int64 {
+	size := int64(0)
+	for ; paired != nil; paired = paired.Parent {
+		size += originText + int64(len(paired.SourceNodeID)+len(paired.SourcePort))
+		for _, from := range paired.From {
+			size += hopText + int64(len(from.NodeID)+len(from.Port))
+		}
 	}
 	return size
 }
