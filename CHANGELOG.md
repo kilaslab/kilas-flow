@@ -2231,6 +2231,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Editing a data table keeps your place.** A cell opens with its value
   selected, yes or no and options are picked from a list, times are edited in
   a date field, a column has one menu, and a page holds 50 rows.
+- **Expressions are easier to read.** Data, functions, text in quotes and numbers each have a
+  colour, and the box grows with its text, so a long expression shows whole.
 - **The canvas reads whole and stays still.** Agent slot labels and step names
   are shown whole, messages float over the canvas instead of pushing it down,
   and dropping a node in a large workflow no longer redraws every node.
@@ -2600,14 +2602,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   used to make the node a placeholder, and an unsaved one listed blocks
   unsimplified.
 - The dashboard and the editor are set in Atkinson Hyperlegible Next, with
-  Atkinson Hyperlegible Mono for expressions, code, JSON and ids, in place of
-  Geist and the viewer's own monospace font. Both keep look-alike characters
-  (0 and O, 1, l and I) apart at the canvas's 11 px. The binary serves them, 52 KB
-  for a page in a Latin script, and nothing is asked of a font CDN. Running text
-  is a little narrower than before and code a little wider. Cyrillic and
-  Vietnamese, which Geist covered, now use the system font, as Thai and Chinese
-  always did. An embed whose host picked `system` or `serif` keeps that for
-  its text and gets the new font for code.
+  JetBrains Mono for expressions, code, JSON and ids, in place of Geist and the
+  viewer's own monospace font. Both keep look-alike characters (0 and O, 1, l
+  and I) apart at the canvas's 11 px. The binary serves them, 73 KB for a page
+  in a Latin script, and nothing is asked of a font CDN. Running text is a
+  little narrower than before. Interface text in Cyrillic and Vietnamese, which
+  Geist covered, now uses the system font, as Thai and Chinese always did. An
+  embed whose host picked `system` or `serif` keeps that for its text and gets
+  the new font for code.
 - Icons come in three sizes, 14, 16 and 20 px, and draw the same 1.5 px
   line at each of them, instead of a 2-unit stroke that thinned or thickened
   with the icon. The 12 px icons (compact buttons, copy and remove actions,
