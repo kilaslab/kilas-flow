@@ -29,13 +29,17 @@ const DefaultLease = 3 * time.Minute
 // DefaultBudget is how long one poll may spend fetching remote items.
 const DefaultBudget = 2 * time.Minute
 
-// Polls run one after the other, so that a small server holds one mailbox page or
-// feed at a time. One that has not answered after pollPatience no longer keeps
-// the others waiting: up to maximumSlowPolls of them go on beside the rest.
-const (
-	pollPatience     = 2 * time.Second
-	maximumSlowPolls = 8
-)
+// DefaultPlaces is how many polls run beside each other at most.
+const DefaultPlaces = 8
+
+// pollPatience is how long a poll keeps the next one waiting. Polls run one after
+// the other, so that a server holds one mailbox page or feed at a time. One that
+// takes longer than this mostly waits for its service, and goes on beside the
+// others, as far as there are places.
+const pollPatience = 2 * time.Second
+
+// stopWithin is how long Close waits for the polls that store what they read.
+const stopWithin = 10 * time.Second
 
 // How soon a poll runs again when it is not finished, whatever its poll times
 // say. A trigger that polls once a day must not lose a day to one failed
@@ -102,8 +106,15 @@ type Service struct {
 	clock    func() time.Time
 	logger   *slog.Logger
 	zone     string
-	// slow has a place for every poll that others no longer wait for.
-	slow chan struct{}
+	// places is taken by every poll that runs.
+	places chan struct{}
+	// tenants holds how many polls of a workspace run.
+	mu      sync.Mutex
+	tenants map[string]int
+	// running counts the polls Start began, and stop ends it.
+	running sync.WaitGroup
+	stop    context.CancelFunc
+	stopped chan struct{}
 	// warned holds the version each poll's unusable poll times were last
 	// reported for, so a trigger polling every minute says it once.
 	warned sync.Map
@@ -131,8 +142,11 @@ type Options struct {
 	Lease    time.Duration
 	Budget   time.Duration
 	Interval time.Duration
-	Clock    func() time.Time
-	Logger   *slog.Logger
+	// Places is how many polls run beside each other at most, and so how many
+	// answers this process holds at once. 0 is DefaultPlaces.
+	Places int
+	Clock  func() time.Time
+	Logger *slog.Logger
 	// DefaultTimezone is the zone poll times are read in when a workflow
 	// names none. Empty is UTC.
 	DefaultTimezone string
@@ -155,6 +169,9 @@ func New(options Options) (*Service, error) {
 	if options.Interval <= 0 {
 		options.Interval = TickResolution
 	}
+	if options.Places <= 0 {
+		options.Places = DefaultPlaces
+	}
 	if options.Logger == nil {
 		options.Logger = slog.Default()
 	}
@@ -169,7 +186,7 @@ func New(options Options) (*Service, error) {
 		queue: options.Queue, request: options.Request, workerID: options.WorkerID,
 		lease: options.Lease, budget: options.Budget, interval: options.Interval,
 		clock: options.Clock, logger: options.Logger, zone: options.DefaultTimezone,
-		slow: make(chan struct{}, maximumSlowPolls),
+		places: make(chan struct{}, options.Places), tenants: map[string]int{},
 	}, nil
 }
 
@@ -189,57 +206,104 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 // still be running then, and running counts them.
 func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, queued *atomic.Int64) error {
 	for ctx.Err() == nil {
-		// Read again for each poll: a lease counted from the start of a long
-		// tick is over before its poll is, and another replica would poll too.
-		now := service.clock()
-		due, err := service.cursors.ClaimDue(ctx, now, service.workerID, service.lease)
-		if err != nil {
+		// The place comes before the claim, so that no lease runs while its poll
+		// waits for one.
+		select {
+		case service.places <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		now, due, err := service.claim(ctx)
+		if err != nil || due == nil {
+			<-service.places
 			return err
 		}
-		if len(due) == 0 {
-			return nil
-		}
-		for _, item := range due {
-			finished := make(chan struct{})
-			running.Go(func() {
-				defer close(finished)
-				var count int
-				err := panics.Catch(service.logger, "the poller", func() (err error) {
-					count, err = service.runOne(ctx, now, item)
-					return err
-				})
-				if err != nil && ctx.Err() == nil {
-					service.logger.Error("poll tick", "poll", item.Cursor.ID, "node", item.Cursor.NodeID, "error", err)
-				}
-				queued.Add(int64(count))
+		finished := make(chan struct{})
+		service.count(due.Cursor.TenantID, 1)
+		running.Go(func() {
+			defer func() {
+				service.count(due.Cursor.TenantID, -1)
+				<-service.places
+				close(finished)
+			}()
+			var count int
+			err := panics.Catch(service.logger, "the poller", func() (err error) {
+				count, err = service.runOne(ctx, now, *due)
+				return err
 			})
-			service.waitFor(finished)
+			if err != nil && ctx.Err() == nil {
+				service.logger.Error("poll tick", "poll", due.Cursor.ID, "node", due.Cursor.NodeID, "error", err)
+			}
+			queued.Add(int64(count))
+		})
+		patience := time.NewTimer(pollPatience)
+		select {
+		case <-finished:
+		case <-patience.C:
 		}
+		patience.Stop()
 	}
 	return ctx.Err()
 }
 
-// waitFor returns when a poll is done, or when it has been slow for
-// pollPatience and there is a place for it among the slow ones.
-func (service *Service) waitFor(finished <-chan struct{}) {
-	patience := time.NewTimer(pollPatience)
-	defer patience.Stop()
-	select {
-	case <-finished:
-		return
-	case <-patience.C:
+// claim takes the poll that has been due for longest, or nil when none is due. A
+// workspace that has half of the places comes after all others.
+func (service *Service) claim(ctx context.Context) (time.Time, *claimed, error) {
+	id, err := workflow.NewID("poll")
+	if err != nil {
+		return time.Time{}, nil, err
 	}
-	select {
-	case <-finished:
-	case service.slow <- struct{}{}:
-		go func() {
-			<-finished
-			<-service.slow
-		}()
+	crowding := service.crowding()
+	for {
+		// Read again for each poll: a lease counted from the start of a long
+		// tick is over before its poll is, and another replica would poll too.
+		now := service.clock()
+		claim := &claimed{owner: service.workerID + "/" + id}
+		due, err := service.cursors.ClaimDue(ctx, now, claim.owner, service.lease, crowding...)
+		if err != nil {
+			return now, nil, err
+		}
+		if len(due) > 0 {
+			claim.DuePoll = due[0]
+			return now, claim, nil
+		}
+		if len(crowding) == 0 {
+			return now, nil, nil
+		}
+		crowding = nil
 	}
 }
 
-func (service *Service) runOne(ctx context.Context, now time.Time, due repository.DuePoll) (int, error) {
+func (service *Service) count(tenantID string, by int) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if service.tenants[tenantID] += by; service.tenants[tenantID] == 0 {
+		delete(service.tenants, tenantID)
+	}
+}
+
+// crowding is the workspaces with half of the places.
+func (service *Service) crowding() (tenants []string) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	for tenantID, polls := range service.tenants {
+		if polls >= max(1, cap(service.places)/2) {
+			tenants = append(tenants, tenantID)
+		}
+	}
+	return tenants
+}
+
+// claimed is a poll this process has, under a name no other claim has.
+type claimed struct {
+	repository.DuePoll
+	owner string
+}
+
+// runOne ends its fetch when ctx does, and gives the poll back then. What was
+// fetched is still stored: a batch cut off in its middle would start its first runs
+// again.
+func (service *Service) runOne(ctx context.Context, now time.Time, due claimed) (int, error) {
 	handler, found := service.handlers[due.Cursor.NodeType]
 	interval := due.Cursor.Interval
 	if interval <= 0 {
@@ -263,7 +327,7 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	// The rules are read from the version that polls, not from the cursor row,
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
-	next = service.pollTimes(due, version.Document, node).Next(dueAt(due, now), now)
+	next = service.pollTimes(due.DuePoll, version.Document, node).Next(dueAt(due.DuePoll, now), now)
 	budget, cancel := context.WithTimeout(ctx, service.budget)
 	defer cancel()
 	backlog := false
@@ -279,21 +343,31 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 		return err
 	}, "poll", due.Cursor.ID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID)
 	if err != nil {
-		return 0, service.postpone(ctx, due, service.retryAt(due, now, next), err)
+		return 0, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
 	}
 	if cursor == "" {
 		cursor = due.Cursor.Cursor
+	}
+	ctx = context.WithoutCancel(ctx)
+	if len(items) > 0 {
+		// The fetch may have taken long: the workflow can be deactivated by now, or
+		// the claim be another's.
+		if held, err := service.cursors.Extend(ctx, due.DuePoll, service.clock().Add(service.lease), due.owner); err != nil {
+			return 0, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), err)
+		} else if !held {
+			return 0, nil
+		}
 	}
 	queued := 0
 	for _, payloadItem := range items {
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
-			return queued, service.postpone(ctx, due, service.retryAt(due, now, next), fmt.Errorf("encode poll item: %w", marshalErr))
+			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), fmt.Errorf("encode poll item: %w", marshalErr))
 		}
 		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
-			return queued, service.postpone(ctx, due, service.retryAt(due, now, next), queueProblem(err))
+			return queued, service.postpone(ctx, due, service.retryAt(due.DuePoll, now, next), queueProblem(err))
 		}
 		queued++
 	}
@@ -301,10 +375,16 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	if backlog {
 		next = sooner(next, now.Add(backlogDelay))
 	}
-	if err := service.complete(ctx, due, cursor, next); err != nil {
-		return queued, err
+	return queued, unlessGone(service.cursors.Complete(ctx, due.DuePoll, cursor, next, due.owner))
+}
+
+// unlessGone passes over what the store says of a claim that is no longer held:
+// the workflow was deactivated while it was polled, and nothing was written.
+func unlessGone(err error) error {
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil
 	}
-	return queued, nil
+	return err
 }
 
 // pollTimes reads when a claimed trigger polls. Rules that cannot run are
@@ -359,15 +439,16 @@ func sooner(left, right time.Time) time.Time {
 	return left
 }
 
-func (service *Service) complete(ctx context.Context, due repository.DuePoll, cursor string, next time.Time) error {
-	return service.cursors.Complete(ctx, due, cursor, next, service.workerID)
-}
-
 // postpone ends a poll that failed with failure, and returns it: its cursor and
 // its last poll stay as they are, and the next one tries again from there. What
-// kind of failure it was is kept for the editor; the log has the rest.
-func (service *Service) postpone(ctx context.Context, due repository.DuePoll, next time.Time, failure error) error {
-	_ = service.cursors.Postpone(ctx, due, next, service.workerID, triggerproblem.Of(failure))
+// kind of failure it was is kept for the editor; the log has the rest. A poll that
+// was cut off by the end of the server has not failed, and stays due.
+func (service *Service) postpone(ctx context.Context, due claimed, next time.Time, failure error) error {
+	if ctx.Err() != nil {
+		_ = service.cursors.Release(context.WithoutCancel(ctx), due.DuePoll, due.owner)
+		return failure
+	}
+	_ = service.cursors.Postpone(ctx, due.DuePoll, next, due.owner, triggerproblem.Of(failure))
 	return failure
 }
 
@@ -381,24 +462,47 @@ func queueProblem(err error) error {
 	return triggerproblem.As(problem, fmt.Errorf("queue polled execution: %w", err))
 }
 
-// Start looks for due polls on an interval until the context is cancelled.
+// Start looks for due polls on an interval until the context is cancelled or Close
+// is called.
 func (service *Service) Start(ctx context.Context) {
+	ctx, service.stop = context.WithCancel(ctx)
+	service.stopped = make(chan struct{})
 	ticker := time.NewTicker(service.interval)
-	var running sync.WaitGroup
 	var queued atomic.Int64
 	go func() {
+		defer close(service.stopped)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := panics.Catch(service.logger, "the poller", func() error { return service.startDue(ctx, &running, &queued) }); err != nil && ctx.Err() == nil {
+				if err := panics.Catch(service.logger, "the poller", func() error { return service.startDue(ctx, &service.running, &queued) }); err != nil && ctx.Err() == nil {
 					service.logger.Error("poller tick", "error", err)
 				}
 			}
 		}
 	}()
+}
+
+// Close ends every fetch and waits for the polls that store what they read. It has
+// begun already if Start's context ended.
+func (service *Service) Close() {
+	if service.stop == nil {
+		return
+	}
+	service.stop()
+	ended := make(chan struct{})
+	go func() {
+		<-service.stopped
+		service.running.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(stopWithin):
+		service.logger.Warn("polls were still storing what they read when the server stopped")
+	}
 }
 
 func findNode(document workflow.Document, nodeID string) (workflow.Node, bool) {

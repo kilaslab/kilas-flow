@@ -1227,6 +1227,7 @@ func run(args []string) error {
 			},
 			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
+			Places:          pollPlaces(memory, outboundPolicy(cfg.Outbound).MaxResponseBytes),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
 		})
@@ -1234,6 +1235,8 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Before the database closes, like the consumers below.
+		defer pollService.Close()
 		// Triggers that hold a subscription at a message broker open. Close,
 		// deferred here, waits for the messages being stored and gives the
 		// leases back before the database closes; it begins at the signal.

@@ -22,7 +22,7 @@ type memoryCursors struct {
 	complete []string
 }
 
-func (store *memoryCursors) ClaimDue(context.Context, time.Time, string, time.Duration) ([]repository.DuePoll, error) {
+func (store *memoryCursors) ClaimDue(context.Context, time.Time, string, time.Duration, ...string) ([]repository.DuePoll, error) {
 	if len(store.due) == 0 {
 		return nil, nil
 	}
@@ -38,6 +38,15 @@ func (store *memoryCursors) Complete(_ context.Context, due repository.DuePoll, 
 
 func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, _ time.Time, _ string, problem triggerproblem.Code) error {
 	store.complete = append(store.complete, due.Cursor.ID+" postponed: "+string(problem))
+	return nil
+}
+
+func (store *memoryCursors) Extend(context.Context, repository.DuePoll, time.Time, string) (bool, error) {
+	return true, nil
+}
+
+func (store *memoryCursors) Release(_ context.Context, due repository.DuePoll, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+" released")
 	return nil
 }
 
@@ -191,10 +200,10 @@ type lockedCursors struct {
 	claimed []time.Time
 }
 
-func (store *lockedCursors) ClaimDue(ctx context.Context, now time.Time, worker string, lease time.Duration) ([]repository.DuePoll, error) {
+func (store *lockedCursors) ClaimDue(ctx context.Context, now time.Time, worker string, lease time.Duration, without ...string) ([]repository.DuePoll, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	due, err := store.memoryCursors.ClaimDue(ctx, now, worker, lease)
+	due, err := store.memoryCursors.ClaimDue(ctx, now, worker, lease, without...)
 	if len(due) > 0 {
 		store.claimed = append(store.claimed, now)
 	}
