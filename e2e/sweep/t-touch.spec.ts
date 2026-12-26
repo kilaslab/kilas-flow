@@ -124,7 +124,7 @@ scene('form-and-chat-on-a-phone', async (h) => {
 	const chat = flow('Toko chat', [
 		n('c', 'When chat message received', 'chatTrigger', 0, 0, { public: true, options: { title: 'Toko Maju', responseMode: 'streaming' } }),
 		n('a', 'Assistant', 'agent', 300, 0, { prompt: '{{ $json.chatInput }}', systemMessage: 'x' }),
-		{ ...n('o', 'Model', 'openAiChatModel', 300, 200, { model: 'gpt-4o', baseUrl: `http://127.0.0.1:${port}` }), ...(cred ? { credentials: { openAiApi: { id: (cred as any).id, name: 'AI' } } } : {}) } as any
+		{ ...n('o', 'Model', 'openAiChatModel', 300, 200, { model: 'gpt-4o', baseUrl: `http://127.0.0.1:${port}` }), ...(cred ? { credentials: { openAiApi: (cred as any).id } } : {}) } as any
 	], [wire('c', 'a'), { id: 'x', kind: 'ai_languageModel', source: { nodeId: 'o', port: 'ai_languageModel' }, target: { nodeId: 'a', port: 'ai_languageModel' } }]);
 	const phone = async (width = 375, height = 667) => { const c = await h.page.context().browser()!.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale: 'id-ID' }); const p = await c.newPage(); h.watch(p, 'phone '); return p; };
 	await h.step('chat dock in the editor, long streamed answer', async () => {

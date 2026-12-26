@@ -32,7 +32,7 @@ scene('pic-copy', async (h) => {
 	await p.keyboard.press('ControlOrMeta+d');
 	await p.waitForTimeout(600);
 	const doc = await h.save(id);
-	h.log(JSON.stringify(doc.nodes.map((x: any) => [x.id, x.name, x.parameters.url])));
+	h.log(JSON.stringify(doc.nodes.map((x: any) => [x.id, x.name, x.parameters?.url])));
 	const copy = doc.nodes.find((x: any) => x.id !== 't' && x.type.endsWith('httpRequest'));
 	await h.clear();
 	if (copy) await h.node(copy.id).click();
@@ -62,15 +62,11 @@ scene('pic-network', async (h) => {
 scene('pic-merge', async (h) => {
 	const p = h.page;
 	await small(h);
-	const id = await h.make(flow('Join customers', [n('m', 'Manual Trigger', 'manual', 0, 0), n('a', 'Orders', 'set', 220, -90), n('b', 'Customers', 'set', 220, 90), n('g', 'Merge', 'merge', 460, 0, { mode: 'combineByFields', joinMode: 'keepNonMatches', fieldsToMatch: 'email' }), n('q', 'Merge by position', 'merge', 460, 200, { mode: 'combineByPosition' })], [wire('m', 'a'), wire('m', 'b'), wire('a', 'g', 'main', 'input1'), wire('b', 'g', 'main', 'input2')]));
+	const id = await h.make(flow('Join customers', [n('m', 'Manual Trigger', 'manual', 0, 0), n('a', 'Orders', 'set', 220, -90, { assignments: { assignments: [{ id: '1', name: 'email', type: 'string', value: 'rina@example.com' }] } }), n('b', 'Customers', 'set', 220, 90, { assignments: { assignments: [{ id: '1', name: 'email', type: 'string', value: 'budi@example.com' }] } }), n('g', 'Merge', 'merge', 460, 0, { mode: 'combineByFields', joinMode: 'keepNonMatches', fieldsToMatch: 'email' })], [wire('m', 'a'), wire('m', 'b'), wire('a', 'g', 'main', 'input1'), wire('b', 'g', 'main', 'input2')]));
 	await h.open(id);
 	await h.node('g').click();
 	await p.waitForTimeout(500);
 	await h.shot('merge-fields');
-	h.log((await p.getByTestId('node-inspector').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-	await h.node('q').click();
-	await p.waitForTimeout(500);
-	await h.shot('merge-position');
 	h.log((await p.getByTestId('node-inspector').innerText()).replace(/\s+/g, ' ').slice(0, 900));
 });
 
@@ -79,9 +75,9 @@ scene('pic-row-limit', async (h) => {
 	await small(h);
 	const server = await startServer({ stubEndpoint: '127.0.0.1:5432' });
 	const api = (m: string, path: string, b?: unknown, w = 200) => apiJson(server.baseURL, m, path, b, w);
-	const c = await api('POST', '/credentials', { name: 'Shop database', type: 'postgres', fields: { host: '127.0.0.1', port: '5432', database: 'kilasflow', user: 'kilas', password: 'hunter2', sslMode: 'disable', ssl: 'disable', sslmode: 'disable' } }, 201);
+	const c = await api('POST', '/credentials', { name: 'Shop database', type: 'postgres', fields: { host: '127.0.0.1', port: '5432', database: 'kilasflow', user: 'kilas', password: 'hunter2', sslMode: 'disable' } }, 201);
 	h.log(JSON.stringify(c.fields));
-	const id = (await api('POST', '/workflows', flow('Export orders', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('q', 'Read orders', 'postgres', 240, 0, { operation: 'executeQuery', query: 'SELECT n AS id, n * 1000 AS total FROM generate_series(1, 12000) AS n' }, 2), credentials: { postgres: { id: c.id, name: c.name } } } as any], [wire('m', 'q')]), 201)).id;
+	const id = (await api('POST', '/workflows', flow('Export orders', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('q', 'Read orders', 'postgres', 240, 0, { operation: 'executeQuery', query: 'SELECT n AS id, n * 1000 AS total FROM generate_series(1, 12000) AS n' }, 2), credentials: { postgres: c.id } } as any], [wire('m', 'q')]), 201)).id;
 	await p.goto(`${server.baseURL}/app/workflows/${id}`);
 	await p.getByTestId('toolbar-run').click();
 	await p.waitForTimeout(4000);

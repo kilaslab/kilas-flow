@@ -41,7 +41,7 @@ scene('credential-secret-kept', async (h) => {
 	const c = await h.api('POST', '/credentials', { name: 'Header', type: 'httpHeaderAuth', fields: { name: 'X-Key', value: 'first-secret' }, allowedDomains: ['127.0.0.1'] }, 201);
 	const pg = await h.api('POST', '/credentials', { name: 'Database', type: 'postgres', fields: { host: '127.0.0.1', port: '1', database: 'x', user: 'u', password: 'p' } }, 201).catch((e) => h.log(String(e)));
 	void pg;
-	const id = await h.make(flow('Uses it', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('h', 'HTTP Request', 'httpRequest', 240, 0, { url: h.stub.url('/ok'), method: 'GET', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' }), credentials: { httpHeaderAuth: { id: c.id, name: c.name } } } as any], [wire('m', 'h')]));
+	const id = await h.make(flow('Uses it', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('h', 'HTTP Request', 'httpRequest', 240, 0, { url: h.stub.url('/ok'), method: 'GET', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' }), credentials: { httpHeaderAuth: c.id } } as any], [wire('m', 'h')]));
 	void id;
 	await p.goto(`${h.base}/credentials`);
 	const open = async (name: string) => {

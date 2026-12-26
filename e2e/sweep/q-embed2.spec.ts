@@ -23,7 +23,7 @@ scene('embed-expired-from-the-start', async (h) => {
 
 scene('embed-credentials-after-renewal', async (h) => {
 	const one = await h.api('POST', '/credentials', { name: 'CRM milik toko', type: 'httpHeaderAuth', fields: { name: 'X-Key', value: 'a' }, allowedDomains: ['127.0.0.1'] }, 201);
-	const id = await h.make(flow('Creds', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('h', 'HTTP Request', 'httpRequest', 240, 0, { url: h.stub.url('/ok'), method: 'GET', authentication: 'httpHeaderAuth' }), credentials: { httpHeaderAuth: { id: one.id, name: one.name } } } as any], [wire('m', 'h')]));
+	const id = await h.make(flow('Creds', [n('m', 'Manual Trigger', 'manual', 0, 0), { ...n('h', 'HTTP Request', 'httpRequest', 240, 0, { url: h.stub.url('/ok'), method: 'GET', authentication: 'httpHeaderAuth' }), credentials: { httpHeaderAuth: one.id } } as any], [wire('m', 'h')]));
 	const good = await mint(h, { workflowId: id });
 	const { page, frames } = await openHost(h, [{ kind: 'editor', id, session: { ...good, token: 'kfe1.aaaa.bbbb' } }]);
 	await page.waitForTimeout(3000);

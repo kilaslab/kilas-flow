@@ -48,6 +48,9 @@ export async function startStub({ bindHost = '127.0.0.1' }: { bindHost?: string 
 				headers: { ...request.headers },
 				body: Buffer.concat(chunks).toString('utf-8')
 			});
+			// Lab only: a host page of the scene that runs, see sweep/host.ts.
+			const customer = (globalThis as any).__customer?.get(request.headers.host);
+			if (url.pathname.startsWith('/customer/') && customer) return void customer(url.pathname.replace('/customer/', ''), response);
 			if (url.pathname === '/host') {
 				response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
 				response.end(hostPage());

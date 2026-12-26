@@ -30,7 +30,11 @@ test('an editor opened with an ended session has everything once the host renews
 		name: 'Renewed',
 		nodes: [
 			step('manual', 'Manual Trigger', 'manual', 0),
+<<<<<<< HEAD
 			step('http', 'Call API', 'httpRequest', 240, { parameters: { method: 'GET', url: 'https://example.com', authentication: 'httpHeaderAuth' }, credentials: { httpHeaderAuth: { id: credential.id, name: 'Shop key' } } })
+=======
+			step('http', 'Call API', 'httpRequest', 240, { parameters: { method: 'GET', url: 'https://example.com', authentication: 'httpHeaderAuth' }, credentials: { httpHeaderAuth: credential.id } })
+>>>>>>> fix/hunt-ui2
 		],
 		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'http', port: 'main' } }],
 		settings: {}
@@ -56,7 +60,11 @@ test('the run list and the data table read again when the host renews the sessio
 	await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, id));
 	const runs = await createEmbedSession(server.baseURL, { workflowId: id, origin: stub.origin, scopes: ['workflow:read'] });
 	let frame = await open(page, server, stub, { workflow: id, surface: 'executions' }, { ...runs, token: ENDED });
+<<<<<<< HEAD
 	await expect(frame.getByRole('alert')).toBeVisible({ timeout: 30_000 });
+=======
+	await expect(frame.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 30_000 });
+>>>>>>> fix/hunt-ui2
 	await renew(page, server, { token: runs.token, scopes: runs.scopes });
 	await expect(frame.getByTestId('embed-execution-row')).toHaveCount(1);
 
