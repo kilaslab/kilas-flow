@@ -12,9 +12,12 @@
 // module graph this product does not otherwise have into the image that serves
 // it. See the FEAT-yxwyav ticket for the decision and its evidence.
 //
-// The revisions below are the legacy (handshake) ones: 2025-11-25, 2025-06-18
-// and 2025-03-26 describe tools/list and tools/call identically, so a server
-// that implements the handshake implements all three. The modern revisions
+// The revisions below are the legacy (handshake) ones: 2025-11-25, 2025-06-18,
+// 2025-03-26 and 2024-11-05 describe tools/list and tools/call alike, and what
+// the later ones added to an answer is extra members an older client passes
+// over, so a server that implements the handshake implements all four. A client
+// that knows only the oldest disconnects when it is answered with another. The
+// modern revisions
 // (2026-07-28 and later) carry version, identity and capabilities as per-request
 // `_meta` and drop the handshake entirely; that is out of scope for this ticket,
 // and a modern client probing with `server/discover` gets the method-not-found
@@ -40,7 +43,7 @@ const JSONRPCVersion = "2.0"
 // first. A client asking for one of them has its own version echoed back, which
 // is what version negotiation requires; a client asking for anything else is
 // answered with the newest of these.
-var SupportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26"}
+var SupportedVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // JSON-RPC error codes, as the specification defines them.
 const (

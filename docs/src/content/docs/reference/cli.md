@@ -1022,8 +1022,8 @@ kilasflow mcp serve --tools agent   # only the tools an agent needs to build and
 - **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
   over rather than runs the server. Their lists and texts from a run are cut short, and
   `meta.open` is the page of the editor that shows the workflow or the run.
-- It speaks protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26`, with tools only:
-  no resources, prompts or sampling.
+- It speaks protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`, with
+  tools only: no resources, prompts or sampling.
 - `readOnlyHint` marks a tool that only reads, and `destructiveHint` one that destroys,
   publishes or overwrites. `api` always has the second.
 
