@@ -778,9 +778,11 @@ func (f mcpFlag) schema() map[string]any {
 		property["type"] = "number"
 	case mcpFlagDuration:
 		// The flag takes what time.ParseDuration takes, so the schema says
-		// string rather than inventing a unit the CLI does not accept.
+		// string rather than inventing a unit the CLI does not accept. The
+		// usage (durationFlag) says how one is written; the backquotes in it
+		// are for the usage text.
 		property["type"] = "string"
-		property["description"] = f.usage + " (a Go duration, such as 30s or 5m)"
+		property["description"] = strings.ReplaceAll(f.usage, "`", "")
 	case mcpFlagList:
 		property["type"] = "array"
 		items := map[string]any{"type": "string"}

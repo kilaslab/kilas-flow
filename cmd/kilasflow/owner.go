@@ -133,6 +133,18 @@ func bootstrapAccount(ctx context.Context, cfg config.Auth, tenantID string, sto
 			"variable", cfg.BootstrapPasswordEnv)
 		return nil
 	}
+	// Held to what the setup page and -create-owner ask. As with no password, the
+	// server starts without the account rather than not at all: it asks for its
+	// owner in the log, and the settings can be put right and tried again.
+	if !isAddress(email) {
+		log.Warn("auth.bootstrap_email is not an email address; no account was created", "email", email)
+		return nil
+	}
+	if len([]rune(password)) < minOwnerPassword {
+		log.Warn(fmt.Sprintf("the first account's password needs at least %d characters; no account was created", minOwnerPassword),
+			"variable", cfg.BootstrapPasswordEnv)
+		return nil
+	}
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return err
@@ -269,7 +281,7 @@ func announceSignIn(ctx context.Context, cfg config.Config, signIn *signin.Gate,
 // so it asks for no code.
 func createOwnerAccount(ctx context.Context, cfg config.Auth, store *repository.GORMAuthStore, email string, in *os.File, out io.Writer) error {
 	email = repository.NormalizeEmail(email)
-	if name, host, found := strings.Cut(email, "@"); !found || name == "" || host == "" || strings.ContainsAny(email, " \t") {
+	if !isAddress(email) {
 		return fmt.Errorf("-create-owner takes an email address, not %q", email)
 	}
 	hash, err := readNewPassword(in, out)
@@ -307,6 +319,12 @@ func createOwnerAccount(ctx context.Context, cfg config.Auth, store *repository.
 		_, _ = fmt.Fprintln(out, "auth.enabled is false, so it does not yet: remove that setting and restart it.")
 	}
 	return nil
+}
+
+// isAddress is the setup page's rule for the address an owner signs in with.
+func isAddress(email string) bool {
+	name, host, found := strings.Cut(email, "@")
+	return found && name != "" && host != "" && !strings.ContainsAny(host, "@") && !strings.ContainsAny(email, " \t\r\n")
 }
 
 // resetAccountPassword is the -reset-password pass, the way back in for an

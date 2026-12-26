@@ -76,7 +76,7 @@ func registerNodeOptionsFlags(fs *flag.FlagSet) any {
 	flags := &nodeOptionsFlags{params: newPairFlags()}
 	fs.StringVar(&flags.property, "property", "", "the property to load, by its key (required)")
 	fs.StringVar(&flags.version, "version", "", "node type version; defaults to the registered one")
-	fs.StringVar(&flags.mode, "mode", "", "for a resource locator, the mode whose list to load")
+	fs.StringVar(&flags.mode, "mode", "", "for a resource locator, the mode whose list to load; defaults to the first mode that has one")
 	fs.StringVar(&flags.credentialID, "credential", "", "credential id to resolve against, from your own tenant")
 	fs.Var(flags.params, "param", "set one node parameter the property's options depend on, as name=value; the value is sent as a string (repeatable)")
 	fs.StringVar(&flags.parameters, "parameters", "", "the node's parameters as a JSON object, @<file>, or - to read stdin; a --param of the same name overrides it")

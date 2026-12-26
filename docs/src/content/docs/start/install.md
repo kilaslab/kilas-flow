@@ -108,8 +108,8 @@ docker compose exec kilasflow /app/kilasflow -create-owner you@example.com
 ```
 
 In a script, set `KILASFLOW_AUTH_BOOTSTRAP_EMAIL` and `KILASFLOW_BOOTSTRAP_PASSWORD` in
-`.env` before the first start. They do nothing once the server has an account, so take
-the password out again.
+`.env` before the first start. The password needs at least 8 characters. They do nothing
+once the server has an account, so take the password out again.
 
 ### A lost password
 

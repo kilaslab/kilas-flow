@@ -347,7 +347,8 @@ remove.
 `KILASFLOW_AUTH_BOOTSTRAP_PASSWORD_ENV` (string). Default: `KILASFLOW_BOOTSTRAP_PASSWORD`.
 
 Names the variable holding the first account's
-password. The password never comes from the file, and it is used once.
+password, which needs at least 8 characters. The password never comes
+from the file, and it is used once.
 
 ### auth.operator_key_env
 

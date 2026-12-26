@@ -2,10 +2,12 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -354,6 +356,45 @@ func TestAgentWordsNameTheToolsOfTheSet(t *testing.T) {
 	}
 }
 
+// Every failure a tool of the set can answer with says what to do next in terms
+// of the set. A tool it names and does not offer is a call that is refused.
+func TestTheAdviceToAgentsNamesTheirTools(t *testing.T) {
+	offered := map[string]bool{}
+	for _, tool := range mcpAgentTools {
+		offered[mcpToolName(tool.path)] = true
+	}
+	every := map[string]bool{}
+	for _, verb := range registry() {
+		every[mcpToolName(verb.Path)] = true
+	}
+	check := func(where, message string) {
+		for _, word := range regexp.MustCompile(`[a-z_]+`).FindAllString(message, -1) {
+			if strings.Contains(word, "_") && every[word] && !offered[word] {
+				t.Errorf("%s names %s, which agents don't have: %s", where, word, message)
+			}
+		}
+		if strings.Contains(message, "'s the ") {
+			t.Errorf("%s reads badly: %s", where, message)
+		}
+	}
+
+	for _, tool := range mcpAgentTools {
+		verb, found := lookupVerb(registry(), tool.path)
+		if !found {
+			t.Fatalf("no verb %q", tool.path)
+		}
+		for code := range nextActions {
+			check(tool.path+" "+code, mcpFailureMessage(&ExitError{ErrCode: code, Message: "it failed"}, verb, true))
+		}
+	}
+
+	describe, _ := lookupVerb(registry(), "node describe")
+	unknown := &ExitError{ErrCode: "not_found", Message: "no node type", Next: "run `kilasflow node list` for the catalogue"}
+	if got := mcpFailureMessage(unknown, describe, true); !strings.Contains(got, "node_search") {
+		t.Errorf("an unknown node type is answered with %q, want node_search named", got)
+	}
+}
+
 func TestAKeysPowersAreSaidInWords(t *testing.T) {
 	for _, scopes := range [][]any{{"workflow:read"}, {"workflow:write", "workflow:run"}} {
 		powers := strings.Join(agentPowers(map[string]any{"scopes": scopes}), "; ")
@@ -363,6 +404,40 @@ func TestAKeysPowersAreSaidInWords(t *testing.T) {
 	}
 	if powers := strings.Join(agentPowers(map[string]any{"scopes": []any{"workflow:write", "workflow:activate"}}), "; "); !strings.Contains(powers, "switch on and off the workflows made with this key") {
 		t.Errorf("a key that may activate is told %s", powers)
+	}
+}
+
+// The rows a Data table step read are in the trace once, and not on the step
+// itself: its output there is their ids.
+func TestTheRowsOfADataTableStepAreShown(t *testing.T) {
+	row := func(from string) string {
+		return `{"json":{"id":1,"who":"Ada"},"pairedItem":{"sourceNodeId":"start","from":[{"nodeId":"` + from + `"}]}}`
+	}
+	step := func(node, output, input string) string {
+		return `{"nodeId":"` + node + `","status":"succeeded","input":{"main":[` + input + `]},"output":` + output + `}`
+	}
+	summary := `{"datastore":{"ids":[1],"rows":1}}`
+	run := func(output string, steps ...string) string {
+		return `{"ok":true,"data":{"id":"exec_1","output":` + output + `,"nodeRuns":[` + strings.Join(steps, ",") + `]}}`
+	}
+
+	// Another step follows, which leaves the fields out.
+	got := agentAnswer("exec get", run(`{"shape":[[{"json":{"n":1}}]]}`,
+		step("start", `[[{"json":{"asked":true}}]]`, ""),
+		step("table", summary, `{"json":{"asked":true},"pairedItem":{"from":[{"nodeId":"start"}]}}`),
+		step("shape", `[[{"json":{"n":1}}]]`, row("table"))))
+	if strings.Count(got, `"who":"Ada"`) != 1 {
+		t.Errorf("the rows are shown %d times, want once: %s", strings.Count(got, `"who":"Ada"`), got)
+	}
+	if strings.Count(got, `"asked":true`) != 1 || strings.Count(got, `"n":1`) != 1 {
+		t.Errorf("another step's data is repeated: %s", got)
+	}
+
+	// It is the last step.
+	got = agentAnswer("run", run(`{"table":[[`+row("start")+`]],"other":[[{"json":{"n":1}}]]}`,
+		step("other", `[[{"json":{"n":1}}]]`, ""), step("table", summary, "")))
+	if strings.Count(got, `"who":"Ada"`) != 1 || strings.Count(got, `"n":1`) != 1 {
+		t.Errorf("want the rows of the last step once, and nothing twice: %s", got)
 	}
 }
 
@@ -411,6 +486,68 @@ func TestARunWithTooMuchDataIsShownWithoutIt(t *testing.T) {
 	}
 	if len(asked) != 2 {
 		t.Errorf("asked %q, want the run and then the run without its data", asked)
+	}
+}
+
+func TestAToolsAnswerIsWhole(t *testing.T) {
+	answer := func(items int) string {
+		list := make([]any, items)
+		for index := range list {
+			list[index] = map[string]any{"order": index, "note": strings.Repeat("n", 40)}
+		}
+		text, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{
+			"status": "succeeded", "executionId": "exec_1", "result": map[string]any{"orders": list, "text": strings.Repeat("t", 5000)},
+		}})
+
+		return text
+	}
+	if whole := agentAnswer("tool call", answer(50)); strings.Contains(whole, "not shown") || !strings.Contains(whole, `"order":49`) {
+		t.Errorf("an answer of 50 rows is cut: %s", whole)
+	}
+	cut := agentAnswer("tool call", answer(20_000))
+	if len(cut) > agentAnswerMax || !strings.Contains(cut, "… 19900 more not shown") || !strings.Contains(cut, "… 3500 more characters not shown") {
+		t.Errorf("an answer of 20,000 rows takes %d bytes, want at most %d, and it said how much is left out", len(cut), agentAnswerMax)
+	}
+}
+
+func TestAnAnswerNestedTooDeepToCutIsLeftOut(t *testing.T) {
+	var nested any = strings.Repeat("v", 50)
+	for range 4 {
+		level := map[string]any{}
+		for index := range 14 {
+			level[strconv.Itoa(index)] = nested
+		}
+		nested = level
+	}
+	answer, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{"status": "succeeded", "executionId": "exec_1", "result": nested}})
+	cut := agentAnswer("tool call", answer)
+	if len(cut) > agentAnswerMax || !strings.Contains(cut, "not shown") || !strings.Contains(cut, `"executionId":"exec_1"`) {
+		t.Errorf("the answer takes %d bytes, want at most %d, with the run it came from", len(cut), agentAnswerMax)
+	}
+}
+
+// An answer that is still too long is cut again, and what it says is missing is
+// missing from the whole.
+func TestAnAnswerCutTwiceCountsFromTheWhole(t *testing.T) {
+	fields, steps := map[string]any{}, make([]any, 100)
+	for index := range 250 {
+		fields[fmt.Sprintf("f%03d", index)] = 1
+	}
+	fields["書"] = 1
+	for index := range steps {
+		steps[index] = map[string]any{"nodeId": index}
+	}
+	var value any = map[string]any{"list": slices.Repeat([]any{1}, 1000), "text": strings.Repeat("é", 5000), "fields": fields, "nodeRuns": steps}
+	value = cutRunData(value, runCut{items: 100, text: 1500, fields: 200, steps: 40})
+	value = cutRunData(value, runCut{items: 5, text: 200, fields: 40, steps: 10})
+	said, err := encodeAnswer(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"… 995 more not shown"`, "é… 4800 more characters not shown", `"…":"… 211 more fields not shown"`, `"… 90 more steps not shown"`} {
+		if strings.Count(said, want) != 1 {
+			t.Errorf("the answer does not say %q once: %s", want, said)
+		}
 	}
 }
 

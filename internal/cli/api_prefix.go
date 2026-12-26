@@ -28,6 +28,11 @@ func normalizeBaseURL(base string) (string, error) {
 		return "", usageError("no server URL: pass --url or set %s", envURLVar)
 	}
 
+	// Before the parser, which reads the host of "localhost:8080" as a scheme and
+	// trips over the colon of "127.0.0.1:8080".
+	if !strings.Contains(trimmed, "://") {
+		return "", usageError("invalid server URL %q: start it with http:// or https://, as in http://127.0.0.1:8080", trimmed)
+	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil {
 		return "", usageError("invalid server URL %q: %v", trimmed, err)
