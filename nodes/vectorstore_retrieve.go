@@ -2,7 +2,10 @@ package nodes
 
 import (
 	"fmt"
+	"maps"
 
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -87,4 +90,56 @@ func retrieveDescriptor(ir workflow.IRNode, input workflow.NodeInput, fields map
 	}
 	fields["kind"] = vectorStoreSourceKind
 	return workflow.NodeOutput{[]workflow.Item{{JSON: map[string]any{descriptorKey: fields}}}}, nil
+}
+
+// withStoreParameters runs a vector store node with the expressions in its
+// parameters read. Get many reads them for each item and searches once for
+// each; a store that is written to, or handed to the node that searches it, is
+// one store, read for the first item. Without an expression the node runs once
+// for all its items, as its parameters are the same for every one.
+//
+// run is given values, and must not look for expressions in them again: a value
+// may be data that looks like one.
+func withStoreParameters(ir workflow.IRNode, input workflow.NodeInput, request engine.Request, run func(ir workflow.IRNode, input workflow.NodeInput) (workflow.NodeOutput, error)) (workflow.NodeOutput, error) {
+	if !holdsExpressionMarker(ir.Parameters) {
+		return run(ir, input)
+	}
+	items := input["main"]
+	if len(items) == 0 {
+		items = []workflow.Item{{JSON: map[string]any{}}}
+	}
+	read := func(index int) (workflow.IRNode, error) {
+		parameters, err := expression.Resolve(ir.Parameters, expressionContext(items[index], input, request, index))
+		if err != nil {
+			return ir, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		resolved := ir
+		resolved.Parameters = parameters
+		return resolved, nil
+	}
+	if vectorStoreModeOf(ir.Parameters) != VectorModeGetMany {
+		resolved, err := read(0)
+		if err != nil {
+			return nil, err
+		}
+		return run(resolved, input)
+	}
+	output := make([]workflow.Item, 0, len(items))
+	for index, item := range items {
+		resolved, err := read(index)
+		if err != nil {
+			return nil, err
+		}
+		alone := maps.Clone(input)
+		if alone == nil {
+			alone = workflow.NodeInput{}
+		}
+		alone["main"] = []workflow.Item{item}
+		found, err := run(resolved, alone)
+		if err != nil {
+			return nil, err
+		}
+		output = append(output, found[0]...)
+	}
+	return workflow.NodeOutput{output}, nil
 }

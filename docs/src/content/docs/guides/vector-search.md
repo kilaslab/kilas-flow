@@ -36,7 +36,7 @@ Use the same store node with another **Mode**:
 
 | Mode | What it is for |
 | --- | --- |
-| Get many | A step that searches. **Query** is the text to look for. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
+| Get many | A step that searches. **Query** is the text to look for. An expression in it is read for each item, and each item gets an answer of its own. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
 | Retrieve as tool | A tool of an **AI Agent**, which decides when to search. Say in **Tool description** what is in the collection. |
 | Retrieve | For the two nodes below. |
 
