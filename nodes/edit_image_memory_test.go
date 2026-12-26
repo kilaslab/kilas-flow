@@ -215,6 +215,7 @@ func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
 		"interlaced GIF":           {interlaced, 1.1},
 		"TIFF":                     {asTIFF(patternPicture(width, height, true)), 1.2},
 		"TIFF of 16 bits":          {asTIFF(image.NewNRGBA64(size)), 1.2},
+		"WebP with many tables":    {manyTablesWebP(), 1.1},
 		"BMP":                      {write(func(file io.Writer) error { return bmp.Encode(file, patternPicture(width, height, false)) }), 1.1},
 	} {
 		account := runmemory.New(1<<30, false).Account()
@@ -231,7 +232,7 @@ func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
 		asked := account.Data()
 		// Up to a fifth of what is taken is let go on the way, and more where a buffer grows.
 		letGo := 1.2
-		if strings.HasPrefix(name, "TIFF") {
+		if strings.HasPrefix(name, "TIFF") || strings.HasPrefix(name, "WebP") {
 			letGo = 2
 		}
 		if float64(taken) > letGo*float64(asked)+1<<20 || float64(asked) > test.most*float64(taken)+1<<20 {
@@ -383,6 +384,43 @@ func TestScalingAVeryNarrowPictureIsAskedFor(t *testing.T) {
 	}
 }
 
+// Only WebP without loss has tables that may take much more than its file.
+func TestWebPIsAskedForByItsKind(t *testing.T) {
+	webp := func(chunks ...string) storedFile {
+		file := []byte("RIFF\x00\x00\x00\x00WEBP")
+		for _, kind := range chunks {
+			file = binaryorder.LittleEndian.AppendUint32(append(file, kind...), 1000)
+			file = append(file, make([]byte, 1000)...)
+		}
+		return inMemory{bytes.NewReader(file)}
+	}
+	const each, group = 256_000, 2_700
+	for name, test := range map[string]struct {
+		file          storedFile
+		width, height int
+		want          int64
+	}{
+		"with loss":             {webp("VP8 "), 512, 512, 0},
+		"with loss, extended":   {webp("VP8X", "ICCP", "VP8 "), 512, 512, 0},
+		"without loss":          {webp("VP8L"), 512, 512, 2600*group + each},
+		"alpha without loss":    {webp("VP8X", "ALPH", "VP8 "), 512, 512, 2600*group + each},
+		"small":                 {webp("VP8L"), 8, 5, 4 * 53_000},
+		"no picture to be seen": {webp("VP8X"), 512, 512, 2600*group + 256*1020},
+	} {
+		config := image.Config{Width: test.width, Height: test.height}
+		if got := webpTables(test.file, config); got != test.want {
+			t.Errorf("%s: %d bytes, want %d", name, got, test.want)
+		}
+	}
+	account := runmemory.New(32<<20, false).Account()
+	defer account.Close()
+	ctx, _ := runmemory.Begin(t.Context(), account)
+	_, _, _, err := decodeImage(&stepMemory{ctx: ctx}, inMemory{bytes.NewReader(manyTablesWebP())}, "a.webp", false)
+	if !runmemory.Refused(err) || !strings.Contains(err.Error(), "JPEG") {
+		t.Errorf("%v, want a refusal that says what to use", err)
+	}
+}
+
 func TestJPEGHeaderSaysWhatDecodingTakes(t *testing.T) {
 	const unknown = 24
 	header := func(marker byte, colours ...byte) []byte {
@@ -418,4 +456,122 @@ func TestJPEGHeaderSaysWhatDecodingTakes(t *testing.T) {
 			t.Errorf("%s: %v bytes a pixel, want %v", name, got, test.want)
 		}
 	}
+}
+
+// bitWriter writes what a WebP picture is made of.
+type bitWriter struct {
+	out []byte
+	n   uint
+}
+
+func (w *bitWriter) put(v uint32, n int) {
+	for i := range n {
+		if w.n%8 == 0 {
+			w.out = append(w.out, 0)
+		}
+		w.out[len(w.out)-1] |= byte(v>>i&1) << (w.n % 8)
+		w.n++
+	}
+}
+
+// lengthOrder is the order that the format has the lengths of codes in.
+var lengthOrder = []int{17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+
+// tree: the first 1<<bits symbols of the alphabet, each with a code of so many bits.
+func (w *bitWriter) tree(bits, alphabet int) {
+	w.put(0, 1)
+	// code length codes: {bits}: 1 bit "0", 16: 2 bits "10", 18: 2 bits "11"
+	w.put(15, 4)
+	for _, c := range lengthOrder {
+		switch c {
+		case bits:
+			w.put(1, 3)
+		case 16, 18:
+			w.put(2, 3)
+		default:
+			w.put(0, 3)
+		}
+	}
+	w.put(0, 1) // all of the alphabet
+	left := 1 << bits
+	w.put(0, 1)
+	left--
+	for left > 0 {
+		if left >= 3 {
+			n := min(left, 6)
+			w.put(1, 2) // code 10, msb first
+			w.put(uint32(n-3), 2)
+			left -= n
+		} else {
+			w.put(0, 1)
+			left--
+		}
+	}
+	for rest := alphabet - 1<<bits; rest > 0; {
+		n := min(rest, 138)
+		if n < 11 {
+			panic(rest)
+		}
+		if r := rest - n; r > 0 && r < 11 {
+			n -= 11
+		}
+		w.put(3, 2)
+		w.put(uint32(n-11), 7)
+		rest -= n
+	}
+}
+
+// one writes a table of one symbol.
+func (w *bitWriter) one(symbol uint32) { w.put(1, 1); w.put(0, 1); w.put(1, 1); w.put(symbol, 8) }
+
+// manyTablesWebP is a picture of 200 by 200 pixels without loss, with as many tables as
+// it can have.
+func manyTablesWebP() []byte {
+	w := &bitWriter{}
+	const across, down = 50, 50
+	w.put(0x2f, 8)
+	w.put(4*across-1, 14)
+	w.put(4*down-1, 14)
+	w.put(0, 1)
+	w.put(0, 3)
+	w.put(0, 1) // no transform
+	w.put(1, 1)
+	w.put(11, 4) // colour cache
+	w.put(1, 1)  // meta
+	w.put(0, 3)
+	// the meta picture
+	w.put(0, 1)
+	w.tree(8, 280)
+	w.tree(8, 256)
+	w.one(0)
+	w.one(0)
+	w.one(0)
+	for i := range across * down {
+		for _, v := range []int{i & 255, i >> 8} {
+			for bit := 7; bit >= 0; bit-- {
+				w.put(uint32(v>>bit&1), 1)
+			}
+		}
+	}
+	for range across * down {
+		w.tree(11, 2328)
+		w.tree(8, 256)
+		w.tree(8, 256)
+		w.tree(8, 256)
+		w.one(0)
+	}
+	for range 16 * across * down { // literal pixels
+		w.put(0, 11)
+		w.put(0, 24)
+	}
+	if len(w.out)%2 == 1 {
+		w.out = append(w.out, 0)
+	}
+	var b bytes.Buffer
+	b.WriteString("RIFF")
+	_ = binaryorder.Write(&b, binaryorder.LittleEndian, uint32(12+len(w.out)))
+	b.WriteString("WEBPVP8L")
+	_ = binaryorder.Write(&b, binaryorder.LittleEndian, uint32(len(w.out)))
+	b.Write(w.out)
+	return b.Bytes()
 }

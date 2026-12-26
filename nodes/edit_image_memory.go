@@ -3,6 +3,7 @@ package nodes
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -78,6 +79,9 @@ func decodeImage(memory *stepMemory, file storedFile, name string, toEdit bool) 
 		canvas = canvasBytes(config.Width, config.Height)
 	}
 	if err := memory.take(most + canvas); err != nil {
+		if format == "webp" && webpTables(file, config) > 0 {
+			name += " (lossless WebP, which can take far more memory than PNG or JPEG)"
+		}
 		return nil, "", 0, noRoomForPicture(name, config.Width, config.Height, err)
 	}
 	memory.letGo(canvas)
@@ -121,15 +125,7 @@ func decodingBytes(file storedFile, config image.Config, format string) int64 {
 		// Up to the whole picture is unpacked in one piece, in a buffer that grows.
 		return each * pixels * 7 / 2
 	case "webp":
-		// The file is read whole. One without loss also has tables for its parts, which
-		// a small file can have many of.
-		kind := make([]byte, 4)
-		_, _ = file.ReadAt(kind, 12)
-		tables := int64(0)
-		if string(kind) != "VP8 " {
-			tables = min(140*file.Size(), 16<<20)
-		}
-		return file.Size() + 8*pixels + tables
+		return file.Size() + 8*pixels + webpTables(file, config)
 	case "png":
 		interlaced := make([]byte, 1)
 		_, _ = file.ReadAt(interlaced, 28)
@@ -140,6 +136,31 @@ func decodingBytes(file storedFile, config image.Config, format string) int64 {
 	default:
 		return each * pixels
 	}
+}
+
+// webpTables is the most that the tables of a WebP picture without loss take, or of
+// one whose alpha is without loss. A small file can ask for many of them. The decoder
+// allows 2,600 groups, one for 4 by 4 pixels at most, each of 2.7 KB and 16 bytes for
+// each symbol. The shortest way to name six symbols takes three bits.
+func webpTables(file storedFile, config image.Config) int64 {
+	packed, chunk := file.Size(), make([]byte, 8)
+	for at, chunks := int64(12), 0; chunks < 64; chunks++ {
+		if _, err := file.ReadAt(chunk, at); err != nil {
+			break
+		}
+		size := int64(binary.LittleEndian.Uint32(chunk[4:]))
+		kind := string(chunk[:4])
+		if kind == "VP8 " {
+			return 0
+		}
+		if kind == "ALPH" || kind == "VP8L" {
+			packed = min(size, packed)
+			break
+		}
+		at += 8 + size + size%2
+	}
+	groups := min(2600, (int64(config.Width)+3)/4*((int64(config.Height)+3)/4))
+	return min(groups*53_000, groups*2_700+256*packed)
 }
 
 // jpegBytes reads from the header of a JPEG picture how many bytes a pixel of it takes
