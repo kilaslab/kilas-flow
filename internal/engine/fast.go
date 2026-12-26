@@ -102,32 +102,28 @@ func (version fastVersion) mayPause(triggerNodeID string) bool {
 	return version.pauses && workflow.MayPause(version.ir, triggerNodeID)
 }
 
-// compiledStep is what a step of a compiled workflow takes beside its
-// parameters.
-const compiledStep = 3 << 10
+// What a step and a connection of a compiled workflow take beside what the author
+// wrote in them.
+const (
+	compiledStep       = 3 << 10
+	compiledConnection = 300
+)
 
-// newVersion is document as it runs, and compiled what came of compiling it.
+// newVersion is document as it runs: ir and refused are what came of compiling it.
 func newVersion(document workflow.Document, ir workflow.IR, refused error) fastVersion {
 	types := make(map[string]string, len(document.Nodes))
-	// The two have their own maps and lists and share their texts.
-	holds := make([][]workflow.Item, 0, 2+len(document.PinData))
-	nodes, steps := make([]workflow.Item, 0, len(document.Nodes)), make([]workflow.Item, 0, len(ir.Nodes))
+	// The steps to run have their own maps and lists, and share their texts with
+	// the document.
+	steps := make([]workflow.Item, 0, 2*len(document.Nodes))
 	for _, node := range document.Nodes {
 		types[node.ID] = node.Type
-		nodes = append(nodes, workflow.Item{JSON: node.Parameters})
+		steps = append(steps, workflow.Item{JSON: node.Parameters}, workflow.Item{JSON: node.Settings})
 	}
-	for _, step := range ir.Nodes {
-		steps = append(steps, workflow.Item{JSON: step.Parameters})
-	}
-	holds = append(holds, nodes, steps)
-	for _, pinned := range document.PinData {
-		holds = append(holds, pinned)
-	}
-	bytes, _ := new(runmemory.Data).Add(holds)
 	return fastVersion{
 		document: document, ir: ir, nodeTypes: types, refused: refused,
 		pauses: workflow.HasPauses(ir), saving: workflow.ReadExecutionSaving(document.Settings),
-		bytes: bytes + int64(len(document.Nodes))*compiledStep,
+		bytes: runmemory.Size(document) + runmemory.Copied(steps) +
+			int64(len(document.Nodes))*compiledStep + int64(len(document.Connections))*compiledConnection,
 	}
 }
 
