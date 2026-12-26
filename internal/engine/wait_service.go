@@ -1275,9 +1275,7 @@ func continuesAtLimit(wait repository.Wait) bool {
 // ChatWaitTimedOut reports whether the last question an execution asked the
 // chat went unanswered until its limit, after which the run goes on by
 // itself: no message of the visitor's is being answered by it, so the chat's
-// next message need not wait for it. An answer is refused from the deadline
-// on and the sweep settles only from it on, so when the wait was consumed
-// says which of the two consumed it.
+// next message need not wait for it.
 func (service *Service) ChatWaitTimedOut(ctx context.Context, tenant repository.TenantScope, executionID string) (bool, error) {
 	wait, err := service.executions.FindLastWaitOfMode(ctx, tenant, executionID, WaitModeChat)
 	if err != nil {
@@ -1286,7 +1284,7 @@ func (service *Service) ChatWaitTimedOut(ctx context.Context, tenant repository.
 		}
 		return false, fmt.Errorf("look up the last chat wait: %w", err)
 	}
-	return wait.ConsumedAt != nil && !wait.ConsumedAt.Before(wait.ExpiresAt), nil
+	return wait.TimedOut(), nil
 }
 
 // refuseSuspendInChild turns a wait inside a called sub-workflow into a clear
