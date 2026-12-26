@@ -155,6 +155,9 @@ has not ended cannot be retried (`409`).
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
 
+A sub-workflow that another one waits for ends at its own limit, or with the workflow that
+called it, whichever comes first.
+
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
 first. On a busy server, small runs go [before older ones with much
 data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).

@@ -196,3 +196,66 @@ func TestRequiredInputsAreReadFromTheDefinition(t *testing.T) {
 			counter.calls["Join"], counter.items["Join"])
 	}
 }
+
+// Execute Once is the first item of each input, as in n8n. The tools of an agent come
+// in over a port too, and none of them is left out.
+func TestExecuteOnceTakesTheFirstItemOfEachInput(t *testing.T) {
+	seen := map[string]int{}
+	several := func(count int) engine.ExecutorFunc {
+		return func(_ context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			items := make([]workflow.Item, count)
+			for index := range items {
+				items[index].JSON = map[string]any{"from": ir.ID, "index": index}
+			}
+			return workflow.NodeOutput{items}, nil
+		}
+	}
+	tool := startType("test.tool", "Tool")
+	tool.Outputs = []workflow.Port{{Name: "tool", Kind: workflow.ConnectionTool}}
+	reader := stepType("test.reader", "Reader")
+	reader.Inputs = append(reader.Inputs, workflow.Port{Name: "tool", Kind: workflow.ConnectionTool})
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.several", "Several"), tool, reader)
+	executors := withExecutors(t, map[string]engine.ExecutorFunc{
+		"test.start": several(3), "test.several": several(3), "test.tool": several(1),
+		"test.reader": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			for port, items := range input {
+				seen[port] = len(items)
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		},
+	})
+	once := map[string]any{"executeOnce": true}
+	ir := compileDoc(t, catalog, workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_once", Name: "Execute once",
+		Nodes: []workflow.Node{
+			{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+			{ID: "left", Name: "Left", Type: "test.several", TypeVersion: workflow.V(1)},
+			{ID: "right", Name: "Right", Type: "test.several", TypeVersion: workflow.V(1)},
+			{ID: "merge", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1), Settings: once},
+			{ID: "tool1", Name: "Tool 1", Type: "test.tool", TypeVersion: workflow.V(1)},
+			{ID: "tool2", Name: "Tool 2", Type: "test.tool", TypeVersion: workflow.V(1)},
+			{ID: "reader", Name: "Reader", Type: "test.reader", TypeVersion: workflow.V(1), Settings: once},
+		},
+		Connections: []workflow.Connection{
+			mainEdge("c1", "start", "main", "left"), mainEdge("c2", "start", "main", "right"),
+			{ID: "c3", Kind: workflow.ConnectionMain, Source: workflow.Endpoint{NodeID: "left", Port: "main"}, Target: workflow.Endpoint{NodeID: "merge", Port: "input1"}},
+			{ID: "c4", Kind: workflow.ConnectionMain, Source: workflow.Endpoint{NodeID: "right", Port: "main"}, Target: workflow.Endpoint{NodeID: "merge", Port: "input2"}},
+			mainEdge("c5", "merge", "main", "reader"),
+			{ID: "c6", Kind: workflow.ConnectionTool, Source: workflow.Endpoint{NodeID: "tool1", Port: "tool"}, Target: workflow.Endpoint{NodeID: "reader", Port: "tool"}},
+			{ID: "c7", Kind: workflow.ConnectionTool, Source: workflow.Endpoint{NodeID: "tool2", Port: "tool"}, Target: workflow.Endpoint{NodeID: "reader", Port: "tool"}},
+		},
+		Settings: map[string]any{},
+	})
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	for _, run := range result.NodeRuns {
+		if run.NodeID == "merge" && (len(run.Output) != 1 || len(run.Output[0]) != 2) {
+			t.Errorf("the Merge hands on %v, want the first item of each input", run.Output)
+		}
+	}
+	if seen["main"] != 1 || seen["tool"] != 2 {
+		t.Errorf("the node got %d items and %d tools, want 1 and both", seen["main"], seen["tool"])
+	}
+}
