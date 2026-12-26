@@ -956,6 +956,12 @@
       "canvas": true
     },
     {
+      "name": "a separator inside a placeholder",
+      "template": "{{ `${$json.a;}` }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
       "name": "a comment that never ends",
       "template": "{{ $json.a /* why }}",
       "server": "refuses",

@@ -32,13 +32,13 @@ An expression is JavaScript that computes one value:
 {{ ({ ...$json, sent: true }) }}
 ```
 
-Between `{ }`, a function may have `const` and `let`, `if` and `else`, and `return`:
+Between `{ }`, a function may have `const`, `let` and `var`, `if` and `else`, and `return`:
 
 ```
 {{ $json.rows.map(r => { const total = r.price * r.count; return `${r.name}: ${total}` }) }}
 ```
 
-These fail the node: loops, `var`, assignment (`=`, `+=`, `++`), the comma operator, `**`, `class`,
+These fail the node: loops, assignment (`=`, `+=`, `++`), the comma operator, `**`, `class`,
 `import`, `instanceof`, `this`, a parameter `(...all)`, `new` of anything else, and any name that is not
 on this page. Functions that change a list, such as `push`, are missing too: write `[...list, entry]`. A
 function that does not exist fails the node even in a branch of `? :` that is not taken.
@@ -74,6 +74,7 @@ Time grows only with the length of the text, so no pattern can hang a run.
 | Texts, lists and objects it makes and still holds | 128 MiB |
 | The value it hands back | 256 MiB |
 | Arrow functions that call each other | 10,000 operations deep |
+| Parameters and constants a function can read | 1,000 |
 | Depth of a value written as text or handed back | 10,000 levels |
 | Text that `repeat`, `padStart` and `padEnd` build | 16 MiB |
 | A regular expression | 64 KiB, or 100,000 parts with every `{n}` written out, and `{n}` up to 1,000 |

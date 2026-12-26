@@ -74,6 +74,8 @@ describe('validateExpressionShape, on what else JavaScript writes', () => {
 		expect(validateExpressionShape('{{ new Date($json.when).getTime() }}')).toBe(null);
 		expect(validateExpressionShape('{{ [...new Set($json.tags)].join() }}')).toBe(null);
 		expect(validateExpressionShape('{{ (() => { const twice = n => n * 2; if ($json.a) { return (twice(2)); } return 0; })() }}')).toBe(null);
+		expect(validateExpressionShape('{{ (() => { const all = x => [x]; return [...all(1), ...typeof ($json.a), ...$json.b.map(function (x) { return x })]; })() }}')).toBe(null);
+		expect(validateExpressionShape('{{ [...nope($json.a)] }}')).toContain('nope()');
 		expect(validateExpressionShape('{{ new URL($json.u) }}')).toContain('URL()');
 		expect(validateExpressionShape('{{ $nope($json.a) }}')).toContain('$nope(');
 	});

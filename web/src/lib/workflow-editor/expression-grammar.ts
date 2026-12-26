@@ -82,10 +82,10 @@ export function validateExpressionShape(text: string): string | null {
 	if (functions.length > 0) {
 		for (const body of expressionBodies(text)) {
 			const code = codeOf(body);
-			for (const [, name] of code.matchAll(/\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+			for (const [, name] of code.matchAll(/(?<!\.\.)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
 				if (!functions.includes(name)) return m.canvas_expression_unknown_function({ name });
 			}
-			for (const [, , name] of code.matchAll(/(^|[^\w$.)])([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+			for (const [, , name] of code.matchAll(/(^|\.\.\.|[^\w$.)])([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
 				if (KEYWORDS.has(name) || functions.includes(name)) continue;
 				// A name of the expression's own, a parameter or a constant, is read
 				// somewhere without being called.

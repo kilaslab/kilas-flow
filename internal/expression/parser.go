@@ -500,8 +500,8 @@ func parseNestedExpression(body string, around *parser) (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	for parser.accept(";") {
-		// One at the end changes nothing.
+	for templateDepth == 0 && parser.accept(";") {
+		// One at the end of all changes nothing.
 	}
 	if parser.peek().kind != tokenEOF {
 		if last := parser.tokens[max(parser.pos-1, 0)]; last.kind == tokenPunct && last.text == ";" {
