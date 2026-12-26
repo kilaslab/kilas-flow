@@ -24,6 +24,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: what `finally` throws** no longer reaches the `catch` of the same statement (`enterFinally` in `vm.go`).
 - **Fixed: bit operations and integer arrays** given numbers of 2^63 and more (`wrapFloat` in `runtime.go`).
 - **Fixed: zero times a negative number is `-0`** (`_mul` in `vm.go`).
+- **Fixed: `a < b < c`** and the like, with `in` and `instanceof` too, were read from right to left (`parseRelationalExpression` in `parser/expression.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests
