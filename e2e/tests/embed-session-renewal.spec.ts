@@ -70,3 +70,25 @@ test('the run list and the data table read again when the host renews the sessio
 	await renew(page, server, { token: table.token, scopes: table.scopes, datastoreId: store.id });
 	await expect(frame.getByRole('cell', { name: 'Rina' })).toBeVisible();
 });
+
+test('the host\'s save says whether there was something to save', async ({ page, server, stub }) => {
+	const { id } = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Host save', nodes: [step('manual', 'Manual Trigger', 'manual', 0)], connections: [], settings: {} });
+	const session = await createEmbedSession(server.baseURL, { workflowId: id, origin: stub.origin });
+	const frame = await open(page, server, stub, { workflow: id }, session);
+	const node = frame.locator('.svelte-flow__node[data-id="manual"]');
+	await node.click({ timeout: 30_000 });
+	const save = () =>
+		page.evaluate(
+			(origin) =>
+				new Promise<any>((resolve) => {
+					const requestId = `save-${Math.random()}`;
+					window.addEventListener('message', (event) => event.data?.requestId === requestId && resolve(event.data));
+					(document.querySelector('iframe') as HTMLIFrameElement).contentWindow!.postMessage({ type: 'kilasflow:command', requestId, command: 'save' }, origin);
+				}),
+			server.baseURL
+		);
+	expect(await save()).toMatchObject({ ok: true, saved: false, dirty: false, revision: 1 });
+	await node.press('ArrowRight');
+	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
+	expect(await save()).toMatchObject({ ok: true, saved: true, dirty: false, revision: 2 });
+});

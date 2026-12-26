@@ -232,6 +232,7 @@
 					replyHostCommand({ requestId: command.requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:write scope.' });
 					return;
 				}
+				const before = currentWorkflow?.latestVersion.id;
 				await editorInstance.saveDraft();
 				replyHostCommand(
 					saveError || saveConflict
@@ -242,7 +243,7 @@
 								message: saveError ?? undefined,
 								dirty: editorDirty
 							}
-						: { requestId: command.requestId, ok: true, saved: !editorDirty, dirty: editorDirty, revision: currentWorkflow?.latestVersion.revision }
+						: { requestId: command.requestId, ok: true, saved: currentWorkflow?.latestVersion.id !== before, dirty: editorDirty, revision: currentWorkflow?.latestVersion.revision }
 				);
 				return;
 			}
