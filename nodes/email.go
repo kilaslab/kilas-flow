@@ -37,9 +37,6 @@ import (
 	"time"
 	"unicode"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/mail"
@@ -1085,13 +1082,7 @@ func headerValue(headers []emailHeader, name string) string {
 // decodeEmailHeader decodes RFC 2047 encoded words on a best-effort basis: an
 // undecodable value crosses as itself rather than costing the message.
 func decodeEmailHeader(value string) string {
-	decoder := mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
-		if table := emailCharset(charset); table != nil {
-			return table.NewDecoder().Reader(input), nil
-		}
-		return nil, fmt.Errorf("unknown character set %q", charset)
-	}}
-	decoded, err := decoder.DecodeHeader(value)
+	decoded, err := new(mime.WordDecoder).DecodeHeader(value)
 	if err != nil {
 		return value
 	}
@@ -1120,12 +1111,8 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 				collectBodies(partBody, partType, partParameters, headerValue(partHeaders, "content-transfer-encoding"), parsed)
 				continue
 			}
-			// A text file sent with a message is not the message.
-			if disposition, _, _ := mime.ParseMediaType(headerValue(partHeaders, "content-disposition")); disposition == "attachment" {
-				continue
-			}
 			if partMedia, _, isText := strings.Cut(partType, "/"); isText && partMedia == "text" {
-				decoded := decodeCharset(decodeTransfer(partBody, headerValue(partHeaders, "content-transfer-encoding")), partParameters["charset"])
+				decoded := decodeTransfer(partBody, headerValue(partHeaders, "content-transfer-encoding"))
 				switch strings.ToLower(partType) {
 				case "text/plain":
 					if parsed.textPlain == "" {
@@ -1141,7 +1128,7 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 		return
 	}
 	if media, _, isText := strings.Cut(contentType, "/"); isText && media == "text" {
-		decoded := decodeCharset(decodeTransfer(body, transferEncoding), parameters["charset"])
+		decoded := decodeTransfer(body, transferEncoding)
 		switch strings.ToLower(contentType) {
 		case "text/plain":
 			parsed.textPlain = decoded
@@ -1180,36 +1167,6 @@ func splitMultipart(body []byte, boundary string) [][]byte {
 		segments = append(segments, body[start:])
 	}
 	return segments
-}
-
-// emailCharset is the table of a character set with one byte to a character,
-// nil for UTF-8 and for one this server does not read.
-func emailCharset(name string) encoding.Encoding {
-	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "iso-8859-1" || name == "latin1" {
-		// Mail programs say this and send Windows' own characters.
-		name = "windows-1252"
-	}
-	for _, table := range charmap.All {
-		if named, ok := table.(fmt.Stringer); ok && strings.ToLower(strings.ReplaceAll(named.String(), " ", "-")) == name {
-			return table
-		}
-	}
-	return nil
-}
-
-// decodeCharset reads text written in charset. Text that is UTF-8 whatever its
-// part says, or in a character set not known here, is left as it is.
-func decodeCharset(text, charset string) string {
-	table := emailCharset(charset)
-	if table == nil {
-		return text
-	}
-	decoded, err := table.NewDecoder().String(text)
-	if err != nil {
-		return text
-	}
-	return decoded
 }
 
 // decodeTransfer decodes one part's body by its transfer encoding, falling
