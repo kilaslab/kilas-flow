@@ -1787,8 +1787,13 @@ func httpToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters, issues := httpCurrentToKilas(legacy)
 		for index := range issues {
 			// "queryParameters.parameters[0]" and "jsonQuery" alike.
-			name, rest, _ := strings.Cut(issues[index].Field, ".")
-			if original, renamed := httpLegacyFields[name]; renamed {
+			field := issues[index].Field
+			name, rest, _ := strings.Cut(field, ".")
+			if field == "options.response.outputPropertyName" {
+				issues[index].Field = "dataPropertyName"
+			} else if field == "options.response.responseFormat" {
+				issues[index].Field = "responseFormat"
+			} else if original, renamed := httpLegacyFields[name]; renamed {
 				if rest != "" {
 					original += "." + strings.Replace(rest, "parameters[", "parameter[", 1)
 				}
@@ -1968,6 +1973,23 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 				parameters["outputPropertyName"] = name
 			}
 			break
+		}
+	}
+	if parameters["fullResponse"] != true {
+		switch parameters["responseFormat"] {
+		case "text":
+			if name := textOf(parameters["outputPropertyName"]); name != "" && name != "data" {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: "options.response.outputPropertyName",
+					Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions that read it", name),
+				})
+			}
+		case "file":
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.response.responseFormat",
+				Reason: "in n8n an item that gets a file keeps the fields it had, and here it holds the file alone: " +
+					"where a later node reads one of them from $json, read it from the node before this one, as $('Name').item.json.field",
+			})
 		}
 	}
 	for _, path := range [][]string{{"redirect", "redirect", "followRedirects"}, {"redirect", "followRedirects"}, {"followRedirects"}} {
@@ -4199,10 +4221,17 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 		} else if unit != nil {
 			parameters["unit"] = unit
 		}
+		if whole := textOf(parameters["unit"]); whole != "milliseconds" && options["isoString"] != true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "units",
+				Reason: fmt.Sprintf("n8n gives the time between the dates with its fraction (43.44 days), and this node gives whole %s (43): "+
+					"where the fraction matters, choose a smaller unit and divide", defaultString(whole, "days")),
+			})
+		}
 		if options["isoString"] == true {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "options.isoString",
-				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object such as {days: 3}, so change the " +
+				Reason: "n8n wrote this difference as a text such as P3D; this node gives an object with whole units such as {days: 3}, so change the " +
 					"steps that read it",
 			})
 		}
