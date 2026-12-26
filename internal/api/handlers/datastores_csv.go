@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -483,8 +484,7 @@ func importUpsertColumn(name string, cols []datastore.ColumnDef) (datastore.Colu
 // every row needs its value to find the row it updates. A JSON row names its
 // columns itself, so a row without the key is reported per row instead.
 func csvHeaderCarries(body []byte, key datastore.ColumnDef) error {
-	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
-	header, err := csv.NewReader(bytes.NewReader(body)).Read()
+	header, err := csvImportReader(body).Read()
 	if err != nil {
 		return fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
 	}
@@ -700,6 +700,42 @@ func csvRenderCell(value any) string {
 	}
 }
 
+// importTextProblem refuses a file that is not UTF-8. Excel's plain "CSV" is
+// saved in the computer's own code page, and its "Unicode text" in UTF-16: read
+// as UTF-8, every accented letter of the first would be stored broken, with
+// nothing to tell anybody.
+func importTextProblem(body []byte) error {
+	if utf8.Valid(body) {
+		return nil
+	}
+	return errors.New("the file is not UTF-8 text, so letters such as é would be stored wrong; save it as UTF-8 (in Excel: \"CSV UTF-8\") and import it again")
+}
+
+// csvImportReader reads an uploaded CSV file.
+//
+// Excel writes UTF-8 CSV with a leading byte-order mark that encoding/csv
+// does not strip. Left in place it glues itself to the first header cell,
+// which then matches no column.
+//
+// Where the comma is the decimal separator, as in Indonesia and much of
+// Europe, Excel separates the cells with semicolons. No column name has a
+// semicolon or a tab in it, so a header with one and no comma is separated by
+// it.
+func csvImportReader(body []byte) *csv.Reader {
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
+	reader := csv.NewReader(bytes.NewReader(body))
+	reader.FieldsPerRecord = -1
+	header, _, _ := bytes.Cut(bytes.TrimLeft(body, "\r\n"), []byte("\n"))
+	switch {
+	case bytes.ContainsRune(header, ','):
+	case bytes.ContainsRune(header, ';'):
+		reader.Comma = ';'
+	case bytes.ContainsRune(header, '\t'):
+		reader.Comma = '\t'
+	}
+	return reader
+}
+
 // decodeCSVImport parses and validates a whole upload before any row is
 // written. It returns the rows ready for Insert, the count of blank lines
 // passed over, and one issue per failed record. Structural failures — no
@@ -707,13 +743,10 @@ func csvRenderCell(value any) string {
 // issues, so the caller reports every bad row in one answer instead of the
 // first.
 func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int) ([]csvDecodedRow, int, []CSVImportIssue, error) {
-	// Excel writes UTF-8 CSV with a leading byte-order mark that encoding/csv
-	// does not strip. Left in place it glues itself to the first header cell,
-	// which then matches no column and shifts every value one place — with no
-	// error anywhere, so the customer finds it in their own data weeks later.
-	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
-	reader := csv.NewReader(bytes.NewReader(body))
-	reader.FieldsPerRecord = -1
+	if err := importTextProblem(body); err != nil {
+		return nil, 0, nil, err
+	}
+	reader := csvImportReader(body)
 	header, err := reader.Read()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -826,6 +859,13 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 		// marker still attached.
 		cell = csvUnneutraliseCell(cell)
 		if column.Type == datastore.ColumnString {
+			if cell == "" && column.Unique && !column.Required {
+				// CSV writes a cell that holds nothing as empty text. In a
+				// unique column two of those would be a repeat, so a table
+				// could not take its own export back.
+				values[column.Name] = nil
+				continue
+			}
 			if size := len(cell); size > maxValueBytes {
 				return fail(column.Name, fmt.Sprintf("value is %d bytes, past the maximum %d", size, maxValueBytes))
 			}
@@ -834,9 +874,13 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 		}
 		text := strings.TrimSpace(cell)
 		if text == "" {
-			// CSV cannot tell an empty field from a missing one. Numbers,
-			// booleans and dates read it as NULL; strings keep the empty
-			// text, which is the only spelling that round-trips.
+			// The cell holds nothing. A row that is there says so, or an
+			// optional column would take its default, or keep its old value
+			// in an upsert, where the export had null. A required column
+			// takes its default, and a file cell is never written.
+			if !column.Required && column.Type != datastore.ColumnFile {
+				values[column.Name] = nil
+			}
 			continue
 		}
 		switch column.Type {
