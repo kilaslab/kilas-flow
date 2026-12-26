@@ -33,15 +33,21 @@ export function keyValueObject(rows: KeyValueRow[]): Record<string, unknown> {
 	return Object.fromEntries([...grouped].map(([name, values]) => [name, values.length === 1 ? values[0] : values]));
 }
 
-/** What a typed text stands for: JSON where it is some, and text otherwise, as is a number too long for one. */
-export function typedValue(text: string): unknown {
+/**
+ * What a typed text stands for: JSON where it is some, and text otherwise, as is
+ * a number too long for one. Where the value is sent as text (`asText`: a header,
+ * a query parameter), a number that would be written otherwise stays text too:
+ * version 1.10 is not 1.1.
+ */
+export function typedValue(text: string, asText = false): unknown {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
 	} catch {
 		return text;
 	}
-	return typeof parsed === 'number' ? exactNumber(text) : parsed;
+	if (typeof parsed !== 'number') return parsed;
+	return asText && String(parsed) !== text.trim() ? text : exactNumber(text);
 }
 
 /**

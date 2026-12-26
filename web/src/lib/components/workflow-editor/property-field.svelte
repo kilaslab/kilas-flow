@@ -199,6 +199,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
 	}
 
+	const ROW_KINDS = new Set(['fixedCollection', 'keyValue', 'assignmentCollection', 'conditions']);
 	const expressionCapable = $derived(
 		(property.kind === 'string' && property.typeOptions?.editor !== 'code') ||
 			property.kind === 'number' ||
@@ -847,8 +848,18 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		return shownKeyValue(typedKeyValue?.owner === ownerID && typedKeyValue.index === index ? typedKeyValue.text : undefined, item);
 	}
 
+	/** A row that is left shows what is stored. A box that another takes over from, or that a save lets go of, has the focus back by then. */
+	function leaveKeyValue(event: FocusEvent & { currentTarget: HTMLElement }) {
+		const row = event.currentTarget;
+		setTimeout(() => {
+			if (!row.contains(document.activeElement)) typedKeyValue = undefined;
+		});
+	}
+
 	/** Whether a name on two rows is two values, as two Set-Cookie headers are. */
 	const repeatedNames = $derived(property.typeOptions?.repeatedNames === true);
+	/** HTTP Request's rows that leave as text, whatever they are stored as. */
+	const sentAsText = $derived(property.key === 'headers' || property.key === 'queryParameters');
 	const keyValues = $derived(keyValueRows(objectValue, repeatedNames));
 
 	function changeKeyValue(index: number, change: Partial<KeyValueRow>) {
@@ -875,7 +886,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			if (turned.value.value !== text) void placeCaretIn(control, turned.caret);
 			return;
 		}
-		const parsed = typedValue(text);
+		const parsed = typedValue(text, sentAsText);
 		const literal = repeatedNames && (item === null || typeof item !== 'object');
 		changeKeyValue(index, { value: literal ? repeatedNameValue(text, parsed) : parsed });
 	}
@@ -1263,7 +1274,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				const next = event.currentTarget.value;
 				// Rows have no box that could take over in mid-word, so they stay
 				// an expression until the switch says Fixed.
-				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
+				onChange(next.includes('{{') || ROW_KINDS.has(property.kind) ? { mode: 'expression', value: next } : next);
 				void keepFocus(event.currentTarget);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
@@ -1556,7 +1567,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			     another moves up beside it, and by position the caret would stay
 			     behind in whatever row took its place. -->
 			{#each keyValues as { name: key, value: item }, index (`${key}#${keyValues.slice(0, index).filter((row) => row.name === key).length}`)}
-				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row onfocusout={leaveKeyValue}>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(index, event.currentTarget.value)} />
 						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(index), true)}

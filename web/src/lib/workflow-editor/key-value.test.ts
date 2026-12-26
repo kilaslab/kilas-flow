@@ -78,6 +78,10 @@ describe('a value typed letter by letter', () => {
 		expect(type('1234567890123456789')).toEqual({ shown: '1234567890123456789', stored: '1234567890123456789' });
 	});
 
+	it('keeps a number that is sent as text as it was typed', () => {
+		expect(['1.10', '1.0', '1e5', '1.05', '7', '5 ', 'true', '007'].map((text) => typedValue(text, true))).toEqual(['1.10', '1.0', '1e5', 1.05, 7, 5, true, '007']);
+	});
+
 	it('shows what is stored once that is something else', () => {
 		expect(shownKeyValue('1.0', 2)).toBe('2');
 		expect(shownKeyValue(undefined, { a: 1 })).toBe('{"a":1}');

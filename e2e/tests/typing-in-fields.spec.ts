@@ -14,7 +14,7 @@ const DOCUMENT = {
 	name: 'Typing in fields',
 	nodes: [
 		step('manual', 'Manual Trigger', 'manual', 0),
-		step('http', 'Call API', 'httpRequest', 240, { method: 'GET', url: { mode: 'expression', value: 'a{{ $json.b }}' }, sendQuery: true, queryParameters: { version: '' } }),
+		step('http', 'Call API', 'httpRequest', 240, { method: 'GET', url: { mode: 'expression', value: 'a{{ $json.b }}' }, sendQuery: true, queryParameters: { version: '' }, sendHeaders: true, headers: { mode: 'expression', value: '{{ $json.h }}' } }),
 		step('set', 'Shape', 'set', 480, { assignments: { assignments: [{ id: '1', name: 'x', type: 'string', value: 'one\ntwo' }] } })
 	],
 	connections: [
@@ -47,6 +47,13 @@ test('Backspace held down empties a field and stops there', async ({ page, serve
 	await page.keyboard.type('plain');
 	await expect(url).toHaveValue('plain');
 
+	// Rows have no such box: they stay an expression.
+	const headers = panel(page, 'Call API').getByRole('combobox', { name: 'Headers', exact: true });
+	await headers.press('ControlOrMeta+End');
+	for (let press = 0; press < 20; press += 1) await page.keyboard.press('Backspace');
+	await expect(headers).toBeFocused();
+	await page.keyboard.type('dp');
+
 	// The box of two lines becomes one of one line on the way.
 	await node(page, 'set').click();
 	await panel(page, 'Shape').locator('[data-field="assignments"] textarea').press('ControlOrMeta+End');
@@ -55,6 +62,7 @@ test('Backspace held down empties a field and stops there', async ({ page, serve
 	const nodes = await saved();
 	expect(nodes.map((step) => step.id)).toEqual(['manual', 'http', 'set']);
 	expect(nodes[1].parameters.url).toBe('plain');
+	expect(nodes[1].parameters.headers).toEqual({ mode: 'expression', value: 'dp' });
 	expect(nodes[2].parameters.assignments.assignments[0].value).toBe('dp');
 	expect(nodes[2].disabled ?? false).toBe(false);
 });
@@ -92,7 +100,7 @@ test('a number typed into a row or a number field is stored as it was typed', as
 	const saved = await open(page, server.baseURL);
 	await node(page, 'http').click();
 	const version = panel(page, 'Call API').getByRole('textbox', { name: 'Query parameters field value', exact: true });
-	for (const [text, stored] of [['1.05', 1.05], ['-0.5', -0.5], ['1234567890123456789', '1234567890123456789']] as const) {
+	for (const [text, stored] of [['1.05', 1.05], ['-0.5', -0.5], ['1.10', '1.10'], ['1234567890123456789', '1234567890123456789']] as const) {
 		await version.fill('');
 		await version.pressSequentially(text);
 		await expect(version).toHaveValue(text);
