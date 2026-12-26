@@ -351,7 +351,7 @@ func scenarios() []scenario {
 			name: "memory-scripts", breaks: "ten runs hand 15 MB each to a script at once, three times, on a server with little memory for that", little: true, prepare: littleRunMemory, act: handMuchToScripts,
 		},
 		{
-			name: "memory-bodies", breaks: "200 callers send 900 kB each at once, to a workflow that makes 3 MB of each, on a server with little memory for that", little: true, prepare: littleRunMemory, act: sendMuch,
+			name: "memory-bodies", breaks: "as many callers as the server answers in half a minute send 900 kB each at once, to a workflow that makes 3 MB of each, on a server with little memory for that", little: true, prepare: littleRunMemory, act: sendMuch,
 		},
 	}
 }
