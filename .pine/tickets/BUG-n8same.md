@@ -22,6 +22,7 @@ The same workflow files were run in n8n 2.50 and here, and the items compared: e
 - [x] Split Out splits every field it names, and Date & Time moves a date by a fraction: `TestSplitOutSplitsEveryFieldItNames`, `TestTheDateNodeMovesADateByAFraction`
 - [x] An export of conditions and of Merge runs the same in n8n: `same_result_test.go`
 - [x] The import names each expression that cannot run here, and each result that comes out in another shape: `TestImportNamesTheExpressionsThatCannotRun`, `TestImportNamesWhatComesOutInAnotherShape`, `TestFileMovedAsBase64SaysWhereTheTextIs`
+- [x] Merge's Enrich Input 2 and "output data from" keep to the input they name, with three inputs too: `TestMergeCombinesStreamsEveryWayItAdvertises`
 
 # Notes
 
