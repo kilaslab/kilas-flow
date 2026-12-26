@@ -1510,9 +1510,12 @@
 		replaceDraft(documentFromFlow(draft, nodes, edges));
 	}
 
-	/** Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up. */
+	/**
+	 * Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up.
+	 * The key is a selected node's, or that of the box drawn around several, which takes the focus.
+	 */
 	function onCanvasKeyup(event: KeyboardEvent) {
-		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected')) return;
+		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected, .svelte-flow__selection-wrapper')) return;
 		syncCanvas();
 	}
 
