@@ -357,6 +357,30 @@ func TestTextClassifierFallbackIsNotForAModelThatIsDown(t *testing.T) {
 	}
 }
 
+// TestTextClassifierFallsBackOnATextTheProviderStops: a provider's filter, or a
+// text that is too long, is about the text.
+func TestTextClassifierFallsBackOnATextTheProviderStops(t *testing.T) {
+	t.Parallel()
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":{"code":"content_filter","message":"The response was filtered"}}`, http.StatusBadRequest)
+	}))
+	defer provider.Close()
+	output, err := runChainKind(t, nodes.TextClassifierNodeType, classifierParameters(map[string]any{
+		"options": map[string]any{"fallbackCategory": "question"},
+	}), provider.URL, workflow.Item{JSON: map[string]any{"ticket": "asdfgh"}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v, want the item on the fallback", err)
+	}
+	routed := 0
+	for _, items := range output {
+		routed += len(items)
+	}
+	if routed != 1 {
+		t.Errorf("output = %v, want the one item", output)
+	}
+}
+
 // TestTextClassifierFailsNamedWithoutAFallback pins the other half of the
 // fallback contract.
 func TestTextClassifierFailsNamedWithoutAFallback(t *testing.T) {
