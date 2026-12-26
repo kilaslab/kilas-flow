@@ -430,6 +430,13 @@ func TestTheWaitNodeSuspendsOnTheModesThatWaitForACall(t *testing.T) {
 		t.Errorf("limited webhook expires in %s, want about 30 minutes", until)
 	}
 
+	// An approval stays one with a limit, so the answer keeps its page and its
+	// shape; the limit goes with it.
+	asked := suspend(map[string]any{"resume": "form", "limitWaitTime": true, "limitAmount": float64(1), "limitUnit": "days"})
+	if asked.Mode != engine.WaitModeApproval || !asked.ContinueAtLimit || time.Until(asked.ExpiresAt) < 23*time.Hour {
+		t.Errorf("limited approval = %+v, want an approval that continues at its limit", asked)
+	}
+
 	// The same limit written as a clock time is an absolute one.
 	at := suspend(map[string]any{
 		"resume": "webhook", "limitWaitTime": true, "limitType": "atSpecifiedTime",

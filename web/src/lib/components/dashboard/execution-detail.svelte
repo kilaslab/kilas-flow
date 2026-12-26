@@ -342,6 +342,7 @@
 					<h2 class="text-sm font-medium">{m.executions_waiting_approval()}</h2>
 					<p class="mt-1 text-xs leading-5 text-muted-foreground">
 						{m.executions_waiting_approval_body()}
+						{#if waiting.resumeAt}{m.executions_waiting_until({ time: formatTimestamp(waiting.resumeAt) })}.{/if}
 					</p>
 					<div class="mt-3 flex flex-wrap gap-2">
 						<Button variant="outline" href={waiting.approvalUrl}>{m.executions_open_approval_page()}</Button>

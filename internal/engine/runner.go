@@ -2039,7 +2039,7 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	input := invocation.input
 	if settingBool(node.Settings, "executeOnce") {
 		// Execute Once means the node sees the first item, not the batch.
-		input = firstItemOnly(input)
+		input = firstItemOnly(graph, node.ID, input)
 	}
 	if node.Definition.Transaction {
 		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
@@ -2588,19 +2588,17 @@ func (state *runState) withEmptyItem(node workflow.IRNode, sources []workflow.IR
 	output[0] = []workflow.Item{{JSON: map[string]any{}, Paired: state.lineageOf(node, sources, 0, from)}}
 }
 
-// firstItemOnly is Execute Once: the node sees the first item of its main input
-// rather than the batch.
-func firstItemOnly(input workflow.NodeInput) workflow.NodeInput {
-	items := input[mainPortName]
-	if len(items) <= 1 {
-		return input
+// firstItemOnly is Execute Once: the node sees the first item of each main input
+// rather than the batch. What configures it, such as the tools of an agent, is no
+// batch and stays whole.
+func firstItemOnly(graph preparedGraph, nodeID string, input workflow.NodeInput) workflow.NodeInput {
+	first := maps.Clone(input)
+	for _, edge := range graph.incoming[nodeID] {
+		if items := input[edge.Target.Port]; edge.Kind == workflow.ConnectionMain && len(items) > 1 {
+			first[edge.Target.Port] = items[:1]
+		}
 	}
-	truncated := make(workflow.NodeInput, len(input))
-	for port, portItems := range input {
-		truncated[port] = portItems
-	}
-	truncated[mainPortName] = items[:1]
-	return truncated
+	return first
 }
 
 // The two ports a loop node declares, named as the node declares them.
