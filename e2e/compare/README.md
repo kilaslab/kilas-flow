@@ -33,6 +33,7 @@ $C -engines kilasflow-node,n8n -only code,transform,cpu -out node.jsonl
 # Runs that wait, at the defaults of both products, in a container like a small pod
 $C -suite slow -memory 512 -out slow.jsonl
 $C -suite agents -out agents.jsonl
+$C -suite many -out many.jsonl
 
 python3 e2e/compare/summarise.py load.jsonl        # Markdown tables
 ```
@@ -107,6 +108,12 @@ expressions for each of 1,000 items, a loop of 1,000 passes, a sub-workflow for
 each of 100 items, 5,000 rows to CSV and back, and ten Code nodes in a row. Try
 them with less memory too (`-memory 1024`): an engine that runs out of it is
 reported as failed, not left out, and started afresh for the next workload.
+
+## Many workflows
+
+`-suite many` makes `-workflows` (100) small workflows active and calls them in
+turns. In the other measurements one workflow gets every request, so what an
+engine keeps from one run to the next is always at hand.
 
 ## Runs that wait
 

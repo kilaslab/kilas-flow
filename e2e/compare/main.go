@@ -139,8 +139,8 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		s.fail(suite, engine.Kind, round, workload.Key, err)
 		return
 	}
-	url := engine.urls[workload.Key]
-	warm := Drive(s.ctx, url, payload, check, min(8, slices.Max(callers)), s.warm)
+	targets := []target{{engine.urls[workload.Key], shot{payload, check}}}
+	warm := Drive(s.ctx, targets, min(8, slices.Max(callers)), s.warm)
 	sent, failed := warm.Completed, warm.failures()
 	if warm.Completed == 0 {
 		s.fail(suite, engine.Kind, round, workload.Key, fmt.Errorf("no correct answer while warming up: %v", warm.Errors))
@@ -173,7 +173,7 @@ func (s *session) measure(suite string, engine *Engine, round int, workload Work
 		}
 		stolenBefore := stolen()
 		stopPeak := engine.usage.peakMemory()
-		result := Drive(s.ctx, url, payload, check, count, s.duration)
+		result := Drive(s.ctx, targets, count, s.duration)
 		sent, failed = sent+result.Completed, failed+result.failures()
 		saved, other, settleErr := engine.Settle(s.ctx, workload.Key, sent, failed)
 		after, err := engine.usage.CPUSeconds()
@@ -284,7 +284,8 @@ func main() {
 	flag.IntVar(&waits.SmallRate, "small-rate", 20, "suite slow: small webhooks a second beside them")
 	flag.IntVar(&waits.Chats, "chats", 25, "suite agents: chats started at once")
 	flag.DurationVar(&waits.ModelDelay, "model-delay", time.Second, "suite agents: how long the model takes for each of the two calls of a chat")
-	suite := flag.String("suite", "load", "load, startup, slow (runs that wait for a slow service beside small webhooks) or agents (many AI agent chats at once)")
+	workflows := flag.Int("workflows", 100, "suite many: active workflows, called in turns")
+	suite := flag.String("suite", "load", "load, startup, many (many workflows in turns), slow (runs that wait for a slow service beside small webhooks) or agents (many AI agent chats at once)")
 	engines := flag.String("engines", "kilasflow,n8n", "engines to run, of kilasflow, kilasflow-node, n8n and n8n-queue")
 	database := flag.String("database", "postgres", "postgres or sqlite")
 	only := flag.String("only", "", "comma-separated workload keys (default: all)")
@@ -303,11 +304,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if !slices.Contains([]string{"load", "startup", slowSuite, agentsSuite}, *suite) {
+	if !slices.Contains([]string{"load", "startup", manySuite, slowSuite, agentsSuite}, *suite) {
 		log.Fatalf("there is no suite %q", *suite)
 	}
-	if waits.SlowRuns < 1 || waits.SmallRate < 1 || waits.Chats < 1 {
-		log.Fatal("-slow-runs, -small-rate and -chats are at least 1")
+	if waits.SlowRuns < 1 || waits.SmallRate < 1 || waits.Chats < 1 || *workflows < 1 {
+		log.Fatal("-slow-runs, -small-rate, -chats and -workflows are at least 1")
 	}
 	if *suite == slowSuite || *suite == agentsSuite {
 		given := map[string]bool{}
@@ -323,7 +324,7 @@ func main() {
 	defer cancel()
 	if err := run(ctx, options, runPlan{
 		suite: *suite, engines: strings.Split(*engines, ","), database: *database, only: *only, callers: callers,
-		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output, waits: waits,
+		rounds: *rounds, duration: *duration, warm: *warm, idle: *idle, progress: *progress, large: *large, output: *output, waits: waits, workflows: *workflows,
 	}); err != nil {
 		log.Fatal(err)
 	}
@@ -337,6 +338,7 @@ type runPlan struct {
 	duration, warm, idle          time.Duration
 	progress, large               bool
 	waits                         WaitPlan
+	workflows                     int
 }
 
 func run(ctx context.Context, options Options, plan runPlan) error {
@@ -410,6 +412,12 @@ func (s *session) round(plan runPlan, kind string, round int, workloads []Worklo
 	}
 	if plan.suite == slowSuite || plan.suite == agentsSuite {
 		s.waitMeasure(plan.suite, plan.waits, engine, round)
+		return
+	}
+	if plan.suite == manySuite {
+		if err := s.many(plan, engine, round); err != nil {
+			s.fail(plan.suite, kind, round, "", err)
+		}
 		return
 	}
 	if plan.suite != "startup" {

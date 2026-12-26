@@ -39,7 +39,7 @@ func TestDriveCountsOnlyCorrectAnswers(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	result := Drive(context.Background(), server.URL, []byte(`{}`), &checker{want: `{"a":1,"b":2}`}, 1, 100*time.Millisecond)
+	result := Drive(context.Background(), []target{{server.URL, shot{[]byte(`{}`), &checker{want: `{"a":1,"b":2}`}}}}, 1, 100*time.Millisecond)
 	if result.Completed != 1 {
 		t.Errorf("Completed = %d, want only the one correct answer", result.Completed)
 	}
