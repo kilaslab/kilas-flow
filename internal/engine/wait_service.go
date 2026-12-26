@@ -528,7 +528,7 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 		// The node decides what no answer means; an agent tells its model.
 		return ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}, nil
 	}
-	if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
+	if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || continuesAtLimit(wait) {
 		output, err := timerResumeOutput(wait.Checkpoint)
 		if err == nil {
 			return ExpiredResolution{Requeue: true, ResumeOutput: output}, nil
@@ -935,11 +935,15 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	// cost up to a minute and made every webhook whose workflow waits answer
 	// 504 before the wait ever ended.
 	service.armWaitTimer(wait)
-	data, _ := json.Marshal(map[string]any{
+	waiting := map[string]any{
 		"nodeId":    wait.NodeID,
 		"mode":      wait.Mode,
 		"expiresAt": wait.ExpiresAt.UTC().Format(time.RFC3339),
-	})
+	}
+	if suspended.ContinueAtLimit {
+		waiting["continuesAtLimit"] = true
+	}
+	data, _ := json.Marshal(waiting)
 	// The waiting event carries the node and the deadline — never the token
 	// and never the payload, both of which would put run data on a live feed.
 	service.publish(events.Event{
@@ -1243,11 +1247,15 @@ func chatWaitHeaderOf(wait repository.Wait) (chatWaitHeader, bool) {
 	return header, true
 }
 
-// chatContinuesAtLimit reports whether a wait is a chat wait whose deadline
-// is a limit its author set, which continues the run when it passes.
-func chatContinuesAtLimit(wait repository.Wait) bool {
-	header, ok := chatWaitHeaderOf(wait)
-	return ok && header.ContinueAtLimit
+// continuesAtLimit reports whether a wait for a person, in the chat or on the
+// approval page, has a deadline its author set as a limit, which continues the
+// run when it passes.
+func continuesAtLimit(wait repository.Wait) bool {
+	if wait.Mode != WaitModeChat && wait.Mode != WaitModeApproval {
+		return false
+	}
+	var header chatWaitHeader
+	return json.Unmarshal(wait.Checkpoint, &header) == nil && header.ContinueAtLimit
 }
 
 // ChatWaitTimedOut reports whether the last question an execution asked the
@@ -1378,6 +1386,10 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 	// An unnamed mode is an approval, as the resume handler reads it.
 	case WaitModeApproval, "":
 		links.ApprovalURL = service.ApprovalURL(wait.ResumeToken)
+		if continuesAtLimit(wait) {
+			resumeAt := wait.ExpiresAt.UTC()
+			links.ResumeAt = &resumeAt
+		}
 	case WaitModeInterval, WaitModeUntil:
 		resumeAt := wait.ExpiresAt.UTC()
 		links.ResumeAt = &resumeAt

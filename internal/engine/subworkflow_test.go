@@ -495,6 +495,37 @@ func TestARetryOfABackgroundRunRunsItsPinnedNodes(t *testing.T) {
 	}
 }
 
+// A called workflow ends at its own time limit. One that sets none is bounded by its
+// caller alone.
+func TestACalledWorkflowKeepsItsOwnTimeLimit(t *testing.T) {
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.slow": func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			select {
+			case <-time.After(500 * time.Millisecond):
+				return workflow.NodeOutput{input["main"]}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	})
+	for _, limit := range []struct {
+		seconds any
+		want    execution.Status
+	}{{0.05, execution.StatusFailed}, {nil, execution.StatusSucceeded}, {-1, execution.StatusSucceeded}, {20, execution.StatusSucceeded}} {
+		name := fmt.Sprintf("Slow %v", limit.seconds)
+		child := subworkflow(name, "stamped")
+		child.Nodes[1] = workflow.Node{ID: "set", Name: "Slow", Type: "test.slow", TypeVersion: workflow.V(1)}
+		if limit.seconds != nil {
+			child.Settings[engine.ExecutionTimeoutSetting] = limit.seconds
+		}
+		called := setup.activate(t, setup.tenant, child)
+		record := setup.runManual(t, setup.activate(t, setup.tenant, caller("Calls "+name, called, nil)), `{}`)
+		if record.Status != limit.want {
+			t.Errorf("with a limit of %v seconds the caller %s (%s), want %s", limit.seconds, record.Status, record.Error, limit.want)
+		}
+	}
+}
+
 func TestASelfCallingWorkflowIsRefusedRatherThanSurvived(t *testing.T) {
 	setup := newComposition(t)
 
