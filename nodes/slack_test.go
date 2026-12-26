@@ -197,8 +197,8 @@ func TestSlackSearchSendsTheUserTokenAndPagesToTheLimit(t *testing.T) {
 			t.Fatalf("call %d query = %v", index, call.Query)
 		}
 	}
-	if calls[0].Query.Get("count") != "3" || calls[0].Query.Get("page") != "1" || calls[1].Query.Get("count") != "1" || calls[1].Query.Get("page") != "2" {
-		t.Fatalf("paging = %v then %v, want 3 on page 1 and the one still wanted on page 2", calls[0].Query, calls[1].Query)
+	if calls[0].Query.Get("count") != "3" || calls[0].Query.Get("page") != "1" || calls[1].Query.Get("count") != "3" || calls[1].Query.Get("page") != "2" {
+		t.Fatalf("paging = %v then %v, want pages of one size, since Slack counts its pages in it", calls[0].Query, calls[1].Query)
 	}
 
 	// Relevance is Slack's score sort; Return All stops at the last page.
