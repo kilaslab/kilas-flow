@@ -15,13 +15,16 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { KilasFlowClient, tenantClientFactory } from '@kilaslab/flow-sdk/server';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 4174);
+// The one directory the SDK route may serve from, and the URL prefix it answers.
+const sdkDist = resolve(here, 'node_modules/@kilaslab/flow-sdk/dist');
+const sdkDistPrefix = '/node_modules/@kilaslab/flow-sdk/dist/';
 const origin = process.env.HOST_ORIGIN ?? `http://localhost:${port}`;
 const kilasflowUrl = process.env.KILASFLOW_URL ?? 'http://127.0.0.1:8080';
 const statePath = join(here, '.reference-state.json');
@@ -72,9 +75,17 @@ createServer(async (request, response) => {
 		}
 
 		// The installed SDK, served to the page. Only the published package's
-		// compiled output is reachable — never server sources, never a key.
-		if (url.pathname.startsWith('/node_modules/@kilaslab/flow-sdk/dist/')) {
-			return serveFile(response, join(here, decodeURIComponent(url.pathname.slice(1))), 'text/javascript; charset=utf-8');
+		// compiled output is reachable, never server sources and never a key:
+		// a path that resolves to anything outside that directory is a 404.
+		if (url.pathname.startsWith(sdkDistPrefix)) {
+			let file;
+			try {
+				file = resolve(sdkDist, decodeURIComponent(url.pathname.slice(sdkDistPrefix.length)));
+			} catch {
+				return notFound(response);
+			}
+			if (file !== sdkDist && !file.startsWith(sdkDist + sep)) return notFound(response);
+			return serveFile(response, file, 'text/javascript; charset=utf-8');
 		}
 
 		const match = /^\/api\/([^/]+)\/(.+)$/.exec(url.pathname);
@@ -398,12 +409,15 @@ function serveLanding(response) {
 }
 
 async function serveFile(response, file, contentType) {
+	// Read first: once a 200 is written, a missing file can no longer be a 404.
+	let body;
 	try {
-		response.writeHead(200, { 'Content-Type': contentType });
-		response.end(await readFile(file));
+		body = await readFile(file);
 	} catch {
-		notFound(response);
+		return notFound(response);
 	}
+	response.writeHead(200, { 'Content-Type': contentType });
+	response.end(body);
 }
 
 function notFound(response) {

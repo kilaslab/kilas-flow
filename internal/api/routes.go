@@ -91,7 +91,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		credentials.WithOAuthStateLedger(deps.Idempotency)
 	}
 	credentials.Register(v1)
-	handlers.NewSchedules(deps.Schedules, deps.Tenants).Register(v1)
+	handlers.NewSchedules(deps.Schedules, deps.Tenants).WithWorkflows(deps.Workflows).Register(v1)
 	handlers.NewVariables(deps.Variables, deps.Tenants).Register(v1)
 	handlers.NewOverviews(deps.Overview, deps.Tenants).Register(v1)
 	handlers.NewUsage(deps.Usage, deps.Tenants).Register(v1)

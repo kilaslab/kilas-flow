@@ -573,6 +573,11 @@ func (handler *Admin) CreateTenantUser(ctx context.Context, input *createTenantU
 		}
 		return nil, serverProblem(ctx, "could not read the tenant", err)
 	}
+	// The store refuses a blank address too, but with an error that reads as a
+	// fault of the server.
+	if strings.TrimSpace(input.Body.Email) == "" {
+		return nil, fieldProblem(http.StatusUnprocessableEntity, "email", "An account needs an email address.")
+	}
 	hash, err := auth.HashPassword(input.Body.Password)
 	if err != nil {
 		return nil, serverProblem(ctx, "could not hash the password", err)

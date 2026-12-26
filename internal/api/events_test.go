@@ -297,11 +297,14 @@ func TestPublishingAnEventWithoutATypeIsRefused(t *testing.T) {
 	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
 		wireHostEvents(t, deps, publisher)
 	}, "acme")
-	recorder := server.call(t, http.MethodPost, "/api/v1/events", keys["acme"], map[string]any{
-		"payload": map[string]any{"contactId": "c_1"},
-	})
-	if recorder.Code != http.StatusUnprocessableEntity {
-		t.Errorf("status = %d, want 422 (body: %s)", recorder.Code, recorder.Body)
+	for name, body := range map[string]map[string]any{
+		"no type":    {"payload": map[string]any{"contactId": "c_1"}},
+		"blank type": {"type": "  ", "payload": map[string]any{"contactId": "c_1"}},
+	} {
+		recorder := server.call(t, http.MethodPost, "/api/v1/events", keys["acme"], body)
+		if recorder.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: status = %d, want 422 (body: %s)", name, recorder.Code, recorder.Body)
+		}
 	}
 	if events := publisher.events(); len(events) != 0 {
 		t.Errorf("the fan-out saw %+v, want nothing", events)
