@@ -143,6 +143,13 @@
     } else {
       item = { json: entry };
     }
+    // An object may be something else as JSON: a date is text there.
+    if (typeof item.json.toJSON === 'function') {
+      var written = item.json.toJSON('');
+      if (!isObject(written)) {
+        throw new InvalidReturn(where + ' becomes ' + kindOf(written) + ' as JSON, as a date does; return an object that holds it, such as { value: … }');
+      }
+    }
     var paired;
     if (entry.pairedItem !== undefined && entry.pairedItem !== null && item.json !== entry) {
       paired = explicitPair(entry.pairedItem, count, where);

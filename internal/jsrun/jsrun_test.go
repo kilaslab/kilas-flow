@@ -325,6 +325,9 @@ func TestInvalidReturnsAreNamedErrors(t *testing.T) {
 		"return [1]":                "item 0 is a number",
 		"return [{ json: [1, 2] }]": "json that is a list",
 		"return [{ json: 'text' }]": "json that is a string",
+		"return new Date()":         "the returned value becomes a string as JSON, as a date does",
+		"return [{ a: 1 }, { json: DateTime.now() }]": "item 1 becomes a string as JSON",
+		"return [{ toJSON() { return [1] } }]":        "item 0 becomes a list as JSON",
 	}
 	for source, want := range cases {
 		_, err := runAll(t, newRunner(), source, nil)
@@ -332,6 +335,10 @@ func TestInvalidReturnsAreNamedErrors(t *testing.T) {
 			t.Errorf("%q: error = %v, want ErrInvalidReturn saying %q", source, err, want)
 		}
 	}
+}
+
+func TestAnObjectThatWritesItselfAsAnotherIsAnItem(t *testing.T) {
+	expectJSON(t, "return [{ toJSON() { return { a: 1 } } }]", map[string]any{"a": float64(1)})
 }
 
 func TestErrorsReportTheUsersOwnLine(t *testing.T) {
