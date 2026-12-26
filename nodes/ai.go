@@ -3,7 +3,9 @@ package nodes
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -4020,7 +4022,8 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 	hidden := mcpToolNameSet(resolved["excludeTools"])
 	items := make([]workflow.Item, 0, len(listed))
 	seen := make(map[string]bool, len(listed))
-	for _, tool := range listed {
+	names := mcpModelNames(listed)
+	for index, tool := range listed {
 		if wanted != nil && !wanted[tool.name] {
 			continue
 		}
@@ -4039,7 +4042,8 @@ func (executor *MCPClientToolExecutor) Execute(ctx context.Context, ir workflow.
 		// the agent re-resolves the secret when it actually calls the tool.
 		items = append(items, workflow.Item{JSON: map[string]any{descriptorKey: map[string]any{
 			"kind":           toolKindMCP,
-			"name":           tool.name,
+			"name":           names[index],
+			"serverTool":     tool.name,
 			"description":    tool.description,
 			"nodeName":       ir.Name,
 			"serverUrl":      endpoint,
@@ -4096,6 +4100,39 @@ func mcpToolNameSet(value any) map[string]bool {
 	return wanted
 }
 
+// maxModelToolName is the longest tool name OpenAI and Anthropic take.
+const maxModelToolName = 64
+
+// mcpModelNames is what a model calls each listed tool. MCP allows dots,
+// slashes and long names, and a model API refuses a whole request over one
+// such name, so those tools get a name it takes. Every other tool keeps its
+// own, and no two tools end up with one name.
+func mcpModelNames(listed []mcpListedTool) []string {
+	names := make([]string, len(listed))
+	taken := make(map[string]bool, len(listed))
+	for index, tool := range listed {
+		if len(tool.name) <= maxModelToolName && sanitizeSessionKey(tool.name) == tool.name {
+			names[index] = tool.name
+			taken[tool.name] = true
+		}
+	}
+	for index, tool := range listed {
+		if names[index] != "" {
+			continue
+		}
+		name := sanitizeSessionKey(tool.name)
+		if len(name) > maxModelToolName || taken[name] {
+			// Drawn from the whole name, so it is the same on every run.
+			digest := sha256.Sum256([]byte(tool.name))
+			suffix := "_" + hex.EncodeToString(digest[:4])
+			name = name[:min(len(name), maxModelToolName-len(suffix))] + suffix
+		}
+		names[index] = name
+		taken[name] = true
+	}
+	return names
+}
+
 // mcpTimeout resolves the node's time budget the way the HTTP executor does:
 // the node may only tighten the deployment's ceiling, never raise it.
 func mcpTimeout(parameters map[string]any, policy safehttp.Policy) time.Duration {
@@ -4127,27 +4164,50 @@ func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflo
 	if err := executor.mcpNotify(ctx, ir, request, endpoint, session); err != nil {
 		return nil, err
 	}
-	raw, _, err := executor.mcpCall(ctx, ir, request, endpoint, session, "tools/list", nil)
+	var listed []mcpListedTool
+	var params map[string]any
+	for range mcpMaxListPages {
+		page, next, err := executor.listToolsPage(ctx, ir, request, endpoint, session, params)
+		if err != nil {
+			return nil, err
+		}
+		listed = append(listed, page...)
+		if next == "" {
+			return listed, nil
+		}
+		params = map[string]any{"cursor": next}
+	}
+	return nil, fmt.Errorf("the MCP server's tool list did not end after %d pages", mcpMaxListPages)
+}
+
+// mcpMaxListPages is where a list that never ends is given up.
+const mcpMaxListPages = 100
+
+// listToolsPage reads one page of the server's tools and the cursor of the
+// next, which is empty on the last.
+func (executor *MCPClientToolExecutor) listToolsPage(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string, session mcpSession, params map[string]any) ([]mcpListedTool, string, error) {
+	raw, _, err := executor.mcpCall(ctx, ir, request, endpoint, session, "tools/list", params)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var decoded struct {
-		Tools []struct {
+		NextCursor string `json:"nextCursor"`
+		Tools      []struct {
 			Name        string         `json:"name"`
 			Description string         `json:"description"`
 			InputSchema map[string]any `json:"inputSchema"`
 		} `json:"tools"`
 	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("the MCP server returned no tools/list result")
+		return nil, "", fmt.Errorf("the MCP server returned no tools/list result")
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return nil, fmt.Errorf("the MCP server's tools/list result is not valid JSON: %w", err)
+		return nil, "", fmt.Errorf("the MCP server's tools/list result is not valid JSON: %w", err)
 	}
 	listed := make([]mcpListedTool, 0, len(decoded.Tools))
 	for _, entry := range decoded.Tools {
 		if strings.TrimSpace(entry.Name) == "" {
-			return nil, fmt.Errorf("the MCP server listed a tool with no name")
+			return nil, "", fmt.Errorf("the MCP server listed a tool with no name")
 		}
 		schema := entry.InputSchema
 		if len(schema) == 0 {
@@ -4155,7 +4215,7 @@ func (executor *MCPClientToolExecutor) listTools(ctx context.Context, ir workflo
 		}
 		listed = append(listed, mcpListedTool{name: entry.Name, description: entry.Description, schema: schema})
 	}
-	return listed, nil
+	return listed, decoded.NextCursor, nil
 }
 
 // callTool runs one tools/call round trip over a fresh handshake. A fresh
@@ -4211,22 +4271,45 @@ func (executor *MCPClientToolExecutor) callTool(ctx context.Context, ir workflow
 	return joined, nil
 }
 
-// initialize opens a session and returns its id. When the server refuses the
+// initialize opens a session. When the server refuses the
 // POST outright, it asks whether the URL is a legacy SSE endpoint, so the
 // failure names the transport mismatch rather than quoting the 404 page an
 // SSE server answers a POST with.
-func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (string, error) {
-	_, session, err := executor.mcpCall(ctx, ir, request, endpoint, "", "initialize", map[string]any{
+func (executor *MCPClientToolExecutor) initialize(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string) (mcpSession, error) {
+	raw, session, err := executor.mcpCall(ctx, ir, request, endpoint, mcpSession{}, "initialize", map[string]any{
 		"protocolVersion": mcpProtocolVersion,
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "kilasflow", "version": "1"},
 	})
 	var refused *mcpStatusError
 	if errors.As(err, &refused) && mcpRefusedPost(refused.status) && executor.looksLikeSSE(ctx, ir, request, endpoint) {
-		return "", fmt.Errorf("this looks like an SSE endpoint (the older HTTP+SSE MCP transport, which this node does not speak): "+
+		return mcpSession{}, fmt.Errorf("this looks like an SSE endpoint (the older HTTP+SSE MCP transport, which this node does not speak): "+
 			"use the server's streamable HTTP endpoint, usually /mcp, as the Server URL (initialize answered status %d)", refused.status)
 	}
-	return session, err
+	if err != nil {
+		return mcpSession{}, err
+	}
+	var answer struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	_ = json.Unmarshal(raw, &answer)
+	return mcpSession{id: session, version: answer.ProtocolVersion}, nil
+}
+
+// mcpSession is what the handshake settled and every later request repeats.
+type mcpSession struct {
+	id string
+	// version is the protocol version the server chose.
+	version string
+}
+
+func (session mcpSession) setHeaders(header http.Header) {
+	if session.id != "" {
+		header.Set("mcp-session-id", session.id)
+	}
+	if session.version != "" {
+		header.Set("MCP-Protocol-Version", session.version)
+	}
 }
 
 // mcpRefusedPost is the set of statuses a legacy SSE server answers a POST to
@@ -4284,7 +4367,7 @@ func (err *mcpStatusError) Error() string {
 // goes through the runtime's Authenticate, exactly as an HTTP Request node's
 // does: ownership, type and domain scope are checked before the secret
 // touches the request, and the token never appears in a log line here.
-func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint, session, method string, params map[string]any) (json.RawMessage, string, error) {
+func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string, session mcpSession, method string, params map[string]any) (json.RawMessage, string, error) {
 	payload := map[string]any{"jsonrpc": "2.0", "id": mcpRequestIDs.Add(1), "method": method}
 	if params != nil {
 		payload["params"] = params
@@ -4299,9 +4382,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
 	httpRequest.Header.Set("Accept", "application/json, text/event-stream")
-	if session != "" {
-		httpRequest.Header.Set("mcp-session-id", session)
-	}
+	session.setHeaders(httpRequest.Header)
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return nil, "", err
 	}
@@ -4332,7 +4413,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 
 // mcpNotify posts a JSON-RPC notification, which carries no id and expects
 // no result: a 202 with an empty body is the ordinary answer.
-func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint, session string) error {
+func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflow.IRNode, request engine.Request, endpoint string, session mcpSession) error {
 	encoded, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
 	if err != nil {
 		return fmt.Errorf("MCP notifications/initialized: encode request: %w", err)
@@ -4343,9 +4424,7 @@ func (executor *MCPClientToolExecutor) mcpNotify(ctx context.Context, ir workflo
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
 	httpRequest.Header.Set("Accept", "application/json, text/event-stream")
-	if session != "" {
-		httpRequest.Header.Set("mcp-session-id", session)
-	}
+	session.setHeaders(httpRequest.Header)
 	if err := request.Authenticate(ctx, ir, httpRequest); err != nil {
 		return err
 	}
@@ -4487,6 +4566,7 @@ func (executor *AgentExecutor) mcpToolFrom(ir workflow.IRNode, descriptor map[st
 	return &mcpTool{
 		server:      executor.mcp,
 		name:        name,
+		serverTool:  textValue(descriptor["serverTool"], name),
 		description: textValue(descriptor["description"], ""),
 		schema:      schema,
 		serverURL:   serverURL,
@@ -4511,6 +4591,7 @@ func (executor *AgentExecutor) mcpToolFrom(ir workflow.IRNode, descriptor map[st
 type mcpTool struct {
 	server      *MCPClientToolExecutor
 	name        string
+	serverTool  string
 	description string
 	schema      map[string]any
 	serverURL   string
@@ -4557,5 +4638,5 @@ func (tool *mcpTool) Invoke(ctx context.Context, arguments json.RawMessage) (str
 	if err := tool.server.policy.CheckURL(target); err != nil {
 		return "", fmt.Errorf("tool %q: %w", tool.name, err)
 	}
-	return tool.server.callTool(callCtx, tool.node, tool.request, tool.serverURL, tool.name, args)
+	return tool.server.callTool(callCtx, tool.node, tool.request, tool.serverURL, tool.serverTool, args)
 }
