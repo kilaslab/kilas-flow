@@ -51,18 +51,18 @@ func oneTenant(query func(named bool) *gorm.DB) (string, error) {
 	return found[0], nil
 }
 
-// soonerThan is the queued run of of.Sooner that goes before oldest, the oldest one of
+// soonerThan is the oldest queued run of of.Sooner that goes before oldest, the oldest one of
 // its tenant, if there is one.
 //
 // Tenants share the workers as they would without it. A tenant whose oldest run stays
 // in the queue would go before the others for as long, so this is only for a run that
 // waited longer than any of theirs that this claim could take.
 func soonerThan(oldest executionModel, tx *gorm.DB, excluded []string, of ClaimOf, claimable func(*gorm.DB) *gorm.DB) (sooner executionModel, ok bool, err error) {
-	runs := of.Sooner(oldest.TenantID, oldest.StartedAt)
-	if len(runs) == 0 {
+	which, some := of.Sooner(oldest.WorkflowID, oldest.StartedAt)
+	if !some {
 		return executionModel{}, false, nil
 	}
-	err = of.scope(claimable(claimQueuedQuery(tx, oldest.TenantID, nil))).Where("id IN ?", runs).First(&sooner).Error
+	err = which.scope(of.scope(claimable(claimQueuedQuery(tx, oldest.TenantID, nil)))).First(&sooner).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return executionModel{}, false, nil
 	}

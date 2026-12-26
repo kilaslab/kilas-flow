@@ -874,14 +874,16 @@ type ClaimOf struct {
 	// Text leaves out those with more bytes than that of input, or of what they go on
 	// with after a wait. 0 is without an end.
 	Text int64
-	// Sooner is asked for the runs of a tenant that may go before its oldest queued
-	// one, which was queued at since, if it is set.
-	Sooner func(tenant string, since time.Time) []string
+	// QueuedBy leaves out those that were queued after it, if it is set.
+	QueuedBy time.Time
+	// Sooner is asked which runs of a tenant go before its oldest queued one, of this
+	// workflow and queued at since, if it is set.
+	Sooner func(workflow string, since time.Time) (of ClaimOf, some bool)
 }
 
 // Any reports whether it is any run.
 func (of ClaimOf) Any() bool {
-	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.Sooner == nil
+	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
 }
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
@@ -893,6 +895,9 @@ func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 	}
 	if len(of.NotOf) > 0 {
 		query = query.Where("(workflow_id NOT IN ? OR status = ?)", of.NotOf, string(execution.StatusCancelling))
+	}
+	if !of.QueuedBy.IsZero() {
+		query = query.Where("started_at <= ?", of.QueuedBy)
 	}
 	if of.Text > 0 {
 		query = query.Where("("+lightRun(query)+" OR status = ?)", of.Text, of.Text, string(execution.StatusCancelling))

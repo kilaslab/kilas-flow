@@ -216,13 +216,6 @@ func (slots *fastSlots) small(workflow string) bool {
 	return ran && !time.Now().Before(until)
 }
 
-// isSmall is small for a caller without the lock.
-func (slots *fastSlots) isSmall(workflow string) bool {
-	slots.mu.Lock()
-	defer slots.mu.Unlock()
-	return slots.small(workflow)
-}
-
 // largeFor is how long a workflow counts as one with large runs after the last.
 const largeFor = 10 * time.Minute
 
