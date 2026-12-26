@@ -22,7 +22,7 @@ const list = async (w) => { const r = await call('GET', `/api/v1/executions?work
 for (let i = 0; i < 100; i++) { try { await call('GET', '/api/v1/ready'); break; } catch { await wait(100); } }
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1.5 });
+const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1.5, locale: 'id-ID', timezoneId: 'Asia/Jakarta' });
 const shot = async (name, path) => {
 	await page.goto(base + path);
 	await wait(2500);
@@ -33,7 +33,7 @@ const shot = async (name, path) => {
 };
 const large = await make('Import customers', 12000), huge = await make('Import everything', 60000);
 await Promise.all(Array.from({ length: 30 }, () => call('POST', `/api/v1/workflows/${large}/run`, {})));
-while (!(await list(large)).some((e) => e.status === 'succeeded')) await wait(300);
+while ((await list(large)).filter((e) => e.status === 'succeeded').length < 20) await wait(300);
 await shot('during', '/executions');
 await shot('editor', `/app/workflows/${large}`);
 while ((await list(large)).some((e) => ['queued', 'running'].includes(e.status))) await wait(1000);
