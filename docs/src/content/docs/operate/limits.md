@@ -113,7 +113,7 @@ share few workers.
 
 A run keeps what its steps put out until it ends. All large runs of a process share
 [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
-default 60% of the container's memory. Below 320 MB it is less: 128 MB of 256, 64 of 192 and 32 of 128.
+default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 102 of 256, 64 of 192 and 32 of 128.
 
 - A run that needs more than all of it fails at the step that went past it. The message says
   how much memory it takes and names the setting, and the steps before it stay readable.
@@ -149,11 +149,11 @@ This much data, in MB, went through a single run, by the container's memory:
 
 | Workflow | 512 MB | 1 GB | 2 GB |
 | --- | ---: | ---: | ---: |
-| One step puts it out at once | 64 | 128 | 256 |
+| One step puts it out at once | 56 | 128 | 256 |
 | Two more steps hand it on, SQLite | 32 | 64 | 128 |
 | Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
 | Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
-| A loop collects it, batch by batch | 64 | 128 | 256 |
+| A loop collects it, batch by batch | 56 | 128 | 256 |
 
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
