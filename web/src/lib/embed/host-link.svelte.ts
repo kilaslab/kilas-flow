@@ -9,6 +9,8 @@
  * promise is left pending.
  */
 
+import { untrack } from 'svelte';
+
 import { setEmbedUnauthorizedListener } from '#lib/api/http.js';
 import { COMMAND_RESULT_TYPE, parseHostCommand, refuseOutsideEditor, type CommandReply, type ParsedCommand } from './commands';
 import { sessionSubject, subjectFields, type EmbedSession } from './session.svelte';
@@ -38,12 +40,18 @@ export function linkToHost(
 	 * returns null for the rest, which are refused as every non-editor
 	 * surface refuses them.
 	 */
-	handle?: (command: ParsedCommand) => Promise<CommandReply> | null
+	handle?: (command: ParsedCommand) => Promise<CommandReply> | null,
+	/** Asks again for what only the ended session stood in the way of. */
+	renewed?: () => void
 ): void {
 	let unauthorizedAnnounced = false;
+	let heldToken = untrack(() => session().token);
 	$effect(() => {
-		void session().token;
+		const token = session().token;
 		unauthorizedAnnounced = false;
+		if (token === heldToken) return;
+		heldToken = token;
+		untrack(() => renewed?.());
 	});
 
 	$effect(() => {
