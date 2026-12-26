@@ -1,0 +1,110 @@
+package datastore
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+)
+
+func matching(t *testing.T, eng *Engine, id string, conditions ...FilterCondition) string {
+	t.Helper()
+	page, err := eng.List(context.Background(), "tenant-1", id, RowQuery{ReturnAll: true, Filter: &Filter{Type: "and", Conditions: conditions}})
+	if err != nil {
+		t.Fatalf("List %v: %v", conditions, err)
+	}
+	ids := make([]int64, 0, len(page.Rows))
+	for _, row := range page.Rows {
+		ids = append(ids, row["id"].(int64))
+	}
+	return fmt.Sprint(ids)
+}
+
+// A sync that asks for the rows changed since the last one it saw compares a
+// row's stamps with themselves, so both drivers have to answer that exactly.
+func TestAStampFilterFindsItsOwnRow(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ctx := context.Background()
+			ds, err := eng.Create(ctx, "tenant-1", "stamps", []ColumnInput{{Name: "n", Type: "number"}})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			if _, err := eng.Insert(ctx, "tenant-1", ds.ID, map[string]any{"n": 1.0}); err != nil {
+				t.Fatalf("Insert: %v", err)
+			}
+			// The update gives updatedAt milliseconds, which createdAt has none
+			// of on SQLite.
+			one := &Filter{Type: "and", Conditions: []FilterCondition{{Column: "id", Condition: CondEq, Value: int64(1)}}}
+			changed, err := eng.Update(ctx, "tenant-1", ds.ID, one, map[string]any{"n": 2.0}, false)
+			if err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+			for _, column := range []string{"createdAt", "updatedAt"} {
+				stamp := changed.Rows[0][column].(time.Time)
+				for cond, want := range map[Condition]string{
+					CondEq: "[1]", CondGte: "[1]", CondLte: "[1]", CondNeq: "[]", CondGt: "[]", CondLt: "[]",
+				} {
+					// As a caller sends it back: text, in any zone.
+					value := stamp.In(time.FixedZone("", 7*3600)).Format(time.RFC3339Nano)
+					if got := matching(t, eng, ds.ID, FilterCondition{Column: column, Condition: cond, Value: value}); got != want {
+						t.Errorf("%s %s %s = %s, want %s", column, cond, value, got, want)
+					}
+				}
+				if got := matching(t, eng, ds.ID, FilterCondition{Column: column, Condition: CondGt, Value: stamp.Add(-time.Second).Format(time.RFC3339Nano)}); got != "[1]" {
+					t.Errorf("%s gt a second earlier = %s, want [1]", column, got)
+				}
+			}
+		})
+	}
+}
+
+// Patterns match the same rows on both drivers: a backslash is text, and the
+// text of a number, a time and the id takes a pattern too.
+func TestPatternsAnswerTheSameOnBothDrivers(t *testing.T) {
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ctx := context.Background()
+			ds, err := eng.Create(ctx, "tenant-1", "patterns", []ColumnInput{
+				{Name: "path", Type: "string"}, {Name: "n", Type: "number"}, {Name: "at", Type: "date"}, {Name: "ok", Type: "boolean"},
+			})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			for _, row := range []map[string]any{
+				{"path": `C:\files\a`, "n": 12.5, "at": "2026-01-31T20:00:00-05:00", "ok": true},
+				{"path": `C:files`, "n": 7.0, "at": "2025-12-31T00:00:00Z", "ok": false},
+			} {
+				if _, err := eng.Insert(ctx, "tenant-1", ds.ID, row); err != nil {
+					t.Fatalf("Insert: %v", err)
+				}
+			}
+			for _, c := range []struct {
+				column, pattern, want string
+			}{
+				{"path", `C:\f%`, "[1]"},
+				{"path", `C:\files\a`, "[1]"},
+				{"path", `c:f%`, "[2]"},
+				{"path", `C:\`, "[]"},
+				{"n", "12%", "[1]"},
+				{"at", "2026-02-01%", "[1]"}, // the day in UTC, as it is read back
+				{"id", "2", "[2]"},
+				{"createdAt", "19%", "[]"},
+				{"ok", "%maybe%", "[]"},
+			} {
+				if got := matching(t, eng, ds.ID, FilterCondition{Column: c.column, Condition: CondILike, Value: c.pattern}); got != c.want {
+					t.Errorf("%s ilike %s = %s, want %s", c.column, c.pattern, got, c.want)
+				}
+			}
+			if got := matching(t, eng, ds.ID, FilterCondition{Column: "path", Condition: CondLike, Value: `C:\files%`}); got != "[1]" {
+				t.Errorf("path like = %s, want [1]", got)
+			}
+		})
+	}
+	// The escape PostgreSQL's users already write stays one.
+	if got := likePatternForPostgres(`50\% \_ \\ \x \`); got != `50\% \_ \\ \\x \\` {
+		t.Errorf("likePatternForPostgres = %s", got)
+	}
+}

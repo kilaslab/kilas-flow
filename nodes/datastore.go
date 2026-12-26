@@ -1071,9 +1071,14 @@ func (unsaved *unsavedFields) warn(ir workflow.IRNode, request engine.Request) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	warnOnRun(ir, request, "Not saved, because the data table has no column with this name: "+fieldList(names))
+}
+
+// warnOnRun puts a warning on the node's run, for something to look at in a
+// run that succeeded.
+func warnOnRun(ir workflow.IRNode, request engine.Request, text string) {
 	encoded, err := json.Marshal(engine.ConsoleDetail{Lines: []engine.ConsoleLine{{
-		Level: "warn", At: time.Now().UTC(),
-		Text: "Not saved, because the data table has no column with this name: " + fieldList(names),
+		Level: "warn", At: time.Now().UTC(), Text: text,
 	}}})
 	if err != nil {
 		return

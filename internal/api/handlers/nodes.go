@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -241,16 +242,24 @@ func (handler *NodeTypes) LoadOptions(ctx context.Context, input *loadOptionsInp
 	if declared.Kind == node.PropertyResourceLocator {
 		// From the declared mode, never from the request: the request says
 		// *which* mode is asking, and the server decides what that mode may
-		// load.
+		// load. A request that names none gets the first mode with a list: a
+		// caller who knows only the property has no way to guess the name.
 		loader = nil
+		var listed []string
 		for _, mode := range declared.Modes {
-			if mode.Name == input.Body.Mode {
+			if mode.LoadOptions == nil {
+				continue
+			}
+			listed = append(listed, strconv.Quote(mode.Name))
+			if loader == nil && (input.Body.Mode == "" || mode.Name == input.Body.Mode) {
 				loader = mode.LoadOptions
-				break
 			}
 		}
 		if loader == nil {
-			return nil, huma.Error422UnprocessableEntity("that resource locator has no list for the mode you asked for")
+			if len(listed) == 0 {
+				return nil, huma.Error422UnprocessableEntity("that resource locator has no mode with a list to load: write its value yourself")
+			}
+			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("that resource locator has no list for the mode %q; the modes with a list are: %s", input.Body.Mode, strings.Join(listed, ", ")))
 		}
 	}
 	if loader == nil {

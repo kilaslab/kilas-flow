@@ -160,6 +160,28 @@ func TestAPIListPrintsTheOperationsTheRunningServerServes(t *testing.T) {
 	}
 }
 
+// The server passes over a query parameter it does not have, so a misspelled
+// filter reads like a list of what matched.
+func TestAPINamesAQueryParameterTheOperationDoesNotHave(t *testing.T) {
+	srv := stubAPI(t, map[string]http.HandlerFunc{
+		operationsPath: jsonBody(http.StatusOK, `{"openapi":"3.1.0","paths":{"/api/v1/executions":{"get":{
+			"operationId":"list-executions","parameters":[{"name":"workflowId","in":"query"},{"name":"X-Trace","in":"header"}]}}}}`),
+		"/api/v1/executions": jsonBody(http.StatusOK, `[]`),
+	})
+	for query, warned := range map[string]bool{"workflowId=wf_1": false, "workflow=wf_1": true, "X-Trace=1": true} {
+		code, _, stdout, stderr := runCLI(t, Env{Args: []string{"api", "list-executions", "--url", srv.URL, "--json", "--query", query}})
+		if code != ExitOK {
+			t.Fatalf("exit = %d (stderr=%q)", code, stderr)
+		}
+		name, _, _ := strings.Cut(query, "=")
+		meta, _ := envelope(t, stdout)["meta"].(map[string]any)
+		warnings, _ := meta["warnings"].([]any)
+		if got := len(warnings) == 1 && strings.Contains(warnings[0].(string), `no query parameter "`+name+`"`); got != warned || len(warnings) > 1 {
+			t.Errorf("--query %s: meta.warnings = %v, want one about it: %v", query, warnings, warned)
+		}
+	}
+}
+
 func TestAPIListQuietPrintsOneIdPerLine(t *testing.T) {
 	srv := stubAPI(t, map[string]http.HandlerFunc{
 		operationsPath: jsonBody(http.StatusOK, servedDocument(

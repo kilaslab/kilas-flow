@@ -127,3 +127,31 @@ func TestUpdateAcceptsCurrentBaseVersion(t *testing.T) {
 		t.Fatalf("Update() saved %d revision(s), want 1", store.saved)
 	}
 }
+
+// guardedRepository is a store in which somebody saves between the handler's
+// own check and its save.
+type guardedRepository struct {
+	conflictRepository
+	base string
+}
+
+func (stub *guardedRepository) SaveDraftFrom(_ context.Context, _ repository.TenantScope, base string, _ workflow.Document) (workflow.StoredWorkflow, error) {
+	stub.base = base
+	return workflow.StoredWorkflow{}, repository.ErrRevisionChanged
+}
+
+func TestUpdateHoldsTheSaveToItsBaseVersion(t *testing.T) {
+	t.Parallel()
+	store := &guardedRepository{conflictRepository: conflictRepository{stored: conflictStored()}}
+	handler := NewWorkflows(store, nil, nil, nil, nil)
+	body := conflictBody()
+	body.BaseVersionID = "v-new"
+	_, err := handler.Update(context.Background(), &updateWorkflowInput{ID: "wf-conflict", Body: body})
+	var problem *huma.ErrorModel
+	if !errors.As(err, &problem) || problem.Status != http.StatusConflict {
+		t.Fatalf("Update() error = %v, want a 409", err)
+	}
+	if store.base != "v-new" || store.saved != 0 {
+		t.Errorf("saved from %q and %d times without a base, want only the save from v-new", store.base, store.saved)
+	}
+}

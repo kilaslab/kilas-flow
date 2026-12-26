@@ -175,7 +175,7 @@ func (e *Engine) UpdateWithPrecondition(ctx context.Context, tenantID, dsID stri
 	if err := checkRequired(cols, bound, false); err != nil {
 		return nil, err
 	}
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {

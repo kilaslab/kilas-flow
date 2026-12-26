@@ -26,7 +26,7 @@ func fuzzFilterColumns() []ColumnDef {
 
 // fuzzFilterSQLVocabulary is every token buildFilterClause may write besides
 // a quoted catalogue identifier. Anything else in the text came from input.
-var fuzzFilterSQLVocabulary = regexp.MustCompile(`^(?:\s+|WHERE|AND|OR|NOT|IS|NULL|LIKE|ILIKE|GLOB|<>|>=|<=|=|>|<|\?|\(|\)|'')*$`)
+var fuzzFilterSQLVocabulary = regexp.MustCompile(`^(?:\s+|WHERE|AND|OR|NOT|IS|NULL|LIKE|ILIKE|GLOB|<>|>=|<=|=|>|<|\?|\(|\)|''|strftime\('%Y-%m-%d %H:%M:%f',|CAST\(|AS TEXT|to_char\(|AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS\.MS')*$`)
 
 // FuzzFilterClause decodes arbitrary JSON as the `filter` body of the row
 // update, delete, upsert and list endpoints, and compiles it for both
@@ -51,6 +51,7 @@ func FuzzFilterClause(f *testing.F) {
 		`{"type":"and","filters":[{"columnName":"name","condition":"eq","value":null},{"columnName":"score","condition":"neq"}]}`,
 		`{"type":"and","filters":[{"columnName":"id","condition":"lt","value":"12"},{"columnName":"createdAt","condition":"gt","value":"2024-03-05T10:20:30Z"}]}`,
 		`{"type":"and","filters":[{"columnName":"seen at","condition":"lte","value":"2024-03-05"}]}`,
+		`{"type":"or","filters":[{"columnName":"seen at","condition":"like","value":"2024%"},{"columnName":"score","condition":"ilike","value":"1%"},{"columnName":"active","condition":"like","value":"t'\\"}]}`,
 		`{"type":"and","filters":[{"columnName":"odd ` + "`" + `col\"","condition":"neq","value":"x' OR 1=1 --"}]}`,
 		`{"type":"and","filters":[{"columnName":"name","condition":"eq","value":"x"}],"groups":[{"type":"or","filters":[{"columnName":"score","condition":"lt","value":1},{"columnName":"score","condition":"gt","value":9}]}]}`,
 		`{"type":"or","groups":[{"type":"and","groups":[{"type":"or","groups":[{"type":"and","filters":[{"columnName":"name","condition":"eq","value":"deep"}]}]}]}]}`,
