@@ -429,9 +429,11 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 
 	out := make([]workflow.Item, 0, len(statements))
-	cut := false
+	cutAt := 0 // the rows read of a result that had more
 	answered := func(result sqlnode.Result) {
-		cut = cut || result.Truncated
+		if result.Truncated {
+			cutAt = len(result.Rows)
+		}
 		out = appendResultItems(out, result, batching)
 	}
 	failed := func(index int, cause error) workflow.Item {
@@ -501,8 +503,8 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			answered(result)
 		}
 	}
-	if cut {
-		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", limits.MaxRows))
+	if cutAt > 0 {
+		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", cutAt))
 	}
 	return workflow.NodeOutput{appendClamped(out, clamped)}, nil
 }

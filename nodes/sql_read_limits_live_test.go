@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -42,6 +43,26 @@ func TestAReadThatIsCutSaysSo(t *testing.T) {
 						t.Errorf("%s: warning = %q, want the number of rows in it", mode, warnings[0].Text)
 					}
 				}
+			}
+
+			// Maximum rows is empty in most workflows: the warning names the
+			// number that is then in force.
+			var detail engine.ConsoleDetail
+			request := engine.Request{Credentials: resolver, Events: func(event engine.NodeEvent) {
+				if event.Name == engine.ConsoleEventName {
+					_ = json.Unmarshal(event.Detail, &detail)
+				}
+			}}
+			ten := "(SELECT 1 AS n" + strings.Repeat(" UNION ALL SELECT 1", 9) + ")"
+			ir := v2Node(t, live.nodeType, live.credential, map[string]any{
+				"operation": "executeQuery",
+				"query":     fmt.Sprintf("SELECT a.n FROM %[1]s a, %[1]s b, %[1]s c, %[1]s d, (SELECT 1 AS n UNION ALL SELECT 1) e", ten),
+			})
+			if _, err := executor.Execute(context.Background(), ir, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, request); err != nil {
+				t.Fatalf("without Maximum rows: %v", err)
+			}
+			if len(detail.Lines) != 1 || !strings.Contains(detail.Lines[0].Text, "at most 10000") {
+				t.Errorf("without Maximum rows: warnings = %+v, want one that says at most 10000", detail.Lines)
 			}
 		})
 	}
