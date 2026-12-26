@@ -125,13 +125,6 @@ func httpLegacyNode(node Node) (Node, []Unsupported) {
 	case "json":
 	case "string":
 		format = "text"
-		if full, _ := legacyOptions["fullResponse"].(bool); property != "data" && !full {
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "dataPropertyName",
-				Reason: fmt.Sprintf("this node put the response's text in %q; here it is in \"data\", so change the expressions "+
-					"that read it", textOf(property)),
-			})
-		}
 		response["outputPropertyName"] = property
 	case "file":
 		response["outputPropertyName"] = property

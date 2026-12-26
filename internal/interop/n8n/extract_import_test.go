@@ -52,7 +52,9 @@ func TestImportExtractFromFileOperations(t *testing.T) {
 		// unrunnable as a graph; only the conversion's own issues count here.
 		var converted []n8n.ImportIssue
 		for _, issue := range result.Unsupported {
-			if issue.Field != "topology" {
+			// What moves a file as base64 is reported, see
+			// TestFileMovedAsBase64SaysWhereTheTextIs.
+			if issue.Field != "topology" && want != "binarytoproperty" {
 				converted = append(converted, issue)
 			}
 		}

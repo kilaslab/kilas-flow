@@ -190,6 +190,8 @@ nothing is stored. The CLI has it as [`kilasflow debug eval`](/reference/cli/).
 `toString`, `toNumber`, `toBoolean`, `toJsonString`, `toDateTime`, `isEmpty`, `isNumeric`,
 `extractEmail`, `extractDomain`, `extractUrl`, `extractNumber`. Numbers also have `toFixed`.
 
+`toBoolean` reads the texts `false`, `no`, `0` and an empty one as `false`, and any other text as `true`.
+
 In text, an object appears as JSON and a list as its entries with commas. Count an object's fields with
 `Object.keys($json.rows).length`.
 
@@ -220,7 +222,8 @@ These work on `$now`, `$today` and every other date:
 | `plus({days: 1})`, `plus(1, 'day')`, `minus(…)` | A later or earlier date |
 | `plusDays(n)`, `minusDays(n)` | The same in days |
 | `startOf(unit)`, `endOf(unit)` | The start or end of a unit. A week starts on Monday. |
-| `diff(other, unit)` | A number, in milliseconds without a unit |
+| `diff(other, unit)` | A number, in milliseconds without a unit. `diff(other, 'days').days` is the same number. |
+| `diff(other, ['months', 'days'])` | The difference spread over these units, as `{ months: 1, days: 3 }` |
 | `setZone(zone)`, `toUTC()` | The same moment in an IANA zone or in UTC. An unknown zone is an error. |
 | `toISO()`, `toJSON()` | `2026-09-19T15:36:41.792+07:00` |
 | `toISOString()` | The same in UTC, with `Z` |
@@ -231,7 +234,9 @@ These work on `$now`, `$today` and every other date:
 | `isValid()` | `true` or `false` |
 
 Read parts without parentheses: `.year`, `.month`, `.day`, `.hour`, `.minute`, `.second`,
-`.millisecond`, `.weekday` (Monday is 1), `.zoneName`, `.offset` (minutes) and `.isValid`.
+`.millisecond`, `.weekday` (Monday is 1), `.zoneName`, `.offset` (minutes), `.isValid`, `.quarter`,
+`.weekNumber`, `.weekYear`, `.ordinal` (the day of the year), `.daysInMonth`, `.daysInYear`, `.isInLeapYear`,
+`.monthLong`, `.monthShort`, `.weekdayLong`, `.weekdayShort` and `.ts` (milliseconds since 1970).
 
 Compare two dates with `<`, `>`, `<=`, `>=` and `==`. `$now - $today` gives milliseconds. In the
 JavaScript Code node, `==` between two dates is always `false`.

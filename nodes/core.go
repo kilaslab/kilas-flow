@@ -439,6 +439,24 @@ func mergeNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
+				Key: "outputDataFrom", Label: "Output data from", Kind: node.PropertyOptions, Default: "both",
+				Options: []node.PropertyOption{
+					{Label: "Both inputs", Value: "both"},
+					{Label: "Input 1", Value: "input1"},
+					{Label: "Input 2", Value: "input2"},
+				},
+				Description: "Whose items pass. With one input its items stay as they are: those with a match in the other, or those without.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "mode", Equals: MergeByFields},
+					{Key: "joinMode", Equals: "keepMatches"}, {Key: "joinMode", Equals: "keepNonMatches"},
+				},
+			},
+			{
+				Key: "includeUnpaired", Label: "Include unpaired items", Kind: node.PropertyBoolean, Default: false,
+				Description: "Also passes on the items of a longer input that have no counterpart.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByPosition}},
+			},
+			{
 				Key: "chooseBranch", Label: "Branch to keep", Kind: node.PropertyNumber, Default: 1,
 				Description: "Which input's items to pass on, counting from 1.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
