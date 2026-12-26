@@ -159,8 +159,9 @@ Keep large files out of the items: a [file](/guides/files/) is stored on disk an
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
 back when it ends.
 
-This keeps a server alive in every case we load-tested, but it is an estimate and not a
-guarantee. It leaves out:
+This is an estimate and no guarantee: with little memory, many large runs at once can still end a
+server. Its runs then start again. Give it [more
+memory](/operate/deployment/#small-pods), or lower `execution.max_concurrent`. The estimate leaves out:
 
 - **Many small runs at once.** Only `execution.max_concurrent` bounds them.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room

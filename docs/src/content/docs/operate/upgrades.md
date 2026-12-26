@@ -190,8 +190,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message says which file to move.
 - [ ] **`outbound.allowed_hosts` covers every request.** If you set it, add mail servers and token
   addresses such as `oauth2.googleapis.com`.
-- [ ] **More internal addresses are refused**: `0.0.0.0/8`, and IPv6 ranges that carry an IPv4
-  address. If you need one, name its `host:port` in `outbound.allowed_private_endpoints`.
+- [ ] **More internal addresses are refused.** If a workflow needs [one of
+  them](/concepts/safety-boundaries/#outbound-http), name its `host:port` in
+  `outbound.allowed_private_endpoints`.
 - [ ] **Simple Memory is kept in the database**, up to 100,000 messages per tenant, and the oldest
   conversations go first. `ai.memory_store: memory` brings the old way back, and
   `ai.max_memory_messages_per_tenant` changes the limit.
@@ -333,7 +334,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
   `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. Put words in single quotes, because more letters are
   [tokens](/reference/expression-grammar/#format-tokens) now. The changelog has [every expression that
-  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
+  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#dates-in-expressions).
 - [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
   workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
   a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
