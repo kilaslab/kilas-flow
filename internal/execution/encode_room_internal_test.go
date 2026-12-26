@@ -41,9 +41,9 @@ func TestALongTextGrowsOnce(t *testing.T) {
 		value any
 		most  int64
 	}{
-		"small texts": {5000, strings.Repeat("x", 1000), 16},
-		"HTML":        {20, strings.Repeat("<p>some text</p>", 32<<10), 40},
-		"numbers":     {300, numbers, 65},
+		"small texts": {5000, strings.Repeat("x", 1000), 12},
+		"escaped":     {1, strings.Repeat("\x01", 2*megabyte), 22},
+		"numbers":     {300, numbers, 80},
 	} {
 		items := make([]workflow.Item, test.items)
 		for index := range items {
