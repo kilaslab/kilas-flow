@@ -1,19 +1,18 @@
-columns 275 ms
-import part 0: 200 {"$schema":"http://127.0.0.1:23506/api/schemas/CSVImportReport.json","inserted":8500,"updated":0,"skipped":0,"failed":[]}
+columns 228 ms
+import part 0: 200 {"$schema":"http://127.0.0.1:23081/api/schemas/CSVImportReport.json","inserted":8500,"updated":0,"skipped":0,"failed":[]}
  size 4435180
-import part 11: 422 {"$schema":"http://127.0.0.1:23506/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"import refused: 8500 more rows would take the table past the maximum 100000; no rows were imported"}
+import part 11: 422 {"$schema":"http://127.0.0.1:23081/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"import refused: 8500 more rows would take the table past the maximum 100000; no rows were imported"}
  size 4725430
-rows 12015 ms
-open: 1530 ms
-scroll right {"count":57,"worst":67,"over34":3,"over100":0,"ms":1133}
-more 0: 714 ms
-more 1: 852 ms
-more 2: 510 ms
-more 3: 1010 ms
-more 4: 625 ms
-STOPPED page.waitForFunction: Timeout 30000ms exceeded.
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:58:103
-    at time (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:50:91)
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:58:2
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:172:4
+rows 10188 ms
+open: 524 ms
+scroll right {"count":49,"worst":17,"over34":0,"over100":0,"ms":817}
+more 0: 365 ms
+more 1: 325 ms
+more 2: 615 ms
+more 3: 721 ms
+more 4: 538 ms
+search: 920 ms
+sort: 505 ms
+{"small":["button[kolom_2] 16x16","button[kolom_6] 16x16","button[kolom_10] 16x16","button[kolom_14] 16x16","button[kolom_18] 16x16","button[kolom_22] 16x16","button[kolom_26] 16x16","button[kolom_30] 16x16","button[kolom_34] 16x16","button[kolom_38] 16x16","button[kolom_42] 16x16","button[kolom_46] 16x16"]}
+--- new row dialog
 errors: 0

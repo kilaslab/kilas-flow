@@ -1,0 +1,3 @@
+30 s sessions: the host was asked 1 times in 8 seconds
+clock 20 min ahead: the host was asked 1 times in 8 seconds
+errors: 0

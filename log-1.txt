@@ -1,9 +1,9 @@
 
 Running 25 tests using 3 workers, shard 1 of 3
 
-[1/25] [chromium] › sweep/hunt.ts:162:2 › embed-commands
-[2/25] [chromium] › sweep/hunt.ts:162:2 › embed-token
-[3/25] [chromium] › sweep/hunt.ts:162:2 › embed-token-ends-in-a-run
+[1/25] [chromium] › sweep/hunt.ts:162:2 › embed-token-ends-in-a-run
+[2/25] [chromium] › sweep/hunt.ts:162:2 › embed-commands
+[3/25] [chromium] › sweep/hunt.ts:162:2 › embed-token
 [4/25] [chromium] › sweep/hunt.ts:162:2 › embed-read-only-and-few-scopes
 [5/25] [chromium] › sweep/hunt.ts:162:2 › embed-two-editors
 [6/25] [chromium] › sweep/hunt.ts:162:2 › embed-unmount
@@ -26,4 +26,4 @@ Running 25 tests using 3 workers, shard 1 of 3
 [23/25] [chromium] › sweep/hunt.ts:162:2 › ten-thousand-runs
 [24/25] [chromium] › sweep/hunt.ts:162:2 › wide-and-long-table
 [25/25] [chromium] › sweep/hunt.ts:162:2 › run-with-a-thousand-node-runs
-  25 passed (3.0m)
+  25 passed (2.5m)

@@ -1,5 +1,5 @@
 run then unmount: REJECTED Error: The editor was unmounted before it answered.
 frames left 0
 ["succeeded"]
-[{"i":0,"at":188,"type":"ready","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","protocol":2},{"i":0,"at":286,"type":"dirty-changed","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","dirty":false},{"i":0,"at":311,"type":"execution-started","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","executionId":"exec_01a2b36a-e443-7805-a554-0e00fa2103ad"},{"i":0,"at":1878,"type":"ready","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","protocol":2},{"i":0,"at":1937,"type":"dirty-changed","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","dirty":false}]
+[{"i":0,"at":167,"type":"ready","workflowId":"wf_01a2b377-ebc4-7e68-ab24-6b8b3444d4a9","protocol":2},{"i":0,"at":252,"type":"dirty-changed","workflowId":"wf_01a2b377-ebc4-7e68-ab24-6b8b3444d4a9","dirty":false},{"i":0,"at":270,"type":"execution-started","workflowId":"wf_01a2b377-ebc4-7e68-ab24-6b8b3444d4a9","executionId":"exec_01a2b377-eccf-7c94-a13b-a73fc8906ebe"},{"i":0,"at":1886,"type":"ready","workflowId":"wf_01a2b377-ebc4-7e68-ab24-6b8b3444d4a9","protocol":2},{"i":0,"at":1950,"type":"dirty-changed","workflowId":"wf_01a2b377-ebc4-7e68-ab24-6b8b3444d4a9","dirty":false}]
 errors: 0

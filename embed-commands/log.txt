@@ -1,13 +1,13 @@
-save clean {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"saved":false,"dirty":false,"revision":1}
-focus unknown {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":false,"code":"unknown-node","message":"No node 'nope' on the canvas."}
-focus s {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true}
+save clean {"workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","ok":true,"saved":false,"dirty":false,"revision":1}
+focus unknown {"workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","ok":false,"code":"unknown-node","message":"No node 'nope' on the canvas."}
+focus s {"workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","ok":true}
 active in host after focusNode: BODY
-save dirty {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"saved":true,"dirty":false,"revision":2}
+save dirty {"workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","ok":true,"saved":true,"dirty":false,"revision":2}
 position {"x":250,"y":0}
 --- edit then host save
-run {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81","status":"succeeded"}
+run {"workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","ok":true,"executionId":"exec_01a2b377-cbee-7e9d-8fd0-a2e1410f747c","status":"succeeded"}
 ok   host box holds what was typed
 ok   no step lost
 --- host typing keeps its keys
-[{"i":0,"at":683,"type":"ready","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","protocol":2},{"i":0,"at":898,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":false},{"i":0,"at":1494,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":true},{"i":0,"at":1796,"type":"workflow-saved","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","revision":2},{"i":0,"at":1796,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":false},{"i":0,"at":1807,"type":"execution-started","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81"},{"i":0,"at":1846,"type":"execution-finished","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81","status":"succeeded"}]
+[{"i":0,"at":499,"type":"ready","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","protocol":2},{"i":0,"at":675,"type":"dirty-changed","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","dirty":false},{"i":0,"at":1263,"type":"dirty-changed","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","dirty":true},{"i":0,"at":1571,"type":"workflow-saved","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","revision":2},{"i":0,"at":1571,"type":"dirty-changed","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","dirty":false},{"i":0,"at":1589,"type":"execution-started","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","executionId":"exec_01a2b377-cbee-7e9d-8fd0-a2e1410f747c"},{"i":0,"at":1608,"type":"execution-finished","workflowId":"wf_01a2b377-c5a2-75f6-bf25-1cf65d682dab","executionId":"exec_01a2b377-cbee-7e9d-8fd0-a2e1410f747c","status":"succeeded"}]
 errors: 0

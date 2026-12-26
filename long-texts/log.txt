@@ -1,4 +1,4 @@
-FAIL tags: Error: PUT /workflows/wf_01a2b36b-c80e-75e8-a68c-d17161e7a674: status 422, want 200 (body: {"$schema":"http://127.0.0.1:28394/api/schemas/ErrorModel.json","status":422,"detail":"workflow draft is invalid","errors":[{"message":"workflow tags: tag \"Pesanan_masuk_dari_WhatsApp_Pe\" is longer than 24 characters","location":"body"}]} / )
+FAIL tags: Error: PUT /workflows/wf_01a2b378-ca75-7819-a5c7-519e7d427e1f: status 422, want 200 (body: {"$schema":"http://127.0.0.1:21451/api/schemas/ErrorModel.json","status":422,"detail":"workflow draft is invalid","errors":[{"message":"workflow tags: tag \"Pesanan_masuk_dari_WhatsApp_Pe\" is longer than 24 characters","location":"body"}]} / )
 1440 /app/workflows/x/executions cut: ["div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 1140>1"]
 1440 /app/workflows/x/executions covered: ["div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] under div[]"]
 375 /credentials cut: ["span[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 806>253"]

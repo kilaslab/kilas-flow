@@ -1,64 +1,29 @@
 
-Running 24 tests using 3 workers, shard 3 of 3
+Running 25 tests using 3 workers, shard 3 of 3
 
-[1/24] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
-[2/24] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
-[3/24] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
-[4/24] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
-[5/24] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
-[6/24] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
-[7/24] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
-[8/24] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
-[9/24] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
-[10/24] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
-[11/24] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
-[12/24] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
-[13/24] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
-[14/24] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
-[15/24] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
-[16/24] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
-[17/24] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
-[18/24] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
-[19/24] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
-[20/24] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
-[21/24] [chromium] › tests/owner-setup.spec.ts:44:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
-[22/24] [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits
-[23/24] [chromium] › tests/owner-setup.spec.ts:117:1 › a server that was used without a sign-in keeps working and invites its owner
-[24/24] [chromium] › tests/owner-setup.spec.ts:163:1 › a server with sign-in switched off invites nobody
-  1) [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: locator('#e2e-frame').contentFrame().getByTestId('credential-select')
-    Expected substring: "Shop key"
-    Timeout: 10000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" locator('#e2e-frame').contentFrame().getByTestId('credential-select') with timeout 10000ms
-      - waiting for locator('#e2e-frame').contentFrame().getByTestId('credential-select')
-
-
-      42 | 	const http = frame.locator('.svelte-flow__node[data-id="http"]');
-      43 | 	await http.click();
-    > 44 | 	await expect(frame.getByTestId('credential-select')).toContainText('Shop key');
-         | 	                                                     ^
-      45 |
-      46 | 	await http.press('ArrowRight');
-      47 | 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:44:55
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/attachments/kilasflow-server-log-a4a83b8414a2094d4c354294190b1b6ae899b551.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/error-context.md
-
-
-  1 failed
-    [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
-  23 passed (28.9s)
+[1/25] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
+[2/25] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+[3/25] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
+[4/25] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
+[5/25] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[6/25] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[7/25] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[8/25] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[9/25] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[10/25] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[11/25] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[12/25] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+[13/25] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[14/25] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
+[15/25] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[16/25] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[17/25] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[18/25] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[19/25] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+[20/25] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+[21/25] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+[22/25] [chromium] › tests/owner-setup.spec.ts:44:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[23/25] [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits
+[24/25] [chromium] › tests/owner-setup.spec.ts:117:1 › a server that was used without a sign-in keeps working and invites its owner
+[25/25] [chromium] › tests/owner-setup.spec.ts:163:1 › a server with sign-in switched off invites nobody
+  25 passed (21.5s)

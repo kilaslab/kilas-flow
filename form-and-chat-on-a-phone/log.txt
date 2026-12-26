@@ -1,47 +1,46 @@
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b36c-5055-7f0b-beb1-e5f5c20e3cd9/run
-   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-follows null
-scrolled up null later null
+follows [224,224]
+scrolled up [0,224] later [0,400]
 input while streaming "pertanyaan kedua"
 input after "pertanyaan kedua"
-FAIL chat dock in the editor, long streamed answer: Error: POST /workflows/wf_01a2b36c-5055-7f0b-beb1-e5f5c20e3cd9/activate: status 422, want 200 (body: {"$schema":"http://127.0.0.1:28676/api/schemas/ErrorModel.json","status":422,"detail":"workflow validation failed","errors":[{"message":"node type \"kilasflow.openAiChatModel\" version 1 is not registered","location":"body/nodes/2/type","value":{"code":"node.unknown_type","nodeId":"o"}}]} / )
+page wider than the screen: false
+--- chat dock in the editor, long streamed answer
 form at 320 wider than the screen: 320,320; {}
 font size of inputs 16px
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
 Formulir terkirim Jawaban Anda sudah tersimpan. Formulir ini dibuat dengan KilasFlow.
 form at 375 wider than the screen: 375,375; {}
 font size of inputs 16px
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
-   ERR phone error: Blocked script execution in 'http://127.0.0.1:28676/webhook/f28ec5cc862d9476c4efd3809b153635' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+   ERR phone error: Blocked script execution in 'http://127.0.0.1:21816/webhook/d1a5f9cee34ee171401dea48b87df520' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
 Formulir terkirim Jawaban Anda sudah tersimpan. Formulir ini dibuat dengan KilasFlow.
 --- form
-errors: 34
+errors: 32

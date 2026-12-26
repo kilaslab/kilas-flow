@@ -1,31 +1,29 @@
-   ERR HTTP 401 PUT /api/v1/workflows/wf_01a2b36b-6b58-7a7e-8383-5226f8e9a851
+   ERR HTTP 401 PUT /api/v1/workflows/wf_01a2b378-70b6-7784-b4fb-88a38302c63d
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-at http://127.0.0.1:30009/app/workflows/wf_01a2b36b-6b58-7a7e-8383-5226f8e9a851 text https://example.com/a/b
+at http://127.0.0.1:27027/app/workflows/wf_01a2b378-70b6-7784-b4fb-88a38302c63d text https://example.com/a/b
 Skip to content K KilasFlow Overview Workflows Executions Schedules Credentials Data tables API Settings Help Theme Dark English Orders Add step Save Test run Execute Editor Executions Inactive Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving. Save failed: This request needs an API key or a signed-in session. Manual Trigger HTTP Request GET https://example.com/a/b Svelte Flow Execute workflow Node name Core Para
 stored {"method":"GET","url":"https://example.com/a/b"}
 BAD  the notice about the ended session has gone
 --- node view, typing
-   ERR HTTP 401 POST /api/v1/workflows/wf_01a2b36b-6b58-7a7e-8383-5226f8e9a851/run
+   ERR HTTP 401 POST /api/v1/workflows/wf_01a2b378-70b6-7784-b4fb-88a38302c63d/run
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-at http://127.0.0.1:30009/app/workflows/wf_01a2b36b-6b58-7a7e-8383-5226f8e9a851 Skip to content K KilasFlow Overview Workflows Executions Schedules Credentials Data tables API Settings Help Theme Dark English Orders Add step Save Test run Execute Editor Executions Inactive All changes saved Manual Trigger HTTP Request GET https://example.com/a/b Svelte Flow Execute workflow Run failed: This request needs an API key or a signed-in session. Node name Core Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication None Send query parameters Send head
+at http://127.0.0.1:27027/app/workflows/wf_01a2b378-70b6-7784-b4fb-88a38302c63d Skip to content K KilasFlow Overview Workflows Executions Schedules Credentials Data tables API Settings Help Theme Dark English Orders Add step Save Test run Execute Editor Executions Inactive All changes saved Manual Trigger HTTP Request GET https://example.com/a/b Svelte Flow Execute workflow Run failed: This request needs an API key or a signed-in session. Node name Core Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication None Send query parameters Send head
 --- run without a session
-at http://127.0.0.1:30009/credentials name Mine
+at http://127.0.0.1:27027/credentials name Mine
 --- credential form
-   ERR HTTP 401 PUT /api/v1/datastores/datastore_01a2b36b-86a0-7412-bee3-95c90f6b184a/rows
+   ERR HTTP 401 PUT /api/v1/datastores/datastore_01a2b378-8a23-709d-9424-938d9793e923/rows
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-at http://127.0.0.1:30009/datastores/datastore_01a2b36b-86a0-7412-bee3-95c90f6b184a Data tables Kontak 1 column Import Export Create REST API Add row Add column Search rows Filter 1 of 1 row This request needs an API key or a signed-in session. Rows in Kontak id nama · string createdAt updatedAt 1 Dec 26, 05:34:58 PM Dec 26, 05:34:58 PM
+at http://127.0.0.1:27027/datastores/datastore_01a2b378-8a23-709d-9424-938d9793e923 Data tables Kontak 1 column Import Export Create REST API Add row Add column Search rows Filter 1 of 1 row This request needs an API key or a signed-in session. Rows in Kontak id nama · string createdAt updatedAt 1 Dec 26, 05:49:11 PM Dec 26, 05:49:11 PM
 --- list, then a data table being edited
    ERR HTTP 401 GET /api/v1/workflows?limit=500
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
    ERR HTTP 401 GET /api/v1/executions?limit=50&status=failed
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-at http://127.0.0.1:30009/login?next=%2Fexecutions%3Fstatus%3Dfailed
-back at http://127.0.0.1:30009/executions?status=failed
+at http://127.0.0.1:27027/login?next=%2Fexecutions%3Fstatus%3Dfailed
+back at http://127.0.0.1:27027/executions?status=failed
 --- list page
    ERR HTTP 401 GET /api/v1/credential-types
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-   ERR HTTP 401 GET /api/v1/credentials?limit=500
-   ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-the first tab after a sign out in the second: http://127.0.0.1:30009/login?next=%2Fcredentials
+the first tab after a sign out in the second: http://127.0.0.1:27027/login?next=%2Fcredentials
 --- signed out in another tab
-errors: 14
+errors: 12

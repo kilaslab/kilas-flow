@@ -1,2 +1,2 @@
-[["m","Manual Trigger",null],["s","Shape",null],["t","Send",{"mode":"expression","value":"https://example.com/?total={{ $('Shape').item.json.total }}"}],["0ebee3f9-d5c0-4bd9-8468-790bc36b5be8","Shape1",null],["6cfef095-9776-4891-a2d9-de498cfbaa99","Send1",{"mode":"expression","value":"https://example.com/?total={{ $('Shape1').item.json.total }}"}]]
+[["m","Manual Trigger",null],["s","Shape",null],["t","Send",{"mode":"expression","value":"https://example.com/?total={{ $('Shape').item.json.total }}"}],["dcb7a974-4581-4103-9d5b-89ec9a6e8195","Shape1",null],["317a01fe-cddb-4db4-a68e-25e959dfd9e6","Send1",{"mode":"expression","value":"https://example.com/?total={{ $('Shape1').item.json.total }}"}]]
 errors: 0

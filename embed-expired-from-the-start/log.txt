@@ -1,6 +1,6 @@
-   ERR HTTP 401 GET /api/v1/executions?workflowId=wf_01a2b36b-2107-749e-b5ff-cad745fe8736&limit=25
+   ERR HTTP 401 GET /api/v1/executions?workflowId=wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90&limit=25
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
-   ERR HTTP 401 GET /api/v1/workflows/wf_01a2b36b-2107-749e-b5ff-cad745fe8736
+   ERR HTTP 401 GET /api/v1/workflows/wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
    ERR HTTP 401 GET /api/v1/node-types
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
@@ -8,7 +8,7 @@
    ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 This workflow could not be loaded The embed session is not valid. Try again
 Runs Status All statuses Trigger All triggers Refresh Runs could not be loaded The embed session is not valid. Try again
-[{"i":1,"at":190,"type":"ready","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736","protocol":2},{"i":0,"at":230,"type":"ready","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736","protocol":2},{"i":1,"at":230,"type":"unauthorized","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736"},{"i":1,"at":239,"type":"error","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736","code":"load-failed","message":"The runs could not be loaded"},{"i":0,"at":241,"type":"unauthorized","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736"},{"i":0,"at":248,"type":"error","workflowId":"wf_01a2b36b-2107-749e-b5ff-cad745fe8736","code":"load-failed","message":"The embed session is not valid."}]
+[{"i":1,"at":159,"type":"ready","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90","protocol":2},{"i":0,"at":190,"type":"ready","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90","protocol":2},{"i":1,"at":193,"type":"unauthorized","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90"},{"i":1,"at":201,"type":"error","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90","code":"load-failed","message":"The runs could not be loaded"},{"i":0,"at":201,"type":"unauthorized","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90"},{"i":0,"at":205,"type":"error","workflowId":"wf_01a2b378-2729-7bb9-a8e8-27dc3d1f4a90","code":"load-failed","message":"The embed session is not valid."}]
 Add step Save Test run Inactive All changes saved Manual Trigger Svelte Flow Execute workflow
 Runs Status All statuses Trigger All triggers Refresh No executions yet Runs of this workflow appear here once it has run.
 --- then a good one

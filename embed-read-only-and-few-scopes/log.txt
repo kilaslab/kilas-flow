@@ -6,11 +6,11 @@ read nodes after Delete 3
    ERR read warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
    ERR read warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
    ERR read warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
-read events [{"i":0,"at":191,"type":"ready","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","protocol":2},{"i":0,"at":276,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":false}]
+read events [{"i":0,"at":174,"type":"ready","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","protocol":2},{"i":0,"at":249,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":false}]
 --- read
 write buttons: ["Add step","Undo","Redo","Save","History","Keyboard shortcuts","Manual Trigger output main","Set One input main","Set One output main","HTTP Request input main","HTTP Request output main","Add a step after HTTP Request","Zoom In","Zoom Out","Fit View","Tidy up"]
 write nodes after Delete 2
-write events [{"i":0,"at":136,"type":"ready","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","protocol":2},{"i":0,"at":222,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":false},{"i":0,"at":1479,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":true}]
+write events [{"i":0,"at":115,"type":"ready","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","protocol":2},{"i":0,"at":194,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":false},{"i":0,"at":1221,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":true}]
 --- write
 run buttons: ["Test run","History","Keyboard shortcuts","Manual Trigger output main","Set One input main","Set One output main","HTTP Request input main","HTTP Request output main","Zoom In","Zoom Out","Fit View","Execute workflow"]
    ERR run warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
@@ -20,14 +20,14 @@ run nodes after Delete 3
    ERR run warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
    ERR run warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
    ERR run warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
-run events [{"i":0,"at":132,"type":"ready","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","protocol":2},{"i":0,"at":220,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":false},{"i":0,"at":1509,"type":"execution-started","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","executionId":"exec_01a2b36a-e24c-72f4-b3a0-272feec6faea"},{"i":0,"at":1520,"type":"execution-finished","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","executionId":"exec_01a2b36a-e24c-72f4-b3a0-272feec6faea","status":"succeeded"}]
+run events [{"i":0,"at":121,"type":"ready","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","protocol":2},{"i":0,"at":206,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":false},{"i":0,"at":1463,"type":"execution-started","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","executionId":"exec_01a2b377-ea34-73f7-9465-ffce914b9373"},{"i":0,"at":1473,"type":"execution-finished","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","executionId":"exec_01a2b377-ea34-73f7-9465-ffce914b9373","status":"succeeded"}]
 --- run
 hidden-run buttons: ["Add step","Undo","Redo","History","Keyboard shortcuts","Manual Trigger output main","Set One input main","Set One output main","HTTP Request input main","HTTP Request output main","Add a step after HTTP Request","Zoom In","Zoom Out","Fit View","Tidy up"]
 hidden-run nodes after Delete 2
-hidden-run events [{"i":0,"at":253,"type":"ready","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","protocol":2},{"i":0,"at":403,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":false},{"i":0,"at":1414,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":true}]
+hidden-run events [{"i":0,"at":115,"type":"ready","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","protocol":2},{"i":0,"at":224,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":false},{"i":0,"at":1318,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":true}]
 --- hidden-run
 publish buttons: ["Add step","Undo","Redo","Save","History","Keyboard shortcuts","Manual Trigger output main","Set One input main","Set One output main","HTTP Request input main","HTTP Request output main","Add a step after HTTP Request","Zoom In","Zoom Out","Fit View","Tidy up"]
 publish nodes after Delete 2
-publish events [{"i":0,"at":122,"type":"ready","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","protocol":2},{"i":0,"at":206,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":false},{"i":0,"at":1252,"type":"dirty-changed","workflowId":"wf_01a2b36a-c4aa-7a1f-aa98-37d0d0924bb0","dirty":true}]
+publish events [{"i":0,"at":113,"type":"ready","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","protocol":2},{"i":0,"at":191,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":false},{"i":0,"at":1227,"type":"dirty-changed","workflowId":"wf_01a2b377-cdf5-750a-ab82-eec9deaa4eb7","dirty":true}]
 --- publish
 errors: 12

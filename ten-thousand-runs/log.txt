@@ -1,19 +1,19 @@
-10000 runs in 12962 ms
-open list: 601 ms
-more 0: 363 ms
-more 1: 273 ms
-more 2: 404 ms
-more 3: 608 ms
-more 4: 491 ms
-more 5: 235 ms
-more 6: 261 ms
-more 7: 308 ms
-more 8: 274 ms
-more 9: 326 ms
-more 10: 235 ms
-more 11: 460 ms
-filter failed: 518 ms
-workflow tab: 356 ms
-overview: 642 ms
-editor: 354 ms
+10000 runs in 7129 ms
+open list: 532 ms
+more 0: 241 ms
+more 1: 266 ms
+more 2: 470 ms
+more 3: 315 ms
+more 4: 316 ms
+more 5: 295 ms
+more 6: 435 ms
+more 7: 472 ms
+more 8: 396 ms
+more 9: 331 ms
+more 10: 536 ms
+more 11: 420 ms
+filter failed: 535 ms
+workflow tab: 388 ms
+overview: 658 ms
+editor: 334 ms
 errors: 0
