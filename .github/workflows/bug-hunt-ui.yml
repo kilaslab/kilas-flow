@@ -68,6 +68,15 @@ jobs:
           set -o pipefail
           mkdir -p sweep/output
           pnpm exec playwright test -c playwright.sweep.config.ts --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) 2>&1 | tee sweep/output/log-${{ matrix.shard }}.txt
+      - name: Visual
+        if: matrix.shard == 1
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          pnpm exec playwright test -c playwright.visual.config.ts 2>&1 | tee sweep/output/log-visual.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
