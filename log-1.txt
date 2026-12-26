@@ -1,16 +1,36 @@
 
-Running 12 tests using 3 workers, shard 1 of 1
+Running 8 tests using 1 worker, shard 1 of 1
 
-[1/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[2/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[3/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-click
-[4/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-[5/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[6/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-click
-[7/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[8/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-[9/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[10/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-click
-[11/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[12/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-  12 passed (46.1s)
+[1/8] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 67 ms), 1 of 37 (worst 67 ms), 1 of 38 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[2/8] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[3/8] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 67 ms), 1 of 38 (worst 67 ms), 1 of 38 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[4/8] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[5/8] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 36 (worst 83 ms), 1 of 37 (worst 83 ms), 1 of 37 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[6/8] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[7/8] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 83 ms), 1 of 37 (worst 67 ms), 1 of 37 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[8/8] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+  8 passed (1.0m)

@@ -1,5 +1,0 @@
-   ERR warning: Measure loop restarted more than 5 times
-ok   n opens the picker
-ok   n opens the picker
-ok   n opens the picker
-errors: 1
