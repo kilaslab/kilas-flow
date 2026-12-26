@@ -127,7 +127,8 @@ lasts: a worker renews it every 20 seconds while its run goes on.
 
 A run that ends while the database is away or has no disk space left is stored as soon as that
 works again. It is repeated only if its process stops before then, or if that process alone lost
-the database and another worker took the run over.
+the database and another worker took the run over. If other writes work and only that run's data
+is refused, for five minutes or because of the data itself, the run fails and says why.
 
 Runs that were cut off twice make their third and last attempt one after another, so that
 the one that brings the server down is found out and the others get through. The next
