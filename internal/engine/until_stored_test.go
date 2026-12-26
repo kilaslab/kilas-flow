@@ -80,7 +80,7 @@ func (site chatLimitSite) process(t *testing.T, worker string, store engine.Exec
 func (site chatLimitSite) processWith(t *testing.T, worker string, store engine.ExecutionStore, lease time.Duration, variables engine.VariableSource) *engine.Service {
 	t.Helper()
 	service, err := engine.NewService(engine.ServiceDeps{
-		Variables: variables,
+		Variables:  variables,
 		Executions: store, Catalog: site.catalog, Runner: engine.NewRunner(site.executors), WorkerID: worker,
 		DefaultTimeout: time.Minute, LeaseDuration: lease, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		PollInterval: 20 * time.Millisecond, SweepInterval: 50 * time.Millisecond,
