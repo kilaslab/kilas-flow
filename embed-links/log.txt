@@ -1,8 +1,10 @@
    ERR error: Blocked opening 'https://core.telegram.org/bots/api' in a new window because the request was made in a sandboxed frame whose 'allow-popups' permission is not set.
-frames http://127.0.0.1:37611/customer/app http://127.0.0.1:20931/embed/wf_01a2b35d-4f14-71be-9535-4e914b580e54
+frames http://127.0.0.1:42599/customer/app http://127.0.0.1:30367/embed/wf_01a2b36d-7975-72be-b1f7-5735cbf83f70
 --- docs link
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b35d-4f14-71be-9535-4e914b580e54/run
-   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-FAIL View execution: TimeoutError: locator.click: Timeout 3000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByRole('link', { name: 'View execution' }).first() / 
-[{"i":0,"at":481,"type":"ready","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","protocol":2},{"i":0,"at":821,"type":"dirty-changed","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","dirty":false},{"i":0,"at":2489,"type":"dirty-changed","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","dirty":true},{"i":0,"at":2677,"type":"workflow-saved","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","revision":2},{"i":0,"at":2677,"type":"dirty-changed","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","dirty":false},{"i":0,"at":2698,"type":"error","workflowId":"wf_01a2b35d-4f14-71be-9535-4e914b580e54","code":"run-failed","message":"workflow validation failed"}]
+   ERR HTTP 403 GET /api/v1/health
+   ERR error: Failed to load resource: the server responded with a status of 403 (Forbidden)
+frames http://127.0.0.1:42599/customer/app http://127.0.0.1:30367/executions/exec_01a2b36d-80b9-73b1-97d6-cd90e30f2c27
+Skip to content K KilasFlow Overview Workflows Executions Schedules Credentials Data tables API Settings Help Theme Dark English Executions / Links All executions Links Succeeded Started Dec 26, 05:37:07 PM Duration 3 ms Trigger Manual · Embedded editor Open workflow exec_01a2b36d-80b9-73b1-97d6-cd90e30f2c27 Debug in editor Retry Delete 1 item 1 When chat message received 1 Reply Telegram Svelte Flow Read-only replay Select a node on the canvas to inspect the data it received and produced. Execution · KilasFlow
+--- View execution
+[{"i":0,"at":195,"type":"ready","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","protocol":2},{"i":0,"at":296,"type":"dirty-changed","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","dirty":false},{"i":0,"at":1762,"type":"dirty-changed","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","dirty":true},{"i":0,"at":1853,"type":"workflow-saved","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","revision":2},{"i":0,"at":1853,"type":"dirty-changed","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","dirty":false},{"i":0,"at":1863,"type":"execution-started","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","executionId":"exec_01a2b36d-80b9-73b1-97d6-cd90e30f2c27"},{"i":0,"at":1884,"type":"execution-finished","workflowId":"wf_01a2b36d-7975-72be-b1f7-5735cbf83f70","executionId":"exec_01a2b36d-80b9-73b1-97d6-cd90e30f2c27","status":"succeeded"}]
 errors: 3

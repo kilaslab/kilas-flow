@@ -1,0 +1,8 @@
+{
+ "cut": [
+  "p[GET http://127.0.0.1:39401/ok] 139>128"
+ ],
+ "small": [
+  "button[Workflow active] 24x14"
+ ]
+}

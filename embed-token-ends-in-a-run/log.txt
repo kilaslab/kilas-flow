@@ -1,0 +1,5 @@
+   ERR HTTP 401 GET /api/v1/executions/exec_01a2b36c-b09d-7124-89d9-b23100e5610f?maxDataBytes=20000000
+   ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[{"i":0,"at":626,"type":"ready","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a","protocol":2},{"i":0,"at":935,"type":"dirty-changed","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a","dirty":false},{"i":0,"at":1063,"type":"execution-started","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a","executionId":"exec_01a2b36c-b09d-7124-89d9-b23100e5610f"},{"i":0,"at":3073,"type":"unauthorized","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a"},{"i":0,"at":3076,"type":"error","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a","code":"run-failed","message":"the embed session has expired"},{"i":0,"at":4079,"type":"dirty-changed","workflowId":"wf_01a2b36c-ac70-758d-9221-75f1bcf07d7a","dirty":false}]
+BAD  host hears the end of the run
+errors: 2

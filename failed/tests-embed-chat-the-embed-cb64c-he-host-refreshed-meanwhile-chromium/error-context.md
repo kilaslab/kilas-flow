@@ -31,7 +31,7 @@ Call log:
 
 ```yaml
 - iframe [active] [ref=e2]:
-  - /baseURI: http://127.0.0.1:27679/embed/wf_01a2b35d-87e2-78bc-97f0-a5ca3af3a9b8
+  - /baseURI: http://127.0.0.1:28184/embed/wf_01a2b36b-2e4b-7296-94ed-631d8bec3ad3
   - generic [ref=f1e2]:
     - main [ref=f1e4]:
       - region "Workflow editor" [ref=f1e5]:
@@ -106,8 +106,8 @@ Call log:
             - generic [ref=f1e94]:
               - generic [ref=f1e95]:
                 - button "Chat" [ref=f1e96]
-                - button "Session 9700e…, copy the full session ID" [ref=f1e99]:
-                  - generic [ref=f1e100]: Session 9700e…
+                - button "Session b297a…, copy the full session ID" [ref=f1e99]:
+                  - generic [ref=f1e100]: Session b297a…
                 - button "Reset session" [ref=f1e101]
               - generic [ref=f1e103]:
                 - button "Logs" [ref=f1e104]
@@ -128,7 +128,7 @@ Call log:
                       - button "Show in logs" [ref=f1e128]
                       - generic [aria-hidden] [ref=f1e129]: ·
                       - link "View execution" [ref=f1e130] [cursor=pointer]:
-                        - /url: /executions/exec_01a2b35d-8ac7-7c3a-8eb4-369b6b58bb22
+                        - /url: /executions/exec_01a2b36b-3110-71f3-b657-4a1b2ca3995b
                       - group "Message actions" [ref=f1e132]:
                         - button "Copy" [ref=f1e133]
                   - group "You" [ref=f1e135]:
@@ -144,7 +144,7 @@ Call log:
                       - button "Show in logs" [ref=f1e149]
                       - generic [aria-hidden] [ref=f1e150]: ·
                       - link "View execution" [ref=f1e151] [cursor=pointer]:
-                        - /url: /executions/exec_01a2b35d-8ac7-7c3a-8eb4-369b6b58bb22
+                        - /url: /executions/exec_01a2b36b-3110-71f3-b657-4a1b2ca3995b
                       - group "Message actions" [ref=f1e153]:
                         - button "Copy" [ref=f1e154]
                 - generic [ref=f1e156]:

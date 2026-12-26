@@ -1,0 +1,18 @@
+{
+ "cut": [
+  "p[GET http://127.0.0.1:33615/ok] 137>128",
+  "div[Moved right] 47>1"
+ ],
+ "small": [
+  "button[Workflow active] 24x14",
+  "input[] 303x18",
+  "button[] 32x18",
+  "input[] 92x16",
+  "input[] 92x16"
+ ],
+ "covered": [
+  "button[Add field] under button[Last run Succeeded]",
+  "button[Input fields to include: expression mode] under button[Table]",
+  "button[Add Options] under span[run-pane-count]"
+ ]
+}

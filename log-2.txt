@@ -1,22 +1,95 @@
 
-Running 17 tests using 3 workers, shard 2 of 2
+Running 29 tests using 3 workers, shard 2 of 2
 
-[1/17] [chromium] › sweep/hunt.ts:160:2 › pic-row-limit
-[2/17] [chromium] › sweep/hunt.ts:160:2 › pic-merge
-[3/17] [chromium] › sweep/hunt.ts:160:2 › embed-links
-[4/17] [chromium] › sweep/hunt.ts:160:2 › embed-review
-[5/17] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
-[6/17] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
-[7/17] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
-[8/17] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
-[9/17] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
-[10/17] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
-[11/17] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
-[12/17] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
-[13/17] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
-[14/17] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
-[15/17] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
-  1) [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for 
+[1/29] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
+[2/29] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[3/29] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
+[4/29] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
+[5/29] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+  1) [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('dialog')
+    Expected: 0
+    Received: 1
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('dialog') with timeout 10000ms
+      - waiting for getByRole('dialog')
+        24 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      303 | 	await drag(page, from, { x: from.x, y: from.y + 80 });
+      304 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+    > 305 | 	await expect(page.getByRole('dialog')).toHaveCount(0);
+          | 	                                       ^
+      306 | 	await saved(page, server.baseURL, workflow.id);
+      307 | 	const stored = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
+      308 | 	expect(stored.latestVersion.document.nodes.find((step: any) => step.id === 'third').position.y).toBeGreaterThan(220);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:305:41
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-canvas-hands-on-in-a-970a4-s-panel-covering-the-canvas-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-canvas-hands-on-in-a-970a4-s-panel-covering-the-canvas-chromium/attachments/kilasflow-server-log-d13a4b2c977d8c6581e287f8b5336c8253f15180.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-canvas-hands-on-in-a-970a4-s-panel-covering-the-canvas-chromium/error-context.md
+
+
+  2) [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one 
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator:  getByTestId('toolbar-save')
+    Expected: enabled
+    Received: disabled
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toBeEnabled" getByTestId('toolbar-save') with timeout 10000ms
+      - waiting for getByTestId('toolbar-save')
+        24 × locator resolved to <button disabled type="button" aria-label="Save" title="Save (Ctrl+S)" data-testid="toolbar-save" aria-keyshortcuts="Control+S" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed border-border hover:bg-muted disabled:opacity-40">…</button>
+           - unexpected value "disabled"
+
+
+      272 | 	await expect(page.locator('.svelte-flow__selection-wrapper')).toBeFocused();
+      273 | 	for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowDown');
+    > 274 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+          | 	                                               ^
+      275 | 	await page.keyboard.press('ControlOrMeta+s');
+      276 | 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+      277 | 	const stored = async () => (await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`)).latestVersion.document.nodes;
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:274:49
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-canvas-hands-on-arro-3783b-tied-name-keeps-the-old-one-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-canvas-hands-on-arro-3783b-tied-name-keeps-the-old-one-chromium/attachments/kilasflow-server-log-42cf9a139eece2dfd6f5c09f54da4b23f74024c6.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-canvas-hands-on-arro-3783b-tied-name-keeps-the-old-one-chromium/error-context.md
+
+
+[6/29] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
+[7/29] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
+[8/29] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
+[9/29] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[10/29] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[11/29] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[12/29] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[13/29] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[14/29] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[15/29] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[16/29] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+  3) [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for 
 
     Error: expect(locator).toHaveCount(expected) failed
 
@@ -45,14 +118,90 @@ Running 17 tests using 3 workers, shard 2 of 2
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/attachments/kilasflow-server-log-236f04d03fc3a168dda0f60a19f1df6be01fe4ca.log
+    sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/attachments/kilasflow-server-log-b01e9942f4d69e655728ff525dd3b4b10431c923.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/error-context.md
 
 
-[16/17] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
-  2) [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile 
+[17/29] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[18/29] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
+  4) [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('dialog')
+    Expected: 0
+    Received: 1
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('dialog') with timeout 10000ms
+      - waiting for getByRole('dialog')
+        23 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      246 | 	await page.getByRole('button', { name: 'Delete selected' }).click();
+      247 | 	await page.getByRole('dialog').getByRole('button', { name: 'Delete rows' }).click();
+    > 248 | 	await expect(page.getByRole('dialog')).toHaveCount(0);
+          | 	                                       ^
+      249 | 	await expect(toast(page, '110 rows deleted')).toBeVisible();
+      250 | 	expect((await listRows(server.baseURL, id)).items).toEqual([]);
+      251 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:248:41
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-more--4d746--rows-are-deleted-in-one-go-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-more--4d746--rows-are-deleted-in-one-go-chromium/attachments/kilasflow-server-log-dd36bf6a2a580bdbb5eb09915512acaadbc64796.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-datastore-grid-more--4d746--rows-are-deleted-in-one-go-chromium/error-context.md
+
+
+[19/29] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+  5) [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('datastore-cell-refused')
+    Expected substring: "points needs a number."
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('datastore-cell-refused') with timeout 10000ms
+      - waiting for getByTestId('datastore-cell-refused')
+
+
+      258 | 	await cell(page, 'name', 2).click();
+      259 | 	await expect(page.getByRole('textbox', { name: 'Edit name in row 2' })).toBeFocused();
+    > 260 | 	await expect(page.getByTestId('datastore-cell-refused')).toContainText('points needs a number.');
+          | 	                                                         ^
+      261 | 	await page.keyboard.press('Escape');
+      262 | 	await cell(page, 'points', 1).click();
+      263 | 	await expect(page.getByRole('textbox', { name: 'Edit points in row 1' })).toHaveValue('many');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:260:59
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-a-val-f33d0--when-another-one-is-opened-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-a-val-f33d0--when-another-one-is-opened-chromium/attachments/kilasflow-server-log-f9b882f86836bff6ff1d9d4be34c9b010854e156.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-datastore-grid-a-val-f33d0--when-another-one-is-opened-chromium/error-context.md
+
+
+[20/29] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[21/29] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[22/29] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[23/29] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+  6) [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile 
 
     Error: expect(locator).toHaveCount(expected) failed
 
@@ -82,49 +231,14 @@ Running 17 tests using 3 workers, shard 2 of 2
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/attachments/kilasflow-server-log-c9325674c3f89f859fd82ad01a999307c8b667df.log
+    sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/attachments/kilasflow-server-log-8f10379c49a20c5b95df699e8676f9cc4bca4eb8.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/error-context.md
 
 
-[17/17] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
-  3) [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save 
-
-    Error: expect(received).toMatchObject(expected)
-
-    - Expected  - 1
-    + Received  + 1
-
-      Object {
-        "dirty": false,
-        "ok": true,
-        "revision": 1,
-    -   "saved": false,
-    +   "saved": true,
-      }
-
-      88 | 			server.baseURL
-      89 | 		);
-    > 90 | 	expect(await save()).toMatchObject({ ok: true, saved: false, dirty: false, revision: 1 });
-         | 	                     ^
-      91 | 	await node.press('ArrowRight');
-      92 | 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
-      93 | 	expect(await save()).toMatchObject({ ok: true, saved: true, dirty: false, revision: 2 });
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:90:23
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/attachments/kilasflow-server-log-c7a3282e0f510363d083687502d320c7a73dcd3c.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/error-context.md
-
-
-  4) [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
+[24/29] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+  7) [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
 
     Error: expect(locator).toContainText(expected) failed
 
@@ -152,13 +266,14 @@ Running 17 tests using 3 workers, shard 2 of 2
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/attachments/kilasflow-server-log-ee0d751424a24942181faf7069750d085409242f.log
+    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/attachments/kilasflow-server-log-19af727e3b21c33aa3617006c41ba5a14d4bec81.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/error-context.md
 
 
-  5) [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session 
+[25/29] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+  8) [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session 
 
     Error: expect(locator).toHaveCount(expected) failed
 
@@ -188,16 +303,122 @@ Running 17 tests using 3 workers, shard 2 of 2
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/attachments/kilasflow-server-log-f7a9b944bf0f5e16f33e8751f0ccf06372d2ed7e.log
+    sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/attachments/kilasflow-server-log-a25dbd32b204e476fe95666855653266895250e2.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/error-context.md
 
 
-  5 failed
+  9) [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save 
+
+    Error: expect(received).toMatchObject(expected)
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "dirty": false,
+        "ok": true,
+        "revision": 1,
+    -   "saved": false,
+    +   "saved": true,
+      }
+
+      88 | 			server.baseURL
+      89 | 		);
+    > 90 | 	expect(await save()).toMatchObject({ ok: true, saved: false, dirty: false, revision: 1 });
+         | 	                     ^
+      91 | 	await node.press('ArrowRight');
+      92 | 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
+      93 | 	expect(await save()).toMatchObject({ ok: true, saved: true, dirty: false, revision: 2 });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:90:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/attachments/kilasflow-server-log-50a4d96d8ac303a0f0cf4ee87118ccc38e926dcb.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/error-context.md
+
+
+[26/29] [chromium] › tests/owner-setup.spec.ts:44:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[27/29] [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits
+[28/29] [chromium] › tests/owner-setup.spec.ts:117:1 › a server that was used without a sign-in keeps working and invites its owner
+  10) [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits 
+
+    Error: expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 4.5
+    Received:    1.4639706613142012
+
+       98 | 		// What says that nothing is lost can be read, in the dark theme too.
+       99 | 		const [text, back] = await notice.evaluate((toast) => [getComputedStyle(toast.querySelector('[data-description]')!).color, getComputedStyle(toast).backgroundColor]);
+    > 100 | 		expect(contrast(parseCssColor(text), parseCssColor(back))).toBeGreaterThanOrEqual(4.5);
+          | 		                                                           ^
+      101 | 		const opened = context.waitForEvent('page');
+      102 | 		await notice.getByRole('button', { name: 'Sign in' }).click();
+      103 | 		const signIn = await opened;
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/owner-setup.spec.ts:100:62
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-owner-setup-a-sessio-28a8d-eing-edited-keeps-the-edits-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-owner-setup-a-sessio-28a8d-eing-edited-keeps-the-edits-chromium/error-context.md
+
+
+[29/29] [chromium] › tests/owner-setup.spec.ts:163:1 › a server with sign-in switched off invites nobody
+  11) [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('dialog')
+    Expected substring: "3000 rows imported"
+    Received string:    "Import rows Upload a CSV file whose first row names this table's columns. Rows are added only when every row in the file is valid. CSV file   Choose file people.csv The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported. a synchronous import takes at most 5242880 bytes; send this file with async=true, which takes up to 16777216  Cancel Upload   Close"
+    Timeout: 60000ms
+
+    Call log:
+      - Expect "toContainText" getByRole('dialog') with timeout 60000ms
+      - waiting for getByRole('dialog')
+        2 × locator resolved to <div id="bits-c22" role="dialog" tabindex="-1" aria-modal="true" data-state="open" data-dialog-content="" data-slot="dialog-content" aria-labelledby="bits-c36" aria-describedby="transfer-description" class="grid grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-(--kf-shadow-3) data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-clo…>…</div>
+          - unexpected value "Import rows Upload a CSV file whose first row names this table's columns. Rows are added only when every row in the file is valid. CSV file   Choose file people.csv The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported.   Cancel Uploading…   Close"
+        121 × locator resolved to <div id="bits-c22" role="dialog" tabindex="-1" aria-modal="true" data-state="open" data-dialog-content="" data-slot="dialog-content" aria-labelledby="bits-c36" aria-describedby="transfer-description" class="grid grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-(--kf-shadow-3) data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-clo…>…</div>
+            - unexpected value "Import rows Upload a CSV file whose first row names this table's columns. Rows are added only when every row in the file is valid. CSV file   Choose file people.csv The first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported. a synchronous import takes at most 5242880 bytes; send this file with async=true, which takes up to 16777216  Cancel Upload   Close"
+
+
+      276 | 	await dialog.locator('input[type=file]').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      277 | 	await dialog.getByRole('button', { name: 'Upload' }).click();
+    > 278 | 	await expect(dialog).toContainText('3000 rows imported', { timeout: 60_000 });
+          | 	                     ^
+      279 | 	await expect(page.getByText('50 of 3000 rows')).toBeVisible();
+      280 | });
+      281 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/datastore-grid.spec.ts:278:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-a-CSV-da37d-is-imported-from-the-dialog-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-datastore-grid-a-CSV-da37d-is-imported-from-the-dialog-chromium/attachments/kilasflow-server-log-093c67fc6f7c74c641dd87a92bcf4cfb0adb7ede.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-datastore-grid-a-CSV-da37d-is-imported-from-the-dialog-chromium/error-context.md
+
+
+  11 failed
+    [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one 
+    [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas 
     [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for 
+    [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go 
+    [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened 
+    [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog 
     [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile 
     [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
     [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session 
     [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save 
-  12 passed (39.4s)
+    [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits 
+  18 passed (1.5m)

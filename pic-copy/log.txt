@@ -1,0 +1,2 @@
+[["m","Manual Trigger",null],["s","Shape",null],["t","Send",{"mode":"expression","value":"https://example.com/?total={{ $('Shape').item.json.total }}"}],["50237675-28d3-4766-8976-b7d9e867daab","Shape1",null],["26108d15-1bb4-4217-8621-1f430e0f21f4","Send1",{"mode":"expression","value":"https://example.com/?total={{ $('Shape').item.json.total }}"}]]
+errors: 0

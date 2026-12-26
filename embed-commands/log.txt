@@ -1,0 +1,13 @@
+save clean {"workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","ok":true,"saved":true,"dirty":false,"revision":1}
+focus unknown {"workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","ok":false,"code":"unknown-node","message":"No node 'nope' on the canvas."}
+focus s {"workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","ok":true}
+active in host after focusNode: BODY
+save dirty {"workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","ok":true,"saved":true,"dirty":false,"revision":2}
+position {"x":250,"y":0}
+--- edit then host save
+run {"workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","ok":true,"executionId":"exec_01a2b36c-b3c6-7c66-aa19-dba0cd8bfd0e","status":"succeeded"}
+ok   host box holds what was typed
+ok   no step lost
+--- host typing keeps its keys
+[{"i":0,"at":729,"type":"ready","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","protocol":2},{"i":0,"at":965,"type":"dirty-changed","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","dirty":false},{"i":0,"at":1583,"type":"dirty-changed","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","dirty":true},{"i":0,"at":1883,"type":"workflow-saved","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","revision":2},{"i":0,"at":1883,"type":"dirty-changed","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","dirty":false},{"i":0,"at":1897,"type":"execution-started","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","executionId":"exec_01a2b36c-b3c6-7c66-aa19-dba0cd8bfd0e"},{"i":0,"at":1941,"type":"execution-finished","workflowId":"wf_01a2b36c-ac4a-72ad-88fd-a29345c0f3cf","executionId":"exec_01a2b36c-b3c6-7c66-aa19-dba0cd8bfd0e","status":"succeeded"}]
+errors: 0

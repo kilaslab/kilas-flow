@@ -1,0 +1,16 @@
+ok   opening the editor does not scroll the page: 0
+focus after open BODY
+ArrowDown: page at 450 (was 450)
+ArrowDown: page at 450 (was 450)
+ : page at 450 (was 450)
+PageDown: page at 1184 (was 450)
+Escape: page at 1237 (was 450)
+Tab: page at 1237 (was 450)
+Tab: page at 719 (was 450)
+wheel: page at 719
+--- wheel on the canvas
+picker: page at 112
+shortcuts: page at 112
+host focus: IFRAME,BODY,INPUT,BUTTON in 60 tabs; last INPUT
+--- tab gets out of the frame
+errors: 0

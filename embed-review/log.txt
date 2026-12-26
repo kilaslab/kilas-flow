@@ -1,6 +1,6 @@
 Waiting for a decision The agent wants to use refund_order: {"amount":250000,"order":"1042"}
 FAIL open the review page: TimeoutError: locator.click: Timeout 3000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('run-question').getByRole('link') / 
-[{"i":0,"at":237,"type":"ready","workflowId":"wf_01a2b35d-58c4-7432-ad88-79abbe25d5b7","protocol":2},{"i":0,"at":370,"type":"dirty-changed","workflowId":"wf_01a2b35d-58c4-7432-ad88-79abbe25d5b7","dirty":false},{"i":0,"at":445,"type":"execution-started","workflowId":"wf_01a2b35d-58c4-7432-ad88-79abbe25d5b7","executionId":"exec_01a2b35d-5a76-7c76-b280-199d93aeca98"}]
+[{"i":0,"at":191,"type":"ready","workflowId":"wf_01a2b36d-8b8c-73d9-a8e6-1907414477b4","protocol":2},{"i":0,"at":310,"type":"dirty-changed","workflowId":"wf_01a2b36d-8b8c-73d9-a8e6-1907414477b4","dirty":false},{"i":0,"at":386,"type":"execution-started","workflowId":"wf_01a2b36d-8b8c-73d9-a8e6-1907414477b4","executionId":"exec_01a2b36d-8d01-79be-98ce-97b65b3f10c9"}]
    ERR error: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING
    ERR error: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING
 errors: 1

@@ -1,0 +1,3 @@
+run on a chat {"workflowId":"wf_01a2b36d-41d2-7c40-99a2-0f5bf20eda36","ok":true,"executionId":null}
+[{"i":0,"at":184,"type":"ready","workflowId":"wf_01a2b36d-41d2-7c40-99a2-0f5bf20eda36","protocol":2},{"i":0,"at":292,"type":"dirty-changed","workflowId":"wf_01a2b36d-41d2-7c40-99a2-0f5bf20eda36","dirty":false},{"i":0,"at":889,"type":"execution-started","workflowId":"wf_01a2b36d-41d2-7c40-99a2-0f5bf20eda36","executionId":"exec_01a2b36d-453e-7d58-8aa0-4c3796ece872"},{"i":0,"at":902,"type":"execution-finished","workflowId":"wf_01a2b36d-41d2-7c40-99a2-0f5bf20eda36","executionId":"exec_01a2b36d-453e-7d58-8aa0-4c3796ece872","status":"succeeded"}]
+errors: 0

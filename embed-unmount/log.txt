@@ -1,0 +1,5 @@
+run then unmount: REJECTED Error: The editor was unmounted before it answered.
+frames left 0
+["succeeded"]
+[{"i":0,"at":203,"type":"ready","workflowId":"wf_01a2b36c-d55b-79cd-b95d-98e1f21498f3","protocol":2},{"i":0,"at":330,"type":"dirty-changed","workflowId":"wf_01a2b36c-d55b-79cd-b95d-98e1f21498f3","dirty":false},{"i":0,"at":353,"type":"execution-started","workflowId":"wf_01a2b36c-d55b-79cd-b95d-98e1f21498f3","executionId":"exec_01a2b36c-d6bd-7699-ac87-0c00e3e1f09e"},{"i":0,"at":1949,"type":"ready","workflowId":"wf_01a2b36c-d55b-79cd-b95d-98e1f21498f3","protocol":2},{"i":0,"at":2023,"type":"dirty-changed","workflowId":"wf_01a2b36c-d55b-79cd-b95d-98e1f21498f3","dirty":false}]
+errors: 0

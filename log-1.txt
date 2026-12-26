@@ -1,0 +1,34 @@
+
+Running 30 tests using 3 workers, shard 1 of 2
+
+[1/30] [chromium] › sweep/hunt.ts:162:2 › embed-token
+[2/30] [chromium] › sweep/hunt.ts:162:2 › embed-commands
+[3/30] [chromium] › sweep/hunt.ts:162:2 › embed-token-ends-in-a-run
+[4/30] [chromium] › sweep/hunt.ts:162:2 › embed-read-only-and-few-scopes
+[5/30] [chromium] › sweep/hunt.ts:162:2 › embed-two-editors
+[6/30] [chromium] › sweep/hunt.ts:162:2 › embed-unmount
+[7/30] [chromium] › sweep/hunt.ts:162:2 › embed-375-and-short
+[8/30] [chromium] › sweep/hunt.ts:162:2 › embed-runs-and-table
+[9/30] [chromium] › sweep/hunt.ts:162:2 › embed-confined
+[10/30] [chromium] › sweep/hunt.ts:162:2 › embed-expired-from-the-start
+[11/30] [chromium] › sweep/hunt.ts:162:2 › embed-credentials-after-renewal
+[12/30] [chromium] › sweep/hunt.ts:162:2 › embed-short-session
+[13/30] [chromium] › sweep/hunt.ts:162:2 › embed-keys-and-scroll
+[14/30] [chromium] › sweep/hunt.ts:162:2 › embed-chat-reply
+[15/30] [chromium] › sweep/hunt.ts:162:2 › pic-number
+[16/30] [chromium] › sweep/hunt.ts:162:2 › pic-copy
+[17/30] [chromium] › sweep/hunt.ts:162:2 › pic-network
+[18/30] [chromium] › sweep/hunt.ts:162:2 › pic-merge
+[19/30] [chromium] › sweep/hunt.ts:162:2 › pic-row-limit
+[20/30] [chromium] › sweep/hunt.ts:162:2 › embed-links
+[21/30] [chromium] › sweep/hunt.ts:162:2 › embed-review
+[22/30] [chromium] › sweep/hunt.ts:162:2 › embed-narrow-drag
+[23/30] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[24/30] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[25/30] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[26/30] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[27/30] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[28/30] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[29/30] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[30/30] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+  30 passed (2.1m)
