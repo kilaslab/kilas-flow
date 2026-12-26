@@ -72,9 +72,9 @@ func (service *Service) partialFor(ctx context.Context, record execution.Record,
 // node emitted: a datastore node's rows are stored as counts, a value under a
 // credential-shaped key is stored redacted, and a binary attachment belongs
 // to the execution that made it. A pinned node is left to its pin, and a
-// disabled one passes its input through and has to see it. A start node is
-// reused only when sameStart says this run begins as the earlier one did: it
-// names no input of its own, or names the same one.
+// disabled one passes its input through and has to see it. A start node, and
+// what comes after it, is reused only when sameStart says this run begins as
+// the earlier one did: it names no input of its own, or names the same one.
 func reusableOutputs(current, previous workflow.Document, runs []execution.NodeRun, sameStart bool) map[string]workflow.NodeOutput {
 	before := documentShape(previous)
 	now := documentShape(current)
@@ -98,6 +98,8 @@ func reusableOutputs(current, previous workflow.Document, runs []execution.NodeR
 		// A node pinned the same way in both documents emits its pin whatever
 		// feeds it, so the walk stops there.
 		if result && now.pins[nodeID] == "" {
+			// A start that gets another input is another start.
+			result = sameStart || !now.starts[nodeID]
 			for _, source := range now.sources[nodeID] {
 				if !unchanged(source) {
 					result = false
@@ -148,6 +150,9 @@ type shape struct {
 	// sources the nodes they come from.
 	incoming map[string]string
 	sources  map[string][]string
+	// starts are the nodes that hand on items and take none: the triggers, and
+	// not the models and tools beside an agent.
+	starts map[string]bool
 	// pins is each pinned node's items as canonical JSON, empty when unpinned.
 	pins map[string]string
 }
@@ -157,6 +162,7 @@ func documentShape(document workflow.Document) shape {
 		nodes:    make(map[string]string, len(document.Nodes)),
 		incoming: make(map[string]string, len(document.Nodes)),
 		sources:  make(map[string][]string, len(document.Nodes)),
+		starts:   make(map[string]bool, 1),
 		pins:     make(map[string]string, len(document.PinData)),
 	}
 	for _, node := range document.Nodes {
@@ -174,6 +180,12 @@ func documentShape(document workflow.Document) shape {
 		wire, _ := json.Marshal([]any{connection.Kind, connection.Source.NodeID, connection.Source.Port, connection.Target.Port})
 		wires[target] = append(wires[target], string(wire))
 		described.sources[target] = append(described.sources[target], connection.Source.NodeID)
+		if connection.Kind == workflow.ConnectionMain {
+			described.starts[connection.Source.NodeID] = true
+		}
+	}
+	for target := range described.sources {
+		delete(described.starts, target)
 	}
 	for target, list := range wires {
 		sort.Strings(list)
