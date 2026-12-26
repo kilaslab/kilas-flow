@@ -560,6 +560,35 @@ func TestASchedulePastDueSkipsForwardRatherThanBuildingABacklog(t *testing.T) {
 	}
 }
 
+// However long the outage, a schedule that came due fires once. One of every
+// minute that was off for three days fired nine times, once a tick, because the
+// skipping gave up after 512 steps and left the next run in the past.
+func TestALongOutageFiresAFrequentScheduleOnce(t *testing.T) {
+	setup := newScheduleFixture(t)
+	start := time.Date(2026, 9, 5, 10, 0, 7, 0, time.UTC)
+	due := start.Add(-72 * time.Hour).Truncate(time.Minute)
+	if _, err := setup.schedules.Create(context.Background(), setup.tenant, repository.Schedule{
+		WorkflowID: setup.workflow.ID, NodeID: "n1", Cron: "* * * * *", Active: true, NextRunAt: &due,
+	}); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	clock := &fixedClock{now: start}
+	var runs []queuedRun
+	service := newService(t, setup.schedules, clock, &runs)
+	for range 4 {
+		if _, err := service.Tick(context.Background()); err != nil {
+			t.Fatalf("Tick() error = %v", err)
+		}
+	}
+	if len(runs) != 1 {
+		t.Errorf("fired %d times after the outage, want once", len(runs))
+	}
+	clock.now = start.Add(time.Minute)
+	if queued, err := service.Tick(context.Background()); err != nil || queued != 1 {
+		t.Errorf("a minute later Tick() = (%d, %v), want the usual run", queued, err)
+	}
+}
+
 // A workflow that names no zone runs in the instance's zone, not in UTC.
 //
 // n8n keeps the zone on the workflow and resolves the DEFAULT sentinel — what

@@ -284,8 +284,8 @@ func (store *GORMScheduleStore) Delete(ctx context.Context, tenant TenantScope, 
 // occurrences that are already past.
 //
 // A bound rather than a loop to completion: a one-second schedule and a week of
-// downtime is six hundred thousand steps, and a scheduler tick that takes a
-// minute to compute is worse than one that catches up over a few ticks.
+// downtime is six hundred thousand steps. Past it the next occurrence is counted
+// from now, as the poller does.
 const maximumCatchUpSteps = 512
 
 // ClaimDue advances every due schedule and returns what to run.
@@ -377,6 +377,13 @@ func (store *GORMScheduleStore) ClaimDue(ctx context.Context, now time.Time, nex
 					return fmt.Errorf("schedule %q cron: %w", model.ID, err)
 				}
 				following = skipped
+			}
+			if !following.After(now) {
+				// Left in the past, it would be due again on the next tick, and
+				// one outage would start a run for every 512 it skipped.
+				if following, err = next(spec, now); err != nil {
+					return fmt.Errorf("schedule %q cron: %w", model.ID, err)
+				}
 			}
 			if err := tx.Model(&scheduleModel{}).Where("id = ?", model.ID).
 				Updates(map[string]any{"last_run_at": dueAt, "next_run_at": following, "updated_at": now}).Error; err != nil {
