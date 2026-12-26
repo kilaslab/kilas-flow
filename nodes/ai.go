@@ -2045,9 +2045,6 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 	if strings.TrimSpace(prompt) != "" {
 		messages = append(messages, ai.Message{Role: ai.RoleUser, Content: prompt})
 	}
-	if len(messages) == 0 {
-		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one message", nodeName)
-	}
 	// On by default, as on the agent: the parameter's declared default is
 	// what a document that never wrote it means.
 	if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
@@ -2062,13 +2059,17 @@ func chainMessagesForItem(nodeName string, parameters map[string]any, item workf
 			return nil, fmt.Errorf("node %q: %w", nodeName, err)
 		}
 		if len(images) > 0 {
-			last := &messages[len(messages)-1]
-			if last.Role == ai.RoleUser {
+			if len(messages) > 0 && messages[len(messages)-1].Role == ai.RoleUser {
+				last := &messages[len(messages)-1]
 				last.Images = append(last.Images, images...)
 			} else {
 				messages = append(messages, ai.Message{Role: ai.RoleUser, Images: images})
 			}
 		}
+	}
+	// Checked after the pictures: one on its own is a prompt too.
+	if len(messages) == 0 {
+		return nil, fmt.Errorf("node %q: the prompt is empty; provide text or at least one message", nodeName)
 	}
 	return messages, nil
 }
