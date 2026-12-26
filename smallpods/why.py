@@ -109,7 +109,7 @@ if WARM:
     threads = [threading.Thread(target=small) for _ in range(20)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-print(f"{MB} MB cpus {CPUS} {ROWS} rows {'warm' if WARM else 'fresh'}:", burst(8790, ROWS, limit=300), sh("docker", "inspect", "-f", "running {{.State.Running}} oom {{.State.OOMKilled}}", "why"), "killed", samples[-1][-1] if samples else "-")
+print(f"{MB} MB cpus {CPUS} {ROWS} rows {'warm' if WARM else 'fresh'}:", burst(8790, ROWS, limit=420), sh("docker", "inspect", "-f", "running {{.State.Running}} oom {{.State.OOMKilled}}", "why"), "killed", samples[-1][-1] if samples else "-")
 stop = True
 print("seconds current anon file shmem dirty writeback kernel slab pagetables sock thp rss killed; the highest anon + kernel, and what stood before a kill")
 used = []
