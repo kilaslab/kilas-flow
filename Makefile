@@ -177,6 +177,14 @@ run: build ## Build and run the binary
 test: ## Run Go tests (cgo-free, like the production binary)
 	CGO_ENABLED=0 $(GO) test ./... $(if $(KILASFLOW_TEST_POSTGRES_DSN)$(KILASFLOW_TEST_MYSQL_DSN)$(KILASFLOW_TEST_MARIADB_DSN),-p 1)
 
+# The JavaScript engine is a module of its own (go.mod replaces goja with it), so
+# `go test ./...` does not reach it. The conformance suite is downloaded once.
+.PHONY: goja-test
+goja-test: ## Test the JavaScript engine in third_party/goja, with the ECMAScript suite
+	cd third_party/goja && { test -d testdata/test262/test || sh .tc39_test262_checkout.sh; }
+	cd third_party/goja && $(GO) vet . && $(GO) test ./...
+	cd third_party/goja && FAST=eager $(GO) test -count=1 .
+
 .PHONY: web-test
 web-test: ## Run the frontend test suite
 	cd $(WEB_DIR) && pnpm test
