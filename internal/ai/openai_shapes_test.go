@@ -2,9 +2,11 @@ package ai_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,3 +73,75 @@ func TestAnAnswerInPartsIsRead(t *testing.T) {
 		t.Errorf("streamed answer = %q, %v, want Hello, Ada. Bye.", answer, err)
 	}
 }
+
+// TestTheTokenLimitGoesUnderTheNameTheModelReads: OpenAI's reasoning models
+// refuse max_tokens, and many compatible servers know only that name.
+func TestTheTokenLimitGoesUnderTheNameTheModelReads(t *testing.T) {
+	t.Parallel()
+	const refusal = `{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."}}`
+	for _, testCase := range []struct {
+		name, base string
+		reasoning  bool
+		want       []string
+	}{
+		{"OpenAI", "https://api.openai.com/v1", true, []string{"max_completion_tokens"}},
+		{"a compatible server", "https://models.example/v1", false, []string{"max_tokens"}},
+		{"an OpenAI model behind a gateway", "https://models.example/v1", true, []string{"max_tokens", "max_completion_tokens"}},
+	} {
+		for _, stream := range []bool{false, true} {
+			var sent []string
+			client := &http.Client{Transport: roundTrip(func(request *http.Request) (*http.Response, error) {
+				var body map[string]any
+				if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				name := "max_tokens"
+				if _, newer := body["max_completion_tokens"]; newer {
+					name = "max_completion_tokens"
+				}
+				if body[name] != float64(50) {
+					t.Errorf("%s: the limit is %v, want 50", testCase.name, body[name])
+				}
+				sent = append(sent, name)
+				answer := httptest.NewRecorder()
+				switch {
+				case testCase.reasoning && name == "max_tokens":
+					answer.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(answer, refusal)
+				case stream:
+					_, _ = io.WriteString(answer, sseFrames(`{"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}`))
+				default:
+					_, _ = io.WriteString(answer, `{"choices":[{"message":{"content":"Hi"}}]}`)
+				}
+				return answer.Result(), nil
+			})}
+			model := ai.NewOpenAICompatible(client, testCase.base, "sk-test")
+			request := ai.ModelRequest{Model: "m", MaxTokens: 50}
+			var response ai.ModelResponse
+			var err error
+			if stream {
+				response, err = model.Stream(context.Background(), request, nil)
+			} else {
+				response, err = model.Complete(context.Background(), request)
+			}
+			if err != nil || response.Message.Content != "Hi" || !slices.Equal(sent, testCase.want) {
+				t.Errorf("%s, stream %v: answer %q, error %v, sent %v, want %v", testCase.name, stream, response.Message.Content, err, sent, testCase.want)
+			}
+		}
+	}
+	// Any other refusal is reported as it came.
+	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		answer := httptest.NewRecorder()
+		answer.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(answer, `{"error":{"message":"No such model"}}`)
+		return answer.Result(), nil
+	})}
+	_, err := ai.NewOpenAICompatible(client, "https://models.example/v1", "sk-test").Complete(context.Background(), ai.ModelRequest{Model: "m", MaxTokens: 50})
+	if err == nil || !strings.Contains(err.Error(), "No such model") {
+		t.Errorf("error = %v, want the provider's words", err)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (send roundTrip) RoundTrip(request *http.Request) (*http.Response, error) { return send(request) }

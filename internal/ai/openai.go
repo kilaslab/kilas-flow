@@ -289,7 +289,16 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		Model: request.Model, Stream: stream,
 		Temperature: request.Temperature, TopP: request.TopP,
 		FrequencyPenalty: request.FrequencyPenalty, PresencePenalty: request.PresencePenalty,
-		MaxTokens: request.MaxTokens, ReasoningEffort: request.ReasoningEffort,
+		ReasoningEffort: request.ReasoningEffort,
+	}
+	// OpenAI's reasoning models refuse max_tokens, and its other models read
+	// either name. Compatible servers may know only the older one, so it is
+	// what everyone else is sent.
+	openAI := model.isOpenAI()
+	if openAI {
+		payload.MaxCompletionTokens = request.MaxTokens
+	} else {
+		payload.MaxTokens = request.MaxTokens
 	}
 	if request.ResponseFormat != "" {
 		payload.ResponseFormat = &responseFormat{Type: request.ResponseFormat}
@@ -305,7 +314,15 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		payload.StreamOptions = &streamOptions{IncludeUsage: true}
 	}
 	for _, message := range request.Messages {
-		payload.Messages = append(payload.Messages, wireMessageFrom(message))
+		wire := wireMessageFrom(message)
+		if openAI {
+			// Another provider's extras, on the calls of a run that went on
+			// here after its model failed, mean nothing to OpenAI.
+			for index := range wire.ToolCalls {
+				wire.ToolCalls[index].ExtraContent = nil
+			}
+		}
+		payload.Messages = append(payload.Messages, wire)
 	}
 	for _, tool := range request.Tools {
 		parameters := tool.Parameters
@@ -326,6 +343,29 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		payload.ToolChoice = string(request.ToolChoice)
 	}
 
+	response, err := model.sendPayload(ctx, request, stream, payload)
+	if err != nil || response.StatusCode != http.StatusBadRequest || payload.MaxTokens == 0 {
+		return response, err
+	}
+	// An OpenAI model behind Azure or a gateway refuses max_tokens and names
+	// the field it wants. Which model stands behind them is not known before.
+	refusal, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+	response.Body.Close()
+	if err != nil || !bytes.Contains(refusal, []byte("max_completion_tokens")) {
+		response.Body = io.NopCloser(bytes.NewReader(refusal))
+		return response, nil
+	}
+	payload.MaxTokens, payload.MaxCompletionTokens = 0, payload.MaxTokens
+	return model.sendPayload(ctx, request, stream, payload)
+}
+
+// isOpenAI reports whether requests go to OpenAI itself.
+func (model *OpenAICompatible) isOpenAI() bool {
+	target, err := url.Parse(model.baseURL)
+	return err == nil && model.completionsURL == "" && strings.EqualFold(target.Hostname(), "api.openai.com")
+}
+
+func (model *OpenAICompatible) sendPayload(ctx context.Context, request ModelRequest, stream bool, payload chatRequest) (*http.Response, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)
@@ -562,19 +602,20 @@ func withholdKey(text, apiKey string) string {
 }
 
 type chatRequest struct {
-	Model            string          `json:"model"`
-	Messages         []wireMessage   `json:"messages"`
-	Tools            []wireTool      `json:"tools,omitempty"`
-	ToolChoice       string          `json:"tool_choice,omitempty"`
-	Temperature      *float64        `json:"temperature,omitempty"`
-	TopP             *float64        `json:"top_p,omitempty"`
-	FrequencyPenalty *float64        `json:"frequency_penalty,omitempty"`
-	PresencePenalty  *float64        `json:"presence_penalty,omitempty"`
-	MaxTokens        int             `json:"max_tokens,omitempty"`
-	ReasoningEffort  string          `json:"reasoning_effort,omitempty"`
-	ResponseFormat   *responseFormat `json:"response_format,omitempty"`
-	Stream           bool            `json:"stream,omitempty"`
-	StreamOptions    *streamOptions  `json:"stream_options,omitempty"`
+	Model               string          `json:"model"`
+	Messages            []wireMessage   `json:"messages"`
+	Tools               []wireTool      `json:"tools,omitempty"`
+	ToolChoice          string          `json:"tool_choice,omitempty"`
+	Temperature         *float64        `json:"temperature,omitempty"`
+	TopP                *float64        `json:"top_p,omitempty"`
+	FrequencyPenalty    *float64        `json:"frequency_penalty,omitempty"`
+	PresencePenalty     *float64        `json:"presence_penalty,omitempty"`
+	MaxTokens           int             `json:"max_tokens,omitempty"`
+	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat      *responseFormat `json:"response_format,omitempty"`
+	Stream              bool            `json:"stream,omitempty"`
+	StreamOptions       *streamOptions  `json:"stream_options,omitempty"`
 }
 
 // responseFormat is the `response_format` object of the chat-completions API,
