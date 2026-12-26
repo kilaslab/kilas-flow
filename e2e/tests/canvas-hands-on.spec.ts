@@ -307,6 +307,12 @@ test('in a narrow window a step is moved without its panel covering the canvas',
 	const stored = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
 	expect(stored.latestVersion.document.nodes.find((step: any) => step.id === 'third').position.y).toBeGreaterThan(220);
 
-	await node$(page, 'third').locator('.kf-node-tile').click();
+	// A click whose pointer slips a little is still a click.
+	const tile = await centre(node$(page, 'third').locator('.kf-node-tile'));
+	await page.mouse.move(tile.x, tile.y);
+	await page.mouse.down();
+	await page.mouse.move(tile.x + 2, tile.y + 2);
+	await page.mouse.move(tile.x + 3, tile.y + 2);
+	await page.mouse.up();
 	await expect(page.getByRole('dialog', { name: 'Third properties' })).toBeVisible();
 });

@@ -3432,7 +3432,8 @@
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift.
 			     Where a selected step's panel covers the canvas, moving a step
-			     does not select it. -->
+			     does not select it. The click does then, so one whose pointer slips
+			     a few pixels has to count as a click. -->
 			<SvelteFlow
 				bind:nodes
 				bind:edges
@@ -3449,6 +3450,7 @@
 				autoPanOnNodeFocus={false}
 				nodesDraggable={!locked}
 				selectNodesOnDrag={!narrow.current}
+				nodeClickDistance={narrow.current ? 6 : 1}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
 				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, movedEdge ? (draft.connections ?? []).filter((held) => held.id !== movedEdge) : (draft.connections ?? []))}
