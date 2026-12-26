@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"mime"
 	"net/http"
@@ -284,7 +285,12 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 					Limit:  csvExportPageSize,
 				})
 				if err != nil {
-					return
+					// The answer began with 200. Ending it here would hand
+					// over a file that looks whole and is not, which may be
+					// somebody's backup, so the connection is cut instead.
+					slog.ErrorContext(ctx, "data table export stopped before its end",
+						slog.String("datastore", input.ID), slog.String("error", err.Error()))
+					panic(http.ErrAbortHandler)
 				}
 				page = next
 			}
