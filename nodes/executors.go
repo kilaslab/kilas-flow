@@ -298,6 +298,9 @@ func jsCodeExecutorOf(settings executorSettings, httpPolicy safehttp.Policy) *JS
 	if runner == nil {
 		runner = defaultJSRunner()
 	}
+	if settings.nodeCatalog != nil {
+		runner = tenantScripts{engine: runner, catalog: settings.nodeCatalog}
+	}
 	return &JSCodeExecutor{runner: runner, http: newCodeHTTP(httpPolicy), disabled: settings.jsDisabled}
 }
 
