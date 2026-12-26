@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - if: matrix.variant == 'before'
-        run: rm -rf web/src && git checkout 65722e6d1 -- web
+        run: rm -rf web/src && git checkout 65722e6d1 -- web && git checkout HEAD -- web/pnpm-lock.yaml web/package.json && git checkout 65722e6d1 -- web
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -39,13 +39,13 @@ jobs:
         env:
           KILASFLOW_E2E_PREBUILT: '1'
           LAB_VARIANT: ${{ matrix.variant }}
-          LAB_FONTS: ${{ matrix.variant == 'after' && 'jetbrains-mono,geist-mono,fira-code,source-code-pro,google-sans-code,red-hat-mono,commit-mono,spline-sans-mono,m-plus-1-code' || '' }}
+          LAB_FONTS: ${{ matrix.variant == 'after' && '' || '' }}
         run: |
           mkdir -p lab/output
           pnpm exec playwright test -c playwright.lab.config.ts --project=chromium $(test ${{ matrix.variant }} = before && echo lab/look) > lab/output/log-${{ matrix.variant }}-chromium.txt 2>&1 || true
           if [ ${{ matrix.variant }} = after ]; then
-            pnpm exec playwright test -c playwright.lab.config.ts --project=firefox --project=webkit -g "colou|undo|caret|events|composing" > lab/output/log-after-others.txt 2>&1 || true
-            find lab-results -name '*.png' | while read -r f; do cp "$f" "lab/output/failed-$(echo "$f" | tr '/' '_')"; done
+            pnpm exec playwright test -c playwright.lab.config.ts --project=firefox --project=webkit -g "colou|undo|caret|composing|dragged|lies" > lab/output/log-after-others.txt 2>&1 || true
+            find lab-results \( -name '*.png' \) | while read -r f; do cp "$f" "lab/output/failed-$(echo "$f" | tr '/' '_')"; done
           fi
       - uses: actions/upload-artifact@v4
         if: always()

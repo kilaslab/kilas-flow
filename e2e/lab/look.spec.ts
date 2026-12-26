@@ -15,7 +15,7 @@ const DOC = (id: boolean) => ({
 	schemaVersion: 1,
 	name: id ? 'Balasan disetujui dulu' : 'Reply after approval',
 	nodes: [
-		{ id: 'manual', name: id ? 'Pelanggan minta admin' : 'Customer asks', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
+		{ id: 'manual', name: 'Pelanggan minta admin', type: 'kilasflow.manual', typeVersion: 1, position: { x: 0, y: 0 } },
 		{
 			id: 'mail', name: id ? 'Minta persetujuan' : 'Ask for approval', type: 'kilasflow.emailSend', typeVersion: 1, position: { x: 240, y: 0 },
 			parameters: {
@@ -108,4 +108,19 @@ test('which events tell of an input that scrolled', async ({ page, browserName }
 	out.push(await step('wheel', () => page.mouse.move(b.x + 20, b.y + 10).then(() => page.mouse.wheel(-60, 0))));
 	out.push(await step('blur', () => i.blur()));
 	writeFileSync(`${OUT}/${VARIANT}-events-${browserName}.txt`, out.join('\n'));
+});
+
+test('double click', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'dbl', nodes: [{ id: 'mail', name: 'Mail', type: 'kilasflow.emailSend', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { operation: 'send', emailFormat: 'text', subject: ex('Hi {{ $json.name }}') } }], connections: [], settings: {} });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await page.locator('.svelte-flow__node[data-id="mail"]').click();
+	const subject = page.getByRole('combobox', { name: 'Subject', exact: true });
+	const out: string[] = [];
+	const state = () => subject.evaluate((e: HTMLTextAreaElement) => JSON.stringify([e.selectionStart, e.selectionEnd, e.value, document.elementFromPoint(e.getBoundingClientRect().x + 14, e.getBoundingClientRect().y + 14)?.tagName]));
+	await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+	await page.keyboard.press('Escape');
+	await subject.focus(); await subject.press('End'); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+	await subject.press('End'); await subject.pressSequentially(', bye'); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+	await page.waitForTimeout(700); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+	writeFileSync(`${OUT}/${VARIANT}-dbl.txt`, out.join('\n'));
 });
