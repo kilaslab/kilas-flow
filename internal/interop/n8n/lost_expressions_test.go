@@ -152,6 +152,10 @@ func TestAConstantUnderAnExpressionMarkIsCarried(t *testing.T) {
 			if !reflect.DeepEqual(imported.Parameters[test.key], test.want) {
 				t.Errorf("%s = %#v, want %#v", test.key, imported.Parameters[test.key], test.want)
 			}
+			// A Sort by fields says how it orders texts, whatever its fields hold.
+			if name == "sort" && len(own.Unsupported) == 1 && strings.Contains(own.Unsupported[0].Reason, "n8n ignores case") {
+				return
+			}
 			if len(own.Unsupported) > 0 {
 				t.Errorf("issues = %+v, want none", own.Unsupported)
 			}
