@@ -265,3 +265,16 @@ test('a value that does not fit waits in its cell when another one is opened', a
 	await expect(page.getByTestId('datastore-cell-refused')).toHaveCount(0);
 	await expect(cell(page, 'points', 1)).toHaveText('1');
 });
+
+test('a CSV file too large for one request is imported from the dialog', async ({ page, server }) => {
+	const id = await people(server.baseURL, 0);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	const text = 'x'.repeat(2000);
+	const csv = `name,points\n${Array.from({ length: 3000 }, (_, row) => `P${row} ${text},${row}`).join('\n')}\n`;
+	await dialog.locator('input[type=file]').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+	await dialog.getByRole('button', { name: 'Upload' }).click();
+	await expect(dialog).toContainText('3000 rows imported', { timeout: 60_000 });
+	await expect(page.getByText('50 of 3000 rows')).toBeVisible();
+});

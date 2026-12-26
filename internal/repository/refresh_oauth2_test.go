@@ -298,3 +298,51 @@ func TestRefreshingStoreRenewsAnExpiredOAuth2TokenOnceForConcurrentRuns(t *testi
 		t.Fatalf("refresh token = %q, %v; an answer without one must keep the stored one", fields["refresh_token"], err)
 	}
 }
+
+// Google ends a sign-in after seven days while the app is in Testing, and
+// anybody can take one back. The run's error then has to say what helps:
+// signing in again does, and does nothing when the endpoint is only down.
+func TestARefreshOfASignInThatIsOverSaysToConnectAgain(t *testing.T) {
+	t.Parallel()
+	for _, answer := range []struct {
+		name, body string
+		status     int
+		connect    bool
+	}{
+		{"ended", `{"error":"invalid_grant"}`, http.StatusBadRequest, true},
+		{"wrong client", `{"error":"invalid_client"}`, http.StatusUnauthorized, false},
+		{"down", ``, http.StatusServiceUnavailable, false},
+	} {
+		t.Run(answer.name, func(t *testing.T) {
+			t.Parallel()
+			tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(answer.status)
+				_, _ = w.Write([]byte(answer.body))
+			}))
+			t.Cleanup(tokenServer.Close)
+			inner := oauth2Store(t)
+			store := repository.NewRefreshingCredentialStore(inner, tokenServer.Client(), tokenServer.URL, "cid", "csec")
+			tenant := repository.TenantScope{ID: "default"}
+			google, err := inner.Create(context.Background(), tenant, credentials.Record{
+				Name: "My Gmail", Type: credentials.GmailOAuthType,
+				Fields: map[string]string{
+					"access_token": "ya29.old", "refresh_token": "1//old",
+					"expiry": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
+				},
+			})
+			if err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+			for _, created := range []credentials.Record{google, seedAuthorizationCode(t, inner, tenant, tokenServer.URL)} {
+				_, _, err := store.Resolve(context.Background(), tenant, created.ID)
+				if err == nil {
+					t.Fatalf("%s: the refresh was refused and Resolve() had no error", created.Type)
+				}
+				if got := strings.Contains(err.Error(), created.Name) && strings.Contains(err.Error(), "press Connect again"); got != answer.connect {
+					t.Errorf("%s: error = %q, asks to connect again = %v, want %v", created.Type, err, got, answer.connect)
+				}
+			}
+		})
+	}
+}

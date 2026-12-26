@@ -196,8 +196,9 @@ func mcpVerbFlags(verb Verb) []mcpFlag {
 
 // mcpFailureMessage is messageWithNext for a tool caller. What the server, a run
 // or the caller said is passed on as it was written; only the CLI's own words
-// change, so a message that is no phrase stays as it is.
-func mcpFailureMessage(failure *ExitError, verb Verb) string {
+// change, so a message that is no phrase stays as it is. For a caller of the
+// agent set the advice is about the tools it has (agentNextAction).
+func mcpFailureMessage(failure *ExitError, verb Verb, agent bool) string {
 	flags := mcpVerbFlags(verb)
 	reworded := *failure
 	if failure.phrase.format != "" {
@@ -208,6 +209,9 @@ func mcpFailureMessage(failure *ExitError, verb Verb) string {
 	if instead, found := mcpNextActions[failure.ErrCode]; found &&
 		next == strings.ReplaceAll(nextActions[failure.ErrCode], "{verb}", verb.Path) {
 		next = instead
+	}
+	if agent {
+		next = agentNextAction(failure, verb, next)
 	}
 	reworded.Next = mcpWording(next, flags)
 

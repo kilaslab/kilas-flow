@@ -40,5 +40,9 @@ describe('the schedule form reading of a cron expression', () => {
 		// A zone this runtime cannot load is shown in UTC, and says so.
 		expect(formatRunTime('2026-09-07T02:00:00Z', 'Mars/Olympus', 'en-US')).toMatch(/02:00.*UTC$/);
 		expect(formatRunTime('not a date', 'UTC', 'en-US')).toBe('not a date');
+		// A run each 29 February is years away.
+		const year = new Date().getFullYear();
+		expect(formatRunTime(`${year}-06-01T02:00:00Z`, 'UTC', 'en-US')).not.toContain(String(year));
+		expect(formatRunTime(`${year + 2}-06-01T02:00:00Z`, 'UTC', 'en-US')).toContain(String(year + 2));
 	});
 });

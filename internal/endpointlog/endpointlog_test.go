@@ -497,7 +497,7 @@ func TestNothingIsLostUnderConcurrentCallers(t *testing.T) {
 // with a context of their own, and Close writes what is left in batches.
 func TestShutdownStillWritesRequestsAnsweredAfterTheSignal(t *testing.T) {
 	out := &sink{perWrite: 4}
-	writer := endpointlog.New(out, endpointlog.Options{Capacity: 32, BatchSize: 4, Interval: 10 * time.Millisecond})
+	writer := endpointlog.New(out, endpointlog.Options{Capacity: 64, BatchSize: 4, Interval: 10 * time.Millisecond})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // the signal came before any row
 	go writer.Run(ctx)
@@ -511,6 +511,7 @@ func TestShutdownStillWritesRequestsAnsweredAfterTheSignal(t *testing.T) {
 	if out.total() != 3 || writer.Failed() != 0 {
 		t.Fatalf("after the signal, written = %d failed = %d, want 3 and 0", out.total(), writer.Failed())
 	}
+	// The three may still count towards their tenant's share, a quarter of the queue.
 	for range 7 {
 		writer.Record(request(200))
 	}

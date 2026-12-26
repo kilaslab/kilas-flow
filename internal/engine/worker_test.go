@@ -103,6 +103,10 @@ func (*idleExecutionStore) ExtendLease(context.Context, repository.TenantScope, 
 	return true, nil
 }
 
+func (*idleExecutionStore) LoadData(context.Context, repository.TenantScope, string, string, repository.RunData, int64) ([]byte, error) {
+	return nil, repository.ErrNotFound
+}
+
 func (*idleExecutionStore) ExecutionState(context.Context, repository.TenantScope, string) (execution.Status, bool, error) {
 	return execution.StatusQueued, false, nil
 }

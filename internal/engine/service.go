@@ -55,6 +55,8 @@ type ExecutionStore interface {
 	// giving a row whose run index the runner left unset the next free one
 	// instead of failing the write.
 	CreateNodeRuns(context.Context, repository.TenantScope, []execution.NodeRun) ([]execution.NodeRun, error)
+	// LoadData reads one text of a run, as the input that a claim left out.
+	LoadData(ctx context.Context, tenant repository.TenantScope, executionID, nodeRunID string, text repository.RunData, size int64) ([]byte, error)
 	// ExtendLease renews the fenced lease of a running execution. False means
 	// this worker no longer holds it.
 	ExtendLease(context.Context, repository.TenantScope, string, string, time.Time) (bool, error)
@@ -593,7 +595,8 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	claimedCtx := context.WithoutCancel(ctx)
 	account := service.memory.Account()
 	defer account.Close()
-	defer account.Input(record.Input)()
+	giveInput := account.Input(record.Input)
+	defer func() { giveInput() }()
 	ctx = storesUntil(runmemory.With(ctx, account), nil)
 	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
@@ -651,6 +654,10 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return true, err
 	}
 	service.shortage.done(record.ID)
+	if admitted.text != nil {
+		record.Input, record.InputLeftOut, admitted.text = admitted.text, 0, nil
+		giveInput = account.Input(record.Input)
+	}
 	// The claim is the one moment queue latency is knowable: StartedAt is the
 	// queue time, and this is the first instant a worker began it.
 	if service.metrics != nil {
