@@ -356,15 +356,19 @@ func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 func TestImportNamesTheExpressionsThatCannotRun(t *testing.T) {
 	t.Parallel()
 	for template, severity := range map[string]n8n.IssueSeverity{
-		`={{ $json.a.replace(/a/g, 'b') }}`:      n8n.SeverityBlocking,
-		`={{ new Date().toISOString() }}`:        n8n.SeverityBlocking,
-		`={{ typeof $json.a }}`:                  n8n.SeverityBlocking,
+		`={{ $json.a.replace(/a(?=b)/g, 'b') }}`: n8n.SeverityBlocking,
+		`={{ new URL($json.a).hostname }}`:       n8n.SeverityBlocking,
+		`={{ [1].map(x => { x++ }) }}`:           n8n.SeverityBlocking,
 		`=Hi {{ $json.a.toTitleCase() }}`:        n8n.SeverityBlocking,
 		`={{ $jmespath($json, 'a') }}`:           n8n.SeverityBlocking,
 		`={{ $json.a || $prevNode.name }}`:       n8n.SeverityLossy,
 		`={{ $json.a.toUpperCase() }}`:           "",
 		`={{ $now.minus(1, 'day').toISO() }}`:    "",
-		`a text with {{ typeof x }}`:             "",
+		`={{ $json.a.replace(/a/g, 'b') }}`:      "",
+		`={{ new Date().toISOString() }}`:        "",
+		`={{ [...$json.a, { ...$json.b }] }}`:    "",
+		`=Hi {{ $json.a.split(/}}|'/).pop() }}`:  "",
+		`a text with {{ new URL(x) }}`:           "",
 		`={{ $('Not run yet').first().json.a }}`: "",
 	} {
 		t.Run(template, func(t *testing.T) {

@@ -324,9 +324,9 @@ func lostExpressionIssues(definition *node.Definition, source Node, converted wo
 }
 
 // unreadableExpressionIssues reports each expression that arrived and that this
-// server cannot run: n8n runs any JavaScript in one, and here a pattern
-// (/a/g), `new Date()` or a function this server does not have fails the node
-// on its first item. `POST /workflows/validate` says the same of a saved
+// server cannot run: n8n runs any JavaScript in one, and here a loop, a pattern
+// that looks ahead (/a(?=b)/) or a function this server does not have fails the
+// node on its first item. `POST /workflows/validate` says the same of a saved
 // workflow; whoever imports one should not need the first run to find out.
 func unreadableExpressionIssues(converted workflow.Node, reported []ImportIssue) []ImportIssue {
 	var issues []ImportIssue
