@@ -1367,30 +1367,33 @@ type dateDuration struct {
 func (total *dateDuration) add(amount float64, unit string) {
 	whole, rest := math.Modf(amount)
 	const day = 24 * float64(time.Hour)
+	// Rounded, because 2.3 hours is a hair under 2 hours and 18 minutes as a
+	// float, and would read as 17 minutes and 59.999 seconds.
+	clock := func(length float64) { total.clock += time.Duration(math.Round(length)) }
 	switch strings.TrimSuffix(strings.ToLower(unit), "s") {
 	case "year":
 		total.months += 12 * int(whole)
-		total.clock += time.Duration(rest * 365 * day)
+		clock(rest * 365 * day)
 	case "quarter":
 		total.months += 3 * int(whole)
-		total.clock += time.Duration(rest * 91 * day)
+		clock(rest * 91 * day)
 	case "month":
 		total.months += int(whole)
-		total.clock += time.Duration(rest * 30 * day)
+		clock(rest * 30 * day)
 	case "week":
 		total.days += 7 * int(whole)
-		total.clock += time.Duration(rest * 7 * day)
+		clock(rest * 7 * day)
 	case "hour":
-		total.clock += time.Duration(amount * float64(time.Hour))
+		clock(amount * float64(time.Hour))
 	case "minute":
-		total.clock += time.Duration(amount * float64(time.Minute))
+		clock(amount * float64(time.Minute))
 	case "second":
-		total.clock += time.Duration(amount * float64(time.Second))
+		clock(amount * float64(time.Second))
 	case "millisecond":
-		total.clock += time.Duration(amount * float64(time.Millisecond))
+		clock(amount * float64(time.Millisecond))
 	default:
 		total.days += int(whole)
-		total.clock += time.Duration(rest * day)
+		clock(rest * day)
 	}
 }
 
@@ -1600,7 +1603,8 @@ func (e *evaluator) splitDifference(at, from time.Time, names []any) (any, error
 			reached.add(amount, unit)
 			from = reached.from(from)
 		}
-		split[unit+"s"] = sign * amount
+		// Adding zero turns a negative zero, which JSON writes as -0, into one.
+		split[unit+"s"] = sign*amount + 0
 	}
 	return split, nil
 }

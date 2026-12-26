@@ -1,6 +1,7 @@
 package expression_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -53,6 +54,10 @@ func TestExpressionsGiveWhatTheyGiveInN8n(t *testing.T) {
 		"{{ DateTime.fromISO('2026-01-31T10:00').plus({quarters: 1.5}).toISO() }}": "2026-06-14T22:00:00.000+07:00",
 		"{{ DateTime.fromISO('2026-01-31T10:00').plus({years: 0.25}).toISO() }}":   "2026-05-02T16:00:00.000+07:00",
 
+		// Nor is what a float cannot say to the last digit.
+		"{{ DateTime.fromISO('2026-01-31T10:00').plus({days: 2.3}).toISO() }}":  "2026-02-02T17:12:00.000+07:00",
+		"{{ DateTime.fromISO('2026-01-31T10:00').plus(2.3, 'hours').toISO() }}": "2026-01-31T12:18:00.000+07:00",
+
 		"{{ 'false'.toBoolean() }}": false,
 		"{{ 'FALSE'.toBoolean() }}": false,
 		"{{ '0'.toBoolean() }}":     false,
@@ -72,6 +77,10 @@ func TestExpressionsGiveWhatTheyGiveInN8n(t *testing.T) {
 		if got := evaluateOne(t, template, ctx); !reflect.DeepEqual(got, want) {
 			t.Errorf("Evaluate(%s) = %#v, want %#v", template, got, want)
 		}
+	}
+	split := evaluateOne(t, "{{ DateTime.fromISO('2026-03-14').diff(DateTime.fromISO('2026-03-15'), ['months', 'days']) }}", ctx)
+	if written, _ := json.Marshal(split); string(written) != `{"days":-1,"months":0}` {
+		t.Errorf("a difference of a day before = %s, want no negative zero in it", written)
 	}
 	if got, err := expression.Evaluate("{{ $now.diff($today, ['days', 'moons']) }}", ctx); err == nil {
 		t.Errorf("a unit nobody knows gave %#v, want an error", got)
