@@ -19,6 +19,10 @@ describe('templatePieces', () => {
 		expect(show("{{ $items('Orders') }}")).toContain('data<$items>');
 	});
 
+	it('draws a regular expression as text in quotes, and its braces close nothing', () => {
+		expect(show("{{ $json.s.replace(/[}'{]{2}/g, '') }}")).toBe("brace<{{> data<$json>.data<s>.function<replace>(string</[}'{]{2}/g>, string<''>) brace<}}>");
+	});
+
 	it('leaves text without braces alone', () => {
 		expect(templatePieces('No $json here, "quoted" or not')).toEqual([{ part: 'text', text: 'No $json here, "quoted" or not' }]);
 		expect(templatePieces('')).toEqual([]);

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -27,11 +28,30 @@ type info struct {
 }
 
 type server struct {
-	URL string `json:"url"`
+	URL       string                    `json:"url"`
+	Variables map[string]serverVariable `json:"variables"`
+}
+
+type serverVariable struct {
+	Default string `json:"default"`
+}
+
+// address is the server's URL with each {variable} at the default the document
+// gives it, which OpenAPI requires one to have.
+func (s server) address() string {
+	address := strings.TrimSpace(s.URL)
+	for name, variable := range s.Variables {
+		if variable.Default != "" {
+			address = strings.ReplaceAll(address, "{"+name+"}", variable.Default)
+		}
+	}
+	return address
 }
 
 type components struct {
 	Schemas         map[string]*schema        `json:"schemas"`
+	Parameters      map[string]parameter      `json:"parameters"`
+	RequestBodies   map[string]body           `json:"requestBodies"`
 	SecuritySchemes map[string]securityScheme `json:"securitySchemes"`
 }
 
@@ -59,6 +79,7 @@ type operation struct {
 }
 
 type parameter struct {
+	Ref         string  `json:"$ref"`
 	Name        string  `json:"name"`
 	In          string  `json:"in"`
 	Required    bool    `json:"required"`
@@ -67,6 +88,7 @@ type parameter struct {
 }
 
 type body struct {
+	Ref      string              `json:"$ref"`
 	Required bool                `json:"required"`
 	Content  map[string]mediaTyp `json:"content"`
 }
@@ -146,6 +168,13 @@ func (doc *document) operations() ([]resolvedOperation, error) {
 	listed := make([]resolvedOperation, 0, 128)
 	for _, path := range paths {
 		item := doc.Paths[path]
+		// A path may declare the parameters its operations share.
+		var shared []parameter
+		if raw, present := item["parameters"]; present {
+			if err := json.Unmarshal(raw, &shared); err != nil {
+				return nil, fmt.Errorf("%s: parameters: %w", path, err)
+			}
+		}
 		for _, method := range httpMethods {
 			raw, present := item[method]
 			if !present {
@@ -155,7 +184,15 @@ func (doc *document) operations() ([]resolvedOperation, error) {
 			if err := json.Unmarshal(raw, &decoded); err != nil {
 				return nil, fmt.Errorf("%s %s: %w", strings.ToUpper(method), path, err)
 			}
-			listed = append(listed, resolvedOperation{Path: path, Method: strings.ToUpper(method), Operation: decoded})
+			entry := resolvedOperation{Path: path, Method: strings.ToUpper(method), Operation: decoded}
+			entry.Operation.Parameters, entry.Unusable = doc.parametersOf(shared, decoded.Parameters)
+			if entry.Unusable == nil && decoded.RequestBody != nil {
+				entry.Operation.RequestBody, entry.Unusable = doc.resolveBody(decoded.RequestBody)
+			}
+			if entry.Unusable == nil {
+				entry.Unusable = undeclaredInPath(path, entry.Operation.Parameters)
+			}
+			listed = append(listed, entry)
 		}
 	}
 	return listed, nil
@@ -165,4 +202,81 @@ type resolvedOperation struct {
 	Path      string
 	Method    string
 	Operation operation
+	// Unusable is why the operation cannot be generated, nil when it can.
+	Unusable error
 }
+
+// parametersOf is what an operation takes: the path's shared parameters, with
+// one the operation declares itself in place of a shared one of the same name
+// and place, then the operation's others. Every reference is followed.
+func (doc *document) parametersOf(shared, own []parameter) ([]parameter, error) {
+	type place struct{ name, in string }
+	at := map[place]int{}
+	taken := make([]parameter, 0, len(shared)+len(own))
+	for _, declared := range append(append([]parameter(nil), shared...), own...) {
+		resolved, err := doc.resolveParameter(declared)
+		if err != nil {
+			return nil, err
+		}
+		key := place{resolved.Name, resolved.In}
+		if index, present := at[key]; present {
+			taken[index] = resolved
+			continue
+		}
+		at[key] = len(taken)
+		taken = append(taken, resolved)
+	}
+	return taken, nil
+}
+
+// maxReferences bounds a chain of references, which a circular one never ends.
+const maxReferences = 16
+
+func (doc *document) resolveParameter(declared parameter) (parameter, error) {
+	first := declared.Ref
+	for range maxReferences {
+		if declared.Ref == "" {
+			return declared, nil
+		}
+		name, _ := strings.CutPrefix(declared.Ref, "#/components/parameters/")
+		next, present := doc.Components.Parameters[name]
+		if !present {
+			return parameter{}, fmt.Errorf("parameter reference %q is not in the document's component parameters", declared.Ref)
+		}
+		declared = next
+	}
+	return parameter{}, fmt.Errorf("parameter reference %q is circular", first)
+}
+
+func (doc *document) resolveBody(declared *body) (*body, error) {
+	first := declared.Ref
+	for range maxReferences {
+		if declared.Ref == "" {
+			return declared, nil
+		}
+		name, _ := strings.CutPrefix(declared.Ref, "#/components/requestBodies/")
+		next, present := doc.Components.RequestBodies[name]
+		if !present {
+			return nil, fmt.Errorf("request body reference %q is not in the document's component request bodies", declared.Ref)
+		}
+		declared = &next
+	}
+	return nil, fmt.Errorf("request body reference %q is circular", first)
+}
+
+// undeclaredInPath names a {placeholder} of the address that no parameter
+// fills. The request would go out with the braces in it.
+func undeclaredInPath(path string, declared []parameter) error {
+	for _, match := range pathPlaceholder.FindAllStringSubmatch(path, -1) {
+		filled := false
+		for _, one := range declared {
+			filled = filled || one.In == "path" && one.Name == match[1]
+		}
+		if !filled {
+			return fmt.Errorf("the address has {%s}, and the document declares no path parameter of that name", match[1])
+		}
+	}
+	return nil
+}
+
+var pathPlaceholder = regexp.MustCompile(`\{([^{}]+)\}`)

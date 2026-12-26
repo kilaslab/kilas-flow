@@ -391,13 +391,17 @@ func foreignSource(parameters map[string]any) string {
 // JavaScript, but it runs against an API this server's Code node does not
 // provide — $items, $node, getWorkflowStaticData and its other helpers exist
 // only inside that node — so running the source as a Code node would execute
-// code the author never wrote. Exported so the importer produces the same
-// sentence the node's own validator does, the arrangement FEAT-8qyfh1 set
-// for every JavaScript escape hatch.
-func FunctionNodeRefusal(source string) string {
+// code the author never wrote. What it takes to move it is little, so that is
+// what the sentence says: in a Function Item, `item` was the item's fields and
+// not the item. Exported so the importer produces the same sentence the node's
+// own validator does, the arrangement FEAT-8qyfh1 set for every JavaScript
+// escape hatch.
+func FunctionNodeRefusal(_ string) string {
 	return jsrun.Refusal(
 		"can only run inside the legacy n8n Function node's sandbox ($items, $node, getWorkflowStaticData)",
-		SuggestReplacement(source))
+		"Copy it into a Code (JavaScript) node. For a Function node, let that run once for all items. "+
+			"For a Function Item node, let it run once for each item, and put const item = $json; at its start. "+
+			"In both, write $getWorkflowStaticData in place of getWorkflowStaticData.")
 }
 
 // foreignCodeExecutor runs a placeholder's JavaScript and refuses its Python,

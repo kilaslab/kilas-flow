@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
 )
@@ -187,6 +188,24 @@ func columnRequestError(err error) error {
 // errNameRequired is the refusal of a data table without a name.
 func errNameRequired() error {
 	return fielderr.New("name", "Name is required. Give this data table a name.")
+}
+
+// maxTableNameRunes is what PostgreSQL's catalogue column holds.
+const maxTableNameRunes = 255
+
+// tableName is a data table's name as it is stored: without the spaces around
+// it, and one both databases take.
+func tableName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		return "", errNameRequired()
+	case utf8.RuneCountInString(name) > maxTableNameRunes:
+		return "", fielderr.New("name", "This name is too long. Use at most %d characters.", maxTableNameRunes)
+	case strings.ContainsRune(name, 0) || !utf8.ValidString(name):
+		return "", fielderr.New("name", "This name has a character in it that cannot be stored. Type it again.")
+	}
+	return name, nil
 }
 
 // ColumnInput is one user column as the caller wrote it: the type may still

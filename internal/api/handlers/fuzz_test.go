@@ -67,13 +67,16 @@ func FuzzCSVImport(f *testing.F) {
 		"name\n\"unterminated\n",
 		"",
 		",\n",
+		"name;score;seen\nAda, Countess;3;\n;;\n",
+		"\xef\xbb\xbfname\tcount\nAda\t3\n",
+		"name,score\ncaf\xe9,1\n",
 	} {
 		f.Add([]byte(seed))
 	}
 
 	columns := fuzzCSVColumns()
 	f.Fuzz(func(t *testing.T, body []byte) {
-		rows, skipped, failed, err := decodeCSVImport(body, columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
+		rows, skipped, failed, err := decodeCSV(body, columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
 		if err != nil {
 			return
 		}
@@ -132,7 +135,7 @@ func FuzzCSVImport(f *testing.F) {
 			}
 		}
 		writer.Flush()
-		again, _, refused, err := decodeCSVImport(buffer.Bytes(), columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
+		again, _, refused, err := decodeCSV(buffer.Bytes(), columns, fuzzCSVMaxValueBytes, fuzzCSVMaxRecords)
 		if err != nil || len(refused) != 0 {
 			t.Fatalf("export of %q does not import: err %v, failed %+v\nexport:\n%s", body, err, refused, buffer.Bytes())
 		}
@@ -153,12 +156,19 @@ func FuzzCSVImport(f *testing.F) {
 	})
 }
 
-// fuzzReadCSV reads the body as decodeCSVImport does and returns its header
+// fuzzReadCSV reads the body as eachCSVRow does and returns its header
 // and how many records follow it.
 func fuzzReadCSV(t *testing.T, body []byte) ([]string, int) {
 	t.Helper()
 	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))))
 	reader.FieldsPerRecord = -1
+	if line, _, _ := strings.Cut(strings.TrimLeft(strings.TrimPrefix(string(body), "\ufeff"), "\r\n"), "\n"); !strings.Contains(line, ",") {
+		if strings.Contains(line, ";") {
+			reader.Comma = ';'
+		} else if strings.Contains(line, "\t") {
+			reader.Comma = '\t'
+		}
+	}
 	header, err := reader.Read()
 	if err != nil {
 		t.Fatalf("the import accepted a header encoding/csv cannot read: %v", err)
@@ -177,6 +187,9 @@ func fuzzReadCSV(t *testing.T, body []byte) ([]string, int) {
 
 func fuzzCheckCSVValue(t *testing.T, column datastore.ColumnDef, value any) {
 	t.Helper()
+	if value == nil && column.Type != datastore.ColumnString {
+		return // an empty cell
+	}
 	switch column.Type {
 	case datastore.ColumnString:
 		text, ok := value.(string)

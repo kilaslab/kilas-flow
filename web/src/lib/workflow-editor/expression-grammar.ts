@@ -2,6 +2,7 @@ import type { ExpressionGrammar } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
 import { decodeEscapes, hasPlaceholder } from './expression-escapes';
+import { Slashes } from './expression-slashes';
 import { bodySyntaxError } from './expression-syntax';
 
 /**
@@ -35,7 +36,8 @@ export function unknownExpressionRoot(text: string): string | null {
 		// `$('Node')` is spelled `$(` in the allowlist, because it takes a
 		// quoted argument rather than being a plain name.
 		if (roots.includes(root)) continue;
-		if (root.endsWith('(') && roots.includes(root.slice(0, -1))) continue;
+		// `$if(…)` is a function rather than something to read.
+		if (root.endsWith('(') && [...roots, ...expressionFunctions()].includes(root.slice(0, -1))) continue;
 		return root;
 	}
 	return null;
@@ -65,10 +67,8 @@ export function expressionFunctions(): string[] {
  * the server will reject.
  */
 export function validateExpressionShape(text: string): string | null {
-	const opens = (text.match(/\{\{/g) ?? []).length;
-	const closes = (text.match(/\}\}/g) ?? []).length;
-	if (opens === 0) return m.canvas_expression_literal();
-	if (opens !== closes) return m.canvas_expression_unbalanced();
+	if (!text.includes('{{')) return m.canvas_expression_literal();
+	if (unterminatedExpression(text) || strayClosingBraces(text)) return m.canvas_expression_unbalanced();
 	const syntax = expressionSyntaxError(text);
 	if (syntax) return syntax;
 	const unknown = unknownExpressionRoot(text);
@@ -80,21 +80,52 @@ export function validateExpressionShape(text: string): string | null {
 	}
 	const functions = expressionFunctions();
 	if (functions.length > 0) {
-		for (const match of text.matchAll(/\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
-			const name = match[1];
-			if (!functions.includes(name)) {
-				return m.canvas_expression_unknown_function({ name });
+		for (const body of expressionBodies(text)) {
+			const code = codeOf(body);
+			for (const [, name] of code.matchAll(/(?<!\.\.)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+				if (!functions.includes(name)) return m.canvas_expression_unknown_function({ name });
 			}
-		}
-		for (const match of text.matchAll(/(^|[^\w$.)])([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
-			const name = match[2];
-			if (name === 'if' || name === 'for' || name === 'while' || name === 'function') continue;
-			if (!functions.includes(name)) {
+			for (const [, , name] of code.matchAll(/(^|\.\.\.|[^\w$.)])([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+				if (KEYWORDS.has(name) || functions.includes(name)) continue;
+				// A name of the expression's own, a parameter or a constant, is read
+				// somewhere without being called.
+				if (new RegExp(`(^|[^\\w$.])${name}(?![\\w$]|\\s*\\()`).test(code)) continue;
 				return m.canvas_expression_unknown_function({ name });
 			}
 		}
 	}
 	return null;
+}
+
+/** Words that a parenthesis can follow without a call. */
+const KEYWORDS = new Set('if else for while function return typeof new const let var'.split(' '));
+
+/**
+ * A body without the text in it: strings, regular expressions and comments are
+ * blanked, and only the `${ }` placeholders of a template are kept.
+ */
+function codeOf(body: string): string {
+	let code = '';
+	const slashes = new Slashes(body);
+	for (let index = 0; index < body.length; index++) {
+		const char = body[index];
+		if (char === "'" || char === '"' || char === '`') {
+			const end = skipLiteral(body, index);
+			if (end < 0) return code;
+			code += "''";
+			if (char === '`') for (const [start, close] of placeholders(body, index, end)) code += ` ${codeOf(body.slice(start, close))} `;
+			index = end;
+			continue;
+		}
+		const skipped = char === '/' ? slashes.skip(index) : -1;
+		if (skipped >= 0) {
+			code += ' ';
+			index = skipped;
+			continue;
+		}
+		code += char;
+	}
+	return code;
 }
 
 /**
@@ -181,12 +212,15 @@ export function expressionBodies(text: string): string[] {
 /** Port of the server's `closingBraces`: the index of the `}}` that ends a body. */
 export function closingBraces(text: string, start: number): number {
 	let depth = 0;
+	const slashes = new Slashes(text, start);
 	for (let index = start; index < text.length; index++) {
 		const char = text[index];
 		if (char === "'" || char === '"' || char === '`') {
 			const end = skipLiteral(text, index);
 			if (end < 0) return -1;
 			index = end;
+		} else if (char === '/') {
+			index = Math.max(index, slashes.skip(index));
 		} else if (char === '{') {
 			depth++;
 		} else if (char === '}') {
@@ -220,12 +254,15 @@ function skipLiteral(text: string, start: number): number {
 
 function skipInterpolation(text: string, open: number): number {
 	let depth = 0;
+	const slashes = new Slashes(text, open + 1);
 	for (let index = open; index < text.length; index++) {
 		const char = text[index];
 		if (char === "'" || char === '"' || char === '`') {
 			const end = skipLiteral(text, index);
 			if (end < 0) return -1;
 			index = end;
+		} else if (char === '/') {
+			index = Math.max(index, slashes.skip(index));
 		} else if (char === '{') {
 			depth++;
 		} else if (char === '}') {
@@ -256,8 +293,13 @@ function collectReferences(body: string, names: string[], shadowedOutside = fals
 	// Where `$node` is an arrow's parameter: [start, end) of each such body.
 	const shadows: [number, number][] = [];
 	const shadowed = (at: number) => shadowedOutside || shadows.some(([start, end]) => at >= start && at < end);
+	const slashes = new Slashes(body);
 	for (let index = 0; index < body.length; index++) {
 		const char = body[index];
+		if (char === '/') {
+			index = Math.max(index, slashes.skip(index));
+			continue;
+		}
 		if (char === "'" || char === '"' || char === '`') {
 			const end = skipLiteral(body, index);
 			if (end < 0) return;
@@ -347,12 +389,15 @@ function placeholders(body: string, open: number, close: number): [number, numbe
 function arrowBodyEnd(body: string, start: number): number {
 	let depth = 0;
 	let conditionals = 0;
+	const slashes = new Slashes(body, start);
 	for (let index = start; index < body.length; index++) {
 		const char = body[index];
 		if (char === "'" || char === '"' || char === '`') {
 			const end = skipLiteral(body, index);
 			if (end < 0) return body.length;
 			index = end;
+		} else if (char === '/') {
+			index = Math.max(index, slashes.skip(index));
 		} else if (char === '(' || char === '[' || char === '{') {
 			depth++;
 		} else if (char === ')' || char === ']' || char === '}') {

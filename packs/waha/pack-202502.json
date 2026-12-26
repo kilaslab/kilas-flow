@@ -1674,17 +1674,20 @@
             {
               "from": "filter.timestamp.lte",
               "type": "query",
-              "property": "filter.timestamp.lte"
+              "property": "filter.timestamp.lte",
+              "propertyInDotNotation": false
             },
             {
               "from": "filter.timestamp.gte",
               "type": "query",
-              "property": "filter.timestamp.gte"
+              "property": "filter.timestamp.gte",
+              "propertyInDotNotation": false
             },
             {
               "from": "filter.fromMe",
               "type": "query",
-              "property": "filter.fromMe"
+              "property": "filter.fromMe",
+              "propertyInDotNotation": false
             },
             {
               "from": "session",
@@ -1943,17 +1946,20 @@
             {
               "from": "filter.timestamp.lte",
               "type": "query",
-              "property": "filter.timestamp.lte"
+              "property": "filter.timestamp.lte",
+              "propertyInDotNotation": false
             },
             {
               "from": "filter.timestamp.gte",
               "type": "query",
-              "property": "filter.timestamp.gte"
+              "property": "filter.timestamp.gte",
+              "propertyInDotNotation": false
             },
             {
               "from": "filter.fromMe",
               "type": "query",
-              "property": "filter.fromMe"
+              "property": "filter.fromMe",
+              "propertyInDotNotation": false
             }
           ]
         },

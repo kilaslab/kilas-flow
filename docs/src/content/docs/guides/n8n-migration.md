@@ -180,12 +180,15 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 ### Expressions
 
 `{{ … }}` works as in n8n, and the import translates the `=` that marks an expression.
-Three kinds stop working:
+Four kinds stop working:
 
 - An expression in a field that takes only a fixed value here, such as a loop's batch
   size or an embeddings model's name. The report names it. Set a fixed value.
-- An expression with a statement in it, such as an assignment, is refused. Move it to a
-  Code node.
+- An expression with a loop or an assignment is refused, and so is a regular expression that
+  looks ahead or behind or matches a group again. Move it to a Code node.
+- A function of n8n's own that is not in the
+  [list](/reference/expression-grammar/#functions), such as `toTitleCase()`, is refused. So is
+  `$jmespath()`. The report names each one.
 - `$('Name').item` fails when KilasFlow can't tell which item belongs to which, for
   example after a node that merged unrelated items.
 

@@ -160,6 +160,11 @@ func parseDate(value any, zone *time.Location) (dateValue, error) {
 		return typed, nil
 	case time.Time:
 		return dateValue{at: typed}, nil
+	case *jsDate:
+		if !typed.valid() {
+			return dateValue{}, fmt.Errorf("an invalid Date is not a date")
+		}
+		return dateOnClock(typed.utc(), zone), nil
 	case float64:
 		return dateOnClock(time.UnixMilli(int64(typed)), zone), nil
 	case string:

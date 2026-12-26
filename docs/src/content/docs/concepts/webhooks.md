@@ -495,7 +495,7 @@ Point the client at the trigger's webhook address. *Authentication* is None, Bea
 auth (an `httpBearerAuth` credential) or Header auth (`httpHeaderAuth`). The [limits and
 refusals](#limits-and-refusals) of a webhook hold here too.
 
-The address speaks MCP's **Streamable HTTP**, revisions 2025-03-26 to 2025-11-25, and
+The address speaks MCP's **Streamable HTTP**, revisions 2024-11-05 to 2025-11-25, and
 keeps no session. The older HTTP+SSE transport is not supported, so a `GET` answers
 `405`.
 

@@ -84,8 +84,9 @@ func operationIs(operations ...string) func(map[string]any) bool {
 // SQL before a statement that may do more than read. Beforehand nobody knows,
 // whatever their text looks like: a helper's name can be put together, and a
 // view can call a function. So they are not harmless, and an answer that leaves
-// one of them to run has the run stored first.
-var asksFirst = map[string]bool{JSCodeExecutorID: true, PostgresV2ExecutorID: true}
+// one of them to run has the run stored first. For a Wait the engine asks, once
+// there is memory to keep the run in: until then it can start again.
+var asksFirst = map[string]bool{JSCodeExecutorID: true, PostgresV2ExecutorID: true, WaitExecutorID: true}
 
 func markHarmless(definition node.Definition) node.Definition {
 	definition.Harmless = harmless[definition.Type]
