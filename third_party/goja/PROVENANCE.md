@@ -1,6 +1,6 @@
 # goja: provenance
 
-The JavaScript engine of the Code node and of expressions, with KilasFlow's changes. `go.mod` replaces `github.com/dop251/goja` with this directory, so `goja_nodejs` uses it too.
+The JavaScript engine of the Code node, with KilasFlow's changes. `go.mod` replaces `github.com/dop251/goja` with this directory, so `goja_nodejs` uses it too.
 
 ## Upstream
 
@@ -29,7 +29,7 @@ The module as published is the commit before the first change here: `git log -- 
 
 ## Taking a newer upstream
 
-Put the new files over these, carry the changes above over, and run `make goja-test`.
+Watch the repository above by hand: `govulncheck` cannot match an advisory for a module that is replaced. Put the new files over these, carry the changes above over, and run `make goja-test`.
 
 ## Files
 
