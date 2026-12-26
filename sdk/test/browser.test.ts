@@ -421,6 +421,24 @@ describe('mountWorkflowEditor protocol v2', () => {
 		second.mounted.unmount();
 	});
 
+	it('waits for a run as long as the workflow takes, unless the host sets a limit', async () => {
+		vi.useFakeTimers();
+		const { mounted, frameWindow } = mount();
+		announce(frameWindow);
+		let ended: unknown;
+		void mounted.run().then((result) => (ended = result), (error) => (ended = error));
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(ended).toBeUndefined();
+		mounted.unmount();
+
+		const limited = mount({ commandTimeoutMs: 1000 });
+		announce(limited.frameWindow);
+		const refused = expect(limited.mounted.run()).rejects.toThrow(/did not answer the run command within 1000ms/);
+		await vi.advanceTimersByTimeAsync(1500);
+		await refused;
+		limited.mounted.unmount();
+	});
+
 	it('rejects commands sent before the handshake and pending ones on unmount', async () => {
 		const { mounted, frameWindow } = mount();
 
