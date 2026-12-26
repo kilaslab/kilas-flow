@@ -3,6 +3,7 @@ name: Small pods
 on:
   push:
     branches: [test/small-pods-k8s]
+    paths: [smallpods/run.py, .github/workflows/small-pods.yml, internal/**]
 permissions:
   contents: read
 jobs:
