@@ -3,6 +3,7 @@ package nodes_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -82,6 +83,33 @@ func TestAStoresOwnNameMayBeAnExpression(t *testing.T) {
 	}
 	if len(output[0]) != 2 || output[0][0].JSON["collection"] != "docs-ab" {
 		t.Errorf("output = %+v, want two documents in docs-ab", output[0])
+	}
+}
+
+// Documents of items that name different stores are not put into one of them.
+func TestDocumentsForDifferentStoresAreRefused(t *testing.T) {
+	t.Parallel()
+	insert := func(names ...any) (*recordingVectorStore, error) {
+		provider := newEmbeddingsServer(t, openAIShapedAnswer)
+		store := &recordingVectorStore{}
+		items := make([]workflow.Item, len(names))
+		for index, name := range names {
+			items[index].JSON = map[string]any{"customer": name, "q": index, "text": "a"}
+		}
+		_, err := nodes.NewVectorStoreExecutor(store).WithEmbedder(nodes.NewEmbeddingsExecutor(provider.policy, availableVectorStub{})).
+			Execute(context.Background(), vectorRequest(nodes.VectorStoreNodeType, map[string]any{
+				"mode": "insert", "collection": map[string]any{"mode": "expression", "value": "docs-{{ $json.customer }}"},
+				// Left over from another mode, and not read in this one.
+				"query": map[string]any{"mode": "expression", "value": "{{ $json.q }}"},
+			}, nil), workflow.NodeInput{"main": items, "embedding": {qdrantEmbeddingsItem(provider.server.URL)}}, vectorTenantRequest(newQdrantCredentials("")))
+		return store, err
+	}
+	if _, err := insert("a", "a"); err != nil {
+		t.Errorf("one store: %v", err)
+	}
+	store, err := insert("a", "b")
+	if err == nil || !strings.Contains(err.Error(), "collection") || len(store.inserted) != 0 {
+		t.Errorf("two stores: %v with %d documents stored, want it refused", err, len(store.inserted))
 	}
 }
 
