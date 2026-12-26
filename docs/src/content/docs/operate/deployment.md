@@ -171,10 +171,13 @@ in the kubelet's configuration (1.32 and later) only the script ends.
 
 | Memory limit | What fits |
 | --- | --- |
-| 256 MiB | Everyday workflows, Code steps included |
-| 128 MiB | The same with less data at once. The smallest size we recommend. |
+| 256 MiB | Everyday workflows, Code steps included. The size we recommend for real use. |
+| 128 MiB | Light loads. Many large runs with Code steps at once can still end a script. |
 | 96 MiB | Small workflows without Code steps. The server logs a warning. |
 | 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
+
+On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod, unless
+`singleProcessOOMKill` is on. See [Memory](#memory).
 
 A start with these values for Kubernetes, as part of the container's entry:
 
