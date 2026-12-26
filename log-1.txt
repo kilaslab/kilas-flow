@@ -1,233 +1,130 @@
 
-Running 54 tests using 3 workers, shard 1 of 3
+Running 22 tests using 3 workers, shard 1 of 1
 
-[1/54] [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock ahead: edits are kept and saved
-[2/54] [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 30 s, clock 30s: edits are kept and saved
-[3/54] [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved
-  1) [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock ahead: edits are kept and saved 
+[1/22] [chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved
+[2/22] [chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 30 s, clock 30s: edits are kept and saved
+[3/22] [chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 25 s, clock ahead: edits are kept and saved
+[chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 30 s, clock 30s: edits are kept and saved
+sdk010-30s {"mints":6,"first":{"workflowId":"wf_01a2b3a3-ca7d-79c2-824d-3d54298d847d","ok":true,"saved":true,"dirty":false,"revision":2},"saved":{"workflowId":"wf_01a2b3a3-ca7d-79c2-824d-3d54298d847d","ok":true,"saved":true,"dirty":false,"revision":2},"events":["ready","session-expiring","dirty-changed","dirty-changed","dirty-changed","session-expiring","dirty-changed","session-expiring","dirty-changed","session-expiring","dirty-changed","session-expiring","dirty-changed","workflow-saved","dirty-changed"]}
 
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
+[4/22] [chromium] › sweep/sdk010.spec.ts:51:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in
+[chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
+[chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 25 s, clock ahead: edits are kept and saved
+sdk010-ahead {"mints":3,"first":{"workflowId":"wf_01a2b3a3-ca78-758c-8d07-41d5ce76c41e","ok":true,"saved":true,"dirty":false,"revision":2},"saved":{"workflowId":"wf_01a2b3a3-ca78-758c-8d07-41d5ce76c41e","ok":true,"saved":true,"dirty":false,"revision":2},"events":["ready","session-expiring","dirty-changed","dirty-changed","session-expiring","dirty-changed","workflow-saved","dirty-changed"]}
 
-      43 | 	test(`SDK 0.1.0, sessions of ${ttl} s, clock ${name}: edits are kept and saved`, async ({ page, server, stub }) => {
-      44 | 		const h = await host(page, server, stub, { ttl, skewMs });
-    > 45 | 		await h.node.click({ timeout: 30_000 });
-         | 		             ^
-      46 | 		await h.node.press('ArrowRight');
-      47 | 		await page.waitForTimeout(65_000);
-      48 | 		const mints = h.log.mints;
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:45:16
+[5/22] [chromium] › sweep/sdk010.spec.ts:62:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
+[chromium] › sweep/sdk010.spec.ts:51:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in
+page: Failed to load resource: the server responded with a status of 503 (Service Unavailable)
 
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-ab10c-ad-edits-are-kept-and-saved-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+[chromium] › sweep/sdk010.spec.ts:62:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-ab10c-ad-edits-are-kept-and-saved-chromium/attachments/kilasflow-server-log-363de6806742a2ae5ee6058e9c80780e1d895a99.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-ab10c-ad-edits-are-kept-and-saved-chromium/error-context.md
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-  2) [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 30 s, clock 30s: edits are kept and saved 
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
+[chromium] › sweep/sdk010.spec.ts:34:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved
+sdk010-behind {"mints":1,"first":{"workflowId":"wf_01a2b3a3-ca7f-7324-a069-8abff84bf73a","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},"saved":{"workflowId":"wf_01a2b3a3-ca7f-7324-a069-8abff84bf73a","ok":true,"saved":true,"dirty":false,"revision":2},"events":["ready","dirty-changed","dirty-changed","unauthorized","error:save-failed","dirty-changed","workflow-saved","dirty-changed"]}
 
-      43 | 	test(`SDK 0.1.0, sessions of ${ttl} s, clock ${name}: edits are kept and saved`, async ({ page, server, stub }) => {
-      44 | 		const h = await host(page, server, stub, { ttl, skewMs });
-    > 45 | 		await h.node.click({ timeout: 30_000 });
-         | 		             ^
-      46 | 		await h.node.press('ArrowRight');
-      47 | 		await page.waitForTimeout(65_000);
-      48 | 		const mints = h.log.mints;
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:45:16
+[6/22] [chromium] › sweep/sdk010.spec.ts:75:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run
+[chromium] › sweep/sdk010.spec.ts:75:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run
+sdk010-asleep {"run":"The editor did not answer the run command within 15000ms.","mints":2,"events":["ready","session-expiring","dirty-changed","dirty-changed","session-expiring"]}
 
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-61d73-0s-edits-are-kept-and-saved-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+  1) [chromium] › sweep/sdk010.spec.ts:75:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run 
 
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-61d73-0s-edits-are-kept-and-saved-chromium/attachments/kilasflow-server-log-68890afd00cd3a6c6ba5382ca0f289eb4b4e27ef.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error: expect(received).toMatchObject(expected)
 
-    Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-61d73-0s-edits-are-kept-and-saved-chromium/error-context.md
+    Matcher error: received value must be a non-null object
 
+    Received has type:  string
+    Received has value: "The editor did not answer the run command within 15000ms."
 
-  3) [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved 
-
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
-
-
-      43 | 	test(`SDK 0.1.0, sessions of ${ttl} s, clock ${name}: edits are kept and saved`, async ({ page, server, stub }) => {
-      44 | 		const h = await host(page, server, stub, { ttl, skewMs });
-    > 45 | 		await h.node.click({ timeout: 30_000 });
-         | 		             ^
-      46 | 		await h.node.press('ArrowRight');
-      47 | 		await page.waitForTimeout(65_000);
-      48 | 		const mints = h.log.mints;
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:45:16
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-a94c7-nd-edits-are-kept-and-saved-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-a94c7-nd-edits-are-kept-and-saved-chromium/attachments/kilasflow-server-log-5b1ab2b4db98011c7b2fa0e922795f80057d4d4b.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-ses-a94c7-nd-edits-are-kept-and-saved-chromium/error-context.md
-
-
-[4/54] [chromium] › sweep/sdk010.spec.ts:60:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in
-[5/54] [chromium] › sweep/sdk010.spec.ts:71:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
-[6/54] [chromium] › sweep/sdk010.spec.ts:84:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run
-  4) [chromium] › sweep/sdk010.spec.ts:60:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in 
-
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
-
-
-      60 | test('SDK 0.1.0, a host that is away for a while is asked again and the edits go in', async ({ page, server, stub }) => {
-      61 | 	const h = await host(page, server, stub, { ttl: 8, failMints: [2, 3] });
-    > 62 | 	await h.node.click({ timeout: 30_000 });
-         | 	             ^
-      63 | 	await h.node.press('ArrowRight');
-      64 | 	await page.waitForTimeout(12_000);
-      65 | 	const answers: any[] = [];
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:62:15
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-a-h-e9bac-d-again-and-the-edits-go-in-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-a-h-e9bac-d-again-and-the-edits-go-in-chromium/attachments/kilasflow-server-log-a9ded07fa5ec3cfe38f807372c4c3d35340767fc.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-a-h-e9bac-d-again-and-the-edits-go-in-chromium/error-context.md
-
-
-[7/54] [chromium] › sweep/sdk010.spec.ts:95:1 › a CSV of 50 MB says that it is too large, and one of 15 MB is imported
-  5) [chromium] › sweep/sdk010.spec.ts:84:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run 
-
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
-
-
-      85 | 	await page.clock.install();
-      86 | 	const h = await host(page, server, stub, { ttl: 15 });
-    > 87 | 	await h.node.click({ timeout: 30_000 });
-         | 	             ^
-      88 | 	await h.node.press('ArrowRight');
-      89 | 	const run = page.evaluate(() => (window as any).editor.run().catch((e: Error) => e.message));
-      90 | 	await page.clock.fastForward('08:00:00');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:87:15
+      81 | 	await page.clock.fastForward('08:00:00');
+      82 | 	note('sdk010-asleep', { run: await run, mints: h.log.mints, events: await h.events() });
+    > 83 | 	expect(await run).toMatchObject({ ok: true, status: 'succeeded' });
+         | 	                  ^
+      84 | });
+      85 |
+      86 | test('a CSV of 50 MB says that it is too large, and one of 15 MB is imported', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:83:20
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     sweep/test-results/sweep-sdk010-SDK-0-1-0-a-l-bdf0d-ours-in-the-middle-of-a-run-chromium/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-a-l-bdf0d-ours-in-the-middle-of-a-run-chromium/attachments/kilasflow-server-log-72e34d5ddc66bb5b66a63576af55746df1fade67.log
+    sweep/test-results/sweep-sdk010-SDK-0-1-0-a-l-bdf0d-ours-in-the-middle-of-a-run-chromium/attachments/kilasflow-server-log-f1615b0fe7f92acca89d1e6eba53b2bef0b11ef7.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-a-l-bdf0d-ours-in-the-middle-of-a-run-chromium/error-context.md
 
 
-[8/54] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
-[chromium] › sweep/sdk010.spec.ts:71:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
-sdk010-dead {"mints":1,"events":[]}
+[7/22] [chromium] › sweep/sdk010.spec.ts:86:1 › a CSV of 50 MB says that it is too large, and one of 15 MB is imported
+[chromium] › sweep/sdk010.spec.ts:86:1 › a CSV of 50 MB says that it is too large, and one of 15 MB is imported
+csv50 "Import rows\nUpload a CSV file whose first row names this table's columns. Rows are added only when every row in the file is valid.\nCSV file\nChoose file\n50.csv\n\nThe first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported.\n\nThis file is too large to import. Split it into smaller files, each with the same first row.\n\nCancel\nUpload\nClose"
 
-[9/54] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
-[chromium] › sweep/sdk010.spec.ts:95:1 › a CSV of 50 MB says that it is too large, and one of 15 MB is imported
-csv50 "Import rows\nUpload a CSV file whose first row names this table's columns. Rows are added only when every row in the file is valid.\nCSV file\nChoose file\n50.csv\n\nThe first row must name columns you added to this table. A file with id, createdAt or updatedAt columns can't be imported.\n\nrequest body is too large limit=16777216 bytes\n\nCancel\nUpload\nClose"
+[8/22] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[9/22] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[10/22] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[11/22] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[chromium] › sweep/sdk010.spec.ts:62:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-[10/54] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
-[11/54] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
-[12/54] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
-[13/54] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
-[14/54] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
-[15/54] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
-[16/54] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
-[17/54] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
-[18/54] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
-[19/54] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
-[20/54] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
-[21/54] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
-[22/54] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
-[23/54] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
-[24/54] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
-[25/54] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
-[26/54] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Home pressed while the canvas zooms ends on the first step, in sight
-[27/54] [chromium] › tests/canvas-every-node.spec.ts:125:1 › a pan that the wheel cuts short does not bring the focus back later
-[28/54] [chromium] › tests/canvas-every-node.spec.ts:149:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
-[29/54] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 360 px wide the toolbar of a step is whole
-[30/54] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
-[31/54] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
-[32/54] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
-  6) [chromium] › sweep/sdk010.spec.ts:71:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits 
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    TimeoutError: locator.click: Timeout 30000ms exceeded.
-    Call log:
-      - waiting for locator('iframe').contentFrame().locator('.svelte-flow__node[data-id="manual"]')
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
+[12/22] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[chromium] › sweep/sdk010.spec.ts:51:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-      75 | 	expect(h.log.mints).toBeLessThanOrEqual(6);
-      76 | 	const g = await host(page, server, stub, { ttl: 900 });
-    > 77 | 	await g.node.click({ timeout: 30_000 });
-         | 	             ^
-      78 | 	await g.node.press('ArrowRight');
-      79 | 	await page.evaluate(async () => (window as any).editor.setSession({ ...(await (window as any).mint()), scopes: [] }));
-      80 | 	await expect.poll(g.events).toContain('error:session-refused');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/sdk010.spec.ts:77:15
+page: Failed to load resource: the server responded with a status of 503 (Service Unavailable)
 
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-dea-d54f8-not-be-used-keeps-the-edits-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    sweep/test-results/sweep-sdk010-SDK-0-1-0-dea-d54f8-not-be-used-keeps-the-edits-chromium/attachments/kilasflow-server-log-99199f52cc4dd1cabd49e2573dcab56e58b698dc.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
+[13/22] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-    Error Context: sweep/test-results/sweep-sdk010-SDK-0-1-0-dea-d54f8-not-be-used-keeps-the-edits-chromium/error-context.md
+[14/22] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
+[chromium] › sweep/sdk010.spec.ts:62:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 
-[33/54] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
-[34/54] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
-[35/54] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
-[36/54] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
-[37/54] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
-[38/54] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[39/54] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
-[40/54] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
-[41/54] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
-[42/54] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
-[43/54] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
-[44/54] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
-[45/54] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
-[46/54] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
-[47/54] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
-[48/54] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
-[49/54] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
-[50/54] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
-[51/54] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
-[52/54] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
-[53/54] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
-[54/54] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
-  6 failed
-    [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 30 s, clock 30s: edits are kept and saved 
-    [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock ahead: edits are kept and saved 
-    [chromium] › sweep/sdk010.spec.ts:43:2 › SDK 0.1.0, sessions of 25 s, clock behind: edits are kept and saved 
-    [chromium] › sweep/sdk010.spec.ts:60:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in 
-    [chromium] › sweep/sdk010.spec.ts:71:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits 
-    [chromium] › sweep/sdk010.spec.ts:84:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run 
-  48 passed (2.0m)
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+[chromium] › sweep/sdk010.spec.ts:51:1 › SDK 0.1.0, a host that is away for a while is asked again and the edits go in
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+[15/22] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+sdk010-away {"mints":4,"answers":[{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":false,"code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment.","dirty":true},{"workflowId":"wf_01a2b3a4-cdd1-70a8-809b-1f0466d4f25d","ok":true,"saved":true,"dirty":false,"revision":2}],"events":["ready","session-expiring","dirty-changed","dirty-changed","unauthorized","error:save-failed","error:save-failed","error:save-failed","error:save-failed","error:save-failed","unauthorized","dirty-changed","workflow-saved","dirty-changed"]}
+
+[16/22] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[17/22] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
+[18/22] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+[19/22] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+[20/22] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+[21/22] [chromium] › tests/embed-session-renewal.spec.ts:96:1 › a host that hands over one ended session after the other is not asked without end
+[22/22] [chromium] › tests/embed-session-renewal.spec.ts:115:1 › the run list asks for a session again after one of its runs was open
+[chromium] › sweep/sdk010.spec.ts:62:1 › SDK 0.1.0, dead sessions: a steady pace; a renewal that cannot be used keeps the edits
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+page: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+
+sdk010-dead {"mints":5,"events":["ready","unauthorized","error:load-failed","error:load-failed","error:load-failed","unauthorized","error:load-failed","error:load-failed","error:load-failed","unauthorized","error:load-failed","error:load-failed","unauthorized","error:load-failed","error:load-failed"]}
+
+  1 failed
+    [chromium] › sweep/sdk010.spec.ts:75:1 › SDK 0.1.0, a laptop asleep for eight hours in the middle of a run 
+  21 passed (1.7m)

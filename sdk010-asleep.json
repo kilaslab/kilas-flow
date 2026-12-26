@@ -1,0 +1,11 @@
+{
+ "run": "The editor did not answer the run command within 15000ms.",
+ "mints": 2,
+ "events": [
+  "ready",
+  "session-expiring",
+  "dirty-changed",
+  "dirty-changed",
+  "session-expiring"
+ ]
+}

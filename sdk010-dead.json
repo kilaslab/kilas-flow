@@ -1,4 +1,20 @@
 {
- "mints": 1,
- "events": []
+ "mints": 5,
+ "events": [
+  "ready",
+  "unauthorized",
+  "error:load-failed",
+  "error:load-failed",
+  "error:load-failed",
+  "unauthorized",
+  "error:load-failed",
+  "error:load-failed",
+  "error:load-failed",
+  "unauthorized",
+  "error:load-failed",
+  "error:load-failed",
+  "unauthorized",
+  "error:load-failed",
+  "error:load-failed"
+ ]
 }
