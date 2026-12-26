@@ -135,3 +135,11 @@ func TestExportedConditionsAreOnesN8nRuns(t *testing.T) {
 		t.Errorf("options = %v, want loose type validation, which is how these conditions run here", options)
 	}
 }
+
+// Before 3.3 the Set said "only the fields below" as include: none. It was read
+// as "all fields".
+func TestASetThatKeepsNoOtherFieldsKeepsNone(t *testing.T) {
+	t.Parallel()
+	sameResult{"n8n-nodes-base.set", 3.2, `{"include":"none","fields":{"values":[{"name":"k","stringValue":"={{ $json.id }}"}]},"options":{}}`,
+		[]string{`[{"id":1,"secret":"x"}]`}, []string{`[{"k":"1"}]`}}.run(t)
+}

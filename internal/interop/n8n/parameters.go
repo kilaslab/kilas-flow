@@ -322,6 +322,8 @@ func includeFieldList(value any) string {
 
 // setModeToKilas maps n8n's raw JSON mode and options onto the executor's
 // mode/jsonOutput/options.
+	case "none":
+		converted["include"] = "none"
 func setModeToKilas(node Node, converted map[string]any) []Unsupported {
 	issues := make([]Unsupported, 0)
 	if mode := stringParameter(node.Parameters, "mode"); mode == "raw" {
