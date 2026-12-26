@@ -200,7 +200,7 @@ const editor = ref<KilasFlowEditorExposed | null>(null);
 | `execution-finished { executionId, status }` | A run ended. A chat run that waits for an answer has not ended. |
 | `dirty-changed { dirty }` | The canvas gained or lost unsaved edits. Use it to warn a user who leaves. |
 | `session-expiring { expiresAt }` | The session ends in 60 seconds. |
-| `unauthorized` | The server refused the session. Only a new one helps. |
+| `unauthorized` | The server refused the session. Only a new one helps. Until it comes, later refusals are sent too, at most one in 10 seconds. |
 | `execution-selected { executionId }` | The user opened a run in the run list. |
 | `error { code, message }` | A load, a save or a run failed. |
 
