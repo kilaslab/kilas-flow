@@ -345,8 +345,9 @@ func (run whatsAppRun) downloadMedia() (map[string]any, map[string]workflow.Bina
 	if served := whatsAppMediaType("", response.Header.Get("Content-Type")); served == "text/html" && mediaType != "text/html" {
 		return nil, nil, fmt.Errorf("node %q: Meta's media host answered with a web page instead of the %s file; the media URL may have expired, so run the step again", ir.Name, mediaType)
 	}
+	mediaType, body := binary.Identify(mediaType, "", response.Body)
 	name := "whatsapp-" + strings.TrimSpace(textValue(answer["id"], textValue(ir.Parameters["mediaGetId"], "media"))) + whatsAppExtension(mediaType)
-	reference, err := run.request.Binaries.Put(name, mediaType, response.Body)
+	reference, err := run.request.Binaries.Put(name, mediaType, body)
 	if errors.Is(err, binary.ErrTooLarge) {
 		return nil, nil, fmt.Errorf("node %q: the media file is larger than one stored file may be (binary.max_bytes, KILASFLOW_BINARY_MAX_BYTES)", ir.Name)
 	}
@@ -444,7 +445,7 @@ func (run whatsAppRun) callJSON(call whatsAppCall) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	contents, truncated, err := run.executor.api.policy.ReadBody(response.Body)
+	contents, truncated, err := run.executor.api.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read the WhatsApp answer: %w", run.ir.Name, safehttp.RedactError(err))
@@ -482,7 +483,7 @@ func (run whatsAppRun) open(call whatsAppCall) (*http.Response, error) {
 		if response.StatusCode >= 200 && response.StatusCode < 300 {
 			return response, nil
 		}
-		contents, _, _ := executor.api.policy.ReadBody(response.Body)
+		contents, _, _ := executor.api.policy.ReadResponse(response)
 		_ = response.Body.Close()
 		if response.StatusCode == http.StatusTooManyRequests && attempt < len(executor.retryWaits) {
 			if err := executor.sleep(run.ctx, notionRetryAfter(response.Header.Get("Retry-After"), executor.retryWaits[attempt])); err != nil {

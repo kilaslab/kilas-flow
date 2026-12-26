@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -249,7 +250,7 @@ func providerChatModelNode(provider chatModelProvider) node.Definition {
 		Outputs: []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI Agent", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},
@@ -315,27 +316,27 @@ func chatModelOptions(provider chatModelProvider) node.PropertyDefinition {
 		Description: "An option you do not add is not sent, so the provider applies its own default.",
 		Fields: []node.PropertyDefinition{
 			{
-				Key: ModelOptionFrequencyPenalty, Label: "Frequency Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 				Description: "Positive values discourage the model from repeating a line it has already produced.",
 			},
 			{
-				Key: ModelOptionMaxTokens, Label: "Maximum Number of Tokens", Kind: node.PropertyNumber, Default: float64(-1),
+				Key: ModelOptionMaxTokens, Label: "Maximum number of tokens", Kind: node.PropertyNumber, Default: float64(-1),
 				Description: "How many tokens the completion may run to. -1 leaves it to the model.",
 			},
 			{
-				Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(2),
+				Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(2),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 				Description: "How many times a rate-limited or failed request is sent again.",
 			},
 			{
-				Key: ModelOptionPresencePenalty, Label: "Presence Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 				Description: "Positive values push the model towards topics it has not raised yet.",
 			},
 			reasoningEffortOption(),
 			{
-				Key: ModelOptionTemperature, Label: "Sampling Temperature", Kind: node.PropertyNumber, Default: float64(0.7),
+				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
 				Description: "Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset.",
 			},
@@ -364,7 +365,7 @@ func chatModelOptions(provider chatModelProvider) node.PropertyDefinition {
 // about whether the model thinks; `none` is added so thinking can be turned off.
 func reasoningEffortOption() node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: ModelOptionReasoningEffort, Label: "Reasoning Effort", Kind: node.PropertyOptions, Default: "medium",
+		Key: ModelOptionReasoningEffort, Label: "Reasoning effort", Kind: node.PropertyOptions, Default: "medium",
 		Options: []node.PropertyOption{
 			{Label: "None", Value: "none"},
 			{Label: "Low", Value: "low"},
@@ -456,15 +457,15 @@ func chatModelNode() node.Definition {
 						Description: "How long one model request may wait, in milliseconds. A slower local model needs a larger value; above this deployment's ceiling the node is refused rather than quietly given less.",
 					},
 					{
-						Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
+						Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
 						TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 						Description: "How many times a rate-limited or failed request is sent again, with exponential backoff.",
 					},
 					// The sampling options the runtime already reads from this
 					// collection, declared so an imported model shows them.
 					{Key: ModelOptionTopP, Label: "Top P", Kind: node.PropertyNumber},
-					{Key: ModelOptionFrequencyPenalty, Label: "Frequency Penalty", Kind: node.PropertyNumber},
-					{Key: ModelOptionPresencePenalty, Label: "Presence Penalty", Kind: node.PropertyNumber},
+					{Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber},
+					{Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber},
 					reasoningEffortOption(),
 				},
 			},
@@ -490,13 +491,13 @@ func memoryNode() node.Definition {
 			{
 				Key: "sessionIdType", Label: "Session ID", Kind: node.PropertyOptions, Default: sessionIDTypeFromInput,
 				Options: []node.PropertyOption{
-					{Label: "Connected Chat Trigger Node", Value: sessionIDTypeFromInput},
+					{Label: "Connected Chat Trigger node", Value: sessionIDTypeFromInput},
 					{Label: "Define below", Value: sessionIDTypeCustomKey},
 				},
 				Description: "Take the session key from the incoming item, or define it with an expression.",
 			},
 			{
-				Key: "sessionKey", Label: "Session Key", Kind: node.PropertyString,
+				Key: "sessionKey", Label: "Session key", Kind: node.PropertyString,
 				Description: "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}.",
 				// Copied onto a freshly placed Memory node. A plain string with
 				// `{{ … }}` is not an expression — see BUG-rjd6fm — so every
@@ -506,7 +507,7 @@ func memoryNode() node.Definition {
 			},
 			{
 				Key: "sessionId", Label: "Session ID (legacy)", Kind: node.PropertyString,
-				Description: "Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead.",
+				Description: "Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session key instead.",
 			},
 			{
 				Key: "maxMessages", Label: "Maximum messages", Kind: node.PropertyNumber, Default: 40,
@@ -693,23 +694,23 @@ func chainLlmNode() node.Definition {
 		Outputs: mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "promptType", Label: "Source for Prompt", Kind: node.PropertyOptions, Default: chainPromptAuto,
+				Key: "promptType", Label: "Source for prompt", Kind: node.PropertyOptions, Default: chainPromptAuto,
 				Options: []node.PropertyOption{
-					{Label: "Take from Field", Value: chainPromptAuto},
+					{Label: "Take from field", Value: chainPromptAuto},
 					{Label: "Define below", Value: chainPromptDefine},
 				},
 				Description: "Take the user message from a field of the incoming item, or define it with text and an ordered message list.",
 			},
 			{
-				Key: "inputField", Label: "Input Field", Kind: node.PropertyString, Default: "chatInput",
+				Key: "inputField", Label: "Input field", Kind: node.PropertyString, Default: "chatInput",
 				Description: "The field of the incoming item holding the user message.",
 			},
 			{
-				Key: "text", Label: "Prompt (User Message)", Kind: node.PropertyString,
+				Key: "text", Label: "Prompt (user message)", Kind: node.PropertyString,
 				Description: "The user message. Supports expressions.",
 			},
 			{
-				Key: "messages", Label: "Chat Messages", Kind: node.PropertyFixedCollection,
+				Key: "messages", Label: "Chat messages", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add prompt"},
 				Description: "Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions.",
 				Groups: []node.PropertyGroup{{
@@ -724,10 +725,10 @@ func chainLlmNode() node.Definition {
 							},
 						},
 						{
-							Key: "messageType", Label: "Message Type", Kind: node.PropertyOptions, Default: chainMessageText,
+							Key: "messageType", Label: "Message type", Kind: node.PropertyOptions, Default: chainMessageText,
 							Options: []node.PropertyOption{
 								{Label: "Text", Value: chainMessageText},
-								{Label: "Image (Binary)", Value: chainMessageImageBinary},
+								{Label: "Image (binary)", Value: chainMessageImageBinary},
 								{Label: "Image (URL)", Value: chainMessageImageURL},
 							},
 							VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: chainRoleHuman}},
@@ -740,7 +741,7 @@ func chainLlmNode() node.Definition {
 							Description: "The message text. Supports expressions. Image rows ignore it.",
 						},
 						{
-							Key: "binaryImageDataKey", Label: "Image Data Field Name", Kind: node.PropertyString, Default: "data",
+							Key: "binaryImageDataKey", Label: "Image data field name", Kind: node.PropertyString, Default: "data",
 							VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: chainMessageImageBinary}},
 							Description: "The binary field of the incoming item holding the image.",
 						},
@@ -754,7 +755,7 @@ func chainLlmNode() node.Definition {
 			},
 			{
 				Key: "passthroughBinaryImages", Label: "Passthrough binary images", Kind: node.PropertyBoolean, Default: true,
-				Description: "Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only.",
+				Description: "Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (binary) row already sends is not sent twice. Turn off for a model that reads text only.",
 			},
 			needsFallbackProperty(),
 		},
@@ -3354,23 +3355,32 @@ func outputParserNode() node.Definition {
 			{
 				Key: "schemaType", Label: "Schema source", Kind: node.PropertyOptions, Default: ai.OutputSchemaJSONSchema,
 				Options: []node.PropertyOption{
-					{Label: "JSON Schema", Value: ai.OutputSchemaJSONSchema},
+					{Label: "Fields or JSON Schema", Value: ai.OutputSchemaJSONSchema},
 					{Label: "Example JSON", Value: ai.OutputSchemaExample},
-					{Label: "Item List", Value: ai.OutputSchemaItemList},
+					{Label: "Item list", Value: ai.OutputSchemaItemList},
 				},
-				Description: "Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them.",
+				Description: "Name the fields the answer has, show one example of it, or describe one item of a list.",
 			},
 			{
-				Key: "jsonSchema", Label: "JSON Schema", Kind: node.PropertyString,
-				Description: "The output shape as a JSON Schema object.",
+				Key: "jsonSchema", Label: "Answer", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{Editor: node.EditorJSONSchema},
+				Description: "What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "schemaType", Equals: ai.OutputSchemaJSONSchema},
+					{Key: "schemaType", Equals: ai.OutputSchemaItemList},
+				},
 			},
 			{
-				Key: "exampleJson", Label: "Example JSON", Kind: node.PropertyString,
-				Description: "One example of the output; the shape is inferred from it.",
+				Key: "exampleJson", Label: "Example JSON", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 6},
+				Description: "One example of the answer. Every field in it is required, with the type it has here. For an item list it is one item, and is read only when Answer is empty.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "schemaType", Equals: ai.OutputSchemaExample},
+					{Key: "schemaType", Equals: ai.OutputSchemaItemList},
+				},
 			},
 			{
 				Key: "maxRetries", Label: "Maximum retries", Kind: node.PropertyNumber, Default: float64(ai.DefaultOutputMaxRetries),
-				Description: "How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails.",
+				Description: "How often the model is told what was wrong and asked again, before the run fails.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -4253,7 +4263,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	}
 	defer response.Body.Close()
 	next := response.Header.Get("mcp-session-id")
-	body, err := io.ReadAll(io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy)))
+	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy))))
 	if err != nil {
 		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
 	}

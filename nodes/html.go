@@ -8,6 +8,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unsafe"
 
 	"github.com/andybalholm/cascadia"
 	"golang.org/x/net/html"
@@ -15,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -41,6 +43,9 @@ var HTMLOptionKeys = []string{
 // htmlMaxInput bounds the document parsed in one call.
 const htmlMaxInput = 32 << 20
 
+// htmlNodeBytes is about what a tag and the text after it take once parsed.
+const htmlNodeBytes = 2 * int64(unsafe.Sizeof(html.Node{}))
+
 func htmlNode() node.Definition {
 	whenExtract := []node.VisibilityCondition{{Key: "operation", Equals: HTMLOperationExtract}}
 	whenTable := []node.VisibilityCondition{{Key: "operation", Equals: HTMLOperationTable}}
@@ -63,37 +68,37 @@ func htmlNode() node.Definition {
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true, Default: HTMLOperationTemplate,
 				Options: []node.PropertyOption{
-					{Label: "Generate HTML Template", Value: HTMLOperationTemplate},
-					{Label: "Extract HTML Content", Value: HTMLOperationExtract},
-					{Label: "Convert to HTML Table", Value: HTMLOperationTable},
+					{Label: "Generate HTML template", Value: HTMLOperationTemplate},
+					{Label: "Extract HTML content", Value: HTMLOperationExtract},
+					{Label: "Convert to HTML table", Value: HTMLOperationTable},
 				},
 			},
 			{
-				Key: "html", Label: "HTML Template", Kind: node.PropertyString,
+				Key: "html", Label: "HTML template", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 8},
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: HTMLOperationTemplate}},
 				Description: "The HTML to write to the html field. Expressions such as {{ $json.name }} are filled in per item.",
 			},
 			{
-				Key: "sourceData", Label: "Source Data", Kind: node.PropertyOptions, Default: "json", VisibleWhen: whenExtract,
+				Key: "sourceData", Label: "Source data", Kind: node.PropertyOptions, Default: "json", VisibleWhen: whenExtract,
 				Options:     []node.PropertyOption{{Label: "JSON", Value: "json"}, {Label: "Binary", Value: "binary"}},
 				Description: "Where the HTML comes from: a field of the item, or a binary file.",
 			},
 			{
-				Key: "dataPropertyName", Label: "Input Field", Kind: node.PropertyString, Default: "data", VisibleWhen: whenExtract,
+				Key: "dataPropertyName", Label: "Input field", Kind: node.PropertyString, Default: "data", VisibleWhen: whenExtract,
 				Description: "The JSON field, or the binary field, that holds the HTML.",
 			},
 			{
-				Key: "extractionValues", Label: "Extraction Values", Kind: node.PropertyFixedCollection, VisibleWhen: whenExtract,
+				Key: "extractionValues", Label: "Extraction values", Kind: node.PropertyFixedCollection, VisibleWhen: whenExtract,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add value"},
 				Description: "What to read out of the HTML. Each row becomes one field of the output item.",
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Values",
 					Fields: []node.PropertyDefinition{
 						{Key: "key", Label: "Key", Kind: node.PropertyString, Description: "The output field the value is written to."},
-						{Key: "cssSelector", Label: "CSS Selector", Kind: node.PropertyString, Default: ".ready",
+						{Key: "cssSelector", Label: "CSS selector", Kind: node.PropertyString, Default: ".ready",
 							Description: "Which elements to read. A comma lists several selectors."},
-						{Key: "returnValue", Label: "Return Value", Kind: node.PropertyOptions, Default: "text",
+						{Key: "returnValue", Label: "Return value", Kind: node.PropertyOptions, Default: "text",
 							Options: []node.PropertyOption{
 								{Label: "Attribute", Value: "attribute"}, {Label: "HTML", Value: "html"},
 								{Label: "Text", Value: "text"}, {Label: "Value", Value: "value"},
@@ -102,9 +107,9 @@ func htmlNode() node.Definition {
 						{Key: "attribute", Label: "Attribute", Kind: node.PropertyString,
 							Description: "The attribute to read, when the return value is Attribute.",
 							VisibleWhen: []node.VisibilityCondition{{Key: "returnValue", Equals: "attribute"}}},
-						{Key: "skipSelectors", Label: "Skip Selectors", Kind: node.PropertyString,
+						{Key: "skipSelectors", Label: "Skip selectors", Kind: node.PropertyString,
 							Description: "Selectors, separated by commas, of elements to leave out of the text or HTML read from the matches."},
-						{Key: "returnArray", Label: "Return Array", Kind: node.PropertyBoolean, Default: false,
+						{Key: "returnArray", Label: "Return array", Kind: node.PropertyBoolean, Default: false,
 							Description: "Return one value per matching element instead of a single value."},
 					},
 				}},
@@ -112,23 +117,23 @@ func htmlNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "trimValues", Label: "Trim Values", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
+					{Key: "trimValues", Label: "Trim values", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
 						Description: "Remove whitespace from the start and end of each value."},
-					{Key: "cleanUpText", Label: "Clean Up Text", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
+					{Key: "cleanUpText", Label: "Clean up text", Kind: node.PropertyBoolean, Default: true, VisibleWhen: whenExtract,
 						Description: "Trim each value and turn every run of whitespace and line breaks into one space."},
-					{Key: "capitalize", Label: "Capitalize Headers", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
+					{Key: "capitalize", Label: "Capitalize headers", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
 						Description: "Capitalise the first letter of each column header."},
-					{Key: "customStyling", Label: "Custom Styling", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
+					{Key: "customStyling", Label: "Custom styling", Kind: node.PropertyBoolean, Default: false, VisibleWhen: whenTable,
 						Description: "Add the attribute options below to the table. Off, the table is written without attributes."},
 					{Key: "caption", Label: "Caption", Kind: node.PropertyString, VisibleWhen: whenTable,
 						Description: "A caption for the table."},
-					{Key: "tableAttributes", Label: "Table Attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
+					{Key: "tableAttributes", Label: "Table attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
 						Description: "Attributes for the table element, written as they would be in HTML: class=\"data\" id=\"report\"."},
-					{Key: "headerAttributes", Label: "Header Attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
+					{Key: "headerAttributes", Label: "Header attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
 						Description: "Attributes for each header cell."},
-					{Key: "rowAttributes", Label: "Row Attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
+					{Key: "rowAttributes", Label: "Row attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
 						Description: "Attributes for each body row."},
-					{Key: "cellAttributes", Label: "Cell Attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
+					{Key: "cellAttributes", Label: "Cell attributes", Kind: node.PropertyString, VisibleWhen: whenTable,
 						Description: "Attributes for each body cell."},
 				},
 			},
@@ -213,7 +218,7 @@ func executeHTML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 		case HTMLOperationTemplate:
 			built.JSON["html"] = textValue(parameters["html"], "")
 		case HTMLOperationExtract:
-			extracted, err := extractHTMLValues(parameters, item, request)
+			extracted, err := extractHTMLValues(ctx, parameters, item, request)
 			if err != nil {
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 			}
@@ -263,7 +268,7 @@ func readExtractionRows(value any) ([]extractionRow, error) {
 	return rows, nil
 }
 
-func extractHTMLValues(parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
+func extractHTMLValues(ctx context.Context, parameters map[string]any, item workflow.Item, request engine.Request) (map[string]any, error) {
 	rows, err := readExtractionRows(parameters["extractionValues"])
 	if err != nil {
 		return nil, err
@@ -275,8 +280,12 @@ func extractHTMLValues(parameters map[string]any, item workflow.Item, request en
 	trim := optionBool(options, "trimValues", true)
 	cleanUp := optionBool(options, "cleanUpText", true)
 
-	source, err := htmlSource(parameters, item, request)
+	source, err := htmlSource(ctx, parameters, item, request)
 	if err != nil {
+		return nil, err
+	}
+	// A parsed document has a node for each tag and each text between two.
+	if err := runmemory.Gather(ctx, int64(strings.Count(source, "<"))*htmlNodeBytes); err != nil {
 		return nil, err
 	}
 	document, err := html.Parse(strings.NewReader(source))
@@ -302,7 +311,7 @@ func extractHTMLValues(parameters map[string]any, item workflow.Item, request en
 }
 
 // htmlSource reads the document from the item's JSON field or its binary file.
-func htmlSource(parameters map[string]any, item workflow.Item, request engine.Request) (string, error) {
+func htmlSource(ctx context.Context, parameters map[string]any, item workflow.Item, request engine.Request) (string, error) {
 	property := cryptoText(parameters["dataPropertyName"], "data")
 	if textValue(parameters["sourceData"], "json") == "binary" {
 		if request.Binaries == nil {
@@ -316,7 +325,7 @@ func htmlSource(parameters map[string]any, item workflow.Item, request engine.Re
 		if err != nil {
 			return "", err
 		}
-		contents, readErr := io.ReadAll(io.LimitReader(body, htmlMaxInput+1))
+		contents, readErr := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(body, htmlMaxInput+1)))
 		_ = body.Close()
 		if readErr != nil {
 			return "", fmt.Errorf("binary field %q could not be read: %w", property, readErr)

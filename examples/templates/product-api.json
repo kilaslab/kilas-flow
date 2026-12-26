@@ -1,0 +1,540 @@
+{
+  "schemaVersion": 1,
+  "name": "A product API without a backend",
+  "nodes": [
+    {
+      "id": "get-list",
+      "name": "GET list",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "method": "GET",
+        "version": "v1",
+        "path": "/products",
+        "summary": "List products",
+        "authentication": "apiKey",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "read-all",
+      "name": "Read all",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "api_products"
+        },
+        "match": "all",
+        "limitPerInputRow": 100
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "make-one-list",
+      "name": "Make one list",
+      "type": "kilasflow.aggregate",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "products"
+      }
+    },
+    {
+      "id": "answer-list",
+      "name": "Answer list",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({products: $json.products.filter(p => p.id)}) }}"
+        }
+      }
+    },
+    {
+      "id": "get-one",
+      "name": "GET one",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "parameters": {
+        "method": "GET",
+        "version": "v1",
+        "path": "/products/:id",
+        "summary": "One product",
+        "authentication": "apiKey",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "read-one",
+      "name": "Read one",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "api_products"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $json.params.id }}"
+              }
+            }
+          ]
+        },
+        "limitPerInputRow": 1
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "answer-one",
+      "name": "Answer one",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 200
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": {
+          "mode": "expression",
+          "value": "{{ $json.id ? 200 : 404 }}"
+        },
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify($json.id ? $json : {error: 'No such product'}) }}"
+        }
+      }
+    },
+    {
+      "id": "post-new",
+      "name": "POST new",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 400
+      },
+      "parameters": {
+        "method": "POST",
+        "version": "v1",
+        "path": "/products",
+        "summary": "Add a product",
+        "authentication": "apiKey",
+        "responseMode": "responseNode",
+        "options": {
+          "bodySchema": "{\"type\":\"object\",\"required\":[\"name\",\"price\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":100},\"price\":{\"type\":\"number\",\"minimum\":0},\"stock\":{\"type\":\"integer\",\"minimum\":0}}}"
+        }
+      }
+    },
+    {
+      "id": "add-product",
+      "name": "Add product",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 400
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "api_products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": {
+              "mode": "expression",
+              "value": "{{ $json.body.name }}"
+            },
+            "price": {
+              "mode": "expression",
+              "value": "{{ $json.body.price }}"
+            },
+            "stock": {
+              "mode": "expression",
+              "value": "{{ $json.body.stock ?? 0 }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "answer-new",
+      "name": "Answer new",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 400
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 201,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify($json) }}"
+        }
+      }
+    },
+    {
+      "id": "patch-change",
+      "name": "PATCH change",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 600
+      },
+      "parameters": {
+        "method": "PATCH",
+        "version": "v1",
+        "path": "/products/:id",
+        "summary": "Change price and stock",
+        "authentication": "apiKey",
+        "responseMode": "responseNode",
+        "options": {
+          "bodySchema": "{\"type\":\"object\",\"required\":[\"price\",\"stock\"],\"properties\":{\"price\":{\"type\":\"number\",\"minimum\":0},\"stock\":{\"type\":\"integer\",\"minimum\":0}}}"
+        }
+      }
+    },
+    {
+      "id": "change-product",
+      "name": "Change product",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 600
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "api_products"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $json.params.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "price": {
+              "mode": "expression",
+              "value": "{{ $json.body.price }}"
+            },
+            "stock": {
+              "mode": "expression",
+              "value": "{{ $json.body.stock }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "answer-change",
+      "name": "Answer change",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 600
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": {
+          "mode": "expression",
+          "value": "{{ $json.id ? 200 : 404 }}"
+        },
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify($json.id ? $json : {error: 'No such product'}) }}"
+        }
+      }
+    },
+    {
+      "id": "delete-one",
+      "name": "DELETE one",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 800
+      },
+      "parameters": {
+        "method": "DELETE",
+        "version": "v1",
+        "path": "/products/:id",
+        "summary": "Delete a product",
+        "authentication": "apiKey",
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "delete-product",
+      "name": "Delete product",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 800
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "delete",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "api_products"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $json.params.id }}"
+              }
+            }
+          ]
+        }
+      },
+      "settings": {
+        "alwaysOutputData": true
+      }
+    },
+    {
+      "id": "answer-delete",
+      "name": "Answer delete",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 800
+      },
+      "parameters": {
+        "respondWith": "noData",
+        "responseCode": 204
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -212
+      },
+      "parameters": {
+        "content": "## A product API without a backend\nFive endpoints to list, read, add, change and delete products, with the data in a KilasFlow table.\n\n\n**Create these data tables first:**\n- api_products: name, price, stock",
+        "width": 460,
+        "height": 156,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-list",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-all",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-all",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-list",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-one",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-one",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-one",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-one",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "post-new",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "add-product",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-product",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-new",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "main",
+      "source": {
+        "nodeId": "patch-change",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "change-product",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "main",
+      "source": {
+        "nodeId": "change-product",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-change",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "main",
+      "source": {
+        "nodeId": "delete-one",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "delete-product",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c11",
+      "kind": "main",
+      "source": {
+        "nodeId": "delete-product",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-delete",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/agentmcp"
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
@@ -33,6 +34,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/cli"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -42,12 +44,15 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/jsworker"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -58,6 +63,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -212,6 +218,11 @@ func run(args []string) error {
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
+	fitContainer(&cfg, containerMemory(os.DirFS("/sys/fs/cgroup")), log)
+	if expression.SetMemory(cfg.Execution.ExpressionMemoryMB) {
+		log.Warn("a few large expressions at once can fill this server's memory: execution.expression_memory_mb is more than an eighth of it",
+			"key", "execution.expression_memory_mb", "expressionMiB", cfg.Execution.ExpressionMemoryMB)
+	}
 
 	// Binary storage is on by default, so this only fires when an operator
 	// turned it off. It fires because the symptom otherwise appears much later
@@ -258,6 +269,7 @@ func run(args []string) error {
 	case *resetPassword != "":
 		return resetAccountPassword(ctx, repository.NewAuthStore(db.DB), *resetPassword, os.Stdin, os.Stdout)
 	}
+	warnAboutTheClock(ctx, db, log)
 	// The row store behind data tables and the datastore node. Built here
 	// because this is the only place holding the database handle and the
 	// table prefix together; the API, the node executors and the option
@@ -428,6 +440,9 @@ func run(args []string) error {
 	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {
 		return fmt.Errorf("register the Airtable option loaders: %w", err)
 	}
+	if err := loadoptions.RegisterSupabase(optionLoader); err != nil {
+		return fmt.Errorf("register the Supabase option loader: %w", err)
+	}
 	// Generated node packs. The definitions, their routing and their option
 	// loaders are registered together: a pack whose runtime is missing fails
 	// here rather than on its first execution.
@@ -577,6 +592,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// After the sidecar, whose packages declare credential types too: what a
+	// pack names is judged against all there is.
+	warnBrokenPackReferences(log, cfg.Packs.Dir)
 	if sidecarRuntime != nil {
 		// Children die after the workers have drained: this defer runs when
 		// run() returns, after runtime.Drain below.
@@ -676,6 +694,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure idempotency: %w", err)
 	}
+	endpointAnswers := repository.NewEndpointAnswerStore(db.DB)
 	// Injecting the extractor keeps node-type knowledge out of persistence
 	// while still letting webhook bindings be synced inside the activation
 	// transaction.
@@ -790,7 +809,12 @@ func run(args []string) error {
 	}
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
-	eventBroker := events.NewBroker(events.BrokerOptions{})
+	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	runmemory.Container(memory)
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
+	// What Send Event nodes publish, and the connections that listen.
+	eventStreams := eventstream.NewHub()
+	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -901,6 +925,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:      log,
+		Memory:      runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
 		Executions:  executions,
 		Binaries:    binaries,
 		Events:      eventBroker,
@@ -914,10 +939,11 @@ func run(args []string) error {
 		Dedupe:     repository.NewDedupeStore(db.DB),
 		// What Execution Data nodes save about their runs, beside the
 		// executions themselves so it is read, filtered and deleted with them.
-		CustomData: executions,
+		CustomData:   executions,
+		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
-		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
+		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator).WithAdvisor(nodes.DatastoreAdvice(datastoreEngine)),
 		// Which terminal-execution log lines are written (log.execution_level):
 		// info for every run, warn for failed runs only, off for none.
 		ExecutionLogLevel: cfg.Log.ExecutionLevel,
@@ -988,6 +1014,9 @@ func run(args []string) error {
 		if err := registerTenantLoadGauges(metricsRegistry, executions); err != nil {
 			return err
 		}
+		if err := watchEventStreams(metricsRegistry, eventStreams); err != nil {
+			return err
+		}
 	}
 	// The host → workflow fan-out: one published event, one execution per
 	// active workflow listening for it. Built from the same store that keeps
@@ -996,7 +1025,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1011,6 +1040,14 @@ func run(args []string) error {
 	// reference; the boundary streams the contents from the store the run
 	// wrote them to, the same one the execution file download reads.
 	webhookHandler.WithBinaries(binaries)
+	// Somebody filling a form in stays with it while its workflow pauses. The
+	// key is made from the one that signs sessions, which every server on the
+	// database has.
+	formFollow, err := webhook.NewFormFollow(sessionKey, nodeRegistry, webhookTriggers, executions)
+	if err != nil {
+		return fmt.Errorf("configure hosted forms: %w", err)
+	}
+	webhookHandler.WithFormFollow(formFollow.WithLogger(log))
 	// A public chat: the address its hosted page names, the memory it reads a
 	// returning visitor's conversation from, and who it admits when only
 	// KilasFlow users may chat.
@@ -1030,6 +1067,10 @@ func run(args []string) error {
 	go endpointRequestLog.Run(ctx)
 	defer endpointRequestLog.Close()
 	webhookHandler.WithEndpointRequests(endpointRequestLog)
+
+	// What a request with an Idempotency-Key was answered, for its retries. As
+	// long as the management API remembers a key.
+	webhookHandler.WithEndpointAnswers(endpointAnswers, cfg.Idempotency.Retention)
 
 	// Telegram's development delivery mode. The supervisor's context is the
 	// server's, not an activation request's: a poller cancelled when its HTTP
@@ -1134,6 +1175,13 @@ func run(args []string) error {
 				log.Error("execution event listener dropped; live fan-out pauses until it reconnects", "error", err)
 			})
 		}()
+		go func() {
+			_ = runtime.WatchEventStreams(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+				log.Error("event stream listener dropped; open streams end and reconnect once it is back", "error", err)
+			}, func(err error) {
+				log.Error("an event from another server could not be read, and its listeners here miss it", "error", err)
+			})
+		}()
 	}
 	if role.runsScheduler() {
 		cronService, err := scheduler.New(scheduler.Options{
@@ -1148,6 +1196,12 @@ func run(args []string) error {
 			return fmt.Errorf("configure scheduler: %w", err)
 		}
 		cronService.Start(ctx)
+		triggerRequest := func(tenantID string) engine.Request {
+			return engine.Request{
+				Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
+				Execution:   engine.ExecutionContext{TenantID: tenantID},
+			}
+		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
 			Versions: workflows,
@@ -1156,12 +1210,7 @@ func run(args []string) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
 				return err
 			},
-			Request: func(tenantID string) engine.Request {
-				return engine.Request{
-					Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
-					Execution:   engine.ExecutionContext{TenantID: tenantID},
-				}
-			},
+			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
@@ -1170,6 +1219,31 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Triggers that hold a subscription at a message broker open. Close,
+		// deferred here, waits for the messages being stored and gives the
+		// leases back before the database closes; it begins at the signal.
+		consumers, consumerErr := consumer.New(consumer.Options{
+			Store:    repository.NewPollCursorStore(db.DB),
+			Versions: workflows,
+			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
+			// nodes.deny and the like, which can change under an active workflow.
+			Available: nodeRegistry.VisibleTo,
+			Queue:     runtime,
+			Request:   triggerRequest,
+			WorkerID:  resolveWorkerID(*workerIDOverride),
+			Logger:    log,
+
+			PerTenant:  cfg.Execution.MaxConsumersPerTenant,
+			PerProcess: cfg.Execution.MaxConsumers,
+			StopWithin: min(cfg.Server.ShutdownTimeout, consumer.DefaultLease/3),
+			// A message is a delivery from outside, like a webhook's body.
+			MaxMessageBytes: cfg.Webhook.MaxBodyBytes,
+		})
+		if consumerErr != nil {
+			return fmt.Errorf("configure consumers: %w", consumerErr)
+		}
+		consumers.Start(ctx)
+		defer consumers.Close()
 	}
 	// Retention runs beside the scheduler: both sweep on their own clocks, prune
 	// idempotently, and refuse to start when retention is off — so sweeping the
@@ -1181,6 +1255,7 @@ func run(args []string) error {
 	startOutboxPruner(ctx, cfg.Notifications, outbox, log)
 	go endpointlog.Sweep(ctx, endpointRequests, time.Hour, log, nil)
 	go webhook.SweepDeliveries(ctx, workflows, time.Hour, log, nil)
+	go webhook.SweepEndpointAnswers(ctx, endpointAnswers, idempotencySweepInterval, log, nil)
 	// Expired keys cost disk, not correctness: the claim enforces expiry too.
 	// Stop waits for the sweep in flight and runs before the database close
 	// registered above, because defers unwind in reverse.
@@ -1237,23 +1312,38 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("configure tenant purge: %w", err)
 	}
+	// Off, both stay nil, and nil has to reach the endpoint as no interface at
+	// all.
+	var apps *mcpoauth.Server
+	var signedInApps agentmcp.SignedInApps
+	appGrants := repository.NewOAuthStore(db.DB)
+	if cfg.MCP.Enabled && cfg.MCP.OAuth {
+		apps = mcpoauth.New(mcpoauth.Options{
+			Store: appGrants, SignIn: signIn, Sessions: dashboardSessions(cfg, signIn, authIssuer, authStore),
+			PublicURL: cfg.Server.PublicURL, HTTPPolicy: outboundPolicy(cfg.Outbound), Logger: log,
+		})
+		signedInApps = apps
+	}
+	go mcpoauth.Sweep(ctx, appGrants, log)
 	server := api.NewServer(api.Deps{
-		Config:           cfg,
-		Logger:           log,
-		DB:               handlers.Pinger(db),
-		NodeRegistry:     nodeRegistry,
-		Workflows:        workflows,
-		Executions:       executions,
-		Binaries:         binaries,
-		Datastores:       datastoreEngine,
-		Schedules:        schedules,
-		Variables:        variables,
-		EndpointKeys:     endpointKeys,
-		EndpointRequests: endpointRequests,
-		Overview:         repository.NewOverviewStore(db.DB),
-		Usage:            repository.NewUsageStore(db.DB),
-		NotificationLog:  outbox,
-		Webhook:          webhookHandler,
+		Config:            cfg,
+		Logger:            log,
+		DB:                handlers.Pinger(db),
+		NodeRegistry:      nodeRegistry,
+		Workflows:         workflows,
+		Executions:        executions,
+		Binaries:          binaries,
+		Datastores:        datastoreEngine,
+		Schedules:         schedules,
+		TriggerStatus:     repository.NewPollCursorStore(db.DB),
+		CredentialRepairs: repository.NewPollCursorStore(db.DB),
+		Variables:         variables,
+		EndpointKeys:      endpointKeys,
+		EndpointRequests:  endpointRequests,
+		Overview:          repository.NewOverviewStore(db.DB),
+		Usage:             repository.NewUsageStore(db.DB),
+		NotificationLog:   outbox,
+		Webhook:           webhookHandler,
 		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
@@ -1261,17 +1351,27 @@ func run(args []string) error {
 		CredentialResolverFor: func(tenant repository.TenantScope) loadoptions.CredentialResolver {
 			return credentialLookup{store: credentialsRepo, tenant: tenant}
 		},
-		TriggerCoordinator:  triggerCoordinator,
-		Events:              eventBroker,
-		EmbedIssuer:         embedIssuer,
-		Tenants:             handlers.NewSignInTenants(signIn),
-		SignIn:              signIn,
+		TriggerCoordinator: triggerCoordinator,
+		ActivationAdvisor:  nodes.DatastoreAdvice(datastoreEngine),
+		Events:             eventBroker,
+		EmbedIssuer:        embedIssuer,
+		Tenants:            handlers.NewSignInTenants(signIn),
+		SignIn:             signIn,
+		Agents: func(router http.Handler) http.Handler {
+			return agentmcp.New(agentmcp.Options{
+				API: router, SignIn: signIn, Keys: authStore, Apps: signedInApps, Version: version,
+				PublicURL: cfg.Server.PublicURL, Logger: log,
+			})
+		},
+		Apps:                apps,
+		AppGrants:           appGrants,
 		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
 		ResumeService:       runtime,
 		FormWaits:           runtime,
+		FormFollow:          formFollow,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.
@@ -1372,6 +1472,7 @@ func startWebhookHandler(
 ) *webhook.Handler {
 	handler := webhook.NewHandler(bindings, runner, credentialStore, broker, webhook.Limits{
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
+		MaxUploadBytes:  cfg.Webhook.MaxUploadBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
 		// A streaming endpoint stays open while its run goes on, so its
@@ -1414,6 +1515,17 @@ type chatWiring struct {
 	workflows   middleware.WorkflowReader
 }
 
+// dashboardSessions knows who is signed in to the dashboard, for a request
+// outside the API: the same cookie and the same check of the account.
+func dashboardSessions(cfg config.Config, signIn middleware.SignIn, issuer *auth.Issuer, accounts repository.AuthRepository) *middleware.SessionGate {
+	return middleware.NewSessionGate(middleware.AuthOptions{
+		SignIn:   signIn,
+		Sessions: issuer,
+		Users:    accounts,
+		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
+	})
+}
+
 // wireChat gives the webhook boundary what a public chat needs beyond a
 // webhook's.
 //
@@ -1430,12 +1542,7 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 		func(tenant repository.TenantScope) engine.CredentialResolver {
 			return engine.NewTenantCredentials(wiring.credentials, tenant)
 		}))
-	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		SignIn:   wiring.signIn,
-		Sessions: wiring.authIssuer,
-		Users:    wiring.authStore,
-		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
-	})
+	sessions := dashboardSessions(cfg, wiring.signIn, wiring.authIssuer, wiring.authStore)
 	// A nil issuer must reach the check as a nil interface, not a typed nil:
 	// see the same care in api.NewServer.
 	var embeds middleware.EmbedVerifier
@@ -1487,6 +1594,25 @@ func (role processRole) runsWorkers() bool {
 // so a due time still fires exactly once.
 func (role processRole) runsScheduler() bool {
 	return role == processRoleBoth || role == processRoleAPI
+}
+
+// clockTolerance is how far this machine's clock may be from the database's
+// before the log says so. A worker takes over runs that are still going once
+// it is two thirds of a lease, forty seconds, ahead of the others.
+const clockTolerance = 10 * time.Second
+
+func warnAboutTheClock(ctx context.Context, db *database.DB, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ahead, err := repository.ClockDifference(ctx, db.DB)
+	if err != nil {
+		log.Debug("the clock was not compared with the database's", "error", err)
+		return
+	}
+	if ahead.Abs() > clockTolerance {
+		log.Warn("this machine's clock and the database's differ. Run NTP on both: a worker whose clock is 40 seconds ahead of another's starts runs a second time while they are still going",
+			"ahead", ahead.Round(time.Millisecond).String())
+	}
 }
 
 // validateRoleForDriver refuses a multi-process configuration on a driver
@@ -1704,9 +1830,9 @@ func startUnsavedExecutionSweeper(
 	}()
 }
 
-// startHeldFilesSweeper deletes the files of chat messages that were stored
-// but whose run never was: the process died in between, or lost the database
-// while it queued the run. It is the only thing that can find them, because
+// startHeldFilesSweeper deletes the files of chat messages and requests that
+// were stored but whose run never was: the process died in between, or lost the
+// database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
 // retention tick; the look is one directory that is almost always empty.
@@ -1727,10 +1853,10 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 		for {
 			deleted, err := chatfiles.Sweep(ctx, store, exists, time.Now().Add(-chatfiles.HoldGrace))
 			if err != nil && ctx.Err() == nil {
-				log.Error("deleting the files of chat messages that never became a run", "error", err)
+				log.Error("deleting the files of requests that never became a run", "error", err)
 			}
 			if deleted > 0 {
-				log.Info("deleted the files of chat messages that never became a run", "messages", deleted)
+				log.Info("deleted the files of requests that never became a run", "requests", deleted)
 			}
 			select {
 			case <-ctx.Done():
@@ -1947,6 +2073,12 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			return nil, nil, fmt.Errorf("code.javascript_engine node, code.javascript_node_path %q: %w", cfg.JavaScriptNodePath, err)
 		}
 	}
+	container := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	heapCeiling := javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB, container)
+	if cfg.JavaScriptHeapCeilingMB == 0 && heapCeiling < jsrun.DefaultHeapCeiling {
+		log.Info("each JavaScript Code node is held to half the container's memory",
+			"limitMiB", heapCeiling>>20, "containerMiB", container>>20, "key", "code.javascript_heap_ceiling_mb")
+	}
 	pool := jsworker.New(jsworker.Options{
 		Node: node,
 		Limits: jsrun.Limits{
@@ -1957,7 +2089,7 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 			MaxHostCalls:    cfg.JavaScriptMaxHostCalls,
 		},
 		MaxConcurrent: cfg.JavaScriptMaxConcurrent,
-		HeapCeiling:   javaScriptHeapCeiling(cfg.JavaScriptHeapCeilingMB),
+		HeapCeiling:   heapCeiling,
 		Logger:        log.With("component", "javascript-workers"),
 		UID:           cfg.JavaScriptWorkerUID,
 		GID:           cfg.JavaScriptWorkerGID,
@@ -1976,17 +2108,6 @@ func javaScriptRuntime(cfg config.Code, log *slog.Logger) (option nodes.Executor
 		log.Info("JavaScript Code nodes run on Node.js", "version", node.Version, "path", node.Path)
 	}
 	return nodes.WithJSRunner(pool), pool.Close, nil
-}
-
-// javaScriptHeapCeiling is the live heap at which one worker's script is
-// stopped: the configured size, else the runtime's default. Each worker is
-// its own process, so the ceiling is per worker, and a worker that exceeds
-// it in one step is stopped by its address-space limit or the kernel instead.
-func javaScriptHeapCeiling(configuredMB int) uint64 {
-	if configuredMB > 0 {
-		return uint64(configuredMB) << 20
-	}
-	return jsrun.DefaultHeapCeiling
 }
 
 // javaScriptAvailability reports the JavaScript Code node unavailable only
@@ -2122,6 +2243,25 @@ func warnInterruptedPackReplaces(log *slog.Logger, dir string) {
 	}
 	for _, left := range interrupted {
 		log.Warn(left.String(), "pack", left.Pack, "installed", left.Live)
+	}
+}
+
+// warnBrokenPackReferences says what in the installed packs loads and cannot
+// work: a delivery shape, a credential type or a template field that names
+// nothing. `kilasflow pack install` refuses such a pack. One that is already
+// here only gets this line, because a server that refused to start over it
+// would stop every workflow that does not use it.
+func warnBrokenPackReferences(log *slog.Logger, dir string) {
+	packs, err := nodepack.ListPackDirs(dir)
+	if err == nil {
+		var issues []nodepack.Issue
+		issues, err = nodepack.DirIssues(credentials.Default(), packs)
+		for _, issue := range issues {
+			log.Warn("part of a node pack cannot work: "+issue.Message, "pack", issue.File, "field", issue.Path)
+		}
+	}
+	if err != nil {
+		log.Warn("the installed node packs could not be checked", "dir", dir, "error", err)
 	}
 }
 
@@ -2539,6 +2679,34 @@ func registerTenantLoadGauges(registry *metrics.Registry, load tenantLoad) error
 		}); err != nil {
 			return fmt.Errorf("register the %s gauge: %w", gauge.name, err)
 		}
+	}
+	return nil
+}
+
+// watchEventStreams has the registry report the event streams this process
+// holds, those it turns away and lets go, and the events sent to them.
+func watchEventStreams(registry *metrics.Registry, streams *eventstream.Hub) error {
+	streams.WatchedBy(registry)
+	if err := registry.RegisterGauge("kilasflow_event_streams_open",
+		"Event streams this process holds open right now.",
+		func(context.Context) (float64, error) { return float64(streams.Open()), nil }); err != nil {
+		return fmt.Errorf("register the open event streams gauge: %w", err)
+	}
+	if err := registry.RegisterGauge("kilasflow_event_stream_capacity",
+		"The webhook.max_streams this process was started with.",
+		func(context.Context) (float64, error) { return float64(streams.Capacity()), nil }); err != nil {
+		return fmt.Errorf("register the event stream capacity gauge: %w", err)
+	}
+	if err := registry.RegisterTenantGauge("kilasflow_tenant_event_streams_open",
+		"Event streams this process holds open right now, per tenant.",
+		func(context.Context) (map[string]float64, error) {
+			open := map[string]float64{}
+			for tenant, count := range streams.OpenByTenant() {
+				open[tenant] = float64(count)
+			}
+			return open, nil
+		}); err != nil {
+		return fmt.Errorf("register the tenants' event streams gauge: %w", err)
 	}
 	return nil
 }

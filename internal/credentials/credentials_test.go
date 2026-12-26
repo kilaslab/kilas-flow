@@ -544,6 +544,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
+	want["rabbitmq"] = []string{"hostname", "port", "username", "password", "vhost", "ssl", "ca", "disableTlsVerification"}
 	// The chat-ops types (FEAT-wzfz3d), under n8n's IDs and field keys.
 	want["slackApi"] = []string{"accessToken", "signatureSecret"}
 	want["discordBotApi"] = []string{"botToken"}
@@ -621,6 +622,13 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// popup: the bot token, and the user token message search needs.
 	want["slackOAuth2Api"] = []string{"clientId", "clientSecret", "scope", "userScope", "signatureSecret", "access_token",
 		"refresh_token", "expiry", "user_access_token", "user_refresh_token", "user_expiry", "account"}
+	// A Kafka cluster, under n8n's ID and fields.
+	want["kafka"] = []string{"clientId", "brokers", "ssl", "ca", "cert", "key", "allowUnauthorizedCerts",
+		"authentication", "username", "password", "saslMechanism"}
+
+	// A Supabase account under n8n's ID, connected with the same popup; its
+	// permissions are the OAuth app's, so it has no scope.
+	want["supabaseOAuth2Api"] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "account"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

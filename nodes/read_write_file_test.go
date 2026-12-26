@@ -361,7 +361,7 @@ func TestReadWriteFileReadsEveryFileAGlobMatchesAsItsOwnItem(t *testing.T) {
 	// Allow No Match (n8n's 1) asks for no items instead.
 	for _, selector := range []string{"/nowhere/*.csv", "/data/missing.csv"} {
 		_, err := fixture.run(t, "tenant-a", readParameters(selector))
-		wantErrorContaining(t, err, "no file(s) found", selector, "Allow No Match")
+		wantErrorContaining(t, err, "no file(s) found", selector, "Allow no match")
 		if out := fixture.mustRun(t, "tenant-a", readAllowingNone(selector)); len(out) != 0 {
 			t.Fatalf("%s matched %#v", selector, out)
 		}

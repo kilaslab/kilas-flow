@@ -44,6 +44,7 @@ kilasflow_not_shipped: []
 ## Strong defaults
 
 - Start from the validated example: `kilasflow skills show using-kilasflow-skills --reference EXAMPLE.md` is a connected two-node document and the five commands that save, run and read it back; every other skill's example is a larger version of it.
+- Look for a template before you draw a whole workflow. <https://kilaslab.github.io/kilas-flow/templates.json> lists ready-made ones with what each does, the services it needs and the address of its JSON. Fetch that JSON, change what the task needs, and create it like a document of your own.
 - Open every session with `kilasflow context`. It is one read-only call carrying the server, the identity, the workflows, the datastores and the node-type count, and it is local, so it works before you know anything else.
 - Reach the whole API through `kilasflow api <operation-id>` (`api`) whenever a verb does not exist: `--path name=value` fills a placeholder, `--body @file.json` sends a body, `--header name=value` sends a header, and `--list` prints the ids the running server actually serves. It refuses what a scoped token refuses — a naming bypass, not an authority bypass.
 - Expression before Code node. A value read or transformed with `{{ }}` is visible in the document and in every trace; a Code node hides it. Invoke the kilasflow-expressions skill before writing one.
@@ -163,6 +164,7 @@ kilasflow workflow update               update-workflow                        s
 kilasflow workflow restore              restore-workflow-version               append a new revision carrying an older revision's document (--reason)
 kilasflow workflow publish              publish-workflow-version [guarded]     make one revision the version production traffic runs, activating the workflow if it was not (--reason, guarded)
 kilasflow workflow webhooks             list-workflow-webhooks                 list the public address of every webhook trigger in the workflow; an address answers once the workflow is active
+kilasflow workflow triggers             list-workflow-triggers                 list how the triggers that poll a service or hold a connection open are doing, and why one does not work
 kilasflow workflow run-draft            run-workflow-draft                     run a document as this workflow without saving it (--file <path>|-, --wait to watch it finish)
 kilasflow workflow convert              convert-workflow-fragment              translate n8n nodes or a whole n8n export into canonical nodes and connections, saving nothing (--file <path>|-)
 kilasflow workflow contract             get-workflow-contract                  read the input and output schemas a workflow declares to its callers
@@ -184,6 +186,7 @@ kilasflow tool list                     list-tools                             l
 kilasflow tool call                     call-tool                              run the workflow that publishes a tool and print its answer (--input, --context)
 kilasflow debug eval                    eval-expression                        evaluate an expression against an execution's stored trace, as a node's parameters saw it (--execution <id>, --node <nodeId>, --run <n>, --item <n>)
 kilasflow node list                     list-node-types                        list the node catalogue the server will run
+kilasflow node search                   list-node-types                        find node types by what they do (--category, --limit), best match first
 kilasflow node describe                 list-node-types                        print one node type's definition from the catalogue
 kilasflow node options                  load-node-property-options             load a property's selectable values from the service that owns them (--property, --version, --mode, --credential, --param, --parameters)
 kilasflow node schema                   load-node-property-schema              load the columns a resource mapper maps onto, with types and required flags (--property, --version, --mode, --credential, --param, --parameters)

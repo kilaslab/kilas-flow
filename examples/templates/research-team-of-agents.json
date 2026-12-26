@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 1,
+  "name": "A small research team of AI agents",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "Chat",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "public": false
+      }
+    },
+    {
+      "id": "lead",
+      "name": "Lead",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 6
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "systemMessage": "You lead a research team. Ask the researcher for facts first, then hand everything they found to the writer. Send the writer's text as your final answer."
+      }
+    },
+    {
+      "id": "lead-model",
+      "name": "Lead model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 132,
+        "y": 280
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "researcher",
+      "name": "Researcher",
+      "type": "kilasflow.agentTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 374,
+        "y": 286
+      },
+      "parameters": {
+        "toolName": "researcher",
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $fromAI('task', 'The topic and what to find out') }}"
+        },
+        "toolDescription": "Finds facts about one topic on Wikipedia and reports them with their sources.",
+        "systemMessage": "Search Wikipedia. Report seven facts at most, each with the title of its article. If you find nothing, say so."
+      }
+    },
+    {
+      "id": "researcher-model",
+      "name": "Researcher model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 308,
+        "y": 540
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia",
+      "type": "kilasflow.wikipediaTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 462,
+        "y": 540
+      },
+      "parameters": {
+        "toolName": "wikipedia",
+        "toolDescription": "Searches Wikipedia and reads article summaries. Give it one search term.",
+        "language": "en"
+      }
+    },
+    {
+      "id": "writer",
+      "name": "Writer",
+      "type": "kilasflow.agentTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 820,
+        "y": 286
+      },
+      "parameters": {
+        "toolName": "writer",
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $fromAI('task', 'All the facts with their sources, and what kind of text to write') }}"
+        },
+        "toolDescription": "Writes a clear summary of the facts it is given.",
+        "systemMessage": "Write a summary of 200 words at most that is easy to read. Use only the facts you are given and name the sources at the end."
+      }
+    },
+    {
+      "id": "writer-model",
+      "name": "Writer model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 820,
+        "y": 540
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -180
+      },
+      "parameters": {
+        "content": "## A small research team of AI agents\nOne agent leads, one finds facts on Wikipedia, and one writes them up.\n\n**Choose credentials:**\n- OpenAI: Lead model, Researcher model, Writer model",
+        "width": 460,
+        "height": 124,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "lead",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "lead-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "lead",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "researcher",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "lead",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "researcher-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "researcher",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "wikipedia",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "researcher",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "writer",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "lead",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "writer-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "writer",
+        "port": "model"
+      }
+    }
+  ],
+  "settings": {}
+}

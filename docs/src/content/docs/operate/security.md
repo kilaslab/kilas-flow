@@ -53,6 +53,10 @@ Webhooks, API endpoints, forms and chats of active workflows are public whatever
 here. Each trigger has [authentication of its
 own](/concepts/webhooks/#authentication-on-the-way-in).
 
+AI agents connect at `/mcp`. It answers only [keys with
+scopes](/operate/tenants/#scoped-api-keys) and [apps that signed
+in](/guides/connect-an-ai-agent/), and nobody on a server without a sign-in.
+
 Over plain HTTP, others on the network can read the session cookie. Behind a proxy that
 ends HTTPS, send `X-Forwarded-Proto` or set `server.public_url` to the `https://` address.
 KilasFlow then uses a cookie that only travels encrypted.

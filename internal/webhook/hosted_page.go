@@ -43,19 +43,26 @@ func pageLanguage(r *http.Request) string {
 // submitted") are among them, so a form whose author kept the default button
 // reads as one language.
 var indonesianPageWords = map[string]string{
-	"Submit":                 "Kirim",
-	"Sending…":               "Mengirim…",
-	"Choose…":                "Pilih…",
-	"Fill in this field.":    "Isi bagian ini.",
-	"Choose at least one.":   "Pilih minimal satu.",
-	"Choose one.":            "Pilih salah satu.",
-	"Choose a file.":         "Pilih berkas.",
-	"required":               "wajib",
-	"Please check":           "Periksa dulu",
-	"Choose the file again.": "Pilih berkasnya lagi.",
-	"Nothing has been sent yet. Please check:":            "Belum ada yang terkirim. Periksa dulu:",
-	"This form was created with KilasFlow.":               "Formulir ini dibuat dengan KilasFlow.",
-	"This message was sent automatically with KilasFlow.": "Pesan ini dikirim otomatis dengan KilasFlow.",
+	"Submit":                  "Kirim",
+	"Sending…":                "Mengirim…",
+	"Choose…":                 "Pilih…",
+	"Fill in this field.":     "Isi bagian ini.",
+	"Choose at least one.":    "Pilih minimal satu.",
+	"Choose one.":             "Pilih salah satu.",
+	"Choose a file.":          "Pilih berkas.",
+	"required":                "wajib",
+	"Please check":            "Periksa dulu",
+	"Choose the file again.":  "Pilih berkasnya lagi.",
+	"Choose the files again.": "Pilih berkas-berkasnya lagi.",
+	"Up to %s.":               "Maksimal %s.",
+	"Up to %s for each file.": "Maksimal %s per berkas.",
+	"One of the files is larger than this form accepts.":   "Salah satu berkas lebih besar dari yang bisa diterima formulir.",
+	"The files took too long to arrive. Please try again.": "Berkasnya terlalu lama sampai. Coba lagi.",
+	"The server is busy. Please try again in a moment.":    "Server sedang sibuk. Coba lagi sebentar lagi.",
+	"This form cannot take files at the moment.":           "Formulir ini belum bisa menerima berkas.",
+	"Nothing has been sent yet. Please check:":             "Belum ada yang terkirim. Periksa dulu:",
+	"This form was created with KilasFlow.":                "Formulir ini dibuat dengan KilasFlow.",
+	"This message was sent automatically with KilasFlow.":  "Pesan ini dikirim otomatis dengan KilasFlow.",
 	"Form submitted":                   "Formulir terkirim",
 	"Your response has been recorded.": "Jawaban Anda sudah tersimpan.",
 	"Form unavailable":                 "Formulir tidak tersedia",
@@ -73,7 +80,8 @@ var indonesianPageWords = map[string]string{
 	"Problem submitting response":                                                          "Ada masalah setelah formulir dikirim",
 	"Your answers were received, but the workflow behind this form did not finish.":        "Jawaban Anda sudah diterima, tetapi proses di balik formulir ini tidak selesai.",
 	"One moment": "Tunggu sebentar",
-	"Your answers were received and the next step is being prepared. This page reloads on its own.": "Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini memuat ulang sendiri.",
+	"Your answers were received and the next step is being prepared. This page continues by itself.": "Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini lanjut sendiri.",
+	"Check now":                        "Cek sekarang",
 	"Approval required":                "Perlu persetujuan",
 	"Approve":                          "Setujui",
 	"Disapprove":                       "Tolak",
@@ -243,6 +251,7 @@ a { color: var(--focus); font-weight: 600; text-underline-offset: 3px; }
 .working { margin-top: 24px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .working::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--accent); animation: working 1.4s ease-in-out infinite; }
 @keyframes working { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.again { margin: 20px 0 0; font-size: 14px; }
 .attribution { max-width: 560px; margin: 16px auto 0; color: var(--quiet); font-size: 13px; text-align: center; }
 @media (max-width: 520px) {
   body { padding: 16px 12px 32px; }

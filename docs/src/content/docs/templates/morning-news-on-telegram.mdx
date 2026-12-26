@@ -1,0 +1,34 @@
+---
+title: Morning news on Telegram
+description: "Every morning AI sums up the last 24 hours of an RSS feed you choose in one Telegram message."
+workflowTemplate:
+  category: AI assistants
+  uses: ["OpenAI", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Each point has a link to the article.
+
+<Template slug="morning-news-on-telegram" />
+
+## How it works
+
+1. Every day at 7 am, read the feed.
+2. Take the articles of the last 24 hours, 15 at most.
+3. AI picks the five that matter most and sums them up.
+4. The summary goes to Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| Telegram | The token from BotFather | Send summary |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Read feed | URL | The address of an RSS feed |
+| Send summary | Chat ID | Your Telegram chat ID |
+
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.

@@ -81,7 +81,7 @@ func stopAndErrorNode() node.Definition {
 		Outputs:     []workflow.Port{},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "errorMessage", Label: "Error Message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
+				Key: "errorMessage", Label: "Error message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "The message the execution fails with. Expressions are resolved per item.",
 			},
 			{
@@ -89,7 +89,7 @@ func stopAndErrorNode() node.Definition {
 				// object here, and the importer writes it as a string so the
 				// value survives a round trip through a document that may hold
 				// either shape. Read by stopAndErrorMessage below.
-				Key: "errorObject", Label: "Error Object", Kind: node.PropertyString,
+				Key: "errorObject", Label: "Error object", Kind: node.PropertyString,
 				Description: "Error object imported from n8n as JSON text, carried so an imported workflow's own message and description survive. Used when no message is set.",
 			},
 		},
@@ -191,9 +191,12 @@ func stopAndErrorMessage(parameters map[string]any, ctx expression.Context) (str
 			return "", err
 		}
 		if fields, ok := errorObjectOf(resolved["errorObject"]); ok {
-			message = messageText(fields["errorMessage"])
-			if message == "" {
-				message = messageText(fields["message"])
+			// The first two are names of a message; n8n shows the others of an
+			// object that has none.
+			for _, key := range []string{"errorMessage", "message", "description", "error"} {
+				if message = messageText(fields[key]); message != "" {
+					break
+				}
 			}
 			if description := messageText(fields["errorDescription"]); description != "" {
 				if message == "" {

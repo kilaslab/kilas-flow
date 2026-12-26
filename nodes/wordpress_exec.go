@@ -629,7 +629,7 @@ func (executor *WordPressExecutor) call(ctx context.Context, ir workflow.IRNode,
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: the WordPress site could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read the WordPress answer: %w", ir.Name, err)

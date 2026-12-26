@@ -61,6 +61,15 @@ func workflowEditVerbs() []Verb {
 			Run:       runWorkflowWebhooks,
 			Human:     humanResourceList("nodeId", "method", "url"),
 		},
+		{
+			Path:      "workflow triggers",
+			Example:   `kilasflow workflow triggers "$WORKFLOW_ID"`,
+			Operation: "list-workflow-triggers",
+			Summary:   "list how the triggers that poll a service or hold a connection open are doing, and why one does not work",
+			Args:      []Arg{arg("workflow id")},
+			Run:       runWorkflowTriggers,
+			Human:     humanResourceList("nodeId", "state", "problem"),
+		},
 	}
 }
 
@@ -122,7 +131,7 @@ func runWorkflowUpdate(ctx *Context, args []string) error {
 	}
 	ctx.warnAbout(source)
 	if source.workflowID != "" && source.workflowID != id {
-		return usageError("the file is what `workflow get` printed for %s, not for %s: to save its document over another "+
+		return usageError("the file is what `kilasflow workflow get` printed for %s, not for %s: to save its document over another "+
 			"workflow, pass the document on its own", source.workflowID, id)
 	}
 
@@ -203,6 +212,21 @@ func runWorkflowWebhooks(ctx *Context, args []string) error {
 	}
 
 	return listPageResultField(ctx, list, "url")
+}
+
+// runWorkflowTriggers lists how the triggers of an active workflow that ask a
+// service for work, or wait for it there, are doing.
+func runWorkflowTriggers(ctx *Context, args []string) error {
+	id, err := requireOneID(args, "workflow id")
+	if err != nil {
+		return err
+	}
+	list, err := ctx.listPage(apiPathOf("workflows", id, "triggers"), nil)
+	if err != nil {
+		return err
+	}
+
+	return listPageResultField(ctx, list, "nodeId")
 }
 
 // latestVersionID is the revision a save created, which is what the next step

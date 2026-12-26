@@ -27,7 +27,7 @@ curl "$KILASFLOW_HOST/api/v1/executions" \
 | `startedBefore` | query | string | Only list executions that started before this RFC 3339 time. |
 | `limit` | query | integer | Maximum executions to return (default 25). |
 | `cursor` | query | string | Opaque cursor from a previous listing's nextCursor. |
-| `customData` | query | array of string | Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
+| `customData` | query | array of string | Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included. |
 
 **Answers** `200`:
 
@@ -79,6 +79,8 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 | Parameter | In | Type | Description |
 | --- | --- | --- | --- |
 | `id` | path | string, required | Execution identifier. |
+| `data` | query | boolean | false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only. |
+| `maxDataBytes` | query | integer | At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything. |
 
 **Answers** `200`:
 
@@ -136,6 +138,13 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
       "finishedAt": "2026-01-02T15:04:05Z",
       "input": null,
       "nodeId": "string",
+      "omitted": {
+        "aiLog": 0,
+        "console": 0,
+        "input": 0,
+        "output": 0,
+        "response": 0
+      },
       "output": null,
       "response": null,
       "runIndex": 0,
@@ -144,6 +153,10 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
       "status": "string"
     }
   ],
+  "omitted": {
+    "input": 0,
+    "output": 0
+  },
   "output": null,
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
@@ -162,7 +175,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 }
 ```
 
-Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
+Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
 
 | Field | Description |
 | --- | --- |
@@ -171,10 +184,11 @@ Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl
 | `actorKind` | Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. One of `user`, `key`, `embed` or `workflow`. |
 | `actorLabel` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. |
 | `approvalUrl` | The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key. |
-| `customData` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
+| `customData` | Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). One of `inclusive` or `exclusive`. |
 | `destinationNodeId` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
+| `omitted` | What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. |
 | `parentExecutionId` | The execution that called this one, for a sub-workflow run. |
 | `resumeAt` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit. |
 | `resumeUrl` | The link a call resumes a waiting run with. Absent for an embed session and a scoped API key. |

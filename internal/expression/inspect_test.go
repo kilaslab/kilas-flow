@@ -1,7 +1,12 @@
 package expression_test
 
 import (
+	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +112,149 @@ func TestInspectFollowsArrowParametersThatShadowNodeRoots(t *testing.T) {
 				t.Errorf("Evaluate(%q) error = %v, want it to run", row.template, err)
 			}
 		})
+	}
+}
+
+// A name nothing gives a value to is listed with why, and with whether every
+// evaluation reads it. Each row is evaluated too, in a place that allows all a
+// workflow's node may read, so what Inspect says is what a run does.
+func TestInspectListsTheNamesThatNeverHaveAValue(t *testing.T) {
+	ctx := testContext()
+	ctx.AllowFromAI = true
+	ctx.Tool = map[string]any{"name": "refund"}
+	ctx.Vars = map[string]any{"region": "eu"}
+	const field = "; to read a field of the item, write $json."
+	for _, row := range []struct {
+		name     string
+		template string
+		// want is each name and the start of its reason; a name only some
+		// evaluations reach starts with "maybe ".
+		want []string
+	}{
+		{"an unknown root", `{{ $foo.x }}`, []string{`$foo: expression root "$foo" is not supported; an expression can read $json, $input, `}},
+		{"an unknown bare name", `{{ foo }}`, []string{"foo: foo is not defined" + field + "foo"}},
+		{"its member", `{{ body.email }}`, []string{"body: body is not defined" + field + "body"}},
+		{"a JavaScript global that is not here", `{{ Date }}`, []string{"Date: Date is not defined; an expression can read Array, Boolean, DateTime, "}},
+		{"a function that never answers", `{{ $jmespath($json, 'a') }}`, []string{"$jmespath: $jmespath is not available in this runtime; read the field directly"}},
+		{"a function that is not called", `{{ $items }}`, []string{"$items: $items is a function and has to be called"}},
+		{"a method called as a function", `{{ concat('a', 'b') }}`, []string{"concat: concat is not a function"}},
+		{"a function its namespace does not have", `{{ Math.keys($json) }}`, []string{"Math.keys: Math.keys is not a function"}},
+		{"a root of a pack's own templates", `{{ $parameter.url }}`, []string{`$parameter: expression root "$parameter" is only available in a node pack's routing templates`}},
+		{"in text, an argument, a list, an object and a placeholder", "a {{ [a1, {k: a2}].concat(String(a3)) }} b {{ `${a4}` }}",
+			[]string{"a1: ", "a2: ", "a3: ", "a4: "}},
+		{"an argument of an optional call", `{{ $json.missing?.concat(foo) }}`, []string{"foo: "}},
+		{"the left side and the test", `{{ (foo || 1) + (bar ? 1 : 2) }}`, []string{"foo: ", "bar: "}},
+		{"twice, once for certain", `{{ $json.name || foo }}{{ foo }}`, []string{"foo: "}},
+
+		{"behind ||", `{{ $json.name || foo }}`, []string{"maybe foo: "}},
+		{"behind &&", `{{ $json.missing && foo.bar }}`, []string{"maybe foo: "}},
+		{"behind ??", `{{ $json.name ?? $foo }}`, []string{"maybe $foo: "}},
+		{"a side of ?:", `{{ $json.name ? 1 : foo }}`, []string{"maybe foo: "}},
+		{"an optional index", `{{ $json.missing?.[foo] }}`, []string{"maybe foo: "}},
+		{"the body of an arrow over an empty list", `{{ [].map(x => x + foo) }}`, []string{"maybe foo: "}},
+
+		{"the roots", `{{ [$json, $input, $node, $env, $execution, $workflow, $itemIndex, $runIndex, $vars, $now, $today, $tool].length }}`, nil},
+		{"the globals", `{{ [JSON, Math, Object, Array, Number, String, Boolean, DateTime].length + Math.PI }}`, nil},
+		{"the functions", `{{ parseInt('1') + Number('2') + $items().length + Math.max(1, 2) + DateTime.fromISO('2026-01-01').year }}`, nil},
+		{"what an agent fills in", `{{ $fromAI('a') }}`, nil},
+		{"an arrow's parameters", `{{ $json.tags.map((foo, $bar) => foo + $bar) }}`, nil},
+		{"in an arrow inside", `{{ $json.tags.map(foo => ['x'].map(bar => foo + bar)) }}`, nil},
+		{"a parameter that hides a namespace", `{{ [[3]].map(Math => Math.concat([1])) }}`, nil},
+		{"names after a dot, keys and text", `{{ $json.foo + {bar: 1}.bar + 'baz' + $json.Date }} qux`, nil},
+		{"literals", `{{ [true, false, null, undefined].length }}`, nil},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			inspection, err := expression.Inspect(row.template)
+			if err != nil {
+				t.Fatalf("Inspect(%q) error = %v", row.template, err)
+			}
+			_, failure := expression.Evaluate(row.template, ctx)
+			certain := false
+			var got []string
+			for _, name := range inspection.Unresolved {
+				line := name.Name + ": " + name.Reason
+				if !name.Always {
+					line = "maybe " + line
+				}
+				certain = certain || name.Always
+				got = append(got, line)
+			}
+			if len(got) != len(row.want) {
+				t.Fatalf("Inspect(%q).Unresolved = %q, want %q", row.template, got, row.want)
+			}
+			for index, want := range row.want {
+				if !strings.HasPrefix(got[index], want) {
+					t.Errorf("Inspect(%q).Unresolved[%d] = %q, want it to start with %q", row.template, index, got[index], want)
+				}
+			}
+			if certain != (failure != nil) {
+				t.Errorf("Evaluate(%q) error = %v, but Inspect found %q", row.template, failure, got)
+			}
+		})
+	}
+}
+
+// No expression of a workflow this repository ships or teaches reads a name
+// that never has a value, so the check raises no false alarm on them.
+func TestNoShippedExpressionReadsANameWithoutAValue(t *testing.T) {
+	fenced := regexp.MustCompile("(?s)```json\n(.*?)```")
+	count := 0
+	var check func(file string, value any)
+	check = func(file string, value any) {
+		switch typed := value.(type) {
+		case map[string]any:
+			for _, site := range expression.ParameterExpressions(typed) {
+				count++
+				for _, name := range site.Unresolved {
+					t.Errorf("%s: %s: %s", file, site.Template, name.Reason)
+				}
+			}
+		case []any:
+			for _, entry := range typed {
+				check(file, entry)
+			}
+		}
+	}
+	for _, root := range []string{"examples", "skills", "e2e", "packs", "nodes/testdata", "web/src/lib/samples", "docs/src/content/docs"} {
+		err := filepath.WalkDir(filepath.Join("..", "..", root), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "node_modules" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			extension := filepath.Ext(path)
+			if extension != ".json" && extension != ".md" {
+				return nil
+			}
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			documents := [][]byte{content}
+			if extension == ".md" {
+				documents = nil
+				for _, block := range fenced.FindAllSubmatch(content, -1) {
+					documents = append(documents, block[1])
+				}
+			}
+			for _, document := range documents {
+				var value any
+				if json.Unmarshal(document, &value) == nil {
+					check(path, value)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count < 300 {
+		t.Errorf("read %d expressions, want the few hundred the examples hold", count)
 	}
 }
 
@@ -218,10 +366,10 @@ func TestResolveNamesTheParameterAnExpressionFailedIn(t *testing.T) {
 	var askedTemplate string
 	labelled := expression.Context{ParameterLabel: func(path []any, template string) string {
 		asked, askedTemplate = path, template
-		return "Fields to Set → x"
+		return "Fields to set → x"
 	}}
 	_, err = expression.Resolve(parameters, labelled)
-	if want := `parameter "Fields to Set → x": $('Nope') names a node that has not produced output in this run`; err == nil || err.Error() != want {
+	if want := `parameter "Fields to set → x": $('Nope') names a node that has not produced output in this run`; err == nil || err.Error() != want {
 		t.Errorf("Resolve() with labels error = %v, want %q", err, want)
 	}
 	if expression.PathString(asked) != "assignments.assignments[1].value" || askedTemplate != `{{ $('Nope').item.json.x }}` {

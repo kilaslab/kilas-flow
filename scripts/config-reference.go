@@ -129,6 +129,9 @@ func buildModel(sourcePath string) ([]section, error) {
 	sections := make([]section, 0, root.NumField())
 	for i := range root.NumField() {
 		sf := root.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
 		tag, ok := sf.Tag.Lookup("koanf")
 		if !ok || tag == "" {
 			return nil, fmt.Errorf("section %s has no koanf tag", sf.Name)
@@ -403,7 +406,13 @@ func renderExample(sections []section) string {
 				fmt.Fprintf(&b, "  # %s\n", line)
 			}
 			fmt.Fprintf(&b, "  # Env: %s\n", f.env)
-			fmt.Fprintf(&b, "  %s: %s\n", f.key, f.defValue)
+			// The default depends on the container, so a copy of the file must not set it.
+			if sec.name == "execution" && f.key == "max_concurrent" {
+				b.WriteString("  # ")
+			} else {
+				b.WriteString("  ")
+			}
+			fmt.Fprintf(&b, "%s: %s\n", f.key, f.defValue)
 		}
 		if sec.name == "database" {
 			b.WriteString(`

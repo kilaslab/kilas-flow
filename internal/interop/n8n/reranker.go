@@ -98,7 +98,7 @@ func rerankerWireIssues(source *Document) []Unsupported {
 		if text, isText := node.Parameters["useReranker"].(string); isText && strings.HasPrefix(strings.TrimSpace(text), "=") {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, NodeName: node.Name, Field: "useReranker",
-				Reason: fmt.Sprintf("Rerank Results (useReranker) is the expression %q, which n8n evaluated each run; here it decides "+
+				Reason: fmt.Sprintf("Rerank results (useReranker) is the expression %q, which n8n evaluated each run; here it decides "+
 					"whether the store has a Reranker input, so it must be on or off. Set it on or off before running", text),
 			})
 		}
@@ -126,8 +126,8 @@ func rerankerWireIssues(source *Document) []Unsupported {
 				dropped = true
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, NodeName: sourceName, Field: "connections",
-					Reason: fmt.Sprintf("the reranker connection from %q to %q was dropped: Rerank Results (useReranker) is off on %q, "+
-						"or it does not search, so n8n never reranked with it. Turn on Rerank Results on %q and connect the reranker again to use it",
+					Reason: fmt.Sprintf("the reranker connection from %q to %q was dropped: Rerank results (useReranker) is off on %q, "+
+						"or it does not search, so n8n never reranked with it. Turn on Rerank results on %q and connect the reranker again to use it",
 						sourceName, target.Node, target.Node, target.Node),
 				})
 			}

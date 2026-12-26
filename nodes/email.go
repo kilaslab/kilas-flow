@@ -41,6 +41,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -105,17 +106,17 @@ func emailSendNode() node.Definition {
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: emailSendOperation,
 				Options: []node.PropertyOption{
 					{Label: "Send", Value: emailSendOperation},
-					{Label: "Send and Wait for Response", Value: emailSendAndWaitOperation},
+					{Label: "Send and wait for response", Value: emailSendAndWaitOperation},
 				},
 				Description: "Send and Wait mails one question with links to answer it, for the whole input. " +
 					"The workflow continues when somebody answers.",
 			},
 			{
-				Key: "fromEmail", Label: "From Email", Kind: node.PropertyString, Required: true,
+				Key: "fromEmail", Label: "From email", Kind: node.PropertyString, Required: true,
 				Description: "The sender's address, optionally with a name: Ops <ops@example.test>.",
 			},
 			{
-				Key: "toEmail", Label: "To Email", Kind: node.PropertyString, Required: true,
+				Key: "toEmail", Label: "To email", Kind: node.PropertyString, Required: true,
 				Description: "The recipient's address. Several can be comma-separated.",
 			},
 			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
@@ -126,7 +127,7 @@ func emailSendNode() node.Definition {
 				VisibleWhen: waits,
 			},
 			{
-				Key: "emailFormat", Label: "Email Format", Kind: node.PropertyOptions, Default: "html",
+				Key: "emailFormat", Label: "Email format", Kind: node.PropertyOptions, Default: "html",
 				Options: []node.PropertyOption{
 					{Label: "Text", Value: "text"},
 					{Label: "HTML", Value: "html"},
@@ -150,21 +151,21 @@ func emailSendNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "ccEmail", Label: "CC Email", Kind: node.PropertyString, Description: "Carbon-copy recipients, comma-separated.", VisibleWhen: sends},
-					{Key: "bccEmail", Label: "BCC Email", Kind: node.PropertyString, Description: "Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them.", VisibleWhen: sends},
-					{Key: "replyTo", Label: "Reply To", Kind: node.PropertyString, Description: "The address replies go to.", VisibleWhen: sends},
+					{Key: "ccEmail", Label: "CC email", Kind: node.PropertyString, Description: "Carbon-copy recipients, comma-separated.", VisibleWhen: sends},
+					{Key: "bccEmail", Label: "BCC email", Kind: node.PropertyString, Description: "Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them.", VisibleWhen: sends},
+					{Key: "replyTo", Label: "Reply to", Kind: node.PropertyString, Description: "The address replies go to.", VisibleWhen: sends},
 					{
-						Key: "attachments", Label: "Attachments (Inline)", Kind: node.PropertyString,
+						Key: "attachments", Label: "Attachments (inline)", Kind: node.PropertyString,
 						Description: "Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName.",
 						VisibleWhen: sends,
 					},
 					{
-						Key: "fileAttachments", Label: "Attachments (File)", Kind: node.PropertyString,
+						Key: "fileAttachments", Label: "Attachments (file)", Kind: node.PropertyString,
 						Description: "Binary properties to attach as files, comma-separated.",
 						VisibleWhen: sends,
 					},
 					{
-						Key: "allowUnauthorizedCerts", Label: "Ignore SSL Issues (Insecure)", Kind: node.PropertyBoolean, Default: false,
+						Key: "allowUnauthorizedCerts", Label: "Ignore SSL issues (insecure)", Kind: node.PropertyBoolean, Default: false,
 						Description: "Connect even if the server's certificate cannot be verified.",
 					},
 					{
@@ -207,11 +208,11 @@ func emailReadImapNode() node.Definition {
 		Outputs:     mainOutput(),
 		Credentials: []node.CredentialRequirement{{Type: IMAPCredentialType, Required: true}},
 		Parameters: []node.PropertyDefinition{
-			{Key: "mailbox", Label: "Mailbox Name", Kind: node.PropertyString, Default: "INBOX"},
+			{Key: "mailbox", Label: "Mailbox name", Kind: node.PropertyString, Default: "INBOX"},
 			{
 				Key: "postProcessAction", Label: "Action", Kind: node.PropertyOptions, Default: "read",
 				Options: []node.PropertyOption{
-					{Label: "Mark as Read", Value: "read"},
+					{Label: "Mark as read", Value: "read"},
 					{Label: "Nothing", Value: "nothing"},
 				},
 				Description: "What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll.",
@@ -478,14 +479,15 @@ func resolveMailCredential(ctx context.Context, ir workflow.IRNode, request engi
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, fmt.Errorf("node %q: a %s credential holding the server and login is required", ir.Name, credentialType)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialMissing,
+			fmt.Errorf("node %q: a %s credential holding the server and login is required", ir.Name, credentialType))
 	}
 	if resolved.Type != credentialType {
-		return engine.Credential{}, fmt.Errorf("node %q: credential %q is a %s credential, which this node cannot authenticate with",
-			ir.Name, resolved.Name, resolved.Type)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialUnusable,
+			fmt.Errorf("node %q: credential %q is a %s credential, which this node cannot authenticate with", ir.Name, resolved.Name, resolved.Type))
 	}
 	if strings.TrimSpace(resolved.Fields["host"]) == "" {
-		return engine.Credential{}, fmt.Errorf("node %q: credential %q names no host", ir.Name, resolved.Name)
+		return engine.Credential{}, triggerproblem.As(triggerproblem.CredentialUnusable, fmt.Errorf("node %q: credential %q names no host", ir.Name, resolved.Name))
 	}
 	return resolved, nil
 }

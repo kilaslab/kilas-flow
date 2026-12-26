@@ -3,6 +3,7 @@ package nodes
 import (
 	"strconv"
 
+	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -26,8 +27,19 @@ func PollHandlers(policy safehttp.Policy) map[string]poller.Handler {
 	}
 }
 
+// ConsumerHandlers is the handler for each trigger type that holds a
+// subscription open instead of polling. Adding one means adding it here and in
+// ExtractPolls, which a test holds together as it does the polling ones.
+func ConsumerHandlers(policy safehttp.Policy) map[string]consumer.Handler {
+	return map[string]consumer.Handler{
+		KafkaTriggerNodeType:    NewKafkaConsumer(policy),
+		RabbitMQTriggerNodeType: NewRabbitMQConsumer(policy),
+	}
+}
+
 // ExtractPolls turns a document's Gmail, Drive, Sheets, Calendar, IMAP and RSS feed
-// triggers into the leased cursor rows an activation stores.
+// triggers, and those that consume from a message broker, into the leased rows an
+// activation stores.
 func ExtractPolls(document workflow.Document) []repository.PollTrigger {
 	return ExtractPollsIn("")(document)
 }
@@ -44,6 +56,9 @@ func ExtractPollsIn(instanceZone string) repository.PollExtractor {
 			switch node.Type {
 			case GmailTriggerNodeType, GoogleDriveTriggerNodeType, GoogleSheetsTriggerNodeType,
 				GoogleCalendarTriggerNodeType, EmailReadImapNodeType, RssFeedReadTriggerNodeType:
+			case KafkaTriggerNodeType, RabbitMQTriggerNodeType:
+				triggers = append(triggers, repository.PollTrigger{NodeID: node.ID, NodeType: node.Type, Consumes: true})
+				continue
 			default:
 				continue
 			}
@@ -78,23 +93,23 @@ func pollTimesProperty() node.PropertyDefinition {
 		return conditions
 	}
 	return node.PropertyDefinition{
-		Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyFixedCollection,
+		Key: "pollTimes", Label: "Poll times", Kind: node.PropertyFixedCollection,
 		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add poll time"},
 		Description: "When to look for new items: every minute when empty, otherwise at each time in the list. " +
 			"Every day at 09:00 is " + `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. ` +
 			"Times are in the workflow's timezone, or the server's default when it has none. The first look comes " +
 			"right after activation and only notes what is already there.",
 		Groups: []node.PropertyGroup{{
-			Key: "item", Label: "Poll Time",
+			Key: "item", Label: "Poll time",
 			Fields: []node.PropertyDefinition{
 				{
 					Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: scheduler.ModeEveryDay,
 					Options: []node.PropertyOption{
-						{Label: "Every Minute", Value: scheduler.ModeEveryMinute},
-						{Label: "Every Hour", Value: scheduler.ModeEveryHour},
-						{Label: "Every Day", Value: scheduler.ModeEveryDay},
-						{Label: "Every Week", Value: scheduler.ModeEveryWeek},
-						{Label: "Every Month", Value: scheduler.ModeEveryMonth},
+						{Label: "Every minute", Value: scheduler.ModeEveryMinute},
+						{Label: "Every hour", Value: scheduler.ModeEveryHour},
+						{Label: "Every day", Value: scheduler.ModeEveryDay},
+						{Label: "Every week", Value: scheduler.ModeEveryWeek},
+						{Label: "Every month", Value: scheduler.ModeEveryMonth},
 						{Label: "Every X", Value: scheduler.ModeEveryX},
 						{Label: "Custom", Value: scheduler.ModeCustom},
 					},
@@ -119,7 +134,7 @@ func pollTimesProperty() node.PropertyDefinition {
 					VisibleWhen: shownFor(scheduler.ModeEveryWeek),
 				},
 				{
-					Key: "dayOfMonth", Label: "Day of Month", Kind: node.PropertyNumber, Default: scheduler.DefaultTimeDayOfMonth,
+					Key: "dayOfMonth", Label: "Day of month", Kind: node.PropertyNumber, Default: scheduler.DefaultTimeDayOfMonth,
 					Description: "1 to 31. A month without that day is skipped rather than moved.",
 					VisibleWhen: shownFor(scheduler.ModeEveryMonth),
 				},
@@ -137,7 +152,7 @@ func pollTimesProperty() node.PropertyDefinition {
 					VisibleWhen: shownFor(scheduler.ModeEveryX),
 				},
 				{
-					Key: "cronExpression", Label: "Cron Expression", Kind: node.PropertyString,
+					Key: "cronExpression", Label: "Cron expression", Kind: node.PropertyString,
 					Description: "Five-field cron, or six with a leading seconds field. 0 9 * * 1-5 is every weekday at 09:00.",
 					VisibleWhen: shownFor(scheduler.ModeCustom),
 				},

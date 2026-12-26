@@ -23,12 +23,15 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -364,15 +367,17 @@ func (handler *Handler) serveChat(w http.ResponseWriter, r, released *http.Reque
 			nodeAnswers: true,
 			timeout:     handler.limits.ChatTimeout,
 			settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-				if !handler.answerFromNode(w, binding, record) {
+				if !handler.answerFromNode(w, released, binding, record) {
 					w.WriteHeader(http.StatusOK)
 				}
 			},
+			from: answerFrom{responses: true, first: true},
 		})
 	default:
 		handler.awaitRun(w, released, binding, record, runWait{
 			timeout: handler.limits.ChatTimeout,
 			settle:  answerChatReply,
+			from:    answerFrom{last: true, first: true},
 		})
 	}
 }
@@ -749,6 +754,8 @@ func checkChatFile(fileName, declared string, contents []byte, allowed string) (
 	if declaredType == "" || declaredType == "application/octet-stream" {
 		if byName := mediaType(mime.TypeByExtension(filepath.Ext(name))); byName != "" {
 			declaredType = strings.ToLower(byName)
+		} else if byName := binary.TypeByName(name); byName != "" {
+			declaredType = byName
 		}
 	}
 	sniffed := strings.ToLower(mediaType(http.DetectContentType(contents)))
@@ -1115,12 +1122,13 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 	}
 	chunks := &chatChunks{w: w, controller: controller, now: time.Now}
 
-	finished, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
+	finished, held, end := handler.followRun(r.Context(), subscription, binding, record, runFeed{
 		delta:   chunks.item,
 		reset:   chunks.reset,
 		idle:    chunks.idle,
 		timeout: handler.limits.ChatTimeout,
 	})
+	defer held.Close()
 	switch end {
 	case runFinished:
 		if finished.Status == execution.StatusCancelled && shutdown.Stopping(released.Context()) && r.Context().Err() == nil {
@@ -1143,6 +1151,8 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 					encoded, _ := json.Marshal(reply)
 					text = string(encoded)
 				}
+				held.Keep(int64(len(text)))
+				chunks.held = held
 				if !chunks.item(nodeID, text) {
 					return
 				}
@@ -1150,7 +1160,7 @@ func (handler *Handler) streamChat(w http.ResponseWriter, r, released *http.Requ
 		}
 		chunks.finish()
 	case runUnread:
-		chunks.fail(binding.NodeID, "Error in workflow")
+		chunks.fail(binding.NodeID, unreadMessage(finished))
 	case runTimedOut:
 		chunks.fail(binding.NodeID, "The workflow did not finish in time.")
 	}
@@ -1171,7 +1181,7 @@ func failedNodeID(record execution.Record, fallback string) string {
 
 // chatChunks writes one streamed chat answer.
 type chatChunks struct {
-	w          io.Writer
+	w          http.ResponseWriter
 	controller *http.ResponseController
 	now        func() time.Time
 	// labels are the nodes' labels in this answer, by node ID: "0", "1", …
@@ -1182,6 +1192,8 @@ type chatChunks struct {
 	begun []string
 	// streamed is whether text went out since the run last started.
 	streamed bool
+	// held is the memory that what is written is in, if it is counted.
+	held *runmemory.Account
 }
 
 // label is a node's label in this answer: its position among the nodes the
@@ -1210,6 +1222,9 @@ func (chunks *chatChunks) write(chunk map[string]any) bool {
 		return false
 	}
 	encoded = append(encoded, '\n')
+	if len(encoded) > smallAnswer {
+		return paced.Send(chunks.w, bytes.NewReader(encoded), int64(len(encoded)), chunks.held)
+	}
 	if _, err := chunks.w.Write(encoded); err != nil {
 		return false
 	}

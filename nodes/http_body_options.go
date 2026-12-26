@@ -234,7 +234,7 @@ func newBinaryRequestBody(parameters map[string]any, item workflow.Item, binarie
 	}
 	reference, carried := item.Binary[property]
 	if !carried || reference.ID == "" {
-		return nil, fmt.Errorf("the body is binary property %q, which the item does not carry; name the property that holds the file in Input Data Field Name", property)
+		return nil, fmt.Errorf("the body is binary property %q, which the item does not carry; name the property that holds the file in Input data field name", property)
 	}
 	if binaries == nil {
 		return nil, fmt.Errorf("the body is binary property %q: %w", property, binary.ErrNotConfigured)

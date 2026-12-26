@@ -44,9 +44,9 @@ func loopNode() node.Definition {
 			{Name: "loop", Kind: workflow.ConnectionMain},
 		},
 		Parameters: []node.PropertyDefinition{
-			{Key: "batchSize", Label: "Batch Size", Kind: node.PropertyNumber, Default: 1,
+			{Key: "batchSize", Label: "Batch size", Kind: node.PropertyNumber, Default: 1,
 				Description: "How many items each iteration receives."},
-			{Key: "maxIterations", Label: "Maximum Iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
+			{Key: "maxIterations", Label: "Maximum iterations", Kind: node.PropertyNumber, Default: DefaultLoopMaxIterations,
 				Description: "Fails the execution rather than looping forever. A truncated loop that reported success would be worse."},
 		},
 		SharedSettings: sharedSettings(),
@@ -206,13 +206,22 @@ func stateItems(raw any) []workflow.Item {
 		// runner copies them where it matters, into a checkpoint.
 		return typed
 	case []any:
-		encoded, err := json.Marshal(typed)
-		if err != nil {
-			return nil
-		}
-		var items []workflow.Item
-		if err := json.Unmarshal(encoded, &items); err != nil {
-			return nil
+		items := make([]workflow.Item, len(typed))
+		for index, entry := range typed {
+			item, ok := entry.(map[string]any)
+			if !ok {
+				return nil
+			}
+			// The data as it was read: written out and read again, a large
+			// integer would come back rounded.
+			items[index].JSON, _ = item["json"].(map[string]any)
+			rest, err := json.Marshal(map[string]any{"binary": item["binary"], "pairedItem": item["pairedItem"]})
+			if err != nil {
+				return nil
+			}
+			if err := json.Unmarshal(rest, &items[index]); err != nil {
+				return nil
+			}
 		}
 		return items
 	default:

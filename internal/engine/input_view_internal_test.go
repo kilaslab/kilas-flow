@@ -16,8 +16,8 @@ func TestInputViewFollowsTheListItIsGiven(t *testing.T) {
 	}
 	view := &inputView{}
 	three := list(1, 2, 3)
-	first := view.of(workflow.NodeInput{"main": three})
-	if again := view.of(workflow.NodeInput{"main": three}); &again["main"][0] != &first["main"][0] {
+	first, _ := view.of(workflow.NodeInput{"main": three})
+	if again, _ := view.of(workflow.NodeInput{"main": three}); &again["main"][0] != &first["main"][0] {
 		t.Error("the view of the same list was made twice")
 	}
 	for name, test := range map[string]struct {
@@ -29,12 +29,18 @@ func TestInputViewFollowsTheListItIsGiven(t *testing.T) {
 		"another list":         {workflow.NodeInput{"main": list(4, 5, 6)}, 3, 6},
 		"another list, a port": {workflow.NodeInput{"main": three, "second": list(7)}, 3, 3},
 	} {
-		ports := view.of(test.input)
+		ports, _ := view.of(test.input)
 		if len(ports) != len(test.input) || len(ports["main"]) != test.want || ports["main"][test.want-1]["n"] != test.value {
 			t.Errorf("%s: the view is %v", name, ports)
 		}
 	}
-	if ports := view.of(workflow.NodeInput{"main": nil}); len(ports["main"]) != 0 {
+	if ports, _ := view.of(workflow.NodeInput{"main": nil}); len(ports["main"]) != 0 {
 		t.Errorf("no items: the view is %v", ports)
+	}
+
+	// Its files are the list's too, each at its item's place.
+	three[1].Binary = map[string]workflow.BinaryRef{"data": {ID: "bin_1", FileName: "a.pdf"}}
+	if _, files := (&inputView{}).of(workflow.NodeInput{"main": three, "second": list(7)}); len(files) != 1 || len(files["main"]) != 3 || files["main"][0] != nil || files["main"][1]["data"] == nil {
+		t.Errorf("the files are %v, want those of the second item at its place", files)
 	}
 }

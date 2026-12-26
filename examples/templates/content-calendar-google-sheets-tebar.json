@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "name": "Content calendar in Google Sheets, published with Tebar",
+  "nodes": [
+    {
+      "id": "every-day-at-6-am",
+      "name": "Every day at 6 am",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-calendar",
+      "name": "Read calendar",
+      "type": "kilasflow.googleSheets",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content"
+        }
+      }
+    },
+    {
+      "id": "ready-for-today",
+      "name": "Ready for today",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.status }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "ready"
+            },
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.date }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": {
+                "mode": "expression",
+                "value": "{{ $now.toFormat('yyyy-MM-dd') }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "schedule-in-tebar",
+      "name": "Schedule in Tebar",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tebar.app/v1/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headers": {
+          "Idempotency-Key": {
+            "mode": "expression",
+            "value": "{{ 'calendar-' + $json.id + '-' + $json.date }}"
+          }
+        },
+        "sendBody": true,
+        "bodyType": "json",
+        "body": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({content: $json.text, media_urls: ($json.image ? [$json.image] : []), targets: $json.accounts.split(',').map(a => ({account_id: a.trim()})), scheduled_at: DateTime.fromFormat($json.date + ' ' + $json.time, 'yyyy-MM-dd HH:mm').toISO()}) }}"
+        }
+      }
+    },
+    {
+      "id": "mark-as-scheduled",
+      "name": "Mark as scheduled",
+      "type": "kilasflow.googleSheets",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": {
+              "mode": "expression",
+              "value": "{{ $('Ready for today').item.json.id }}"
+            },
+            "status": "scheduled",
+            "post_id": {
+              "mode": "expression",
+              "value": "{{ $json.id }}"
+            }
+          },
+          "matchingColumns": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Content calendar in Google Sheets, published with Tebar\nPlan posts in a spreadsheet. Every morning the rows that are ready are scheduled in Tebar and marked as done.\n\n**Choose credentials:**\n- Google Sheets: Read calendar, Mark as scheduled\n- Bearer Auth for Tebar: Schedule in Tebar\n\n**Fill in:**\n- Read calendar: the spreadsheet ID, from its address\n- Mark as scheduled: the same spreadsheet ID",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-6-am",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-calendar",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-calendar",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "ready-for-today",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "ready-for-today",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "schedule-in-tebar",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "schedule-in-tebar",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "mark-as-scheduled",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

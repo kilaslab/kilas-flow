@@ -63,8 +63,8 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 		return conditions
 	}
 	return node.PropertyDefinition{
-		Key: "formFields", Label: "Form Fields", Kind: node.PropertyFixedCollection,
-		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Field"},
+		Key: "formFields", Label: "Form fields", Kind: node.PropertyFixedCollection,
+		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add field"},
 		Description: "One row per field. Each field's label is the key the submitted value arrives under.",
 		VisibleWhen: visible,
 		Groups: []node.PropertyGroup{{
@@ -75,7 +75,7 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 					Description: "Also the key this field's value arrives under.",
 				},
 				{
-					Key: "fieldType", Label: "Field Type", Kind: node.PropertyOptions, Default: FormFieldText,
+					Key: "fieldType", Label: "Field type", Kind: node.PropertyOptions, Default: FormFieldText,
 					Options: []node.PropertyOption{
 						{Label: "Text", Value: FormFieldText},
 						{Label: "Email", Value: FormFieldEmail},
@@ -83,23 +83,24 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 						{Label: "Date", Value: FormFieldDate},
 						{Label: "Dropdown", Value: FormFieldDropdown},
 						{Label: "Checkboxes", Value: FormFieldCheckbox},
-						{Label: "Radio Buttons", Value: FormFieldRadio},
+						{Label: "Radio buttons", Value: FormFieldRadio},
 						{Label: "Textarea", Value: FormFieldTextarea},
 						{Label: "Password", Value: FormFieldPassword},
-						{Label: "File", Value: FormFieldFile},
-						{Label: "Hidden Field", Value: FormFieldHidden},
+						{Label: "File", Value: FormFieldUpload},
+						{Label: "File as base64 text", Value: FormFieldFile},
+						{Label: "Hidden field", Value: FormFieldHidden},
 						{Label: "Custom HTML (shown as text)", Value: FormFieldHTML},
 					},
 				},
 				{
-					Key: "requiredField", Label: "Required Field", Kind: node.PropertyBoolean, Default: false,
+					Key: "requiredField", Label: "Required field", Kind: node.PropertyBoolean, Default: false,
 				},
 				{
 					Key: "placeholder", Label: "Placeholder", Kind: node.PropertyString,
 				},
 				{
 					Key: "fieldOptions", Label: "Options", Kind: node.PropertyFixedCollection,
-					TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Option"},
+					TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add option"},
 					VisibleWhen: shownForKinds(FormFieldDropdown, FormFieldCheckbox, FormFieldRadio),
 					Groups: []node.PropertyGroup{{
 						Key: "values", Label: "Option",
@@ -109,12 +110,23 @@ func formFieldsProperty(visible []node.VisibilityCondition) node.PropertyDefinit
 					}},
 				},
 				{
-					Key: "multiselect", Label: "Multiple Choice", Kind: node.PropertyBoolean, Default: false,
+					Key: "multiselect", Label: "Multiple choice", Kind: node.PropertyBoolean, Default: false,
 					Description: "Let the person pick several options; the value then arrives as a list.",
 					VisibleWhen: shownForKinds(FormFieldDropdown),
 				},
 				{
-					Key: "fieldValue", Label: "Field Value", Kind: node.PropertyString,
+					Key: "multipleFiles", Label: "Several files", Kind: node.PropertyBoolean, Default: false,
+					Description: "Let the person choose more than one file. The field is then a list, also of one file.",
+					VisibleWhen: shownForKinds(FormFieldUpload),
+				},
+				{
+					Key: "acceptFileTypes", Label: "Accepted file types", Kind: node.PropertyString,
+					Description: "What the browser offers to choose from: endings or media types with commas between them, such as .pdf, image/*. " +
+						"It is a help and no check, so test the file's type in the workflow where it matters.",
+					VisibleWhen: shownForKinds(FormFieldUpload),
+				},
+				{
+					Key: "fieldValue", Label: "Field value", Kind: node.PropertyString,
 					Description: "Submitted with the form without being shown. Supports expressions.",
 					VisibleWhen: shownForKinds(FormFieldHidden),
 				},
@@ -168,34 +180,34 @@ func formNode() node.Definition {
 		WholeBatch: true,
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "operation", Label: "Page Type", Kind: node.PropertyOptions, Required: true, Default: formOperationPage,
+				Key: "operation", Label: "Page type", Kind: node.PropertyOptions, Required: true, Default: formOperationPage,
 				Options: []node.PropertyOption{
-					{Label: "Next Form Page", Value: formOperationPage},
-					{Label: "Form Ending", Value: formOperationCompletion},
+					{Label: "Next form page", Value: formOperationPage},
+					{Label: "Form ending", Value: formOperationCompletion},
 				},
 				Description: "A page waits for the person to fill it in; the ending is the last screen they see.",
 			},
 			{
-				Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
+				Key: "defineForm", Label: "Define form", Kind: node.PropertyOptions, Default: formDefineFields,
 				Options: []node.PropertyOption{
-					{Label: "Using Fields Below", Value: formDefineFields},
+					{Label: "Using fields below", Value: formDefineFields},
 					{Label: "Using JSON", Value: formDefineJSON},
 				},
 				VisibleWhen: shownFor("operation", formOperationPage),
 			},
 			{
-				Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
+				Key: "jsonOutput", Label: "Form fields (JSON)", Kind: node.PropertyJSON,
 				Description: "An array of fields in the same shape as the rows below, such as " +
 					"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
 				VisibleWhen: append(shownFor("operation", formOperationPage), shownFor("defineForm", formDefineJSON)...),
 			},
 			formFieldsProperty(append(shownFor("operation", formOperationPage), shownFor("defineForm", formDefineFields)...)),
 			{
-				Key: "respondWith", Label: "On Form Submission", Kind: node.PropertyOptions, Default: webhook.FormEndingText,
+				Key: "respondWith", Label: "On form submission", Kind: node.PropertyOptions, Default: webhook.FormEndingText,
 				Options: []node.PropertyOption{
-					{Label: "Show Completion Screen", Value: webhook.FormEndingText},
+					{Label: "Show completion screen", Value: webhook.FormEndingText},
 					{Label: "Redirect to URL", Value: webhook.FormEndingRedirect},
-					{Label: "Show Text", Value: webhook.FormEndingShowText},
+					{Label: "Show text", Value: webhook.FormEndingShowText},
 				},
 				VisibleWhen: shownFor("operation", formOperationCompletion),
 			},
@@ -205,11 +217,11 @@ func formNode() node.Definition {
 				VisibleWhen: append(shownFor("operation", formOperationCompletion), shownFor("respondWith", webhook.FormEndingRedirect)...),
 			},
 			{
-				Key: "completionTitle", Label: "Completion Title", Kind: node.PropertyString,
+				Key: "completionTitle", Label: "Completion title", Kind: node.PropertyString,
 				VisibleWhen: append(shownFor("operation", formOperationCompletion), shownFor("respondWith", webhook.FormEndingText)...),
 			},
 			{
-				Key: "completionMessage", Label: "Completion Message", Kind: node.PropertyString,
+				Key: "completionMessage", Label: "Completion message", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 2},
 				VisibleWhen: append(shownFor("operation", formOperationCompletion), shownFor("respondWith", webhook.FormEndingText)...),
 			},
@@ -222,10 +234,10 @@ func formNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Description: "The page's heading and its browser title."},
-					{Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Description: "Shown under the title on a page."},
-					{Key: "buttonLabel", Label: "Button Label", Kind: node.PropertyString, Default: "Submit"},
-					{Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true},
+					{Key: "formTitle", Label: "Form title", Kind: node.PropertyString, Description: "The page's heading and its browser title."},
+					{Key: "formDescription", Label: "Form description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Description: "Shown under the title on a page."},
+					{Key: "buttonLabel", Label: "Button label", Kind: node.PropertyString, Default: "Submit"},
+					{Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true},
 				},
 			},
 		},

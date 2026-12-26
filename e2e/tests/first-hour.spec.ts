@@ -82,7 +82,7 @@ test('closing braces the editor already wrote are stepped over', async ({ page, 
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 
 	await node(page, 'set').click();
-	const value = page.getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' });
+	const value = page.getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to set field value' });
 	await value.click();
 	await page.keyboard.type('{{ $json.tier }} gets {{$json.gift}}!');
 	await expect(value).toHaveValue('{{ $json.tier }} gets {{$json.gift}}!');

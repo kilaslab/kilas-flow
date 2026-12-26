@@ -35,10 +35,12 @@ const workflowImportPath = "github.com/kilaslab/kilas-flow/internal/workflow"
 // callers carry the obligation to narrow it.
 //
 // `publish` is here because Activate and PublishVersion both forward to it;
-// it is excluded from the caller rule because its only callers are those two,
+// it is excluded from the caller rule because its only callers are those,
 // which pass their own catalogue parameter straight through.
 var pinnedCatalogFunctions = map[string]bool{
-	"Activate":          true,
+	"Activate": true,
+	// ActivateRevision is Activate for a caller whose revision was checked.
+	"ActivateRevision":  true,
 	"PublishVersion":    true,
 	"publish":           true,
 	"QueueManualLatest": true,
@@ -58,7 +60,7 @@ var pinnedCatalogFunctions = map[string]bool{
 // callersObligatedToScope are the pinned names whose call sites must pass
 // workflow.CatalogFor. `publish` is not one of them: it is unexported and its
 // callers forward the catalogue they were given.
-var callersObligatedToScope = []string{"Activate", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueManualRun", "QueueRetry"}
+var callersObligatedToScope = []string{"Activate", "ActivateRevision", "PublishVersion", "QueueManualLatest", "QueueManualVersion", "QueueManualRun", "QueueRetry"}
 
 // skippedDirectories are trees that hold no first-party Go source this rule is
 // about: generated clients, the reference checkout, build output and scratch

@@ -54,8 +54,8 @@ The path is only a label. The real address is random, and you see it in step 4.
 ### Work out the price
 
 Hover over the Webhook node, click the **+** beside it, and add a **Set** node.
-Right-click it, choose **Rename**, and call it `Price order`. Set **Input Fields to
-Include** to **No Input Fields**, so the output holds only what you set. Then click **Add
+Right-click it, choose **Rename**, and call it `Price order`. Set **Input fields to
+include** to **No input fields**, so the output holds only what you set. Then click **Add
 field** three times:
 
 | Name | Type | Value |

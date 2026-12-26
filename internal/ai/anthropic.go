@@ -144,14 +144,14 @@ func anthropicStopError(stopReason string, details *anthropicStopDetails, messag
 	case "max_tokens":
 		if len(message.ToolCalls) > 0 {
 			return fmt.Errorf("the model reached its token limit while writing a tool call, so the call's input is incomplete " +
-				"(raise the model node's Maximum Number of Tokens option)")
+				"(raise the model node's Maximum number of tokens option)")
 		}
 		// Thinking counts against max_tokens, and the current models always
 		// think: a limit spent entirely on thinking leaves no answer at all,
 		// which is not a short answer but a missing one.
 		if strings.TrimSpace(message.Content) == "" {
 			return fmt.Errorf("the model reached its token limit before it began to answer, thinking included " +
-				"(raise the model node's Maximum Number of Tokens option)")
+				"(raise the model node's Maximum number of tokens option)")
 		}
 	}
 	return nil

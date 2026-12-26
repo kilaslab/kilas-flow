@@ -106,7 +106,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				map[string]any{"id": "b", "name": "x", "type": "string", "value": expressionMarker(`{{ $('Nope').item.json.x }}`)},
 			),
 			want: []wantDiagnostic{{"/nodes/2/parameters/assignments/assignments/1/value",
-				`node "Reader": parameter "Fields to Set → x": no node named "Nope" in this workflow`}},
+				`node "Reader": parameter "Fields to set → x": no node named "Nope" in this workflow`}},
 		},
 		{
 			name: "a name with quotes, spaces and unicode that does not exist", nodeType: "kilasflow.set",
@@ -114,7 +114,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				map[string]any{"id": "a", "name": "greeting", "type": "string", "value": expressionMarker(`{{ $('Ann\'s Café ☕').item.json.x }}`)},
 			),
 			want: []wantDiagnostic{{"/nodes/2/parameters/assignments/assignments/0/value",
-				`node "Reader": parameter "Fields to Set → greeting": no node named "Ann's Café ☕" in this workflow`}},
+				`node "Reader": parameter "Fields to set → greeting": no node named "Ann's Café ☕" in this workflow`}},
 		},
 		{
 			name: "a key/value row", nodeType: "kilasflow.httpRequest",
@@ -143,7 +143,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				"options": map[string]any{"dotNotation": expressionMarker(`{{ $json.flag && }}`)},
 			},
 			want: []wantDiagnostic{{"/nodes/2/parameters/options/dotNotation",
-				`node "Reader": parameter "Options → Support Dot Notation": expression ends where a value is expected`}},
+				`node "Reader": parameter "Options → Support dot notation": expression ends where a value is expected`}},
 		},
 		{
 			name: "a parse error", nodeType: "kilasflow.httpRequest",
@@ -212,6 +212,44 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 	}
 }
 
+// A name that means nothing is a diagnostic when every item reads it. When
+// only some get to it, it is a warning: a workflow that has never needed the
+// fallback works, and the dry run must not call it invalid.
+func TestValidateReportsNamesThatNeverHaveAValue(t *testing.T) {
+	document := readerDocument("kilasflow.set", setAssignments(
+		map[string]any{"id": "a", "name": "a", "type": "string", "value": expressionMarker(`{{ $foo.x }}`)},
+		map[string]any{"id": "b", "name": "b", "type": "string", "value": expressionMarker(`{{ $jmespath($json, 'a') }}`)},
+		map[string]any{"id": "c", "name": "c", "type": "string", "value": expressionMarker(`{{ $json.c || foo }}`)},
+	))
+	output, err := validationHandler(t, nil).ValidateDocument(context.Background(), document)
+	if err != nil {
+		t.Fatalf("ValidateDocument() error = %v", err)
+	}
+	body := output.Body
+	if body.Valid || len(body.Diagnostics) != 2 || len(body.Warnings) != 1 {
+		t.Fatalf("validate = %#v, want two diagnostics and one warning", body)
+	}
+	for index, want := range []wantDiagnostic{
+		{"/nodes/2/parameters/assignments/assignments/0/value", `node "Reader": parameter "Fields to set → a": expression root "$foo" is not supported; an expression can read $json, `},
+		{"/nodes/2/parameters/assignments/assignments/1/value", `node "Reader": parameter "Fields to set → b": $jmespath is not available in this runtime`},
+	} {
+		if got := body.Diagnostics[index]; got.Severity != n8n.SeverityBlocking || got.NodeID != "reader" || got.Field != want.field || !strings.HasPrefix(got.Reason, want.reason) {
+			t.Errorf("diagnostic %d = %#v, want %s at %s", index, got, want.reason, want.field)
+		}
+	}
+	if got := body.Warnings[0]; got.NodeID != "reader" || got.Field != "/nodes/2/parameters/assignments/assignments/2/value" ||
+		!strings.HasPrefix(got.Reason, `node "Reader": parameter "Fields to set → c": foo is not defined; to read a field of the item, write $json.foo`) {
+		t.Errorf("warning = %#v, want foo at the third row", got)
+	}
+
+	document = readerDocument("kilasflow.set", setAssignments(
+		map[string]any{"id": "c", "name": "c", "type": "string", "value": expressionMarker(`{{ $json.c || foo }}`)},
+	))
+	if output, err = validationHandler(t, nil).ValidateDocument(context.Background(), document); err != nil || !output.Body.Valid || len(output.Body.Warnings) != 1 {
+		t.Errorf("validate(only a name some items reach) = %#v, %v, want valid with a warning", output.Body, err)
+	}
+}
+
 // A disabled node never evaluates its parameters, so it is not reported; and
 // a node the compiler also refuses keeps both of its problems.
 func TestValidateExpressionChecksSkipOnlyNodesThatNeverRun(t *testing.T) {
@@ -264,7 +302,7 @@ func TestValidateNamesAnExpressionInPlaceOfAWholeAssignmentsList(t *testing.T) {
 		t.Fatalf("ValidateDocument() error = %v", err)
 	}
 	want := wantDiagnostic{"/nodes/2/parameters/assignments/assignments",
-		`node "Reader": parameter "Fields to Set": no node named "Nope" in this workflow`}
+		`node "Reader": parameter "Fields to set": no node named "Nope" in this workflow`}
 	var found bool
 	for _, got := range output.Body.Diagnostics {
 		if got.Field == want.field && got.Reason == want.reason && got.Severity == n8n.SeverityBlocking {
@@ -296,7 +334,7 @@ func TestExpressionDiagnosticsSurviveAPanickingLabeller(t *testing.T) {
 		ID: "reader", Name: "Reader", Type: "kilasflow.set", TypeVersion: workflow.V(1),
 		Parameters: map[string]any{"assignments": map[string]any{"assignments": expressionMarker(`{{ $('Nope').all() }}`)}},
 	}}}
-	diagnostics := expressionDiagnostics(document, panickingLabelCatalog{})
+	diagnostics, _ := expressionDiagnostics(document, panickingLabelCatalog{})
 	want := `node "Reader": parameter "assignments.assignments": no node named "Nope" in this workflow`
 	if len(diagnostics) != 1 || diagnostics[0].Reason != want {
 		t.Errorf("expressionDiagnostics() = %#v, want one: %s", diagnostics, want)

@@ -508,19 +508,45 @@ const pendingDelivery = "pending:"
 // no two requests can do.
 func PendingDelivery(executionID string) string { return pendingDelivery + executionID }
 
+// deferredDelivery marks a claim whose sender was told to come back.
+const deferredDelivery = "deferred:"
+
+// DeferredDelivery is what the claim of a signed request holds when an API
+// endpoint knew it for a repeat by its Idempotency-Key, and could not answer it
+// yet. The same bytes sent again may still have the answer, once, and are
+// otherwise a duplicate of the execution like any other.
+func DeferredDelivery(executionID string) string { return deferredDelivery + executionID }
+
 // DeliveryExecution reads a claim's owner: the execution's ID, and whether it
 // is still to be queued.
 func DeliveryExecution(owner string) (executionID string, pending bool) {
+	if executionID, deferred := strings.CutPrefix(owner, deferredDelivery); deferred {
+		return executionID, false
+	}
 	return strings.CutPrefix(owner, pendingDelivery)
 }
 
-// QueuedClaim names the claim an execution is queued under: a webhook
-// delivery's, or a published event's. The zero value names none.
+// QueuedClaim names the claims an execution is queued under: a webhook
+// delivery's, a published event's, a consumed message's, or the Idempotency-Key
+// of an API endpoint's request, which a signed request has beside its
+// delivery's. The zero value names none.
 type QueuedClaim struct {
 	Route, DeliveryID string
 	EventID           string
 	// Window is how long the claim stands from the moment its run is queued.
 	Window time.Duration
+	// AnswerKey is a key of GORMEndpointAnswerStore, and AnswerWindow its
+	// Window.
+	AnswerKey    string
+	AnswerWindow time.Duration
+	// Lease is set for a message that a consuming trigger received. Its run is
+	// queued only while the lease holds, and its claim, if it has one, is taken
+	// in that same transaction and not before it (see ConsumerLease).
+	Lease ConsumerLease
+	// Repeat says that the broker may have sent the message before: a claim
+	// that is found then answers with ErrAlreadyQueued. Without it another
+	// message has the same name, and this one is queued without a claim.
+	Repeat bool
 }
 
 // ErrClaimLost reports that a delivery's claim no longer waits for the
@@ -528,20 +554,36 @@ type QueuedClaim struct {
 // taken anew. Nothing was queued, and the claim has to be read again.
 var ErrClaimLost = errors.New("the delivery's claim is no longer this run's to settle")
 
-// settle points the claim at the execution that tx is storing.
+// settle points the claims at the execution that tx is storing.
 func (claim QueuedClaim) settle(tx *gorm.DB, tenantID, workflowID, executionID string) error {
-	window := claim.Window
+	if claim.Lease != (ConsumerLease{}) {
+		// Taken already, by take.
+		return nil
+	}
+	if claim.Route != "" && claim.DeliveryID != "" {
+		if err := settleClaim(tx.Model(&webhookDeliveryModel{}).
+			Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID), executionID, claim.Window); err != nil {
+			return err
+		}
+	}
+	if claim.EventID != "" {
+		if err := settleClaim(tx.Model(&hostEventDeliveryModel{}).
+			Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID), executionID, claim.Window); err != nil {
+			return err
+		}
+	}
+	if claim.AnswerKey != "" {
+		return settleClaim(tx.Model(&endpointAnswerModel{}).
+			Where("tenant_id = ? AND key_hash = ?", tenantID, claim.AnswerKey), executionID, claim.AnswerWindow)
+	}
+	return nil
+}
+
+// settleClaim takes the mark off the one claim query finds, and has it stand
+// for window from now.
+func settleClaim(query *gorm.DB, executionID string, window time.Duration) error {
 	if window <= 0 {
 		window = DefaultDeliveryWindow
-	}
-	query := tx
-	switch {
-	case claim.Route != "" && claim.DeliveryID != "":
-		query = tx.Model(&webhookDeliveryModel{}).Where("tenant_id = ? AND route = ? AND delivery_id = ?", tenantID, claim.Route, claim.DeliveryID)
-	case claim.EventID != "":
-		query = tx.Model(&hostEventDeliveryModel{}).Where("tenant_id = ? AND event_id = ? AND workflow_id = ?", tenantID, claim.EventID, workflowID)
-	default:
-		return nil
 	}
 	settled := query.Where("execution_id = ?", PendingDelivery(executionID)).
 		Updates(map[string]any{"execution_id": executionID, "expires_at": time.Now().UTC().Add(window)})
@@ -719,6 +761,22 @@ func (store *GORMWorkflowStore) ReleaseDelivery(ctx context.Context, tenantID, r
 	return store.db.WithContext(ctx).
 		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND execution_id = ?", tenantID, route, deliveryID, "").
 		Delete(&webhookDeliveryModel{}).Error
+}
+
+// TakeOverDelivery hands a claim whose execution was never queued to another
+// execution, and reports whether it did. The one it was taken from cannot be
+// queued under the claim any more: that is answered with ErrClaimLost.
+func (store *GORMWorkflowStore) TakeOverDelivery(ctx context.Context, tenantID, route, deliveryID, fromExecutionID, executionID string) (bool, error) {
+	if tenantID == "" {
+		return false, ErrTenantRequired
+	}
+	taken := store.db.WithContext(ctx).Model(&webhookDeliveryModel{}).
+		Where("tenant_id = ? AND route = ? AND delivery_id = ? AND execution_id = ?", tenantID, route, deliveryID, PendingDelivery(fromExecutionID)).
+		Update("execution_id", PendingDelivery(executionID))
+	if taken.Error != nil {
+		return false, fmt.Errorf("take over a delivery's claim: %w", taken.Error)
+	}
+	return taken.RowsAffected > 0, nil
 }
 
 // PruneExpiredDeliveries deletes delivery claims that expired before now, at

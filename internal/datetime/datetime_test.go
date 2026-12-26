@@ -31,11 +31,18 @@ func TestFormatRendersLuxonTokens(t *testing.T) {
 		"hh":         "09",
 		"SSS":        "123",
 		"ZZ":         "+07:00",
-		"Z":          "+0700",
-		"ZZZZ":       "Asia/Jakarta",
-		"ooo":        "248",
-		"q":          "3",
-		"WW":         "36",
+		"Z":          "+7",
+		"ZZZ":        "+0700",
+		"ZZZZ":       "GMT+7",
+		"z":          "Asia/Jakarta",
+		"X":          "1788617047",
+		"x":          "1788617047123",
+		// The T of an ISO date needs no quotes, and is the time elsewhere.
+		"yyyy-MM-ddTHH:mm:ssZZ": "2026-09-05T21:04:07+07:00",
+		"yyyy-MM-dd T":          "2026-09-05 21:04",
+		"ooo":                   "248",
+		"q":                     "3",
+		"WW":                    "36",
 		// A literal keeps its words rather than formatting them: without the
 		// quotes, "at" would render as "AM" plus a stray t.
 		"cccc 'at' HH:mm": "Saturday at 21:04",

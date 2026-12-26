@@ -81,37 +81,37 @@ func readWriteFileNode() node.Definition {
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true, Default: ReadWriteFileRead,
 				Options: []node.PropertyOption{
-					{Label: "Read File(s) From Disk", Value: ReadWriteFileRead},
-					{Label: "Write File to Disk", Value: ReadWriteFileWrite},
+					{Label: "Read file(s) from disk", Value: ReadWriteFileRead},
+					{Label: "Write file to disk", Value: ReadWriteFileWrite},
 				},
 				Description: "Every path is inside this tenant's folder: a leading / means that folder, never the server's own root.",
 			},
 			{
-				Key: "fileSelector", Label: "File(s) Selector", Kind: node.PropertyString, VisibleWhen: read,
-				Description: "For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, and ** matches any number of folders. [ ] and ( ) are literal unless Treat Brackets and Parentheses as Literal is off, when [abc] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow No Match is on.",
+				Key: "fileSelector", Label: "File(s) selector", Kind: node.PropertyString, VisibleWhen: read,
+				Description: "For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, and ** matches any number of folders. [ ] and ( ) are literal unless Treat brackets and parentheses as literal is off, when [abc] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow no match is on.",
 			},
 			{
-				Key: "fileName", Label: "File Path and Name", Kind: node.PropertyString, VisibleWhen: write,
+				Key: "fileName", Label: "File path and name", Kind: node.PropertyString, VisibleWhen: write,
 				Description: "For example /data/report.csv: where the file is written. Missing folders are created.",
 			},
 			{
-				Key: "dataPropertyName", Label: "Input Binary Field", Kind: node.PropertyString, Default: "data", VisibleWhen: write,
+				Key: "dataPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data", VisibleWhen: write,
 				Description: "The binary field on the item that holds the file to write.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "fileExtension", Label: "File Extension", Kind: node.PropertyString, VisibleWhen: read,
+					{Key: "fileExtension", Label: "File extension", Kind: node.PropertyString, VisibleWhen: read,
 						Description: "Report this extension instead of the one in the file's name."},
-					{Key: "fileName", Label: "File Name", Kind: node.PropertyString, VisibleWhen: read,
+					{Key: "fileName", Label: "File name", Kind: node.PropertyString, VisibleWhen: read,
 						Description: "Name the file this instead of its name on disk."},
-					{Key: "mimeType", Label: "MIME Type", Kind: node.PropertyString, VisibleWhen: read,
+					{Key: "mimeType", Label: "MIME type", Kind: node.PropertyString, VisibleWhen: read,
 						Description: "The file's media type. Empty detects it from the name and the bytes."},
-					{Key: "dataPropertyName", Label: "Put Output File in Field", Kind: node.PropertyString, Default: "data", VisibleWhen: read,
+					{Key: "dataPropertyName", Label: "Put output file in field", Kind: node.PropertyString, Default: "data", VisibleWhen: read,
 						Description: "The binary field each file is read into."},
-					{Key: "literalBrackets", Label: "Treat Brackets and Parentheses as Literal", Kind: node.PropertyBoolean, Default: true, VisibleWhen: read,
+					{Key: "literalBrackets", Label: "Treat brackets and parentheses as literal", Kind: node.PropertyBoolean, Default: true, VisibleWhen: read,
 						Description: "Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a|b) group is refused rather than expanded."},
-					{Key: "allowNoMatch", Label: "Allow No Match", Kind: node.PropertyBoolean, Default: false, VisibleWhen: read,
+					{Key: "allowNoMatch", Label: "Allow no match", Kind: node.PropertyBoolean, Default: false, VisibleWhen: read,
 						Description: "Return no items for a selector that matches no file, instead of failing the item."},
 					{Key: "append", Label: "Append", Kind: node.PropertyBoolean, Default: false, VisibleWhen: write,
 						Description: "Add to the end of an existing file instead of replacing it."},
@@ -373,12 +373,12 @@ func (executor ReadWriteFileExecutor) read(ctx context.Context, folder *os.Root,
 		hint := ""
 		if strings.ContainsAny(pattern, "[]()") {
 			if literalBrackets {
-				hint = "; if [ ] were meant as a character class, turn off Treat Brackets and Parentheses as Literal"
+				hint = "; if [ ] were meant as a character class, turn off Treat brackets and parentheses as literal"
 			} else {
-				hint = "; if [ ] were meant as the characters themselves, turn on Treat Brackets and Parentheses as Literal"
+				hint = "; if [ ] were meant as the characters themselves, turn on Treat brackets and parentheses as literal"
 			}
 		}
-		return nil, fmt.Errorf("no file(s) found: nothing matches the selector %q%s, or turn on Allow No Match to return no items", selector, hint)
+		return nil, fmt.Errorf("no file(s) found: nothing matches the selector %q%s, or turn on Allow no match to return no items", selector, hint)
 	}
 	property := textValue(options["dataPropertyName"], "data")
 	out := make([]workflow.Item, 0, len(matches))

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -199,5 +200,45 @@ func TestEveryShippedNodeTypeHasAnAliasDecision(t *testing.T) {
 				t.Errorf("%s: aliases %q do not hold %q", nodeType, aliases, alias)
 			}
 		}
+	}
+}
+
+// The editor offers what a group of options declares, and draws the rows of a
+// collection from the fields of its groups. One without any shows a heading with
+// nothing under it.
+func TestEveryGroupOfOptionsHasFields(t *testing.T) {
+	registry := node.NewRegistry()
+	if err := shippedcatalogue.Register(registry); err != nil {
+		t.Fatal(err)
+	}
+	var check func(where string, properties []property.PropertyDefinition)
+	check = func(where string, properties []property.PropertyDefinition) {
+		for _, declared := range properties {
+			at := where + "." + declared.Key
+			switch declared.Kind {
+			case property.KindCollection:
+				if len(declared.Fields) == 0 {
+					t.Errorf("%s has no fields", at)
+				}
+			case property.KindFixedCollection:
+				if len(declared.Groups) == 0 {
+					t.Errorf("%s has no groups", at)
+				}
+			}
+			check(at, declared.Fields)
+			for _, group := range declared.Groups {
+				if len(group.Fields) == 0 {
+					t.Errorf("%s: the group %q has no fields", at, group.Key)
+				}
+				check(at, group.Fields)
+			}
+		}
+	}
+	definitions := registry.List()
+	for _, definition := range definitions {
+		check(definition.Type, definition.Parameters)
+	}
+	if len(definitions) < 100 {
+		t.Errorf("%d definitions were looked at, want the whole catalogue", len(definitions))
 	}
 }

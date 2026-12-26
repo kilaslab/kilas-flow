@@ -1,11 +1,12 @@
 // @ts-check
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { satteri } from '@astrojs/markdown-satteri';
 import { baseLinks } from './plugins/base-links.mjs';
+import { templateCategories } from './src/lib/template-categories.mjs';
 import { dark as codeDark, light as codeLight } from './src/styles/code-themes.mjs';
 
 // This site is deliberately a sibling of `web/`, never a part of it. `web/` is
@@ -67,20 +68,29 @@ const sidebar = [
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Work with files', slug: 'guides/files' },
 			{ label: 'Data tables', slug: 'guides/data-tables' },
+			{ label: 'Transactions', slug: 'guides/transactions' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
 			{ label: 'Ask a person and wait', slug: 'guides/ask-a-person' },
 			{ label: 'AI agents', slug: 'guides/ai-agents' },
 			{ label: 'Vector search', slug: 'guides/vector-search' },
 			{ label: 'API endpoints', slug: 'concepts/api-endpoints' },
 			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
+			{ label: 'Live updates', slug: 'guides/live-updates' },
+			{ label: 'Message queues', slug: 'guides/message-queues' },
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
 			{ label: 'Execute Command', slug: 'guides/execute-command' },
 			{ label: 'Test and debug', slug: 'guides/test-and-debug' },
+			{ label: 'Connect your AI agent', slug: 'guides/connect-an-ai-agent' },
 			{ label: 'Build with a coding agent', slug: 'guides/build-with-a-coding-agent' },
 			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },
 			{ label: 'Accessibility', slug: 'guides/accessibility' },
 		],
+	},
+	{
+		label: 'Templates',
+		collapsed: true,
+		items: [{ label: 'All templates', slug: 'templates' }, ...templateGroups()],
 	},
 	{
 		label: 'Embed in your product',
@@ -185,6 +195,35 @@ const sidebar = [
 ];
 
 assertNoOrphanPages(sidebar);
+
+/**
+ * The template pages by category. A workflow in examples/templates/ without a
+ * page fails the build, and so does a page without a workflow.
+ */
+function templateGroups() {
+	const names = (directory, extension) =>
+		readdirSync(new URL(directory, import.meta.url))
+			.filter((name) => name.endsWith(extension))
+			.map((name) => name.slice(0, -extension.length));
+	const slugs = names('./src/content/docs/templates/', '.mdx');
+	const workflows = names('../examples/templates/', '.json');
+	const alone = [...slugs.filter((slug) => !workflows.includes(slug)), ...workflows.filter((slug) => !slugs.includes(slug))];
+	if (alone.length > 0) {
+		throw new Error(`These templates have a page or a workflow, and not the other: ${alone.join(', ')}. A template is examples/templates/<slug>.json and docs/src/content/docs/templates/<slug>.mdx.`);
+	}
+	const pages = slugs.map((slug) => {
+		const text = readFileSync(new URL(`./src/content/docs/templates/${slug}.mdx`, import.meta.url), 'utf8');
+		return { slug: `templates/${slug}`, label: /^title: (.*)$/m.exec(text)?.[1] ?? slug, category: /^ {2}category: (.*)$/m.exec(text)?.[1] };
+	});
+	return templateCategories.map((category) => ({
+		label: category,
+		collapsed: true,
+		items: pages
+			.filter((page) => page.category === category)
+			.sort((a, b) => a.label.localeCompare(b.label, 'en'))
+			.map(({ slug, label }) => ({ slug, label })),
+	}));
+}
 
 /**
  * Fail the build when a page is in no sidebar group.
@@ -334,6 +373,9 @@ export default defineConfig({
 				// the operator material, and an agent reading the site gets the
 				// same order.
 				starlightLlmsTxt({
+					// A drawing and a workflow's JSON say nothing in a text of every
+					// page. The page has the link to the JSON.
+					customSelectors: { all: ['.template-flow', '.template-json', '.template-copy'] },
 					promote: [
 						'index*',
 						'start/**',
@@ -347,6 +389,12 @@ export default defineConfig({
 					details:
 						'The documentation describes the system that exists on main — features not yet shipped are marked as such rather than omitted. Counts the prose quotes (node types, operations, credential types) are generated from the product by scripts/docs-facts and cannot drift.',
 					optionalLinks: [
+						{
+							label: 'Workflow templates as JSON',
+							url: `${site}${base}/templates.json`,
+							description:
+								'Every template of the library with what it does, the accounts it needs, its page and the address of its workflow JSON, which `kilasflow workflow create --file` takes.',
+						},
 						{
 							label: 'Agent skills bundle',
 							url: 'https://github.com/kilaslab/kilas-flow/tree/main/skills',

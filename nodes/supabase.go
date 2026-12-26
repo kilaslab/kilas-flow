@@ -7,25 +7,32 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // The Supabase node: the rows of a table in a Supabase project, through the
-// project's REST API (PostgREST). It signs with the supabaseApi credential
-// the Supabase Vector Store uses, so the key is only ever sent to the
-// project's own host. Parameter names, option values and collection shapes
+// project's REST API (PostgREST). It signs with the project's key, from the
+// supabaseApi credential the Supabase Vector Store uses, or read from the
+// Supabase account a supabaseOAuth2Api credential is connected to
+// (supabase_oauth.go). Either way the key is only ever sent to the project's
+// own host. Parameter names, option values and collection shapes
 // are those of n8n's Supabase node at version 1, so an imported workflow runs
 // with its parameters as they were written.
 const (
 	SupabaseExecutorID = "core.supabase"
 	SupabaseNodeType   = "kilasflow.supabase"
-	// SupabaseSecretKey is the one authentication the node signs in with: the
-	// project URL and a service role or secret key in a supabaseApi
-	// credential. n8n's other choice, OAuth2 through Supabase's management
-	// API, has no credential type here.
+	// SupabaseSecretKey signs in with the project URL and a service role or
+	// secret key in a supabaseApi credential.
 	SupabaseSecretKey = "secretKey"
+	// SupabaseOAuth2 signs in with a connected Supabase account in a
+	// supabaseOAuth2Api credential, on the project projectRef names.
+	SupabaseOAuth2 = "oAuth2"
+	// SupabaseOAuthCredentialType is the credential of SupabaseOAuth2.
+	SupabaseOAuthCredentialType = credentials.SupabaseOAuthType
 	// SupabaseResourceRow is the node's one resource.
 	SupabaseResourceRow = "row"
 	// SupabaseDefaultLimit is n8n's limit for a Get Many whose node leaves
@@ -74,7 +81,7 @@ var supabaseIsValues = map[string]bool{"null": true, "not_null": true, "true": t
 // SupabaseSupports reports whether the node runs an authentication, resource
 // and operation. The importer asks before it maps a node here.
 func SupabaseSupports(authentication, resource, operation string) bool {
-	if authentication != SupabaseSecretKey || resource != SupabaseResourceRow {
+	if (authentication != SupabaseSecretKey && authentication != SupabaseOAuth2) || resource != SupabaseResourceRow {
 		return false
 	}
 	for _, known := range supabaseOperations {
@@ -166,17 +173,30 @@ func supabaseNode() node.Definition {
 	filtered := []string{"delete", "getAll", "update"}
 	writes := []string{"create", "update"}
 	conditionOptions := []node.PropertyOption{
-		{Label: "Equals", Value: "eq"}, {Label: "Not Equals", Value: "neq"},
-		{Label: "Greater Than", Value: "gt"}, {Label: "Greater Than or Equal", Value: "gte"},
-		{Label: "Less Than", Value: "lt"}, {Label: "Less Than or Equal", Value: "lte"},
+		{Label: "Equals", Value: "eq"}, {Label: "Not equals", Value: "neq"},
+		{Label: "Greater than", Value: "gt"}, {Label: "Greater than or equal", Value: "gte"},
+		{Label: "Less than", Value: "lt"}, {Label: "Less than or equal", Value: "lte"},
 		{Label: "LIKE", Value: "like"}, {Label: "ILIKE (case-insensitive)", Value: "ilike"},
-		{Label: "Is", Value: "is"}, {Label: "Full-Text", Value: "fullText"},
+		{Label: "Is", Value: "is"}, {Label: "Full-text", Value: "fullText"},
 	}
 	parameters := []node.PropertyDefinition{
 		{
 			Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: SupabaseSecretKey,
-			Options:     []node.PropertyOption{{Label: "Secret Key", Value: SupabaseSecretKey}},
-			Description: "The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported.",
+			Options: []node.PropertyOption{{Label: "Secret key", Value: SupabaseSecretKey}, {Label: "OAuth2", Value: SupabaseOAuth2}},
+			Description: "The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in " +
+				"with Connect, whose projects you choose from.",
+		},
+		{
+			// Not marked required: the mark would also hold for an authentication
+			// given by an expression, which may well say Secret Key.
+			// validateSupabase asks for it.
+			Key: "projectRef", Label: "Project", Kind: node.PropertyOptions,
+			Description: "Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the " +
+				"20 letters and digits before .supabase.co in its URL.",
+			LoadOptions: &node.OptionsLoader{
+				Source: property.LoaderInternal, Name: loadoptions.SupabaseProjectsLoader, CredentialType: SupabaseOAuthCredentialType,
+			},
+			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "authentication", Values: []any{SupabaseOAuth2}}}},
 		},
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: SupabaseResourceRow,
@@ -186,11 +206,11 @@ func supabaseNode() node.Definition {
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: SupabaseDefaultOperation,
 			Options: []node.PropertyOption{
 				{Label: "Create", Value: "create"}, {Label: "Delete", Value: "delete"}, {Label: "Get", Value: "get"},
-				{Label: "Get Many", Value: "getAll"}, {Label: "Update", Value: "update"},
+				{Label: "Get many", Value: "getAll"}, {Label: "Update", Value: "update"},
 			},
 		},
 		{
-			Key: "useCustomSchema", Label: "Use Custom Schema", Kind: node.PropertyBoolean, Default: false,
+			Key: "useCustomSchema", Label: "Use custom schema", Kind: node.PropertyBoolean, Default: false,
 			Description: "Work in a schema other than public. The schema must be exposed in the project's API settings.",
 		},
 		{
@@ -199,23 +219,23 @@ func supabaseNode() node.Definition {
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "useCustomSchema", Values: []any{true}}}},
 		},
 		{
-			Key: "tableId", Label: "Table Name", Kind: node.PropertyString, Required: true,
+			Key: "tableId", Label: "Table name", Kind: node.PropertyString, Required: true,
 			Description: "The table (or view) to work on, by its name as PostgreSQL has it, capitals included. An expression is read for each item.",
 		},
 		{
 			Key: "filterType", Label: "Filter", Kind: node.PropertyOptions, Default: SupabaseFilterManual,
 			Options: []node.PropertyOption{
-				{Label: "None (Get Many only)", Value: SupabaseFilterNone},
-				{Label: "Build Manually", Value: SupabaseFilterManual},
+				{Label: "None (get many only)", Value: SupabaseFilterNone},
+				{Label: "Build manually", Value: SupabaseFilterManual},
 				{Label: "String", Value: SupabaseFilterString},
 			},
 			Description:    "Which rows to work on. Update and Delete need a filter: an empty one would change every row, so it is refused.",
 			DisplayOptions: supabaseShown(filtered...),
 		},
 		{
-			Key: "matchType", Label: "Must Match", Kind: node.PropertyOptions, Default: SupabaseMatchAny,
+			Key: "matchType", Label: "Must match", Kind: node.PropertyOptions, Default: SupabaseMatchAny,
 			Options: []node.PropertyOption{
-				{Label: "Any Condition", Value: SupabaseMatchAny}, {Label: "All Conditions", Value: SupabaseMatchAll},
+				{Label: "Any condition", Value: SupabaseMatchAny}, {Label: "All conditions", Value: SupabaseMatchAll},
 			},
 			DisplayOptions: supabaseShownWith(filtered, "filterType", SupabaseFilterManual),
 		},
@@ -233,7 +253,7 @@ func supabaseNode() node.Definition {
 							"Is takes null, not_null, true, false or unknown.",
 					},
 					{
-						Key: "searchFunction", Label: "Search Function", Kind: node.PropertyOptions, Default: "fts", Required: true,
+						Key: "searchFunction", Label: "Search function", Kind: node.PropertyOptions, Default: "fts", Required: true,
 						Description: "In order: PostgreSQL's to_tsquery, plainto_tsquery, phraseto_tsquery and websearch_to_tsquery.",
 						Options: []node.PropertyOption{
 							{Label: "Search terms with operators", Value: "fts"}, {Label: "Every word", Value: "plfts"},
@@ -250,13 +270,13 @@ func supabaseNode() node.Definition {
 			},
 		},
 		{
-			Key: "filterString", Label: "Filters (String)", Kind: node.PropertyString, Default: "",
+			Key: "filterString", Label: "Filters (string)", Kind: node.PropertyString, Default: "",
 			Description: "PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; " +
 				"they are encoded for you. $1, $2 and so on stand for the parameters below.",
 			DisplayOptions: supabaseShownWith(filtered, "filterType", SupabaseFilterString),
 		},
 		{
-			Key: "filterStringParameters", Label: "Filters (String) Parameters", Kind: node.PropertyFixedCollection,
+			Key: "filterStringParameters", Label: "Filters (string) parameters", Kind: node.PropertyFixedCollection,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add parameter"},
 			Description: "Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. " +
 				"A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), " +
@@ -268,21 +288,21 @@ func supabaseNode() node.Definition {
 			DisplayOptions: supabaseShownWith(filtered, "filterType", SupabaseFilterString),
 		},
 		{
-			Key: "dataToSend", Label: "Data to Send", Kind: node.PropertyOptions, Default: SupabaseDefineBelow,
+			Key: "dataToSend", Label: "Data to send", Kind: node.PropertyOptions, Default: SupabaseDefineBelow,
 			Options: []node.PropertyOption{
-				{Label: "Auto-Map Input Data to Columns", Value: SupabaseAutoMap},
-				{Label: "Define Below for Each Column", Value: SupabaseDefineBelow},
+				{Label: "Auto-map input data to columns", Value: SupabaseAutoMap},
+				{Label: "Define below for each column", Value: SupabaseDefineBelow},
 			},
 			Description:    "Auto-map sends each of the item's fields as the column of the same name.",
 			DisplayOptions: supabaseShown(writes...),
 		},
 		{
-			Key: "inputsToIgnore", Label: "Inputs to Ignore", Kind: node.PropertyString, Default: "",
+			Key: "inputsToIgnore", Label: "Inputs to ignore", Kind: node.PropertyString, Default: "",
 			Description:    "The item's fields not to send, separated by commas. Empty sends them all.",
 			DisplayOptions: supabaseShownWith(writes, "dataToSend", SupabaseAutoMap),
 		},
 		{
-			Key: "fieldsUi", Label: "Fields to Send", Kind: node.PropertyFixedCollection,
+			Key: "fieldsUi", Label: "Fields to send", Kind: node.PropertyFixedCollection,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add field to send"},
 			Groups: []node.PropertyGroup{{
 				Key: "fieldValues", Label: "Field",
@@ -294,7 +314,7 @@ func supabaseNode() node.Definition {
 			DisplayOptions: supabaseShownWith(writes, "dataToSend", SupabaseDefineBelow),
 		},
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description:    fmt.Sprintf("Read every row, a thousand to a request, instead of stopping at the limit. A read stops with an error past %d rows.", supabaseMaxRows),
 			DisplayOptions: supabaseShown("getAll"),
 		},
@@ -304,7 +324,7 @@ func supabaseNode() node.Definition {
 			DisplayOptions: supabaseShownWith([]string{"getAll"}, "returnAll", false),
 		},
 		{
-			Key: "orderBy", Label: "Order By", Kind: node.PropertyString, Default: "",
+			Key: "orderBy", Label: "Order by", Kind: node.PropertyString, Default: "",
 			Description: "PostgREST's order, such as id or created_at.desc,id. Set one when reading more than a page, or rows " +
 				"may repeat or go missing between pages.",
 			DisplayOptions: supabaseShown("getAll"),
@@ -317,14 +337,17 @@ func supabaseNode() node.Definition {
 		DisplayName: "Supabase",
 		Description: "Creates, reads, updates and deletes rows in a table of your Supabase project through its REST API, " +
 			"with filters built from conditions or written as PostgREST query parameters.",
-		Category:       "Database",
-		Group:          []node.NodeGroup{node.GroupInput},
-		Icon:           &node.NodeIcon{Light: "builtin:table-properties"},
-		IconColor:      "#3ecf8e",
-		Subtitle:       "{{ $parameter.operation }}: {{ $parameter.resource }}",
-		Inputs:         mainInput(),
-		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: SupabaseCredentialType, Required: true}},
+		Category:  "Database",
+		Group:     []node.NodeGroup{node.GroupInput},
+		Icon:      &node.NodeIcon{Light: "builtin:table-properties"},
+		IconColor: "#3ecf8e",
+		Subtitle:  "{{ $parameter.operation }}: {{ $parameter.resource }}",
+		Inputs:    mainInput(),
+		Outputs:   mainOutput(),
+		Credentials: []node.CredentialRequirement{
+			{Type: SupabaseCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseSecretKey}}},
+			{Type: SupabaseOAuthCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseOAuth2}}},
+		},
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SupabaseExecutorID,
@@ -336,8 +359,25 @@ func supabaseNode() node.Definition {
 // parts written as fixed values: an expression is judged when it runs.
 func validateSupabase(n workflow.Node) error {
 	parameters := n.Parameters
-	if authentication, literal := wordPressLiteral(parameters, "authentication", SupabaseSecretKey); literal && authentication != SupabaseSecretKey {
-		return fmt.Errorf("authentication %q is not supported: this node signs in with a project URL and secret key (secretKey) in a supabaseApi credential", authentication)
+	if authentication, literal := wordPressLiteral(parameters, "authentication", SupabaseSecretKey); literal {
+		switch authentication {
+		case SupabaseSecretKey:
+		case SupabaseOAuth2:
+			if supabaseBlankValue(parameters["projectRef"]) {
+				return fmt.Errorf("projectRef is required: choose the Supabase project to work in")
+			}
+			if ref, literal := wordPressLiteral(parameters, "projectRef", ""); literal {
+				if _, err := credentials.SupabaseProjectURL(ref); err != nil {
+					return fmt.Errorf("projectRef: %w", err)
+				}
+			}
+		default:
+			return unsupportedSupabaseAuthentication(authentication)
+		}
+	} else if strings.TrimSpace(n.Credentials[SupabaseCredentialType]) == "" && strings.TrimSpace(n.Credentials[SupabaseOAuthCredentialType]) == "" {
+		// Which of the two it needs is known when it runs; that it needs one is
+		// known now.
+		return fmt.Errorf("authentication is an expression: attach the credential it chooses, supabaseApi for secretKey or supabaseOAuth2Api for oAuth2")
 	}
 	if resource, literal := wordPressLiteral(parameters, "resource", SupabaseResourceRow); literal && resource != SupabaseResourceRow {
 		return fmt.Errorf("resource %q is not supported: the node works on rows (row)", resource)
@@ -352,7 +392,7 @@ func validateSupabase(n workflow.Node) error {
 	}
 	if custom, isBool := parameters["useCustomSchema"].(bool); isBool && custom {
 		if schema, literal := wordPressLiteral(parameters, "schema", ""); literal && schema == "" {
-			return fmt.Errorf("schema is empty: name the schema, or turn Use Custom Schema off")
+			return fmt.Errorf("schema is empty: name the schema, or turn Use custom schema off")
 		}
 	}
 	operation, literal := wordPressLiteral(parameters, "operation", SupabaseDefaultOperation)
@@ -398,6 +438,11 @@ func validateSupabase(n workflow.Node) error {
 		}
 	}
 	return nil
+}
+
+func unsupportedSupabaseAuthentication(authentication string) error {
+	return fmt.Errorf("authentication %q is not supported: this node signs in with a project URL and secret key (secretKey) in a supabaseApi "+
+		"credential, or with a connected Supabase account (oAuth2) in a supabaseOAuth2Api credential", authentication)
 }
 
 func validateSupabaseRow(parameters map[string]any) error {

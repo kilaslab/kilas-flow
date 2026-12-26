@@ -4,8 +4,10 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 	import { acceptCompletion, assistKey, assistPrefixAt, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
-
+	import { COLOURED_LENGTH, expressionPieces, templatePieces } from '#lib/workflow-editor/expression-highlight.js';
 	import { typeOver } from '#lib/workflow-editor/parameter.js';
+
+	import TemplateColours from './template-colours.svelte';
 
 	/**
 	 * A text box that may hold an expression: a field's own template, one side
@@ -14,7 +16,15 @@
 	 * functions the server runs. Nothing here evaluates.
 	 *
 	 * A value with line breaks, or a box that asks for `rows`, is a textarea:
-	 * an input would flatten it. It grows with its text up to a limit.
+	 * an input would flatten it. It grows with its text up to a limit, unless
+	 * it was dragged to a height of its own.
+	 *
+	 * An expression is coloured by a copy of the text laid over the box, letter
+	 * on letter, while the box's own text is transparent. So the caret, the
+	 * selection, undo and what a screen reader hears stay the browser's own.
+	 * The copy lines up because it has the box's classes, its text and its
+	 * scroll position, and because a monospace colour changes no width: never
+	 * give a piece a weight or a padding of its own.
 	 */
 	let {
 		id,
@@ -61,6 +71,13 @@
 		ondrop?: (event: DragEvent) => void;
 	} = $props();
 
+	const BOX = 'min-w-0 rounded border border-input bg-background px-1 text-2xs aria-invalid:border-destructive';
+	const LINE = `h-7 ${BOX}`;
+	const AREA = `min-h-7 w-full resize-y py-1 [scrollbar-width:thin] ${BOX}`;
+	/** The box under its coloured copy: only its caret and its selection show. */
+	const UNDER = 'text-transparent caret-foreground';
+	const OVER = 'pointer-events-none absolute inset-0 min-h-0 resize-none border-transparent bg-transparent select-none forced-colors:hidden';
+
 	const fieldID = $props.id();
 	const listID = `suggestions-${fieldID}`;
 
@@ -69,6 +86,15 @@
 	let caret = $state(0);
 	let open = $state(false);
 	let highlighted = $state(0);
+
+	let copy = $state<HTMLElement>();
+	// What the box shows, which is ahead of `value` where the owner stores a
+	// keystroke in another form or not at all.
+	let drawn = $derived(value);
+	// While an input method composes, the browser underlines the text in the
+	// text's own colour, so the box shows it itself.
+	let composing = $state(false);
+	const coloured = $derived(expression && !composing && drawn !== '' && drawn.length <= COLOURED_LENGTH);
 
 	const lines = $derived(value.split('\n').length);
 	const multiline = $derived(rows > 1 || lines > 1);
@@ -83,11 +109,14 @@
 
 	function follow() {
 		caret = control?.selectionStart ?? value.length;
+		// Safari moves a one-line box along with its caret without a scroll event.
+		scrolled();
 	}
 
 	function typed(event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		highlighted = 0;
 		open = true;
+		drawn = event.currentTarget.value;
 		follow();
 		oninput(event);
 		// A typed {{ is closed for the author and the caret put between the
@@ -138,6 +167,19 @@
 		if (decision.action === 'accept') void take(options[decision.index]);
 	}
 
+	/** Keeps the coloured copy at the box's scroll position. */
+	function scrolled() {
+		if (!copy || !control) return;
+		copy.scrollTop = control.scrollTop;
+		copy.scrollLeft = control.scrollLeft;
+	}
+
+	$effect(() => {
+		// Drawn anew, or put back after composing: it starts at the top.
+		void [copy, drawn];
+		scrolled();
+	});
+
 	$effect(() => {
 		if (!shown) return;
 		list?.querySelector(`#${optionID(active)}`)?.scrollIntoView({ block: 'nearest' });
@@ -154,6 +196,9 @@
 			: {}),
 		onkeydown,
 		onbeforeinput,
+		oncompositionstart: () => (composing = true),
+		oncompositionend: () => (composing = false),
+		onscroll: scrolled,
 		onkeyup: follow,
 		onclick: follow,
 		onfocus: () => {
@@ -168,9 +213,17 @@
 
 <div class="relative grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
 	{#if multiline}
-		<textarea bind:this={control} aria-label={label} {value} rows={boxRows} class={cn('min-h-7 min-w-0 resize-y rounded border border-input bg-background px-1 py-1 text-2xs aria-invalid:border-destructive', className)} oninput={typed} {...shared}></textarea>
+		<textarea bind:this={control} aria-label={label} {value} rows={boxRows} style:--box-rows={boxRows} style:--box-max-rows={Math.max(maxRows, rows)} class={cn(AREA, className, coloured && UNDER)} oninput={typed} {...shared}></textarea>
+		{#if coloured}
+			<!-- It scrolls as the box does, so a scrollbar takes the same width from
+			     both, and is out of the tab order, which a scrolling element joins. -->
+			<div bind:this={copy} aria-hidden="true" tabindex="-1" data-template-colours class={cn(AREA, className, OVER, 'overflow-auto wrap-break-word whitespace-pre-wrap')} style:scrollbar-color="transparent transparent"><TemplateColours pieces={templatePieces(drawn)} />{#if drawn.endsWith('\n')}<br />{/if}</div>
+		{/if}
 	{:else}
-		<input bind:this={control} aria-label={label} {value} class={cn('h-7 min-w-0 rounded border border-input bg-background px-1 text-2xs aria-invalid:border-destructive', className)} oninput={typed} {...shared} />
+		<input bind:this={control} aria-label={label} {value} class={cn(LINE, className, coloured && UNDER)} oninput={typed} {...shared} />
+		{#if coloured}
+			<div aria-hidden="true" data-template-colours class={cn(LINE, className, OVER, 'flex items-center')}><div bind:this={copy} class="min-w-0 flex-1 overflow-hidden whitespace-pre"><TemplateColours pieces={templatePieces(drawn)} /><span class="inline-block w-2"></span></div></div>
+		{/if}
 	{/if}
 	{#if shown}
 		<!-- Over what is below rather than pushing it down, and as wide as the
@@ -190,10 +243,31 @@
 					}}
 					onmousemove={() => (highlighted = index)}
 				>
-					<span class="min-w-0 flex-1 truncate">{candidate.insert.trim()}</span>
+					<span class="min-w-0 flex-1 truncate"><TemplateColours pieces={expressionPieces(candidate.insert.trim())} /></span>
 					<span class="shrink-0 font-sans text-muted-foreground">{candidate.detail}</span>
 				</button>
 			{/each}
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* Its rows are its least height, and it grows from there with its text,
+	   wrapped lines included. A height it was dragged to is an inline one, and
+	   wins. The calc adds the box's own padding and border. */
+	textarea {
+		field-sizing: content;
+	}
+	/* The coloured copy is hidden then, and Firefox would keep the box's text
+	   transparent. */
+	@media (forced-colors: active) {
+		textarea,
+		input {
+			color: FieldText;
+		}
+	}
+	textarea:not([style*=' height:']) {
+		min-height: calc(var(--box-rows) * 1lh + 0.5rem + 2px);
+		max-height: calc(var(--box-max-rows) * 1lh + 0.5rem + 2px);
+	}
+</style>

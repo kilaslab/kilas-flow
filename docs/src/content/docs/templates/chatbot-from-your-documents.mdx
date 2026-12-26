@@ -1,0 +1,34 @@
+---
+title: A chatbot that answers from your documents
+description: "Upload a PDF guide or policy, and a chatbot answers customers from what it says."
+workflowTemplate:
+  category: Customer support
+  uses: ["OpenAI"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The documents stay in KilasFlow's own database. You don't need another vector database.
+
+<Template slug="chatbot-from-your-documents" />
+
+## How it works
+
+1. Upload a PDF through the form. Its text is cut into pieces and stored.
+2. A customer asks a question on the chat page.
+3. AI finds the pieces that fit.
+4. It answers from them, or says it doesn't know.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | Make embeddings, AI model, Search embeddings |
+
+- Activate the workflow. The form's address is on the Upload document node, and the chat's on the Customer chat node.
+
+## Limits
+
+- A scanned PDF has no text in it, so it can't be read.
+- A new document is added to the old ones. Turn on **Clear store** on the Store document node to replace them.
+- On PostgreSQL the store needs the pgvector extension.

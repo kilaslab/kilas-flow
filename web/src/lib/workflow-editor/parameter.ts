@@ -18,6 +18,15 @@ export function isExpression(value: unknown): value is ExpressionValue {
 	return object.mode === 'expression' && typeof object.value === 'string';
 }
 
+/**
+ * A value inside a row as the editor's own kind of expression. An n8n import
+ * keeps one there as n8n writes it, text that starts with `=`, and the nodes
+ * read both.
+ */
+export function readMarked(value: unknown): unknown {
+	return typeof value === 'string' && value.startsWith('=') && value.includes('{{') ? { mode: 'expression', value: value.slice(1) } : value;
+}
+
 export function parameterMode(value: unknown): ParameterMode {
 	return isExpression(value) ? 'expression' : 'fixed';
 }
@@ -46,9 +55,10 @@ const STRUCTURED_KINDS = new Set(['json', 'keyValue', 'assignmentCollection', 'c
  * A field's value once its Fixed | Expression switch is flipped.
  *
  * Text goes over as it is. A list or an object goes over as its JSON and is
- * read back from it, so that flipping the switch twice changes nothing; a
- * structured field whose text is no longer JSON has nothing to go back to and
- * is left empty. A number comes back as a number.
+ * read back from it, so that flipping the switch twice changes nothing. Text
+ * that is no longer JSON is kept where the field can show it, as JSON to put
+ * right; any other structured field has nothing to go back to and is left
+ * empty. A number comes back as a number.
  */
 export function flipMode(kind: string, value: unknown): unknown {
 	if (!isExpression(value)) return asExpression(value);
@@ -58,7 +68,7 @@ export function flipMode(kind: string, value: unknown): unknown {
 	try {
 		return JSON.parse(text);
 	} catch {
-		return kind === 'json' ? text : undefined;
+		return kind === 'json' || kind === 'fixedCollection' ? text : undefined;
 	}
 }
 
@@ -188,4 +198,16 @@ export function shownText(value: unknown): string {
 		return isExpression(inner) ? inner.value : shownText(inner);
 	}
 	return String(value);
+}
+
+/**
+ * A stored colour as the `#rrggbb` a colour picker takes: written so, without
+ * the `#`, or as the number Discord counts colours in. Undefined for anything
+ * else, which the text beside the picker still shows.
+ */
+export function pickerColor(value: unknown): string | undefined {
+	if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value <= 0xffffff ? `#${value.toString(16).padStart(6, '0')}` : undefined;
+	if (typeof value !== 'string') return undefined;
+	const digits = value.trim().replace(/^#/, '');
+	return /^[0-9a-f]{6}$/i.test(digits) ? `#${digits.toLowerCase()}` : undefined;
 }

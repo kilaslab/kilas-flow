@@ -18,12 +18,12 @@ These are the parameters of version 2. A key with a dot is an option you add. It
 
 | Field | What it takes |
 | --- | --- |
-| Text to Analyze<br />`inputText` | string<br />The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
+| Text to analyze<br />`inputText` | string<br />The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
 | Options<br />`options` | collection |
-| Sentiment Categories<br />`options.categories` | string, default `Positive, Neutral, Negative`<br />The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
-| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
-| Include Detailed Results<br />`options.includeDetailedResults` | boolean, default `false`<br />Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
-| Enable Auto-Fixing<br />`options.enableAutoFixing` | boolean, default `true`<br />Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
+| Sentiment categories<br />`options.categories` | string, default `Positive, Neutral, Negative`<br />The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
+| System prompt template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
+| Include detailed results<br />`options.includeDetailedResults` | boolean, default `false`<br />Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
+| Enable auto-fixing<br />`options.enableAutoFixing` | boolean, default `true`<br />Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
 
 The default of `options.systemPromptTemplate`:
 

@@ -11,7 +11,8 @@ outside the project has audited it, and it has not been tried with a real screen
 
 | Keys | What they do |
 | --- | --- |
-| Tab, Shift+Tab | Go through the toolbar, the nodes, the connections and the panel |
+| Tab, Shift+Tab | Go through the toolbar, the canvas and the panel |
+| Home, End | Go to the first or the last step |
 | Space on a node, then Enter | Select it, then open it |
 | Arrow keys on a selected node | Move it. With Shift, further |
 | Tab on a selected node, or N | Add a step after it |
@@ -24,9 +25,13 @@ outside the project has audited it, and it has not been tried with a real screen
 | 1, 0, + and - | Show everything, normal size, zoom |
 | ? | The full list |
 
-- On a large workflow, press 1 first. Tab reaches only the nodes in view.
+- On the canvas, Tab follows the workflow: a step, its buttons and connections, what is
+  attached to it, then the next step. Sticky notes come last.
+- To leave a large workflow, press End and then Tab. From a step's panel, Shift+Tab goes back
+  to that step.
 - The arrow keys resize the side panel and the logs while their edge has the focus.
-- **Tidy up** in the zoom controls arranges all nodes.
+- **Tidy up** in the zoom controls arranges all nodes. Undo brings back the old places and
+  the view.
 
 ### Turn off keys of one letter
 
@@ -48,8 +53,8 @@ key**. The browser remembers the choice.
 
 On every change, [axe-core](https://github.com/dequelabs/axe-core) checks the dashboard,
 the editor, a run, the hosted form, the approval page and the hosted chat, in both
-themes. A serious or critical finding fails the build. A second test selects, connects
-and runs nodes with the keyboard alone.
+themes. A serious or critical finding fails the build. Other tests select,
+connect and run nodes with the keyboard alone, and go through a large workflow with Tab.
 
 Not tested:
 

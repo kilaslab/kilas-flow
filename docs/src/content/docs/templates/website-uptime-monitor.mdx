@@ -1,0 +1,45 @@
+---
+title: Watch your websites and hear when one goes down
+description: "Every five minutes the workflow opens your websites. Telegram tells you when one goes down and when it is back."
+workflowTemplate:
+  category: Developers
+  uses: ["Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+You get a message only when something changes, so a long outage is one message.
+
+<Template slug="website-uptime-monitor" />
+
+## How it works
+
+1. Every five minutes, read the list of websites.
+2. Open each address.
+3. Compare the result with the last status.
+4. If it changed, save it and send a message.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Send message |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send message | Chat ID | Your Telegram chat ID |
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### websites
+
+| Column | Type |
+| --- | --- |
+| `url` | Text, unique |
+| `status` | Text |
+
+## Limits
+
+- If the KilasFlow server itself is down, you hear nothing. Run it somewhere other than your websites.

@@ -18,11 +18,11 @@ The editor shows a field when it applies, and a field is required only then.
 | --- | --- |
 | Operation<br />`operation` | options, default `removeDuplicateInputItems`<br />One of `removeDuplicateInputItems`, `removeItemsSeenInPreviousExecutions` or `clearDeduplicationHistory`. |
 | Compare<br />`compare` | options, default `allFields`<br />One of `allFields`, `allFieldsExcept` or `selectedFields`. |
-| Fields to Exclude<br />`fieldsToExclude` | string |
-| Fields to Compare<br />`fieldsToCompare` | string |
-| Keep Items Where<br />`logic` | options, default `removeItemsWithAlreadySeenKeys`<br />One of `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey` or `removeItemsUpToStoredDate`. |
-| Value to Dedupe On<br />`dedupeValue` | string, required<br />An expression giving each item's value, such as `{{ $json.id }}`. An item whose value an earlier run let through is dropped. |
-| Value to Dedupe On<br />`incrementalDedupeValue` | number, required<br />An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept. |
-| Value to Dedupe On<br />`dateDedupeValue` | dateTime, required<br />An expression giving each item's date. Only items dated later than any an earlier run let through are kept. |
+| Fields to exclude<br />`fieldsToExclude` | string |
+| Fields to compare<br />`fieldsToCompare` | string |
+| Keep items where<br />`logic` | options, default `removeItemsWithAlreadySeenKeys`<br />One of `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey` or `removeItemsUpToStoredDate`. |
+| Value to dedupe on<br />`dedupeValue` | string, required<br />What makes two items the same, such as an order number: use an expression to take it from the item. An item whose value an earlier run let through is dropped. |
+| Value to dedupe on<br />`incrementalDedupeValue` | number, required<br />The number to compare: use an expression to take it from the item. Only items with a number higher than any an earlier run let through are kept. |
+| Value to dedupe on<br />`dateDedupeValue` | dateTime, required<br />The date to compare: use an expression to take it from the item. Only items dated later than any an earlier run let through are kept. |
 | Scope<br />`scope` | options, default `node`<br />Node keeps this node's own history. Workflow shares one history with every Remove Duplicates node of the workflow that also uses Workflow. One of `node` or `workflow`. |
-| History Size<br />`historySize` | number, default `10000`<br />How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again. |
+| History size<br />`historySize` | number, default `10000`<br />How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again. |

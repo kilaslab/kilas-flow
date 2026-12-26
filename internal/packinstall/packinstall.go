@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
@@ -224,6 +225,22 @@ func Install(ctx context.Context, target Target, options InstallOptions) (*Insta
 		}
 	}
 	if types != nil {
+		// What loads and still cannot work: the server only logs it for a pack
+		// it finds at boot, so this is the moment to refuse it.
+		issues, err := nodepack.DirIssues(types, []nodepack.PackDir{{Parent: staging, Name: name}})
+		if err != nil {
+			return nil, refuse(KindFailed, "%v", err)
+		}
+		issues = slices.DeleteFunc(issues, func(issue nodepack.Issue) bool { return issue.Warning })
+		if len(issues) > 0 {
+			refused := refuse(KindInvalid, "the pack loads, but part of it cannot work: %s: %s", issues[0].Path, issues[0].Message)
+			for index := range issues {
+				issues[index].File = nodepack.ManifestName
+			}
+			refused.Issues = issues
+
+			return nil, refused
+		}
 		for _, credentialType := range report.Pack.CredentialTypes {
 			if _, known := types.Get(credentialType); !known {
 				report.Warnings = append(report.Warnings, fmt.Sprintf(

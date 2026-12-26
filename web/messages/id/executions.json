@@ -48,6 +48,7 @@
 	"executions_live": "Langsung",
 	"executions_open_workflow": "Buka otomasi",
 	"executions_debug_in_editor": "Debug di editor",
+	"executions_waiting_memory": "Menunggu memori. Proses besar lain sedang memakainya, dan proses ini mulai lagi sendiri setelah mereka selesai.",
 	"executions_waiting_approval": "Menunggu persetujuan",
 	"executions_waiting_approval_body": "Proses ini ditangguhkan dan tidak memegang worker. Buka halaman persetujuan untuk mencatat keputusan, atau hentikan di bawah.",
 	"executions_open_approval_page": "Buka halaman persetujuan",
@@ -69,13 +70,27 @@
 	"executions_node_data": "Data node",
 	"executions_select_node_hint": "Pilih node di kanvas untuk memeriksa data yang diterima dan dihasilkannya.",
 	"executions_node": "Node",
-	"executions_attempt": "Percobaan {count}",
+	"executions_failed_attempts": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} percobaan sebelumnya gagal",
+				"countPlural=other": "{count} percobaan sebelumnya gagal"
+			}
+		}
+	],
 	"executions_node_unreached": "Node ini tidak pernah tercapai, jadi run tidak mencatat data untuknya.",
 	"executions_input": "Input",
 	"executions_output": "Output",
 	"executions_char_count": "{count} karakter",
 	"executions_payload_too_large": "Data ini {count} karakter — terlalu besar untuk dirender tanpa membuat tab macet.",
 	"executions_show_anyway": "Tetap tampilkan",
+	"executions_data_left_out": "{size}, terlalu besar untuk ditampilkan di sini",
+	"executions_data_left_out_body": "Langkah berikutnya tetap menerima semuanya.",
+	"executions_download_run": "Unduh run sebagai JSON",
+	"executions_downloading_run": "Mengunduh…",
+	"executions_download_run_failed": "Run tidak bisa diunduh: {message}",
 	"executions_attachments": "Lampiran",
 	"executions_attachment_item": "item {index}",
 	"executions_unknown_media_type": "tipe tidak diketahui",
@@ -220,6 +235,7 @@
 	"executions_trigger_webhook": "Webhook",
 	"executions_trigger_schedule": "Jadwal",
 	"executions_trigger_poll": "Polling",
+	"executions_trigger_queue": "Antrean pesan",
 	"executions_trigger_host_event": "Event host",
 	"executions_trigger_tool": "Aplikasi atau agent AI",
 	"executions_trigger_subworkflow": "Otomasi lain",
@@ -239,7 +255,7 @@
 	"workflow_runs_open_view": "Buka tampilan otomasi",
 	"executions_custom_data": "Data kustom",
 	"executions_custom_data_placeholder": "kunci=nilai",
-	"executions_custom_data_hint": "Run yang ditandai node Execution Data: kunci=nilai, atau kunci saja untuk nilai apa pun.",
+	"executions_custom_data_hint": "Run dengan label ini: kunci=nilai, atau kunci saja untuk nilai apa pun. Labelnya dari node Execution Data atau dari aplikasi yang memulai run.",
 	"executions_custom_data_invalid_key": "Gunakan kunci=nilai atau kunci, dengan kunci 1 sampai 50 huruf, angka, atau _.",
 	"executions_custom_data_invalid_value": "Nilai yang disimpan paling panjang 255 karakter.",
 	"executions_custom_data_more": "+{count}",

@@ -243,7 +243,7 @@ func TestNativeSupabaseStoreExports(t *testing.T) {
 	metadata, _ := options["metadata"].(map[string]any)
 	rows, _ := metadata["metadataValues"].([]any)
 	if search.Parameters["mode"] != "load" || search.Parameters["prompt"] != "leave" || len(rows) != 2 {
-		t.Fatalf("Get Many exported as %#v", search.Parameters)
+		t.Fatalf("Get many exported as %#v", search.Parameters)
 	}
 	if first, _ := rows[1].(map[string]any); first["name"] != "year" || first["value"] != "2026" {
 		t.Errorf("numeric filter row = %#v, want its text", rows[1])

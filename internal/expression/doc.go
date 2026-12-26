@@ -29,6 +29,7 @@
 // # Roots
 //
 //	$json                     the current item's fields
+//	$binary.data.fileName     the current item's files: name, extension, type and size
 //	$input.item               the item being processed
 //	$input.first()/last()/all()  the items on this node's main input
 //	$input.main[0].field      the port map, which KilasFlow also documents
@@ -36,6 +37,7 @@
 //	$node["Name"].json.field  another node's corresponding output item
 //	$('Name').item            the item of that node this one descends from
 //	$('Name').first()/last()/all()  its items on the output this node is connected to
+//	$('Name').item.binary     any item's files, as $binary has the current one's
 //	$('Name').params          that node's own configuration
 //	$env.KEY                  the allowlisted environment
 //	$execution.id             this execution's identity
@@ -112,7 +114,10 @@
 // Luxon tokens (`yyyy-MM-dd`, `d. MMM. y`), `plus`/`minus` take a duration
 // object (`{days: 1}`) or a number with a unit, and `startOf`/`endOf` take a
 // unit name. They read the workflow's `settings.timezone`, so `$today` is the
-// local calendar day rather than midnight UTC.
+// local calendar day rather than midnight UTC. ISO text without an offset is
+// read in that zone too, and what fromISO, fromMillis, fromSeconds, fromFormat
+// and fromJSDate make is on its clock. What each token renders and how text is read is held to
+// Luxon itself by the tests in luxon_parity_test.go.
 //
 // To an operator a date is what it is in JavaScript. `<`, `>`, `<=`, `>=` and
 // arithmetic read its milliseconds, so `$now > $today` compares and

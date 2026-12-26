@@ -1,0 +1,33 @@
+---
+title: Give Claude or ChatGPT your shop's data
+description: "This workflow is an MCP server. An AI app connected to it can find products and record orders in your PostgreSQL database."
+workflowTemplate:
+  category: AI assistants
+  uses: ["Claude", "ChatGPT", "PostgreSQL"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+You decide which queries it may run. The rest of the database stays closed.
+
+<Template slug="shop-data-for-claude-and-chatgpt" />
+
+## How it works
+
+1. Activate the workflow and copy the MCP address from the Shop MCP node.
+2. Add the address and its token to an AI app that supports MCP.
+3. AI finds products and records orders with the tools you gave it.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Bearer Auth | A token you make up | Shop MCP |
+| PostgreSQL | Address, user and password of the database | Find products, Record order |
+
+- Make a Bearer Auth credential with a long random token and choose it on the Shop MCP node.
+- The queries use a `products` table (`name`, `price`, `stock`) and an `orders` table (`id`, `product`, `quantity`, `customer`). Change the names to match your database.
+
+## Limits
+
+- Not tried with the real Claude or ChatGPT yet, only with an MCP client we wrote for the test.

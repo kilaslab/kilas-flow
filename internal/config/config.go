@@ -4,9 +4,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"reflect"
@@ -23,6 +25,7 @@ import (
 	"github.com/knadh/koanf/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/datetime"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
@@ -71,6 +74,78 @@ type Config struct {
 	AI            AI            `koanf:"ai"`
 	CodingAgent   CodingAgent   `koanf:"codingagent"`
 	Commands      Commands      `koanf:"commands"`
+	MCP           MCP           `koanf:"mcp"`
+
+	// runsSet and poolSet are what an operator set of execution.max_concurrent and
+	// the connections to the database, for LowerRuns.
+	runsSet bool
+	poolSet Database
+}
+
+// MCP configures the address AI agents connect to, /mcp on this server.
+type MCP struct {
+	// Enabled says whether the server answers agents at /mcp.
+	//
+	// An agent reaches nothing there without an API key that has scopes, and
+	// then only what the same key may do through the API. A server that asks
+	// nobody to sign in does not answer agents, whatever this says.
+	Enabled bool `koanf:"enabled"`
+	// OAuth lets an app sign in to /mcp instead of bringing a key, which is the
+	// only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+	// account here opens the app's request in the browser, sees where the answer
+	// goes and chooses what the app may do. Settings lists the connected apps.
+	//
+	// Any app may ask, so the page to do it on is open to whoever can reach this
+	// server. It needs server.public_url with https, or http on localhost.
+	//
+	// Turning it off takes the access of the connected apps away until it is on
+	// again. Settings goes on listing them, so that you can disconnect them.
+	OAuth bool `koanf:"oauth"`
+}
+
+// validateMCPOAuth refuses a sign-in for apps that could not work. All its
+// addresses are made from server.public_url, and what goes through them opens a
+// workspace, so nobody on the way may read it.
+func (c Config) validateMCPOAuth() error {
+	if !c.MCP.OAuth {
+		return nil
+	}
+	if !c.MCP.Enabled {
+		return errors.New("mcp.oauth lets apps sign in to /mcp, which mcp.enabled turns off: turn mcp.enabled on, or mcp.oauth off")
+	}
+	address := strings.TrimSpace(c.Server.PublicURL)
+	if address == "" {
+		return errors.New("mcp.oauth needs server.public_url, the https address apps reach this server at, such as https://flows.example.com")
+	}
+	parsed, err := url.Parse(address)
+	switch {
+	case err != nil:
+		return fmt.Errorf("server.public_url: %w", err)
+	case parsed.Scheme != "https" && !isLoopbackHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url to start with https (http only on localhost), and it is %q", address)
+	// A bare ? or # is no part of what url.Parse returns, and would end up in
+	// the middle of every address made from this one.
+	case strings.Trim(parsed.Path, "/") != "", strings.ContainsAny(address, "?#"):
+		return fmt.Errorf("mcp.oauth needs server.public_url without a path, ? or #, and it is %q", address)
+	case !embed.IsPlainHost(parsed.Host) || isUnspecifiedHost(parsed.Hostname()):
+		return fmt.Errorf("mcp.oauth needs server.public_url with the host name apps reach this server at, such as https://flows.example.com, and it is %q", address)
+	}
+	return nil
+}
+
+// isUnspecifiedHost says whether a host is an address a server listens on and
+// nobody can go to.
+func isUnspecifiedHost(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Server holds HTTP listener settings.
@@ -516,9 +591,19 @@ type OutboundHTTP struct {
 
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
-	// MaxBodyBytes is the largest inbound delivery accepted, in bytes.
+	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
+	// also the largest message a trigger takes from a message broker.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
+	// MaxUploadBytes is the largest request that brings files to an API
+	// endpoint, to a form with a file field, or to a webhook that receives
+	// files, in bytes. The files go to binary storage as they arrive, so they
+	// are not held in memory; the text fields beside them stay within
+	// max_body_bytes, and each file within binary.max_bytes. A request signed with HMAC is held in memory until its
+	// signature is checked, so there the limit is 16 MiB at the most. A value
+	// below max_body_bytes counts as max_body_bytes.
+	// Env: KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES. Default: 33554432 (32 MiB).
+	MaxUploadBytes int64 `koanf:"max_upload_bytes"`
 	// ResponseTimeout bounds one trigger delivery end to end.
 	// Env: KILASFLOW_WEBHOOK_RESPONSE_TIMEOUT. Default: 30s.
 	ResponseTimeout time.Duration `koanf:"response_timeout"`
@@ -542,6 +627,17 @@ type Webhook struct {
 	// there. Zero means the default; a negative value turns the limit off.
 	// Env: KILASFLOW_WEBHOOK_CHAT_CALLER_PER_MINUTE. Default: 30.
 	ChatCallerPerMinute int `koanf:"chat_caller_per_minute"`
+	// MaxStreams is how many event streams one server process holds open, for
+	// every workspace together. An event stream is a browser that waits for
+	// live updates: a Respond to Webhook node opened it, and Send Event nodes
+	// write to it. Each one is a connection and an open file, so raise the
+	// process's limit of open files with this. One more is answered 503.
+	// Env: KILASFLOW_WEBHOOK_MAX_STREAMS. Default: 5000.
+	MaxStreams int `koanf:"max_streams"`
+	// MaxStreamsPerTenant is how many of them one workspace may have in one
+	// server process. One more is answered 429.
+	// Env: KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT. Default: 2000.
+	MaxStreamsPerTenant int `koanf:"max_streams_per_tenant"`
 }
 
 // Metrics configures the opt-in Prometheus endpoint.
@@ -710,7 +806,8 @@ type AI struct {
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs execute at once. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
-	// raises the pool with it; SQLite always writes on one connection.
+	// raises the pool with it; SQLite always writes on one connection. In a
+	// container with less than 128 MiB of memory it is 4 unless it is set.
 	// Env: KILASFLOW_EXECUTION_MAX_CONCURRENT. Default: 10.
 	MaxConcurrent int `koanf:"max_concurrent"`
 	// DefaultTimeout bounds one workflow run end to end, for a workflow that
@@ -753,10 +850,42 @@ type Execution struct {
 	// the background by another are refused, the latter by failing the node
 	// that starts them: schedules, polls (Telegram's included), host events and
 	// runs started from the editor or the API still queue, since nothing would
-	// retry them. The count and the insert are separate statements, so
-	// concurrent deliveries can pass it by a few. Zero turns the bound off.
+	// retry them. A trigger that consumes from a message broker waits instead,
+	// and its messages with the broker. The count and the insert are separate
+	// statements, so concurrent deliveries can pass it by a few. Zero turns the
+	// bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// RunMemoryMB is how much memory, in MiB, the data of large runs may take
+	// together in one process: what their steps put out, which a run keeps until
+	// it ends, the copies made while a step is saved, what a script is handed,
+	// and finished runs that are read back, which wait up to 30 seconds. A step that needs more
+	// than there is at all fails, and names this setting. One that would fit
+	// without the other large runs waits for them, up to two minutes. Runs with
+	// less than 1 MB of data never wait. Zero is 60 percent of the container's
+	// memory limit, less than that below 700 MB (256 MB of 512, 102 of 256, 32 of
+	// 128), or half of the machine's memory where there is no limit.
+	// Env: KILASFLOW_EXECUTION_RUN_MEMORY_MB. Default: 0.
+	RunMemoryMB int `koanf:"run_memory_mb"`
+	// MaxConsumersPerTenant bounds how many triggers of one tenant's active
+	// workflows may hold a connection to a message broker open, in the whole
+	// deployment. The oldest ones have the places; a newer one waits until one
+	// of them is deactivated, and the log names the tenant.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT. Default: 50.
+	MaxConsumersPerTenant int `koanf:"max_consumers_per_tenant"`
+	// MaxConsumers bounds the same connections of one process, over all
+	// tenants. Every trigger past it waits, whichever tenant it belongs to,
+	// for a place or for another process that runs the scheduler.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
+	MaxConsumers int `koanf:"max_consumers"`
+	// ExpressionMemoryMB is how much the texts, lists and objects may take that
+	// one `{{ }}` makes and still holds. An expression past it fails its node.
+	// Its result may take twice as much, because most of that can be the item's
+	// own data. The process takes a few times as much for a moment, so few large
+	// expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+	// memory where that is less.
+	// Env: KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB. Default: 0.
+	ExpressionMemoryMB int `koanf:"expression_memory_mb"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
 	// MaxConcurrent runs of its workers. A request past it waits up to a
@@ -800,11 +929,16 @@ type History struct {
 // Binary are: envKeyToPath treats the first underscore as the section
 // separator, so a two-word section could never be set from the environment.
 type Idempotency struct {
-	// Retention is how long a completed request's key is remembered. Within
-	// it, a retry carrying the same key from the same tenant is answered with
-	// the first request's outcome and repeats no side effect; a key past its
+	// Retention is how long a completed request's key is remembered, by the
+	// management API and by the API endpoints workflows serve. Within it, a
+	// retry carrying the same key from the same tenant is answered with the
+	// first request's outcome and repeats no side effect; a key past its
 	// retention behaves as never seen and the request runs again. Bounded to
 	// between 1m and 720h.
+	//
+	// An API endpoint keeps each answer in the database for as long, up to
+	// 1 MiB of it. Endpoints with many such requests or large answers need the
+	// disk space for that: 10,000 answers of 20 KB a day are about 200 MB.
 	//
 	// If you set execution.retention (default 0, keep everything, so there is
 	// nothing to align with by default), keep this at or below it: a replay of
@@ -916,8 +1050,8 @@ type SQLNodes struct {
 	// anything that is not a regular file, stay refused either way.
 	// Env: KILASFLOW_SQL_SQLITE_UNCONFINED. Default: false.
 	SQLiteUnconfined bool `koanf:"sqlite_unconfined"`
-	// PoolConnections is how many connections the PostgreSQL and Redis nodes
-	// keep open between runs, for each credential. The next node run with the
+	// PoolConnections is how many connections the PostgreSQL, MySQL and Redis
+	// nodes keep open between runs, for each credential. The next node run with the
 	// same credential takes one instead of connecting again, which for a short
 	// query is most of its time.
 	//
@@ -925,11 +1059,12 @@ type SQLNodes struct {
 	// tenth of a second for one to come back before it opens one more, which is
 	// closed again after it. So this is what a credential settles at, and not a
 	// limit on slow statements. Idle connections count toward the database's own
-	// connection limit; when it has none left, they are closed to make room. A
-	// PostgreSQL session is wiped between two runs (settings, roles, locks,
-	// temporary tables), so nothing one run set reaches the next. Workspaces
-	// never share a connection. Zero closes every connection after its run.
-	// MySQL connections are always closed.
+	// connection limit; when it has none left for a run, they are closed to
+	// make room, which does nothing for other programs that use the database. A
+	// PostgreSQL or MySQL session is wiped between two runs (settings, roles,
+	// locks, temporary tables), so nothing one run set reaches the next.
+	// Workspaces never share a connection. Zero closes every connection after
+	// its run.
 	// Env: KILASFLOW_SQL_POOL_CONNECTIONS. Default: 10.
 	PoolConnections int `koanf:"pool_connections"`
 	// PoolIdleTime is how long an unused connection is kept. Every connection
@@ -1251,7 +1386,8 @@ type Code struct {
 
 	// JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
 	// once across the server, and so how many worker processes run them;
-	// more wait their turn. Zero means one per CPU.
+	// more wait their turn. Zero means one per CPU, and in a container with a
+	// memory limit no more than one per 64 MiB of it.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT. Default: 0.
 	JavaScriptMaxConcurrent int `koanf:"javascript_max_concurrent"`
 
@@ -1261,7 +1397,8 @@ type Code struct {
 	// a worker, never the server; on Linux a worker that outgrows this in one
 	// step is stopped by an address-space limit of four times it plus 3 GiB,
 	// or by the kernel, which is asked to choose workers first. Budget up to
-	// javascript_max_concurrent workers of this size. Zero means 1024.
+	// javascript_max_concurrent workers of this size. Zero means 1024, or half
+	// the container's memory limit where that is less.
 	// Env: KILASFLOW_CODE_JAVASCRIPT_HEAP_CEILING_MB. Default: 0.
 	JavaScriptHeapCeilingMB int `koanf:"javascript_heap_ceiling_mb"`
 
@@ -1594,9 +1731,13 @@ func Default() Config {
 		},
 		Webhook: Webhook{
 			MaxBodyBytes:        1 << 20,
+			MaxUploadBytes:      32 << 20,
 			ResponseTimeout:     30 * time.Second,
 			RequireAuth:         false,
 			ChatCallerPerMinute: 30,
+			// Kept equal to eventstream.DefaultStreams and DefaultTenantStreams.
+			MaxStreams:          5000,
+			MaxStreamsPerTenant: 2000,
 		},
 		Metrics: Metrics{
 			Enabled:     false,
@@ -1647,6 +1788,9 @@ func Default() Config {
 			// Deep enough for any burst a sender's retries would also absorb,
 			// shallow enough that a flood drains in well under a minute.
 			MaxQueuedPerTenant: 10000,
+			// Kept equal to consumer.DefaultPerTenant and DefaultPerProcess.
+			MaxConsumersPerTenant: 50,
+			MaxConsumers:          1000,
 			// Kept equal to engine.DefaultFastConcurrency. A fast run spends
 			// its time waiting for a database, so more than there are cores.
 			FastConcurrency: 32,
@@ -1729,6 +1873,7 @@ func Default() Config {
 			MaxProcesses:   16,
 			MaxOutputBytes: 4 << 20,
 		},
+		MCP: MCP{Enabled: true},
 		Commands: Commands{
 			Mode:           CommandsAuto,
 			Root:           "./data/commands",
@@ -1819,6 +1964,9 @@ func load(path string, mustExist bool) (Config, error) {
 		return Config{}, fmt.Errorf("load defaults: %w", err)
 	}
 
+	// Out of the defaults, so that a number somebody set can be told from the default.
+	k.Delete("execution.max_concurrent")
+
 	fileRead := false
 	if path != "" {
 		err := k.Load(file.Provider(path), yaml.Parser())
@@ -1867,6 +2015,10 @@ func load(path string, mustExist bool) (Config, error) {
 	// After the merge rather than before it, so an operator who raises only
 	// execution.max_concurrent sees the pool follow without also having to
 	// know that it exists.
+	cfg.poolSet = Database{Driver: cfg.Database.Driver, MaxOpenConns: cfg.Database.MaxOpenConns, MaxIdleConns: cfg.Database.MaxIdleConns}
+	if cfg.runsSet = k.Exists("execution.max_concurrent"); !cfg.runsSet {
+		cfg.Execution.MaxConcurrent = Default().Execution.MaxConcurrent
+	}
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
 	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
 
@@ -1876,6 +2028,18 @@ func load(path string, mustExist bool) (Config, error) {
 
 	warnUnknownKeys(cfg, fileKeys, suppliedBy, path, fileRead)
 	return cfg, nil
+}
+
+// LowerRuns has at most this many runs work at once, unless a number was set, and
+// the database pool follow where that was left open too. It reports whether that
+// changed anything.
+func (c *Config) LowerRuns(most int) bool {
+	if c.runsSet || c.Execution.MaxConcurrent <= most {
+		return false
+	}
+	c.Execution.MaxConcurrent = most
+	c.Database.MaxOpenConns, c.Database.MaxIdleConns = c.poolSet.PoolSize(most)
+	return true
 }
 
 // envValue maps one environment variable to a koanf path and value.
@@ -1966,16 +2130,25 @@ const (
 	// workflowEnvPrefix opens the allowlist behind the $env expression root;
 	// workflowEnvironment in cmd/kilasflow reads it.
 	workflowEnvPrefix = "KILASFLOW_WORKFLOW_ENV_"
-	// cliURLVar and cliTokenVar are what the kilasflow CLI reads instead of a
-	// flag (internal/cli). It is the same binary as the server, so a shell or a
-	// container that configures both sets them in the server's environment too.
-	cliURLVar   = "KILASFLOW_URL"
-	cliTokenVar = "KILASFLOW_TOKEN"
 	// externalSecretTokenPrefix is where a secret binding's manager token
 	// lives; internal/credentials reads it as BindingTokenEnvPrefix, and a
 	// test keeps the two equal.
 	externalSecretTokenPrefix = "KILASFLOW_EXTERNAL_SECRET_TOKEN_"
 )
+
+// cliVariables are what the kilasflow CLI reads instead of a flag
+// (internal/cli), `mcp serve --http` included. It is the same binary as the
+// server, so a shell or a container that configures both sets them in the
+// server's environment too. A test keeps them equal to what the CLI reads.
+var cliVariables = map[string]bool{
+	"KILASFLOW_URL":       true,
+	"KILASFLOW_TOKEN":     true,
+	"KILASFLOW_MCP_TOKEN": true,
+}
+
+// makeDevVariable is the port `make dev` runs the editor's own server on. The
+// Makefile exports it, so the server beside it has it as well.
+const makeDevVariable = "KILASFLOW_WEB_PORT"
 
 // composeVariables are what this repository's Compose files read from .env for
 // themselves: the image, the port on the host, the PostgreSQL container's
@@ -1996,8 +2169,9 @@ var composeVariables = map[string]bool{
 
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
-// workflow variable, a secret binding's manager token, or one of the CLI's two.
-// The Compose files' own variables count too: Compose has read them.
+// workflow variable, a secret binding's manager token, or one of the CLI's. The
+// variables of the Compose files and of `make dev` count too: those have read
+// them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
 // does — the setting was pointed elsewhere — is ignored now, and says so.
@@ -2005,7 +2179,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar || composeVariables[variable]
+		cliVariables[variable] || composeVariables[variable] || variable == makeDevVariable
 }
 
 // variablesNamedByConfig returns the environment variables the configuration
@@ -2189,12 +2363,27 @@ func (c Config) Validate() error {
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
 		return err
 	}
+	if err := c.validateMCPOAuth(); err != nil {
+		return err
+	}
+
+	// Zero is the default. A negative limit is a mistake, and taken for the
+	// default it would let in what somebody meant to keep out.
+	if c.Webhook.MaxUploadBytes < 0 {
+		return fmt.Errorf("webhook.max_upload_bytes %d must not be negative", c.Webhook.MaxUploadBytes)
+	}
 
 	// Negative is off and zero the default, so only a number past the ceiling
 	// is refused: it is not a limit anyone meant, and it would never refuse.
 	if c.Webhook.ChatCallerPerMinute > rateLimitPerMinuteCeiling {
 		return fmt.Errorf("webhook.chat_caller_per_minute %d must be at most %d (negative turns it off)",
 			c.Webhook.ChatCallerPerMinute, rateLimitPerMinuteCeiling)
+	}
+	if c.Webhook.MaxStreams < 1 || c.Webhook.MaxStreams > maxStreamsCeiling {
+		return fmt.Errorf("webhook.max_streams %d must be between 1 and %d", c.Webhook.MaxStreams, maxStreamsCeiling)
+	}
+	if c.Webhook.MaxStreamsPerTenant < 1 || c.Webhook.MaxStreamsPerTenant > maxStreamsCeiling {
+		return fmt.Errorf("webhook.max_streams_per_tenant %d must be between 1 and %d", c.Webhook.MaxStreamsPerTenant, maxStreamsCeiling)
 	}
 
 	if err := validateTablePrefix(c.Database.TablePrefix); err != nil {
@@ -2249,8 +2438,19 @@ func (c Config) Validate() error {
 	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
 		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
 	}
+	if c.Execution.ExpressionMemoryMB < 0 || c.Execution.ExpressionMemoryMB > 4096 {
+		return fmt.Errorf("execution.expression_memory_mb %d must be between 0 and 4096; zero follows the server's memory", c.Execution.ExpressionMemoryMB)
+	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
+	}
+
+	if c.Execution.RunMemoryMB < 0 {
+		return fmt.Errorf("execution.run_memory_mb %d must not be negative; zero takes the default from the server's memory", c.Execution.RunMemoryMB)
+	}
+
+	if c.Execution.MaxConsumersPerTenant < 1 || c.Execution.MaxConsumers < 1 {
+		return fmt.Errorf("execution.max_consumers_per_tenant and execution.max_consumers must be at least 1; to offer no trigger that consumes from a message broker, name its node type in nodes.deny")
 	}
 
 	// A zero or negative datastore bound refuses every write it gates, which
@@ -2308,7 +2508,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("code.javascript_max_concurrent %d must not be negative; zero means one per CPU", c.Code.JavaScriptMaxConcurrent)
 	}
 	if c.Code.JavaScriptHeapCeilingMB < 0 {
-		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means 1024", c.Code.JavaScriptHeapCeilingMB)
+		return fmt.Errorf("code.javascript_heap_ceiling_mb %d must not be negative; zero means the default", c.Code.JavaScriptHeapCeilingMB)
 	}
 	if err := validateJavaScriptWorkerUser(c.Code); err != nil {
 		return err
@@ -2420,6 +2620,9 @@ func (c Config) Validate() error {
 	}
 	return nil
 }
+
+// maxStreamsCeiling is more event streams than one process can have open files.
+const maxStreamsCeiling = 1_000_000
 
 // rateLimitPerMinuteCeiling is the highest allowance a rate accepts. A number
 // above it is not a rate limit anyone meant to configure, and reading it as

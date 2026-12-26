@@ -24,9 +24,9 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 
@@ -157,8 +157,8 @@ type Guard struct {
 	// SQLite confines SQLite credential files to one directory per tenant, or
 	// disables them. The zero value disables them; see SQLiteFiles.
 	SQLite SQLiteFiles
-	// Pool keeps PostgreSQL connections open between node runs. Nil opens one
-	// for each run and closes it after.
+	// Pool keeps PostgreSQL and MySQL connections open between node runs. Nil
+	// opens one for each run and closes it after.
 	Pool *Pool
 	// Tenant is the tenant the credential being opened belongs to, set per
 	// call with ForTenant. A confined SQLite path is relative to this
@@ -342,10 +342,12 @@ type Connection struct {
 	pool   *Pool
 	key    poolKey
 	server string
+	user   string
 	opened time.Time
-	// session is the driver's connection the pool cares for. database/sql may
-	// replace it behind the handle, and what replaced it was never reset.
-	session *pgx.Conn
+	// session is the driver's connection the pool cares for, and postgres the
+	// same one for readInOneTrip.
+	session  session
+	postgres *pgx.Conn
 	// unclean says the run left something no reset removes.
 	unclean bool
 	// used says the run sent something the session may have to be reset for,
@@ -353,6 +355,9 @@ type Connection struct {
 	used bool
 	// described is what the server said about the queries readInOneTrip sent.
 	described map[string]describedRead
+	// shared is the transaction this connection was lent by, which several
+	// node runs work in one after the other.
+	shared *Shared
 }
 
 // Close ends the run's use of the connection: it is closed, or cleaned and
@@ -360,6 +365,11 @@ type Connection struct {
 // Every Open must be paired with one.
 func (connection *Connection) Close() error {
 	if connection == nil || connection.db == nil {
+		return nil
+	}
+	if connection.shared != nil {
+		connection.db = nil
+		connection.shared.leave()
 		return nil
 	}
 	if connection.pool != nil && !connection.unclean {
@@ -370,7 +380,7 @@ func (connection *Connection) Close() error {
 		returned.pool.give(&returned)
 		return nil
 	}
-	err := connection.db.Close()
+	err := connection.end()
 	if pool := connection.pool; pool != nil {
 		connection.pool = nil
 		pool.leave(connection.key)
@@ -378,8 +388,12 @@ func (connection *Connection) Close() error {
 	return err
 }
 
-// Open builds a connection from credential fields.
+// Open builds a connection from credential fields. Under the context of a
+// transaction on the same database and login it answers with that one's.
 func Open(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
+	if shared := sharedFrom(ctx); shared != nil && shared.key == sharedKey(driver, fields, guard) {
+		return shared.join(ctx)
+	}
 	if driver == DriverSQLite {
 		// Opened and pinged together under a deadline the driver cannot
 		// ignore: see openSQLite.
@@ -393,7 +407,7 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		}
 		return &Connection{db: db, driver: driver, dialect: guardDialect(driver)}, nil
 	}
-	if driver != DriverPostgres || guard.Pool == nil {
+	if guard.Pool == nil {
 		return openConnection(ctx, driver, fields, guard)
 	}
 	key := guard.Pool.key(driver, fields, guard)
@@ -405,45 +419,51 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 			guard.Pool.leave(key)
 		}
 	}()
-	connection, err := guard.Pool.open(ctx, key, fields, guard)
+	connection, err := guard.Pool.open(ctx, driver, key, fields, guard)
 	opened = err == nil
 	return connection, err
 }
 
 // open answers with an idle connection, or a new one that the pool keeps when
 // its run is done.
-func (pool *Pool) open(ctx context.Context, key poolKey, fields map[string]string, guard Guard) (*Connection, error) {
+func (pool *Pool) open(ctx context.Context, driver Driver, key poolKey, fields map[string]string, guard Guard) (*Connection, error) {
 	if waiting := pool.take(ctx, key); waiting != nil {
 		return waiting, nil
 	}
-	server := net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
-	connection, err := openConnection(ctx, DriverPostgres, fields, guard)
-	for try := 0; try < poolRoomTries && serverFull(err); try++ {
-		if returned := pool.makeRoom(ctx, key, server); returned != nil {
+	server := string(driver) + " " + net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
+	connection, err := openConnection(ctx, driver, fields, guard)
+	for range poolRoomTries {
+		full, onlyUser := serverFull(err)
+		if !full {
+			break
+		}
+		of := ""
+		if onlyUser {
+			of = fields["user"]
+		}
+		if returned := pool.makeRoom(ctx, key, server, of); returned != nil {
 			return returned, nil
 		}
-		connection, err = openConnection(ctx, DriverPostgres, fields, guard)
+		connection, err = openConnection(ctx, driver, fields, guard)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := connection.withSession(ctx, func(session *pgx.Conn) error {
-		connection.session = session
-		return nil
-	}); err != nil {
+	if err := connection.keepable(ctx); err != nil {
 		_ = connection.db.Close()
-		return nil, fmt.Errorf("connect to %s database: %w", DriverPostgres, err)
+		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
 	}
-	connection.pool, connection.key, connection.server, connection.opened = pool, key, server, pool.now()
+	// The pool ends it between two runs. database/sql would end it between two
+	// statements of one, and the second would go to a session without the lock
+	// or the temporary table of the first.
+	connection.db.SetConnMaxLifetime(0)
+	connection.pool, connection.key, connection.opened = pool, key, pool.now()
+	connection.server, connection.user = server, fields["user"]
 	return connection, nil
 }
 
-// serverFull reports PostgreSQL's too_many_connections, for the server or for
-// the role.
-func serverFull(err error) bool {
-	var refusal *pgconn.PgError
-	return errors.As(err, &refusal) && refusal.Code == "53300"
-}
+// connectionLife ends a connection that no pool looks after.
+var connectionLife = 5 * time.Minute
 
 // openConnection dials a new connection.
 func openConnection(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
@@ -454,7 +474,7 @@ func openConnection(ctx context.Context, driver Driver, fields map[string]string
 	// One connection per node run keeps transaction scope obvious.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxLifetime(connectionLife)
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
@@ -956,7 +976,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	// place before the driver and every path — query, execute, batch,
 	// transaction — has to be closed for any of them to mean anything. A
 	// second statement smuggled past a node-level check would still run.
-	if err := sqlguard.Check(connection.dialect, statement); err != nil {
+	if err := connection.check(statement); err != nil {
 		return Result{}, err
 	}
 	if limits.Timeout <= 0 {
@@ -970,19 +990,26 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	defer cancel()
 
 	result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows, tablesOnly)
-	if err == nil || queryCtx.Err() != nil {
+	if err == nil || queryCtx.Err() != nil || runmemory.Refused(err) {
 		return result, err
 	}
 	if tablesOnly {
 		return Result{}, fmt.Errorf("%w: %w", ErrMayAct, err)
 	}
 	connection.sends(statement)
-	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
+	err = connection.once(queryCtx, func(on statements) error {
+		rows, err := on.QueryContext(queryCtx, statement, parameters...)
+		if err != nil {
+			return fmt.Errorf("query failed: %w", answered(err))
+		}
+		defer rows.Close()
+		result, err = scanRows(ctx, rows, limits.MaxRows)
+		return err
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("query failed: %w", answered(err))
+		return Result{}, err
 	}
-	defer rows.Close()
-	return scanRows(rows, limits.MaxRows)
+	return result, nil
 }
 
 // unresettable are the calls whose effect a session cannot be rid of. A setting
@@ -994,6 +1021,9 @@ var unresettable = regexp.MustCompile(`(?i)set_config|setseed`)
 // that Close ends the connection. A function that makes the same call inside
 // is not seen: what it set is then reset, to empty text.
 func (connection *Connection) sends(statement string) {
+	if connection.shared != nil {
+		connection = connection.shared.connection
+	}
 	connection.used = true
 	if connection.pool != nil && unresettable.MatchString(statement) {
 		connection.unclean = true
@@ -1006,13 +1036,14 @@ func (connection *Connection) sends(statement string) {
 // row coming back out of a transaction is normalized exactly like one coming
 // back out of a query — a driver value that became a string on one path and
 // base64 on the other would be a difference nobody could explain.
-func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
+func scanRows(ctx context.Context, rows *sql.Rows, maxRows int) (Result, error) {
 	columns, err := rows.Columns()
 	if err != nil {
 		return Result{}, fmt.Errorf("read columns: %w", err)
 	}
 
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: columnTypeNames(rows, columns)}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.Next() {
 		if len(result.Rows) >= maxRows {
 			result.Truncated = true
@@ -1029,6 +1060,9 @@ func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
 		row := make(map[string]any, len(columns))
 		for index, column := range columns {
 			row[column] = normalize(values[index])
+		}
+		if err := gatherer.Add(runmemory.Size(row)); err != nil {
+			return Result{}, err
 		}
 		result.Rows = append(result.Rows, row)
 	}
@@ -1071,7 +1105,7 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	if strings.TrimSpace(statement) == "" {
 		return Result{}, fmt.Errorf("statement is required")
 	}
-	if err := sqlguard.Check(connection.dialect, statement); err != nil {
+	if err := connection.check(statement); err != nil {
 		return Result{}, err
 	}
 	if limits.Timeout <= 0 {
@@ -1081,9 +1115,14 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	defer cancel()
 
 	connection.sends(statement)
-	outcome, err := connection.db.ExecContext(executeCtx, statement, parameters...)
-	if err != nil {
-		return Result{}, fmt.Errorf("statement failed: %w", answered(err))
+	var outcome sql.Result
+	if err := connection.once(executeCtx, func(on statements) (err error) {
+		if outcome, err = on.ExecContext(executeCtx, statement, parameters...); err != nil {
+			return fmt.Errorf("statement failed: %w", answered(err))
+		}
+		return nil
+	}); err != nil {
+		return Result{}, err
 	}
 	affected, err := outcome.RowsAffected()
 	if err != nil {
@@ -1131,7 +1170,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 		// succeeds, executing it runs both, and an ATTACH done that way stays
 		// on the connection afterwards. So this path needs the same check as
 		// the unprepared one.
-		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
+		if err := connection.check(statement.SQL); err != nil {
 			return nil, fmt.Errorf("item %d: %w", index+1, err)
 		}
 		connection.sends(statement.SQL)
@@ -1144,7 +1183,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 	// Rollback, which can wait for good on a statement whose driver panicked.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	tx, err := connection.db.BeginTx(ctx, nil)
+	tx, err := connection.begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
@@ -1213,7 +1252,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 	// Checked before BEGIN rather than per statement inside it, so a refusal
 	// does not leave a transaction open that has to be rolled back to say no.
 	for index, statement := range statements {
-		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
+		if err := connection.check(statement.SQL); err != nil {
 			return nil, fmt.Errorf("statement %d: %w", index+1, err)
 		}
 		connection.sends(statement.SQL)
@@ -1226,7 +1265,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 	txCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
-	tx, err := connection.db.BeginTx(txCtx, nil)
+	tx, err := connection.begin(txCtx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
@@ -1289,14 +1328,14 @@ type Statement struct {
 // that were read, which is the same thing unless MaxRows stopped the read — and
 // that case sets Truncated, so the partial count is never presented as a whole
 // one.
-func returningStatement(ctx context.Context, tx *sql.Tx, statement Statement, maxRows int) (Result, error) {
+func returningStatement(ctx context.Context, tx statements, statement Statement, maxRows int) (Result, error) {
 	rows, err := tx.QueryContext(ctx, statement.SQL, statement.Parameters...)
 	if err != nil {
 		return Result{}, err
 	}
 	defer rows.Close()
 
-	result, err := scanRows(rows, maxRows)
+	result, err := scanRows(ctx, rows, maxRows)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1349,6 +1388,10 @@ func normalize(value any) any {
 func Sanitize(err error) error {
 	if err == nil {
 		return nil
+	}
+	if runmemory.Refused(err) {
+		// It is this server's own, and the engine has to know it.
+		return err
 	}
 	message := err.Error()
 	for _, scheme := range []string{"postgres://", "postgresql://", "mysql://"} {

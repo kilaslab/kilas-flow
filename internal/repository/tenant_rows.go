@@ -134,13 +134,15 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		{table: "endpoint_keys", model: &endpointKeyModel{}},
 		// Which routes its API's callers called and how that went.
 		{table: "endpoint_requests", model: &endpointRequestModel{}},
+		{table: "endpoint_request_gaps", model: &endpointRequestGapModel{}},
 	})
 }
 
 // PurgeDefinitions deletes what the tenant authored: its secret bindings, its
 // credentials and their audit trail, every workflow version and publish event,
 // the workflows' static data, tag index, host metadata and stored agent
-// conversations, and the workflows themselves.
+// conversations, the answers its API's callers got, and the workflows
+// themselves.
 //
 // Workflows go last and are hard-deleted. workflowModel carries
 // gorm.DeletedAt, so an ordinary Delete stamps the row and reports one row
@@ -163,6 +165,8 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		// The workflows' agent conversations: what the tenant's end users
 		// said to its agents, which a deletion request covers first of all.
 		{table: "chat_memory_messages", model: &chatMemoryMessageModel{}},
+		// What the tenant's API answered its callers, kept for their retries.
+		{table: "endpoint_answers", model: &endpointAnswerModel{}},
 		{table: "workflows", model: &workflowModel{}, unscoped: true},
 		// The tenant's outbound events, queued and delivered alike: a deleted
 		// tenant is owed no notification, and its delivery log goes with it.
@@ -223,21 +227,23 @@ func (purger *GORMTenantPurger) PurgeVectors(ctx context.Context, tenant TenantS
 	return removed, nil
 }
 
-// PurgeIdentity deletes the tenant's API keys, its accounts and then the
-// tenant row itself.
+// PurgeIdentity deletes the tenant's API keys, the apps signed in to it, its
+// accounts and then the tenant row itself.
 //
 // The order is forced: users and api_keys reference tenants ON DELETE RESTRICT,
 // so the tenant row can only be the last thing to go. After this the tenant id
 // names nothing, which is what makes a second purge a no-op rather than an
 // error.
 func (purger *GORMTenantPurger) PurgeIdentity(ctx context.Context, tenant TenantScope) (map[string]int64, error) {
-	removed := zeroed([]string{"api_keys", "users", "tenants"})
+	removed := zeroed([]string{"api_keys", "oauth_tokens", "oauth_grants", "users", "tenants"})
 	err := purger.transaction(ctx, tenant, func(tx *gorm.DB, tenantID string) error {
 		for _, step := range []struct {
 			table string
 			model any
 		}{
 			{"api_keys", &apiKeyModel{}},
+			{"oauth_tokens", &oauthTokenModel{}},
+			{"oauth_grants", &oauthGrantModel{}},
 			{"users", &userModel{}},
 		} {
 			deleted := tx.Where("tenant_id = ?", tenantID).Delete(step.model)

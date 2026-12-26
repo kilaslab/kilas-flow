@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 const (
@@ -73,6 +74,45 @@ func TestAnExtractorsFlatExampleOrSchemaBecomesItsAttributes(t *testing.T) {
 	}
 }
 
+// n8n leaves an attribute's Required out of the file while it is off, so a row
+// that says nothing about it is an optional one. Here every attribute is
+// required, and an export says so.
+func TestAnExtractorsOptionalAttributesAreReported(t *testing.T) {
+	t.Parallel()
+	imported, own := importOne(t, extractorType, 1.2, `{"text":"x","attributes":{"attributes":[
+	  {"name":"id","required":true},{"name":"paid","type":"boolean"},{"name":"note","required":false}]}}`)
+	if len(own.Unsupported) != 1 || own.Unsupported[0].Severity != n8n.SeverityLossy || own.Unsupported[0].Field != "attributes.attributes[1].required" ||
+		!strings.Contains(own.Unsupported[0].Reason, `"paid"`) || !strings.Contains(own.Unsupported[0].Reason, `"note"`) ||
+		strings.Contains(own.Unsupported[0].Reason, `"id"`) {
+		t.Errorf("issues = %+v, want one lossy one that names paid and note", own.Unsupported)
+	}
+	exported, err := n8n.Export(workflow.Document{SchemaVersion: 1, Name: "x", Nodes: []workflow.Node{imported}}, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, _ := exportedNode(t, exported.Document, imported.Name).Parameters["attributes"].(map[string]any)
+	rows, _ := held["attributes"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("attributes = %#v, want three rows", held)
+	}
+	// The note is about that setting alone: an expression lost beside it, or a
+	// date, still has a line of its own.
+	_, own = importOne(t, extractorType, 1.2, `{"text":"x","attributes":{"attributes":[{"name":"day","type":"date"},{"name":"={{ $json.n }}"}]}}`)
+	fields := map[string]n8n.IssueSeverity{}
+	for _, issue := range own.Unsupported {
+		fields[issue.Field] = issue.Severity
+	}
+	want := map[string]n8n.IssueSeverity{"attributes.attributes[0].type": n8n.SeverityLossy, "attributes.attributes[0].required": n8n.SeverityLossy, "attributes.attributes[1].name": n8n.SeverityBlocking}
+	if !reflect.DeepEqual(fields, want) {
+		t.Errorf("issues = %+v, want one on each of %v", own.Unsupported, want)
+	}
+	for _, row := range rows {
+		if row.(map[string]any)["required"] != true {
+			t.Errorf("row = %#v, want it required, as it is here", row)
+		}
+	}
+}
+
 // Any other shape is refused by name, and the list left over from another
 // setting does not stand in for it.
 func TestAnExtractorsOtherShapesAreRefused(t *testing.T) {
@@ -120,7 +160,7 @@ func TestCategoriesAndAttributesAreFixedValues(t *testing.T) {
 	}{
 		"category":    {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"={{ 'sales' }}","description":"=asks a price"},{"category":"={{ $json.c }}"}]}}`, "categories.categories[1].category", "categories", map[string]any{"category": "sales", "description": "asks a price"}},
 		"description": {classifierType, `{"inputText":"x","categories":{"categories":[{"category":"=sales"},{"category":"b","description":"={{ $json.d }}"}]}}`, "categories.categories[1].description", "categories", map[string]any{"category": "sales"}},
-		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string"},{"name":"={{ $json.n }}"}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string"}},
+		"attribute":   {extractorType, `{"text":"x","attributes":{"attributes":[{"name":"=city","type":"string","required":true},{"name":"={{ $json.n }}","required":true}]}}`, "attributes.attributes[1].name", "attributes", map[string]any{"name": "city", "type": "string"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -12,10 +12,10 @@ offers it to the model.
 
 Start the workflow with a **Tool Trigger** and fill in three things:
 
-- **Tool Name**, such as `check_order_status`. Use small letters, numbers and
+- **Tool name**, such as `check_order_status`. Use small letters, numbers and
   underscores, and start with a letter. If two active workflows would have the same name,
   activating the second answers `409`.
-- **When to Use It**. The model decides from this text. Say what the tool does and when
+- **When to use it**. The model decides from this text. Say what the tool does and when
   it applies.
 - **Inputs**. Each has a name, a type (text, number, whole number, yes or no) and a
   description. It can be required, or limited to a list of choices.
@@ -121,6 +121,10 @@ input. Otherwise one customer can ask for another's data.
 
 KilasFlow does not check `context` and stores it with the run, so send only what the
 workflow needs.
+
+To see in the run history who each call was about, send `customData` beside them, such as
+`{ customer: contact.name }`. These are [labels on the
+run](/concepts/execution-model/#custom-execution-data), which the workflow does not see.
 
 ### Retries and slow workflows
 

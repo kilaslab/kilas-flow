@@ -46,9 +46,11 @@ const RUN_COVERAGE = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	'kilasflow.sendEvent@1',
 	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
 	'kilasflow.sqlite@1',
+	'kilasflow.databaseTransaction@1',
 	'kilasflow.code@1',
 	'kilasflow.jsCode@1',
 	'kilasflow.calculator@1',
@@ -207,6 +209,9 @@ const EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// RabbitMQ and Kafka are dialled the same way.
+	'kilasflow.rabbitmqTrigger@1': 'needs a live RabbitMQ server; covered in nodes/rabbitmq_run_test.go and cmd/kilasflow/rabbitmq_kill_test.go',
+	'kilasflow.kafkaTrigger@1': 'needs a live Kafka cluster; covered in nodes/kafka_run_test.go and cmd/kilasflow/kafka_kill_test.go',
 	// OpenWeatherMap calls api.openweathermap.org only, which the loopback
 	// stub cannot stand in for. Its Go tests run it against an in-process
 	// stand-in, one of them on an imported n8n workflow through the engine;
@@ -336,6 +341,7 @@ interface SpecNode {
 	position?: { x: number; y: number };
 	parameters?: Record<string, unknown>;
 	credentials?: Record<string, string>;
+	settings?: Record<string, unknown>;
 }
 
 function node(
@@ -826,6 +832,36 @@ test('http, sqlite, code, calculator, date-time and wait run against the stub', 
 	const sqliteRecord = await runToSuccess(server.baseURL, sqliteId);
 	expect(itemJson(sqliteRecord, 'db')).toMatchObject({ one: 1 });
 	expect(existsSync(join(server.sqliteRoot, 'default', 'node-coverage.db'))).toBe(true);
+
+	// Database Transaction saves what its steps did together: here two rows,
+	// and none of the two when the second one is refused.
+	const transaction = (rows: string, second: string) =>
+		createWorkflow(
+			server.baseURL,
+			'Coverage Transaction',
+			[
+				manual(),
+				node('create', 'Create', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: 'CREATE TABLE IF NOT EXISTS kept (id INTEGER PRIMARY KEY)' }, { sqlite: sqliteCredential }),
+				{
+					...node('tx', 'Transaction', 'kilasflow.databaseTransaction', 1, { database: 'sqlite' }, { sqlite: sqliteCredential }),
+					settings: { onError: 'continueErrorOutput' }
+				},
+				node('one', 'One', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: `INSERT INTO kept VALUES (${rows})` }, { sqlite: sqliteCredential }),
+				node('two', 'Two', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: `INSERT INTO kept VALUES (${second})` }, { sqlite: sqliteCredential }),
+				node('count', 'Count', 'kilasflow.sqlite', 1, { operation: 'query', statement: 'SELECT count(*) AS kept FROM kept' }, { sqlite: sqliteCredential })
+			],
+			[
+				conn('c1', 'manual', 'main', 'create', 'main'),
+				conn('c2', 'create', 'main', 'tx', 'main'),
+				conn('c3', 'tx', 'loop', 'one', 'main'),
+				conn('c4', 'one', 'main', 'two', 'main'),
+				conn('c5', 'two', 'main', 'tx', 'main'),
+				conn('c6', 'tx', 'done', 'count', 'main'),
+				conn('c7', 'tx', 'error', 'count', 'main')
+			]
+		);
+	expect(itemJson(await runToSuccess(server.baseURL, await transaction('1', '2')), 'count')).toMatchObject({ kept: 2 });
+	expect(itemJson(await runToSuccess(server.baseURL, await transaction('3', '1')), 'count')).toMatchObject({ kept: 2 });
 
 	// Code runs its Go snippet in the sandbox and passes items through.
 	const codeId = await createWorkflow(
@@ -1718,4 +1754,53 @@ test('an API endpoint answers at its /endpoints address from its Respond node', 
 	const wrongMethod = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}`, { method: 'DELETE' });
 	expect(wrongMethod.status).toBe(405);
 	expect(wrongMethod.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+});
+
+test('a Send Event node reaches a caller connected to an event stream', async ({ server }) => {
+	const create = async (name: string, path: string, nodes: any[]) => {
+		const all = [node('endpoint', 'Endpoint', 'kilasflow.apiEndpoint', 1, { method: 'GET', version: 'v1', path }), ...nodes];
+		const id = await createWorkflow(
+			server.baseURL,
+			name,
+			all,
+			nodes.map((next, index) => conn(`c${index}`, all[index].id, 'main', next.id, 'main'))
+		);
+		await api(server.baseURL, 'POST', `/workflows/${id}/activate`, undefined, 200);
+		const listed = await api(server.baseURL, 'GET', '/endpoints', undefined, 200);
+		return listed.items.find((item: any) => item.workflowId === id).url;
+	};
+	const channel = { mode: 'expression', value: 'orders-{{ $json.params.id }}' };
+	const listen = await create('Coverage Event Stream', '/orders/:id/events', [
+		node('open', 'Open', 'kilasflow.respondToWebhook', 1, { respondWith: 'eventStream', channel, firstEvent: 'connected' })
+	]);
+	const ship = await create('Coverage Send Event', '/orders/:id/ship', [
+		node('send', 'Send', 'kilasflow.sendEvent', 1, {
+			channel,
+			eventName: 'order',
+			send: 'json',
+			json: { mode: 'expression', value: '{{ { id: $json.params.id, status: "shipped" } }}' }
+		}),
+		node('done', 'Done', 'kilasflow.respondToWebhook', 1, { respondWith: 'noData' })
+	]);
+
+	const leave = new AbortController();
+	const stream = await fetch(server.baseURL + listen.replace(':id', '7'), { signal: leave.signal });
+	expect(stream.status).toBe(200);
+	expect(stream.headers.get('content-type')).toContain('text/event-stream');
+	const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+	let heard = '';
+	const until = async (text: string) => {
+		while (!heard.includes(text)) {
+			const { value, done } = await reader.read();
+			if (done) throw new Error(`the stream ended after ${JSON.stringify(heard)}`);
+			heard += value;
+		}
+	};
+	await until('data: connected\n\n');
+	// Somebody else's order first: it must not show up here.
+	expect((await fetch(server.baseURL + ship.replace(':id', '8'))).status).toBe(200);
+	expect((await fetch(server.baseURL + ship.replace(':id', '7'))).status).toBe(200);
+	await until('event: order\ndata: {"id":"7","status":"shipped"}\n\n');
+	expect(heard).not.toContain('"8"');
+	leave.abort();
 });

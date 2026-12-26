@@ -3,6 +3,8 @@ package events_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -459,4 +461,63 @@ func contains(haystack, needle string) bool {
 		}
 		return false
 	})()
+}
+
+// A run whose steps carry much data keeps only the last of it for a reader that
+// comes later, who is told that there was more.
+func TestTheHistoryOfOneExecutionIsBoundedByItsData(t *testing.T) {
+	broker := events.NewBroker(events.BrokerOptions{BufferBytes: 1000})
+	event := func(size int) events.Event {
+		return events.Event{TenantID: "t", ExecutionID: "e", Type: events.NodeCompleted, Data: json.RawMessage(`"` + strings.Repeat("x", size-2) + `"`)}
+	}
+	ids := func() (ids []uint64, truncated bool) {
+		subscription := broker.Subscribe("t", "e", 0)
+		defer subscription.Close()
+		for {
+			select {
+			case got := <-subscription.Events():
+				ids = append(ids, got.ID)
+			default:
+				return ids, subscription.Truncated()
+			}
+		}
+	}
+	for range 5 {
+		broker.Publish(event(300))
+	}
+	if got, truncated := ids(); !slices.Equal(got, []uint64{3, 4, 5}) || !truncated {
+		t.Errorf("after five events of 300 bytes it replays %v, truncated %v", got, truncated)
+	}
+	broker.Publish(event(5000))
+	if got, _ := ids(); !slices.Equal(got, []uint64{6}) {
+		t.Errorf("after one larger than the bound it replays %v, want that one", got)
+	}
+	broker.Publish(event(300))
+	broker.Publish(event(300))
+	if got, _ := ids(); !slices.Equal(got, []uint64{7, 8}) {
+		t.Errorf("after two small ones it replays %v", got)
+	}
+}
+
+// Data that is a good part of what the server has is not kept and sent beside the
+// record. What a webhook's caller is answered from is always there.
+func TestLargeDataIsLeftToTheRecord(t *testing.T) {
+	broker := events.NewBroker(events.BrokerOptions{})
+	live := broker.Subscribe("t", "e", 0)
+	defer live.Close()
+	large := json.RawMessage(`"` + strings.Repeat("x", 1<<20) + `"`)
+	small := json.RawMessage(`"` + strings.Repeat("x", 1000) + `"`)
+	for _, event := range []events.Event{{Type: events.NodeCompleted, Data: large}, {Type: events.NodeCompleted, Data: small}, {Type: events.WebhookResponse, Data: large}} {
+		event.TenantID, event.ExecutionID, event.NodeID = "t", "e", "n"
+		broker.Publish(event)
+	}
+	later := broker.Subscribe("t", "e", 0)
+	defer later.Close()
+	for name, subscription := range map[string]*events.Subscription{"live": live, "replayed": later} {
+		for _, want := range []int{0, len(small), len(large)} {
+			if got := <-subscription.Events(); got.NodeID != "n" || len(got.Data) != want {
+				t.Errorf("%s: event %d has %d bytes of data, want %d", name, got.ID, len(got.Data), want)
+			}
+		}
+	}
 }

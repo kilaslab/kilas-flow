@@ -128,6 +128,9 @@ type NodeDefinition struct {
 	// without the compiler learning a string. A general cycle stays rejected:
 	// only an edge whose target is one of these is allowed to point backwards.
 	LoopEntry bool
+	// Transaction marks a loop entry whose loop runs once, and is saved in its
+	// database as a whole or not at all (TransactionSteps).
+	Transaction bool
 	// ReentryPoint marks a node a back edge may close onto without being a
 	// loop entry: it runs again on every arrival, with no state between passes
 	// (see node.Definition). A cycle through one is a poll, not a general
@@ -536,7 +539,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 				// on in a searching mode, so a wire left after it was turned
 				// off (or set by an expression) lands on a port that is not
 				// there. Say which store and what to do about it.
-				message = fmt.Sprintf("node %q has no Reranker input: turn on Rerank Results on %q (in Get Many, Retrieve or Retrieve as Tool mode) or remove the reranker connection",
+				message = fmt.Sprintf("node %q has no Reranker input: turn on Rerank results on %q (in Get many, Retrieve or Retrieve as tool mode) or remove the reranker connection",
 					target.ID, nodeLabel(target))
 			}
 			issues.add(ValidationError{
@@ -595,6 +598,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		validateChatTriggerUniqueness(ir, issues)
 		validateEndpointStreamNodes(ir, issues)
 		validateFastEndpoints(ir, definitions, issues)
+		validateTransactions(ir, definitions, issues)
 		validatePortCardinality(ir, stranded, issues)
 		validateAgentToolNames(ir, stranded, issues)
 	}

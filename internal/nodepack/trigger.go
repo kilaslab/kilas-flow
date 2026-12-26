@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
@@ -676,7 +677,7 @@ func (executor *TriggerExecutor) attachMedia(
 	if response.StatusCode >= 400 {
 		return fmt.Errorf("node %q: downloading media answered %d", ir.Name, response.StatusCode)
 	}
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return fmt.Errorf("node %q: download media: %w", ir.Name, err)
 	}
@@ -689,7 +690,7 @@ func (executor *TriggerExecutor) attachMedia(
 	if name == "" {
 		name = path.Base(target.Path)
 	}
-	reference, err := request.Binaries.Put(name, mimeType, bytes.NewReader(contents))
+	reference, err := request.Binaries.Put(name, binary.MediaType(mimeType, name, contents), bytes.NewReader(contents))
 	if err != nil {
 		return fmt.Errorf("node %q: store media: %w", ir.Name, err)
 	}

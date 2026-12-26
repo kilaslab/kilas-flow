@@ -203,7 +203,7 @@ type createAPIKeyInput struct {
 		// Scopes makes this an agent token: the list of permissions it holds,
 		// in the same vocabulary an embed session uses. Omitted is the legacy
 		// tenant-wide key.
-		Scopes []string `json:"scopes,omitempty" maxItems:"8" doc:"workflow:read, workflow:write, workflow:run, datastore:read, datastore:write. Omit for a tenant-wide key."`
+		Scopes []string `json:"scopes,omitempty" maxItems:"8" doc:"workflow:read, workflow:write, workflow:run, workflow:activate, datastore:read, datastore:write. Omit for a tenant-wide key."`
 		// WorkflowID narrows the key to one workflow. Only meaningful with
 		// scopes: a tenant-wide key is not narrowed.
 		WorkflowID string `json:"workflowId,omitempty" doc:"Narrows a scoped key to one workflow"`
@@ -633,7 +633,7 @@ func (handler *Auth) CreateStreamTicket(ctx context.Context, input *createStream
 	// The execution is confirmed inside the caller's own tenant first, so a
 	// ticket can never be minted for a run the caller could not already read.
 	if handler.executions != nil {
-		if _, err := handler.executions.Get(ctx, tenant, input.Body.ExecutionID); err != nil {
+		if _, err := headOf(ctx, handler.executions, tenant, input.Body.ExecutionID); err != nil {
 			return nil, huma.Error404NotFound("execution not found")
 		}
 	}

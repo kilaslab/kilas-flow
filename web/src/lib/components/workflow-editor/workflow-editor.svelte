@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { Document, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+	import type { ActivationResource, Document, WorkflowResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
 	import type { ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
 
 	/**
@@ -77,7 +77,7 @@
 		 */
 		canUnpublish: boolean;
 		onRestored: (workflow: WorkflowResource) => void;
-		onPublished: (workflow: WorkflowResource, version: WorkflowVersionSummaryResource) => void;
+		onPublished: (workflow: ActivationResource, version: WorkflowVersionSummaryResource) => void;
 		onUnpublished: (workflow: WorkflowResource) => void;
 	};
 </script>
@@ -86,7 +86,7 @@
 	import { shortcutsBridge } from '#lib/workflow-editor/shortcuts-bridge.svelte.js';
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 
-	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
+	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, getViewportForBounds, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
 	import History from '@lucide/svelte/icons/history';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -95,6 +95,7 @@
 	import Activity from '@lucide/svelte/icons/activity';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Play from '@lucide/svelte/icons/play';
+	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Save from '@lucide/svelte/icons/save';
 	import Settings from '@lucide/svelte/icons/settings';
@@ -107,7 +108,7 @@
 	import Square from '@lucide/svelte/icons/square';
 	import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
 
-	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput, WorkflowTriggerResource } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
@@ -129,6 +130,7 @@
 		resolveDefinition,
 		toggleNodesDisabled,
 		setPinnedData,
+		startLeadsTo,
 		toWorkflowInput,
 		uniqueNodeName,
 		updateNodeCredential,
@@ -138,6 +140,7 @@
 		workflowDocumentEquals,
 		type EditorFlowEdge,
 		type EditorFlowNode,
+		type Occupied,
 		type PropertyScope
 	} from '#lib/workflow-editor/document.js';
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
@@ -149,24 +152,28 @@
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import RunWarnings from './run-warnings.svelte';
+	import TriggerNotes from './trigger-notes.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
 	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isCharacterKey, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
-	import { connectTargets, hasLabelledOutputs, portLabel } from '#lib/workflow-editor/ports.js';
+	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, runButtonsPlacement, showsMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
+	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
+	import { boxOf, createTidyViews } from '#lib/workflow-editor/tidy-view.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, afterNextPaint, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
+	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport, zoomUnderWay } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
-	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
+	import { executableTriggerNodes, executeIntent, isTriggerNode, runSkip, type RunSkip } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
 	import { FORM_TRIGGER_TYPE, formSampleFields, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
@@ -181,12 +188,13 @@
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
 	import { issuesStillThere, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { localizeIssues, localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
-	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { beforeStartingOver, runOverlayViews, startsOver } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, runStepCount, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
 	import { debugPins } from '#lib/workflow-editor/debug-execution.js';
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
+	import { createTriggerStatuses, syncTriggerStatuses, triggerNotes, triggerRefetchInterval, triggerTone } from '#lib/workflow-editor/trigger-status.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
 	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { toast } from 'svelte-sonner';
@@ -212,6 +220,7 @@
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
+	import { createListWorkflowTriggers } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
@@ -906,6 +915,7 @@
 		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
+		isOnlyNodeSelected: () => selectedNodeIDs.length === 1,
 		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
 		typeNote: (nodeID, content) => {
 			noteTyped = !locked && (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content !== content;
@@ -1052,8 +1062,11 @@
 	function nodeBox(id: string): Box | null {
 		const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
 		if (!node) return null;
-		const measured = flow?.getInternalNode(id)?.measured;
-		return { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
+		const drawn = flow?.getInternalNode(id);
+		const measured = drawn?.measured;
+		// A tile with many ports reaches above its position (tall-tile.ts).
+		const { x, y } = drawn?.internals?.positionAbsolute ?? node.position;
+		return { x, y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 	}
 
 	/** How far what hangs off a node goes past its tile, in the graph's units: its name, and the + of its free outputs. */
@@ -1084,6 +1097,38 @@
 		// canvas out on every frame, beside the inspector's own entrance.
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
+
+	const zooming = zoomUnderWay();
+	/** Zooms about the middle of the canvas, for the keyboard. */
+	function zoomTo(zoom: number) {
+		const duration = canvasDuration();
+		zooming.started(duration, () => void flow?.setZoom(zoom));
+		void flow?.setZoom(zoom, { duration });
+	}
+
+	/** Brings the step the keyboard goes to into view, off the minimap too. One that is not drawn yet is jumped to, so that it can take the focus. */
+	async function revealStop(id: string, drawn: boolean) {
+		const own = nodeBox(id);
+		if (!flow || !canvasRegion || !own) return;
+		zooming.end();
+		const view = flow.getViewport();
+		const { zoom } = view;
+		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
+		const box = boxReaching(own, drawn ? reachOf(id, zoom) : { right: 48, below: 36 }, { zoom, area });
+		const next = viewportRevealing(box, view, area) ?? (minimapShown ? viewportClearOfMinimap(own, view, area) : null);
+		if (!next) return;
+		const inSight = own.x * zoom + view.x < area.width && (own.x + own.width) * zoom + view.x > 0 && own.y * zoom + view.y < area.height && (own.y + own.height) * zoom + view.y > 0;
+		await flow.setViewport(next, { duration: drawn && inSight ? revealDuration(displayed.nodes?.length ?? 0) : 0 });
+	}
+
+	/** Tab through every step in the order of the flow, drawn or not (keyboard-walk.ts). */
+	const walk = createCanvasWalk({
+		region: () => canvasRegion,
+		stops: () => flowOrder(displayed, new Set(nodes.filter((node) => isAnnotation(node.data.definition)).map((node) => node.id))),
+		reveal: revealStop,
+		sourceOf: (id) => (displayed.connections ?? []).find((connection) => connection.id === id)?.source.nodeId ?? null,
+		selected: () => (selectedNodeIDs.length === 1 ? selectedNodeIDs[0]! : null)
+	});
 
 	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4
 	// AC3). Svelte Flow hands a held zoom key to d3-zoom, whose wheel step is
@@ -1146,7 +1191,8 @@
 	 * once here — which is what made typing cost a full rebuild per keystroke.
 	 * The document is the input; this is its only projection.
 	 */
-	$effect(() => {
+	$effect(projectDocument);
+	function projectDocument() {
 		const source = displayed;
 		const catalogue = definitions;
 		const validation = canvasIssues;
@@ -1164,7 +1210,7 @@
 			if (next.nodes !== nodes) nodes = next.nodes;
 			if (next.edges !== edges) edges = next.edges;
 		});
-	});
+	}
 
 	/**
 	 * Puts focus somewhere that still exists after a mutation.
@@ -1371,7 +1417,7 @@
 			return;
 		}
 		const existing = draft.nodes ?? [];
-		const occupied = existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width }));
+		const occupied = existing.map(occupiedBy);
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
 		const dropped = pendingPosition;
@@ -1391,7 +1437,7 @@
 								occupied,
 								// A labelled source (IF, Switch) carries its output names to
 								// the right of the tile; the ordinary column lands inside them.
-								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, hasLabelledOutputs(source, definitions))
+								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, mainOutputCount(source, definitions))
 							)
 						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
@@ -1851,7 +1897,7 @@
 				selectAll();
 				break;
 			case 'tidy':
-				void tidyUp();
+				tidyUp();
 				break;
 			case 'fit-view':
 				performShortcut('fit-view');
@@ -2083,6 +2129,8 @@
 
 	function handlePropertyDialogKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
+			// An open list closes on this press; the panel on the next.
+			if (event.target instanceof Element && event.target.matches('[role="combobox"][aria-expanded="true"]')) return;
 			closePropertyPanel();
 			return;
 		}
@@ -2101,7 +2149,7 @@
 	}
 
 
-	async function tidyUp() {
+	function tidyUp() {
 		if (locked) return;
 		// Three things dagre cannot know: how big the tiles actually are, which
 		// nodes are annotations rather than steps, and which wires carry
@@ -2109,6 +2157,8 @@
 		// 240px hub is laid out as a 240px hub.
 		const sizes: Record<string, { width: number; height: number }> = {};
 		const extraWidth: Record<string, number> = {};
+		const above: Record<string, number> = {};
+		const rows: Record<string, string[]> = {};
 		const annotations: string[] = [];
 		for (const node of draft.nodes ?? []) {
 			const measured = flow?.getInternalNode(node.id)?.measured;
@@ -2117,12 +2167,129 @@
 			if (definition && isAnnotation(definition)) annotations.push(node.id);
 			// Named outputs print to the right of the tile; the next column starts
 			// past them instead of through them.
-			if (hasLabelledOutputs(node, definitions)) extraWidth[node.id] = 24;
+			const outputs = mainOutputCount(node, definitions);
+			if (outputs > 1) extraWidth[node.id] = columnAfter(0, outputs) - columnAfter(0, 1);
+			if (outputs > 1 && definition) rows[node.id] = resolvedPorts(node, definition).outputs.map((port) => port.name);
+			above[node.id] = reachAbove(node);
 		}
 
-		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth }));
-		await tick();
-		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
+		// Working the layout out and drawing it were one long frame on a large
+		// canvas. They are two now: a frame is painted between them, unless
+		// something is pressed first, which then finds the canvas tidied.
+		const from = draft;
+		const options = { sizes, annotations, extraWidth, above, outputs: rows };
+		const laidOut = tidyDocument(from, options);
+		cancelTidy?.();
+		cancelTidy = afterNextPaintOrPress(() => {
+			if (locked) return;
+			// Edited by the host meanwhile: its edit is kept, and laid out too.
+			const before = draft;
+			replaceDraft(before === from ? laidOut : tidyDocument(before, options));
+			const box = boxOf((draft.nodes ?? []).map((node) => ({ x: node.position.x, y: node.position.y - (above[node.id] ?? 0), ...(sizes[node.id] ?? { width: TILE_CENTRE * 2, height: TILE_CENTRE * 2 }) })));
+			if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+			const after = viewOf(box);
+			if (draft !== before) tidyViews.keep(draft, { from: before, before: shownView(), after });
+			showWithDocument(after);
+		});
+	}
+	/** The view that shows all of a box, at no more than its own size. */
+	function viewOf(box: Box): Viewport {
+		return getViewportForBounds(box, canvasWidth, canvasHeight, MIN_ZOOM, 1, fitPadding());
+	}
+
+	/**
+	 * Shows the whole workflow. Not with the library's fitView: one that is
+	 * interrupted, by zooming in right after it, stays pending there and moves
+	 * the view at the next edit instead.
+	 */
+	function showWhole() {
+		const box = boxOf(
+			nodes.map((node) => {
+				const drawn = flow?.getInternalNode(node.id);
+				const at = drawn?.internals?.positionAbsolute ?? node.position;
+				return { x: at.x, y: at.y, width: drawn?.measured?.width ?? TILE_CENTRE * 2, height: drawn?.measured?.height ?? TILE_CENTRE * 2 };
+			})
+		);
+		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
+	}
+	/** What a Tidy up did to the view, for the way back. */
+	const tidyViews = createTidyViews();
+
+	/** The view that is on its way, for as long as it takes to get there. */
+	let viewUnderway: { to: Viewport; until: number } | null = null;
+	/** The view the canvas shows, or is about to. */
+	function shownView(): Viewport {
+		return viewUnderway && performance.now() < viewUnderway.until ? viewUnderway.to : (flow?.getViewport() ?? { x: 0, y: 0, zoom: 1 });
+	}
+
+	/**
+	 * Shows a view along with the document that was just changed, in one pass.
+	 *
+	 * The library's own fitView works from what is drawn, so the moved steps
+	 * were drawn in the old view first and in every view on the way. Each step
+	 * drawn on the way is measured, which started its animation over: on a long
+	 * chain it went on for seconds and drew the canvas again and again. A
+	 * large canvas goes there at once, as when a step is brought into view.
+	 */
+	function showWithDocument(to: Viewport) {
+		if (!flow) return;
+		projectDocument();
+		const duration = revealDuration(displayed.nodes?.length ?? 0);
+		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
+		drawInSlices(duration > 0 ? null : to);
+		void flow.setViewport(to, { duration });
+	}
+
+	/**
+	 * Holds back most of the tiles that a view brings, and lets them follow frame
+	 * by frame, or all with the next press. Without a view, all are let in now.
+	 */
+	function drawInSlices(to: Viewport | null) {
+		stopSlices?.();
+		const drawn = new Set(Array.from(canvasRegion?.querySelectorAll<HTMLElement>('.svelte-flow__node') ?? [], (tile) => tile.dataset.id ?? ''));
+		let left = to ? tilesToFollow(nodes, drawn, to, { width: canvasWidth, height: canvasHeight }) : [];
+		const show = () => {
+			const next = leaveOut({ nodes, edges }, new Set(left));
+			nodes = next.nodes;
+			edges = next.edges;
+		};
+		// Also with nothing to hold back: one that was cut short may have left some out.
+		show();
+		if (left.length === 0) return;
+		const all = () => drawInSlices(null);
+		const follow = () => {
+			left = left.slice(TILES_PER_FRAME);
+			if (left.length === 0) return all();
+			show();
+			frame = requestAnimationFrame(follow);
+		};
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(follow)));
+		addEventListener('keydown', all, true);
+		addEventListener('pointerdown', all, true);
+		stopSlices = () => {
+			stopSlices = null;
+			cancelAnimationFrame(frame);
+			removeEventListener('keydown', all, true);
+			removeEventListener('pointerdown', all, true);
+		};
+	}
+	/** Ends the drawing in slices, and leaves out what still is. */
+	let stopSlices: (() => void) | null = null;
+	$effect(() => () => stopSlices?.());
+	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
+	let cancelTidy: (() => void) | null = null;
+	$effect(() => () => cancelTidy?.());
+
+	/** The room a node takes, for the ones placed around it. */
+	function occupiedBy(node: WorkflowNode): Occupied {
+		return { ...node.position, width: flow?.getInternalNode(node.id)?.measured?.width, above: reachAbove(node) };
+	}
+
+	/** How far a tile with many ports reaches above its node's position. */
+	function reachAbove(node: WorkflowNode): number {
+		const drawn = flow?.getInternalNode(node.id)?.internals;
+		return drawn ? Math.max(0, node.position.y - drawn.positionAbsolute.y) : 0;
 	}
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
@@ -2138,7 +2305,7 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return positionFree(
 			{ x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) },
-			existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width })),
+			existing.map(occupiedBy),
 			// A sticky note is a 240 by 160 sheet, not a tile: it needs that much
 			// room to itself or it lands over the steps around the centre.
 			sticky ? STICKY_CLEARANCE : undefined
@@ -2152,22 +2319,28 @@
 		if (locked) return;
 		const step = undoHistory(undoStack, draft);
 		if (!step) return;
+		const left = draft;
 		undoStack = step.history;
 		draft = step.state;
 		// A notice about what the last step did (wires removed, "Undo brings it
 		// back") describes a document that is no longer on screen.
 		canvasMessage = null;
 		forgetMissingSelection();
+		const view = tidyViews.between(left, draft, shownView());
+		if (view) showWithDocument(view);
 	}
 
 	function redo() {
 		if (locked) return;
 		const step = redoHistory(undoStack, draft);
 		if (!step) return;
+		const left = draft;
 		undoStack = step.history;
 		draft = step.state;
 		canvasMessage = null;
 		forgetMissingSelection();
+		const view = tidyViews.between(left, draft, shownView());
+		if (view) showWithDocument(view);
 	}
 
 	async function copySelectionToClipboard(): Promise<boolean> {
@@ -2323,12 +2496,17 @@
 	 * keys.
 	 */
 	function handleShortcut(event: KeyboardEvent) {
+		walk.watch(event);
 		if (event.defaultPrevented) return;
 		if (isContextMenuKey(event) && !renameTarget && !overlayOpen && openNodeMenuFromKey(event)) {
 			event.preventDefault();
 			return;
 		}
 		if (event.key === 'Escape') keepFocusOnCanvasItem(event.target);
+		if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey && !renameTarget && !overlayOpen && walk.owns(event.target) && (event.shiftKey || locked || !tabAddsStep(event.target))) {
+			walk.tab(event);
+			return;
+		}
 		if (event.key === 'Tab' && tabMovesOn(event.target)) return;
 		if (!singleKeys.on && isCharacterKey(event)) return;
 		const action = editorShortcut(event, event.target);
@@ -2385,6 +2563,11 @@
 		if (target === globalThis.document.body) return !canvasPressed;
 		const item = target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge');
 		return item !== null && !selectedNodeIDs.includes(item.dataset.id ?? '');
+	}
+
+	/** Whether `target` is a selected step itself, where Tab continues the graph, and not one of the buttons on it. */
+	function tabAddsStep(target: EventTarget | null): boolean {
+		return target instanceof HTMLElement && target.matches('.svelte-flow__node') && selectedNodeIDs.includes(target.dataset.id ?? '');
 	}
 
 	/**
@@ -2460,25 +2643,30 @@
 				if (locked) return false;
 				openPickerForSelection();
 				return true;
+			case 'first-step':
+			case 'last-step':
+				// In the panel these scroll what is being read.
+				if (inspectorRegion?.contains(globalThis.document.activeElement)) return false;
+				return walk.jump(action === 'first-step' ? 'first' : 'last');
 			case 'tidy':
 				if (locked) return false;
-				void tidyUp();
+				tidyUp();
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
+				showWhole();
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
-				void flow.setZoom(1, { duration: canvasDuration() });
+				zoomTo(1);
 				return true;
 			case 'zoom-in':
 				if (!flow) return false;
-				void flow.zoomIn({ duration: canvasDuration() });
+				zoomTo(Math.min(MAX_ZOOM, flow.getViewport().zoom * 1.2));
 				return true;
 			case 'zoom-out':
 				if (!flow) return false;
-				void flow.zoomOut({ duration: canvasDuration() });
+				zoomTo(Math.max(MIN_ZOOM, flow.getViewport().zoom / 1.2));
 				return true;
 			case 'help':
 				shortcutsOpen = true;
@@ -2542,15 +2730,18 @@
 	 * unsaved edits as a draft, this saves them first: that is the contract
 	 * hosts were given (`save-failed` is one of its answers). The returned
 	 * execution is the run's terminal state (undefined when the button would
-	 * have opened Chat instead, or the save it needed did not take).
+	 * have opened Chat instead). A run that is not started answers why, asked
+	 * again after the save: another call may have waited for the same one.
 	 */
-	export async function runDraft(): Promise<ExecutionResource | void> {
+	export async function runDraft(): Promise<ExecutionResource | RunSkip | void> {
+		const skip = runSkip({ hideRun, running, previewing });
+		if (skip) return skip;
 		if (dirty) {
 			await save();
 			await tick();
-			if (dirty || gone) return;
+			if (dirty || gone) return 'unsaved';
 		}
-		return await run();
+		return runSkip({ hideRun, running, previewing }) ?? (await run());
 	}
 
 	/**
@@ -2633,6 +2824,42 @@
 	const runOverlay = createRunOverlay();
 	setRunOverlay(runOverlay);
 	let lastRun = $state.raw<ExecutionResource | null>(null);
+
+	// How the triggers of the active workflow are doing. A trigger that cannot
+	// log in or reach its server starts no runs, so there is none to say so.
+	const triggerQuery = createListWorkflowTriggers<WorkflowTriggerResource[]>(
+		() => document.id,
+		() => ({
+			query: {
+				enabled: active && Boolean(document.id),
+				// This is a note beside the work: a server that cannot answer it
+				// shows none, and is asked again as usual.
+				retry: false,
+				refetchInterval: (query) => {
+					const response = query.state.data;
+					return response ? triggerRefetchInterval(response.status === 200 ? response.data : []) : 10_000;
+				},
+				select: (response) => (response.status === 200 ? response.data : [])
+			}
+		})
+	);
+	// Turning the workflow on, and publishing over an active one, here or from the
+	// history, change which triggers there are to ask about.
+	let wasActivating = false;
+	$effect(() => {
+		const settled = wasActivating && !activating;
+		wasActivating = activating;
+		if (settled && active) untrack(() => void triggerQuery.refetch());
+	});
+	const triggers = $derived(active && !previewing ? (triggerQuery.data ?? []) : []);
+	const triggerStatuses = createTriggerStatuses();
+	$effect(() => {
+		const next = triggers;
+		untrack(() => syncTriggerStatuses(triggerStatuses, next));
+	});
+	const triggerFails = $derived(triggers.some((trigger) => triggerTone(trigger) === 'failing'));
+	let dismissedTriggerNotes = $state<string[]>([]);
+	const shownTriggerNotes = $derived(triggerNotes(triggers, draft.nodes ?? []).filter((note) => !dismissedTriggerNotes.includes(note.key)));
 	// Plain, not state: nothing renders from these, the overlay does.
 	let runSession = 0;
 	let runFeed: ExecutionEvent[] = [];
@@ -2697,6 +2924,15 @@
 		const onEvent = (event: ExecutionEvent) => {
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
+			if (startsOver(event)) {
+				runFeed = beforeStartingOver(runFeed);
+				runLog.clear();
+				aiLog.clear();
+				for (const before of runFeed) {
+					runLog.apply(before);
+					if (before.type.startsWith('ai.')) aiLog.applyEvent(before);
+				}
+			}
 			runFeed.push(event);
 			runLog.apply(event);
 			if (event.type.startsWith('ai.')) {
@@ -2815,11 +3051,15 @@
 	/**
 	 * n8n's "Execute step" and "Execute previous nodes": runs up to one node.
 	 * It starts the way the last run did, so the server can feed that run's
-	 * outputs where they still hold and execute only what changed.
+	 * outputs where they still hold and execute only what changed. After a reload
+	 * the editor knows of no run, and that run's trigger may be gone or lead
+	 * elsewhere: then no trigger is named, and the server picks where to start. It
+	 * names no input either way, and gets that run's.
 	 */
 	async function runStep(nodeID: string, mode: 'inclusive' | 'exclusive'): Promise<void> {
 		if (!canRunStep) return;
-		const triggerNodeId = lastRun?.triggerNodeId || undefined;
+		const started = lastRun?.triggerNodeId;
+		const triggerNodeId = started && startLeadsTo(displayed, started, nodeID) ? started : undefined;
 		try {
 			await trackedRun({ destinationNodeId: nodeID, destinationMode: mode, ...(triggerNodeId ? { triggerNodeId } : {}) });
 		} catch {
@@ -3099,7 +3339,9 @@
 				<!-- One switch turns the workflow on and off; the word beside it
 				     is the state, so nothing has to be read off an icon. -->
 				<label class="inline-flex items-center gap-2" title={activating ? (active ? m.workflows_deactivating() : m.workflows_activating()) : active ? m.workflows_deactivate() : m.workflows_activate()}>
-					<span class="whitespace-nowrap {active ? 'text-success' : ''}">{active ? m.workflows_state_active() : m.editor_state_inactive()}</span>
+					<span class="inline-flex items-center gap-1 whitespace-nowrap {triggerFails ? 'text-destructive' : active ? 'text-success' : ''}" title={triggerFails ? m.trigger_active_failing() : undefined}>
+						{#if triggerFails}<PlugZap aria-hidden="true" class="size-3.5" />{/if}{active ? m.workflows_state_active() : m.editor_state_inactive()}
+					</span>
 					<Switch
 						size="sm"
 						bind:checked={() => active, () => void toggleActivation()}
@@ -3154,6 +3396,7 @@
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.workflows_activation_failed({ message: activationError })}</p>
 	{/if}
 	<ActivationNotices {notices} onDismiss={(key) => onDismissNotice?.(key)} />
+	<TriggerNotes notes={shownTriggerNotes} canShow={hasNode} onShow={(nodeID) => void focusNode(nodeID)} onDismiss={(key) => (dismissedTriggerNotes = [...dismissedTriggerNotes, key])} />
 
 	<!-- A preview looks exactly like the editor, so it has to say that it is one
 	     and offer the way back in the same breath. Without this strip the only
@@ -3177,8 +3420,10 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
-			<!-- Selection must not reorder the canvas: a sticky note selected with
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onfocusin={walk.enter} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas" data-large-canvas={(displayed.nodes?.length ?? 0) > LARGE_CANVAS_NODES ? '' : undefined}>
+			<!-- The view follows the keyboard in keyboard-walk.ts: the library's own
+			     pan on focus came a moment later and took the view elsewhere.
+			     Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
 			<SvelteFlow
@@ -3187,13 +3432,14 @@
 				{nodeTypes}
 				{edgeTypes}
 				fitView
-				fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+				fitViewOptions={{ padding: fitPadding(), maxZoom: 1 }}
 				minZoom={MIN_ZOOM}
 				maxZoom={MAX_ZOOM}
 				panOnScroll
 				zoomActivationKey={ZOOM_KEYS}
 				elevateNodesOnSelect={false}
 				onlyRenderVisibleElements
+				autoPanOnNodeFocus={false}
 				nodesDraggable={!locked}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
@@ -3211,7 +3457,11 @@
 				onselectioncontextmenu={onSelectionContextMenu}
 				onedgecontextmenu={({ edge, event }) => showCanvasMenu(event, edge.id)}
 				onpanecontextmenu={({ event }) => showCanvasMenu(event, null)}
-				onmovestart={() => {
+				onmovestart={(event) => {
+					if (event) {
+						viewUnderway = null;
+						tidyViews.letGo();
+					}
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });
@@ -3222,7 +3472,7 @@
 			>
 				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
 				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
-				<EditorControls locked={locked} onTidy={tidyUp} />
+				<EditorControls locked={locked} onFit={showWhole} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
 				     needs and renders nothing. -->
@@ -3494,7 +3744,7 @@
 				<div class="flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
-							<PropertiesPanel node={shown.node} definition={shown.definition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 						</div>
 						{@render lastRunSection(false)}
 						{#if shown.definition.version !== shown.node.typeVersion}
@@ -3536,12 +3786,13 @@
 				name={selectedNode.name}
 				nodeKey={selectedNode.id}
 				run={selectedLastRun}
+				executionId={lastRun?.id ?? null}
 				trigger={isTriggerNode(selectedNode, definitions)}
 				canRunStep={canRunStep}
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}
 			>
 				{#snippet parameters()}
-					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} trigger={triggerStatuses.get(selectedNode!.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
 				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
@@ -3556,7 +3807,7 @@
 			<div bind:this={propertyDialog} class="focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
-					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
+					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				</div>
 				{@render lastRunSection(true)}
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
@@ -3651,7 +3902,10 @@
 			canPublish={history.canPublish}
 			canUnpublish={history.canUnpublish}
 			onRestored={history.onRestored}
-			onPublished={history.onPublished}
+			onPublished={(...published) => {
+				history.onPublished(...published);
+				void triggerQuery.refetch();
+			}}
 			onUnpublished={history.onUnpublished}
 			onIssues={(next) => (historyIssues = next)}
 		/>

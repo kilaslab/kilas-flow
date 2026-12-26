@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -67,39 +68,39 @@ func xmlConvertNode() node.Definition {
 				Description: "XML to JSON replaces the item with the parsed document. JSON to XML replaces the item with one field holding the document.",
 			},
 			{
-				Key: "dataPropertyName", Label: "Property Name", Kind: node.PropertyString, Default: "data",
+				Key: "dataPropertyName", Label: "Property name", Kind: node.PropertyString, Default: "data",
 				Description: "XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "attrkey", Label: "Attribute Key", Kind: node.PropertyString, Default: "$",
+					{Key: "attrkey", Label: "Attribute key", Kind: node.PropertyString, Default: "$",
 						Description: "The key an element's attributes are collected under (when they are not merged into the element)."},
-					{Key: "charkey", Label: "Character Key", Kind: node.PropertyString, Default: "_",
+					{Key: "charkey", Label: "Character key", Kind: node.PropertyString, Default: "_",
 						Description: "The key an element's text is stored under when the element also has attributes or children."},
-					{Key: "explicitArray", Label: "Explicit Array", Kind: node.PropertyBoolean, Default: false,
+					{Key: "explicitArray", Label: "Explicit array", Kind: node.PropertyBoolean, Default: false,
 						Description: "Always wrap an element's children in an array, even when there is only one.", VisibleWhen: toJSON},
-					{Key: "explicitRoot", Label: "Explicit Root", Kind: node.PropertyBoolean, Default: true,
+					{Key: "explicitRoot", Label: "Explicit root", Kind: node.PropertyBoolean, Default: true,
 						Description: "Keep the root element's name as the top-level key.", VisibleWhen: toJSON},
-					{Key: "ignoreAttrs", Label: "Ignore Attributes", Kind: node.PropertyBoolean, Default: false,
+					{Key: "ignoreAttrs", Label: "Ignore attributes", Kind: node.PropertyBoolean, Default: false,
 						Description: "Drop element attributes.", VisibleWhen: toJSON},
-					{Key: "mergeAttrs", Label: "Merge Attributes", Kind: node.PropertyBoolean, Default: true,
+					{Key: "mergeAttrs", Label: "Merge attributes", Kind: node.PropertyBoolean, Default: true,
 						Description: "Write attributes as fields of the element, beside its children, instead of under the attribute key.", VisibleWhen: toJSON},
 					{Key: "normalize", Label: "Normalize", Kind: node.PropertyBoolean, Default: false,
 						Description: "Collapse runs of whitespace in text to one space.", VisibleWhen: toJSON},
-					{Key: "normalizeTags", Label: "Normalize Tags", Kind: node.PropertyBoolean, Default: false,
+					{Key: "normalizeTags", Label: "Normalize tags", Kind: node.PropertyBoolean, Default: false,
 						Description: "Lower-case every element name.", VisibleWhen: toJSON},
 					{Key: "trim", Label: "Trim", Kind: node.PropertyBoolean, Default: false,
 						Description: "Trim whitespace from the start and end of text.", VisibleWhen: toJSON},
-					{Key: "includeWhiteChars", Label: "Include White Space Text Nodes", Kind: node.PropertyBoolean, Default: false,
+					{Key: "includeWhiteChars", Label: "Include white space text nodes", Kind: node.PropertyBoolean, Default: false,
 						Description: "Keep text that is only whitespace, which is dropped otherwise.", VisibleWhen: toJSON},
 					{Key: "cdata", Label: "CDATA", Kind: node.PropertyBoolean, Default: false,
 						Description: "Wrap text that contains &, < or > in a CDATA section instead of escaping it.", VisibleWhen: toXML},
 					{Key: "headless", Label: "Headless", Kind: node.PropertyBoolean, Default: false,
 						Description: "Leave out the XML declaration at the top of the document.", VisibleWhen: toXML},
-					{Key: "rootName", Label: "Root Name", Kind: node.PropertyString, Default: "root",
+					{Key: "rootName", Label: "Root name", Kind: node.PropertyString, Default: "root",
 						Description: "The root element's name. An item with a single top-level field uses that field as the root instead.", VisibleWhen: toXML},
-					{Key: "renderOpts", Label: "Render Options", Kind: node.PropertyCollection,
+					{Key: "renderOpts", Label: "Render options", Kind: node.PropertyCollection,
 						Description: "How the document is laid out.", VisibleWhen: toXML,
 						Fields: []node.PropertyDefinition{
 							{Key: "pretty", Label: "Pretty", Kind: node.PropertyBoolean, Default: true,
@@ -150,7 +151,7 @@ func executeXML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		converted, err := convertXML(parameters, item.JSON)
+		converted, err := convertXML(ctx, parameters, item.JSON)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -164,7 +165,7 @@ func executeXML(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 }
 
 // convertXML is the node's behaviour over one item's resolved parameters.
-func convertXML(parameters map[string]any, document map[string]any) (map[string]any, error) {
+func convertXML(ctx context.Context, parameters map[string]any, document map[string]any) (map[string]any, error) {
 	options, _ := parameters["options"].(map[string]any)
 	property := cryptoText(parameters["dataPropertyName"], "data")
 	switch mode := textValue(parameters["mode"], XMLModeToJSON); mode {
@@ -177,7 +178,7 @@ func convertXML(parameters map[string]any, document map[string]any) (map[string]
 		if !isText {
 			return nil, fmt.Errorf("field %q is not text, so it cannot be parsed as XML", property)
 		}
-		parsed, err := parseXML(text, readXMLParseOptions(options))
+		parsed, err := parseXML(ctx, text, readXMLParseOptions(options))
 		if err != nil {
 			return nil, err
 		}
@@ -252,12 +253,13 @@ type xmlFrame struct {
 // parseXML reads a document into the shape the common XML-to-JS converters
 // give: an element with only text is that text, an element with attributes or
 // children is an object, and a name that repeats becomes an array.
-func parseXML(source string, options xmlParseOptions) (any, error) {
+func parseXML(ctx context.Context, source string, options xmlParseOptions) (any, error) {
 	decoder := xml.NewDecoder(strings.NewReader(source))
 	// The text is already decoded, so a declaration naming another encoding
 	// describes bytes this decoder never sees.
 	decoder.CharsetReader = func(_ string, reader io.Reader) (io.Reader, error) { return reader, nil }
 
+	gatherer := runmemory.Gatherer{Context: ctx}
 	var stack []*xmlFrame
 	var result any
 	finished := false
@@ -276,6 +278,9 @@ func parseXML(source string, options xmlParseOptions) (any, error) {
 			}
 			if len(stack) >= xmlMaxDepth {
 				return nil, fmt.Errorf("the XML nests deeper than %d elements", xmlMaxDepth)
+			}
+			if err := gatherer.Add(runmemory.ItemOf(len(typed.Attr))); err != nil {
+				return nil, err
 			}
 			frame := &xmlFrame{name: xmlTagName(typed.Name, options), fields: map[string]any{}, attrs: map[string]any{}}
 			if !options.ignoreAttrs {

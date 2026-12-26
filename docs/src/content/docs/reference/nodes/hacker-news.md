@@ -22,9 +22,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Operation<br />`operation` | options, default `get`<br />One of `get` or `getAll`. |
 | Article ID<br />`articleId` | string, required<br />The item's numeric ID: the number after id= in its address on news.ycombinator.com. Comments are items too. |
 | Username<br />`username` | string, required<br />The user's Hacker News name, as on their profile page. |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
 | Limit<br />`limit` | number, default `100`<br />The most results to return, from 1; the API returns at most 1000 to one search. |
-| Additional Fields<br />`additionalFields` | collection |
+| Additional fields<br />`additionalFields` | collection |
 | Keyword<br />`additionalFields.keyword` | string<br />Words to search for. Empty matches every item. |
 | Tags<br />`additionalFields.tags` | multiOptions<br />Only items that carry every one of these tags, such as a story that is also on the front page. Empty matches every kind. Any of `ask_hn`, `comment`, `front_page`, `poll`, `show_hn` or `story`. |
-| Include Comments<br />`additionalFields.includeComments` | boolean, default `false`<br />Keep the item's comment tree in children. Off, children is left out. |
+| Include comments<br />`additionalFields.includeComments` | boolean, default `false`<br />Keep the item's comment tree in children. Off, children is left out. |

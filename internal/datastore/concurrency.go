@@ -90,6 +90,9 @@ func (e *PreconditionError) Error() string {
 // Unwrap lets errors.Is see the sentinel through the detail.
 func (e *PreconditionError) Unwrap() error { return ErrPreconditionConflict }
 
+// countable reports whether an increment may add to a column of this type.
+func countable(typ ColumnType) bool { return typ == ColumnNumber || typ == ColumnInteger }
+
 // Increment adds delta to a number or integer column on every row matching
 // the filter, in one statement. NULL counts as zero, so incrementing an empty
 // cell starts the counter at delta. Any other column is refused by name
@@ -110,7 +113,7 @@ func (e *Engine) Increment(ctx context.Context, tenantID, dsID string, filter *F
 		// refused by name here rather than left to the delta's coercion: a
 		// float delta also binds to a decimal (inexactly, on SQLite) and to a
 		// reference (as a row id), and neither is a counter.
-		if strings.EqualFold(col.Name, column) && col.Type != ColumnNumber && col.Type != ColumnInteger {
+		if strings.EqualFold(col.Name, column) && !countable(col.Type) {
 			return nil, fmt.Errorf("datastore: column %q is a %s column; increment adds to a number or integer column", col.Name, col.Type)
 		}
 	}

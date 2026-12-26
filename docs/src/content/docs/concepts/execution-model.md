@@ -17,13 +17,15 @@ runs one node after another and records what went into and came out of each.
 | `succeeded`, `failed`, `cancelled` | It has ended. |
 
 :::caution[A crash starts a run again from the first step]
-If the server dies during a run, another worker repeats the whole run. A node that sent
+If the server dies during a run, another worker repeats the whole run [within about a
+minute](/operate/deployment/#stopping-a-process). A node that sent
 a mail or charged a card can do it twice. Where the service takes an idempotency key,
 build one from `{{ $execution.id }}`, which stays the same. After two such restarts the run
 fails with `execution.crashed`.
 :::
 
-A run that was `waiting` during a crash is not repeated. It goes on where it stopped.
+A run that was `waiting` during a crash is not repeated. It goes on where it stopped. If the
+server dies after the wait, the run repeats from the wait, with two restarts of its own.
 
 ## Which version runs
 
@@ -74,6 +76,9 @@ Nodes run one at a time, and different runs go on beside each other.
 
 - **Only the part behind the trigger that fired runs.** With a webhook and a schedule in one
   workflow, a Merge waits for the branches of that one trigger.
+- **A node with several inputs**, such as a Merge, waits for its branches and runs once. A
+  branch that was not taken does not hold it up. Inside a Loop Over Items it runs once for
+  each batch.
 - **A branch not taken** is recorded as `skipped`. A node that gets no items does not run.
 - **A switched-off node** passes its items on.
 
@@ -86,10 +91,16 @@ A loop goes back to an earlier node. It must pass through one of these:
 | **Loop Over Items** | Work through a list in batches | No limit |
 | **Wait** | Ask a service again until it is ready | 100 |
 | **IF** or **Switch** with a branch that leaves the loop | Repeat until a check passes, or fetch the next page | 100 for each node |
+| **Database Transaction** | [Save several database steps together](/guides/transactions/) | 100 |
 
 The next pass after the limit fails the run. Inside a Loop Over Items the count starts again
 with each batch. To check something for longer, use a Schedule trigger that checks once in
 each run.
+
+A Loop Over Items hands out the next batch when all branches that lead back to it are done.
+When a batch does not come back, because a Filter dropped its items for example, the loop stops
+there. `done` does not run, and neither does a Merge that waits for it. Turn on *Always output
+data* on that step to keep the loop going.
 
 A **Merge** cannot be part of a loop through Wait or IF. An error output alone does not count
 as a way out. After the loop, a node reads each loop node's last pass that gave something.
@@ -101,16 +112,16 @@ node's `settings`:
 
 | In the editor | Key | What it does |
 | --- | --- | --- |
-| Retry on Fail | `retryOnFail` | Tries the node again. Off by default. |
-| Maximum Attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
-| Wait Between Attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
+| Retry on fail | `retryOnFail` | Tries the node again. Off by default. |
+| Maximum attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
+| Wait between attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
-| On Error | `onError` | What to do when the last attempt failed, below. |
-| Always Output Data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+| On error | `onError` | What to do when the last attempt failed, below. |
+| Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
 
-| On Error | What happens |
+| On error | What happens |
 | --- | --- |
-| **Stop Workflow** (`stopWorkflow`, the default) | The run ends as `failed`, and its [error workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend) starts. |
+| **Stop workflow** (`stopWorkflow`, the default) | The run ends as `failed`, and its [error workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend) starts. |
 | **Continue (regular output)** (`continueRegularOutput`) | A failed item leaves by the usual output with only an `error` field. |
 | **Continue (using error output)** (`continueErrorOutput`) | A failed item leaves by an extra **Error** output (port `error`), with its own fields and `error`. The others go on as usual. |
 
@@ -139,13 +150,14 @@ has not ended cannot be retried (`409`).
 | [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout) | 2 minutes | One run, unless its workflow has a limit of its own. Waiting does not count. |
 | `settings.executionTimeout` in the workflow | none | The same, in seconds. A negative number means no limit. |
 | [`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout) | 1 hour | The longest limit a workflow can choose |
-| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10 | Runs at the same time in one server process |
+| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs at the same time in one server process |
 
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
 
 When runs queue, the tenant with the fewest runs in progress goes next, and its oldest run
-first. An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
+first. On a busy server, small runs go [before older ones with much
+data](/operate/limits/#runs-with-much-data). An operator can [limit a tenant's concurrent runs](/operate/tenants/#tenant-settings).
 
 ## Suspending to storage, and resuming
 
@@ -206,7 +218,7 @@ deep.
 ## What gets recorded
 
 A run has its status, input, output, error, and what started it: `manual`, `webhook`,
-`schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`. Each node has its own record with
+`schedule`, `poll`, `queue`, `hostEvent`, `tool` or `subworkflow`. Each node has its own record with
 its input and output.
 
 The API and the editor show credentials as `[redacted]`. **The database and its backups hold
@@ -241,17 +253,26 @@ retry it. It still counts as usage, and its notification is still sent.
 
 ### Custom execution data
 
-The **Execution Data** node (`kilasflow.executionData`) puts labels on a run, such as an order
-or a customer, so you can find it again. The items pass through unchanged. If several items set
-one key, the last one counts.
+Labels on a run, such as an order or a customer, tell you in the run history what the run was
+about, and find it again. They come from two places:
+
+- The **Execution Data** node (`kilasflow.executionData`) saves them while the workflow runs.
+  The items pass through unchanged. If several items set one key, the last one counts.
+- Your app sends them as `customData` when it [publishes an
+  event](/guides/trigger-workflows/#publish-a-host-event) or [calls a
+  tool](/guides/agent-tools/). Every run it starts carries them, and
+  so does a retry. A node that sets the same key replaces the value on that one run. A wrong key
+  is a `422`.
 
 | | Limit | Past it |
 | --- | --- | --- |
-| Labels on a run | 10 | The node fails. |
+| Labels on a run, from both | 10 | The node fails. |
 | Key | 1 to 50 characters from `A-Z`, `a-z`, `0-9` and `_` | The node fails. |
 | Value | 255 characters | It is cut. An object or a list fails the node. |
 
 A key that names a secret, such as `token` or `password`, has its value stored as `[redacted]`.
+Labels are deleted with their run. Everyone who may see the run sees them, users of an embedded
+run list included, so put in a name only if they may read it.
 
 On the **Executions** page, type `orderId=A-7` under **Custom data**. Over the API, send
 `customData` once for each condition, up to 10. All of them must match exactly:
@@ -276,7 +297,8 @@ closes when the run ends. A client that reconnects sends `Last-Event-ID` and goe
 there. [Events](/reference/api/events/) lists the names, and [Get the
 results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
-Events can be missed, so read the run itself for its result. Ignore names you do not know. No
+Events can be missed, and one with more than 1 MB of data comes without it, so read the run
+itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
 ### The AI call log

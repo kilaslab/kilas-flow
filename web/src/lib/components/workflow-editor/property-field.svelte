@@ -28,7 +28,7 @@
 	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 	// Self-import rather than <svelte:self>, which Svelte 5 deprecates.
 	import PropertyField from './property-field.svelte';
-	import { renameKeyValue } from '#lib/workflow-editor/key-value.js';
+	import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
 	import {
 		ASSIGNMENT_TYPES,
 		defaultForType,
@@ -62,8 +62,10 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 	import {
 		MAPPING_MANUAL,
 		columnControl,
+		columnDraft,
 		columnText,
 		editColumn,
+		flipColumnExpression,
 		flipColumnSource,
 		isModelDefined,
 		isWholeExpression,
@@ -72,19 +74,27 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		matchableColumns,
 		readMapping,
 		topLevelNames,
+		typeIntoColumn,
 		wholeExpressionTemplate,
 		writableColumns,
 		writeMapping
 	} from '#lib/workflow-editor/resource-mapper.js';
 	import {
 		editableGroup,
+		followRows,
+		formValue,
 		groupEntries,
 		groupFields,
+		kindsOfEntry,
 		newGroupEntry,
 		repeatedGroup,
+		rowsShow,
+		singleGroup,
 		visibleGroupFields,
 		writeGroupEntries,
-		writeGroupField
+		writeGroupField,
+		writeKindOfEntry,
+		type FollowedRow
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
 		addOption,
@@ -96,13 +106,14 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
+	import SchemaEditor from './schema-editor.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 import { listsOwnRecords, loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
-import { offeredOptions } from '#lib/workflow-editor/visibility.js';
+import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js';
 	import { isEmbedded } from '#lib/embed/embedded.js';
 	import * as m from '#lib/paraglide/messages.js';
 
@@ -197,7 +208,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			property.kind === 'resourceLocator' ||
 			property.kind === 'keyValue' ||
 			property.kind === 'assignmentCollection' ||
-			property.kind === 'conditions'
+			property.kind === 'conditions' ||
+			// Rows that the node reads as a whole too.
+			(property.kind === 'fixedCollection' && (property.typeOptions?.jsonValue ?? false))
 	);
 
 	/** Every kind this panel knows how to render. */
@@ -208,6 +221,8 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	]);
 
 	const typeOptions = $derived(property.typeOptions ?? {});
+	const schemaEditor = $derived(property.kind === 'string' && typeOptions.editor === 'jsonSchema');
+	const colorEditor = $derived(property.kind === 'string' && typeOptions.editor === 'color');
 	const codeEditor = $derived(property.kind === 'string' && typeOptions.editor === 'code' && !!typeOptions.editorLanguage);
 
 	/**
@@ -241,17 +256,33 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	// object after every edit, and an effect reading it directly runs again on
 	// each keystroke, which threw away the JSON being typed.
 	const ownerID = $derived(ownerKey);
-	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor ? `property-${fieldID}` : null);
+	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor && !(schemaEditor && !isExpression(value)) ? `property-${fieldID}` : null);
 
-	/** The one group of a repeatable fixedCollection, when the property is one. */
-	const group = $derived(repeatedGroup(property));
-	const entries = $derived(group ? groupEntries(group, value) : []);
+	/** The one group of a repeatable fixedCollection, when the property is one its rows can show whole. */
+	const repeated = $derived(repeatedGroup(property));
+	const formed = $derived(formValue(property, value));
+	const group = $derived(repeated && rowsShow(property, formed) ? repeated : null);
+	const entries = $derived(group ? groupEntries(group, formed) : []);
+	// The ids stay in the editor: the rows are stored without them.
+	let made = 0;
+	let followed: { owner: string; rows: FollowedRow[] } = { owner: '', rows: [] };
+	const rowIDs = $derived.by(() => {
+		followed = { owner: ownerID, rows: followRows(followed.owner === ownerID ? followed.rows : [], entries, () => ++made) };
+		return followed.rows.map((row) => row.id);
+	});
 	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
-	const fieldsGroup = $derived(editableGroup(property, value));
+	const fieldsGroup = $derived(editableGroup(property, formed));
+	/** The kinds of entry of a repeatable fixedCollection that has several, each a repeatable one of its own. */
+	const kinds = $derived(kindsOfEntry(property, value));
+
+	/** A row as its fields show it; what is stored is left as it is until it is edited. */
+	function readRow(entry: Record<string, unknown>): Record<string, unknown> {
+		return Object.fromEntries(Object.entries(entry).map(([key, stored]) => [key, readMarked(stored)]));
+	}
 
 	function commitEntries(next: Record<string, unknown>[]): void {
 		if (!group) return;
-		onChange(writeGroupEntries(group, value, next));
+		onChange(writeGroupEntries(group, formed, next));
 	}
 
 	function addGroupEntry(): void {
@@ -260,8 +291,13 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		void focusNewRow();
 	}
 
-	function removeGroupEntry(index: number): void {
+	/** The keyboard goes on from the row that took the removed one's place, or from the button that adds one. */
+	async function removeGroupEntry(index: number) {
+		const list = root?.querySelector<HTMLElement>(':scope > [data-rows]');
 		commitEntries(entries.filter((_, position) => position !== index));
+		await tick();
+		const rows = list?.querySelectorAll<HTMLElement>(':scope > [data-row]');
+		(rows?.[index]?.querySelector<HTMLElement>('[data-remove-row]') ?? list?.querySelector<HTMLElement>(':scope > button'))?.focus();
 	}
 
 	function updateGroupEntry(index: number, key: string, next: unknown): void {
@@ -320,8 +356,28 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		});
 	});
 
+	/** Sets one column, or takes it out of the mapping when it has no value. */
 	function setColumn(id: string, next: unknown) {
-		onChange(writeMapping({ ...mapping, value: { ...mapping.value, [id]: next } }, schemaColumns));
+		const { [id]: _previous, ...rest } = mapping.value;
+		onChange(writeMapping({ ...mapping, value: next === undefined ? rest : { ...mapping.value, [id]: next } }, schemaColumns));
+	}
+
+	/** What was typed last into a column's box, for columnDraft. */
+	let typedColumn = $state<{ owner: string; id: string; text: string }>();
+	const shownColumn = (id: string) =>
+		columnDraft(typedColumn?.owner === ownerID && typedColumn.id === id ? typedColumn.text : undefined, mapping.value[id]);
+
+	function columnTyping(column: MapperColumn, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+		const control = event.currentTarget;
+		const text = control.value;
+		typedColumn = { owner: ownerID, id: column.id, text };
+		if (modelDefinable) {
+			setColumn(column.id, editColumn(mapping.value[column.id], text, columnControl(column.type)));
+			return;
+		}
+		const next = typeIntoColumn(mapping.value[column.id], text, columnControl(column.type), control.selectionStart ?? text.length);
+		setColumn(column.id, next.value);
+		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
 	}
 
 	/**
@@ -345,6 +401,17 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	const undeclaredKeys = $derived(
 		modelDefinable && (schemaColumns.length > 0 || columnsKnown)
 			? Object.keys(mapping.value).filter((key) => !schemaColumns.some((column) => column.id === key))
+			: []
+	);
+	/**
+	 * The same for a table: values for a column that was renamed or deleted, or
+	 * that the table fills itself. A Data table step fails on them at every run,
+	 * and the form showed no trace of them. Only once the live columns are here: the
+	 * stored copy is what the table looked like before.
+	 */
+	const goneKeys = $derived(
+		property.kind === 'resourceMapper' && !modelDefinable && mapping.mappingMode === MAPPING_MANUAL && schemaState.fields.length > 0
+			? Object.keys(mapping.value).filter((key) => !schemaState.fields.some((column) => column.id.toLowerCase() === key.toLowerCase() && !column.readOnly))
 			: []
 	);
 
@@ -508,6 +575,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	 * paraglide reads that as a variable reference of its own.
 	 */
 	const expressionExample = '{{ $json.id }}';
+	const templateProblem = $derived(expressionHint(template));
 	// The field was fixed text until a typed {{ turned it into an expression:
 	// the box that takes its place opens its suggestions as it takes focus.
 	let justTurned = $state(false);
@@ -595,7 +663,14 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	let jsonTyped = $state.raw<{ text: string; value: string } | null>(null);
 	const jsonOwnText = $derived(jsonTyped !== null && jsonTyped.value === value ? jsonTyped.text : null);
 	const jsonShown = $derived(jsonDraft ?? jsonOwnText ?? jsonText(value));
-	const jsonInvalid = $derived(property.kind === 'json' && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
+	/**
+	 * A collection with a form, holding what the form cannot show. While its
+	 * JSON is being typed it stays JSON, though it may already read as a form.
+	 */
+	const outsideForm = $derived(
+		property.kind === 'fixedCollection' && (repeated !== null || singleGroup(property) !== null) && !isExpression(value) && (jsonDraft !== null || (!group && !fieldsGroup))
+	);
+	const jsonInvalid = $derived((property.kind === 'json' || outsideForm) && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
 	$effect(() => {
 		void ownerID;
 		jsonDraft = null;
@@ -765,35 +840,45 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		return isExpression(item) ? expressionTemplate(item) : displayValue(item);
 	}
 
-	function toggleKeyValueExpression(key: string) {
-		const item = objectValue[key];
-		onChange({ ...objectValue, [key]: isExpression(item) ? asFixed(item) : asExpression(item) });
+	/** Whether a name on two rows is two values, as two Set-Cookie headers are. */
+	const repeatedNames = $derived(property.typeOptions?.repeatedNames === true);
+	const keyValues = $derived(keyValueRows(objectValue, repeatedNames));
+
+	function changeKeyValue(index: number, change: Partial<KeyValueRow>) {
+		onChange(keyValueObject(keyValues.map((row, at) => (at === index ? { ...row, ...change } : row))));
 	}
 
-	function keyValueInput(key: string, item: unknown, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+	function toggleKeyValueExpression(index: number) {
+		const item = keyValues[index].value;
+		changeKeyValue(index, { value: isExpression(item) ? asFixed(item) : asExpression(item) });
+	}
+
+	function keyValueInput(index: number, item: unknown, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		const control = event.currentTarget;
 		const text = control.value;
 		if (isExpression(item)) {
-			onChange({ ...objectValue, [key]: { mode: 'expression', value: text } });
+			changeKeyValue(index, { value: { mode: 'expression', value: text } });
 			return;
 		}
 		const turned = expressionFromTyping(keyValueText(item), text, control.selectionStart ?? text.length);
 		if (turned) {
-			onChange({ ...objectValue, [key]: turned.value });
+			changeKeyValue(index, { value: turned.value });
 			if (turned.value.value !== text) void placeCaretIn(control, turned.caret);
 			return;
 		}
-		onChange({ ...objectValue, [key]: parseValue(text) });
+		const parsed = parseValue(text);
+		const literal = repeatedNames && (item === null || typeof item !== 'object');
+		changeKeyValue(index, { value: literal ? repeatedNameValue(text, parsed) : parsed });
 	}
 
-	function renameKey(previousKey: string, nextKey: string) {
-		onChange(renameKeyValue(objectValue, previousKey, nextKey));
+	function renameKey(index: number, nextKey: string) {
+		if (!repeatedNames) onChange(renameKeyValue(objectValue, keyValues[index].name, nextKey));
+		else if (nextKey.trim()) changeKeyValue(index, { name: nextKey });
+		else removeKeyValue(index);
 	}
 
-	function removeKeyValue(key: string) {
-		const next = { ...objectValue };
-		delete next[key];
-		onChange(next);
+	function removeKeyValue(index: number) {
+		onChange(keyValueObject(keyValues.filter((_, at) => at !== index)));
 	}
 
 	function addKeyValue() {
@@ -1065,14 +1150,21 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 {/snippet}
 
 {#snippet columnInput(column: MapperColumn)}
-	{#if columnControl(column.type) === 'boolean'}
-		<OptionSelect aria-label={column.displayName} value={String(mapping.value[column.id] ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
-	{:else if column.options && column.options.length > 0}
-		<OptionSelect aria-label={column.displayName} value={displayValue(mapping.value[column.id])} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next)} />
+	{@const stored = mapping.value[column.id]}
+	{@const isTemplate = !modelDefinable && isExpression(stored)}
+	{#if columnControl(column.type) === 'boolean' && !isTemplate}
+		<OptionSelect aria-label={column.displayName} value={String(stored ?? 'false')} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === 'true')} />
+	{:else if column.options && column.options.length > 0 && !isTemplate}
+		<OptionSelect aria-label={column.displayName} value={displayValue(stored)} options={columnChoices(column)} class="w-full text-2xs" onchange={(next) => setColumn(column.id, next === '' && !modelDefinable ? undefined : next)} />
+	{:else if modelDefinable}
+		<!-- A number column is a text box too, here and below: a number input
+		     refuses the braces an expression needs. -->
+		<input aria-label={column.displayName} type="text" inputmode={columnControl(column.type) === 'number' ? 'decimal' : undefined} value={shownColumn(column.id)} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => columnTyping(column, event)} />
 	{:else}
-		<!-- A number column of a mapper the model can fill is a text box: a
-		     number input refuses the braces a fixed expression needs. -->
-		<input aria-label={column.displayName} type={columnControl(column.type) === 'number' && !modelDefinable && !isExpression(mapping.value[column.id]) ? 'number' : 'text'} inputmode={columnControl(column.type) === 'number' && modelDefinable ? 'decimal' : undefined} value={columnText(mapping.value[column.id])} class="h-7 rounded border border-input bg-background px-1 text-2xs" oninput={(event) => setColumn(column.id, editColumn(mapping.value[column.id], event.currentTarget.value, columnControl(column.type), modelDefinable))} />
+		{@const problem = isTemplate ? rowExpressionProblem(columnText(stored)) : null}
+		{@const problemID = `property-${fieldID}-column-${schemaColumns.indexOf(column)}-problem`}
+		<ExpressionText label={column.displayName} describedBy={problem ? problemID : undefined} invalid={problem !== null} value={shownColumn(column.id)} expression={isTemplate} maxRows={8} class={isTemplate ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => columnTyping(column, event)} onpick={(next) => setColumn(column.id, { mode: 'expression', value: next })} />
+		{#if problem}<p id={problemID} class="leading-4 text-destructive">{problem}</p>{/if}
 	{/if}
 {/snippet}
 
@@ -1125,7 +1217,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		{#if property.kind === 'boolean' && !expressionMode}
 			<!-- An on/off setting is one line: its name, and its switch. -->
 			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
-		{:else if expressionCapable}
+		{:else if expressionCapable || (expressionMode && property.kind === 'fixedCollection')}
 			<!-- At rest a fixed field shows no switch: every field is fixed until
 			     it is not. It comes with the pointer or the keyboard, and stays
 			     where there is no pointer and while the field is an expression. -->
@@ -1146,7 +1238,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			expression
 			combobox
 			rows={Math.max(2, typeOptions.rows ?? 2)}
-			class="rounded-md border-(--kf-selection) bg-(--kf-selection-row) px-2 font-mono text-xs"
+			class="rounded-md border-(--kf-selection) px-2 font-mono text-xs leading-5"
 			describedBy={`property-${fieldID}-hint`}
 			nodeNames={upstreamNodeNames}
 			fieldPaths={upstreamFieldPaths}
@@ -1154,7 +1246,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			oninput={(event) => {
 				justTurned = false;
 				const next = event.currentTarget.value;
-				onChange(next.includes('{{') ? { mode: 'expression', value: next } : next);
+				// Rows have no box that could take over in mid-word, so they stay
+				// an expression until the switch says Fixed.
+				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
 		/>
@@ -1170,8 +1264,13 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		{:else if expressionMode && preview === 'not-run'}
 			<p class="text-2xs leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
 		{/if}
-		<p id={`property-${fieldID}-hint`} class="text-2xs leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
-			{expressionHint(template) ?? m.properties_expression_hint_default({ example: expressionExample })}
+		<p id={`property-${fieldID}-hint`} class="text-2xs leading-4 {templateProblem ? 'text-destructive' : 'text-muted-foreground'}">
+			{#if templateProblem}
+				{templateProblem}
+			{:else}
+				{@const [before, after] = m.properties_expression_hint_default({ example: expressionExample }).split(expressionExample)}
+				{before}<code class="font-mono whitespace-nowrap">{expressionExample}</code>{after}
+			{/if}
 		</p>
 		{#if mapperIsExpression}
 			<!-- Which columns one expression produces is only known when it
@@ -1224,8 +1323,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		</p>
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
-	{:else if property.kind === 'json'}
-		<textarea id={`property-${fieldID}`} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={jsonInvalid ? `property-${fieldID}-json-error` : undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
+	{:else if property.kind === 'json' || outsideForm}
+		{#if outsideForm}<p id={`property-${fieldID}-outside`} class="text-2xs leading-4 text-muted-foreground" data-outside-form>{m.properties_not_in_form()}</p>{/if}
+		<textarea id={`property-${fieldID}`} aria-label={outsideForm ? m.properties_property_value_aria({ label: property.label }) : undefined} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={[outsideForm && `property-${fieldID}-outside`, jsonInvalid && `property-${fieldID}-json-error`].filter(Boolean).join(' ') || undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
 		{#if jsonInvalid}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_error_invalid_json()}</p>{/if}
 	{:else if property.kind === 'options'}
 		<!-- A property whose valid values are declared (or fetched) is a
@@ -1270,22 +1370,26 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		     does not have to know what it serialises to. The one column is
 		     named: an automatic one grows to its widest control, and a row
 		     of conditions would run off the panel. -->
-		<div class="grid grid-cols-1 gap-2">
-			{#each entries as entry, index (index)}
+		<div class="grid grid-cols-1 gap-2" data-rows>
+			{#each entries as entry, index (rowIDs[index])}
+				{@const read = readRow(entry)}
+				{@const filled = { ...shown, ...withDefaults(group.fields ?? [], read) }}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border border-border/70 p-2" data-row>
 					<div class="flex items-center justify-between">
 						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
-						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
+						<button type="button" data-remove-row aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
-					{#each visibleGroupFields(group, entry) as field (field.key)}
+					{#each visibleGroupFields(group, read) as field (field.key)}
 						<!-- Self-recursion: a nested field is just another
 						     property, so it gets the same control the top level
 						     would give it, including its own nesting. -->
 						<PropertyField
 							property={field}
-							value={entry[field.key] ?? field.default}
+							value={read[field.key] ?? field.default}
+							{siblings}
+							shownWith={filled}
 							{contextKey}
 							{ownerKey}
 							{upstreamNodeNames}
@@ -1305,19 +1409,21 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	{:else if property.kind === 'fixedCollection' && fieldsGroup}
 		<!-- One set of named fields: the repeatable group's fields, without the
 		     rows. -->
-		{@const stored = groupFields(fieldsGroup, value)}
+		{@const stored = readRow(groupFields(fieldsGroup, formed))}
 		<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 			{#each visibleGroupFields(fieldsGroup, stored) as field (field.key)}
 				<PropertyField
 					property={field}
 					value={stored[field.key] ?? field.default}
+					{siblings}
+					shownWith={{ ...shown, ...withDefaults(fieldsGroup.fields ?? [], stored) }}
 					{contextKey}
 					{ownerKey}
 					{upstreamNodeNames}
 					{upstreamFieldPaths}
 					{workflowNodeNames}
 					{preview}
-					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, value, field.key, next))}
+					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, formed, field.key, next))}
 					{loadOptions}
 				/>
 			{/each}
@@ -1398,10 +1504,29 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_applicable_options()}</p>
 			{/if}
 		</div>
+	{:else if property.kind === 'fixedCollection' && kinds}
+		<!-- Each kind has its own rows and its own button to add one. -->
+		<div class="grid grid-cols-[minmax(0,1fr)] gap-3">
+			{#each kinds as kind (kind.property.groups?.[0]?.key)}
+				<PropertyField
+					property={kind.property}
+					value={kind.value}
+					{siblings}
+					{shownWith}
+					{contextKey}
+					{ownerKey}
+					{upstreamNodeNames}
+					{upstreamFieldPaths}
+					{workflowNodeNames}
+					{preview}
+					onChange={(next: unknown) => onChange(writeKindOfEntry(property, value, kind, next))}
+					{loadOptions}
+				/>
+			{/each}
+		</div>
 	{:else if property.kind === 'fixedCollection'}
-		<!-- The multi-group fixed collection, which has no row builder yet for
-		     several groups, and a single group whose fields are one expression
-		     or no object: shown as what is configured without pretending to
+		<!-- A collection that holds what rows would leave out, and a single
+		     group whose fields are one expression or no object: shown as what is configured without pretending to
 		     edit a shape there is no control for. -->
 		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>
@@ -1412,15 +1537,18 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		</div>
 	{:else if property.kind === 'keyValue'}
 		<div class="grid gap-2">
-			{#each Object.entries(objectValue) as [key, item] (key)}
+			<!-- Keyed by the name and its place among its likes: a row renamed onto
+			     another moves up beside it, and by position the caret would stay
+			     behind in whatever row took its place. -->
+			{#each keyValues as { name: key, value: item }, index (`${key}#${keyValues.slice(0, index).filter((row) => row.name === key).length}`)}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(key, event.currentTarget.value)} />
-						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(index, event.currentTarget.value)} />
+						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(index), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
-						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(key, item, event)} onpick={(next) => onChange({ ...objectValue, [key]: { mode: 'expression', value: next } })} />
-						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(key)}>
+						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(index, item, event)} onpick={(next) => changeKeyValue(index, { value: { mode: 'expression', value: next } })} />
+						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
@@ -1572,8 +1700,12 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 							{/if}
 						</div>
 					{:else}
-						<label class="grid gap-1 text-2xs">
-							<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
+						<!-- A div for the reason above: the switch is inside. -->
+						<div class="grid gap-1 text-2xs">
+							<div class="flex items-baseline justify-between gap-2">
+								<span class="text-muted-foreground">{column.displayName}{column.required ? ' *' : ''}</span>
+								{@render modeToggle(isExpression(mapping.value[column.id]), m.properties_expression_mode_aria({ label: column.displayName }), m.properties_mode_fixed(), m.properties_mode_expr(), () => setColumn(column.id, flipColumnExpression(mapping.value[column.id], columnControl(column.type))))}
+							</div>
 							{@render columnInput(column)}
 							{#if !knownColumnType(column.type)}
 								<!-- Named rather than dropped: a column missing from
@@ -1581,18 +1713,18 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 								     column", which is a worse lie. -->
 								<span class="text-destructive">{m.properties_unknown_column_type({ type: column.type ?? '' })}</span>
 							{/if}
-						</label>
+						</div>
 					{/if}
 				{/each}
 			{/if}
-			{#if undeclaredKeys.length > 0}
+			{#if undeclaredKeys.length + goneKeys.length > 0}
 				<!-- After the columns, and also when there are none: a workflow
 				     that declares nothing is where the static inputs a plain-JSON
 				     tool kept would otherwise be sent unseen. -->
 				<div class="grid gap-1 text-2xs">
-					<p class="text-muted-foreground">{m.properties_mapper_undeclared()}</p>
+					<p class={goneKeys.length > 0 ? 'text-destructive' : 'text-muted-foreground'}>{goneKeys.length > 0 ? m.properties_mapper_gone() : m.properties_mapper_undeclared()}</p>
 					<div class="flex flex-wrap gap-1">
-						{#each undeclaredKeys as key (key)}
+						{#each [...undeclaredKeys, ...goneKeys] as key (key)}
 							<span class="inline-flex items-center gap-1 rounded border border-border px-1 py-0 font-mono text-muted-foreground">
 								{key}
 								<button type="button" aria-label={m.properties_remove_property({ label: key })} class="grid size-6 place-items-center rounded transition-colors hover:bg-muted" onclick={() => removeUndeclared(key)}><X class="size-3.5" aria-hidden="true" /></button>
@@ -1648,6 +1780,19 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_condition()}
 			</button>
 		</div>
+{:else if schemaEditor}
+	<!-- An item list's schema is of one item, which can be plain text; any
+	     other answer is an object unless its schema already says otherwise. -->
+	{#key `${ownerKey}\u0000${property.key}`}
+		<SchemaEditor {value} label={property.label} anyRoot={shown.schemaType === 'itemList'} {onChange} />
+	{/key}
+{:else if colorEditor}
+	<div class="flex items-center gap-1">
+		<!-- A picker always shows a colour, black while there is none: the
+		     text beside it says which it is. -->
+		<input type="color" aria-label={m.properties_color_picker_aria({ label: property.label })} value={pickerColor(value) ?? ''} class="h-7 w-9 shrink-0 cursor-pointer rounded-md border border-input bg-background p-1" oninput={(event) => onChange(event.currentTarget.value)} />
+		<input id={`property-${fieldID}`} value={typeof value === 'number' ? (pickerColor(value) ?? stringValue) : stringValue} spellcheck="false" class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs" ondrop={dropMapping} oninput={typeFixedText} />
+	</div>
 {:else if codeEditor && typeOptions.editorLanguage}
 	{#key `${ownerKey}\u0000${property.key}`}
 		<CodeEditor value={stringValue} language={typeOptions.editorLanguage} label={property.label} rows={typeOptions.rows ?? 12} nodeNames={upstreamNodeNames} onChange={(text) => onChange(text)} />

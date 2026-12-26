@@ -51,7 +51,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 
 | Name | What it is |
 | --- | --- |
-| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads. |
+| `$('Name')`, `$node['Name']` | A node that ran earlier, with `.item`, `.first()`, `.last()`, `.all()`, `.itemMatching(index)` and `.params`. They read what an [expression](/concepts/expressions/#read-an-earlier-node) reads, but not the files of that node's items. |
 | `$items('Name', output, run)` | n8n's older form. It reads output 0 unless you name another. |
 | `$workflow`, `$execution`, `$runIndex`, `$nodeVersion` | This workflow and run. `$execution` has `id`, `mode`, `resumeUrl`, `approvalUrl`, `resumeFormUrl`, and `test`, which is true in a [test run](/guides/test-runs/). |
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
@@ -101,8 +101,8 @@ The next step gets a file only if your code returns it. An entry with base64 tex
 and `$getWorkflowStaticData('node')` one for this node. Change it, and it is saved when
 the run ends or starts to wait.
 
-- A run from the editor or through the API saves nothing, so a change made before a Wait is
-  gone after it. Runs from a trigger save. In n8n, a run through the API saves too.
+- A run from the editor or through the API keeps its changes to itself, also after a Wait,
+  and saves nothing. Runs from a trigger save. In n8n, a run through the API saves too.
 - A cancelled run saves nothing, and neither does code that throws.
 - Each object holds at most 256 KiB as JSON. It is deleted with the workflow, and an
   import from n8n does not bring it.
@@ -133,13 +133,13 @@ runs and not when you save.
 An uncaught error fails the node, also one from a timer or a rejected promise. A promise
 that nothing can settle fails at once.
 
-If the node's **On Error** setting lets it continue:
+If the node's **On error** setting lets it continue:
 
 - *Run once for all items* gives one error item for the whole batch.
 - *Run once for each item* gives an error item for each item that failed, and the others
   pass through. On the error output, that item keeps its own fields.
 
-**Retry on Fail** does not run the code again then. `{{ $json.error }}` is the message
+**Retry on fail** does not run the code again then. `{{ $json.error }}` is the message
 and the line, such as `out of stock [line 3]`. For other nodes, `error` is an object with
 `message` and `node`.
 
@@ -179,7 +179,7 @@ code reads `query` and returns the answer:
 return query.toUpperCase();
 ```
 
-- **Input.** `query` is the text the model sent. Turn on **Specify Input Schema** to get
+- **Input.** `query` is the text the model sent. Turn on **Specify input schema** to get
   an object instead. Arguments that don't match the schema are refused before the code
   runs.
 - **Answer.** Return a string or a number. For an object, return
@@ -203,8 +203,8 @@ the [configuration reference](/operate/configuration-reference/#code).
 | Returned items, as JSON | 16 MiB | `code.javascript_max_output_bytes` |
 | Console output kept | 64 KiB | `code.javascript_max_console_bytes` |
 | Helper calls, per run, or per item in *Run once for each item* | 100 | `code.javascript_max_host_calls` |
-| Memory in use, per worker | 1 GiB | `code.javascript_heap_ceiling_mb` |
-| Scripts at once. The next one waits. | one per CPU | `code.javascript_max_concurrent` |
+| Memory in use, per worker | 1 GiB, or half the container's memory limit where that is less | `code.javascript_heap_ceiling_mb` |
+| Scripts at once. The next one waits. | one per CPU, and one per 64 MiB of the container's memory | `code.javascript_max_concurrent` |
 | The user and group of the workers, on Linux | unset | `code.javascript_worker_uid`, `code.javascript_worker_gid` |
 
 One helper call moves at most 32 MiB, and a response also has to fit in

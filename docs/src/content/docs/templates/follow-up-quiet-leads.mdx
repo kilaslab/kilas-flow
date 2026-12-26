@@ -1,0 +1,51 @@
+---
+title: Follow up on quiet leads
+description: "Every working day, leads you have not heard from for three days get one follow-up email."
+workflowTemplate:
+  category: Sales
+  uses: ["Email"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Each lead gets one email, because its status changes as soon as it is sent.
+
+<Template slug="follow-up-quiet-leads" />
+
+## How it works
+
+1. Every working day at 9 am, read the leads with status new.
+2. Take those last contacted three days ago or more.
+3. Send a follow-up.
+4. Change the status to followed up.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| SMTP | Your mail server | Send follow-up |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send follow-up | From email | The address the email comes from |
+
+- Write **last_contact** as 2026-12-31.
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### lead_followups
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `email` | Text |
+| `request` | Text |
+| `status` | Text |
+| `last_contact` | Text |
+
+## Limits
+
+- Write only to people who contacted you first.

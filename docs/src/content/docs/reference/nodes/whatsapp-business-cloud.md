@@ -20,24 +20,24 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Field | What it takes |
 | --- | --- |
 | Resource<br />`resource` | options, default `message`<br />One of `message` or `media`. |
-| Operation<br />`operation` | options, default `sendTemplate`<br />A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get Media URL gives Meta's short-lived address of a file, Download Media the file itself. One of `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload` or `mediaUrlDelete`. |
-| Sender Phone Number ID<br />`phoneNumberId` | string, required<br />The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
-| Recipient's Phone Number<br />`recipientPhoneNumber` | string, required<br />With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
-| Message Type<br />`messageType` | options, default `text`<br />One of `text`, `image`, `video`, `audio`, `document` or `location`. |
-| Text Body<br />`textBody` | string |
-| Take Media From<br />`mediaPath` | options, default `useMediaLink`<br />Binary Data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. One of `useMediaLink`, `useMediaId` or `useMedian8n`. |
+| Operation<br />`operation` | options, default `sendTemplate`<br />A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get media URL gives Meta's short-lived address of a file, Download media the file itself. One of `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload` or `mediaUrlDelete`. |
+| Sender phone number ID<br />`phoneNumberId` | string, required<br />The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
+| Recipient's phone number<br />`recipientPhoneNumber` | string, required<br />With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
+| Message type<br />`messageType` | options, default `text`<br />One of `text`, `image`, `video`, `audio`, `document` or `location`. |
+| Text body<br />`textBody` | string |
+| Take media from<br />`mediaPath` | options, default `useMediaLink`<br />Binary data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. One of `useMediaLink`, `useMediaId` or `useMedian8n`. |
 | Link<br />`mediaLink` | string<br />A public HTTPS address Meta can fetch the media from. |
 | Media ID<br />`mediaId` | string<br />The ID of media already uploaded to WhatsApp. |
-| Property Name<br />`mediaPropertyName` | string, default `data`<br />The item's binary field: the file to upload (Upload Media, and Send from Binary Data), or where Download Media puts the file. An upload is at most 25 MiB. |
+| Property name<br />`mediaPropertyName` | string, default `data`<br />The item's binary field: the file to upload (Upload media, and Send from Binary data), or where Download media puts the file. An upload is at most 25 MiB. |
 | Latitude<br />`latitude` | number |
 | Longitude<br />`longitude` | number |
 | Template<br />`template` | string<br />An approved template's name and language code, joined by a bar: hello_world\|en_US. |
 | Components<br />`components` | json<br />The template's variables, as `{"component": [{"type": "body", "bodyParameters": {"parameter": [{"type": "text", "text": "…"}]}}]}`. Body and header components with text parameters, and a header image by link, are sent. |
-| Media ID<br />`mediaGetId` | string, required<br />The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload Media returns it. |
+| Media ID<br />`mediaGetId` | string, required<br />The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload media returns it. |
 | Media ID<br />`mediaDeleteId` | string, required<br />The ID of uploaded media to delete. |
-| Additional Fields<br />`additionalFields` | collection |
-| Show URL Previews<br />`additionalFields.previewUrl` | boolean, default `false`<br />Send, text messages only. |
+| Additional fields<br />`additionalFields` | collection |
+| Show URL previews<br />`additionalFields.previewUrl` | boolean, default `false`<br />Send, text messages only. |
 | Caption<br />`additionalFields.mediaCaption` | string<br />Send: image, video and document messages. |
 | Filename<br />`additionalFields.mediaFilename` | string<br />Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data. |
-| Name and Address<br />`additionalFields.nameAndAddress` | json<br />Send, location messages: `{"name": "…", "address": "…"}`. |
-| Uploaded Filename<br />`additionalFields.mediaFileName` | string<br />Upload Media: the name the file is uploaded under. The binary field's own file name when empty. |
+| Name and address<br />`additionalFields.nameAndAddress` | json<br />Send, location messages: `{"name": "…", "address": "…"}`. |
+| Uploaded filename<br />`additionalFields.mediaFileName` | string<br />Upload media: the name the file is uploaded under. The binary field's own file name when empty. |

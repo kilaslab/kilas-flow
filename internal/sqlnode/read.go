@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 )
 
@@ -31,7 +32,7 @@ var errNotRead = errors.New("not sent as a read")
 // as it was, and what the driver learnt about the query is kept for the next
 // run.
 //
-// Any error but the caller's own sends the query again the ordinary way, which
+// Any error but the caller's own and a run's lack of memory sends the query again the ordinary way, which
 // costs a second look at a wrong query and gives the answer it always had. It
 // also covers what was learnt about a table that has changed since.
 //
@@ -42,9 +43,9 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 		return Result{}, errNotRead
 	}
 	var result Result
-	err := connection.withSession(ctx, func(session *pgx.Conn) error {
+	err := withPostgres(ctx, connection.db, func(session *pgx.Conn) error {
 		server := session.PgConn()
-		if session != connection.session || server.TxStatus() != 'I' {
+		if session != connection.postgres || server.TxStatus() != 'I' {
 			return errNotRead
 		}
 		err := func() (err error) {
@@ -85,6 +86,9 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 	case ctx.Err() != nil:
 		// The driver ends the connection of a query it gives up on.
 		connection.unclean = true
+		return Result{}, fmt.Errorf("query failed: %w", err)
+	case runmemory.Refused(err):
+		// The ordinary way would read all of it once more, to be refused again.
 		return Result{}, fmt.Errorf("query failed: %w", err)
 	case errors.As(err, &refusal) && refusal.Code == "25006":
 		return Result{}, fmt.Errorf("%w: %w", ErrMayAct, err)
@@ -213,7 +217,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 				return fmt.Errorf("an answer of type %T", answer)
 			}
 			if step == 1 {
-				if result, err = readRows(types, reader, maxRows); err != nil {
+				if result, err = readRows(ctx, types, reader, maxRows); err != nil {
 					return err
 				}
 				continue
@@ -231,7 +235,7 @@ func sendRead(ctx context.Context, server *pgconn.PgConn, types *pgtype.Map, des
 }
 
 // readRows is scanRows for the driver's own rows.
-func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result, error) {
+func readRows(ctx context.Context, types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result, error) {
 	fields := rows.FieldDescriptions()
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: make(map[string]string, len(fields))}
 	values := make([]columnReader, len(fields))
@@ -243,6 +247,7 @@ func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result
 		}
 		result.ColumnTypes[field.Name] = name
 	}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.NextRow() {
 		if len(result.Rows) >= maxRows {
 			result.Truncated = true
@@ -259,6 +264,9 @@ func readRows(types *pgtype.Map, rows *pgconn.ResultReader, maxRows int) (Result
 				return Result{}, err
 			}
 			row[fields[index].Name] = normalize(value)
+		}
+		if err := gatherer.Add(runmemory.Size(row)); err != nil {
+			return Result{}, err
 		}
 		result.Rows = append(result.Rows, row)
 	}

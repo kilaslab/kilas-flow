@@ -41,16 +41,22 @@ never listens on the address of the public API.
 | `kilasflow_execution_worker_capacity` | gauge | none | `execution.max_concurrent` of this process |
 | `kilasflow_tenant_executions_queued` | gauge | `tenant` | Runs waiting, for each tenant |
 | `kilasflow_tenant_executions_in_progress` | gauge | `tenant` | Runs in progress for each tenant, across every process. `limits.maxConcurrentExecutions` limits this number. |
+| `kilasflow_event_streams_open` | gauge | none | [Live update](/guides/live-updates/) connections open in this process |
+| `kilasflow_event_stream_capacity` | gauge | none | `webhook.max_streams` of this process |
+| `kilasflow_tenant_event_streams_open` | gauge | `tenant` | Those connections for each tenant, in this process |
+| `kilasflow_event_streams_refused_total` | counter | `reason` | Connections turned away: `tenant_full`, `server_full`, or `disconnected` when this process can't hear the others |
+| `kilasflow_event_streams_closed_total` | counter | `reason` | Connections the server ended early: `slow` for a page that stopped reading, or `disconnected` |
+| `kilasflow_event_stream_events_total` | counter | none | Events that *Send Event* nodes sent, counted in the process that ran them |
 
-Add up `kilasflow_executions_running`, the capacity, the counters and the histograms across
-processes. The queue depth and the tenant gauges come from the database, so every process reports
-the same.
+Add up `kilasflow_executions_running`, the event streams, the capacities, the counters and the histograms across
+processes. The queue depth and the two `kilasflow_tenant_executions_*` gauges come from the database, so every
+process reports the same.
 
 Minor releases can add series and label values. Let your scraper ignore the ones it doesn't know.
 
 ## The tenant label
 
-`metrics.tenant_label` adds a `tenant` label to the run and webhook series, and turns on the two
+`metrics.tenant_label` adds a `tenant` label to every counter and histogram, and turns on the
 `kilasflow_tenant_*` gauges. Every tenant adds to the number of series, so choose by how many you
 have:
 
@@ -86,6 +92,12 @@ Webhook callers are turned away:
 # Refusals are the majority of what the surface answers.
 sum by (instance) (rate(kilasflow_webhook_requests_total{outcome="refused"}[5m]))
   / sum by (instance) (rate(kilasflow_webhook_requests_total[5m])) > 0.5
+```
+
+Live update connections run out, for a tenant or for the server:
+
+```promql
+sum by (instance, reason) (rate(kilasflow_event_streams_refused_total[5m])) > 0
 ```
 
 Runs wait too long for a worker:

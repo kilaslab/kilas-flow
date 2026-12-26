@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/repository"
-	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Send-and-wait pages: the answer to a message a node sent and waits on,
@@ -173,7 +171,7 @@ func (handler *FormWaiting) serveSendAndWait(w http.ResponseWriter, r *http.Requ
 	if responseType := page.SendAndWait.ResponseType; responseType == SendAndWaitFreeText || responseType == SendAndWaitCustomForm {
 		// Showing the form records nothing: a mail scanner fetching the
 		// link gets the page and the wait stays open for the recipient.
-		writePage(w, http.StatusOK, renderForm(pageLanguage(r), page.Form, "", nil, nil))
+		writePage(w, http.StatusOK, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", nil, nil))
 		return
 	}
 	writePage(w, http.StatusOK, renderSendAndWaitApproval(pageLanguage(r), *page.SendAndWait, r.URL.Query().Get("approved")))
@@ -186,19 +184,29 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	if refused := handler.refuseSendAndWait(w, r, wait, sendAndWait); refused {
 		return
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
-	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
-		writeAnswer(w, r, http.StatusRequestEntityTooLarge, "Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution)
+	released := r
+	r, release := unstopped(r)
+	defer release()
+	defer func() { BodyOf(r).Done() }()
+	answer, upload, err := handler.readAnswers(w, r, released, wait, page.Form, sendAndWaitKey)
+	if err != nil {
+		status, title, message := unreadForm(err)
+		if word, ok := sendAndWaitWords[message]; ok {
+			title, message = "Response rejected", word
+		}
+		retryAfter(w, status)
+		writeAnswer(w, r, status, title, message, sendAndWait.Attribution)
 		return
 	}
-	body, _ := decodeBody(raw, r.Header.Get("Content-Type")).(map[string]any)
+	defer handler.discardAnswers(wait, upload)
+	body, _ := answer.(map[string]any)
 	respondedAt := handler.clock().UTC().Format(time.RFC3339)
 	var data map[string]any
 	switch sendAndWait.ResponseType {
 	case SendAndWaitFreeText:
 		text, _ := body[SendAndWaitResponseField].(string)
 		if strings.TrimSpace(text) == "" {
-			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", body, []string{SendAndWaitResponseField}))
+			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", body, []string{SendAndWaitResponseField}))
 			return
 		}
 		data = map[string]any{"text": text, "respondedAt": respondedAt}
@@ -208,7 +216,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 		}
 		pinHiddenFields(page.Form, body)
 		if missing := MissingRequiredFields(page.Form, body); len(missing) > 0 {
-			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", body, missing))
+			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), handler.withFileLimit(page.Form), "", body, missing))
 			return
 		}
 		data = SendAndWaitFormData(page.Form, body)
@@ -237,8 +245,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	output := workflow.NodeOutput{{workflow.Item{JSON: map[string]any{"data": data}}}}
-	if _, _, err := handler.waits.ResumeItems(r.Context(), "", token, output, false); err != nil {
+	if _, err := handler.resumeAnswered(r, token, wait, map[string]any{"data": data}, upload); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 			writeSendAndWaitAnswered(w, r, sendAndWait.Attribution)
@@ -261,6 +268,21 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	writeAnswer(w, r, http.StatusOK, "Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution)
 }
 
+// sendAndWaitKey is the name a custom form's field has in its answer.
+func sendAndWaitKey(field FormField) string {
+	if strings.TrimSpace(field.Name) != "" {
+		return field.Name
+	}
+	return field.Label
+}
+
+// sendAndWaitWords is what the page of a sent message says where a form speaks
+// of a submission.
+var sendAndWaitWords = map[string]string{
+	"The submission is larger than this form accepts.": "The response is larger than this page accepts.",
+	"The submission could not be read.":                "The response could not be read.",
+}
+
 // SendAndWaitFormData is a custom form's answer in n8n's shape: one key per
 // field the page declares, under the field's name (its label when it has no
 // name of its own), holding what was submitted for it or null when nothing
@@ -275,10 +297,7 @@ func SendAndWaitFormData(form Form, body map[string]any) map[string]any {
 		if field.Kind == formFieldHTML {
 			continue
 		}
-		key := field.Label
-		if strings.TrimSpace(field.Name) != "" {
-			key = field.Name
-		}
+		key := sendAndWaitKey(field)
 		value, present := body[field.Label]
 		if !present || value == nil {
 			data[key] = nil

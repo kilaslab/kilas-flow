@@ -134,7 +134,7 @@ Commands that write to the server also take
 next page. `--limit` sets the size of a page.
 
 `--file` takes a path, or `-` for standard input. `--body`, `--values`, `--payload`,
-`--parameters`, `--context`, `--settings`, `--metadata` and the `--input` of `tool call`
+`--parameters`, `--context`, `--settings`, `--metadata`, `--custom-data` and the `--input` of `tool call`
 take JSON, `@<file>` or `-`.
 
 ## Configuration and token handling
@@ -166,7 +166,14 @@ Keep the key out of your shell history:
 ## Output
 
 With `--json`, or when stdout is not a terminal, a command prints one JSON envelope and
-nothing else. On a terminal it prints text.
+nothing else. On a terminal it prints text. A failure there is the reason, then what to do next, then
+the first 20 problems the server listed, each with its place:
+
+```text
+kilasflow: workflow validation failed; fix what the message names and run it again; …
+  connection c1 (body/connections/0): connection must reference declared source and target ports
+  node call (body/nodes/1/parameters/url): node "call": url is required
+```
 
 ```json
 {"ok":true,"data":{"status":"ok","version":"0.1.0-dev"},"meta":{"operation":"get-health","durationMs":2}}
@@ -252,6 +259,7 @@ Code 3 is the important one, because it is not one condition. Three different re
 | `network_error` | 1 | No answer from the server. Check the address and that it runs. |
 | `config_error` | 1 | The configuration file could not be read or written. |
 | `output_error` | 1 | The output could not be written, for example on a full disk. |
+| `answer_too_large` | 1 | Only from the server's own `/mcp`: the answer is over 4 MB. What was asked for was done. |
 | `unexpected_response`, `unexpected_shape` | 1 | The answer, or the server's OpenAPI document, is not what this version of the CLI expects. |
 | `error` | 1 | Another local failure. |
 | `execution_failed` | 1 | The run you waited for failed or was cancelled. |
@@ -271,12 +279,13 @@ A guarded command publishes, destroys, or hands out access. It has two gates:
 
 - **`--yes`.** Without it the command sends nothing and exits 3 with
   `confirmation_required`. An agent passes `--yes` only when the user asked for that step.
-- **A tenant-wide key.** A key with scopes gets exit 3 with `scope_denied`, whatever the
+- **A tenant-wide key**, but for the exceptions below. A key with scopes gets exit 3 with `scope_denied`, whatever the
   flags. Do not retry: use another key or drop the step.
 
 | Needs | Commands |
 | --- | --- |
-| `--yes` and a tenant-wide key | `workflow import`, `activate`, `deactivate`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
+| `--yes`, and a tenant-wide key or one with `workflow:activate` | `workflow activate`, `deactivate` |
+| `--yes` and a tenant-wide key | `workflow import`, `publish`, `delete`<br>`exec delete`<br>`credential create`, `update`, `delete`<br>`datastore create`, `rename`, `clear`, `delete`<br>`datastore columns add`, `rename`, `drop`, `unique`<br>`api-key create`, `revoke`<br>`endpoint keys create`, `delete`<br>`embed create-session` |
 | `--yes` and the [operator key](/operate/tenants/#the-operator-credential) | `tenant create`, `update`, `delete`, `create-key`<br>`tenant users create`, `disable`, `enable`, `set-password` |
 | A tenant-wide key only | `event publish`, `event subscriptions`<br>`credential test`, `test-payload`<br>`workflow set-metadata`<br>`api-key list` |
 | `--yes`, and a scope that allows it | `datastore rows delete`, `datastore files clear` (`datastore:write`)<br>`variable create`, `update`, `delete` (`workflow:write`)<br>`schedule create`, `update`, `delete` (`workflow:write`) |
@@ -368,6 +377,9 @@ kilasflow workflow publish-events "$WORKFLOW_ID"
 # The public address of each webhook trigger
 kilasflow workflow webhooks "$WORKFLOW_ID"
 
+# Whether its polling and message queue triggers work, and why not
+kilasflow workflow triggers "$WORKFLOW_ID"
+
 kilasflow workflow deactivate "$WORKFLOW_ID" --yes
 kilasflow workflow activate --all --yes
 kilasflow workflow deactivate --all --yes
@@ -444,7 +456,8 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet
 ```
 
 - `run` uses the latest **saved** revision, also when an older one is active.
-- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`.
+- `--input` takes JSON or `@<file>`. `--input-file` takes a path or `-`. The JSON is one object, the
+  item the run starts with: a list, a text or a number exits 2.
 - Without `--wait` the command returns as soon as the server accepts the run.
 - With `--wait`, a run that succeeded exits 0 with its record in `data`. One that failed or
   was cancelled exits 1 with `execution_failed`, and `error.message` names the first node
@@ -535,7 +548,8 @@ kilasflow debug eval '$json.status' --execution "$EXECUTION_ID" --node set --run
 What each node type is called and what it takes.
 
 ```bash
-kilasflow node list --json
+kilasflow node search "send telegram message"        # find one by what it does
+kilasflow node list --json                           # every definition, over 1 MB
 kilasflow node describe kilasflow.httpRequest
 kilasflow node describe httpRequest                  # the short name works too
 kilasflow node describe n8n-nodes-base.httpRequest   # and the n8n name
@@ -554,6 +568,8 @@ kilasflow node grammar
 kilasflow node icon kilasflow.openAi --theme dark --out icon.svg
 ```
 
+- `search` prints the best matches first, 10 of them unless `--limit` says otherwise, with
+  the credential types each can use. `--category Triggers` keeps to one category.
 - `describe` answers with the newest version. A short name that two node types share exits
   2 and names both.
 - `options` and `schema` need `--property`. A field with several modes needs `--mode list`.
@@ -746,6 +762,7 @@ tenant-wide key.
 ```bash
 kilasflow event publish order.paid --payload '{"orderId":"A-1"}'
 kilasflow event publish order.paid --payload @payload.json --idempotency-key order-A-1
+kilasflow event publish order.paid --custom-data '{"customer":"Sari"}'   # labels the runs it starts
 kilasflow event subscriptions   # the types active workflows listen for
 ```
 
@@ -895,7 +912,9 @@ kilasflow pack validate ./no-such-pack     # exit 2: nothing was checked
 
 A directory needs `pack.json` and `pack.sha256`, which holds the manifest's SHA-256 in hex.
 A pack with problems exits 1 with `invalid_pack`, and `error.detail.issues` lists all of
-them with the file, the path in it and a message.
+them with the file, the path in it and a message. What one pack alone can't settle is a
+`warning`, such as a credential type that another pack may declare. A pack with only
+warnings is valid and exits 0.
 
 ## `kilasflow pack install`, `uninstall` and `list`
 
@@ -961,7 +980,7 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 | --- | --- |
 | `agents` (default) | `.agents/skills` |
 | `claude` | `.claude/skills` |
-| `codex` | `.codex/skills` |
+| `codex` | `.agents/skills`, the directory [Codex documents](https://developers.openai.com/codex/skills) |
 | `dir:<path>` | The one you name. |
 
 - `--scope project`, the default, starts at the root of the git checkout, or at the working
@@ -969,6 +988,9 @@ kilasflow skills export --format tar --out kilasflow-skills.tar
 - Install again after each upgrade. If you edited an installed file, the install stops with
   `install_conflict` and keeps your edit. `--force` overwrites it, and `--dry-run` only
   shows where the files would go.
+- `v0.1.0` installed `--target codex` into `.codex/skills`. Codex still reads that directory, so
+  `check --target codex` looks there when `.agents/skills` has no copy. To move, install again
+  and delete the old copy, or Codex lists each skill twice.
 - `check` exits 1 with `skills_drift` and lists each difference in `error.detail.issues`. It
   repairs nothing, and it ignores skills that are not KilasFlow's.
 
@@ -979,6 +1001,7 @@ agent](/guides/build-with-a-coding-agent/#4-connect-the-mcp-server) has the clie
 
 ```bash
 kilasflow mcp serve   # over stdin and stdout, for a client that starts it
+kilasflow mcp serve --tools agent   # only the tools an agent needs to build and watch workflows
 ```
 
 - Each command is a tool with underscores in its name, such as `workflow_get` or
@@ -995,6 +1018,9 @@ kilasflow mcp serve   # over stdin and stdout, for a client that starts it
   `--timeout` is the limit for one call.
 - `serve`, `mcp serve`, `auth login`, `pack install` and `pack uninstall` are not tools. A
   person runs them.
+- **`--tools agent`** offers 23 tools instead of all of them, for an agent that hands work
+  over rather than runs the server. Their lists and texts from a run are cut short, and
+  `meta.open` is the page of the editor that shows the workflow or the run.
 - It speaks protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26`, with tools only:
   no resources, prompts or sampling.
 - `readOnlyHint` marks a tool that only reads, and `destructiveHint` one that destroys,

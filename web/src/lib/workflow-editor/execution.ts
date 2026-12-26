@@ -130,6 +130,15 @@ export function nodeRunsByNode(
 }
 
 /**
+ * How many times a node ran: its rows without the pruned ones, where the tries
+ * of a node that retries on failure are one run. Each has a row and a sequence
+ * of its own, and they share the run's index.
+ */
+export function countNodeRuns(group: ExecutionNodeRunResource[]): number {
+	return new Set(group.filter((run) => run.status !== 'skipped').map((run) => run.runIndex)).size;
+}
+
+/**
  * The runs a user can step through for one node: every run and retry, without
  * the bookkeeping row the runner leaves when it prunes a loop body's tail
  * (status `skipped`). Counting it put "Run 3 of 4" beside a badge that said
@@ -359,9 +368,12 @@ const NODE_PREFIX = /^(?:execute )?node "((?:[^"\\]|\\.)*)": (?=\S)/;
  * What it writes before a service's own explanation of a refused call
  * (internal/routing refusedCall): `POST /api/messages returned 409 (resource
  * conversation, operation send): `. Only when an explanation follows; a refusal
- * without one has nothing better to show than its status.
+ * without one has nothing better to show than its status. The path can hold what
+ * the author typed, with its spaces. The method and the path are read closely,
+ * because a Stop and Error step writes "HTTP call to the shop returned 500: ..."
+ * itself, and that is a sentence to leave whole.
  */
-const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
+const REFUSED_CALL_PREFIX = /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (?:\/.*?)? ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
 
 /**
  * A recorded failure as a reader needs it: `sentence` is what went wrong, in
@@ -558,7 +570,7 @@ export function nodeRunViews(nodes: Node[] | null | undefined, definitions: Defi
 			const current = latestBySequence.get(run.sequence);
 			if (!current || run.attempt >= current.attempt) latestBySequence.set(run.sequence, run);
 		}
-		if (latestBySequence.size > 0) view.runs = latestBySequence.size;
+		if (latestBySequence.size > 0) view.runs = countNodeRuns(group);
 
 		const node = nodeByID.get(nodeId);
 		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;

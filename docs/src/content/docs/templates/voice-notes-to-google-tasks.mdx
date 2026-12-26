@@ -1,0 +1,34 @@
+---
+title: Telegram voice notes to Google Tasks
+description: "Send your bot a voice note. AI writes it down, finds the task and the date, and adds it to Google Tasks."
+workflowTemplate:
+  category: AI assistants
+  uses: ["Telegram", "OpenAI", "Google Tasks"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The bot replies with the task it made.
+
+<Template slug="voice-notes-to-google-tasks" />
+
+## How it works
+
+1. Send a voice note to the bot.
+2. AI turns it into text.
+3. AI finds the task and its due date.
+4. The task is added to Google Tasks, and the bot confirms it.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Voice message, Download recording, Confirm |
+| OpenAI | An API key | Turn into text, AI model |
+| Google Tasks | Sign in with Google | Add task |
+
+- Dates follow the workflow's time zone. Set it in the workflow's settings.
+
+## Limits
+
+- Anyone who finds the bot can add tasks. Put your chat ID in **Restrict to chat IDs** on the Voice message node.

@@ -154,9 +154,11 @@ It needs a method with a body, and can't be used with `output` or `pagination`.
 `loadOptions`, `placeholder`, `hint`, `pattern` and `patternHint`.
 
 **A group** has `key`, `label` and `fields`. A field has `key`, `label`, `description`,
-`kind`, `required`, `default`, `options`, `typeOptions` and `visibleWhen`. Its `kind` is
-`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`.
-`visibleWhen` is a list of `{"key", "equals"}` about other fields of the same row.
+`kind`, `required`, `default`, `options`, `loadOptions`, `typeOptions` and `visibleWhen`.
+Its `kind` is `string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or
+`json`. `visibleWhen` is a list of `{"key", "equals"}` about other fields of the same row.
+The `dependsOn` of a field's `loadOptions` names parameters of the node, not fields of the
+row. A field with a list can share its key with another field only if both lists are the same.
 
 ### Kinds and `typeOptions`
 
@@ -170,7 +172,10 @@ The kinds are `string`, `number`, `boolean`, `options`, `multiOptions`, `collect
 | `rows` | The height of a text field. |
 | `minValue`, `maxValue`, `numberPrecision` | Limits of a number. |
 | `multipleValues`, `multipleValueButtonText` | The author can add rows, with this text on the button. |
+| `repeatedNames` | A `keyValue` field takes the same name on several rows and stores a list of its values. |
 | `editor`, `editorLanguage` | `"code"` shows a `string` as a code editor. It needs a language: `javaScript`, `go`, `python` or `json`. Such a field never holds an expression. |
+| `editor` | For a `string`, `"color"` adds a colour picker for text such as `#5865f2`, and `"jsonSchema"` shows a JSON Schema as a list of fields. |
+| `jsonValue` | For a `fixedCollection` that your node also reads as one expression or as JSON text. The editor then offers Fixed and Expression for the whole field. |
 | `operations` | The comparisons a `conditions` field offers, such as `["equals", "gt", "like"]`, in that order. |
 
 ## Triggers
@@ -434,7 +439,9 @@ it has a script, a `foreignObject`, an event handler, or a link to an external o
 ## Errors
 
 `nodepackgen validate` lists every problem, with the file and the place in it. The server
-does not start with a broken pack, and names the pack and the reason. The common ones:
+does not start with a broken pack, and names the pack and the reason. If only a `shape`, a
+credential type or a `lifecycle` template points at nothing, it starts and says so in its
+log. The common ones:
 
 | The message says | What to do |
 |---|---|
@@ -442,6 +449,8 @@ does not start with a broken pack, and names the pack and the reason. The common
 | `claims the reserved "kilasflow." namespace` | Choose another `type`. |
 | `"resource" is reserved for the pack's own cascade` | Rename the parameter. `resource` and `operation` are taken. |
 | `declares parameter "chatId" twice` | Keep one, and list all its operations. |
+| `unknown shape "bodyasitem"` | Use one of the [`shape`](#triggers) values. |
+| `credential type "acmeApi" has no field "baseURL"` | A `lifecycle` template reads a field that the credential does not have. Check its spelling. |
 | `has unknown kind "fancy"` | Use one of the [kinds](#kinds-and-typeoptions). |
 | `preSend hooks are JavaScript and are not supported` | Write a [module](/guides/wasm-module-pack/), or do without. |
 | `postReceive action "" is not supported` | Use `rootProperty`, `setKeyValue`, `limit` or `binaryData`. |

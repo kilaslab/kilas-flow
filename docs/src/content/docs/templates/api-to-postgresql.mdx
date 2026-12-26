@@ -1,0 +1,38 @@
+---
+title: Copy data from an API to PostgreSQL
+description: "Every hour the workflow reads products from an API and brings a PostgreSQL table in line with them."
+workflowTemplate:
+  category: Developers
+  uses: ["PostgreSQL"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Rows that exist are updated and new ones are added, so running it twice does no harm.
+
+<Template slug="api-to-postgresql" />
+
+## How it works
+
+1. Every hour, read the data from the API.
+2. Split the list into one item per product.
+3. Add or update the rows in PostgreSQL.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Header Auth | The name and value of a header | Read API |
+| PostgreSQL | Address, user and password of the database | Save to PostgreSQL |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Read API | URL | The address of the API |
+
+- Create the table: `CREATE TABLE products (sku text PRIMARY KEY, name text, price numeric, updated_at timestamptz);`
+- It expects an answer like `{"data": [{"sku": "...", "name": "...", "price": 10}]}`. Change the last two nodes if yours looks different.
+
+## Limits
+
+- A row deleted in the API stays in PostgreSQL.
+- Only the first page is read. Add a Loop node if your API has more.

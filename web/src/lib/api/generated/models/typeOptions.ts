@@ -11,6 +11,7 @@ import type { TypeOptionsEditorLanguage } from './typeOptionsEditorLanguage';
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
   multipleValueButtonText?: string;
@@ -19,5 +20,6 @@ export interface TypeOptions {
   /** @nullable */
   operations?: string[] | null;
   password?: boolean;
+  repeatedNames?: boolean;
   rows?: number;
 }

@@ -124,6 +124,11 @@ func (fake *fakeGoogle) saw(challenge string) {
 // fake token endpoint.
 func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *repository.GORMCredentialStore) {
 	t.Helper()
+	return oauthAPIWith(t, publicURL, fake, nil)
+}
+
+func oauthAPIWith(t *testing.T, publicURL string, fake *fakeGoogle, repairs repository.CredentialRepairs) (http.Handler, *repository.GORMCredentialStore) {
+	t.Helper()
 	cfg := config.Default()
 	cfg.Server.PublicURL = publicURL
 	cfg.Google.ClientID = "platform-client"
@@ -132,10 +137,11 @@ func oauthAPI(t *testing.T, publicURL string, fake *fakeGoogle) (http.Handler, *
 		signingKey[index] = byte(index + 3)
 	}
 	return credentialAPI(t, api.Deps{
-		Config:          cfg,
-		OAuthSigningKey: signingKey,
-		OAuthTokenURL:   fake.server.URL,
-		OAuthHTTP:       fake.server.Client(),
+		Config:            cfg,
+		CredentialRepairs: repairs,
+		OAuthSigningKey:   signingKey,
+		OAuthTokenURL:     fake.server.URL,
+		OAuthHTTP:         fake.server.Client(),
 		// Without this the account call would go to Google itself.
 		OAuthIdentityURL: fake.identityURL(),
 		// Microsoft's token endpoint is the same fake, under the tenant.
@@ -269,16 +275,16 @@ func TestGoogleConnectPopupExchangesACodeAndNeverListsTheToken(t *testing.T) {
 		t.Fatalf("redirect_uri = %q", got)
 	}
 	// The catalogue shows the redirect URL Connect sends, for the OAuth types
-	// only — the eleven Google ones, the Outlook and Excel types, the Reddit and
-	// Slack types and the generic OAuth2 API — so what an owner registers with
+	// only — the eleven Google ones, the Outlook and Excel types, the Reddit,
+	// Slack and Supabase account types and the generic OAuth2 API — so what an owner registers with
 	// the provider is what the provider is given.
-	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 16 ||
+	if got := oauthRedirectURLs(t, handler, "flow.internal:8080"); len(got) != 17 || got[credentials.SupabaseOAuthType] != query.Get("redirect_uri") ||
 		got[credentials.GoogleDriveOAuthType] != query.Get("redirect_uri") || got[credentials.OAuth2Type] != query.Get("redirect_uri") ||
 		got[credentials.MicrosoftOutlookOAuthType] != query.Get("redirect_uri") || got[credentials.MicrosoftExcelOAuthType] != query.Get("redirect_uri") ||
 		got[credentials.YouTubeOAuthType] != query.Get("redirect_uri") || got[credentials.RedditOAuthType] != query.Get("redirect_uri") ||
 		got[credentials.SlackOAuthType] != query.Get("redirect_uri") || got[credentials.GoogleTasksOAuthType] != query.Get("redirect_uri") ||
 		got[credentials.GoogleOAuth2Type] != query.Get("redirect_uri") || got[credentials.GoogleAdsOAuthType] != query.Get("redirect_uri") {
-		t.Fatalf("catalogue redirect URLs = %v, want %q on the eleven Google types, the Outlook, Excel, Reddit and Slack types and oAuth2Api alone", got, query.Get("redirect_uri"))
+		t.Fatalf("catalogue redirect URLs = %v, want %q on the eleven Google types, the Outlook, Excel, Reddit, Slack and Supabase account types and oAuth2Api alone", got, query.Get("redirect_uri"))
 	}
 	if query.Get("code_challenge") == "" || query.Get("code_challenge_method") != "S256" {
 		t.Fatalf("authorize URL = %s, want an S256 PKCE challenge", start.authorize)

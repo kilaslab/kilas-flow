@@ -36,6 +36,34 @@ func (service *Service) SetClockForTest(now func() time.Time) {
 	service.now = now
 }
 
+// RoomAfterForTest has room made for a run that has waited for so long.
+func RoomAfterForTest(after time.Duration) (restore func()) {
+	before := roomAfter
+	roomAfter = after
+	return func() { roomAfter = before }
+}
+
+// TurnedAwayForTest has a run that is turned away start again for so long.
+func TurnedAwayForTest(longest time.Duration) (restore func()) {
+	before := turnedAwayFor
+	turnedAwayFor = longest
+	return func() { turnedAwayFor = before }
+}
+
+// TurnedAwayKnownForTest is of how many runs the service knows that they were.
+func (service *Service) TurnedAwayKnownForTest() int {
+	service.turnedAway.mu.Lock()
+	defer service.turnedAway.mu.Unlock()
+	return len(service.turnedAway.runs)
+}
+
+// PutBackForTest is how many runs the service knows that it put back.
+func (service *Service) PutBackForTest() int {
+	service.shortage.mu.Lock()
+	defer service.shortage.mu.Unlock()
+	return len(service.shortage.runs)
+}
+
 // SetTimerForTest replaces the scheduler wait suspensions arm their exact
 // deadline wake-up with. The test then fires that wake-up itself, so the
 // property "the deadline requeues the execution" is proven without a
@@ -76,3 +104,8 @@ func (service *Service) AgeLeasesForTest(age time.Duration) {
 
 // PageQuestion is what a hosted page asks, as a waiting run reports it.
 var PageQuestion = pageQuestion
+
+// UnmarshalCheckpointForTest reads a stored checkpoint as a resume does.
+func UnmarshalCheckpointForTest(raw []byte) (Checkpoint, error) {
+	return unmarshalCheckpoint(raw)
+}

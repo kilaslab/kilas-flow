@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 )
 
 // DefaultTopTenants is how many tenants the top-N mode keeps their own label
@@ -139,6 +141,12 @@ func (registry *Registry) fixedSeries() {
 		"How long one node ran, by node type.", []string{"node_type", tenantKey}, nodeBuckets)
 	registry.counter("kilasflow_webhook_requests_total",
 		"Inbound webhook requests, by outcome: accepted, filtered or refused.", []string{"outcome", tenantKey})
+	registry.counter("kilasflow_event_streams_refused_total",
+		"Event streams that were not opened, by reason: tenant_full, server_full or disconnected.", []string{"reason", tenantKey})
+	registry.counter("kilasflow_event_streams_closed_total",
+		"Event streams this server closed early, by reason: slow or disconnected.", []string{"reason", tenantKey})
+	registry.counter("kilasflow_event_stream_events_total",
+		"Events that workflows sent to event streams.", []string{tenantKey})
 }
 
 // RegisterGauge adds one gauge read at scrape time. Registering a name twice
@@ -271,6 +279,31 @@ func (registry *Registry) WebhookRequest(tenant, outcome string) {
 	series := registry.counters["kilasflow_webhook_requests_total"]
 	values, labels := registry.labelValuesLocked(series.labels, tenant, outcome)
 	series.add(values, labels, 1)
+}
+
+// StreamRefused counts one event stream that was not opened. It is
+// eventstream.Observer's, as the two after it.
+func (registry *Registry) StreamRefused(tenant string, reason eventstream.Reason) {
+	registry.count("kilasflow_event_streams_refused_total", tenant, 1, string(reason))
+}
+
+// StreamsClosed counts event streams that this server closed.
+func (registry *Registry) StreamsClosed(tenant string, reason eventstream.Reason, count int) {
+	registry.count("kilasflow_event_streams_closed_total", tenant, count, string(reason))
+}
+
+// StreamEvents counts events sent to event streams.
+func (registry *Registry) StreamEvents(tenant string, count int) {
+	registry.count("kilasflow_event_stream_events_total", tenant, count)
+}
+
+func (registry *Registry) count(name, tenant string, count int, rest ...string) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	registry.observeTenantLocked(tenant)
+	series := registry.counters[name]
+	values, labels := registry.labelValuesLocked(series.labels, tenant, rest...)
+	series.add(values, labels, float64(count))
 }
 
 func (series *counterSeries) add(values, labels []string, delta float64) {

@@ -81,10 +81,10 @@ func vectorStoreSupabaseNode() node.Definition {
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: VectorModeInsert,
 				Options: []node.PropertyOption{
-					{Label: "Insert Documents", Value: VectorModeInsert},
-					{Label: "Get Many", Value: VectorModeGetMany},
-					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
-					{Label: "Retrieve (for Vector Store Tool)", Value: VectorModeRetrieve},
+					{Label: "Insert documents", Value: VectorModeInsert},
+					{Label: "Get many", Value: VectorModeGetMany},
+					{Label: "Retrieve as tool", Value: VectorModeRetrieveAsTool},
+					{Label: "Retrieve (for vector store tool)", Value: VectorModeRetrieve},
 				},
 			},
 			{
@@ -114,12 +114,12 @@ func vectorStoreSupabaseNode() node.Definition {
 			},
 			{
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
-				Description: fmt.Sprintf("How many matches Get Many or a tool call returns, from 1 to %d.", MaxVectorTopK),
+				Description: fmt.Sprintf("How many matches Get many or a tool call returns, from 1 to %d.", MaxVectorTopK),
 			},
 			useRerankerProperty("Limit"),
 			{
 				Key: "query", Label: "Prompt", Kind: node.PropertyString,
-				Description: "The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
+				Description: "The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used.",
 			},
 			{
 				Key: "includeDocumentMetadata", Label: "Include metadata", Kind: node.PropertyBoolean, Default: true,
@@ -565,7 +565,7 @@ func (rest supabaseREST) post(ctx context.Context, request engine.Request, nodeN
 	if err != nil {
 		return nil, fmt.Errorf("Supabase could not be reached: %s", withoutKey(request.Scrub(safehttp.RedactError(err).Error()), key))
 	}
-	contents, truncated, err := rest.policy.ReadBody(response.Body)
+	contents, truncated, err := rest.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, fmt.Errorf("read the Supabase answer: %s", withoutKey(request.Scrub(err.Error()), key))

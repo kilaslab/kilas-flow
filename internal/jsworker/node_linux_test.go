@@ -356,10 +356,28 @@ func TestVMsAreLetGoOf(t *testing.T) {
 			t.Fatalf("Run() error = %v", err)
 		}
 	}
-	// Kept, it would be 320 MB, and each 144 MB costs a worker. One may still
-	// be retired where a busy machine lets the collector fall behind.
-	if starts := pool.started(); starts > 2 {
+	// Kept, it would be 320 MB, and each 144 MB costs a worker.
+	if starts := pool.started(); starts != 1 {
 		t.Errorf("%d workers started, want one", starts)
+	}
+}
+
+// What a job left behind takes nothing from the next: one that fits alone fits after
+// any number of others. V8 by itself lets the garbage grow until a job finds no room.
+func TestAJobHasTheMemoryOfThoseBefore(t *testing.T) {
+	pool := newNodePool(t, Options{HeapCeiling: 32 << 20, MaxConcurrent: 1})
+	for job := range 150 {
+		_, err := pool.Run(context.Background(), jsrun.Task{Source: "globalThis.kept = Array.from({ length: 40000 }, (_, i) => ({ i, s: String(i) }))\nreturn items", Items: items("a")})
+		if err != nil {
+			t.Fatalf("job %d: Run() error = %v", job, err)
+		}
+	}
+	if starts := pool.started(); starts != 1 {
+		t.Errorf("%d workers started, want one", starts)
+	}
+	result, err := pool.Run(context.Background(), jsrun.Task{Source: "return [{ json: { gc: typeof gc + ('gc' in globalThis) } }]", Items: items("a")})
+	if err != nil || len(result.Items) != 1 || result.Items[0].JSON["gc"] != "undefinedfalse" {
+		t.Errorf("a job's globals: %v, %v, want no gc", result.Items, err)
 	}
 }
 

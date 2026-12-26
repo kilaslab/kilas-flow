@@ -72,7 +72,7 @@ func serpAPIToolNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{Key: "gl", Label: "Country", Kind: node.PropertyString, Default: "us", Description: "Two-letter country code for the search, such as us or id."},
 					{Key: "hl", Label: "Language", Kind: node.PropertyString, Default: "en", Description: "Two-letter language code for the results, such as en or id."},
-					{Key: "google_domain", Label: "Google Domain", Kind: node.PropertyString, Default: "google.com", Description: "The Google domain to search, such as google.com or google.co.id."},
+					{Key: "google_domain", Label: "Google domain", Kind: node.PropertyString, Default: "google.com", Description: "The Google domain to search, such as google.com or google.co.id."},
 					{
 						Key: "device", Label: "Device", Kind: node.PropertyOptions, Default: "desktop",
 						Description: "The device SerpAPI searches as.",
@@ -82,7 +82,7 @@ func serpAPIToolNode() node.Definition {
 							{Label: "Tablet", Value: "tablet"},
 						},
 					},
-					{Key: "no_cache", Label: "No Cache", Kind: node.PropertyBoolean, Default: false, Description: "Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed."},
+					{Key: "no_cache", Label: "No cache", Kind: node.PropertyBoolean, Default: false, Description: "Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed."},
 				},
 			},
 		},
@@ -277,7 +277,7 @@ func (tool *serpAPITool) Invoke(ctx context.Context, arguments json.RawMessage) 
 		return "", tool.fail("%s", strings.ReplaceAll(safehttp.RedactError(err).Error(), apiKey, "[redacted]"))
 	}
 	defer response.Body.Close()
-	body, truncated, err := tool.policy.ReadBody(response.Body)
+	body, truncated, err := tool.policy.ReadResponse(response)
 	if err != nil {
 		return "", tool.fail("read the SerpAPI answer: %v", err)
 	}

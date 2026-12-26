@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
-	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
@@ -89,6 +88,10 @@ func Open(ctx context.Context, cfg config.Database, log *slog.Logger) (*DB, erro
 	}
 
 	if cfg.Driver == "sqlite" {
+		if err := db.Use(cancelledWrites{}); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 		if err := db.openReaders(cfg.DSN); err != nil {
 			_ = db.Close()
 			return nil, err
@@ -164,7 +167,7 @@ func dialectorFor(cfg config.Database) (gorm.Dialector, error) {
 		return sqlite.Open(dsn), nil
 
 	case "postgres":
-		return postgres.New(postgres.Config{DSN: cfg.DSN, OptionOpenDB: []stdlib.OptionOpenDB{pgpayload.Option()}}), nil
+		return postgres.New(postgres.Config{DSN: cfg.DSN, OptionOpenDB: pgpayload.Options()}), nil
 
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q", cfg.Driver)
@@ -245,6 +248,13 @@ func sqliteDSN(dsn string) (string, error) {
 	pragmas.Add("_pragma", "foreign_keys(1)")
 	pragmas.Add("_pragma", "busy_timeout(5000)")
 	pragmas.Add("_pragma", "synchronous(NORMAL)")
+	// A large run grows the WAL to many MB, and SQLite then writes over it from
+	// the start. Its frames do not line up with the pages of the file, so each
+	// page has to be read before it can be written. In a small container under
+	// load those reads went to the disk, and all saves waited for seconds. With
+	// this SQLite cuts the file back when it starts over. Everyday writes stay
+	// below it, since the WAL starts over after about 4 MB.
+	pragmas.Add("_pragma", "journal_size_limit(8388608)")
 
 	return "file:" + dsn + "?" + pragmas.Encode(), nil
 }

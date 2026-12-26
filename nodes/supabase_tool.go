@@ -12,7 +12,8 @@ import (
 // PostgreSQL tool: what the call reaches and how it picks its rows are the
 // author's, and the model fills values.
 //
-// The author's: the operation, the sign-in, the schema and the table; the
+// The author's: the operation, the sign-in, the project, the schema and the
+// table; the
 // filter's mode and how its conditions combine; each condition's column, its
 // comparison and, for full text, its search function; a filter written as a
 // string, which is PostgREST's own syntax and so as much the statement as a
@@ -34,7 +35,7 @@ const SupabaseToolNodeType = "kilasflow.supabaseTool"
 // supabaseToolStructuralKeys are the Supabase tool's author-only parameters
 // besides resource and operation.
 var supabaseToolStructuralKeys = []string{
-	"authentication", "useCustomSchema", "schema", "tableId",
+	"authentication", "projectRef", "useCustomSchema", "schema", "tableId",
 	"filterType", "matchType", "filterString", "dataToSend", "orderBy",
 }
 
@@ -49,7 +50,7 @@ func validateSupabaseTool(n workflow.Node) error {
 	if literal && SupabaseSendsRow(operation) {
 		if dataToSend, literal := wordPressLiteral(n.Parameters, "dataToSend", SupabaseDefineBelow); literal && dataToSend == SupabaseAutoMap {
 			refuse("dataToSend", "dataToSend maps the columns automatically, which this node cannot do as an agent's tool: the item it runs "+
-				"on is the agent's input, not a row to write. Set Data to Send to Define Below and name each column, "+
+				"on is the agent's input, not a row to write. Set Data to send to Define Below and name each column, "+
 				"using $fromAI for the values the model supplies")
 		}
 	}

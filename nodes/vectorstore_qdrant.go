@@ -88,10 +88,10 @@ func vectorStoreQdrantNode() node.Definition {
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: VectorModeInsert,
 				Options: []node.PropertyOption{
-					{Label: "Insert Documents", Value: VectorModeInsert},
-					{Label: "Get Many", Value: VectorModeGetMany},
-					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
-					{Label: "Retrieve (for Vector Store Tool)", Value: VectorModeRetrieve},
+					{Label: "Insert documents", Value: VectorModeInsert},
+					{Label: "Get many", Value: VectorModeGetMany},
+					{Label: "Retrieve as tool", Value: VectorModeRetrieveAsTool},
+					{Label: "Retrieve (for vector store tool)", Value: VectorModeRetrieve},
 				},
 			},
 			{
@@ -104,7 +104,7 @@ func vectorStoreQdrantNode() node.Definition {
 			},
 			{
 				Key: "prompt", Label: "Prompt", Kind: node.PropertyString,
-				Description: "The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text.",
+				Description: "The search text Get many embeds with the Embeddings sub-node. Empty reads the first input item's text.",
 			},
 			{
 				Key: "topK", Label: "Limit", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
@@ -117,19 +117,19 @@ func vectorStoreQdrantNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "contentPayloadKey", Label: "Content Payload Key", Kind: node.PropertyString, Default: DefaultQdrantContentPayloadKey,
+						Key: "contentPayloadKey", Label: "Content payload key", Kind: node.PropertyString, Default: DefaultQdrantContentPayloadKey,
 						Description: "The payload key a document's text is stored under.",
 					},
 					{
-						Key: "metadataPayloadKey", Label: "Metadata Payload Key", Kind: node.PropertyString, Default: DefaultQdrantMetadataPayloadKey,
+						Key: "metadataPayloadKey", Label: "Metadata payload key", Kind: node.PropertyString, Default: DefaultQdrantMetadataPayloadKey,
 						Description: "The payload key a document's metadata is stored under.",
 					},
 					{
-						Key: "collectionConfig", Label: "Collection Config", Kind: node.PropertyJSON,
+						Key: "collectionConfig", Label: "Collection config", Kind: node.PropertyJSON,
 						Description: "The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine.",
 					},
 					{
-						Key: "searchFilterJson", Label: "Search Filter", Kind: node.PropertyJSON,
+						Key: "searchFilterJson", Label: "Search filter", Kind: node.PropertyJSON,
 						Description: "A Qdrant filter object every search applies, for example {\"must\": [{\"key\": \"metadata.source\", \"match\": {\"value\": \"handbook\"}}]}.",
 					},
 				},
@@ -585,7 +585,7 @@ func (connection *qdrantConnection) call(ctx context.Context, method, path strin
 		return nil, connection.redact(safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
-	contents, truncated, err := connection.policy.ReadBody(response.Body)
+	contents, truncated, err := connection.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("read Qdrant's answer: %w", connection.redact(err))
 	}

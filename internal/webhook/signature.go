@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -261,19 +260,35 @@ func hmacTolerance(value string) (time.Duration, error) {
 // readSignedBody reads the body a signature is computed over and puts it back
 // so readDelivery sees the same bytes. The limit is readDelivery's, so a body
 // too large to run on is refused here with the same answer, before any
-// hashing.
+// hashing. An upload may be larger; see readSignedUpload.
 func (handler *Handler) readSignedBody(r *http.Request) ([]byte, int, error) {
 	if r.Body == nil {
 		return nil, 0, nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	upload := arrivalOf(r)
+	if upload != nil {
+		if err := upload.begin(r.Context()); err != nil {
+			return nil, http.StatusServiceUnavailable, err
+		}
+	}
+	raw, more, err := readWhole(r, handler.limits.MaxBodyBytes)
+	if refusal, refused := refusalOf(err); refused {
+		return nil, refusal.status, refusal
+	}
+	if err != nil && upload != nil {
+		refusal := unreadable(err)
+		return nil, refusal.status, refusal
+	}
 	if err != nil {
 		return nil, http.StatusBadRequest, errors.New("The request body could not be read.")
 	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
+	if more {
+		if upload != nil {
+			return handler.readSignedUpload(r, upload, raw)
+		}
 		return nil, http.StatusRequestEntityTooLarge, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
 	}
 	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
+	r.Body = &wholeBody{Reader: bytes.NewReader(raw), raw: raw}
 	return raw, 0, nil
 }

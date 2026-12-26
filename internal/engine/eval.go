@@ -63,6 +63,9 @@ type ExpressionTarget struct {
 	Run *int
 	// Item picks one item of that run's input, `$itemIndex`. Nil is the first.
 	Item *int
+	// Done is called once the evaluation has let go of the record, which can be
+	// after the caller got its answer. Nil is nothing to call.
+	Done func()
 }
 
 // EvaluateExpression evaluates one expression against a finished execution's
@@ -81,6 +84,12 @@ type ExpressionTarget struct {
 // is refused rather than answered with an empty item, which would look exactly
 // like a node that received nothing.
 func (service *Service) EvaluateExpression(ctx context.Context, record execution.Record, document workflow.Document, template string, target ExpressionTarget) (ExpressionEvaluation, error) {
+	done := target.Done
+	defer func() {
+		if done != nil {
+			done()
+		}
+	}()
 	template, target.NodeID = strings.TrimSpace(template), strings.TrimSpace(target.NodeID)
 	if template == "" {
 		return ExpressionEvaluation{}, errors.New("expression is required")
@@ -115,14 +124,16 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 		value any
 		err   error
 	}
-	// The evaluator takes no context — it is called from the runner with the
-	// run's own deadline already in hand, and it is bounded by the data it
-	// walks — so the deadline releases the *request* rather than the walk: the
-	// caller is answered at the budget instead of being held open by a
-	// pathological expression. The goroutine finishes on its own and is
-	// discarded.
+	// The evaluator looks at the deadline only now and then, so the caller is
+	// answered at the deadline and the goroutine ends a little later.
+	roots.Done = deadline.Done()
 	answered := make(chan outcome, 1)
+	letGo := done
+	done = nil
 	go func() {
+		if letGo != nil {
+			defer letGo()
+		}
 		var result outcome
 		if err := panics.Catch(service.log, "evaluating an expression", func() error {
 			result.value, result.err = expression.Evaluate(template, roots)
@@ -268,8 +279,8 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 	if err != nil {
 		return expression.Context{}, err
 	}
-	roots.JSON = current.JSON
-	roots.Input = expressionPorts(input)
+	roots.JSON, roots.Binary = current.JSON, current.FileMetadata()
+	roots.Input, roots.InputFiles = expressionPorts(input), inputFiles(input)
 	roots.ItemIndex, roots.RunIndex = itemIndex, picked.run
 	// The runtime pairs `.item` per item in Request.ExpressionContext, from
 	// the origin the item carries; the stored input carries the same one.
@@ -476,7 +487,7 @@ func expressionOutput(payload json.RawMessage) (workflow.NodeOutput, bool) {
 		return nil, false
 	}
 	var output workflow.NodeOutput
-	if err := json.Unmarshal(execution.Redact(payload), &output); err != nil {
+	if err := decodeItems(execution.Redact(payload), &output); err != nil {
 		return nil, false
 	}
 	return output, true
@@ -490,7 +501,7 @@ func expressionInput(payload json.RawMessage) workflow.NodeInput {
 		return nil
 	}
 	var input workflow.NodeInput
-	if err := json.Unmarshal(execution.Redact(payload), &input); err != nil {
+	if err := decodeItems(execution.Redact(payload), &input); err != nil {
 		return nil
 	}
 	return input

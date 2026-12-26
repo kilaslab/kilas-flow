@@ -19,11 +19,11 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 | Field | What it takes |
 | --- | --- |
 | Resume<br />`resume` | options, required, default `timeInterval`<br />How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. One of `timeInterval`, `specificTime`, `webhook` or `form`. |
-| Form Title<br />`formTitle` | string, default `Form` |
-| Form Description<br />`formDescription` | string<br />Shown under the title on the page. Supports expressions. |
-| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
-| Button Label<br />`buttonLabel` | string, default `Submit` |
-| Append Attribution<br />`appendAttribution` | boolean, default `true` |
+| Form title<br />`formTitle` | string, default `Form` |
+| Form description<br />`formDescription` | string<br />Shown under the title on the page. Supports expressions. |
+| Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| Button label<br />`buttonLabel` | string, default `Submit` |
+| Append attribution<br />`appendAttribution` | boolean, default `true` |
 | Wait amount<br />`amount` | number, default `1` |
 | Wait unit<br />`unit` | options, default `hours`<br />One of `seconds`, `minutes`, `hours` or `days`. |
 | Date and time<br />`dateTime` | string<br />When to resume. A time already past resumes immediately. Supports expressions. |

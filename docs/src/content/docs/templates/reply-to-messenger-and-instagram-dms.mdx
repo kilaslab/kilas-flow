@@ -1,0 +1,51 @@
+---
+title: Reply to Messenger and Instagram DMs with AI
+description: "One AI agent for Facebook Page messages and Instagram DMs, with a memory for each customer and prices from your own table."
+workflowTemplate:
+  category: Social media
+  uses: ["Messenger", "Instagram", "OpenAI"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Meta sends each message to a webhook. The agent reads the product table and answers in the same chat.
+
+<Template slug="reply-to-messenger-and-instagram-dms" />
+
+## How it works
+
+1. Meta checks the webhook address once, when you register it, and the workflow answers.
+2. Messages come in, and copies of the ones you sent are left out.
+3. The agent reads the product table and that customer's history.
+4. The answer goes back through the Graph API.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| Facebook Graph API | A Meta access token | Send answer |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Code matches? | Conditions | Any text you choose. Enter the same text as the Verify token in your Meta app |
+
+- Activate the workflow first. Then register its webhook address in your Meta app under Webhooks, subscribed to `messages`.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### products
+
+| Column | Type |
+| --- | --- |
+| `sku` | Text, unique |
+| `name` | Text |
+| `price` | Whole number |
+| `stock` | Whole number |
+
+## Limits
+
+- Meta allows free-form answers only within 24 hours of the customer's last message.
+- Your Meta app has to pass App Review before it can answer people outside your team.

@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "name": "One video to TikTok, Reels and YouTube Shorts",
+  "nodes": [
+    {
+      "id": "video-form",
+      "name": "Video form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "formTitle": "New video",
+        "formDescription": "The link must lead straight to an MP4 or MOV file that anyone can open.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Video link",
+              "fieldType": "text",
+              "requiredField": true,
+              "placeholder": "https://"
+            },
+            {
+              "fieldLabel": "Title",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Caption",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Made for kids",
+              "fieldType": "radio",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "No"
+                  },
+                  {
+                    "option": "Yes"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "new-video"
+      }
+    },
+    {
+      "id": "send-video-to-tebar",
+      "name": "Send video to Tebar",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tebar.app/v1/media/from-url",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "bodyType": "json",
+        "bodyFields": {
+          "url": {
+            "mode": "expression",
+            "value": "{{ $json['Video link'].trim() }}"
+          }
+        },
+        "requestTimeoutSeconds": 120
+      }
+    },
+    {
+      "id": "target-accounts",
+      "name": "Target accounts",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "tiktok",
+              "type": "string",
+              "value": "YOUR_TIKTOK_ACCOUNT_ID"
+            },
+            {
+              "id": "f2",
+              "name": "instagram",
+              "type": "string",
+              "value": "YOUR_INSTAGRAM_ACCOUNT_ID"
+            },
+            {
+              "id": "f3",
+              "name": "youtube",
+              "type": "string",
+              "value": "YOUR_YOUTUBE_ACCOUNT_ID"
+            },
+            {
+              "id": "f4",
+              "name": "media",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $json.id }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "create-post",
+      "name": "Create post",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tebar.app/v1/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headers": {
+          "Idempotency-Key": {
+            "mode": "expression",
+            "value": "{{ $execution.id }}"
+          }
+        },
+        "sendBody": true,
+        "bodyType": "json",
+        "body": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({content: $('Video form').item.json.Caption, media_ids: [$json.media], targets: [{account_id: $json.tiktok, options: {privacy_level: 'PUBLIC_TO_EVERYONE', allow_comment: true}}, {account_id: $json.instagram, options: {share_to_feed: true}}, {account_id: $json.youtube, options: {title: $('Video form').item.json.Title.slice(0, 100), made_for_kids: $('Video form').item.json['Made for kids'] === 'Yes'}}]}) }}"
+        }
+      }
+    },
+    {
+      "id": "wait-5-minutes",
+      "name": "Wait 5 minutes",
+      "type": "kilasflow.wait",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "check-result",
+      "name": "Check result",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 0
+      },
+      "parameters": {
+        "method": "GET",
+        "url": {
+          "mode": "expression",
+          "value": "https://api.tebar.app/v1/posts/{{ $('Create post').item.json.id }}"
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth"
+      }
+    },
+    {
+      "id": "send-result",
+      "name": "Send result",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1320,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $('Video form').item.json.Title }}\n{{ $json.targets.map(t => t.platform + ': ' + (t.permalink ?? t.error_code ?? t.status)).join('\\n') }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -308
+      },
+      "parameters": {
+        "content": "## One video to TikTok, Reels and YouTube Shorts\nPaste a video link and a caption into a form. Tebar sends it to TikTok, Instagram Reels and YouTube Shorts at once.\n\n**Choose credentials:**\n- Bearer Auth for Tebar: Send video to Tebar, Create post, Check result\n- Telegram: Send result\n\n**Fill in:**\n- Target accounts: your TikTok account's ID in Tebar\n- Target accounts: your Instagram account's ID in Tebar\n- Target accounts: your YouTube account's ID in Tebar\n- Send result: your Telegram chat ID",
+        "width": 460,
+        "height": 252,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "video-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-video-to-tebar",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "send-video-to-tebar",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "target-accounts",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "target-accounts",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "create-post",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "create-post",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-5-minutes",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "wait-5-minutes",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "check-result",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "check-result",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-result",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

@@ -59,7 +59,7 @@ func TestTheSheets19200ShapeImportsWithNoBlockingIssue(t *testing.T) {
 		t.Errorf("read operation = %#v, want n8n's default made explicit", read.Parameters["operation"])
 	}
 	if read.Settings["alwaysOutputData"] != true {
-		t.Errorf("read settings = %#v, want Always Output Data carried", read.Settings)
+		t.Errorf("read settings = %#v, want Always output data carried", read.Settings)
 	}
 	update := nodeByName(result.Document, "Mark as done")
 	if update.Settings["onError"] != "continueErrorOutput" {

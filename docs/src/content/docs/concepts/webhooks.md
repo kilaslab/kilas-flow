@@ -45,6 +45,7 @@ except the Manual Trigger and the Error Trigger need the workflow to be active.
 | **Schedule** | a [time comes due](#scheduling) |
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service [delivers an event](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **RabbitMQ** and **Kafka** triggers | a message arrives in a [queue or topic](/guides/message-queues/) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
@@ -75,8 +76,16 @@ The Webhook node puts out one item:
 | `webhookUrl`, `executionMode` | The address that was called, and `production`. |
 | `jwtPayload` | The claims of the token, with JWT auth only. |
 
-A file in a multipart form is `{fileName, mimeType, fileSize, data}` inside `body`,
-with `data` in base64.
+### Files in a request
+
+Turn on **Receive files** (`receiveFiles`) under the node's *Options* to get a file as a file. It is
+then in the binary field named after its form field, or in `data` if the whole body is the file. `body`
+holds its name, type and size. [API endpoints](/concepts/api-endpoints/#files) work the same way, and
+that section has the limits. With **File property prefix** (`binaryPropertyName`) `doc`, the files are
+called `doc0`, `doc1` and so on.
+
+With the option off, the default, a file is `{fileName, mimeType, fileSize, data}` inside `body`, with
+`data` in base64. If you turn it on later, change the nodes that read `data`.
 
 A trigger from a node pack has [the shape its pack chose](/reference/node-packs/).
 
@@ -100,8 +109,7 @@ and a filter can answer before any of them.
 | A [trigger filter](#trigger-filters) that refuses the request | `200 {"filtered": true, "reason": "…"}`, and no run |
 
 **Immediately** suits work that takes longer than the sender will wait. Under
-*Options*, *Response Code* sets the status (100 to 599) and *Response Headers* adds
-headers. *Response Data* sends your own text as `text/html`, and *No Response Body*
+*Options*, *Response code* sets the status (100 to 599). *Response data* sends your own text as `text/html`, and *No response body*
 sends only the status.
 
 **When the last node finishes** shapes its answer by *Response data*: the first item
@@ -117,16 +125,42 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 `application/json` and any other as `text/html`.
 
 - **A run that ends without reaching the node** answers `200` with an empty body. The
-  usual cause is a branch that put out no items, such as a lookup that found nothing.
-  Turn on *Always Output Data* on that lookup and the Respond node answers `{}`.
+  usual cause is a branch that put out no items, such as a data table lookup that
+  found nothing. Turn on *Always output data* on that lookup and the Respond node answers
+  `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
   [`binary.root`](/operate/configuration-reference/#binaryroot). If API and workers
   are separate processes, both must share that storage. The caller gets `503` without
   storage and `500` for a file that cannot be read, and the server log says why.
 
+*Response headers* under *Options* go with the workflow's answer in every mode. A Respond
+to Webhook node that sets the same header wins. A refused request or a failed run is answered
+without them. To send a header more than once, [name it on several rows](#one-header-several-times).
+
 In both waiting modes a failed run answers `500 {"message":"Error in workflow"}`. The
 run has the error itself.
+
+### One header several times
+
+Add a row for each value, with the same name. A login that sets two cookies has two rows
+named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and under
+*Response headers* of a trigger. In the workflow's JSON it is a list:
+
+```json
+"responseHeaders": {
+  "Set-Cookie": ["session=…; Path=/; HttpOnly", "refresh=…; Path=/v1/refresh; HttpOnly"]
+}
+```
+
+A header that can hold only one value is sent once, with the value of the last row. Among
+these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
+headers such as `Strict-Transport-Security`.
+
+Cookie names that begin with `kilasflow_` are the server's, also after `__Host-` or
+`__Secure-`. An answer goes out without such a cookie. The `"cookies"` and `"*"` parts of a
+`Clear-Site-Data` header are left out too, because they would clear the server's cookies. To
+remove a cookie of your own, send it empty with `Max-Age=0`.
 
 ### Trigger filters
 
@@ -148,6 +182,9 @@ leaves nothing under Executions.
   ]
 }
 ```
+
+`$now` and `$today` read the workflow's time zone, or the server's when it has none, as in
+the workflow itself.
 
 A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
 publish the workflow again after you change a filter.
@@ -194,17 +231,18 @@ The first two settings are on the node, the others under its *Options*.
 
 | Setting | What it does |
 | --- | --- |
-| **Allow Multiple HTTP Methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. |
-| **Delivery ID Header** (`deliveryIdHeader`) | The header with the sender's own id for a delivery. The same id again within five minutes runs nothing and answers `{"duplicate": true, …}`. |
-| **Allowed Origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. The default is `*`. Only browsers enforce it, so it does not stop a run. Pages on other origins cannot send cookies. |
-| **IP Allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call. Others get `403`. It reads the connection's address and ignores `X-Forwarded-For`, so behind a proxy keep the list there. |
-| **Ignore Bots** (`ignoreBots`) | Crawlers, link previews and `curl`, by their `User-Agent`, get `200 {"filtered": true, …}` and start nothing. |
+| **Allow multiple HTTP methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. |
+| **Delivery ID header** (`deliveryIdHeader`) | The header with the sender's own id for a delivery. The same id again within five minutes runs nothing and answers `{"duplicate": true, …}`. |
+| **Allowed origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. The default is `*`. Only browsers enforce it, so it does not stop a run. Pages on other origins cannot send cookies. |
+| **IP allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call. Others get `403`. It reads the connection's address and ignores `X-Forwarded-For`, so behind a proxy keep the list there. |
+| **Ignore bots** (`ignoreBots`) | Crawlers, link previews and `curl`, by their `User-Agent`, get `200 {"filtered": true, …}` and start nothing. |
 
 ## Limits and refusals
 
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
+| Request with files, with *Receive files* on, or to a form with a File field | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |
@@ -213,11 +251,14 @@ The first two settings are on the node, the others under its *Options*.
 | Status | What happened | What the sender does |
 | --- | --- | --- |
 | `404` | The route is unknown, the workflow is not active, or the method is wrong. The answer is the same for all three. | Check the address, the method and that the workflow is active. |
-| `413` | The body is too large. | Send less, or raise the limit. |
+| `408` | A large body arrived too slowly. Nothing ran. | Send it again. |
+| `413` | The body is too large, or holds too many values for the server's memory. | Send less, or raise the limit. |
 | `429` with `Retry-After` | The tenant is over its rate limit, or its queue is full. Nothing was stored. | Send it again later. |
-| `503` with `Retry-After` | The server was stopping or could not reach its database. Nothing ran. | Send it again. |
+| `503` with `Retry-After` | The server was stopping, could not reach its database, or had too many [large requests](/operate/limits/#runs-with-much-data) to read. Nothing ran. | Send it again. |
+| `503` with `Retry-After`, too busy | The server was too busy to queue the run within 5 seconds. Very likely nothing ran. | Send it again, with a delivery id if a second run would do harm. |
 | `503` without `Retry-After` | The server stopped while the caller waited for the answer. | Check the run first. A second delivery can run the work twice, unless it carries a delivery id. |
 | `504` | The run took longer than the wait. It goes on. | Answer immediately, or earlier with a Respond to Webhook node. |
+| `507` | The run ended, and the server had no memory left for its large answer. The text says so when the run succeeded, with its execution id. | Do not send it again after a success. With an idempotency key, the same request gets the answer later. |
 
 A server that stops gives waiting callers until the end of
 [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout).
@@ -246,7 +287,7 @@ no script at all.
 ## Form
 
 The **Form** trigger (`kilasflow.formTrigger`) serves a page at its webhook address,
-and starts the workflow when somebody submits it. Add a row under *Form Fields* for
+and starts the workflow when somebody submits it. Add a row under *Form fields* for
 each field: text, email, number, date, dropdown, checkboxes, radio buttons, textarea,
 password, file, a hidden field, or Custom HTML, which is shown as text.
 
@@ -257,7 +298,7 @@ The item has each value under its field's label:
   "Name": "Ada",
   "Age": "33",
   "Tags": ["a", "b"],
-  "CV": { "fileName": "cv.txt", "mimeType": "text/plain", "fileSize": 5, "data": "aGVsbG8=" },
+  "CV": { "fileName": "cv.pdf", "mimeType": "application/pdf", "fileSize": 48213, "binaryKey": "CV" },
   "submittedAt": "2026-12-23T04:49:07Z",
   "formMode": "production"
 }
@@ -266,9 +307,12 @@ The item has each value under its field's label:
 - **Every value is text**, a number field's too: `{{ Number($json.Age) + 1 }}`.
 - **Several choices** give a list, one choice gives plain text.
   `{{ [$json.Tags ?? []].flat() }}` is a list either way.
-- **A file** is inside the item in base64, and counts toward `webhook.max_body_bytes`.
-  Convert to File, *Operation* **Move Base64 String to File**, makes a file of the
-  field `CV.data`.
+- **A file** is in the item's [binary field](/guides/files/) named by `binaryKey`: the
+  label, with `_` for anything but a letter from a to z, a digit or `_`. With **Several
+  files** on, the value is always a list, and two or more files are `CV_0`, `CV_1`.
+- **Accepted file types** only sets what the browser offers first. Check the type in the
+  workflow where it matters.
+- **Limits:** 16 MiB for one file, 32 MiB for the page. The form shows the first one.
 - *Authentication* is None, Basic auth or Header auth, for the page and for the
   submission.
 
@@ -296,24 +340,24 @@ earlier page by its node: `{{ $('Form').item.json.Name }}`.
 - **The address** of a page is `$execution.resumeFormUrl` (`/form-waiting/{token}`).
   It works once, and a second submission changes nothing. A visitor who submits a page
   is sent on to the next one.
-- **A slow step between pages** shows a page that reloads until the next one is ready.
-  This does not work before the second page: if the run needs longer than
-  `webhook.response_timeout` to reach it, the visitor sees the thank-you text.
-- **The ending** (*Page Type* **Form Ending**) is shown once, and the run goes on. If
-  the visitor has left, the run goes on after five minutes. A redirect takes only a
-  full `http` or `https` address.
+- **A slow step or a short Wait between pages** keeps the visitor on a page that asks
+  again until the next one is ready. After a Wait of more than two minutes, or ten minutes
+  in all, they see the thank-you text instead.
+- **The ending** (*Page type* **Form ending**) lets the run go on once it is shown, and a
+  reload shows it again for five minutes. If the visitor has left, the run goes on after
+  five minutes. A redirect takes only a full `http` or `https` address.
 - **A hidden field** on a later page keeps the value the run gave it, whatever the
   browser sends.
 
 A Wait node with *Resume* **On form submitted** uses the same pages. A Form trigger in
-the same workflow sends its visitor on to that form. If somebody else should fill it
-in, use a workflow without a Form trigger.
+the same workflow sends its visitor on to that form, unless the run paused before it. If
+somebody else should fill it in, use a workflow without a Form trigger.
 
 An embed session cannot open these pages.
 
 ### Send and wait
 
-The **Send and Wait for Response** operation of Gmail, Send Email and Telegram asks a
+The **Send and wait for response** operation of Gmail, Send Email and Telegram asks a
 person a question and pauses the run until they answer. [Ask a person and
 wait](/guides/ask-a-person/) builds one, and says how the ways of asking differ.
 
@@ -324,7 +368,8 @@ wait](/guides/ask-a-person/) builds one, and says how the ways of asking differ.
 | `customForm`, not on Telegram | A link to a form of your fields, in `formFields.values` or as JSON in `jsonOutput` | `{data: {<field>: value, …, respondedAt}}` |
 
 In a custom form's answer an empty field is `null`, a number is a number, and
-checkboxes and a multiple-choice dropdown are lists.
+checkboxes and a multiple-choice dropdown are lists. The files of a **File** field are in
+the item's binary fields, as in [any form](#form).
 
 - **The first answer counts.** A later one gets `409`, and one after the deadline `410`.
 - **Without a limit** the run fails after seven days with `wait.expired`. At a limit you
@@ -382,12 +427,12 @@ The mail, Google and RSS triggers have no address. While the workflow is active,
 server looks for what is new and starts **one run for each new item**. The runs show
 the trigger `poll`.
 
-*Poll Times* says when to look, every minute by default. Each row is one rule:
+*Poll times* says when to look, every minute by default. Each row is one rule:
 
 | Mode | Looks |
 | --- | --- |
-| Every Minute, Every Hour | At that pace. *Every Hour* takes a minute. |
-| Every Day, Every Week, Every Month | At an hour and minute, on a weekday or a day of the month. |
+| Every minute, Every hour | At that pace. *Every hour* takes a minute. |
+| Every day, Every week, Every month | At an hour and minute, on a weekday or a day of the month. |
 | Every X | So many minutes or hours after the last look. |
 | Custom | When a cron expression says, such as `0 9 * * 1-5` for weekdays at 09:00. |
 
@@ -397,7 +442,8 @@ refused when you activate the workflow.
 - **The first look** comes right after activation. It notes what is already there and
   starts nothing.
 - **After a restart**, a look that was missed happens once.
-- **A look that fails** is logged and tried again after 5 minutes, then 10, 20 and so
+- **A look that fails** shows [on the trigger](/guides/test-and-debug/#a-trigger-that-starts-nothing)
+  and is tried again after 5 minutes, then 10, 20 and so
   on up to 4 hours, or at the next poll time if that is sooner. No item is skipped.
 - **Many new items** at once can take several looks, a minute apart.
 - **A Gmail Trigger** starts for mail that arrives, and for mail you send to yourself.

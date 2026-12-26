@@ -156,8 +156,7 @@ func TestAGmail23NodeWithoutNamesExportsAt23(t *testing.T) {
 }
 
 // A JSON-defined form's rows go through the same checks as a fields-defined
-// form's: a file field's accepted types and several-files switch, and any
-// other setting the hosted form does not read, are named as dropped.
+// form's: a setting the hosted form does not read is named as dropped.
 func TestGmailJSONCustomFormNamesDroppedFieldSettings(t *testing.T) {
 	t.Parallel()
 	result := importFixture(t, gmailFixture("2.3", gmailCustomForm(`"defineForm":"json","jsonOutput":"[`+
@@ -165,8 +164,6 @@ func TestGmailJSONCustomFormNamesDroppedFieldSettings(t *testing.T) {
 		`{\"fieldLabel\":\"CV\",\"fieldType\":\"file\",\"multipleFiles\":true,\"acceptFileTypes\":\".pdf\"},`+
 		`{\"fieldLabel\":\"Born\",\"fieldType\":\"date\",\"formatDate\":\"yyyy\"}]"`)))
 	for _, want := range []struct{ field, needle string }{
-		{"jsonOutput[1].acceptFileTypes", ".pdf"},
-		{"jsonOutput[1].multipleFiles", "one file"},
 		{"jsonOutput[2].formatDate", "formatDate"},
 	} {
 		if !gmailIssueOn(result.Unsupported, n8n.SeverityDropped, want.field, want.needle) {

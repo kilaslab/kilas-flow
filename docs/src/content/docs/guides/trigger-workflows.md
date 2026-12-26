@@ -44,8 +44,12 @@ const outcome = await client.publishEvent(
 );
 ```
 
-Only `type` is required. `eventId`, `occurredAt` and `payload` are optional. Publishing
-takes the tenant's full API key: embed sessions and scoped keys are refused.
+Only `type` is required. `eventId`, `occurredAt`, `payload` and `customData` are optional.
+`customData` labels the runs the event starts, such as `{"customer":"Sari"}`, so that the
+[run history](/concepts/execution-model/#custom-execution-data) says who each one was about.
+The workflow does not see it.
+
+Publishing takes the tenant's full API key: embed sessions and scoped keys are refused.
 
 The answer is `202`, also when no workflow listens for the event:
 
@@ -119,6 +123,9 @@ and the `eventId`. Never make a new one for each attempt.
   key.
 - The same `eventId` reaches each workflow once within five minutes, even under
   different keys.
+- A `503` with `Retry-After` means that the server's database was away. Some workflows may
+  have started. Send the same request again after that many seconds, and the others start too.
+  Without an `eventId` or an `Idempotency-Key`, those that had started run a second time.
 
 ## Call a webhook
 
@@ -203,6 +210,7 @@ before you use this for real.
 | Limit | Default | Past it |
 | --- | --- | --- |
 | `webhook.max_body_bytes` | 1 MiB | `413` |
+| `webhook.max_upload_bytes`, for a request with [files](/concepts/api-endpoints/#files) | 32 MiB | `413` |
 | `webhook.response_timeout` | 30 seconds | `504` to a waiting caller. The run goes on. |
 | `ratelimit.webhook_per_minute` | 600 for each tenant | `429` with `Retry-After`. Nothing ran. |
 

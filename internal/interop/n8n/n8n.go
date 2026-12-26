@@ -92,6 +92,10 @@ type Node struct {
 	// read as a number. It is filled by UnmarshalJSON and reported on import;
 	// the field itself reads as absent.
 	unreadable []unreadableField
+
+	// workflowZone is the time zone the node's workflow names in its settings,
+	// and empty when it names none. Import fills it for the translators.
+	workflowZone string
 }
 
 // Connections is n8n's shape: source node *name* → connection kind → one slot
@@ -847,7 +851,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.embeddingsOpenAi", kilasType: EmbeddingsNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.2, toKilas: embeddingsOpenAiToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1.2, toKilas: embeddingsOpenAiToKilas, toN8N: embeddingsOpenAiToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.vectorStorePGVector", kilasType: VectorStorePGVectorNodeType, kilasVersion: workflow.V(1),
@@ -1063,6 +1067,12 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.redis", kilasType: RedisNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, toKilas: packToKilas, toN8N: redisToN8N,
 	},
+	// The RabbitMQ Trigger, as long as it asks for nothing the native one does
+	// not do; see rabbitmq.go. n8n publishes one version of it.
+	{
+		n8nType: "n8n-nodes-base.rabbitmqTrigger", kilasType: RabbitMQTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: rabbitMQTriggerToKilas, toN8N: rabbitMQTriggerToN8N, refuseKilas: refuseUnsupportedRabbitMQTrigger,
+	},
 	// The chat-ops nodes (FEAT-wzfz3d). The native nodes read n8n's own
 	// parameter names, so the translators carry the parameters across as they
 	// are and only write down the defaults an export leaves out. What a native
@@ -1088,7 +1098,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.discord", kilasType: DiscordNodeType, kilasVersion: workflow.V(2),
 		exportTypeVersion: 2, publishedVersions: []float64{2},
-		toKilas: discordToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedDiscord,
+		toKilas: discordToKilas, toN8N: discordToN8N, refuseKilas: refuseUnsupportedDiscord,
 	},
 	{
 		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),
@@ -1227,6 +1237,14 @@ var mappings = []mapping{
 		n8nType: "n8n-nodes-base.rssFeedReadTrigger", kilasType: RssFeedReadTriggerNodeType, kilasVersion: workflow.V(1),
 		exportTypeVersion: 1, publishedVersions: []float64{1},
 		toKilas: rssFeedReadTriggerToKilas, toN8N: packToN8N,
+	},
+	// Kafka Trigger, under n8n's parameter names. Written back at 1.3, the first
+	// version that says in a parameter when an offset is committed. See kafka.go.
+	{
+		n8nType: kafkaTriggerN8NType, kilasType: KafkaTriggerNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1.3,
+		toKilas:           kafkaTriggerToKilas, toN8N: kafkaTriggerToN8N,
+		refuseKilas: refuseUnsupportedKafkaTrigger,
 	},
 	// OpenWeatherMap. Both versions share one parameter shape, which the
 	// native node reads under n8n's keys and defaults.
@@ -2010,7 +2028,11 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// raised about the whole graph can still name the node's n8n identity.
 	sourceByID := make(map[string]Node, len(source.Nodes))
 
+	settings, settingIssues := importSettings(source.Settings)
+	workflowZone, _ := settings["timezone"].(string)
+
 	for index, node := range source.Nodes {
+		node.workflowZone = workflowZone
 		// Verbatim, never trimmed. n8n keys connections by the name as written,
 		// and a name with a trailing space is legal there — so trimming here and
 		// looking the raw name up below dropped every edge of a node called
@@ -2234,7 +2256,6 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// wired-up agent returns unparsed text.
 	unsupported = dropResolvedParserFlags(unsupported, connections)
 	unsupported = settleUnconnectedParserFlags(unsupported, source.Connections)
-	settings, settingIssues := importSettings(source.Settings)
 	unsupported = append(unsupported, settingIssues...)
 	tags, tagIssues := importTags(source.Tags)
 	unsupported = append(unsupported, tagIssues...)
@@ -2249,6 +2270,9 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		// Before the graph checks below, which then measure the workflow
 		// with its stranded nodes already switched off.
 		nodes, unsupported = switchOffStranded(nodes, connections, source.Connections, catalog, unsupported)
+	}
+	for index, place := range moveToMiddle(nodes, connections, catalog, false) {
+		nodes[index].Position = place
 	}
 
 	document := workflow.Document{
@@ -3466,34 +3490,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			continue
 		}
 
-		entry, supported := byKilasType(node.Type)
-		if !supported {
-			// An imported provider model goes back as its provider's node.
-			entry, supported = providerModelMapping(node)
-		}
-		if !supported {
-			entry, supported = humanReviewExportMapping(node)
-		}
-		if supported && node.Type == ForeignCodeNodeType {
-			// A Function node's placeholder is the same type as a Code node's;
-			// only the parameters say which n8n node it must go back to.
-			if legacy, ok := legacyFunctionMapping(node); ok {
-				entry = legacy
-			}
-		}
-		if supported {
-			// Detecting the format per file is the legacy Spreadsheet File
-			// node's reading, not n8n's Extract From File's.
-			if legacy, ok := spreadsheetFileExportMapping(node); ok {
-				entry = legacy
-			}
-		}
-		if !supported {
-			// A node this installation runs for a community n8n package goes
-			// back as the n8n node it came from, not under this server's own
-			// type: the type string is what the instance it returns to reads.
-			entry, supported = communityExportMapping(node, catalog)
-		}
+		entry, supported := exportMappingFor(node, catalog)
 		if !supported {
 			// Emitted under its own type rather than omitted. n8n does not
 			// know this type and will show it as unrecognised and refuse to
@@ -3559,14 +3556,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		// A node the author switched off goes back switched off.
 		exported.Disabled = node.Disabled
 		if entry.toN8N != nil {
-			parameters, issues := entry.toN8N(node)
-			// A marker is this server's; one a translator copied inside a
-			// nested value would reach n8n as an object with a mode. The
-			// parameters themselves are never one, whatever they are called.
-			exported.Parameters = make(map[string]any, len(parameters))
-			for key, value := range parameters {
-				exported.Parameters[key] = toN8NTree(value)
-			}
+			written := writeNode(node, entry, document.Settings)
+			exported.Parameters = written.parameters
+			issues := append(written.lossy, unwrittenSettings(node, written, document.Settings, catalog)...)
 			for _, issue := range issues {
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
@@ -3684,8 +3676,56 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		result.Document.Connections[sourceName][channel] = slots
 	}
 
+	// The nodes went out in the order of the document, one for one.
+	for index, place := range moveToMiddle(document.Nodes, document.Connections, catalog, true) {
+		result.Document.Nodes[index].Position = []float64{place.X, place.Y}
+	}
 	result.Lossy = withDefaultExportSeverity(result.Lossy)
 	return result, nil
+}
+
+// exportMappingFor is the mapping a node goes back out with. Its type names most
+// of them, and its settings the rest: one node here can be several of n8n's.
+func exportMappingFor(node workflow.Node, catalog workflow.Catalog) (mapping, bool) {
+	entry, supported := byKilasType(node.Type)
+	if !supported {
+		// An imported provider model goes back as its provider's node.
+		entry, supported = providerModelMapping(node)
+	}
+	if !supported {
+		entry, supported = humanReviewExportMapping(node)
+	}
+	if supported && node.Type == ForeignCodeNodeType {
+		// A Function node's placeholder is the same type as a Code node's;
+		// only the parameters say which n8n node it must go back to.
+		if legacy, ok := legacyFunctionMapping(node); ok {
+			entry = legacy
+		}
+	}
+	if supported {
+		// Detecting the format per file is the legacy Spreadsheet File
+		// node's reading, not n8n's Extract From File's.
+		if legacy, ok := spreadsheetFileExportMapping(node); ok {
+			entry = legacy
+		}
+		// One node here is several of n8n's, and its settings say which.
+		if own, ok := embeddingsExportMapping(node); ok {
+			entry = own
+		}
+		if own, ok := itemListParserExportMapping(node); ok {
+			entry = own
+		}
+		if own, ok := writtenSQLExportMapping(node, entry); ok {
+			entry = own
+		}
+	}
+	if !supported {
+		// A node this installation runs for a community n8n package goes
+		// back as the n8n node it came from, not under this server's own
+		// type: the type string is what the instance it returns to reads.
+		entry, supported = communityExportMapping(node, catalog)
+	}
+	return entry, supported
 }
 
 // applySubnodeFlags writes the boolean flags n8n derives a root node's inputs

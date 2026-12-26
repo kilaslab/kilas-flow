@@ -232,6 +232,21 @@ func TestValidateStillRefusesAPackThatIsNoneOfTheThree(t *testing.T) {
 	})
 }
 
+// A module may sign with a credential type that a sibling pack declares. The
+// server knows the sibling, the validator does not, so it warns; a type it does
+// know and a module cannot use is still refused.
+func TestValidateWarnsOfAModulesUnknownCredentialType(t *testing.T) {
+	for id, invalid := range map[string]bool{"pack.sibling.api": false, "postgres": true} {
+		pack := modulePack(t, []byte("bytes"), func(pack *Pack) {
+			pack.Module.Credentials = []ModuleCredential{{Type: id}}
+		})
+		issues := Validate(pack, "pack.json")
+		if len(issues) != 1 || Invalid(issues) != invalid || issues[0].Path != "$.module.credentials[0].type" {
+			t.Errorf("%s: Validate() = %v, want one issue that refuses the pack: %v", id, issues, invalid)
+		}
+	}
+}
+
 // What the server refuses when it registers a module pack, the validator
 // refuses too: before, Validate stopped at checkModule, so a module pack whose
 // subtitle or parameters the registry rejects was called valid and then

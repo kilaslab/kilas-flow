@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -76,37 +77,37 @@ func convertToFileNode() node.Definition {
 					{Label: "Convert to CSV", Value: ConvertToFileCSV},
 					{Label: "Convert to XLSX", Value: ConvertToFileXLSX},
 					{Label: "Convert to JSON", Value: ConvertToFileJSON},
-					{Label: "Convert to Text File", Value: ConvertToFileText},
-					{Label: "Move Base64 String to File", Value: ConvertToFileBinary},
+					{Label: "Convert to text file", Value: ConvertToFileText},
+					{Label: "Move Base64 string to file", Value: ConvertToFileBinary},
 				},
 				Description: "CSV and XLSX write one file with a row per item. JSON writes the items' data. Text file and Base64 write one file per item from one field.",
 			},
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: convertToFileJSONOnce,
 				Options: []node.PropertyOption{
-					{Label: "All Items to One File", Value: convertToFileJSONOnce},
-					{Label: "Each Item to Separate File", Value: convertToFileJSONEach},
+					{Label: "All items to one file", Value: convertToFileJSONOnce},
+					{Label: "Each item to separate file", Value: convertToFileJSONEach},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileJSON}},
 			},
 			{
-				Key: "sourceProperty", Label: "Source Property", Kind: node.PropertyString, VisibleWhen: sourceOps,
+				Key: "sourceProperty", Label: "Source property", Kind: node.PropertyString, VisibleWhen: sourceOps,
 				Description: "The field that holds the text, or the base64 string. Dot notation reaches a nested field.",
 			},
 			{
-				Key: "binaryPropertyName", Label: "Put Output File in Field", Kind: node.PropertyString, Default: "data",
+				Key: "binaryPropertyName", Label: "Put output file in field", Kind: node.PropertyString, Default: "data",
 				Description: "The binary field the file is written to.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "fileName", Label: "File Name", Kind: node.PropertyString,
+					{Key: "fileName", Label: "File name", Kind: node.PropertyString,
 						Description: "The file's name. Empty names it file.csv, file.xlsx, file.json, file.txt or file."},
 					{Key: "delimiter", Label: "Delimiter", Kind: node.PropertyString, Default: ",", VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileCSV}},
 						Description: "The character that separates the columns."},
-					{Key: "headerRow", Label: "Header Row", Kind: node.PropertyBoolean, Default: true, VisibleWhen: spreadsheet,
+					{Key: "headerRow", Label: "Header row", Kind: node.PropertyBoolean, Default: true, VisibleWhen: spreadsheet,
 						Description: "Write the field names as the first row."},
-					{Key: "sheetName", Label: "Sheet Name", Kind: node.PropertyString, Default: "Sheet", VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileXLSX}},
+					{Key: "sheetName", Label: "Sheet name", Kind: node.PropertyString, Default: "Sheet", VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileXLSX}},
 						Description: "The worksheet's name, up to 31 characters and without []:*?/\\."},
 					{Key: "format", Label: "Format", Kind: node.PropertyBoolean, Default: false, VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileJSON}},
 						Description: "Indent the JSON so it reads easily."},
@@ -115,7 +116,7 @@ func convertToFileNode() node.Definition {
 						Description: "Text files are written as UTF-8."},
 					{Key: "addBOM", Label: "Add BOM", Kind: node.PropertyBoolean, Default: false,
 						Description: "Start a text file with a byte order mark, which some spreadsheet programs need to read UTF-8."},
-					{Key: "mimeType", Label: "MIME Type", Kind: node.PropertyString, VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileBinary}},
+					{Key: "mimeType", Label: "MIME type", Kind: node.PropertyString, VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ConvertToFileBinary}},
 						Description: "The file's media type. Empty detects it from the bytes."},
 				},
 			},
@@ -285,7 +286,7 @@ func convertItemToFile(operation string, parameters map[string]any, item workflo
 		}
 		media := optionText(options, "mimeType", "")
 		if media == "" {
-			media = http.DetectContentType(contents)
+			media = binary.MediaType(http.DetectContentType(contents), fileNameOption(options, "file"), contents)
 		}
 		return compressionFile{name: fileNameOption(options, "file"), mediaType: media, contents: contents}, nil
 	default:

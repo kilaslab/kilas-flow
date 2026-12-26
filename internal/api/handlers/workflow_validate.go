@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -44,11 +48,11 @@ const validationDocumentID = "workflow-server-assigned"
 type ValidateWorkflowResource struct {
 	Valid bool `json:"valid" doc:"True when the document compiles and would run"`
 	// Diagnostics is never nil, so a client renders one shape on both answers.
-	Diagnostics []n8n.ImportIssue `json:"diagnostics" doc:"What the compiler refused, and every expression that does not parse or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label"`
+	Diagnostics []n8n.ImportIssue `json:"diagnostics" doc:"What the compiler refused, and every expression that does not parse, reads a name that means nothing or names a node the workflow does not have, stated as the import report states it: severity blocking, the node where one is named, the field as a JSON pointer, and the reason naming the node and the parameter by its label"`
 	// Warnings never make a document invalid. They are what this dry run could
-	// not prove, kept apart from Diagnostics because the import vocabulary has
+	// not prove to fail or to work, kept apart from Diagnostics because the import vocabulary has
 	// no severity for "unchecked", and borrowing one would misreport it.
-	Warnings []ValidationWarning `json:"warnings,omitempty" doc:"What this server could not check, such as a Go Code node it has no toolchain to compile. A warning never makes the document invalid"`
+	Warnings []ValidationWarning `json:"warnings,omitempty" doc:"What may still fail: a Go Code node this server has no toolchain to compile, and a name that means nothing in a part of an expression that only some items reach. A warning never makes the document invalid"`
 }
 
 // ValidationWarning is one thing the dry run left unproven.
@@ -133,10 +137,11 @@ func (handler *Workflows) ValidateDocument(ctx context.Context, input *validateW
 	// no expression worth reading.
 	var warnings []ValidationWarning
 	if err == nil || validation != nil {
-		diagnostics = append(diagnostics, expressionDiagnostics(document, workflow.CatalogFor(handler.catalog, tenant.ID))...)
-		var compiled []n8n.ImportIssue
-		compiled, warnings = handler.checkCode(ctx, document, validation)
-		diagnostics = append(diagnostics, compiled...)
+		read, unsure := expressionDiagnostics(document, workflow.CatalogFor(handler.catalog, tenant.ID))
+		compiled, unchecked := handler.checkCode(ctx, document, validation)
+		diagnostics = append(append(diagnostics, read...), compiled...)
+		warnings = append(unsure, unchecked...)
+		warnings = append(warnings, runtimeWarnings(document)...)
 	}
 	return &validateWorkflowOutput{Body: ValidateWorkflowResource{
 		Valid: len(diagnostics) == 0, Diagnostics: diagnostics, Warnings: warnings,
@@ -189,4 +194,64 @@ func (handler *Workflows) checkCode(ctx context.Context, document workflow.Docum
 		}
 	}
 	return diagnostics, warnings
+}
+
+// runtimeWarnings names what the compiler lets through and a run then stops
+// at. They are warnings because activation accepts such a document too: a
+// workflow imported without its credentials can be saved and switched on.
+func runtimeWarnings(document workflow.Document) []ValidationWarning {
+	var warnings []ValidationWarning
+	for index, candidate := range document.Nodes {
+		if candidate.Disabled {
+			continue
+		}
+		if candidate.Type == "kilasflow.httpRequest" && candidate.Parameters["authentication"] != "none" {
+			chosen, _ := candidate.Parameters["genericAuthType"].(string)
+			if chosen == "" && candidate.Parameters["authentication"] == "predefinedCredentialType" {
+				chosen, _ = candidate.Parameters["nodeCredentialType"].(string)
+			}
+			if chosen != "" && strings.TrimSpace(candidate.Credentials[chosen]) == "" {
+				warnings = append(warnings, ValidationWarning{
+					NodeID: candidate.ID, Field: fmt.Sprintf("/nodes/%d/credentials/%s", index, chosen),
+					Reason: fmt.Sprintf("node %q signs its request with a %s credential and has none, so a run stops there", candidate.ID, chosen),
+				})
+			}
+		}
+		for _, operator := range conditionOperators(candidate.Parameters) {
+			if !conditions.Supported(operator) {
+				warnings = append(warnings, ValidationWarning{
+					NodeID: candidate.ID, Field: fmt.Sprintf("/nodes/%d/parameters", index),
+					Reason: fmt.Sprintf("node %q compares with the operation %q, which a %s value does not have, so a run stops there",
+						candidate.ID, operator.Operation, operator.Type),
+				})
+			}
+		}
+	}
+	return warnings
+}
+
+// conditionOperators finds the operators of every condition in a node's
+// parameters, wherever the node keeps them: a Filter in conditions, a Switch in
+// each of its rules. The operator's own shape is what tells a condition from
+// any other list.
+func conditionOperators(value any) []conditions.Operator {
+	var found []conditions.Operator
+	switch typed := value.(type) {
+	case map[string]any:
+		if operator, ok := typed["operator"].(map[string]any); ok {
+			kind, hasKind := operator["type"].(string)
+			operation, hasOperation := operator["operation"].(string)
+			if _, compares := typed["leftValue"]; compares && hasKind && hasOperation {
+				found = append(found, conditions.Operator{Type: conditions.ValueType(kind), Operation: operation})
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(typed)) {
+			found = append(found, conditionOperators(typed[key])...)
+		}
+	case []any:
+		for _, inner := range typed {
+			found = append(found, conditionOperators(inner)...)
+		}
+	}
+	return found
 }

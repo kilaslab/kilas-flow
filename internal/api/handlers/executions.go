@@ -44,6 +44,7 @@ type ExecutionEvent struct {
 	NodeID      string          `json:"nodeId,omitempty"`
 	Status      string          `json:"status,omitempty"`
 	Sequence    int             `json:"sequence,omitempty"`
+	RunIndex    *int            `json:"runIndex,omitempty" doc:"On node.completed and node.failed: which run of the node this is, counting from zero. The tries of one run have the same."`
 	At          time.Time       `json:"at"`
 	Data        json.RawMessage `json:"data,omitempty" doc:"Redacted, type-specific detail"`
 }
@@ -231,10 +232,38 @@ type Executions struct {
 	// bound a single caller can pin an unbounded number of them by opening
 	// streams for ids it knows exist.
 	streams sync.Map
+	// largeAnswers counts the answers for runs with much data that are under
+	// way, by tenant.
+	largeAnswers sync.Map
 }
 
 type executionPathInput struct {
 	ID string `path:"id" minLength:"1" doc:"Execution identifier"`
+}
+
+type getExecutionInput struct {
+	ID   string `path:"id" minLength:"1" doc:"Execution identifier"`
+	Data bool   `query:"data" default:"true" doc:"false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only"`
+	// Read by answerLarge.
+	MaxDataBytes int64 `query:"maxDataBytes" minimum:"0" doc:"At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything."`
+}
+
+// executionOutliner reads a run without its data. It is optional: without it
+// the data is read and left out here.
+type executionOutliner interface {
+	GetOutline(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
+}
+
+func (handler *Executions) read(ctx context.Context, input *getExecutionInput) (execution.Record, error) {
+	tenant := handler.tenants.Resolve(ctx)
+	if input.Data {
+		return handler.controller.Get(ctx, tenant, input.ID)
+	}
+	if outliner, ok := handler.controller.(executionOutliner); ok {
+		return outliner.GetOutline(ctx, tenant, input.ID)
+	}
+	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	return record.Outline(), err
 }
 
 type listExecutionsInput struct {
@@ -251,7 +280,13 @@ type listExecutionsInput struct {
 	Cursor        string    `query:"cursor" doc:"Opaque cursor from a previous listing's nextCursor"`
 	// CustomData matches what an Execution Data node saved on the run, the
 	// way the workflow list's metadata filter matches host metadata.
-	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data, saved by an Execution Data node, matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+	CustomData []string `query:"customData,explode" maxItems:"10" doc:"Keep only executions whose custom data matches: key=value for that exact value, or a bare key for any value. Repeat the parameter to require several (all must match). Keys and values compare exactly, case included."`
+}
+
+// Resolve completes the request once its parameters are read.
+func (input *listExecutionsInput) Resolve(ctx huma.Context) (problems []error) {
+	input.CustomData, problems = repeatedFilter(ctx, "customData", input.CustomData, 10)
+	return problems
 }
 
 type executionListOutput struct {
@@ -277,7 +312,7 @@ type ExecutionSummary struct {
 	ActorLabel        string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID        string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
 	ActorID           string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
-	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved."`
+	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved."`
 }
 
 // ExecutionListResource is one page of execution history, newest first.
@@ -309,6 +344,8 @@ func (handler *Executions) Register(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-execution", Method: http.MethodGet, Path: "/executions/{id}",
 		Summary: "Get a workflow execution", Description: "Returns durable execution state and its ordered node-run trace.", Tags: []string{"Executions"},
+		// A run with much data is answered here, without being in memory whole.
+		Middlewares: huma.Middlewares{handler.answerLarge},
 	}, handler.Get)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-execution-document", Method: http.MethodGet, Path: "/executions/{id}/document",
@@ -442,7 +479,7 @@ func (handler *Executions) streamRecord(ctx context.Context, executionID string)
 	}
 	tenant := handler.tenants.Resolve(ctx)
 	if handler.history != nil {
-		record, err := handler.history.Get(ctx, tenant, executionID)
+		record, err := headOf(ctx, handler.history, tenant, executionID)
 		if err == nil {
 			return record, true
 		}
@@ -451,7 +488,7 @@ func (handler *Executions) streamRecord(ctx context.Context, executionID string)
 		}
 	}
 	if handler.controller != nil {
-		record, err := handler.controller.Get(ctx, tenant, executionID)
+		record, err := handler.head(ctx, tenant, executionID)
 		if err == nil {
 			return record, true
 		}
@@ -742,11 +779,17 @@ func executionEventResource(event events.Event) ExecutionEvent {
 	if event.Type == events.WebhookResponse {
 		event.Data = execution.RedactResponse(event.Data)
 	}
-	return ExecutionEvent{
+	resource := ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
 		Sequence: event.Sequence, At: event.At, Data: event.Data,
 	}
+	// Written out for the first run too, which is 0.
+	if event.Type == events.NodeCompleted || event.Type == events.NodeFailed {
+		run := event.RunIndex
+		resource.RunIndex = &run
+	}
+	return resource
 }
 
 // List returns one page of tenant-scoped execution history.
@@ -868,7 +911,7 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
 	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
-		execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
+		execution.TriggerQueue, execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false
@@ -976,11 +1019,11 @@ type waitingLinker interface {
 }
 
 // Get returns a tenant-scoped execution record, including its persisted trace.
-func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (*executionOutput, error) {
+func (handler *Executions) Get(ctx context.Context, input *getExecutionInput) (*executionOutput, error) {
 	if handler.controller == nil {
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
-	record, err := handler.controller.Get(ctx, handler.tenants.Resolve(ctx), input.ID)
+	record, err := handler.read(ctx, input)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}
@@ -991,10 +1034,15 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 		return nil, err
 	}
 	resource := executionResource(withoutForeignCaller(ctx, record))
-	// A waiting execution answers with how it continues: the resume link, the
-	// approval page when it waits on a decision, and the resume time when it
-	// waits on a timer. The lookup is optional so existing controller fakes
-	// keep compiling: without it the record simply carries no links.
+	handler.addWaitingLinks(ctx, record, &resource)
+	return &executionOutput{Body: resource}, nil
+}
+
+// addWaitingLinks has a waiting execution answer with how it continues: the
+// resume link, the approval page when it waits on a decision, and the resume
+// time when it waits on a timer. The lookup is optional so existing controller
+// fakes keep compiling: without it the record simply carries no links.
+func (handler *Executions) addWaitingLinks(ctx context.Context, record execution.Record, resource *ExecutionResource) {
 	if record.Status == execution.StatusWaiting {
 		// One lookup of the open wait per poll: its links, or the question a
 		// Respond to Chat node asked.
@@ -1017,7 +1065,6 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 			}
 		}
 	}
-	return &executionOutput{Body: resource}, nil
 }
 
 // ExecutionDocumentResource is the workflow document one execution ran.
@@ -1042,7 +1089,7 @@ func (handler *Executions) Document(ctx context.Context, input *executionPathInp
 		return nil, huma.Error503ServiceUnavailable("execution runtime unavailable")
 	}
 	tenant := handler.tenants.Resolve(ctx)
-	record, err := handler.controller.Get(ctx, tenant, input.ID)
+	record, err := handler.head(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}
@@ -1072,7 +1119,7 @@ func (handler *Executions) Cancel(ctx context.Context, input *executionPathInput
 	// Ownership is settled on a read before anything is cancelled. Checked
 	// afterwards, as it was, a caller held to one workflow stopped another
 	// workflow's run and was only then told the run did not exist.
-	current, err := handler.controller.Get(ctx, tenant, input.ID)
+	current, err := handler.head(ctx, tenant, input.ID)
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, huma.Error404NotFound("execution not found")
 	}

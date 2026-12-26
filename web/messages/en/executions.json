@@ -48,6 +48,7 @@
   "executions_live": "Live",
   "executions_open_workflow": "Open workflow",
   "executions_debug_in_editor": "Debug in editor",
+  "executions_waiting_memory": "Waiting for memory. Other large runs are using it, and this run starts again on its own once they are done.",
   "executions_waiting_approval": "Waiting for approval",
   "executions_waiting_approval_body": "This run is suspended and holds no worker. Open the approval page to record a decision, or stop it below.",
   "executions_open_approval_page": "Open approval page",
@@ -69,13 +70,27 @@
   "executions_node_data": "Node data",
   "executions_select_node_hint": "Select a node on the canvas to inspect the data it received and produced.",
   "executions_node": "Node",
-  "executions_attempt": "Attempt {count}",
+	"executions_failed_attempts": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 earlier attempt failed",
+				"countPlural=other": "{count} earlier attempts failed"
+			}
+		}
+	],
   "executions_node_unreached": "This node was never reached, so the execution recorded no data for it.",
   "executions_input": "Input",
   "executions_output": "Output",
   "executions_char_count": "{count} chars",
   "executions_payload_too_large": "This payload is {count} characters — too large to render without hanging the tab.",
   "executions_show_anyway": "Show anyway",
+  "executions_data_left_out": "{size}, too much to show here",
+  "executions_data_left_out_body": "Later steps got all of it.",
+  "executions_download_run": "Download the run as JSON",
+  "executions_downloading_run": "Downloading…",
+  "executions_download_run_failed": "The run could not be downloaded: {message}",
   "executions_attachments": "Attachments",
   "executions_attachment_item": "item {index}",
   "executions_unknown_media_type": "unknown type",
@@ -220,6 +235,7 @@
   "executions_trigger_webhook": "Webhook",
   "executions_trigger_schedule": "Schedule",
   "executions_trigger_poll": "Poll",
+  "executions_trigger_queue": "Message queue",
   "executions_trigger_host_event": "Host event",
   "executions_trigger_tool": "Tool call",
   "executions_trigger_subworkflow": "Sub-workflow",
@@ -239,7 +255,7 @@
   "workflow_runs_open_view": "Open workflow view",
   "executions_custom_data": "Custom data",
   "executions_custom_data_placeholder": "key=value",
-  "executions_custom_data_hint": "Runs an Execution Data node tagged: key=value, or a key alone for any value.",
+  "executions_custom_data_hint": "Runs with this label: key=value, or a key alone for any value. An Execution Data node or the app that starts a run sets them.",
   "executions_custom_data_invalid_key": "Use key=value or key, with a key of 1 to 50 letters, digits or _.",
   "executions_custom_data_invalid_value": "A saved value is at most 255 characters.",
   "executions_custom_data_more": "+{count}",

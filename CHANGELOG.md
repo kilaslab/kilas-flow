@@ -33,22 +33,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Added
-
-- The Default Data Loader computes each document's text and metadata with expressions,
-  and n8n loaders that do so import and export.
-
-### Fixed
-
-- An n8n import no longer loses a value without saying so. Database writes from every
-  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
-  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
-  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
-  the import report, and is `blocking` where it decides what the node does. Import a
-  workflow again, or compare it with the original, if you imported it with 0.2.0 or
-  earlier.
-
-## [0.2.0] - 2026-12-23
+## [0.2.0] - 2026-12-26
 
 ### Upgrading from 0.1.0
 
@@ -59,13 +44,20 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
 - A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
+- Steps after a Merge that 0.1.0 skipped now run: look at active workflows that send, pay or delete there.
+- A Merge that is switched off passes its first input on; it ended its branch.
+- `/mcp` answers AI agents that bring a scoped key; limit it like `/api`, or set `mcp.enabled: false`.
+- An expression that holds over 128 MiB fails its node; `execution.expression_memory_mb` raises it.
+- A run whose data does not fit the server's memory fails at that step; `execution.run_memory_mb` raises it.
+- In a container below 128 MiB, 4 workflows run at once, no longer 10, unless `execution.max_concurrent` is set.
+- A Code node gets half the memory of a container under 2 GiB; `code.javascript_heap_ceiling_mb` raises it.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
 - `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
 - Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
 - A tenant's webhooks get `429` past 10,000 queued runs.
 - Moving a credential's address needs every secret resent, or answers `422`.
-- PostgreSQL and Redis nodes keep up to 10 connections open per credential and process.
+- PostgreSQL, MySQL and Redis nodes keep up to 10 connections open per credential and process.
 - `GET /datastores/{id}/rows` takes repeated filters, no longer comma-separated ones.
 - Credential names are capped at 120 characters (existing ones keep theirs).
 - Blank required fields are refused at validate, activation, publish and manual run.
@@ -84,9 +76,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Gmail dates without an offset use the workflow's time zone, no longer UTC.
 - An HTTP Request's Raw body wins over Body fields, also when it is empty.
 - Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
-- Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
-- Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
+- Google Drive's Share and Delete permanently read Folder ID for a folder, not File ID.
+- Polling triggers follow their Poll times; daily, weekly, monthly and cron ones polled every minute.
 - Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- Dates an expression makes are in the workflow's time zone: take out a hand-made `.plus({hours: 7})`.
+- Date patterns follow Luxon: `toFormat('ZZ')` gives `+07:00`, no longer `+0700`.
+- A Date & Time node's formats follow Luxon too: `Z` is `+7` and `ZZZ` is `+0700`.
+- A Date & Time node counts in its Timezone, no longer in the offset written in the date.
+- A month after January 31 is the last day of February, no longer a day in March.
+- A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone, no longer in UTC.
+- Text is read as a number as in JavaScript: `'0x10' == 16` is true, and `'1_000'` is no number.
+- A file that comes without a type gets one: look at conditions on `mimeType` or `mediaType`.
+- A Webhook's *Response headers* go with every answer, no longer only with an immediate one.
+- A run's input must be a JSON object, or the API answers `422`.
+- An answer that sets a cookie whose name begins with `kilasflow_` goes out without it.
+- A list under a header name in Respond to Webhook is sent as one header for each text, not as JSON.
 - An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
 - A Wait that continues on an error pauses once for all its items, not for each.
 - A Send Email node with an operation it does not have is refused at activation.
@@ -100,6 +104,80 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **AI agents can build and run your workflows.** A server that asks for a
+  sign-in answers them at `/mcp`. A plugin for Claude Code, OpenClaw, Codex and Grok, and a
+  skill for Hermes, teach an agent which jobs to hand over. **Connect an AI agent** in
+  Settings makes a limited key and shows the command.
+  See the [guide](docs/src/content/docs/guides/connect-an-ai-agent.md).
+- **Claude, ChatGPT and other apps can connect by signing in** (`mcp.oauth`, off by default).
+  You choose what each app may do, and disconnect it in Settings. Migration `000068_oauth_apps`.
+- API keys can have the scope `workflow:activate`: such a key switches on the workflows it made
+  itself, and no others. The list of keys says what each may do.
+- `kilasflow node search "send a message"` finds the node for a job, also as an MCP tool, and
+  `kilasflow mcp --tools agent` offers a small set of tools with shorter answers.
+- **A limit for the data of large runs.** They share a part of the server's memory
+  (`execution.run_memory_mb`) and take turns, and a run that needs more fails at that step
+  with a message that says so, while the others go on. Runs with little data never wait. See
+  [Runs with much data](docs/src/content/docs/operate/limits.md#runs-with-much-data).
+- The editor shows how large a step's data is when it is too much to show, and downloads the
+  whole run. `GET /executions/{id}?maxDataBytes=` leaves out the largest data, and `omitted`
+  says what is missing.
+- **A trigger that cannot do its work says so in the editor**, with what is wrong and when it
+  is tried again, and the list of workflows shows **Trigger failing**. This covers mail,
+  Google, RSS, RabbitMQ and Kafka triggers. Also `GET /workflows/{id}/triggers` and
+  `kilasflow workflow triggers`. Migration `000067_trigger_problems`.
+- **Files sent with a form are files in the workflow**, up to 16 MiB each and 32 MiB for a
+  page, on every page of a form and in custom forms sent in a message. A *File* field from
+  before is now called *File as base64 text* and works as it did.
+- **Switching a workflow on warns about Data table steps that can only fail**: a value that
+  does not fit its column, or a column that is gone. The API has them as `notices`.
+- **An event and a tool call can say who the run is about.** Their `customData`, such as a
+  customer or an order, is on every run they start and in the run lists. Migration
+  `000066_execution_custom_data_start_value`.
+- **Expressions read a file's name, type and size**, as in `{{ $binary.data.fileName }}`.
+- List methods in an expression take a function by its name: `.map(String)`, `.filter(Boolean)`.
+- A field in the rows of a node pack's `fixedCollection` can have `loadOptions`.
+- `GET /executions/{id}?data=false` answers a run without the data of its steps, and
+  `node.completed` and `node.failed` on the live feed have `runIndex`.
+- **Database Transaction**: the steps connected to it are saved in PostgreSQL, MySQL or
+  SQLite as a whole, or not at all. A failed step, a time limit or a server that stops
+  takes everything back. See the [guide](docs/src/content/docs/guides/transactions.md).
+- **A request to an API endpoint can be sent again without running twice.** With an
+  `Idempotency-Key` header, a repeated `POST`, `PUT`, `PATCH` or `DELETE` gets the first
+  answer for 24 hours (`idempotency.retention`), marked `Idempotent-Replayed: true`. The
+  same key with a different request is a `409`. Migration `000061_endpoint_answers` adds
+  the table.
+- **A file sent to an API endpoint is a file in the workflow**, and no longer base64 in the
+  database. A request with files may be 32 MiB large (`webhook.max_upload_bytes`) and is
+  always queued. Body schema takes files as `"format": "binary"`. The Webhook trigger does
+  the same with the option **Receive files**, which is off for saved workflows and on for a
+  webhook imported from n8n.
+- **A web page can get live updates from your workflows.** A Respond to Webhook node set to
+  **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
+  sends to it from any workflow. Nothing is stored. `webhook.max_streams` (5,000) and
+  `webhook.max_streams_per_tenant` (2,000) limit the connections. See the
+  [guide](docs/src/content/docs/guides/live-updates.md).
+- **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
+  node, or of a trigger's *Response headers*, is sent twice.
+- **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
+  topic, at least once, and both credentials can be tested. Their runs have the trigger
+  `queue`. n8n's triggers import.
+  `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
+  See the [guide](docs/src/content/docs/guides/message-queues.md).
+- **Supabase sign-in with Connect.** A `supabaseOAuth2Api` credential connects a Supabase
+  account, and the Supabase node works in any project that the account can see. An imported
+  node that signs in with OAuth2 keeps its project.
+- The API page says how many requests could not be logged. The API has it as `missing` in
+  `GET /endpoints/stats` and `gaps` in `GET /endpoints/requests`.
+- The Default Data Loader computes each document's text and metadata with expressions,
+  and n8n loaders that do so import and export.
+- Tab reaches every step of a workflow of any size, in the order of the flow. Home and
+  End go to the first and the last step.
+- **A library of workflow templates** in the documentation, to copy
+  into the editor, from social media posts and customer support to APIs with a
+  log-in. Each has a page with its steps, a drawing, what to fill in and its
+  JSON. Programs find them in `templates.json`, and the files are in
+  `examples/templates/`.
 - **Execute Command runs programs on your own server.** A workflow can call
   FFmpeg, ImageMagick or a script of yours where KilasFlow runs, and go on with
   what it printed. Text from outside goes in as a variable or an argument, which
@@ -1275,8 +1353,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   say an unknown table was not found (and when a custom schema is needed),
   and keep the key out; no redirect is followed. n8n's Supabase node (version
   1) imports with its defaults written down and exports back as it came;
-  OAuth2 imports set to Secret Key with a blocking issue naming the project's
-  URL, a missing table, select condition or write filter blocks until it is
+  a node that signs in with OAuth2 keeps its project and asks for a
+  `supabaseOAuth2Api` credential, with a blocking issue when it names no
+  project, a missing table, select condition or write filter blocks until it is
   set, and an operation, filter mode, condition or search function the node
   does not send imports as the placeholder naming it. `supabaseTool` still
   imports as a placeholder.
@@ -2057,6 +2136,78 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **A run whose server died starts again within about a minute.** It took four. Runs that were
+  cut off twice make their last attempt one after another, so one that brings the server down
+  no longer takes the others with it. Migration `000069_execution_reclaimed_at`.
+- **KilasFlow fits small containers better.** It uses no more CPUs and script processes than
+  their memory allows, large runs take turns, and opening a large run or going on after a Wait
+  takes much less memory. We recommend 256 MiB for everyday work, and 512 MiB for many large
+  runs at once on SQLite. See [Small pods](docs/src/content/docs/operate/deployment.md#small-pods).
+- **On a busy server, small runs go before older large ones** of the same workspace. A run with
+  much data can start up to a minute later for that.
+- A queued run that other large runs left no memory for starts again, for up to 30 minutes,
+  unless it already did something outside, such as an HTTP Request.
+- When all large runs wait for each other's memory, one that can start again gives way first,
+  so more of them get through on a full server.
+- Large request bodies are read in turns. One that gets no turn is answered `503` with
+  `Retry-After`, and nothing ran. A caller who takes nothing of a large answer is cut off.
+- A run that waits with much data is saved in less space. An older version cannot go on with it.
+- A live event with more than 1 MB of data comes without it. Read the run for the data.
+- An idle server uses less CPU, and starts new work as fast as before.
+- On SQLite, a long queue no longer slows down taking the next run.
+- **Large lists take less time in expressions**, in `map`, `filter`, `sort`, `unique()` and a text
+  that `reduce` builds row by row.
+- An expression ends when its node's time is up or its run is cancelled.
+- A Merge that is switched off passes its first input on. It ended its branch.
+- Without `code.javascript_heap_ceiling_mb`, a script may use half the container's memory
+  limit, and 1 GiB at most. It was 1 GiB in every container.
+- **Execute step** starts with the data of the last run after a reload of the page too.
+- A form that is refused, for its size for example, answers a browser with a page.
+- The node panel leaves out a setting whose only choice is already chosen.
+- An export to n8n puts a step with more than two inputs or outputs where the canvas shows it.
+- `kilasflow skills install --target codex` writes to `.agents/skills`, where Codex looks. A
+  copy in `.codex/skills` stays, and the command says how to move it.
+- **Fields and options in the node panels are named in one style**: "Fields to set" instead of
+  "Fields to Set". Parameter names and saved workflows don't change.
+- **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
+  to `sql.pool_connections` (10) for each credential in each process, for a minute.
+- The API page's request log no longer has holes at thousands of requests a second, and a
+  database that is away for some seconds costs no row. Migration `000063` adds a small table.
+- A list of texts under a header name in a Respond to Webhook node is sent as one header for
+  each text. It was sent as the JSON of the list.
+- An n8n import keeps every `Set-Cookie` of a header list. n8n sends only the last one, and
+  the reports say so.
+- Cookies whose name begins with `kilasflow_` belong to the server. An answer that sets one
+  goes out without it, and `Clear-Site-Data` no longer clears cookies from a workflow.
+- Google Docs actions, Google Analytics filters, Discord embeds and the Structured Output
+  Parser's schema are forms instead of JSON boxes. Saved and imported workflows keep working.
+- A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
+  ignored before.
+- Nodes with four or more inputs or outputs give each one a row of its own.
+- **Tidy up** keeps branches in the order of the outputs, and undoing it gives back the
+  view you had.
+- Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
+  workflows.
+- **A date an expression makes is in the workflow's time zone**, as in n8n and in the
+  Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
+  `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and `fromFormat()`
+  in the offset of their text, so an hour or a day taken from one was off in every
+  workflow outside UTC. For a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `DateTime.fromMillis(1766457000000).toFormat('HH:mm')` | `02:30` | `09:30` |
+  | `DateTime.fromSeconds(1766530800).toISODate()` | `2025-12-23` | `2025-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISODate()` | `2026-12-23` | `2026-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISO()` | `2026-12-23T18:00:00.000+00:00` | `2026-12-24T01:00:00.000+07:00` |
+
+  The moment is the same, so comparisons, `diff()` and `toMillis()` answer as before.
+  Take out an offset you added by hand, such as `.plus({hours: 7})`. In a workflow in
+  UTC, the default, only a text with another offset differs. `{setZone: true}` as the
+  last argument keeps the offset of the text, and `{zone: 'utc'}` gives UTC. A column
+  that stores no offset, such as `timestamp` in PostgreSQL, now gets the workflow's
+  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`
+  and the Code node are as they were.
 - **The app opens with less.** The first page loads fewer files, all asked for
   at once, and the editor's files load while you name a workflow.
 - **What stops a workflow from running or being switched on is listed once**,
@@ -2080,6 +2231,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Editing a data table keeps your place.** A cell opens with its value
   selected, yes or no and options are picked from a list, times are edited in
   a date field, a column has one menu, and a page holds 50 rows.
+- **Expressions are easier to read.** Data, functions, text in quotes and numbers each have a
+  colour, and the box grows with its text, so a long expression shows whole.
 - **The canvas reads whole and stays still.** Agent slot labels and step names
   are shown whole, messages float over the canvas instead of pushing it down,
   and dropping a node in a large workflow no longer redraws every node.
@@ -2124,7 +2277,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A new HMAC Signature credential created over the API, the CLI or MCP takes the
   form's defaults for the fields it leaves out, the timestamp header included, and
   refuses an algorithm it does not know. Without the header the signature covers
-  the body alone and a captured request could be sent again. Send
+  the body alone. Send
   `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
   exist stay as they are.
 - **A new server has an owner, and asks everybody to sign in.** The first visit
@@ -2239,8 +2392,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   list again for each, whether it reads `$input`, `$('Name')` or `$node`, and
   `first()` and `last()` prepare one item: a run of 10,000 items
   through five nodes took 1.2 seconds and takes 0.3. In a container with a
-  memory limit the server now collects garbage before it reaches the limit,
-  where such a run used to end the process at 1 GiB; `GOMEMLIMIT` overrides it.
+  memory limit the server now collects garbage before it reaches the limit;
+  `GOMEMLIMIT` overrides it.
 - **A run no longer waits for the record of each step.** Where steps are saved
   as they finish, they are now written and announced beside the run, and those
   that finish during one write go into the next together, so a loop pays for a
@@ -2449,14 +2602,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   used to make the node a placeholder, and an unsaved one listed blocks
   unsimplified.
 - The dashboard and the editor are set in Atkinson Hyperlegible Next, with
-  Atkinson Hyperlegible Mono for expressions, code, JSON and ids, in place of
-  Geist and the viewer's own monospace font. Both keep look-alike characters
-  (0 and O, 1, l and I) apart at the canvas's 11 px. The binary serves them, 52 KB
-  for a page in a Latin script, and nothing is asked of a font CDN. Running text
-  is a little narrower than before and code a little wider. Cyrillic and
-  Vietnamese, which Geist covered, now use the system font, as Thai and Chinese
-  always did. An embed whose host picked `system` or `serif` keeps that for
-  its text and gets the new font for code.
+  JetBrains Mono for expressions, code, JSON and ids, in place of Geist and the
+  viewer's own monospace font. Both keep look-alike characters (0 and O, 1, l
+  and I) apart at the canvas's 11 px. The binary serves them, 73 KB for a page
+  in a Latin script, and nothing is asked of a font CDN. Running text is a
+  little narrower than before. Interface text in Cyrillic and Vietnamese, which
+  Geist covered, now uses the system font, as Thai and Chinese always did. An
+  embed whose host picked `system` or `serif` keeps that for its text and gets
+  the new font for code.
 - Icons come in three sizes, 14, 16 and 20 px, and draw the same 1.5 px
   line at each of them, instead of a 2-unit stroke that thinned or thickened
   with the icon. The 12 px icons (compact buttons, copy and remove actions,
@@ -2693,6 +2846,111 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Merge after an IF or a Switch was skipped, with every step after it**, when the branch
+  that was not taken had two or more steps, and the run read succeeded. Compare Datasets too.
+  0.1.0 has this fault.
+- **A Merge in a Loop Over Items ran for the first batch only, and the loop stopped there.** It
+  runs for every batch now. 0.1.0 has this fault.
+- **A Loop Over Items with two ways back**, such as both arms of an IF, put items through its
+  steps twice, or never ended. It now waits for everything that leads back to it.
+- **A file that comes without a type gets one**, from its name or its first bytes. *Transcribe
+  audio* and the steps that look at a picture refused voice notes and photos from Telegram.
+- **A trigger's *Only run when* uses the workflow's day.** In Jakarta, a condition on today
+  dropped every call between midnight and 07:00.
+- **The Date & Time node writes Luxon's tokens**, counts in its Timezone, and adds months as
+  Luxon does. The [upgrade guide](docs/src/content/docs/operate/upgrades.md#what-changed) has
+  a table. A month added with `.plus()` in an expression follows the same rule.
+- **An imported Date & Time node keeps its format, defaults and time zone.** *Get current date*
+  gave yesterday until seven in the morning in Jakarta. Import such a workflow again.
+- **An export to n8n writes what n8n's nodes read.** The JSON of Edit Fields and Respond to
+  Webhook, the SQL of version 1 database nodes, large numbers in bound values, and Ollama and
+  Gemini embeddings went out wrong or not at all.
+- **The import and export reports name what stays behind**: an extractor's optional
+  attributes, *Duplicate Item*, a trigger's *Only run when*, a query's row limit and others
+  went missing without a line.
+- Saving a step with a long list of small items takes less memory, and so does a Wait in such a
+  run. The memory a server sets for its large runs counts both in full now. On a small
+  server, a very large run with a Wait can fail for that now, with a message that says why.
+- Stop and Error keeps n8n's error object, a version 1 PostgreSQL node its number format, a
+  Webhook with several methods n8n's default of GET and POST, and an MCP Client Tool its time
+  limit.
+- **Response headers of a Webhook or API Endpoint go with every answer of the workflow.** They
+  were sent only with an immediate one.
+- Whole numbers above 2^53, such as another system's IDs, are no longer rounded after a Wait
+  or in a queued run.
+- After a Wait, a run keeps its history from before the wait when the server dies, and a
+  manual run keeps what it changed in `$getWorkflowStaticData`, for itself alone.
+- `parseInt`, `parseFloat` and `Number` read text as JavaScript does: `parseFloat('12px')` is 12.
+  `Array.from(list, fn)` uses its function.
+- An error in an expression names a list or an item. It wrote all of it into the log.
+- A column mapped by hand has a Fixed/Expression switch, and `{{` typed there makes an
+  expression. Clearing a number or a date leaves the column out instead of writing 0.
+- A step's badge and the Logs column count its runs, not its tries, and the page of a run says
+  how many attempts failed.
+- When a service refuses a node pack's call, the run shows the service's own sentence first.
+- Undoing **Tidy up** on 300 steps no longer stops the page, and an imported Switch with six or
+  more outputs no longer covers the step above it.
+- Connecting an OAuth2 credential again while a run refreshes its token keeps the new sign-in,
+  and a refresh no longer writes over a credential saved or deleted meanwhile.
+- **`workflow validate` reports an expression that reads a name with no value**, such as
+  `{{ $foo.x }}`, and `pack validate` a credential or parameter that points at nothing.
+- A list filter that cannot be read is refused with `422` and no longer left out. `isEmpty` and
+  `isNotEmpty` on rows take no value.
+- A run refuses an input that is not a JSON object, with `422`.
+- `kilasflow` prints the server's reasons for a refusal, up to 20. The MCP tools speak of their
+  properties, such as `confirm`, and no longer of flags.
+- `editor.run()` in an embedded editor says why when it starts nothing. It answered `ok`.
+- The server no longer warns at boot about the CLI's own variables, such as `KILASFLOW_TOKEN`.
+- A Wait whose saved state cannot be read no longer holds up the ones after it.
+- Large numbers stay as they are written where a run's data is masked.
+- A panic in a database driver no longer leaves a connection open on the MySQL server.
+- **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
+  Request that is tried again, and behind the error output of a Database Transaction. The run
+  failed there with "the item being processed lost its lineage".
+- Response headers of a Webhook trigger are exported to n8n. They were lost.
+- Changing a credential's `hostname` asks for its stored secret again.
+- Deleting a workflow also removes its polling state.
+- An n8n import no longer loses a value without saying so. Database writes from every
+  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
+  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
+  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
+  the import report, and is `blocking` where it decides what the node does. Import a
+  workflow again, or compare it with the original, if you imported it with 0.1.0.
+- A form whose workflow pauses for up to two minutes shows its next page or its ending,
+  instead of "Form submitted" at once.
+- The page shown while a form's workflow is still working continues by itself, and a
+  reload of a form's ending shows the ending again.
+- Expressions inside the rows of Google Docs and Discord export to n8n correctly.
+- On a narrow screen, Escape in an open list closes the list, not the whole node panel.
+- A step's toolbar stays whole on a phone.
+- **A step of a cancelled run no longer goes missing from its history on SQLite.** When a
+  run was cancelled at the very moment one of its steps was being stored, SQLite's
+  driver skipped the write and reported success.
+- <a id="dates-in-expressions"></a>**Dates in expressions are written and read as Luxon does it**, which is what
+  the patterns in imported workflows expect. Some gave a wrong value without an
+  error. These answer differently now, here for a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `toFormat('Z')` | `+07:00` | `+7` |
+  | `toFormat('ZZ')` | `+0700` | `+07:00` |
+  | `toFormat('ZZZ')` | `ZZZ` | `+0700` |
+  | `toFormat('S')` at 250 ms | `2` | `250` |
+  | `toFormat('DD')` | `December 23, 2026` | `Dec 23, 2026` |
+  | `DateTime.fromISO('2026-12-23')`, `'2026-12-23'.toDateTime()` | midnight UTC | midnight in the workflow's zone |
+  | `DateTime.fromISO('2026-12-23T09:30')` | an error | 09:30 in the workflow's zone |
+  | `DateTime.fromISO(text, {zone: …})`, `DateTime.fromFormat(text, pattern, {zone: …})` | the zone was ignored | text without an offset is read in it |
+  | `(1766457000).toDateTime('s')`, and `'us'`, `'excel'` or a pattern | the format was ignored | read in that format |
+  | `DateTime.fromFormat('09:30', 'HH:mm')` | 09:30 in the year 0 | 09:30 today |
+  | `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm:ss.SSS')`, or with `+7` for `Z` | an error | read |
+  | `'2026-12-23T09:30+24:00'.toDateTime()` | a date that failed the run when it was saved | an error in the expression |
+
+  `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
+  the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
+  New tokens: `ZZZZ`, `D` to `DDDD`, `t` to `ttt`, `T` to `TTT`, `f` to `fff`, `F` to `FFF`,
+  `MMMMM`, `LLLLL`, `ccccc`, `EEEEE`, `W`, `WW`, `G`, `GG`, `GGGGG`, `u`, `uu`, `uuu`, `kk`,
+  `kkkk`, `qq`, `yyyyyy`, `o`, `ooo`, `X` and `x`. Put words in single quotes. A workflow
+  that wrote an offset for an API with `ZZ` and wanted `+0700` needs `ZZZ`. The Code node is as it was.
 - **Documents are stored when a trigger starts the workflow.** A form, a
   webhook, a schedule or a chat ran as far as the Default Data Loader; the
   Vector Store behind it, and its embeddings, never ran, and the run read
@@ -2727,14 +2985,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Trigger leaves out what its own app posts, shares or reacts to, and the
   WhatsApp Trigger what became of the messages you sent; each has an option that
   brings them back.
-- **A mail server that takes the connection and then says nothing is given up
-  on.** Send Email waited for it past the run's time limit and past Cancel, and
-  ten such runs stopped the queue. An Email Trigger (IMAP) that met one, as on
-  port 993 with SSL/TLS off, kept every other polling trigger waiting too. Both,
-  and a credential's test, now end with the run, on Cancel and after 30 seconds
-  of silence, and the error says to check the port and the encryption. A server
-  that has the whole message gets ten minutes to accept it. A slow mailbox hands
-  over what a poll had time to read, and the next poll goes on from there.
+- **A mail server that takes the connection and then says nothing is given up on.** Send
+  Email, the Email Trigger (IMAP) and a credential's test end with the run, on Cancel and
+  after 30 seconds of silence, and the error says to check the port and the encryption. A
+  server that has the whole message gets ten minutes to accept it, and a slow mailbox hands over
+  what a poll had time to read.
 - Cmd/Ctrl+Enter, a chat message or a host's `run` right after Save is no longer
   lost: it waits for the save that is on its way.
 - A run that runs out of time while it waits for another process to refresh an
@@ -2865,12 +3120,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   already. A trigger that panics while it is polled fails that poll alone.
 - A sub-workflow whose output cannot be stored ends as failed. Its run stayed
   "running" and was started again when its lease ran out.
-- An MCP client is no longer told the text of a panic in a tool.
+- A tool that stops because of a bug tells an MCP client only that it failed.
 - A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
   "neither a list of items nor a list per port". A module that prints a bare list
   still works.
-- A WebAssembly pack in `item` mode, the default, runs for every input item. The
-  second item stopped the server.
+- A WebAssembly pack in `item` mode, the default, runs for every input item. It
+  did not get past the second.
 - A WebAssembly pack says which input item each of its output items came from, so
   `$('Node').item` works after it. A pack in `batch` mode runs as one call also
   when it continues on error.
@@ -3053,14 +3308,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   `units` list. A comparison in several units, which n8n splits across them
   (1 day and 3 hours) where this node gives each unit the whole difference,
   imports with a blocking issue asking for one unit.
-- A Supabase string filter could let a parameter's value add a condition:
-  inside a logic tree or a list, a `$1` written next to other text in the
-  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
-  and PostgREST split the value at the comma of a parameter such as
-  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
-  value, or sit inside a value written in double quotes
-  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
-  before any request.
+- A parameter in a Supabase string filter is always one value. Inside parentheses or braces it
+  must be the whole value, or sit inside a value in double quotes, as in
+  `or=(name.ilike."*$1*")`. Anything else is refused before any request.
 - The Question and Answer Chain fills `{context}` in a custom System Prompt
   Template with the retrieved documents (or the item's context field) and
   then sends the question alone as the user turn, as n8n's chain does;
@@ -3238,22 +3488,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   form submissions. A caller that hangs
   up is still never written to, and event streams are still released at
   the signal.
-- A webhook body nested more than 1,000 levels deep, XML elements or JSON
-  arrays and objects, is kept as text. A deeper body decoded to an item the
-  execution store wrote but could not read back, so the delivery never
-  became a run. An MCP Server Trigger tool call whose arguments nest that
-  deep is refused before a run is queued; it used to wait out the response
-  timeout.
+- A webhook body nested more than 1,000 levels deep is kept as text, and its delivery runs like
+  any other. An MCP Server Trigger refuses a tool call whose arguments nest that deep.
 - Connect works on an OAuth credential whose refresh token has stopped
   working. Connect read the credential through the token refresh, so a Google
   (or generic OAuth2) credential whose refresh token was revoked, expired or
   rotated away answered Connect with that refresh's own error and could only
   be reconnected after editing it. Connect now reads the credential as
   stored, and replaces its tokens.
-- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
-  CSV import and from every writer that sets a value. CSV import accepted
-  them: SQLite stored NaN as an empty value without a failure in the report,
-  and a stored infinity made every listing of the table's rows fail.
+- A number column in a data table takes finite numbers only, from CSV import and from every
+  writer that sets a value.
 - A data table with one column now exports a row whose value is empty or
   unset as `""` rather than as a blank line. CSV readers skip blank lines, so
   importing such an export, into this app or anywhere else, silently dropped
@@ -3306,12 +3550,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   switch is now a note instead of a blocking issue. A parser that was
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
-- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
-  longer runs or answers a request sent without an id. JSON-RPC makes such a
-  message a notification, which is never answered; a `tools/call` without an
-  id used to run the tool anyway, and on the trigger's endpoint it queued an
-  execution and held the connection until the response timeout. It is now
-  acknowledged with `202` and runs nothing.
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) treats a request
+  without an id as the notification it is in JSON-RPC: it answers `202` and runs nothing.
 - With `webhook.require_auth` on, an open MCP Server Trigger is refused with
   the authentication modes it offers (Bearer auth or Header auth) rather than
   the Webhook node's (Basic, Header or JWT auth), which it does not have.
@@ -3451,6 +3691,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Security
 
+- **One expression could stop the whole server, and every run in it.** 0.1.0 has this fault.
+  Such an expression now fails its node with the limit it met, and the server goes on. See
+  [all limits](docs/src/content/docs/reference/expression-grammar.md#limits).
+- **A service named in `outbound.allowed_private_endpoints` always gets its host name as the
+  list has it.** In 0.1.0 the `Host` header could differ from it, which could mislead a service
+  that decides by that header.
+- A sign-in with **Connect** counts only for the credential as it was when Connect was pressed.
+  If somebody changed it meanwhile, press Connect again.
 - **A Coding Agent's confinement covers file attributes and other processes'
   settings.** A run changes the mode, the owner and the times of files in its own
   folders only, and it opens no terminal.
@@ -3459,7 +3707,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   owner's published revision included; a tenant-wide agent token may use it
   only to list and read. The node reaches every workflow and execution of the
   workspace, and a run carries no caller of its own.
-- Scoped keys and embed sessions no longer receive a wait's resume links:
+- A wait's resume links are for the tenant's own key and signed-in members:
   `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them, and
   keeps `resumeAt` and `waitingChatMessage`. The tenant's own key and a
   signed-in member read the links as before.
@@ -3494,34 +3742,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   path elsewhere and a symbolic link that leads out are refused, and a
   directory that holds the CLI configuration file or a token file is refused
   at start. Over stdio nothing changes.
-- An MCP tool's positional argument can no longer be read as a flag: a
-  workflow id of `--url=…`, `--token-file=<path>`, `--config=<path>` or
-  `--yes` was parsed as the global flag, pointing the server's credential at
-  another endpoint, reading a file into it, or standing in for `confirm`. Each
-  positional now reaches the verb as the argument it is.
-- A tenant's webhook deliveries can no longer grow the shared execution
-  queue without bound. Once a tenant has `execution.max_queued_per_tenant`
-  runs waiting (default 10,000), its next delivery answers `429` with
-  `Retry-After: 30` and nothing is queued. An MCP Server Trigger answers a
-  tool list or tool call the same way. Schedules, polls (Telegram's
-  included) and runs started from the editor or the API are not refused. Against a 600/s flood with the
-  bound at 1,000, the queue stayed near 1,000, the quiet tenant beside it
-  was never refused, and the backlog finished 3 s after the flood instead of
-  31 s. The load test gains a `queue-bound` scenario.
-- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
-  failed. Reference: <execution id>`. Its own failure text, which can name
-  credentials, internal hosts and addresses an outbound refusal blocked, and
-  repeat an upstream's error body, used to be sent to whoever held the
-  endpoint's URL; it is now kept in the execution's AI call log on the
-  trigger's run. A tool's answer still reaches the caller unchanged, arguments
-  are checked against the published input schema and refused in its terms, a
-  workflow failure or timeout names the execution too, and a refused
+- What an MCP client sends as a tool's argument always reaches the command as that argument.
+- **A tenant's waiting runs are limited.** With `execution.max_queued_per_tenant` runs waiting
+  (10,000 by default), its next delivery answers `429` with `Retry-After: 30` and nothing is
+  queued. An MCP Server Trigger does the same. Schedules, polls and runs started from the
+  editor or the API are not refused.
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool failed. Reference:
+  <execution id>`. The reason is in the execution's AI call log, on the trigger's run. A refused
   credential is `401 Authentication failed.` whichever mode the trigger uses.
-- An error from a model provider, an MCP server, Slack, Discord, WhatsApp
-  or the OpenAI media endpoints no longer keeps part of a secret it echoed.
-  The error quotes up to 500 bytes of the service's answer, and the answer
-  was cut before secrets were withheld, so a key that straddled the cut left
-  its first part behind. The answer is now scrubbed first and cut after.
+- Errors from a model provider, an MCP server, Slack, Discord, WhatsApp or the OpenAI media
+  endpoints are cleared of secrets before they are shortened, so no part of one is left.
 - **A timestamped HMAC-signed request to an API endpoint runs once.** The
   same signature sent again while its timestamp is still accepted is
   answered as a duplicate, with the first run's execution id once known, and
@@ -3531,9 +3761,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   queued, the retry runs. The record is kept in the database, so the guard
   holds across server processes. A body-only signature names no single
   request, so this guard does not apply to it.
-- Expired webhook delivery claims are now swept every hour. They were only
-  cleared when the same delivery id arrived again, so the table kept every
-  retried webhook it had seen.
+- Expired webhook delivery claims are swept every hour.
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one
   at a time per workspace on PostgreSQL.
@@ -3557,94 +3785,46 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   the stored run, as it already was on endpoints that check keys. A host that
   sends its key on every call no longer shows it to workflows that would
   otherwise be able to read it.
-- The MCP server no longer offers `auth_login`. A tool that wrote the stored
-  token let anything that reached the client's prompt replace the credential
-  later calls run as; store a token with `kilasflow auth login` in a terminal
-  or start the server with `KILASFLOW_TOKEN`. `auth_logout` and
-  `skills_install`, which change files on the server's machine, now need
-  `confirm: true`.
+- The MCP server no longer offers `auth_login`. Store a token with `kilasflow auth login` in a
+  terminal, or start the server with `KILASFLOW_TOKEN`. `auth_logout` and `skills_install`,
+  which change files on the server's machine, need `confirm: true`.
 - An API endpoint's per-caller rate limit now counts an IPv6 client by its
   `/64` rather than by its exact address, so a client given a whole `/64`
   can no longer reset its count, or fill the per-workspace caller table, by
   changing address.
-- `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
-  nodes as well. Their SMTP and IMAP dials applied the private-address guard
-  but not the host list, so a tenant could point a mail credential at any
-  public host on a deployment that restricts outbound hosts.
-- `outbound.allowed_hosts` now bounds every outbound request, the first one
-  included. It was applied to redirect hops and to callers that checked the
-  URL themselves, so a credential's **Test** button and a trigger's webhook
-  registration at the tenant's own service could reach hosts outside the list
-  (the private-address guard still held). A credential test refused this way
-  now says the URL is outside the deployment's outbound policy. A deployment
-  that sets an allowlist has to list every host its integrations call,
-  including token endpoints such as `oauth2.googleapis.com` (a
-  `*.googleapis.com` entry covers it).
-- The private-address guard now also refuses `0.0.0.0/8` and the IPv6 ranges that carry an IPv4 address (6to4, Teredo,
-  IPv4-compatible and IPv4-translated), so an internal address cannot be
-  reached through them. `outbound.allow_private_networks` still opens them.
-- An expression stops after 10 million evaluation steps and fails its node
-  with an error that says so. Closures nested over large lists could keep the
-  evaluating goroutine busy long after the execution's own timeout had ended
-  the run. List methods such as `indexOf` count one step per element, so the
-  budget also holds when a closure calls one on every comparison. A map over
-  100,000 items or a sort over 10,000 fits easily.
+- `outbound.allowed_hosts` bounds every outbound request, also mail over SMTP and IMAP, a
+  credential's **Test** button and the registration of a trigger's webhook. A deployment that
+  sets it has to list every host its integrations call, including token endpoints such as
+  `oauth2.googleapis.com` (a `*.googleapis.com` entry covers it).
+- The private-address guard covers more ranges. The [list](docs/src/content/docs/concepts/safety-boundaries.md#outbound-http)
+  has them all, and `outbound.allow_private_networks` still opens them.
+- An expression stops after 10 million steps and fails its node with an error that says so,
+  and it ends with its run. A map over 100,000 items or a sort over 10,000 fits easily.
 - An embed session's confinement now covers the workflow's error workflow
-  (`settings.errorWorkflow`). A session could save or run a document that named
-  any workflow of the tenant there, and a failed run would start it. The error
-  workflow its published revision names is granted at mint, so documents that
-  already used one keep working; naming the workflow itself is not refused.
-- An expression can no longer take down the process that evaluates it by
-  asking for a huge string. `'ab'.repeat(4611686018427387904)`,
-  `'x'.padStart(…)` with a count that large, and `JSON.stringify(v, null, n)`
-  with a large `n` panicked, and nothing above the evaluator recovers a
-  panic; a merely large count (`'a'.repeat(1e11)`) asked for an allocation
-  the runtime cannot refuse. `repeat`, `padStart` and `padEnd` now refuse to
-  build more than 16 MiB, and `JSON.stringify` clamps its indent to ten, as
-  JavaScript does. A count past 2^53 now reads as huge on every CPU; beyond
-  int's range it used to convert differently on amd64 and arm64.
-- Parsing an expression is linear in its nesting. Deciding whether a `(`
-  opened an arrow function read to its matching `)`, so nested parentheses
-  were quadratic: a 200 KB parameter held the worker evaluating it for most
-  of a minute, once per item.
-- Template literals nest at most 32 deep inside one another's `${ }`. Each
-  level was lexed again by the level inside it, so deep nesting was
-  quadratic too: an 80 KB parameter took forty seconds to parse.
-- A credential's stored secrets no longer follow an edit that sends them
-  somewhere else (BUG-l4mwwi). An update keeps a secret it does not resend, so
-  anyone allowed to edit a credential could point it at a host they run and
-  receive the stored secret with the next run, credential test or token
-  request: an OpenAI or Anthropic key via its Base URL, a Telegram token via
-  its Bot API server, a WAHA key, an Azure OpenAI key via its resource name, a
-  database or mail password via its host or port, a generic `oAuth2Api`
-  credential's `client_secret` via its access token or authorization URL — or
-  any scoped credential's secret by widening `allowedDomains`, which an HTTP
-  Request node or a chat model's own Base URL then uses. An update that moves
-  one of the fields a type declares as its address to another origin (scheme,
-  host or port), or widens the scope, must now send every stored secret again
-  (or clear it), or it is refused with `422` and one error on each
-  `fields.<secret>` not sent. The fields are read from each type's declaration
-  (`defaultDomainsFrom`, its test URL, `host`/`port`/`url`/`baseUrl`), so pack
-  types are covered. A path change on the same origin, the default written
-  out, or a narrower scope needs nothing. The move clears the tokens Connect
-  stored for a Google or OAuth2 credential, which must be connected again.
+  (`settings.errorWorkflow`), which has to be one the session may use. The one that the
+  published revision names is allowed, so documents that already used it keep working.
+- What the text functions of an expression may build is limited: `repeat`, `padStart` and
+  `padEnd` make 16 MiB at most, and `JSON.stringify` indents by ten at most, as in
+  JavaScript. Past that the node fails with an error.
+- The time it takes to read an expression grows with its length alone.
+- Template literals nest at most 32 deep inside one another's `${ }`.
+- **Moving a credential to another server asks for its secrets again.** An update that changes
+  the address a secret goes to (scheme, host or port), or widens `allowedDomains`, must send
+  every stored secret again or clear it. Otherwise it answers `422`, with one error on each
+  `fields.<secret>` that is missing. This covers the types of node packs too. Another path on
+  the same server, or a narrower scope, needs nothing. A Google or OAuth2 credential has to be
+  connected again after such a move.
 - A generic OAuth2 refresh now spends its refresh token under a lease every
   replica sees (a row in `idempotency_keys`), not only the process's own lock,
   so two replicas never both send a refresh token that a rotating provider
   retires on first use; the other replica waits and uses the token the first
   stored. A lease whose holder died expires after two minutes. No migration.
-- A scoped key bound to one workflow, or an embed session, can no longer
-  retry or cancel a sub-workflow run its own workflow started. It can still
-  read that run, but a retry started the other workflow as a top-level run
-  (with `useCurrentRevision`, its latest saved revision), which the same
-  caller is refused when it asks to run that workflow directly. Retry, cancel
-  and delete now act only on the bound workflow's own runs and answer `404`
-  for any other.
-- A scoped key bound to one workflow could list every workflow and data table
-  in its tenant through a node's load-options (the Execute Workflow and Data
-  table pickers), though `GET /workflows` and `GET /datastores` refuse it.
-  Its option lists are now held to its own workflow, as an embed session's
-  are, and a request naming another workflow answers `403`.
+- A scoped key bound to one workflow, or an embed session, can retry, cancel and delete only
+  the runs of its own workflow. It can still read the runs of sub-workflows, and gets `404`
+  for anything else on them.
+- The option lists of a node, such as the workflows and data tables to choose from, are held
+  to what a scoped key or an embed session may see. A request that names another workflow
+  answers `403`.
 - Go dependencies updated (golang.org/x/crypto, x/net and other modules),
   and CI fails on any reachable Go vulnerability (govulncheck).
 - Vulnerable transitive JavaScript dependencies in the web editor, SDK and docs

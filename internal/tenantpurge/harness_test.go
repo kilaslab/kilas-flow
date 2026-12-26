@@ -22,6 +22,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -463,7 +464,8 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if err != nil {
 		env.t.Fatalf("HashPassword() error = %v", err)
 	}
-	if _, err := env.auth.CreateUser(ctx, tenant, "owner@"+id+".example", "Owner", hash); err != nil {
+	owner, err := env.auth.CreateUser(ctx, tenant, "owner@"+id+".example", "Owner", hash)
+	if err != nil {
 		env.t.Fatalf("CreateUser(%s) error = %v", id, err)
 	}
 	if _, _, err := env.auth.CreateAPIKey(ctx, tenant, "seed key"); err != nil {
@@ -501,6 +503,29 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}
 	if seed.route == "" {
 		env.t.Fatalf("activation of %s bound no route for its webhook node", id)
+	}
+
+	// An app somebody of the tenant signed in to /mcp with.
+	apps := repository.NewOAuthStore(env.db.DB)
+	if err := apps.SaveRequest(ctx, repository.OAuthRequest{
+		IDHash: "request-" + id, ClientID: "app", Scopes: []embed.Scope{embed.ScopeRead}, ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("SaveRequest(%s) error = %v", id, err)
+	}
+	if err := apps.AnswerRequest(ctx, "request-"+id, &repository.OAuthGrant{
+		TenantID: id, UserID: owner.ID, UserVersion: auth.UserVersion(hash, false), CodeHash: "code-" + id, Scopes: []embed.Scope{embed.ScopeRead}, CodeExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("AnswerRequest(%s) error = %v", id, err)
+	}
+	grant, err := apps.GrantByCode(ctx, "code-"+id)
+	if err != nil {
+		env.t.Fatalf("GrantByCode(%s) error = %v", id, err)
+	}
+	if err := apps.UseCode(ctx, grant, repository.OAuthPair{
+		AccessHash: "access-" + id, RefreshHash: "refresh-" + id, FamilyHash: "family-" + id,
+		AccessExpires: time.Now().Add(time.Hour), RefreshExpires: time.Now().Add(time.Hour),
+	}); err != nil {
+		env.t.Fatalf("UseCode(%s) error = %v", id, err)
 	}
 
 	// Host-event subscriptions and one delivery claim: the purge's triggers
@@ -544,6 +569,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		TenantID: id, WorkflowID: stored.ID, NodeID: "endpoint", Method: "GET", Pattern: "/v1/orders", Status: 200, At: time.Now(),
 	}}); err != nil {
 		env.t.Fatalf("RecordEndpointRequests(%s) error = %v", id, err)
+	}
+	if err := repository.NewEndpointRequestStore(env.db.DB).RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{{
+		TenantID: id, At: time.Now(), Requests: 3,
+	}}); err != nil {
+		env.t.Fatalf("RecordEndpointRequestGaps(%s) error = %v", id, err)
 	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
@@ -619,6 +649,9 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
+	}
+	if claimed, err := repository.NewEndpointAnswerStore(env.db.DB).Claim(ctx, id, "answer-"+id, "request", "cookies", seed.executionID, time.Hour); err != nil || !claimed {
+		env.t.Fatalf("Claim(%s) of an endpoint answer = %v, %v", id, claimed, err)
 	}
 
 	openAI, err := env.secrets.Create(ctx, tenant, credentials.Record{

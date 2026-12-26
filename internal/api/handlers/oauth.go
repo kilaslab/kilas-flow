@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"log/slog"
@@ -117,14 +118,14 @@ type oauthStartOutput struct {
 }
 
 type oauthStartResource struct {
-	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
+	AuthorizeURL string `json:"authorizeUrl" doc:"The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, Supabase's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe."`
 }
 
 func (handler *Credentials) registerOAuth(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "start-credential-oauth", Method: http.MethodPost, Path: "/credentials/{id}/oauth/start",
 		Summary: "Start OAuth Connect",
-		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
+		Description: "Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, Supabase's for the Supabase OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. " +
 			"Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. " +
 			"The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. " +
 			"The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.",
@@ -181,8 +182,9 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 		scope = credentials.ConnectScope(record.Type, fields)
 		// A type with no default scope (the generic Google one) asks for
 		// whatever its owner typed; with nothing typed, Google would refuse
-		// the popup with an error the owner cannot act on.
-		if strings.TrimSpace(scope) == "" {
+		// the popup with an error the owner cannot act on. Supabase takes its
+		// scopes from the OAuth app, so there is none to list.
+		if strings.TrimSpace(scope) == "" && !credentials.IsSupabaseOAuth(record.Type) {
 			return nil, huma.Error422UnprocessableEntity("this credential lists no scopes: enter the Google OAuth scopes it should ask for, save it, then press Connect")
 		}
 	}
@@ -197,6 +199,7 @@ func (handler *Credentials) StartOAuth(ctx context.Context, input *oauthStartInp
 	nonceHash := credentials.OAuthNonceHash(nonce)
 	state, err := credentials.SignOAuthState(handler.oauthSigningKey, credentials.OAuthState{
 		TenantID: tenant.ID, CredentialID: record.ID, Origin: origin, NonceHash: nonceHash,
+		Target: credentials.OAuthTarget(handler.oauthSigningKey, record, fields),
 	})
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable(err.Error())
@@ -257,14 +260,17 @@ func oauthNonceCookieName(nonceHash string) string {
 }
 
 // connectAuthorizeURL is the consent URL of a provider-fixed type: Reddit's
-// for the Reddit type, Slack's for the Slack type, the Microsoft tenant's for
-// a Microsoft type, Google's otherwise.
+// for the Reddit type, Slack's for the Slack type, Supabase's for the Supabase
+// type, the Microsoft tenant's for a Microsoft type, Google's otherwise.
 func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redirect, scope, state, challenge string) string {
 	if credentials.IsRedditOAuth(typeID) {
 		return credentials.RedditAuthorizeURL(clientID, redirect, scope, state)
 	}
 	if credentials.IsSlackOAuth(typeID) {
 		return credentials.SlackAuthorizeURL(clientID, redirect, scope, credentials.SlackUserScope(fields), state)
+	}
+	if credentials.IsSupabaseOAuth(typeID) {
+		return credentials.SupabaseAuthorizeURL(clientID, redirect, state, challenge)
 	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
@@ -275,8 +281,8 @@ func connectAuthorizeURL(typeID string, fields map[string]string, clientID, redi
 
 // oauthClient is the OAuth client a credential connects through. A Microsoft
 // credential names its own app registration and a valid tenant, a Reddit one
-// its own web app and a Slack one its own Slack app; there is no platform
-// client for any of them.
+// its own web app, a Slack one its own Slack app and a Supabase one its own
+// OAuth app; there is no platform client for any of them.
 func (handler *Credentials) oauthClient(typeID string, fields map[string]string) (clientID, clientSecret string, err error) {
 	if credentials.IsRedditOAuth(typeID) {
 		clientID = strings.TrimSpace(fields["clientId"])
@@ -291,6 +297,14 @@ func (handler *Credentials) oauthClient(typeID string, fields map[string]string)
 		clientSecret = strings.TrimSpace(fields["clientSecret"])
 		if clientID == "" || clientSecret == "" {
 			return "", "", fmt.Errorf("set the client id and secret of your Slack app on this credential")
+		}
+		return clientID, clientSecret, nil
+	}
+	if credentials.IsSupabaseOAuth(typeID) {
+		clientID = strings.TrimSpace(fields["clientId"])
+		clientSecret = strings.TrimSpace(fields["clientSecret"])
+		if clientID == "" || clientSecret == "" {
+			return "", "", fmt.Errorf("set the client id and secret of your Supabase OAuth app on this credential")
 		}
 		return clientID, clientSecret, nil
 	}
@@ -322,6 +336,12 @@ func (handler *Credentials) tokenURL(typeID string, fields map[string]string) st
 		}
 		return credentials.SlackTokenURL
 	}
+	if credentials.IsSupabaseOAuth(typeID) {
+		if handler.supabaseTokenURL != "" {
+			return handler.supabaseTokenURL
+		}
+		return credentials.SupabaseTokenURL
+	}
 	if credentials.IsMicrosoftOAuth(typeID) {
 		tenant, _ := credentials.MicrosoftTenant(fields)
 		if handler.microsoftTokenURL != nil {
@@ -352,6 +372,15 @@ func (handler *Credentials) WithRedditEndpoints(tokenURL, identityURL string) *C
 func (handler *Credentials) WithSlackEndpoints(tokenURL, identityURL string) *Credentials {
 	handler.slackTokenURL = tokenURL
 	handler.slackIdentityURL = identityURL
+	return handler
+}
+
+// WithSupabaseEndpoints replaces Supabase's token endpoint and the list of
+// projects that names the connected organization, for tests. Empty keeps
+// Supabase's own.
+func (handler *Credentials) WithSupabaseEndpoints(tokenURL, identityURL string) *Credentials {
+	handler.supabaseTokenURL = tokenURL
+	handler.supabaseIdentityURL = identityURL
 	return handler
 }
 
@@ -458,13 +487,20 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		tenant := repository.TenantScope{ID: state.TenantID}
 		// Read as stored, as StartOAuth reads it: the tokens are about to be
 		// replaced, so a failing refresh of the old ones must not stop it.
-		record, fields, err := handler.store.Resolve(repository.WithoutTokenRenewal(r.Context()), tenant, state.CredentialID)
+		record, fields, held, err := handler.store.ResolveHeld(r.Context(), tenant, state.CredentialID)
 		if err != nil {
 			writeOAuthResult(w, false, "credential not found", state.Origin)
 			return
 		}
+		// Before the code goes anywhere: somebody may have pointed the
+		// credential at another server or at more hosts while the person was
+		// signing in, and they signed in for what it was.
+		if state.Target != credentials.OAuthTarget(handler.oauthSigningKey, record, fields) {
+			writeOAuthResult(w, false, errChangedDuringSignIn.Error(), state.Origin)
+			return
+		}
 		if credentials.IsOAuth2(record.Type) {
-			handler.finishOAuth2(w, r, tenant, record, fields, state, redirect, code, nonce)
+			handler.finishOAuth2(w, r, tenant, record, fields, held, state, redirect, code, nonce)
 			return
 		}
 		clientID, clientSecret, err := handler.oauthClient(record.Type, fields)
@@ -481,6 +517,9 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 			// Slack was sent no PKCE challenge, so it is given no verifier;
 			// the client secret authenticates the exchange.
 			token, err = credentials.ExchangeSlackCode(r.Context(), handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code)
+		} else if credentials.IsSupabaseOAuth(record.Type) {
+			verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
+			token, err = credentials.ExchangeSupabaseCode(r.Context(), handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
 		} else {
 			verifier := credentials.PKCEVerifier(handler.oauthSigningKey, nonce)
 			token, err = credentials.ExchangeGoogleCode(handler.oauthHTTP, handler.tokenURL(record.Type, fields), clientID, clientSecret, redirect, code, verifier)
@@ -504,6 +543,9 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		if credentials.IsSlackOAuth(record.Type) {
 			identityURL = handler.slackIdentityURL
 		}
+		if credentials.IsSupabaseOAuth(record.Type) {
+			identityURL = handler.supabaseIdentityURL
+		}
 		account, err := credentials.FetchOAuthAccount(r.Context(), handler.oauthHTTP, record.Type, identityURL, token["access_token"])
 		if err != nil {
 			slog.WarnContext(r.Context(), "reading the connected account failed",
@@ -522,19 +564,19 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		// would silently switch the credential back to the old one.
 		// Slack's exchange writes every token field, empty ones included, so
 		// nothing of an earlier sign-in survives it and nothing is orphaned.
+		// Supabase's account is an organization, which two people can share, so
+		// it never says the stored token is the same sign-in's.
 		orphaned := false
 		if !credentials.IsSlackOAuth(record.Type) && strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" &&
-			!credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account) {
+			(credentials.IsSupabaseOAuth(record.Type) || !credentials.SameOAuthAccount(fields[credentials.GoogleAccountField], account)) {
 			token["refresh_token"] = ""
 			orphaned = true
 		}
-		// Only what the provider returned is written: Update merges it over
+		// Only what the provider returned is written: the store merges it over
 		// the stored payload, so a client secret held as an ext:// reference
 		// stays a reference instead of being sealed as the value it resolved to.
-		if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
-			Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-		}); err != nil {
-			writeOAuthResult(w, false, "could not store the token", state.Origin)
+		if err := handler.storeSignIn(r.Context(), tenant, state.CredentialID, held, token); err != nil {
+			writeOAuthResult(w, false, err.Error(), state.Origin)
 			return
 		}
 		if orphaned {
@@ -544,6 +586,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 		}
 		handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
 			handler.connectStartedBy(r.Context(), tenant, state))
+		handler.repaired(r.Context(), tenant)
 		writeOAuthResult(w, true, "", state.Origin)
 	})
 }
@@ -557,7 +600,7 @@ func (handler *Credentials) OAuthCallback() http.Handler {
 // grant changed to client credentials since Connect was pressed has nobody to
 // sign in, and its token endpoint may have moved. No account label is fetched,
 // because a generic provider has no identity call this server knows.
-func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request, tenant repository.TenantScope, record credentials.Record, fields map[string]string, state credentials.OAuthState, redirect, code, nonce string) {
+func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request, tenant repository.TenantScope, record credentials.Record, fields map[string]string, held repository.HeldCredential, state credentials.OAuthState, redirect, code, nonce string) {
 	if !credentials.UsesConnect(record.Type, fields) {
 		writeOAuthResult(w, false, "this OAuth2 credential no longer signs in with Connect", state.Origin)
 		return
@@ -583,15 +626,30 @@ func (handler *Credentials) finishOAuth2(w http.ResponseWriter, r *http.Request,
 	if strings.TrimSpace(token["refresh_token"]) == "" && strings.TrimSpace(fields["refresh_token"]) != "" {
 		token["refresh_token"] = ""
 	}
-	if _, err := handler.store.Update(r.Context(), tenant, state.CredentialID, credentials.Record{
-		Name: record.Name, Type: record.Type, Fields: token, AllowedDomains: record.AllowedDomains,
-	}); err != nil {
-		writeOAuthResult(w, false, "could not store the token", state.Origin)
+	if err := handler.storeSignIn(r.Context(), tenant, state.CredentialID, held, token); err != nil {
+		writeOAuthResult(w, false, err.Error(), state.Origin)
 		return
 	}
 	handler.audit(r.Context(), tenant, record, repository.CredentialEventConnected, state.NonceHash,
 		handler.connectStartedBy(r.Context(), tenant, state))
+	handler.repaired(r.Context(), tenant)
 	writeOAuthResult(w, true, "", state.Origin)
+}
+
+var errChangedDuringSignIn = errors.New("the credential was changed while you were signing in: press Connect again")
+
+// storeSignIn stores what a finished sign-in was given. Its error is for the
+// person who signed in, and says nothing about the server.
+func (handler *Credentials) storeSignIn(ctx context.Context, tenant repository.TenantScope, credentialID string, held repository.HeldCredential, token map[string]string) error {
+	_, err := handler.store.UpdateConnectedTokens(ctx, tenant, credentialID, held, token)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, repository.ErrCredentialReplaced):
+		return errChangedDuringSignIn
+	}
+	slog.ErrorContext(ctx, "storing a finished sign-in failed", slog.String("credential", credentialID), slog.String("error", err.Error()))
+	return errors.New("could not store the token")
 }
 
 // connectStartedBy is the actor who started the Connect a callback finishes:

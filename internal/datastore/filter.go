@@ -40,6 +40,12 @@ const (
 // switch in conditionFragment cannot be used that way.
 const supportedConditions = "eq, neq, like, ilike, gt, gte, lt, lte, isEmpty, isNotEmpty"
 
+// TakesValue reports whether a condition compares with a value. Emptiness
+// does not, so whatever a filter carries beside it is ignored.
+func (condition Condition) TakesValue() bool {
+	return condition != CondIsEmpty && condition != CondIsNotEmpty
+}
+
 // FilterCondition is one predicate in the service-API shape:
 // {columnName, condition, value}. The node speaks keyName/keyValue instead;
 // NodeConditionsToFilter maps between the two.
@@ -171,7 +177,7 @@ func NodeMatchToFilterType(match string) (string, error) {
 	case "all", "all conditions", "all condition", "and":
 		return "and", nil
 	default:
-		return "", fmt.Errorf("datastore: unknown match mode %q, want Any Condition or All Conditions", match)
+		return "", fmt.Errorf("datastore: unknown match mode %q, want Any condition or All conditions", match)
 	}
 }
 

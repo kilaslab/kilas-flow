@@ -5,13 +5,20 @@ import type { Edge as FlowEdge, MarkerType, Node as FlowNode } from '@xyflow/sve
 import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import { decodeEscapes, hasPlaceholder } from './expression-escapes';
-import { isAnnotation } from './node-visual';
+import { UNSUPPORTED_TYPE } from './catalog';
+import { isAnnotation, mainPorts, nodeShape, placeholderDefinition, portsInRows, tallTile } from './node-visual';
+import { resolvedPorts } from './ports';
 import type { CanvasValidationIssue } from './validation';
 
 export type PropertyScope = 'parameters' | 'settings';
 
 export type EditorNodeData = {
 	definition: Definition;
+	/**
+	 * The document's node, for all but where it is: a node that only moved
+	 * keeps the object it was drawn from (reconcileCanvas), so `position` here
+	 * may be an older one. The Flow node's own `position` is the current one.
+	 */
 	workflowNode: WorkflowNode;
 	validationMessage?: string;
 	// Whether the document pins this node's output, by its name: a manual run
@@ -98,8 +105,9 @@ const TILE_WIDTH = 68;
  * The pitch to the step after a tile `width` wide. A hub is two to three tiles
  * wide, so the ordinary column put the next step against its edge or under it.
  */
-export function columnAfter(width: number, labelled: boolean): number {
-	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (labelled ? BRANCH_COLUMN - COLUMN : 0);
+export function columnAfter(width: number, outputs: number): number {
+	const labels = outputs > 1 ? BRANCH_COLUMN - COLUMN : 0;
+	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (portsInRows(outputs) ? 3 * labels : labels);
 }
 
 export function nextNodePosition(index: number): { x: number; y: number } {
@@ -127,8 +135,8 @@ export function positionAfter(source: { x: number; y: number }, occupied: Occupi
 	return candidate;
 }
 
-/** A node already on the canvas: where its corner is, and its width when it is wider than a tile. */
-export type Occupied = { x: number; y: number; width?: number };
+/** A node already on the canvas: where its corner is, its width when it is wider than a tile, and how far a tall one reaches above that corner, which is as far as it reaches below. */
+export type Occupied = { x: number; y: number; width?: number; above?: number };
 
 /**
  * Whether a tile put at `candidate` would sit on `node`, or on its name.
@@ -140,7 +148,7 @@ export type Occupied = { x: number; y: number; width?: number };
  */
 function inTheWay(node: Occupied, candidate: { x: number; y: number }, clear: { x: number; y: number } = { x: 128, y: 120 }): boolean {
 	const right = candidate.x - node.x;
-	return right > -clear.x && right < Math.max(clear.x, (node.width ?? 0) + clear.x - TILE_WIDTH) && Math.abs(node.y - candidate.y) < clear.y;
+	return right > -clear.x && right < Math.max(clear.x, (node.width ?? 0) + clear.x - TILE_WIDTH) && Math.abs(node.y - candidate.y) < clear.y + (node.above ?? 0);
 }
 
 /**
@@ -284,10 +292,21 @@ export function reconcileCanvas(
 		const isPinned = pinned.has(workflowNode.name);
 		const current = heldNodes.get(workflowNode.id);
 		const origin = current ? projectedFrom.get(current.data) : undefined;
-		const fresh =
-			current && origin && origin.source === workflowNode && origin.definitions === definitions && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned
-				? current
-				: projectNode(workflowNode, document, definitions, message, isPinned);
+		const drawnAlike = current && origin && origin.definitions === definitions && sameTile(current, workflowNode, document) && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned;
+		let fresh: EditorFlowNode;
+		if (drawnAlike && origin.source === workflowNode) {
+			fresh = current;
+		} else if (drawnAlike && sameButForPosition(origin.source as WorkflowNode, workflowNode)) {
+			// Undo, redo and Tidy up move nodes and change nothing else about
+			// them. A moved node is the same tile elsewhere, so it keeps its
+			// `data` and its measurements: Svelte Flow draws a node without
+			// them wherever it is, in view or not, takes the wires off it and
+			// measures it again, and for 300 nodes that was one frame of 250 ms.
+			origin.source = workflowNode;
+			fresh = samePoint(current.position, workflowNode.position) ? current : { ...current, position: { ...workflowNode.position } };
+		} else {
+			fresh = projectNode(workflowNode, document, definitions, message, isPinned);
+		}
 		return withSelected(fresh, selection.nodeIDs.has(workflowNode.id));
 	});
 
@@ -306,6 +325,23 @@ export function reconcileCanvas(
 
 function withSelected<T extends { selected?: boolean }>(item: T, selected: boolean): T {
 	return item.selected === selected ? item : { ...item, selected };
+}
+
+function samePoint(left: { x: number; y: number }, right: { x: number; y: number }): boolean {
+	return left.x === right.x && left.y === right.y;
+}
+
+/**
+ * Whether two states of one node differ in nothing but where it is. The other
+ * fields are compared by reference: an edit replaces what it changes and
+ * carries the rest over, so equal content behind two objects counts as a
+ * change, which costs a redraw and is never wrong.
+ */
+function sameButForPosition(left: WorkflowNode, right: WorkflowNode): boolean {
+	const before = left as unknown as Record<string, unknown>;
+	const after = right as unknown as Record<string, unknown>;
+	const keys = Object.keys(before);
+	return keys.length === Object.keys(after).length && keys.every((key) => key === 'position' || (Object.hasOwn(after, key) && before[key] === after[key]));
 }
 
 function sameItems<T>(next: T[], held: T[]): boolean {
@@ -353,6 +389,7 @@ function projectNode(
 	// what made one keystroke cost a full-canvas copy. Only the annotation
 	// geometry below is derived, and it is derived from the parameters.
 	const annotation = isAnnotation(definition);
+	const tall = annotation ? null : tallTileOf(workflowNode, definition, document.connections ?? []);
 	const data: EditorNodeData = { definition, workflowNode, validationMessage };
 	if (pinned) data.pinned = true;
 	// A placeholder's ports are read off the document's connections, so it is
@@ -370,6 +407,9 @@ function projectNode(
 					zIndex: -1
 				}
 			: {}),
+		// A tile with many ports is centred on the place an ordinary one has. Its
+		// height is known before it is drawn, so that it is never seen to jump.
+		...(tall ? { origin: [0, tall.above / tall.height] as [number, number], initialHeight: tall.height } : {}),
 		data,
 		ariaLabel: validationMessage ? `${workflowNode.name}: ${validationMessage}` : workflowNode.name,
 		// What a screen reader says after the name: what the node is and what the
@@ -377,6 +417,29 @@ function projectNode(
 		// Flow's own line on which keys work here ("1" is its default flow id).
 		domAttributes: { 'aria-describedby': `${nodeDescriptionID(workflowNode.id)} svelte-flow__node-desc-1` }
 	};
+}
+
+/** An import's placeholder draws the ports its wires use, so a new wire can change its tile. */
+function portsFollowWires(node: WorkflowNode): boolean {
+	return node.type === UNSUPPORTED_TYPE;
+}
+
+/** Whether the tile on screen is still the one this node is cut from. Anything else that shapes it changes the node itself. */
+function sameTile(held: EditorFlowNode, node: WorkflowNode, document: Document): boolean {
+	return !portsFollowWires(node) || (held.initialHeight ?? null) === (tallTileOf(node, held.data.definition, document.connections ?? [])?.height ?? null);
+}
+
+/** The tall tile of a node with many main ports, from the same ports the tile draws (canvas-node.svelte). */
+function tallTileOf(node: WorkflowNode, definition: Definition, connections: Connection[]): ReturnType<typeof tallTile> {
+	const drawn = portsFollowWires(node)
+		? placeholderDefinition(
+				definition,
+				new Set(connections.filter((wire) => wire.target.nodeId === node.id).map((wire) => wire.target.port)),
+				new Set(connections.filter((wire) => wire.source.nodeId === node.id).map((wire) => wire.source.port))
+			)
+		: definition;
+	const ports = resolvedPorts(node, drawn);
+	return tallTile(nodeShape(drawn, ports), mainPorts(ports.inputs).length, mainPorts(ports.outputs).length);
 }
 
 /** The id of the element that describes a node to a screen reader (canvas-node.svelte). */
@@ -416,6 +479,11 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 	};
 }
 
+function tidyNumber(value: number): number {
+	const rounded = Math.round(value);
+	return Math.abs(value - rounded) < 1e-6 ? rounded : value;
+}
+
 export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges: EditorFlowEdge[]): Document {
 	// A node or wire that did not change is carried over by reference, as every
 	// other edit does it. Copying them all made letting go of one node of 300
@@ -425,9 +493,11 @@ export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges:
 	const wireByID = new Map((base.connections ?? []).map((wire) => [wire.id, wire]));
 	return {
 		...base,
-		nodes: nodes.map(({ id, position, data }) => {
+		nodes: nodes.map(({ id, position: drawn, data }) => {
+			// A tile that grows around its middle hands back sums such as -56.00000000000001.
+			const position = { x: tidyNumber(drawn.x), y: tidyNumber(drawn.y) };
 			const held = nodeByID.get(id) ?? data.workflowNode;
-			return held.position.x === position.x && held.position.y === position.y ? held : { ...held, position: { x: position.x, y: position.y } };
+			return samePoint(held.position, position) ? held : { ...held, position: { x: position.x, y: position.y } };
 		}),
 		connections: edges.map(({ id, data, source, sourceHandle, target, targetHandle }) => {
 			const held = wireByID.get(id) ?? data.connection;
@@ -493,8 +563,29 @@ export function updateNodeCredential(document: Document, nodeID: string, typeID:
 	return { ...document, nodes };
 }
 
+/**
+ * Whether two documents save as the same JSON, whatever order their keys are
+ * in. It answers what `stableJSON(left) === stableJSON(right)` does, without
+ * writing either out: the editor asks after every edit, and two texts of a
+ * 300-node workflow took 8 ms each time.
+ */
 export function workflowDocumentEquals(left: Document, right: Document): boolean {
-	return stableJSON(left) === stableJSON(right);
+	return sameJSON(left, right);
+}
+
+function sameJSON(left: unknown, right: unknown): boolean {
+	if (left === right) return true;
+	if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
+		// What JSON writes alike is alike: NaN and null, 0 and -0.
+		return (left === null || typeof left !== 'object') && (right === null || typeof right !== 'object') && JSON.stringify(left) === JSON.stringify(right);
+	}
+	if (Array.isArray(left) || Array.isArray(right)) {
+		return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((item, index) => sameJSON(item, right[index]));
+	}
+	const before = left as Record<string, unknown>;
+	const after = right as Record<string, unknown>;
+	const keys = Object.keys(before);
+	return keys.length === Object.keys(after).length && keys.every((key) => Object.hasOwn(after, key) && sameJSON(before[key], after[key]));
 }
 
 /**
@@ -528,6 +619,21 @@ export function upstreamNodeNames(document: Document, nodeID: string): string[] 
 		pending.push(...(sourcesOf.get(next) ?? []));
 	}
 	return (document.nodes ?? []).filter((node) => seen.has(node.id)).map((node) => node.name);
+}
+
+/**
+ * Whether a run that starts at one node can get to another. An attachment counts
+ * as a way there: a vector store is entered from its data loader.
+ */
+export function startLeadsTo(document: Document, startID: string, nodeID: string): boolean {
+	const start = (document.nodes ?? []).find((node) => node.id === startID);
+	if (!start || start.disabled) return false;
+	const seen = new Set([startID]);
+	for (const at of seen) {
+		if (at === nodeID) return true;
+		for (const { source, target } of document.connections ?? []) if (source.nodeId === at) seen.add(target.nodeId);
+	}
+	return false;
 }
 
 export function uniqueNodeName(desired: string, taken: Iterable<string>): string {

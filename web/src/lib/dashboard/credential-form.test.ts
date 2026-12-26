@@ -16,6 +16,7 @@ import {
 	selectOptions,
 	serverWrittenField,
 	SLACK_OAUTH_TYPE,
+	SUPABASE_OAUTH_TYPE,
 	shownFields,
 	usesConnect
 } from './credential-form';
@@ -264,6 +265,18 @@ describe('which credentials sign in through Connect (FEAT-c81kp3)', () => {
 		}
 		expect(serverWrittenField(REDDIT_OAUTH_TYPE, 'clientId')).toBe(false);
 		expect(serverWrittenField(REDDIT_OAUTH_TYPE, 'scope')).toBe(false);
+	});
+
+	it('connects the Supabase account type with Supabase, not the pasted-key one, and never shows the fields Connect writes on it', () => {
+		expect(usesConnect(SUPABASE_OAUTH_TYPE, {})).toBe(true);
+		expect(usesConnect('supabaseApi', {})).toBe(false);
+		expect(isGoogleOAuthType(SUPABASE_OAUTH_TYPE)).toBe(false);
+		for (const key of ['access_token', 'refresh_token', 'expiry', 'account']) {
+			expect(serverWrittenField(SUPABASE_OAUTH_TYPE, key)).toBe(true);
+		}
+		for (const key of ['clientId', 'clientSecret']) {
+			expect(serverWrittenField(SUPABASE_OAUTH_TYPE, key)).toBe(false);
+		}
 	});
 
 	it('connects Google Analytics and YouTube like the other Google types, and hides what Connect writes', () => {

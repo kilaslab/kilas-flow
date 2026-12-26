@@ -51,11 +51,19 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 	}{
 		{"fair tenant pick", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, nil).Scan(&picked)
+			return fairClaimTenantQuery(tx, nil, true).Scan(&picked)
 		}, "idx_executions_queued_tenant"},
 		{"fair tenant pick with a tenant excluded", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}).Scan(&picked)
+			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}, true).Scan(&picked)
+		}, "idx_executions_queued_tenant"},
+		{"older queued run of another tenant", func(tx *gorm.DB) *gorm.DB {
+			var found []string
+			return olderElsewhereQuery(tx, []string{"drv-plan-noisy"}, now.Add(-24*time.Hour), ClaimOf{Except: []string{"one"}, NotOf: []string{"two"}}, true).Scan(&found)
+		}, "idx_executions_queued_tenant"},
+		{"queued run of the picked tenant's other workflows", func(tx *gorm.DB) *gorm.DB {
+			var row executionModel
+			return ClaimOf{NotOf: []string{"drv-plan-noisy_wf"}, QueuedBy: now}.scope(claimQueuedQuery(tx, "drv-plan-noisy", nil)).First(&row)
 		}, "idx_executions_queued_tenant"},
 		{"queued run of the picked tenant", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
@@ -71,7 +79,15 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 		}, "idx_executions"},
 		{"expired lease", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
-			return claimExpiredQuery(tx, nil, now, true).First(&row)
+			return claimExpiredQuery(tx, nil, now, true, true).First(&row)
+		}, ""},
+		{"expired lease with other attempts to come", func(tx *gorm.DB) *gorm.DB {
+			var row executionModel
+			return claimExpiredQuery(tx, nil, now, true, false).First(&row)
+		}, ""},
+		{"another run's last attempt", func(tx *gorm.DB) *gorm.DB {
+			var underWay bool
+			return tx.Raw("SELECT EXISTS ("+lastAttemptUnderWay(tx)+")", now, now).Scan(&underWay)
 		}, ""},
 	}
 	for _, statement := range statements {

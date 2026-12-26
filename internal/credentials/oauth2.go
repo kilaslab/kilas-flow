@@ -15,6 +15,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 )
 
 // This file is the generic OAuth2 credential: n8n's `oAuth2Api`, under its own
@@ -81,11 +82,11 @@ func oAuth2CredentialType() Type {
 				Key: "grantType", Label: "Grant type", Kind: property.KindOptions,
 				Default: OAuth2GrantAuthorizationCode,
 				Options: []property.PropertyOption{
-					{Label: "Authorization Code", Value: OAuth2GrantAuthorizationCode},
+					{Label: "Authorization code", Value: OAuth2GrantAuthorizationCode},
 					{Label: "PKCE", Value: OAuth2GrantPKCE},
-					{Label: "Client Credentials", Value: OAuth2GrantClientCredentials},
+					{Label: "Client credentials", Value: OAuth2GrantClientCredentials},
 				},
-				Description: "Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone.",
+				Description: "Authorization code and PKCE sign a person in with Connect; Client credentials fetches a token with the client alone.",
 			},
 			{
 				Key: "authUrl", Label: "Authorization URL", Kind: property.KindString,
@@ -100,7 +101,7 @@ func oAuth2CredentialType() Type {
 			{
 				Key: "clientSecret", Label: "Client secret", Kind: property.KindString,
 				TypeOptions: &property.TypeOptions{Password: true},
-				Description: "Required by Authorization Code and Client Credentials; optional for a PKCE public client.",
+				Description: "Required by Authorization code and Client credentials; optional for a PKCE public client.",
 			},
 			{
 				Key: "scope", Label: "Scope", Kind: property.KindString,
@@ -383,14 +384,14 @@ func requestOAuth2Token(ctx context.Context, httpClient *http.Client, check func
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, "", fmt.Errorf("the token response could not be read")
+		return nil, "", fmt.Errorf("the token response could not be read: %w", safehttp.RedactError(err))
 	}
 	decoded, parseErr := decodeOAuth2Token(response.Header.Get("Content-Type"), body)
 	if response.StatusCode >= 300 {
 		if code := strings.TrimSpace(decoded.Error); oAuth2ErrorCode.MatchString(code) {
-			return nil, "", fmt.Errorf("the token endpoint answered %d (%s)", response.StatusCode, code)
+			return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d (%s)", response.StatusCode, code))
 		}
-		return nil, "", fmt.Errorf("the token endpoint answered %d", response.StatusCode)
+		return nil, "", busyTokenEndpoint(response.StatusCode, fmt.Errorf("the token endpoint answered %d", response.StatusCode))
 	}
 	if parseErr != nil {
 		return nil, "", fmt.Errorf("the token endpoint answered %d with a body that is not a token", response.StatusCode)
@@ -569,4 +570,14 @@ func ForgetStaleOAuth2Tokens(typeID string, stored, merged map[string]string) {
 			return
 		}
 	}
+}
+
+// busyTokenEndpoint names an answer that says nothing about the credential: the
+// other side is down or asks to be called less often. Connecting the account
+// again would not help.
+func busyTokenEndpoint(status int, err error) error {
+	if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError {
+		return triggerproblem.As(triggerproblem.OfStatus(status), err)
+	}
+	return err
 }

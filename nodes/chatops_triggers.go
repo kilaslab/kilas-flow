@@ -46,14 +46,14 @@ const (
 // slackTriggerEvents is n8n's Trigger On list, in n8n's order and under its
 // values, because an imported workflow carries these strings.
 var slackTriggerEvents = []node.PropertyOption{
-	{Label: "Any Event", Value: "any_event"},
-	{Label: "Bot / App Mention", Value: "app_mention"},
-	{Label: "File Made Public", Value: "file_public"},
-	{Label: "File Shared", Value: "file_share"},
-	{Label: "New Message Posted to Channel", Value: "message"},
-	{Label: "New Public Channel Created", Value: "channel_created"},
-	{Label: "New User", Value: "team_join"},
-	{Label: "Reaction Added", Value: "reaction_added"},
+	{Label: "Any event", Value: "any_event"},
+	{Label: "Bot / app mention", Value: "app_mention"},
+	{Label: "File made public", Value: "file_public"},
+	{Label: "File shared", Value: "file_share"},
+	{Label: "New message posted to channel", Value: "message"},
+	{Label: "New public channel created", Value: "channel_created"},
+	{Label: "New user", Value: "team_join"},
+	{Label: "Reaction added", Value: "reaction_added"},
 }
 
 func slackTrigger() node.Definition {
@@ -81,21 +81,21 @@ func slackTrigger() node.Definition {
 				Description: "Activate the workflow, then paste its webhook URL into your Slack app's Event Subscriptions page as the Request URL and subscribe the app to the bot events you want. The credential needs the app's Signing Secret: without it every request is refused.",
 			},
 			{
-				Key: "trigger", Label: "Trigger On", Kind: node.PropertyMultiOptions, Required: true,
+				Key: "trigger", Label: "Trigger on", Kind: node.PropertyMultiOptions, Required: true,
 				Default: []any{"message"}, Options: slackTriggerEvents,
 				Description: "Which events start the workflow. Slack only delivers the events the app is subscribed to.",
 			},
 			{
-				Key: "watchWorkspace", Label: "Watch Whole Workspace", Kind: node.PropertyBoolean, Default: false,
+				Key: "watchWorkspace", Label: "Watch whole workspace", Kind: node.PropertyBoolean, Default: false,
 				Description: "Act on events from every channel the app can see. Off, only the channel below is watched.",
 			},
 			slackChannelLocator([]node.VisibilityCondition{{Key: "watchWorkspace", Equals: false}}),
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "userIds", Label: "Users to Ignore", Kind: node.PropertyString,
+					{Key: "userIds", Label: "Users to ignore", Kind: node.PropertyString,
 						Description: "Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run."},
-					{Key: "ownEvents", Label: "Include the App's Own Messages", Kind: node.PropertyBoolean, Default: false,
+					{Key: "ownEvents", Label: "Include the app's own messages", Kind: node.PropertyBoolean, Default: false,
 						Description: "Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again."},
 				},
 			},
@@ -113,7 +113,7 @@ func validateSlackTrigger(n workflow.Node) error {
 		return fmt.Errorf("a Slack trigger needs at least one event to trigger on")
 	}
 	if watch, _ := n.Parameters["watchWorkspace"].(bool); !watch && locatorValue(n.Parameters["channelId"]) == "" {
-		return fmt.Errorf("a Slack trigger needs a channel to watch, or Watch Whole Workspace turned on")
+		return fmt.Errorf("a Slack trigger needs a channel to watch, or Watch whole workspace turned on")
 	}
 	return nil
 }
@@ -322,16 +322,16 @@ func (SlackTriggerExecutor) Execute(_ context.Context, _ workflow.IRNode, _ work
 // whatsAppTriggerUpdates is n8n's Trigger On list for the WhatsApp trigger:
 // the webhook fields of a WhatsApp Business Account.
 var whatsAppTriggerUpdates = []node.PropertyOption{
-	{Label: "Account Review Update", Value: "account_review_update"},
-	{Label: "Account Update", Value: "account_update"},
-	{Label: "Business Capability Update", Value: "business_capability_update"},
-	{Label: "Message Template Quality Update", Value: "message_template_quality_update"},
-	{Label: "Message Template Status Update", Value: "message_template_status_update"},
+	{Label: "Account review update", Value: "account_review_update"},
+	{Label: "Account update", Value: "account_update"},
+	{Label: "Business capability update", Value: "business_capability_update"},
+	{Label: "Message template quality update", Value: "message_template_quality_update"},
+	{Label: "Message template status update", Value: "message_template_status_update"},
 	{Label: "Messages", Value: "messages"},
-	{Label: "Phone Number Name Update", Value: "phone_number_name_update"},
-	{Label: "Phone Number Quality Update", Value: "phone_number_quality_update"},
+	{Label: "Phone number name update", Value: "phone_number_name_update"},
+	{Label: "Phone number quality update", Value: "phone_number_quality_update"},
 	{Label: "Security", Value: "security"},
-	{Label: "Template Category Update", Value: "template_category_update"},
+	{Label: "Template category update", Value: "template_category_update"},
 }
 
 // whatsAppMessageStatuses is n8n's list for the option of the same name.
@@ -373,14 +373,14 @@ func whatsAppTrigger() node.Definition {
 				Description: "Activate the workflow, then enter its webhook URL as the Callback URL in the Meta app's WhatsApp configuration, with the credential's verify token, and subscribe to the fields you want. This server does not register the subscription for you.",
 			},
 			{
-				Key: "updates", Label: "Trigger On", Kind: node.PropertyMultiOptions, Required: true,
+				Key: "updates", Label: "Trigger on", Kind: node.PropertyMultiOptions, Required: true,
 				Default: []any{"messages"}, Options: whatsAppTriggerUpdates,
 				Description: "Which webhook fields start the workflow. Meta only delivers the fields the app is subscribed to.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "messageStatusUpdates", Label: "Message Status Updates", Kind: node.PropertyMultiOptions,
+					{Key: "messageStatusUpdates", Label: "Message status updates", Kind: node.PropertyMultiOptions,
 						Options: whatsAppMessageStatuses,
 						Description: "Also start when a message you sent gets one of these statuses. Meta reports them under Messages. " +
 							"A workflow that sends a message whenever it starts then starts itself, again and again."},

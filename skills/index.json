@@ -346,6 +346,7 @@
       ],
       "expressionRoots": [
         "$(",
+        "$binary",
         "$env",
         "$execution",
         "$fromAI",
@@ -364,7 +365,7 @@
     },
     {
       "name": "kilasflow-flow-patterns",
-      "description": "Use when items must be batched or looped, a file or binary payload is read or produced, or one workflow calls another. Triggers on \"loop\", \"batch\", \"binary\", \"file\", \"PDF\", \"sub-workflow\", \"execute workflow\".",
+      "description": "Use when items must be batched or looped, a file or binary payload is read or produced, several database writes must be saved together, or one workflow calls another. Triggers on \"loop\", \"transaction\", \"batch\", \"binary\", \"file\", \"PDF\", \"sub-workflow\", \"execute workflow\".",
       "path": "skills/kilasflow-flow-patterns/SKILL.md",
       "commands": [
         "kilasflow exec get",
@@ -386,6 +387,7 @@
       ],
       "nodes": [
         "kilasflow.aggregate",
+        "kilasflow.databaseTransaction",
         "kilasflow.executeWorkflow",
         "kilasflow.executeWorkflowTrigger",
         "kilasflow.extractFromFile",
@@ -451,6 +453,7 @@
         "kilasflow node list",
         "kilasflow node options",
         "kilasflow node schema",
+        "kilasflow node search",
         "kilasflow run",
         "kilasflow workflow get"
       ],
@@ -583,6 +586,7 @@
         "kilasflow workflow deactivate",
         "kilasflow workflow get",
         "kilasflow workflow publish-events",
+        "kilasflow workflow triggers",
         "kilasflow workflow webhooks"
       ],
       "operations": [
@@ -598,6 +602,7 @@
         "list-executions",
         "list-schedules",
         "list-workflow-publish-events",
+        "list-workflow-triggers",
         "list-workflow-webhooks",
         "preview-schedule",
         "publish-event",
@@ -614,6 +619,7 @@
         "kilasflow.manual",
         "kilasflow.respondToWebhook",
         "kilasflow.schedule",
+        "kilasflow.sendEvent",
         "kilasflow.webhook"
       ],
       "expressionRoots": [],

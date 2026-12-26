@@ -16,8 +16,8 @@ sidebar:
 5. Check `/api/v1/ready`. It answers `200` when the server can take traffic.
 
 **The backup is the only way back.** An older version cannot use a database that a newer one
-has changed, and no command undoes the change. To go back, stop the server, restore the backup
-and start the old version.
+has changed, nor continue a run with much data that paused under the newer one. No command
+undoes either. To go back, stop the server, restore the backup and start the old version.
 
 If the new version does not start, read its log. A change to the database that fails is undone
 and stops the server, so it never runs on a half-changed database. If the log names a data
@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 60 but this build of kilasflow knows
+`database is at schema version 69 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -183,25 +183,40 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   needs `KILASFLOW_AUTH_ENABLED=false`, or `KILASFLOW_AUTH_ENABLED=true` with an operator key.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  above that.
+  at least 5 seconds above that.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The
   message says which file to move.
 - [ ] **`outbound.allowed_hosts` covers every request.** If you set it, add mail servers and token
   addresses such as `oauth2.googleapis.com`.
-- [ ] **More internal addresses are refused**: `0.0.0.0/8`, and IPv6 ranges that carry an IPv4
-  address. If you need one, name its `host:port` in `outbound.allowed_private_endpoints`.
+- [ ] **More internal addresses are refused.** If a workflow needs [one of
+  them](/concepts/safety-boundaries/#outbound-http), name its `host:port` in
+  `outbound.allowed_private_endpoints`.
 - [ ] **Simple Memory is kept in the database**, up to 100,000 messages per tenant, and the oldest
   conversations go first. `ai.memory_store: memory` brings the old way back, and
   `ai.max_memory_messages_per_tenant` changes the limit.
 - [ ] **A tenant can queue 10,000 runs.** Beyond that, webhook deliveries and MCP Server Trigger
   calls get `429`. Change `execution.max_queued_per_tenant`, or set `0` for no limit.
-- [ ] **PostgreSQL and Redis nodes keep connections open**, up to 10 for each credential in each
-  process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
-- [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
-  literals, 10 million steps, 16 MiB from `repeat`, `padStart` and `padEnd`, and a `JSON.stringify`
-  indent of 10. A step past the steps or the size fails, and the message says so.
+- [ ] **A script gets less memory in a container under 2 GiB**: half the container's limit, not
+  1 GiB. If a Code node now stops with a memory error, raise `code.javascript_heap_ceiling_mb`,
+  or give the container more.
+- [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
+  each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
+- [ ] **Large runs have a limit.** Their data shares a part of the server's memory. A run that needs
+  more than all of it fails at that step, and the message names
+  [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb). Look at loops
+  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). On a small server a run
+  that went through before can fail now, above all one with a Wait: such a run could end the server.
+  Raise the setting, or give the container more memory.
+- [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
+  another number. We recommend 256 MiB for everyday work, and 512 MiB for many large runs at once on
+  SQLite: see [Small pods](/operate/deployment/#small-pods).
+- [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
+  256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
+  [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
+  workflow needs more. There are also bounds on length, nesting, steps and patterns: [all
+  limits](/reference/expression-grammar/#limits).
 
 **Credentials**
 
@@ -215,34 +230,45 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   credential.
 - [ ] **Hugging Face credentials reach only `huggingface.co` and `router.huggingface.co`.** Add the
   host of an endpoint of your own to **Allowed hosts**.
-- [ ] **Google Sheets' Delete Document needs you to connect again.** Everything else works with the
+- [ ] **Google Sheets' Delete document needs you to connect again.** Everything else works with the
   old sign-in. The new one also asks for the scope `drive.file`.
 
 **Triggers**
 
-- [ ] **Polling triggers follow their Poll Times.** Daily, weekly, monthly and custom ones polled
-  every minute. Choose *Every Minute* to keep that. *Every X* without a unit now means hours. A
+- [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
+  every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
-  Trigger, turn on *Include the App's Own Messages*. On the WhatsApp Trigger, choose statuses under
-  *Message Status Updates*.
+  Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
+  *Message status updates*.
 - [ ] **The Gmail Trigger's filters apply to every poll.** They only applied to the first, so expect
   fewer runs.
 - [ ] **The Gmail Trigger returns the whole message.** With Simplify off, that is Gmail's own format
   and not n8n's `text`, `html` and `from.value`.
-- [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder Created or Folder
-  Updated, and publish again.
+- [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder created or Folder
+  updated, and publish again.
 - [ ] **A webhook no longer echoes its request when the last step puts nothing out.** This is for
   *When the last node finishes*. It answers `500 {"message":"No item to return was found"}`, or
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
+- [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
+  to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
+  whose steps only read can be missing from the history. A signed delivery, or one with an ID of its own,
+  is queued first as before.
 - [ ] **A workflow that ends on a data table answers with its rows**, and so does a chat. End it on
   an Edit Fields node to choose the answer.
 
 **Steps**
 
+- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
+  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
+  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
+  something after it.
+- [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
+  if nothing after it should run.
 - [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
-  embeddings API, writes to the collection, and clears it first with **Clear Store** on. Look
+  embeddings API, writes to the collection, and clears it first with **Clear store** on. Look
   at these workflows before you upgrade.
 - [ ] **A Wait resumed by a call passes on the call as one item**: `{headers, params, query, body}`.
   Read `$json.body` after it.
@@ -260,11 +286,33 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   you don't want.
 - [ ] **Gmail dates without an offset are in the workflow's time zone**, no longer in UTC. Add an
   offset or `Z` where you mean UTC.
-- [ ] **Google Drive's Share and Delete Permanently read Folder ID for a folder.** A step that has the
+- [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
-- [ ] **A Send Email step imported from *Send and Wait for Response* is refused at activation.** It
+- [ ] **Date & Time formats follow Luxon.** Look at **Format** in your Date & Time steps. For a step in
+  Asia/Jakarta:
+
+  | Token | 0.1.0 | 0.2.0 |
+  | --- | --- | --- |
+  | `Z` | `+0700` | `+7`. Write `ZZZ` to keep `+0700` |
+  | `ZZZ` | `WIB` | `+0700` |
+  | `ZZZZ` | `Asia/Jakarta` | `GMT+7`. Write `z` to keep the zone |
+  | `X`, `x`, `z` | the letter | Unix seconds, Unix milliseconds, `Asia/Jakarta` |
+  | `D`, `t`, `T`, `f`, `F`, repeated up to `DDDD` and three of the others | the letters | a whole date, a time, or both |
+  | `L`, repeated up to `LLLLL`, and `MMMMM`, `ccccc`, `EEEEE` | the letters | the month, and the first letter of a month or weekday |
+  | `G`, `GG`, `GGGGG`, `u`, `uu`, `uuu`, `kk`, `kkkk`, `qq`, `yyyyyy` | the letters | the era, the fraction of the second, the ISO week's year, the quarter, the year |
+
+  Put a word in single quotes: `dd MMMM 'at' HH:mm`. The `T` between a day and an hour
+  still needs none, as in `yyyy-MM-ddTHH:mm` and `yyyy-MM-ddThh:mm`. Any other `T` does.
+- [ ] **A Date & Time step counts in its Timezone.** Extracting a part, adding, subtracting and
+  comparing used the offset written in the date. In Asia/Jakarta, the day of
+  `2026-03-01T20:00:00Z` is now 2 and was 1. Remove a correction you made for it. A step in UTC
+  does as before.
+- [ ] **A month after the 31st is the last day of a shorter month**, in a Date & Time step and in
+  `.plus({ months: 1 })`. January 31 and a month was March 3 and is February 28. A year after
+  February 29 is February 28.
+- [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
-- [ ] **AI chains evaluate expressions in their System Prompt Template.** This affects Question and
+- [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and
   Answer Chain, Information Extractor, Text Classifier, Sentiment Analysis and Summarization Chain.
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.
@@ -272,6 +320,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   a model gateway of your own.
 - [ ] **Embeddings Cohere needs a v3 model.** An n8n step with a v2 model, such as
   `embed-english-v2.0`, imports blocked. Choose a v3 model and embed your documents again.
+- [ ] **A file that comes without a type gets [a real one](/guides/files/).** Files from Telegram,
+  for example, were `application/octet-stream`. Look at conditions on `mimeType` or `mediaType`.
+  An AI Agent or Basic LLM Chain now also sends such a photo to its model.
 - [ ] **Extract From File keeps empty XLSX cells in their column.** They used to shift the row to the
   left, so remove any correction for that. A column without a header is called `__EMPTY`,
   `__EMPTY_1` and so on.
@@ -280,6 +331,19 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
+- [ ] **Text is read as a number the way JavaScript does it.** `'0x10' == 16` is true now. Text such
+  as `1_000`, `inf` and `0x1p4` is no number any more: `'1_000' * 1` was 1000.
+- [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
+  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. Put words in single quotes, because more letters are
+  [tokens](/reference/expression-grammar/#format-tokens) now. The changelog has [every expression that
+  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#dates-in-expressions).
+- [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
+  workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
+  a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
+  correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
+  PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
+- [ ] **A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone.** It read
+  UTC. Remove a `.plus({hours: 7})` you added there to make up for that.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write
@@ -298,6 +362,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 **Command line and MCP**
 
+- [ ] **The server answers [AI agents](/guides/connect-an-ai-agent/) at `/mcp`**, for keys with
+  scopes only, which can do there what they can do through the API. If a proxy or firewall
+  limits who reaches `/api`, do the same for `/mcp`, or set `KILASFLOW_MCP_ENABLED=false`.
 - [ ] **`kilasflow api` asks for `--yes` on more operations**, and the MCP `api` tool for
   `confirm: true`. Among them are publishing, deleting rows, and writing schedules, tenants, users,
   keys, variables and embed sessions. Add it to your scripts.
@@ -313,8 +380,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Embed sessions and keys for one workflow act on that workflow's runs only.** Retry, cancel and
   delete answer `404` for the runs of a sub-workflow. Lists of options for another workflow answer
   `403`, and an error workflow has to be one the session may use. Use the tenant's key for more.
+- [ ] **API endpoints act on an `Idempotency-Key`.** This matters only if you built endpoints on `main`
+  before 0.2.0. A caller that sends one constant key now gets `409` for its second request. Set
+  *Idempotency key* to **Ignore** [to leave the header to the
+  workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
+- [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
 - [ ] **Data table filters repeat.** `GET /datastores/{id}/rows` no longer splits at commas: send
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes
@@ -358,6 +430,12 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`. |
 | `000059_installations` | Adds `installations`, which says whether the server [asks for a sign-in](#a-server-that-asked-for-a-sign-in). |
 | `000060_run_history_indexes` | Drops three unused indexes of `executions` and `execution_node_runs`, and makes the one on `lease_expires_at` smaller. |
+| `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
+| `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
+| `000066_execution_custom_data_start_value` | Adds a column to `execution_custom_data`: the value a label had in the request that started the run. |
+| `000067_trigger_problems` | Adds `problem`, `problem_since`, `connected_at` and `retry_soon` to `poll_cursors`, how each trigger that connects to a service is doing. |
+| `000068_oauth_apps` | Adds `oauth_clients`, `oauth_requests`, `oauth_grants` and `oauth_tokens`, for [apps that sign in to `/mcp`](/guides/connect-an-ai-agent/#claude-chatgpt-and-openai-dots). They hold hashes, never a token. |
+| `000069_execution_reclaimed_at` | Adds a column to `executions`: when a run that was cut off twice began its last attempt. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

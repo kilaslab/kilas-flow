@@ -105,7 +105,7 @@ func (executor *TelegramTriggerExecutor) download(ctx context.Context, ir workfl
 	if fileName == "" {
 		fileName = remoteName
 	}
-	reference, err := request.Binaries.Put(fileName, "", bytes.NewReader(contents))
+	reference, err := request.Binaries.Put(fileName, binary.MediaType("", fileName, contents), bytes.NewReader(contents))
 	if err != nil {
 		return fmt.Errorf("node %q: store the downloaded file: %w", ir.Name, err)
 	}
@@ -183,7 +183,7 @@ func (client *TelegramFileClient) get(ctx context.Context, target *url.URL) ([]b
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	contents, truncated, err := client.policy.ReadBody(response.Body)
+	contents, truncated, err := client.policy.ReadResponse(response)
 	if err != nil {
 		return nil, err
 	}

@@ -167,7 +167,10 @@ export interface MountedEditor {
 	 * Runs the workflow exactly as the editor's own Execute button does
 	 * (saving first when the canvas is dirty). Resolves at the run's terminal
 	 * state with the execution id — which is null when the workflow is a chat
-	 * graph and the frame opened the chat panel instead.
+	 * graph and the frame opened the chat panel instead. It starts nothing and
+	 * answers `ok: false` while another run goes on or the user looks at an
+	 * earlier version (`code: 'not-ready'`), and in a session minted with
+	 * `branding.hideRun` (`code: 'unavailable'`).
 	 */
 	run(): Promise<RunResult>;
 	/** Selects a node and opens its inspector; refuses an id not on the canvas. */
@@ -226,7 +229,7 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 export interface ExecutionListFilters {
 	/** One of `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled`. */
 	status?: string;
-	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool`, `subworkflow`. */
+	/** One of `manual`, `webhook`, `schedule`, `poll`, `queue`, `hostEvent`, `tool`, `subworkflow`. */
 	trigger?: string;
 }
 
@@ -727,6 +730,8 @@ export interface ExecutionEvent {
 	nodeId?: string;
 	status?: string;
 	sequence?: number;
+	/** On `node.completed` and `node.failed`: which run of the node this is, from 0. The tries of one run have the same. */
+	runIndex?: number;
 	at: string;
 	data?: unknown;
 }

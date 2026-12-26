@@ -19,6 +19,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -76,13 +77,15 @@ func isHTTPGenericAuthType(credentialType string) bool {
 // node's request: it is registered — built in or by a node pack — and declares
 // how it authenticates a request. A database or mail credential declares no
 // placement, and a type that only verifies requests arriving here is never
-// sent anywhere, so neither can be named.
+// sent anywhere, so neither can be named. Nor can a Supabase account, whose
+// token would fetch its projects' keys into an item.
 //
 // It is asked at run time, not when the node's definition is built, because a
 // pack registers its credential types after the built-in nodes are.
 func HTTPSignable(credentialType string) bool {
 	registered, found := credentials.Default().Get(strings.TrimSpace(credentialType))
-	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP
+	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP &&
+		registered.Authenticate.Placement != credentials.PlacementSupabaseManagement
 }
 
 // httpAcceptsCredential is the HTTP Request node's AcceptsCredential: beyond
@@ -290,9 +293,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "bodyFields", Label: "Body fields", Kind: node.PropertyKeyValue,
-				Description: "One field per row. Each value is resolved for the item being sent and the " +
-					"body is encoded after resolution, so `{{ $json.id }}` sends the id rather than the " +
-					"template. Leave every row empty to use the Body field above instead.",
+				Description: "One field per row. Each item sends its own values: use an expression to take one from the item. Leave every row empty to use the Body field above instead.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "sendBody", Equals: true}, {Key: "bodyType", Equals: "json"}, {Key: "bodyType", Equals: "form"},
 				},
@@ -324,9 +325,7 @@ func httpRequestNode() node.Definition {
 			},
 			{
 				Key: "fullResponse", Label: "Include response headers and status", Kind: node.PropertyBoolean, Default: false,
-				Description: "Off, the parsed response body is the item — an object as it is, a top-level array as one " +
-					"item per element, anything else under `data`, so `$json.<field>` reads the response. On, the item " +
-					"is {body, headers, statusCode, statusMessage} with lower-case header names.",
+				Description: "Off, the item is the answer itself: an object as it is, a list as one item per entry, and anything else in a field named data. On, the item has the answer in body, beside headers, statusCode and statusMessage. Header names are in lower case.",
 			},
 			{
 				Key: "followRedirects", Label: "Follow redirects", Kind: node.PropertyBoolean, Default: false,
@@ -613,7 +612,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	defer response.Body.Close()
 
-	contents, truncated, err := executor.policy.ReadBody(response.Body)
+	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}
@@ -633,6 +632,9 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	responseType := response.Header.Get("Content-Type")
 
 	if !storesAFile(format, responseType, request.Binaries != nil) {
+		if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		return decodeItems(response, contents, format, responseType, parameters), nil
 	}
 
@@ -642,7 +644,8 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		// made — the root was set wrong at boot.
 		return nil, fmt.Errorf("node %q: %w", ir.Name, binary.ErrNotConfigured)
 	}
-	reference, err := request.Binaries.Put(responseFileName(response, target), mediaType(responseType), bytes.NewReader(contents))
+	fileName := responseFileName(response, target)
+	reference, err := request.Binaries.Put(fileName, binary.MediaType(mediaType(responseType), fileName, contents), bytes.NewReader(contents))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}
@@ -1102,9 +1105,20 @@ func allowedInQuery(letter byte) bool {
 	}
 }
 
+func readsJSON(format, contentType string) bool {
+	return format == "json" || (format == "autodetect" && strings.Contains(strings.ToLower(contentType), "json"))
+}
+
+// unpackedBody is about what decodeBody makes of a body beside its text.
+func unpackedBody(contents []byte, format, contentType string) int64 {
+	if !readsJSON(format, contentType) {
+		return 0
+	}
+	return runmemory.Unpacked(contents)
+}
+
 func decodeBody(contents []byte, format, contentType string) any {
-	wantsJSON := format == "json" || (format == "autodetect" && strings.Contains(strings.ToLower(contentType), "json"))
-	if wantsJSON {
+	if readsJSON(format, contentType) {
 		// An empty body is an empty object, which is what n8n's envelope
 		// carries under `body` for a 204 or a HEAD response: `$json.body` then
 		// answers an object a workflow can index rather than a string. The

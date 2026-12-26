@@ -29,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -74,7 +75,7 @@ func rssFeedReadNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "customFields", Label: "Custom Fields", Kind: node.PropertyString,
+						Key: "customFields", Label: "Custom fields", Kind: node.PropertyString,
 						Description: "Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries.",
 					},
 				},
@@ -282,11 +283,11 @@ func customFieldList(value any) []string {
 func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client, rawURL string) (any, error) {
 	target := strings.TrimSpace(rawURL)
 	if target == "" {
-		return nil, fmt.Errorf("the feed URL is empty")
+		return nil, triggerproblem.As(triggerproblem.NotFound, fmt.Errorf("the feed URL is empty"))
 	}
 	parsed, err := url.Parse(target)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("the feed URL %q is not a valid URL", target)
+		return nil, triggerproblem.As(triggerproblem.NotFound, fmt.Errorf("the feed URL %q is not a valid URL", target))
 	}
 	if err := policy.CheckURL(parsed); err != nil {
 		return nil, err
@@ -304,19 +305,19 @@ func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client,
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, truncated, err := policy.ReadBody(response.Body)
+	body, truncated, err := policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("read the feed: %w", err)
 	}
 	if truncated {
-		return nil, fmt.Errorf("the feed exceeds the configured size limit")
+		return nil, triggerproblem.As(triggerproblem.TooLarge, fmt.Errorf("the feed exceeds the configured size limit"))
 	}
 	if response.StatusCode >= 400 {
-		return nil, fmt.Errorf("the feed answered %d", response.StatusCode)
+		return nil, triggerproblem.As(triggerproblem.OfStatus(response.StatusCode), fmt.Errorf("the feed answered %d", response.StatusCode))
 	}
 	feed, err := parseFeed(body)
 	if err != nil {
-		return nil, err
+		return nil, triggerproblem.As(triggerproblem.UnexpectedAnswer, err)
 	}
 	return feed, nil
 }

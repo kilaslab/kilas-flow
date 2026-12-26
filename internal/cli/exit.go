@@ -195,6 +195,10 @@ type ExitError struct {
 	// reports every problem at once rather than the first: a failure whose
 	// message could only ever name one of them must still carry them all.
 	Issues json.RawMessage
+	// phrase is Message before its values went in, for the failures whose
+	// sentence is this CLI's own. A tool caller gets it in other words; see
+	// mcpFailureMessage.
+	phrase phrase
 }
 
 // Error implements error.
@@ -210,7 +214,7 @@ func (e *ExitError) withNext(next string) *ExitError {
 // usageError builds the failure a bad invocation produces: exit 2, code
 // "usage".
 func usageError(format string, args ...any) *ExitError {
-	return &ExitError{Code: ExitUsage, ErrCode: "usage", Message: fmt.Sprintf(format, args...)}
+	return &ExitError{Code: ExitUsage, ErrCode: "usage", Message: fmt.Sprintf(format, args...), phrase: phrase{format, args}}
 }
 
 // outputWriteError builds the failure a refused write of the caller's own
@@ -222,7 +226,7 @@ func usageError(format string, args ...any) *ExitError {
 // "fix the invocation". configWriteError classifies the same class the same
 // way for the configuration file.
 func outputWriteError(format string, args ...any) *ExitError {
-	return &ExitError{Code: ExitFailure, ErrCode: "output_error", Message: fmt.Sprintf(format, args...)}
+	return &ExitError{Code: ExitFailure, ErrCode: "output_error", Message: fmt.Sprintf(format, args...), phrase: phrase{format, args}}
 }
 
 // scopeDeniedCode is the error.code a refusal by authority carries.

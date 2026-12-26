@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,7 +51,11 @@ const (
 	// ScopeActivate grants activating and deactivating the session's one
 	// workflow: the switch that registers its triggers and takes them down.
 	// Neither write nor publish implies it, and it implies neither of them.
-	// Like ScopePublish it belongs to embed sessions only.
+	//
+	// A scoped API key may hold it too. One bound to a workflow switches that
+	// one. One that is not may switch only the workflows it made itself, so an
+	// agent can finish its own work and never changes what its owner has
+	// running.
 	ScopeActivate Scope = "workflow:activate"
 	// ScopeDatastoreRead grants reads of one datastore's definition and rows.
 	ScopeDatastoreRead Scope = "datastore:read"
@@ -404,6 +410,34 @@ func CanonicalOrigin(raw string) string {
 	return origin
 }
 
+// IsPlainHost reports whether host, with or without a port, is one that every
+// program reads the same way: names of letters, digits and hyphens (another
+// alphabet in its xn-- form) with a dot between them, no longer than the DNS
+// takes them, an IPv4 address, or an IPv6 address in brackets.
+func IsPlainHost(host string) bool {
+	name, port := host, ""
+	if colon := strings.LastIndexByte(host, ':'); colon >= 0 && !strings.HasSuffix(host, "]") {
+		name, port = host[:colon], host[colon+1:]
+		if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+			return false
+		}
+	}
+	if inner, bracketed := strings.CutPrefix(name, "["); bracketed {
+		inner, bracketed = strings.CutSuffix(inner, "]")
+		address, err := netip.ParseAddr(inner)
+		return bracketed && err == nil && address.Is6() && address.Zone() == ""
+	}
+	if len(name) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(name, ".") {
+		if label == "" || len(label) > 63 || strings.Trim(label, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // RequestScheme is the scheme a browser used to reach this instance, as far
 // as one request tells: https on a TLS connection, whatever a header says,
 // since the connection itself is no claim; otherwise the first entry of
@@ -740,8 +774,8 @@ func countSubjects(workflowID, datastoreID string, workspace *Workspace) int {
 
 // NormalizeScopes validates and canonicalises a scope list against the one
 // vocabulary this product has. An embed session accepts every scope in it; an
-// agent token accepts every scope but the two embed-only ones, publish and
-// activate, which NormalizeKeyScopes refuses by name.
+// agent token accepts every scope but the embed-only one, publish, which
+// NormalizeKeyScopes refuses by name.
 func NormalizeScopes(scopes []Scope) ([]Scope, error) {
 	if len(scopes) == 0 {
 		// A session with no scopes could do nothing, so an empty request is a
@@ -768,19 +802,18 @@ func NormalizeScopes(scopes []Scope) ([]Scope, error) {
 
 // NormalizeKeyScopes is NormalizeScopes for a scoped API key.
 //
-// A key keeps the vocabulary it had before publish and activate became embed
-// scopes: its arm of the authority gate refuses publishing and activation
-// whatever it holds, because those stay with the tenant-wide key (§3.2 of the
-// agent-surface design). Minting a key with either scope is therefore refused
-// by name, rather than stored as an authority the gate would never honour.
+// Publishing a named revision stays with the tenant-wide key (§3.2 of the
+// agent-surface design): the key's arm of the authority gate refuses it
+// whatever the key holds. Minting a key with that scope is therefore refused by
+// name, rather than stored as an authority the gate would never honour.
 func NormalizeKeyScopes(scopes []Scope) ([]Scope, error) {
 	normalized, err := NormalizeScopes(scopes)
 	if err != nil {
 		return nil, err
 	}
 	for _, scope := range normalized {
-		if scope == ScopePublish || scope == ScopeActivate {
-			return nil, fmt.Errorf("scope %q is for embed sessions only: an API key cannot publish or change activation, which stay with the tenant-wide key", scope)
+		if scope == ScopePublish {
+			return nil, fmt.Errorf("scope %q is for embed sessions only: an API key with scopes cannot publish a revision, which stays with the tenant-wide key", scope)
 		}
 	}
 	return normalized, nil

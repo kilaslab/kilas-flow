@@ -87,3 +87,25 @@ func TestTheLiveFeedWithholdsWhatACallerWasHanded(t *testing.T) {
 		t.Errorf("the feed shows %s", shown.Data)
 	}
 }
+
+// The first run of a node is run 0, which a field left out when it is zero
+// would not say. An event about no run says nothing of one.
+func TestANodesEventNamesItsRun(t *testing.T) {
+	for name, test := range map[string]struct {
+		event events.Event
+		want  string
+	}{
+		"the first run":  {events.Event{Type: events.NodeCompleted}, `"runIndex":0`},
+		"a failed try":   {events.Event{Type: events.NodeFailed, RunIndex: 2}, `"runIndex":2`},
+		"a node's start": {events.Event{Type: events.NodeStarted}, ""},
+		"the run's end":  {events.Event{Type: events.ExecutionCompleted}, ""},
+	} {
+		encoded, err := json.Marshal(typedEvent(executionEventResource(test.event), test.event.Type))
+		if err != nil {
+			t.Fatalf("%s: Marshal() error = %v", name, err)
+		}
+		if test.want == "" && strings.Contains(string(encoded), "runIndex") || !strings.Contains(string(encoded), test.want) {
+			t.Errorf("%s is sent as %s, want %q", name, encoded, test.want)
+		}
+	}
+}

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import { flipMode } from '#lib/workflow-editor/parameter.js';
+
 import PropertyField from './property-field.svelte';
 
 // The styled select mounts its list only when opened, so these server
@@ -104,12 +106,12 @@ describe('an options property', () => {
 			required: false,
 			options: [
 				{ label: 'Get', value: 'get' },
-				{ label: 'Move to Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+				{ label: 'Move to trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
 			]
 		};
 		const markup = html(operation, 'trash');
-		expect(markup).toContain('<option value="trash" selected="">Move to Trash</option>');
-		expect(html(operation, 'get')).not.toContain('Move to Trash');
+		expect(markup).toContain('<option value="trash" selected="">Move to trash</option>');
+		expect(html(operation, 'get')).not.toContain('Move to trash');
 	});
 
 	it('an options property fed by a loader shows its current value until the loader answers', () => {
@@ -125,6 +127,27 @@ describe('an options property', () => {
 
 		expect(markup).toContain('<option-select');
 		expect(markup).toContain('<option value="sendMessage" selected="">sendMessage</option>');
+	});
+
+	it('is a picker inside a row too, showing the name typed before the row had a list', () => {
+		const items: PropertyDefinition = {
+			key: 'items',
+			label: 'Items',
+			kind: 'fixedCollection',
+			required: true,
+			typeOptions: { multipleValues: true },
+			groups: [
+				{
+					key: 'rows',
+					label: 'Item',
+					fields: [{ key: 'product', label: 'Product', kind: 'options', required: true, loadOptions: { source: 'http', endpoint: '/products', valueField: 'sku' } }]
+				}
+			]
+		};
+
+		const markup = html(items, { rows: [{ product: 'Coffee 250 g' }] });
+
+		expect(markup).toContain('<option value="Coffee 250 g" selected="">Coffee 250 g</option>');
 	});
 });
 
@@ -285,13 +308,22 @@ describe('a resource mapper that lets the model fill a column', () => {
 
 	// Track-neutral guard: a mapper that never asked for the switch (a table's
 	// columns) has no business offering a column to a model.
-	it('renders no switch at all for a mapper that did not opt in', () => {
+	it('offers no column of a table to the model, and lets each hold an expression', () => {
 		const markup = html(mapperProperty(false), stored);
 
-		expect(markup).not.toContain('role="switch"');
 		expect(markup).not.toContain('defined by the model');
 		expect(hasControl(markup, 'tempC')).toBe(true);
 		expect(hasControl(markup, 'roundTo')).toBe(true);
+		const mode = (column: string) => markup.match(new RegExp(`<button[^>]*aria-checked="(true|false)"[^>]*aria-label="[^"]*${column}[^"]*"[^>]*data-mode-toggle`))?.[1];
+		expect(mode('note')).toBe('true');
+		expect(mode('unit')).toBe('false');
+		expect(mode('verbose')).toBe('false');
+	});
+
+	it('names what is wrong with the expression in a column', () => {
+		const markup = html(mapperProperty(false), { ...stored, value: { note: { mode: 'expression', value: '{{ 1 + }}' } } });
+		expect(markup).toMatch(/aria-invalid="true"/);
+		expect(markup).toMatch(/id="property-[^"]*-column-4-problem"/);
 	});
 
 	// A workflow that declares no columns (it takes anything, it is inactive, it
@@ -365,7 +397,7 @@ describe('a resource mapper that lets the model fill a column', () => {
 describe('a multi-select property', () => {
 	const watched = (loaded: boolean): PropertyDefinition => ({
 		key: 'columnsToWatch',
-		label: 'Columns to Watch',
+		label: 'Columns to watch',
 		kind: 'multiOptions',
 		required: false,
 		...(loaded
@@ -774,6 +806,18 @@ describe('value fonts follow fixed and expression mode', () => {
 		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono', 'mono']);
 	});
 
+	it('shows a header sent twice as two rows, where the field takes a name twice', () => {
+		const cookies = { 'Set-Cookie': ['session=1; Path=/', 'refresh=2; Path=/v1/refresh'], 'X-Id': '7' };
+		const HEADERS: PropertyDefinition = { key: 'headers', label: 'Headers', kind: 'keyValue', required: false };
+		const rows = (body: string) => body.match(/data-row/g)?.length;
+		const repeated = html({ ...HEADERS, typeOptions: { repeatedNames: true } }, cookies);
+		expect(rows(repeated)).toBe(3);
+		expect(repeated.match(/value="Set-Cookie"/g)).toHaveLength(2);
+		expect(repeated).toContain('refresh=2; Path=/v1/refresh');
+		// Elsewhere a list is one value, as it always was.
+		expect(rows(html(HEADERS, cookies))).toBe(2);
+	});
+
 	it('keeps Set rows of JSON types in mono even when fixed', () => {
 		const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
 		const body = html(FIELDS, {
@@ -901,5 +945,127 @@ describe('a fixed collection with one set of fields', () => {
 
 	it('keeps the JSON box for fields that are one expression', () => {
 		expect(html(OPTIONS, { limitWaitTime: { values: { mode: 'expression', value: '{{ $json.limit }}' } } })).toContain('$json.limit');
+	});
+});
+
+describe('a list of rows that was a JSON box', () => {
+	const EMBEDS: PropertyDefinition = {
+		key: 'embeds',
+		label: 'Embeds',
+		kind: 'fixedCollection',
+		required: false,
+		typeOptions: { multipleValues: true, jsonValue: true },
+		groups: [
+			{
+				key: 'values',
+				label: 'Embed',
+				fields: [
+					{ key: 'title', label: 'Title', kind: 'string', required: false },
+					{ key: 'color', label: 'Color', kind: 'string', required: false, typeOptions: { editor: 'color' } }
+				]
+			}
+		]
+	};
+
+	it('opens the text of its value as rows', () => {
+		const markup = html(EMBEDS, '{"values":[{"title":"Release"}]}');
+		expect(markup).toContain('value="Release"');
+		expect(markup).not.toContain('<textarea');
+	});
+
+	it('shows what rows cannot as JSON, and says so', () => {
+		const markup = html(EMBEDS, { values: ['text'] });
+		expect(markup).toContain('data-outside-form');
+		expect(markup).toMatch(/<textarea[^>]*aria-label="Embeds value"/);
+		expect(markup).not.toContain('Add Embed');
+		expect(html(EMBEDS, '{ not json')).toContain('This is not valid JSON yet.');
+	});
+
+	it('an expression in its place stays one, with the way back to the form', () => {
+		const markup = html(EMBEDS, { mode: 'expression', value: '{{ $json.embeds }}' });
+		expect(markup).toContain('{{ $json.embeds }}');
+		expect(markup).toContain('data-mode-toggle');
+		// The rows offer the switch too, and so does the text of an expression
+		// that was switched to Fixed.
+		expect(html(EMBEDS, undefined)).toContain('data-mode-toggle');
+		const fixed = html(EMBEDS, flipMode('fixedCollection', { mode: 'expression', value: '{{ $json.embeds }}' }));
+		expect(fixed).toMatch(/<textarea[^>]*>\{\{ \$json\.embeds \}\}/);
+		expect(fixed).toContain('data-mode-toggle');
+		// A list no node reads as an expression has none to offer.
+		expect(html({ ...EMBEDS, typeOptions: { multipleValues: true } }, undefined)).not.toContain('data-mode-toggle');
+	});
+
+	it('shows an expression an import kept in a row as one, without its mark', () => {
+		const markup = html(EMBEDS, { values: [{ title: '={{ $json.title }}' }] });
+		expect(markup).toContain('{{ $json.title }}');
+		expect(markup).not.toContain('={{');
+	});
+
+	it('shows a colour as the text a colour is written in, whatever it is stored as', () => {
+		const colour = (value: unknown) => [...html(EMBEDS, { values: [{ color: value }] }).matchAll(/<input[^>]*>/g)].map(([tag]) => [tag.match(/type="(\w+)"/)?.[1], tag.match(/value="([^"]*)"/)?.[1]]).slice(-2);
+		expect(colour('#00FF00')).toEqual([['color', '#00ff00'], [undefined, '#00FF00']]);
+		expect(colour(65280)).toEqual([['color', '#00ff00'], [undefined, '#00ff00']]);
+		expect(colour('red')).toEqual([['color', ''], [undefined, 'red']]);
+	});
+});
+
+describe('a schema', () => {
+	it('says of which field a Required box is', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["mood"],"properties":{"mood":{"type":"string"},"topic":{"type":"string"}}}');
+		for (const text of ['aria-label="Required: mood"', 'aria-label="Required: topic"']) expect(markup).toContain(text);
+	});
+
+	const SHAPE: PropertyDefinition = { key: 'jsonSchema', label: 'Answer', kind: 'string', required: false, typeOptions: { editor: 'jsonSchema' } };
+
+	it('is a list of fields, nested ones too', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["mood"],"properties":{"mood":{"type":"string","enum":["good","bad"],"description":"How it reads"},"order":{"type":"object","properties":{"total":{"type":"number"}}}}}');
+		for (const text of ['value="mood"', 'value="How it reads"', 'value="order"', 'value="total"', 'aria-label="Name of order field 1"']) expect(markup).toContain(text);
+		expect(markup).toMatch(/data-schema-unshown[^>]*>[^<]*enum/);
+		expect(markup).not.toContain('<textarea');
+	});
+
+	it('that no list of fields can show is its JSON', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["gone"],"properties":{}}');
+		expect(markup).toContain('<textarea');
+		expect(markup).toContain('This schema says more than a list of fields can show');
+		expect(html(SHAPE, '{ "type": ')).toContain('This is not valid JSON yet.');
+	});
+
+	it('of a list item says what each item is', () => {
+		const markup = render(PropertyField, { props: { property: SHAPE, value: '{"type":"string"}', shownWith: { schemaType: 'itemList' }, onChange() {} } }).body;
+		expect(markup).toContain('Each item is');
+		expect(markup).toContain('<option value="string" selected');
+	});
+});
+
+describe('the box an expression is typed in', () => {
+	const TEXT: PropertyDefinition = { key: 'text', label: 'Text', kind: 'string', required: false, typeOptions: { rows: 3 } };
+	const template = "Hi {{ $json.name.trim() || 'you' }}";
+	const copy = (markup: string) => /<div[^>]*data-template-colours[^>]*>(.*?)<\/div>/s.exec(markup);
+	const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+
+	it('shows its template in colours, on a copy no assistive technology meets', () => {
+		const markup = html(TEXT, { mode: 'expression', value: template });
+		const [element, inner] = copy(markup)!;
+
+		expect(textOf(inner)).toBe(template);
+		expect(element).toContain('aria-hidden="true"');
+		expect(element).toContain('tabindex="-1"');
+		expect(inner).toMatch(/<span class="text-\(--code-keyword\)">\$json<\/span>/);
+		expect(inner).toMatch(/<span class="text-\(--code-string\)">'you'<\/span>/);
+		// The box itself keeps the text, and only its ink is given up.
+		expect(markup).toMatch(/<textarea[^>]*class="[^"]*text-transparent[^"]*"[^>]*>/);
+	});
+
+	it('keeps its own ink where nothing is coloured: a fixed text, an empty or a very long expression', () => {
+		for (const value of ['Hi {there}', { mode: 'expression', value: '' }, { mode: 'expression', value: `{{ $json.a }}${'x'.repeat(20_000)}` }]) {
+			const markup = html(TEXT, value);
+			expect(copy(markup)).toBeNull();
+			expect(markup).not.toContain('text-transparent');
+		}
+	});
+
+	it('writes the example under it in the code face', () => {
+		expect(html(TEXT, { mode: 'expression', value: template })).toMatch(/for example <code class="font-mono[^"]*">\{\{ \$json\.id \}\}<\/code>\./);
 	});
 });

@@ -19,6 +19,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/kilaslab/kilas-flow/internal/activation"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
@@ -30,6 +31,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/mcpoauth"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -84,6 +86,12 @@ type Deps struct {
 	Events *events.Broker
 	// Schedules is the cron surface. A nil store disables the endpoints.
 	Schedules repository.ScheduleRepository
+	// TriggerStatus knows how polling and consuming triggers are doing. A nil
+	// store lists none.
+	TriggerStatus repository.TriggerStatusReader
+	// CredentialRepairs tries failing triggers again when a person changes a
+	// credential. Nil leaves them to their next try.
+	CredentialRepairs repository.CredentialRepairs
 	// Variables is the tenant's `$vars` store. A nil store disables the
 	// endpoints.
 	Variables repository.VariableRepository
@@ -126,7 +134,21 @@ type Deps struct {
 	// the pages of a multi-page form after its trigger's own, and the form a
 	// Wait declares. Nil leaves the prefix answering "unavailable".
 	FormWaits webhook.FormWaits
-	Tenants   handlers.TenantResolver
+	// FormFollow keeps somebody filling a form in while its workflow pauses
+	// between two pages. Nil thanks them as soon as it pauses.
+	FormFollow *webhook.FormFollow
+	Tenants    handlers.TenantResolver
+	// Agents builds the endpoint AI agents connect to (internal/agentmcp), given
+	// the router its calls go through. It is built outside because the tools
+	// are the command line's, and the command line is tested against this
+	// package.
+	Agents func(router http.Handler) http.Handler
+	// Apps lets apps sign in to that endpoint (mcp.oauth). Nil is off: every
+	// address of it answers 404.
+	Apps *mcpoauth.Server
+	// AppGrants lists the apps somebody let in, and ends their access, also
+	// while Apps is nil.
+	AppGrants *repository.GORMOAuthStore
 	// AuthStore is the identity boundary: tenants, accounts and API keys. Nil
 	// leaves the identity endpoints reporting that authentication is not
 	// configured, and — with Config.Auth.Enabled set — leaves every API key
@@ -147,6 +169,9 @@ type Deps struct {
 	// activating and routing normally without telling any service where to
 	// deliver, which is what every trigger did before it existed.
 	TriggerCoordinator handlers.TriggerCoordinator
+	// ActivationAdvisor names the steps of a workflow being switched on that
+	// cannot work as they are set. Nil gives no such notices.
+	ActivationAdvisor activation.Advisor
 	// OptionLoader resolves a property's selectable values at edit time. Nil
 	// leaves the endpoint answering "unavailable" rather than half-working.
 	OptionLoader *loadoptions.Resolver
@@ -224,6 +249,11 @@ type Deps struct {
 	// means Slack itself.
 	SlackTokenURL    string
 	SlackIdentityURL string
+	// SupabaseTokenURL and SupabaseIdentityURL override Supabase's token
+	// endpoint and the list of projects that names the connected organization,
+	// in tests. Empty means Supabase itself.
+	SupabaseTokenURL    string
+	SupabaseIdentityURL string
 	// OAuthHTTP is the client used to exchange and refresh Google tokens.
 	OAuthHTTP *http.Client
 }

@@ -16,5 +16,5 @@ Guide: [Scheduling](/concepts/webhooks/#scheduling).
 
 | Field | What it takes |
 | --- | --- |
-| Trigger Rules<br />`rule` | fixedCollection<br />When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
-| Cron expression (legacy)<br />`cron` | string<br />Kept for workflows saved before Trigger Rules existed. It is used only when no rule is set; add a Custom (Cron) interval instead. |
+| Trigger rules<br />`rule` | fixedCollection<br />When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
+| Cron expression (legacy)<br />`cron` | string<br />Kept for workflows saved before Trigger rules existed. It is used only when no rule is set; add a Custom (cron) interval instead. |

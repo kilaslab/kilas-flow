@@ -5,10 +5,13 @@
  * Embeddable workflow automation engine. Every operation available in the editor is available here: the canvas is a client of this API, not the owner of workflow state.
  * OpenAPI spec version: 0.1.0-dev
  */
+import type { PublishEventInputBodyCustomData } from './publishEventInputBodyCustomData';
 
 export interface PublishEventInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
+  /** Labels for each run this event starts, such as the customer it is about: at most 10, with keys of 1 to 50 characters from A-Z, a-z, 0-9 and _, and values cut to 255 characters. They are the run's customData: the run history shows them and GET /executions filters by them. The workflow does not see them. Absent when there is nothing to say. */
+  customData?: PublishEventInputBodyCustomData;
   /**
      * The host's own identifier for this event. When Idempotency-Key is absent it is the idempotency key, and it deduplicates per workflow either way: publishing the same eventId again reaches each workflow once within a five-minute window.
      * @maxLength 128

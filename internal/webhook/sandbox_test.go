@@ -229,3 +229,56 @@ func TestWebhookRefusalsCarryTheSandbox(t *testing.T) {
 	}
 	assertSandboxed(t, recorder)
 }
+
+// A workflow sets cookies for its own pages. KilasFlow's own, on the same origin,
+// are not among them, whichever way the answer goes out.
+func TestAWorkflowCannotTouchKilasFlowsCookies(t *testing.T) {
+	own := []string{
+		"__Host-kilasflow_session=x; Path=/; Secure", "kilasflow_session=x; Path=/", "kilasflow_session=; Max-Age=0; Path=/",
+		"  KilasFlow_Session = x", "=kilasflow_session=x", "= kilasflow_session=x", "\r\n__host-kilasflow_session=x",
+		"kilasflow_oauth_0123456789abcdef=x; Path=/api/v1/oauth/callback", "kilasflow_session",
+	}
+	others := []string{"session=abc; Path=/; HttpOnly", "my_kilasflow_session=1", "note=kilasflow_session; Path=/", "a=1; kilasflow_session=x"}
+	send := func(t *testing.T, name string, document workflow.Document) http.Header {
+		t.Helper()
+		h := newHarness(t)
+		active := h.activate(t, document)
+		recorder := httptest.NewRecorder()
+		drainWhile(t, h, func() {
+			h.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, h.url(t, active), strings.NewReader(`{}`)))
+		})
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d (body: %s)", name, recorder.Code, recorder.Body)
+		}
+		return recorder.Header()
+	}
+	for index, cookie := range append(slices.Clone(own), others...) {
+		header := send(t, cookie, respondDocument("cookie", map[string]any{
+			"respondWith": "text", "responseBody": "ok", "responseHeaders": map[string]any{"set-cookie": cookie, "X-Kept": "yes"},
+		}))
+		var want []string
+		if index >= len(own) {
+			want = []string{cookie}
+		}
+		if got := header.Values("Set-Cookie"); !slices.Equal(got, want) || header.Get("X-Kept") != "yes" {
+			t.Errorf("%q: Set-Cookie = %q, want %q (%v)", cookie, got, want, header)
+		}
+	}
+	immediate := send(t, "immediate", webhookDocument("Ack", map[string]any{
+		"path": "ack", "httpMethod": http.MethodPost, "responseMode": "immediate",
+		"options": map[string]any{"responseHeaders": map[string]any{"entries": []any{map[string]any{"name": "Set-Cookie", "value": own[0]}}}},
+	}))
+	if got := immediate.Values("Set-Cookie"); len(got) != 0 {
+		t.Errorf("the immediate answer sets %q", got)
+	}
+	for sent, want := range map[string]string{
+		`"cookies"`: "", `"*"`: "", `"cache", "Cookies"`: `"cache"`, `"cache","storage"`: `"cache","storage"`,
+	} {
+		header := send(t, sent, respondDocument("clear", map[string]any{
+			"respondWith": "text", "responseBody": "ok", "responseHeaders": map[string]any{"Clear-Site-Data": sent},
+		}))
+		if got := header.Get("Clear-Site-Data"); got != want {
+			t.Errorf("Clear-Site-Data %s went out as %q, want %q", sent, got, want)
+		}
+	}
+}

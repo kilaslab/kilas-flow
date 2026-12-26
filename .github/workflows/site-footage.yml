@@ -31,7 +31,6 @@ jobs:
           for d in web e2e sdk; do (cd $d && pnpm install --frozen-lockfile); done
           (cd e2e && pnpm exec playwright install --with-deps chromium)
       - name: Build the SvelteKit example
-        if: false
         continue-on-error: true
         run: |
           set -euo pipefail

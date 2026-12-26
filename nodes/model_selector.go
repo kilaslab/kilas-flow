@@ -52,12 +52,12 @@ func modelSelectorNode() node.Definition {
 		Outputs:     outputs,
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI Agent", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "Wire its Model output into the Chat Model input of an agent or a chain. " +
 					"The rules read the item that node is working on, so $json is that item.",
 			},
 			{
-				Key: numberInputsKey, Label: "Number of Models", Kind: node.PropertyNumber, Default: float64(2), Required: true,
+				Key: numberInputsKey, Label: "Number of models", Kind: node.PropertyNumber, Default: float64(2), Required: true,
 				TypeOptions: &node.TypeOptions{MinValue: &fewest, MaxValue: &most},
 				Description: "How many models to choose from. Each has an input of its own.",
 			},

@@ -293,7 +293,7 @@ func TestNotionSimplifiesEveryPropertyType(t *testing.T) {
 		}
 	}
 	page := notionTitled(notionPage, "Ship it", map[string]any{
-		"Due Date": map[string]any{"type": "date", "date": map[string]any{"start": "2026-01-02"}},
+		"Due date": map[string]any{"type": "date", "date": map[string]any{"start": "2026-01-02"}},
 		"Done":     map[string]any{"type": "checkbox", "checkbox": false},
 	})
 	want := map[string]any{

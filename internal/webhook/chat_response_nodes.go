@@ -259,6 +259,8 @@ func (handler *Handler) serveChatResponseNodes(w http.ResponseWriter, r, release
 		switch outcome {
 		case chatResumed:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
+			// The message is stored with the run, which may answer for long.
+			BodyOf(r).Done()
 			handler.streamChatResponders(w, r, released, binding, key, record, since)
 			return
 		case chatRefused:
@@ -373,7 +375,13 @@ func (handler *Handler) resumeChatSession(ctx context.Context, w http.ResponseWr
 	if !time.Now().Before(wait.ExpiresAt) {
 		return execution.Record{}, 0, chatNotWaiting
 	}
-	pause, ok := engine.ChatPauseOf(wait)
+	pause, ok, err := engine.ReadChatPause(ctx, resumer, wait)
+	if err != nil {
+		handler.logger.Warn("the items a chat session waits with could not be read",
+			"route", binding.Route, "workflow", binding.WorkflowID, "execution", executionID, "error", err)
+		handler.refuseUnavailable(w, binding)
+		return execution.Record{}, 0, chatRefused
+	}
 	if !ok {
 		return execution.Record{}, 0, chatNotWaiting
 	}
@@ -742,11 +750,13 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 		switch {
 		case terminal(status):
 			settled = true
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, held, err := handler.finishedRun(ctx, tenant, record.ID, answerFrom{responses: true, first: true})
 			if err != nil {
-				chunks.fail(binding.NodeID, "Error in workflow")
+				chunks.fail(binding.NodeID, unreadMessage(execution.Record{ID: record.ID, Status: status}))
 				return
 			}
+			defer held.Close()
+			chunks.held = held
 			if !send(sentChatMessages(finished, since)) {
 				return
 			}

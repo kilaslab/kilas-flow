@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -23,11 +24,13 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -37,6 +40,11 @@ import (
 type Limits struct {
 	// MaxBodyBytes caps the request body read into memory.
 	MaxBodyBytes int64
+	// MaxUploadBytes caps a request that brings files to a trigger that takes
+	// them. They are stored while they arrive, so this is not held in memory;
+	// what is, the text fields beside them, stays within MaxBodyBytes. Zero
+	// means DefaultMaxUploadBytes, and it is never below MaxBodyBytes.
+	MaxUploadBytes int64
 	// ResponseTimeout bounds how long a request waits for a workflow that
 	// answers from its own graph.
 	ResponseTimeout time.Duration
@@ -88,8 +96,15 @@ type Handler struct {
 	runner      Runner
 	credentials repository.CredentialRepository
 	events      *events.Broker
+	// streams holds the connections a Respond to Webhook node answered with
+	// an event stream. Nil answers such a response with a 503.
+	streams     *eventstream.Hub
+	streamTimes eventStreamTimes
 	limits      Limits
 	logger      *slog.Logger
+	// now is the clock a trigger's filter reads. Nil means time.Now; a test
+	// pins it.
+	now func() time.Time
 	// requireAuth is the deployment switch that refuses a delivery to any
 	// trigger that does not authenticate its callers. Off by default, because
 	// an imported workflow arrives with a trigger that has never authenticated
@@ -111,10 +126,15 @@ type Handler struct {
 	// endpointRequests receives one row per request an API endpoint
 	// answered. Nil keeps no log.
 	endpointRequests EndpointRequestRecorder
+	// endpointAnswers keeps what API endpoints answered requests with an
+	// Idempotency-Key, for endpointAnswerWindow. Nil refuses such a request.
+	endpointAnswers      EndpointAnswers
+	endpointAnswerWindow time.Duration
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
 	// setting that is missing. A chat that takes uploads also checks for it,
-	// because the runner stores the files there before it queues their run.
+	// because the runner stores the files there before it queues their run. The
+	// files of a request to an endpoint are stored there as they arrive.
 	binaries binary.Store
 	// chatIdentity decides who may use a chat that requires a KilasFlow
 	// sign-in. Nil refuses every such chat's callers.
@@ -127,10 +147,50 @@ type Handler struct {
 	// (zero: chatHistoryReadWait).
 	chatReads    chatReadSlots
 	chatReadWait time.Duration
+	// uploads counts the uploads that are arriving, and uploadGrace is how long
+	// one may send nothing (zero: the constant of that name).
+	uploads     uploadPlaces
+	uploadGrace time.Duration
 	// publicURL is server.public_url: where browsers reach this instance.
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
 	publicURL string
+	// formFollow keeps somebody whose run pauses before a form's next page.
+	// Nil thanks them instead.
+	formFollow *FormFollow
+}
+
+// TimezoneReader answers the zone a workflow version's runs read the clock in.
+// The engine's Service implements it.
+type TimezoneReader interface {
+	WorkflowTimezone(ctx context.Context, tenant repository.TenantScope, workflowID, versionID string) (string, error)
+}
+
+var _ TimezoneReader = (*engine.Service)(nil)
+
+// filterClock is the clock of a trigger's own filter: the one the run would
+// read. A runner that cannot tell the zone leaves it UTC.
+func (handler *Handler) filterClock(ctx context.Context, binding repository.WebhookBinding) triggerfilter.Clock {
+	clock := triggerfilter.Clock{}
+	if handler.now != nil {
+		clock.Now = handler.now()
+	}
+	if reader, ok := handler.runner.(TimezoneReader); ok {
+		clock.Timezone = func() (string, error) {
+			return reader.WorkflowTimezone(ctx, repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID)
+		}
+	}
+	return clock
+}
+
+// uploadedFiles are the files of a request, as the run's trigger item will
+// have them.
+func uploadedFiles(upload *chatfiles.Upload) map[string]workflow.BinaryRef {
+	files := map[string]workflow.BinaryRef{}
+	for _, received := range upload.Files() {
+		files[received.Property] = received.Stored
+	}
+	return files
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -235,6 +295,10 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	if limits.MaxBodyBytes <= 0 {
 		limits.MaxBodyBytes = DefaultLimits().MaxBodyBytes
 	}
+	if limits.MaxUploadBytes <= 0 {
+		limits.MaxUploadBytes = DefaultMaxUploadBytes
+	}
+	limits.MaxUploadBytes = max(limits.MaxUploadBytes, limits.MaxBodyBytes)
 	if limits.ResponseTimeout <= 0 {
 		limits.ResponseTimeout = DefaultLimits().ResponseTimeout
 	}
@@ -250,6 +314,7 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	return &Handler{
 		bindings: bindings, runner: runner, credentials: creds,
 		events: broker, limits: limits, logger: slog.Default(),
+		streamTimes: defaultEventStreamTimes,
 	}
 }
 
@@ -363,12 +428,20 @@ func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, bi
 		trace := &endpointTrace{}
 		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
 		w = status
+		recorded, panicked := false, false
+		trace.record = func() {
+			if !recorded {
+				recorded = true
+				handler.recordEndpointRequest(r, binding, status, trace, started, panicked)
+			}
+		}
 		defer func() {
-			if recovered := recover(); recovered != nil {
-				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+			recovered := recover()
+			panicked = recovered != nil
+			trace.record()
+			if panicked {
 				panic(recovered)
 			}
-			handler.recordEndpointRequest(r, binding, status, trace, started, false)
 		}()
 	}
 	w = &sandboxedWriter{ResponseWriter: w}
@@ -387,7 +460,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 	applyCORS(w, r, binding)
 }
 
-// serveBinding is the pipeline every request to a found binding goes through.
+// answerBinding is the pipeline every request to a found binding goes through.
 //
 // r is the request as the server handed it over: its context ends when the
 // client leaves or the server starts to stop. Everything before the delivery
@@ -396,7 +469,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 // the server still accepts the delivery is decided once, at accept, from r's
 // own context; past that point the claim and the queue run together to the end,
 // and the wait for the answer is awaitResponse's, which holds through the stop.
-func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
 	if handler.refuseEnded(w, r, binding.TenantID) {
 		return
 	}
@@ -443,6 +516,12 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		applyCORS(w, r, binding)
 	}
 
+	uploading, arrived := handler.expectUpload(w, r, released, binding)
+	defer arrived()
+	if !uploading {
+		ExpectBody(w, r, handler.runner, binding.TenantID, handler.limits.MaxBodyBytes)
+	}
+	defer func() { BodyOf(r).Done() }()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
@@ -450,14 +529,21 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
-
-	delivery, err := handler.readDelivery(r, binding, params)
-	if err != nil {
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		problem(w, http.StatusRequestEntityTooLarge, err.Error())
+	// An upload a full queue would turn away is turned away before it is read.
+	if uploading && !handler.admitQueue(w, r, binding) {
 		return
 	}
-	if !handler.checkEndpointRequest(w, binding, &delivery) {
+
+	delivery, err := handler.readDelivery(r, binding, params)
+	arrived()
+	if err != nil {
+		handler.refuseUnread(w, released, binding, err)
+		return
+	}
+	// Every answer below that does not start a run leaves no file behind.
+	defer handler.discardUpload(binding, delivery.Upload)
+	idempotent, allowed := handler.idempotentRequest(w, r, binding, delivery)
+	if !allowed || !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
 	}
 
@@ -485,6 +571,12 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// is the trigger item.
 	if kind.Page != nil {
 		page := kind.Page.Form(delivery)
+		page.FileLimit = handler.fileLimit()
+		if fields, ok := delivery.Body.(map[string]any); ok {
+			// The answers are the item itself, where only the server names files.
+			delete(fields, chatfiles.RequestKey)
+		}
+		settleFileFields(page, delivery.Body, delivery.Upload)
 		// Taken off before anything reads the answers: it is the page's own
 		// and no field of the form.
 		repeat := takeSendKey(&delivery)
@@ -550,7 +642,15 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// the trigger kind's: the same 200 "filtered" answer, so a sender treats an
 	// event the workflow did not want exactly like one the node was restricted
 	// away from, and no execution is created for either.
-	if filtered := triggerfilter.Check(binding.Parameters, item); !filtered.Matched {
+	filtered, err := triggerfilter.Check(binding.Parameters, workflow.Item{JSON: item, Binary: uploadedFiles(delivery.Upload)}, handler.filterClock(r.Context(), binding))
+	if err != nil {
+		handler.logger.Error("a trigger filter could not read its workflow's time zone",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		answerNotStarted(w, err)
+		return
+	}
+	if !filtered.Matched {
 		handler.logger.Info("a delivery was filtered out by its trigger filter",
 			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "reason", filtered.Reason)
 		handler.count(binding.TenantID, metrics.WebhookFiltered)
@@ -567,6 +667,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if readsBackAsItIs(item) {
 		payload.Item = item
 	}
+	// From here on only the payload is needed, and the request may wait for long.
+	delivery.RawBody, delivery.Body = nil, nil
+	payload.Body = BodyOf(r).keep(text)
 
 	// A crawler that found the URL is acknowledged and not run, which is what
 	// n8n's "Ignore Bots" option means: a preview fetch from a chat client must
@@ -579,14 +682,28 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
-	if runner, fast := handler.fastRunner(binding); fast {
+	if idempotent != nil {
+		handler.serveIdempotent(w, r, released, binding, kind, payload.Text, delivery.Upload, *idempotent)
+		return
+	}
+	// A run in this process has no record until it has an effect, and files
+	// belong to a record. So a request with files is queued, however the
+	// endpoint runs its others.
+	withFiles := len(delivery.Upload.Files()) > 0
+	if runner, fast := handler.fastRunner(binding); fast && !withFiles {
 		handler.serveFast(w, r, released, binding, payload, runner)
 		return
 	}
-	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
+	if runner, inline := handler.inlineRunner(r, binding, kind); inline && !withFiles && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	var record execution.Record
+	var queued bool
+	if withFiles {
+		record, queued = handler.queueUpload(w, r, released, binding, payload.Text, delivery.Upload)
+	} else {
+		record, queued = handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	}
 	if !queued {
 		return
 	}
@@ -611,7 +728,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
 			var step formStep
 			if continuesIntoFormPages(binding) {
-				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+				since := handler.formFollow.submittedAt(record)
+				step = awaitFormStep(r.Context(), follower, handler.formFollow, formVisit{run: record, since: since}, handler.limits.ResponseTimeout)
+				if handler.followFormRun(w, r, step, record, since, message, attribution) {
+					return
+				}
 			} else {
 				var answer nodeResponse
 				var answered bool
@@ -620,7 +741,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 					return
 				}
 			}
-			answerFormStep(w, r, step, "", title, message, attribution)
+			answerFormStep(w, r, step, title, message, attribution)
 			return
 		}
 	}
@@ -630,7 +751,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.respondImmediate(w, r, binding, kind)
 		return
 	case modeStreaming:
-		handler.streamResponse(w, r, binding, record)
+		handler.streamResponse(w, r, binding, record, nil)
 		return
 	}
 	// The request's own context: the wait tells a stop from a hang-up by it.
@@ -675,23 +796,38 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 			return runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 		}
 	}
-	return handler.acceptRun(w, r, binding, resume, false, func(ctx context.Context) (execution.Record, error) {
+	return handler.acceptRun(w, r, binding, acceptance{resume: resume, start: func(ctx context.Context) (execution.Record, error) {
 		record, err := handler.queueRun(ctx, binding, payload, files)
 		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
 			err = fmt.Errorf("%w: %w", errRouteChanged, err)
 		}
 		return record, err
-	})
+	}})
 }
 
 // resumeFunc queues a delivery's run under the ID its claim names, which a
 // retry can do as well as the request that took the claim.
 type resumeFunc func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error)
 
-// acceptRun claims a delivery and starts its run, by queueing it or, for a
-// fast endpoint, in this process. resume queues it under the ID its claim
-// names; without it the claim names nothing until start has run.
-func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, resume resumeFunc, fast bool, start func(context.Context) (execution.Record, error)) (execution.Record, bool) {
+// acceptance is how an accepted delivery's run is started: by queueing it or,
+// for a fast endpoint, in this process.
+type acceptance struct {
+	// start starts a run that no claim names.
+	start func(context.Context) (execution.Record, error)
+	// resume queues it under the ID its claim names; without it the claim names
+	// nothing until start has run.
+	resume resumeFunc
+	// executionID is the only ID the run can have, because its files are stored
+	// under it. Empty mints one, and lets a retry have the first try's.
+	executionID string
+	fast        bool
+}
+
+// acceptRun claims a delivery and starts its run.
+func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run acceptance) (execution.Record, bool) {
+	// The run is stored then, or has it.
+	defer BodyOf(r).Done()
+	resume, start, fast := run.resume, run.start, run.fast
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -718,16 +854,19 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	}
 	// The claim names the execution before it exists, so a server that dies
 	// between the two leaves a claim the retry can finish: it queues under the
-	// same ID, and only one of any number of requests can. Files are stored
-	// under an ID of their own, so a message with files keeps the plain claim,
-	// and so does a fast run, which is stored only after it answered.
+	// same ID, and only one of any number of requests can. The files of a chat
+	// message are stored while it is queued, so it keeps the plain claim, and so
+	// does a fast run, which is stored only after it answered.
 	executionID, pending := "", ""
 	if resume != nil && deliveryID != "" {
-		minted, err := workflow.NewID("exec")
-		if err != nil {
-			handler.count(binding.TenantID, metrics.WebhookRefused)
-			problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
-			return execution.Record{}, false
+		minted := run.executionID
+		if minted == "" {
+			var err error
+			if minted, err = workflow.NewID("exec"); err != nil {
+				handler.count(binding.TenantID, metrics.WebhookRefused)
+				problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+				return execution.Record{}, false
+			}
 		}
 		executionID, pending = minted, repository.PendingDelivery(minted)
 	}
@@ -744,17 +883,29 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// A retry dedupe may fail open; the replay guard may not, or a
 				// database hiccup would let a captured request run twice. The
 				// sender is told to try again, which a genuine sender can.
-				handler.logger.Warn("a signed delivery could not be checked for replay",
-					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", claimErr)
-				handler.count(binding.TenantID, metrics.WebhookRefused)
-				problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+				handler.replayUnchecked(w, binding, claimErr)
 				return execution.Record{}, false
 			}
 			ownerID, unfinished := repository.DeliveryExecution(owner)
 			if claimErr == nil && !claimed && unfinished && resume != nil {
 				// The request that claimed this delivery never queued its run,
 				// or is about to: whoever stores the execution first has it.
-				claimed, executionID = true, ownerID
+				claimed = true
+				if run.executionID == "" {
+					executionID = ownerID
+				} else if ownerID != run.executionID {
+					// This one's files are under another ID.
+					claimed = handler.takeOver(accept, r, binding, deliveryID, ownerID, run.executionID)
+					if !claimed {
+						if attempt < claimAttempts && accept.Err() == nil {
+							continue
+						}
+						// Neither queued nor this one's to queue. It must not
+						// be answered as received: nothing may ever run.
+						handler.stillPending(w, r, binding)
+						return execution.Record{}, false
+					}
+				}
 			}
 			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
 				// Claimed by the run that failed as well, so of two that
@@ -814,13 +965,6 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 		_ = handler.bindings.RecordDeliveryExecution(accept, binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
-		// Logged rather than only answered: the caller gets a generic 500 on
-		// purpose, and without this the cause — a workflow that fails to
-		// compile, a version that was archived — is invisible to the operator.
-		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
-			handler.logger.Error("a webhook delivery could not be queued",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		}
 		if deliveryID != "" && executionID == "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
@@ -836,20 +980,89 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		if notStarted(err) {
-			answerNotStarted(w, err)
-			return execution.Record{}, false
-		}
-		if errors.Is(err, binary.ErrTooLarge) {
-			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
-			return execution.Record{}, false
-		}
-		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+		handler.refuseUnqueued(w, binding, err)
 		return execution.Record{}, false
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// claimTaker is a store in which a claim can change the run it waits for.
+type claimTaker interface {
+	TakeOverDelivery(ctx context.Context, tenantID, route, deliveryID, fromExecutionID, executionID string) (bool, error)
+}
+
+var _ claimTaker = (*repository.GORMWorkflowStore)(nil)
+
+const (
+	// claimPatience is how long the request that holds a claim is given to queue
+	// its run, before another one with files of its own takes the claim: it
+	// takes milliseconds, unless its server is gone.
+	claimPatience = 1500 * time.Millisecond
+	claimLook     = 50 * time.Millisecond
+)
+
+// takeOver has a claim wait for the run named executionID instead of the one it
+// was taken for, ownerID, and reports whether it does. It does not once that one
+// is queued, which is what the claim says when it is read again.
+func (handler *Handler) takeOver(ctx context.Context, r *http.Request, binding repository.WebhookBinding, deliveryID, ownerID, executionID string) bool {
+	taker, ok := handler.bindings.(claimTaker)
+	if !ok {
+		return false
+	}
+	look := time.NewTicker(claimLook)
+	defer look.Stop()
+	for patience := time.Now().Add(claimPatience); time.Now().Before(patience); {
+		if _, err := handler.storedRun(r, binding, ownerID); err == nil {
+			return false
+		}
+		select {
+		case <-look.C:
+		case <-ctx.Done():
+			return false
+		}
+	}
+	taken, err := taker.TakeOverDelivery(ctx, binding.TenantID, binding.Route, deliveryID, ownerID, executionID)
+	if err != nil {
+		handler.logger.Warn("a delivery's claim could not be taken over", "route", binding.Route, "error", err)
+	}
+	return taken
+}
+
+// stillPending has whoever sent a delivery send it again in a moment.
+func (handler *Handler) stillPending(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) {
+	handler.logger.Warn("a delivery with files was turned away: its claim waits for a run that is not there",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID)
+	handler.refuseUnread(w, r, binding, &bodyRefusal{status: http.StatusServiceUnavailable, detail: "The request could not be accepted just now. Try again shortly."})
+}
+
+// refuseUnqueued answers a request whose run could not be queued.
+func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	// Logged rather than only answered: the caller gets a generic 500 on
+	// purpose, and without this the cause — a workflow that fails to compile, a
+	// version that was archived — is invisible to the operator.
+	if unexpected(err) {
+		handler.logger.Error("a webhook delivery could not be queued",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	switch {
+	case notStarted(err):
+		answerNotStarted(w, err)
+	case errors.Is(err, binary.ErrTooLarge):
+		problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
+	default:
+		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+	}
+}
+
+// replayUnchecked refuses a signed request that could not be checked for
+// replay.
+func (handler *Handler) replayUnchecked(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	handler.logger.Warn("a signed delivery could not be checked for replay",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
 }
 
 // claimAttempts is how often a delivery reads its claim again after another
@@ -857,12 +1070,13 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 // or a claim that expired, while this request stood still.
 const claimAttempts = 3
 
-// storedRun reads a run that queueing answered with an error, on time of its
-// own: the error may be that the time to accept the delivery is over.
+// storedRun reads a run that queueing answered with an error, without its data
+// and on time of its own: the error may be that the time to accept the delivery
+// is over.
 func (handler *Handler) storedRun(r *http.Request, binding repository.WebhookBinding, executionID string) (execution.Record, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
 	defer cancel()
-	return handler.runner.Get(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
+	return handler.runHead(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
 }
 
 // ChatFileRunner queues the run of a chat message that brought files. The
@@ -980,7 +1194,7 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
-			form.SendKey = newSendKey()
+			form.SendKey, form.FileLimit = newSendKey(), handler.fileLimit()
 			return binding, renderForm(pageLanguage(r), form, requestURL(r), nil, nil), true, nil
 		}
 	}
@@ -1376,35 +1590,6 @@ func responseStatus(binding repository.WebhookBinding) int {
 	return http.StatusOK
 }
 
-// responseHeaderEntries reads the response headers a trigger or a Respond node
-// was configured with, in either shape they are stored in: n8n's
-// `{entries: [{name, value}]}` collection, or KilasFlow's own key/value map.
-func responseHeaderEntries(value any) map[string]string {
-	headers := map[string]string{}
-	if wrapper, ok := value.(map[string]any); ok {
-		if entries, present := wrapper["entries"].([]any); present {
-			for _, entry := range entries {
-				fields, ok := entry.(map[string]any)
-				if !ok {
-					continue
-				}
-				name, _ := fields["name"].(string)
-				text, _ := fields["value"].(string)
-				if strings.TrimSpace(name) != "" {
-					headers[name] = text
-				}
-			}
-			return headers
-		}
-		for name, entry := range wrapper {
-			if text, ok := entry.(string); ok {
-				headers[name] = text
-			}
-		}
-	}
-	return headers
-}
-
 // credentialTypesForAuth is the credential type each inbound mode verifies with.
 //
 // The type is read from the mode rather than from whichever entry the binding's
@@ -1573,12 +1758,10 @@ func equal(got, want string) bool {
 // re-marshalled body does not hash to the same value, so HMAC verification was
 // not merely unimplemented but impossible.
 func (handler *Handler) readDelivery(r *http.Request, binding repository.WebhookBinding, params map[string]any) (Delivery, error) {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	contentType := r.Header.Get("Content-Type")
+	raw, body, upload, err := handler.readBody(r, binding, contentType)
 	if err != nil {
-		return Delivery{}, errors.New("The request body could not be read.")
-	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
-		return Delivery{}, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+		return Delivery{}, err
 	}
 
 	// Header names are lower-cased, which is what n8n's item carries and what
@@ -1602,19 +1785,10 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 
 	query := RequestQuery(r)
 
-	contentType := r.Header.Get("Content-Type")
-	// A chat and an MCP server read the raw body themselves, each with its
-	// own bounds (a chat's multipart reader counts its parts; the generic one
-	// does not, and would parse a form the chat refuses anyway). Decoding it
-	// here too would only spend the work the size cap above still bounds.
-	var body any
-	if kind := handler.triggers.Lookup(binding.NodeType); !kind.Chat && !kind.MCP {
-		body = decodeBody(raw, contentType)
-	}
 	return Delivery{
 		Request: r, RawBody: raw, ContentType: contentType, Binding: binding,
 		Headers: headers, Query: query, Params: params, WebhookURL: requestURL(r),
-		Body: body,
+		Body: body, Upload: upload,
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
@@ -1626,6 +1800,55 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 			return handler.credentialFields(r.Context(), binding, credentialType)
 		},
 	}, nil
+}
+
+// readBody reads the request's body and decodes it for its trigger. raw is empty
+// when the body was stored as it arrived, as an upload to a trigger that takes
+// files is.
+func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBinding, contentType string) (raw []byte, body any, upload *chatfiles.Upload, err error) {
+	kind := handler.triggers.Lookup(binding.NodeType)
+	naming, uploading := kind.takesUpload(binding, contentType)
+	if uploading {
+		if body, upload, err = handler.readUpload(r, binding, naming, contentType); err != nil {
+			return nil, nil, nil, err
+		}
+		fields := runmemory.Size(body)
+		if err := weigh(r, handler.runner, binding.TenantID, bodyCopies*fields, fields); err != nil {
+			handler.discardUpload(binding, upload)
+			return nil, nil, nil, err
+		}
+		return nil, body, upload, nil
+	}
+	raw, more, err := readWhole(r, handler.limits.MaxBodyBytes)
+	if refusal, refused := refusalOf(err); refused {
+		return nil, nil, nil, refusal
+	}
+	if err != nil {
+		return nil, nil, nil, errors.New("The request body could not be read.")
+	}
+	if more {
+		return nil, nil, nil, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+	}
+	if err := WeighBody(r, handler.runner, binding.TenantID, raw, contentType); err != nil {
+		return nil, nil, nil, err
+	}
+	// A chat and an MCP server read the raw body themselves, each with its
+	// own bounds (a chat's multipart reader counts its parts; the generic one
+	// does not, and would parse a form the chat refuses anyway). Decoding it
+	// here too would only spend the work the size cap above still bounds.
+	if kind.Chat || kind.MCP {
+		return raw, nil, nil, nil
+	}
+	if _, takesFiles := kind.takesFiles(binding); !takesFiles || naming.Fields != nil {
+		return raw, decodeBody(raw, contentType), nil, nil
+	}
+	decoded, isText := decodeText(raw, contentType)
+	if isText {
+		return raw, decoded, nil, nil
+	}
+	// Whatever its type says, it is not text, so it is a file.
+	body, upload, err = handler.storeBody(r, binding, naming, bytes.NewReader(raw), contentType)
+	return raw, body, upload, err
 }
 
 // requestURL is the address the request arrived at, which n8n puts on the item
@@ -1676,7 +1899,10 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 	handler.awaitRun(w, r, binding, record, runWait{
 		nodeAnswers: true,
 		timeout:     handler.limits.ResponseTimeout,
-		settle:      handler.respondFromExecution,
+		settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
+			handler.respondFromExecution(w, r, binding, record)
+		},
+		from: answerFrom{responses: true, last: true, first: true},
 	})
 }
 
@@ -1692,6 +1918,8 @@ type runWait struct {
 	// settle answers from the finished run. It is called once, with the
 	// whole record, on a live request.
 	settle func(http.ResponseWriter, repository.WebhookBinding, execution.Record)
+	// from is where in the finished run settle looks for the answer.
+	from answerFrom
 }
 
 // awaitRun holds a request until its run answers or ends; see awaitResponse,
@@ -1702,7 +1930,6 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 		// Subscribing replays the events already retained for this execution,
 		// so a response published before this line is not missed.
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
-		defer subscription.Close()
 	}
 
 	ctx := r.Context()
@@ -1714,7 +1941,15 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	var answer *nodeResponse
 	deadline := time.Now().Add(wait.timeout)
 	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	// waited ends the wait. It is called before the answer is written, because
+	// an event stream is written for as long as its caller listens.
+	waited := func() {
+		ticker.Stop()
+		if subscription != nil {
+			subscription.Close()
+		}
+	}
+	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
@@ -1739,9 +1974,10 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				if !found {
 					continue
 				}
-				response = handler.withFile(response, binding.TenantID, record.ID)
+				response = handler.bound(r, response, binding, record.ID)
 				if ctx.Err() == nil {
-					writeResponse(w, response)
+					waited()
+					handler.answerNow(w, response)
 					return
 				}
 				answer = &response
@@ -1773,7 +2009,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			if ctx.Err() != nil {
 				if shutdown.WindowClosed(ctx) {
 					if answer != nil {
-						writeResponse(w, *answer)
+						handler.answerNow(w, *answer)
 					} else {
 						problem(w, http.StatusServiceUnavailable, shutdownDetail)
 					}
@@ -1785,7 +2021,8 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			}
 		}
 		if answer != nil {
-			writeResponse(w, *answer)
+			waited()
+			handler.answerNow(w, *answer)
 			return
 		}
 
@@ -1801,12 +2038,14 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			continue
 		}
 		if due && err == nil && terminal(status) {
-			finished, err := handler.runner.Get(ctx, tenant, record.ID)
+			finished, memory, err := handler.finishedRun(ctx, tenant, record.ID, wait.from)
 			if err != nil {
 				if ctx.Err() != nil {
 					continue
 				}
-				problem(w, http.StatusInternalServerError, "The execution could not be read.")
+				waited()
+				code, detail := answerUnread(status, record.ID, err)
+				problem(w, code, detail)
 				return
 			}
 			if held && finished.Status == execution.StatusCancelled {
@@ -1818,13 +2057,17 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
-					writeResponse(w, handler.withFile(response, binding.TenantID, finished.ID))
+					answerHeld(w, memory, func(w http.ResponseWriter) {
+						writeResponse(w, handler.bound(r, response, binding, record.ID))
+					})
 				} else {
+					memory.Close()
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
 				return
 			}
-			wait.settle(w, binding, finished)
+			waited()
+			answerHeld(w, memory, func(w http.ResponseWriter) { wait.settle(w, binding, finished) })
 			return
 		}
 		due = due && err != nil
@@ -1923,9 +2166,7 @@ func terminal(status execution.Status) bool {
 // all — did neither.
 func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind) {
 	options, _ := binding.Parameters["options"].(map[string]any)
-	for name, value := range responseHeaderEntries(options["responseHeaders"]) {
-		w.Header().Set(name, value)
-	}
+	replaceHeaders(w.Header(), triggerHeaders(binding))
 	status := responseStatus(binding)
 
 	if noBody, _ := options["noResponseBody"].(bool); noBody {
@@ -2002,8 +2243,8 @@ func writePage(w http.ResponseWriter, status int, page []byte) {
 // because the cross-process relay carries identifiers rather than data. Reading
 // the answer back off the node's own run is what makes a split api+worker
 // deployment reply with the node's body instead of an empty 200 (BUG-cq4yk3).
-func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	if handler.answerFromNode(w, binding, record) {
+func (handler *Handler) respondFromExecution(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+	if handler.answerFromNode(w, r, binding, record) {
 		return
 	}
 	if responseMode(binding) == modeResponseNode {
@@ -2020,9 +2261,9 @@ func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repo
 // run, or with the generic failure when the run did not succeed, and reports
 // whether it answered. A run that succeeded without a Respond node is left to
 // the caller.
-func (handler *Handler) answerFromNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) bool {
+func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) bool {
 	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
+		writeResponse(w, handler.bound(r, response, binding, record.ID))
 		return true
 	}
 	if record.Status != execution.StatusSucceeded {
@@ -2079,6 +2320,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // node the caller would call the last node. So is a sub-node, which configures
 // another node (see configuresANode). The trigger is the answer only where
 // nothing else ran: its data is the caller's own request.
+//
+// The trigger's response headers go with the answer. A Content-Type among them
+// names what the JSON is (application/hal+json, say).
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2086,6 +2330,7 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 	case "noData":
 		// An empty 200, which is what n8n sends for "No Data" — not a 204: the
 		// option is about the body, not about the status.
+		replaceHeaders(w.Header(), triggerHeaders(binding))
 		w.WriteHeader(status)
 		return
 	case "allEntries":
@@ -2095,7 +2340,7 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 		for _, item := range items {
 			payload = append(payload, itemJSON(item))
 		}
-		writeJSON(w, status, payload)
+		writeItems(w, binding, status, payload)
 		return
 	default:
 		if len(items) == 0 {
@@ -2106,8 +2351,15 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"message": "No item to return was found"})
 			return
 		}
-		writeJSON(w, status, itemJSON(items[0]))
+		writeItems(w, binding, status, itemJSON(items[0]))
 	}
+}
+
+func writeItems(w http.ResponseWriter, binding repository.WebhookBinding, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	replaceHeaders(w.Header(), triggerHeaders(binding))
+	w.WriteHeader(status)
+	_ = json.NewEncoder(timely{w}).Encode(body)
 }
 
 // lastNodeItems returns the items of the last node run that produced any.
@@ -2185,7 +2437,7 @@ func itemJSON(item workflow.Item) map[string]any {
 // nodeResponse is one answer produced by a Respond to Webhook node.
 type nodeResponse struct {
 	statusCode int
-	headers    map[string]string
+	headers    http.Header
 	body       string
 	// file is the stored file the answer sends in place of body, and open
 	// reads its contents; withFile binds it to the run that wrote them.
@@ -2196,6 +2448,38 @@ type nodeResponse struct {
 	// stream cut off after the headers went out.
 	logger      *slog.Logger
 	executionID string
+	// channel is what the caller listens to when the answer is an event
+	// stream, whose first event is body unless that is empty. listen has the
+	// stream opened; bound ties it to the caller's request.
+	channel string
+	listen  func(w http.ResponseWriter, response nodeResponse)
+}
+
+// bound ties a response to the request it answers and to the run that made it.
+// The headers set on the trigger go with it, except those the node names itself.
+func (handler *Handler) bound(r *http.Request, response nodeResponse, binding repository.WebhookBinding, executionID string) nodeResponse {
+	tenantID := binding.TenantID
+	headers := triggerHeaders(binding)
+	replaceHeaders(headers, response.headers)
+	response.headers = headers
+	if response.channel != "" {
+		response.listen = func(w http.ResponseWriter, response nodeResponse) {
+			handler.openEventStream(w, r, tenantID, executionID, response)
+		}
+	}
+	return handler.withFile(response, tenantID, executionID)
+}
+
+// triggerHeaders are the response headers in a trigger's options.
+func triggerHeaders(binding repository.WebhookBinding) http.Header {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	headers := responseHeaderEntries(options["responseHeaders"])
+	// They are for every answer, and how one is framed differs from the next: a
+	// length that is wrong cuts it off.
+	for _, name := range []string{"Content-Length", "Transfer-Encoding", "Trailer", "Connection"} {
+		headers.Del(name)
+	}
+	return headers
 }
 
 // withFile binds a file response to the execution whose store holds it.
@@ -2232,14 +2516,15 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		return nodeResponse{}, false
 	}
-	response := nodeResponse{statusCode: http.StatusOK, headers: map[string]string{}}
+	response := nodeResponse{statusCode: http.StatusOK, headers: responseHeaderEntries(decoded["headers"])}
 	if code, ok := decoded["statusCode"].(float64); ok && code >= 100 && code <= 599 {
 		response.statusCode = int(code)
 	}
-	for name, value := range responseHeaderEntries(decoded["headers"]) {
-		response.headers[name] = value
-	}
+	// A header sent several times stands here in full, and once under headers
+	// for a server from before there was such a list.
+	replaceHeaders(response.headers, headerMap(decoded[RepeatedHeadersKey]))
 	response.body, _ = decoded["body"].(string)
+	response.channel, _ = decoded["channel"].(string)
 	if file, ok := decoded["binary"].(map[string]any); ok {
 		if id, _ := file["id"].(string); id != "" {
 			reference := workflow.BinaryRef{ID: id}
@@ -2252,13 +2537,19 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 }
 
 func writeResponse(w http.ResponseWriter, response nodeResponse) {
+	if response.channel != "" {
+		if response.listen == nil {
+			problem(w, http.StatusInternalServerError, streamMisplacedDetail)
+			return
+		}
+		response.listen(w, response)
+		return
+	}
 	if response.file != nil {
 		writeFileResponse(w, response)
 		return
 	}
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		if json.Valid([]byte(response.body)) {
 			w.Header().Set("Content-Type", "application/json")
@@ -2271,7 +2562,12 @@ func writeResponse(w http.ResponseWriter, response nodeResponse) {
 		}
 	}
 	w.WriteHeader(response.statusCode)
-	_, _ = io.WriteString(w, response.body)
+	_, _ = timely{w}.WriteString(response.body)
+}
+
+// answerNow answers with what a Respond node published while its run goes on.
+func (handler *Handler) answerNow(w http.ResponseWriter, response nodeResponse) {
+	answerHeld(w, handler.holdAnswer(len(response.body)), func(w http.ResponseWriter) { writeResponse(w, response) })
 }
 
 // writeFileResponse streams a Respond node's file from the binary store.
@@ -2316,13 +2612,15 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 		return
 	}
 	defer contents.Close()
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}
 	w.Header().Set("Content-Length", strconv.FormatInt(stored.Size, 10))
+	if kept, ok := w.(*keptAnswer); ok && stored.Size > maxKeptAnswer {
+		// It goes from the disk to the caller, and needs nothing of the run.
+		kept.letGo()
+	}
 	w.WriteHeader(response.statusCode)
 	if written, err := io.Copy(w, contents); err != nil {
 		// The status and headers are gone, so the caller sees a short body;
@@ -2339,10 +2637,14 @@ const fileUnavailableDetail = "The workflow answered with a file, but this serve
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(timely{w}).Encode(body)
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
+	if answer, held := w.(*keptAnswer); held {
+		// The boundary's word and not the workflow's.
+		answer.refusal = true
+	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -2441,6 +2743,11 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 					parameters[streamNodesParameter] = streamNodeIDs(document, names)
 				}
 			}
+			if endpoint != nil && answersWithEventStream(catalog, document) {
+				// For the endpoint's published description alone: the answer
+				// itself says what it is.
+				parameters[EventStreamParameter] = true
+			}
 			if declaration.StreamNodes != nil {
 				// The trigger decides from the document which nodes may
 				// stream to its caller (a chat: its agents), carried under
@@ -2490,18 +2797,21 @@ const formPagesParameter = "$formPages"
 // appears here either.
 func hasFormPages(catalog Catalog, document workflow.Document) bool {
 	for _, node := range document.Nodes {
-		if node.Disabled {
-			continue
-		}
-		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
-		if !found {
-			continue
-		}
-		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
+		if servesFormPage(catalog, node) {
 			return true
 		}
 	}
 	return false
+}
+
+// servesFormPage reports whether a node serves a page of a hosted multi-page
+// form, or its ending.
+func servesFormPage(catalog Catalog, node workflow.Node) bool {
+	if node.Disabled {
+		return false
+	}
+	definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+	return found && (definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)))
 }
 
 // continuesIntoFormPages reports whether a binding's workflow goes on to
@@ -2607,10 +2917,10 @@ func deliveryIdentifier(r *http.Request, binding repository.WebhookBinding) stri
 // was.
 func (handler *Handler) answerDuplicate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, executionID string) {
 	if executionID != "" && handler.runner != nil {
-		if record, err := handler.runner.Get(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID); err == nil {
+		if status, err := handler.executionStatus(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID); err == nil {
 			writeJSON(w, http.StatusOK, map[string]any{
-				"executionId": record.ID,
-				"status":      string(record.Status),
+				"executionId": executionID,
+				"status":      string(status),
 				"duplicate":   true,
 			})
 			return

@@ -10,7 +10,7 @@ it starts, and a change to the packs directory needs a restart. You need this wh
 node or a pack, or want to know which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 161 distinct node types across 170 type-and-version pairs: 157 types (164 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 165 distinct node types across 174 type-and-version pairs: 161 types (168 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. [`GET

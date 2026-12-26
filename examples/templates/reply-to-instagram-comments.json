@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "name": "Reply to Instagram comments with AI",
+  "nodes": [
+    {
+      "id": "every-15-minutes",
+      "name": "Every 15 minutes",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-latest-posts",
+      "name": "Get latest posts",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "GET",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_INSTAGRAM_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "limit",
+                "value": "10"
+              }
+            ]
+          },
+          "fields": {
+            "field": [
+              {
+                "name": "id"
+              },
+              {
+                "name": "permalink"
+              },
+              {
+                "name": "username"
+              },
+              {
+                "name": "comments{id,text,username}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "one-per-post",
+      "name": "One per post",
+      "type": "kilasflow.splitOut",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "include": "noOtherFields"
+      }
+    },
+    {
+      "id": "has-comments",
+      "name": "Has comments",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ ($json.comments?.data ?? []).length }}"
+              },
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "one-per-comment",
+      "name": "One per comment",
+      "type": "kilasflow.splitOut",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 100
+      },
+      "parameters": {
+        "fieldToSplitOut": "comments.data",
+        "include": "selectedOtherFields",
+        "fieldsToInclude": "permalink, username",
+        "destinationFieldName": "comment"
+      }
+    },
+    {
+      "id": "not-our-own",
+      "name": "Not our own",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.comment.username }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": {
+                "mode": "expression",
+                "value": "{{ $json.username }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "not-handled-yet",
+      "name": "Not handled yet",
+      "type": "kilasflow.removeDuplicates",
+      "typeVersion": 1,
+      "position": {
+        "x": 1320,
+        "y": 100
+      },
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeys",
+        "dedupeValue": {
+          "mode": "expression",
+          "value": "{{ $json.comment.id }}"
+        },
+        "scope": "node"
+      }
+    },
+    {
+      "id": "think-of-an-answer",
+      "name": "Think of an answer",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 1540,
+        "y": 106
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "Comment from @{{ $json.comment.username }}: {{ $json.comment.text }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "You run the Instagram account of a shop. Facts about the shop:\n- Open every day from 8 am to 9 pm\n- Order through the link in the bio\n- Ships to the whole country\n\nIf the facts answer the comment, set needs_person to false and write a friendly reply of one sentence. If it is a complaint, or the facts do not cover it, set needs_person to true."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1474,
+        "y": 320
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 1672,
+        "y": 320
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\":\"object\",\"required\":[\"needs_person\",\"reply\"],\"properties\":{\"needs_person\":{\"type\":\"boolean\"},\"reply\":{\"type\":\"string\"}}}"
+      }
+    },
+    {
+      "id": "needs-a-person",
+      "name": "Needs a person?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 1857,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.output.needs_person }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tell-a-person",
+      "name": "Tell a person",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 2077,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "A comment needs a person\n@{{ $('Not handled yet').item.json.comment.username }}: {{ $('Not handled yet').item.json.comment.text }}\n{{ $('Not handled yet').item.json.permalink }}"
+        }
+      }
+    },
+    {
+      "id": "reply-to-comment",
+      "name": "Reply to comment",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 2077,
+        "y": 200
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": {
+          "mode": "expression",
+          "value": "{{ $('Not handled yet').item.json.comment.id }}"
+        },
+        "edge": "replies",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ $json.output.reply }}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Reply to Instagram comments with AI\nAI answers new comments from the facts about your shop. Hard questions go to a person in Telegram.\n\n**Choose credentials:**\n- Facebook Graph API: Get latest posts, Reply to comment\n- OpenAI: AI model\n- Telegram: Tell a person\n\n**Fill in:**\n- Get latest posts: Instagram business account ID\n- Tell a person: the Telegram chat ID of whoever answers",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-15-minutes",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "get-latest-posts",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-latest-posts",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "one-per-post",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "one-per-post",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "has-comments",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "has-comments",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "one-per-comment",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "one-per-comment",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "not-our-own",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "not-our-own",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "not-handled-yet",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "not-handled-yet",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "think-of-an-answer",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "think-of-an-answer",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "think-of-an-answer",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "main",
+      "source": {
+        "nodeId": "think-of-an-answer",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "needs-a-person",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c11",
+      "kind": "main",
+      "source": {
+        "nodeId": "needs-a-person",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "tell-a-person",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c12",
+      "kind": "main",
+      "source": {
+        "nodeId": "needs-a-person",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "reply-to-comment",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

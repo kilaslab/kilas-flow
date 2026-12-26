@@ -27,6 +27,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -189,6 +190,13 @@ func newHarnessOn(t *testing.T, db *database.DB, tenant repository.TenantScope) 
 	return newHarnessConfigured(t, db, tenant, nil)
 }
 
+// testReadMemory is what a test's server has for reading runs with much data,
+// and decodedCopies how much of it each byte of such a run is counted as.
+const (
+	testReadMemory = 64 << 20
+	decodedCopies  = 6
+)
+
 // newHarnessConfigured is newHarnessOn with the engine's dependencies
 // adjusted by configure before the service is built.
 func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.TenantScope, configure func(*engine.ServiceDeps)) harness {
@@ -229,7 +237,7 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 	deps := engine.ServiceDeps{
 		Executions: executions, Catalog: registry, Runner: engine.NewRunner(executors),
 		Credentials: credentialStore, WorkerID: "webhook-test", DefaultTimeout: 5 * time.Second,
-		Events: broker,
+		Events: broker, Memory: runmemory.New(testReadMemory, false),
 	}
 	if configure != nil {
 		configure(&deps)
@@ -251,7 +259,8 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 
 	return harness{
 		handler: webhook.NewHandler(workflows, runner, credentialStore, broker, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: 2 * time.Second}).
-			WithTriggers(triggers),
+			WithTriggers(triggers).
+			WithEndpointAnswers(repository.NewEndpointAnswerStore(db.DB), 0),
 		workflows:   workflows,
 		credentials: credentialStore,
 		runtime:     runtime,

@@ -88,7 +88,8 @@ This is `pack.json`:
 }
 ```
 
-- **Resources and operations** become two pickers in the node, one after the other.
+- **Resources and operations** become two pickers in the node, one after the other. A
+  picker with a single choice, like both of this example's, isn't shown.
 - **A parameter** is a field of the node. `resources` and `operations` say when it is
   shown.
 - **`sends`** puts each parameter into the request.
@@ -100,8 +101,9 @@ $ nodepackgen validate ./packs/acme
 nodepackgen: packs are valid
 ```
 
-This lists every problem at once, with the same rules as the server. Run it after each
-edit. On the server's own machine, `kilasflow pack validate` [checks a pack
+This lists every problem at once, with the same rules as the server. A `warning` does not
+fail it: a credential type that this pack does not declare may come from another pack. Run
+it after each edit. On the server's own machine, `kilasflow pack validate` [checks a pack
 too](/reference/cli/#kilasflow-pack-validate).
 
 ## Step 3: Add an operation
@@ -388,7 +390,8 @@ For a list that the author fills in, such as the questions of a form, use a
 }
 ```
 
-`visibleWhen` shows a field only for some rows. The value is
+A field can have `loadOptions` like a parameter, for a list such as your customer's
+products. `visibleWhen` shows a field only for some rows. The value is
 `{"questions": [{"text": "…", "type": "text"}]}`. If your API wants another shape, change it
 in `sends`:
 
@@ -449,7 +452,8 @@ node "Send": POST /sendMessage returned 422 (resource message, operation sendMes
 ```
 
 The text comes from `description`, `error_description`, `message`, `detail` or `error` in
-the JSON body, or in an object under `error`. The first one found is used.
+the JSON body, or in an object under `error`. The first one found is used. The run
+history shows only that text, and the rest under Technical detail.
 
 ## An operation that waits for the answer
 

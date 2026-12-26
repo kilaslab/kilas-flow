@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "name": "Telegram voice notes to Google Tasks",
+  "nodes": [
+    {
+      "id": "voice-message",
+      "name": "Voice message",
+      "type": "kilasflow.telegramTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "path": "voice-note"
+      }
+    },
+    {
+      "id": "has-a-recording",
+      "name": "Has a recording?",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.message.voice?.file_id ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "download-recording",
+      "name": "Download recording",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "file",
+        "operation": "get",
+        "fileId": {
+          "mode": "expression",
+          "value": "{{ $json.message.voice.file_id }}"
+        }
+      }
+    },
+    {
+      "id": "turn-into-text",
+      "name": "Turn into text",
+      "type": "kilasflow.openAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "whisper-1"
+        },
+        "binaryInput": "data"
+      }
+    },
+    {
+      "id": "find-the-task",
+      "name": "Find the task",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Today is ' + $now.toFormat('yyyy-MM-dd') + '.\\n\\n' + $json.text }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Find one task in this note. Give it a short title that starts with a verb, in the language of the note. Write the due date as yyyy-MM-dd, or an empty text if none is mentioned."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 836,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 1012,
+        "y": 220
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\": \"object\", \"required\": [\"title\", \"due\"], \"properties\": {\"title\": {\"type\": \"string\"}, \"due\": {\"type\": \"string\"}}}"
+      }
+    },
+    {
+      "id": "add-task",
+      "name": "Add task",
+      "type": "kilasflow.googleTasks",
+      "typeVersion": 1,
+      "position": {
+        "x": 1166,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "task",
+        "operation": "create",
+        "task": "@default",
+        "title": {
+          "mode": "expression",
+          "value": "{{ $json.output.title }}"
+        },
+        "additionalFields": {
+          "notes": {
+            "mode": "expression",
+            "value": "{{ $('Turn into text').item.json.text }}"
+          },
+          "dueDate": {
+            "mode": "expression",
+            "value": "{{ $json.output.due }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "confirm",
+      "name": "Confirm",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1386,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": {
+          "mode": "expression",
+          "value": "{{ $('Voice message').item.json.message.chat.id }}"
+        },
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Task added: ' + $('Find the task').item.json.output.title + ($('Find the task').item.json.output.due ? '\\nDue ' + $('Find the task').item.json.output.due : '') }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -228
+      },
+      "parameters": {
+        "content": "## Telegram voice notes to Google Tasks\nSend your bot a voice note. AI writes it down, finds the task and the date, and adds it to Google Tasks.\n\n**Choose credentials:**\n- Telegram: Voice message, Download recording, Confirm\n- OpenAI: Turn into text, AI model\n- Google Tasks: Add task",
+        "width": 460,
+        "height": 172,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "voice-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "has-a-recording",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "has-a-recording",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "download-recording",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "download-recording",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "turn-into-text",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "turn-into-text",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "find-the-task",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "find-the-task",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "find-the-task",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "find-the-task",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "add-task",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-task",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "confirm",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

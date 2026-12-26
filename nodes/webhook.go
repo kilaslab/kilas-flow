@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
 	"net/http"
 	"sort"
@@ -12,10 +13,14 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -47,7 +52,10 @@ const (
 	FormFieldDate     = "date"
 	FormFieldDropdown = "dropdown"
 	FormFieldTextarea = "textarea"
-	FormFieldFile     = "file"
+	// FormFieldUpload hands its files to the workflow as files. FormFieldFile
+	// is the older one, a file inside the item in base64.
+	FormFieldUpload = "upload"
+	FormFieldFile   = "file"
 )
 
 // Webhook authentication modes.
@@ -121,6 +129,9 @@ const (
 	RespondWithRedirect          = "redirect"
 	RespondWithBinary            = "binary"
 	RespondWithJWT               = "jwt"
+	// RespondWithEventStream keeps the caller connected to a channel that Send
+	// Event nodes publish to. KilasFlow's own; n8n has no such choice.
+	RespondWithEventStream = "eventStream"
 )
 
 // Where a binary response finds its file, using n8n's names: the item's only
@@ -164,7 +175,7 @@ func webhookTrigger() node.Definition {
 				Description: "A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label.",
 			},
 			{
-				Key: "deliveryIdHeader", Label: "Delivery ID Header", Kind: node.PropertyString,
+				Key: "deliveryIdHeader", Label: "Delivery ID header", Kind: node.PropertyString,
 				Description: "Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request.",
 			},
 			{
@@ -180,7 +191,7 @@ func webhookTrigger() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "multipleMethods", Equals: false}},
 			},
 			{
-				Key: "multipleMethods", Label: "Allow Multiple HTTP Methods", Kind: node.PropertyBoolean, Default: false,
+				Key: "multipleMethods", Label: "Allow multiple HTTP methods", Kind: node.PropertyBoolean, Default: false,
 				Description: "Answer several methods on one endpoint.",
 			},
 			{
@@ -233,42 +244,52 @@ func webhookTrigger() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "responseCode", Label: "Response Code", Kind: node.PropertyNumber,
+						Key: "responseCode", Label: "Response code", Kind: node.PropertyNumber,
 						Description: "The status the caller is answered with.",
 					},
 					{
-						Key: "responseData", Label: "Response Data", Kind: node.PropertyString,
+						Key: "responseData", Label: "Response data", Kind: node.PropertyString,
 						Description: "A custom acknowledgement body, sent instead of the default message.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
 					},
 					{
-						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
-						Description: "Headers added to the acknowledgement.",
+						Key: "responseHeaders", Label: "Response headers", Kind: node.PropertyKeyValue,
+						Description: "Headers for the answers of the workflow. A Respond to Webhook node that sets the same header wins.",
+						TypeOptions: &node.TypeOptions{RepeatedNames: true},
 					},
 					{
-						Key: "noResponseBody", Label: "No Response Body", Kind: node.PropertyBoolean, Default: false,
+						Key: "noResponseBody", Label: "No response body", Kind: node.PropertyBoolean, Default: false,
 						Description: "Acknowledge with the status and no body at all.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
 					},
 					{
-						Key: "allowedOrigins", Label: "Allowed Origins (CORS)", Kind: node.PropertyString, Default: "*",
+						Key: "allowedOrigins", Label: "Allowed origins (CORS)", Kind: node.PropertyString, Default: "*",
 						Description: "Comma-separated origins allowed to call this endpoint from a browser. `*` accepts any.",
 					},
 					{
-						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
+						Key: "ipWhitelist", Label: "IP allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to call this endpoint. " +
 							"Empty accepts every caller. The check uses the connection's own peer address and " +
 							"deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list " +
 							"should also be enforced there.",
 					},
 					{
-						Key: "ignoreBots", Label: "Ignore Bots", Kind: node.PropertyBoolean, Default: false,
+						Key: "ignoreBots", Label: "Ignore bots", Kind: node.PropertyBoolean, Default: false,
 						Description: "Deliveries whose User-Agent names a crawler are acknowledged and not run.",
 					},
 					{
-						Key: "rawBody", Label: "Raw Body", Kind: node.PropertyBoolean, Default: false,
+						Key: "rawBody", Label: "Raw body", Kind: node.PropertyBoolean, Default: false,
 						Description: "Send the acknowledgement with the body exactly as configured rather than as JSON.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
+					},
+					{
+						Key: "receiveFiles", Label: "Receive files", Kind: node.PropertyBoolean, Default: false,
+						Description: "Hand a file in the request to the workflow as a file, in the binary property named after its form field, " +
+							"or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64.",
+					},
+					{
+						Key: "binaryPropertyName", Label: "File property prefix", Kind: node.PropertyString,
+						Description: "With Receive files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields.",
 					},
 				},
 			},
@@ -306,7 +327,19 @@ func respondToWebhookNode() node.Definition {
 					{Label: "No data", Value: RespondWithNoData},
 					{Label: "Redirect", Value: RespondWithRedirect},
 					{Label: "Binary file", Value: RespondWithBinary},
+					{Label: "Event stream", Value: RespondWithEventStream},
 				},
+			},
+			{
+				Key: "channel", Label: "Channel", Kind: node.PropertyString,
+				Description: "What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. " +
+					"Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
+			},
+			{
+				Key: "firstEvent", Label: "First event", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+				Description: "Text or JSON sent as soon as the connection is open. Empty sends nothing.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
 			{
@@ -345,7 +378,11 @@ func respondToWebhookNode() node.Definition {
 					{Key: "responseDataSource", Equals: ResponseDataSourceSet},
 				},
 			},
-			{Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue},
+			{
+				Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue,
+				Description: "Headers of the answer. A name on two rows is sent twice, as two cookies need.",
+				TypeOptions: &node.TypeOptions{RepeatedNames: true},
+			},
 			{
 				Key: "responseKey", Label: "Response key", Kind: node.PropertyString,
 				Description: "Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than " +
@@ -403,10 +440,10 @@ func formTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Required: true, Default: "Form",
+				Key: "formTitle", Label: "Form title", Kind: node.PropertyString, Required: true, Default: "Form",
 			},
 			{
-				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
+				Key: "formDescription", Label: "Form description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page.",
 			},
 			fields,
@@ -419,7 +456,7 @@ func formTrigger() node.Definition {
 				},
 			},
 			{
-				Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true,
+				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				Description: "Add a line naming KilasFlow under the form.",
 			},
 			{
@@ -429,16 +466,16 @@ func formTrigger() node.Definition {
 				Initial: map[string]any{"responseData": ""},
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "responseData", Label: "Thank-You Text", Kind: node.PropertyString,
+						Key: "responseData", Label: "Thank-you text", Kind: node.PropertyString,
 						TypeOptions: &node.TypeOptions{Rows: 2},
 						Description: "What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
 					},
 					{
-						Key: "allowedOrigins", Label: "Allowed Origins (CORS)", Kind: node.PropertyString, Default: "*",
+						Key: "allowedOrigins", Label: "Allowed origins (CORS)", Kind: node.PropertyString, Default: "*",
 					},
 					{
-						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
+						Key: "ipWhitelist", Label: "IP allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to open and submit this form.",
 					},
 				},
@@ -481,6 +518,9 @@ func formTrigger() node.Definition {
 func FormTriggerKind() webhook.TriggerKind {
 	return webhook.TriggerKind{
 		Shape: webhook.ShapeFormSubmission,
+		Files: func(binding repository.WebhookBinding) (webhook.FileNaming, bool) {
+			return webhook.FormFiles(webhook.FormFromParameters(binding.Parameters))
+		},
 		Page: &webhook.HostedPage{
 			Form: func(delivery webhook.Delivery) webhook.Form {
 				return webhook.FormFromParameters(delivery.Binding.Parameters)
@@ -560,20 +600,20 @@ func scheduleTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "rule", Label: "Trigger Rules", Kind: node.PropertyFixedCollection,
+				Key: "rule", Label: "Trigger rules", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
 					"Times are read in the workflow's timezone, or the server's default when it has none.",
 				Groups: []node.PropertyGroup{{
-					Key: "interval", Label: "Trigger Interval",
+					Key: "interval", Label: "Trigger interval",
 					Fields: scheduleIntervalFields(),
 				}},
 			},
 			{
 				Key: "cron", Label: "Cron expression (legacy)", Kind: node.PropertyString,
-				Description: "Kept for workflows saved before Trigger Rules existed. It is used only when no " +
-					"rule is set; add a Custom (Cron) interval instead.",
+				Description: "Kept for workflows saved before Trigger rules existed. It is used only when no " +
+					"rule is set; add a Custom (cron) interval instead.",
 				// Shown only where a workflow has one: nothing new is written here.
 				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "cron", Operator: property.OperatorExists}}},
 			},
@@ -685,6 +725,13 @@ func validateRespondConfiguration(node workflow.Node) error {
 		if statementText(node.Parameters, "redirectURL") == "" {
 			return fmt.Errorf("a redirect response needs a URL to redirect to")
 		}
+	case RespondWithEventStream:
+		if err := validateChannel(node.Parameters["channel"]); err != nil {
+			return err
+		}
+		if code := int(numberValue(node.Parameters["responseCode"])); !expression.IsExpression(node.Parameters["responseCode"]) && code != 0 && code != http.StatusOK {
+			return errEventStreamStatus
+		}
 	case RespondWithBinary:
 		switch source := textParameter(node.Parameters, "responseDataSource"); source {
 		case "", ResponseDataSourceAutomatic:
@@ -732,7 +779,7 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 	}
 	return []node.PropertyDefinition{
 		{
-			Key: "field", Label: "Trigger Interval", Kind: node.PropertyOptions, Default: scheduler.FieldDays,
+			Key: "field", Label: "Trigger interval", Kind: node.PropertyOptions, Default: scheduler.FieldDays,
 			Options: []node.PropertyOption{
 				{Label: "Seconds", Value: scheduler.FieldSeconds},
 				{Label: "Minutes", Value: scheduler.FieldMinutes},
@@ -740,42 +787,42 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 				{Label: "Days", Value: scheduler.FieldDays},
 				{Label: "Weeks", Value: scheduler.FieldWeeks},
 				{Label: "Months", Value: scheduler.FieldMonths},
-				{Label: "Custom (Cron)", Value: scheduler.FieldCronExpression},
+				{Label: "Custom (cron)", Value: scheduler.FieldCronExpression},
 			},
 		},
 		{
-			Key: "secondsInterval", Label: "Seconds Between Triggers", Kind: node.PropertyNumber, Default: 30,
+			Key: "secondsInterval", Label: "Seconds between triggers", Kind: node.PropertyNumber, Default: 30,
 			Description: "This server looks for due schedules every " + scheduler.TickResolution.String() +
 				", so an interval shorter than that fires once per check rather than more often.",
 			VisibleWhen: shownFor(scheduler.FieldSeconds),
 		},
 		{
-			Key: "minutesInterval", Label: "Minutes Between Triggers", Kind: node.PropertyNumber, Default: 5,
+			Key: "minutesInterval", Label: "Minutes between triggers", Kind: node.PropertyNumber, Default: 5,
 			VisibleWhen: shownFor(scheduler.FieldMinutes),
 		},
 		{
-			Key: "hoursInterval", Label: "Hours Between Triggers", Kind: node.PropertyNumber, Default: 1,
+			Key: "hoursInterval", Label: "Hours between triggers", Kind: node.PropertyNumber, Default: 1,
 			VisibleWhen: shownFor(scheduler.FieldHours),
 		},
 		{
-			Key: "daysInterval", Label: "Days Between Triggers", Kind: node.PropertyNumber, Default: 1,
+			Key: "daysInterval", Label: "Days between triggers", Kind: node.PropertyNumber, Default: 1,
 			VisibleWhen: shownFor(scheduler.FieldDays),
 		},
 		{
-			Key: "weeksInterval", Label: "Weeks Between Triggers", Kind: node.PropertyNumber, Default: 1,
+			Key: "weeksInterval", Label: "Weeks between triggers", Kind: node.PropertyNumber, Default: 1,
 			VisibleWhen: shownFor(scheduler.FieldWeeks),
 		},
 		{
-			Key: "monthsInterval", Label: "Months Between Triggers", Kind: node.PropertyNumber, Default: 1,
+			Key: "monthsInterval", Label: "Months between triggers", Kind: node.PropertyNumber, Default: 1,
 			VisibleWhen: shownFor(scheduler.FieldMonths),
 		},
 		{
-			Key: "triggerAtDayOfMonth", Label: "Trigger at Day of Month", Kind: node.PropertyNumber, Default: 1,
+			Key: "triggerAtDayOfMonth", Label: "Trigger at day of month", Kind: node.PropertyNumber, Default: 1,
 			Description: "1 to 31. A month without that day is skipped rather than moved.",
 			VisibleWhen: shownFor(scheduler.FieldMonths),
 		},
 		{
-			Key: "triggerAtDay", Label: "Trigger on Weekdays", Kind: node.PropertyMultiOptions, Default: []any{float64(0)},
+			Key: "triggerAtDay", Label: "Trigger on weekdays", Kind: node.PropertyMultiOptions, Default: []any{float64(0)},
 			Options: []node.PropertyOption{
 				{Label: "Sunday", Value: "0"}, {Label: "Monday", Value: "1"}, {Label: "Tuesday", Value: "2"},
 				{Label: "Wednesday", Value: "3"}, {Label: "Thursday", Value: "4"}, {Label: "Friday", Value: "5"},
@@ -784,12 +831,12 @@ func scheduleIntervalFields() []node.PropertyDefinition {
 			VisibleWhen: shownFor(scheduler.FieldWeeks),
 		},
 		{
-			Key: "triggerAtHour", Label: "Trigger at Hour", Kind: node.PropertyNumber, Default: 0,
+			Key: "triggerAtHour", Label: "Trigger at hour", Kind: node.PropertyNumber, Default: 0,
 			Description: "0 to 23, in the workflow's timezone.",
 			VisibleWhen: shownFor(scheduler.FieldDays, scheduler.FieldWeeks, scheduler.FieldMonths),
 		},
 		{
-			Key: "triggerAtMinute", Label: "Trigger at Minute", Kind: node.PropertyNumber, Default: 0,
+			Key: "triggerAtMinute", Label: "Trigger at minute", Kind: node.PropertyNumber, Default: 0,
 			Description: "0 to 59.",
 			VisibleWhen: shownFor(scheduler.FieldHours, scheduler.FieldDays, scheduler.FieldWeeks, scheduler.FieldMonths),
 		},
@@ -826,11 +873,59 @@ func textParameter(parameters map[string]any, key string) string {
 
 // executeWebhook emits the inbound request as the trigger item. The payload was
 // already assembled and redacted at the HTTP boundary.
-func executeWebhook(ctx context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+func executeWebhook(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return workflow.NodeOutput{{request.Input}}, nil
+	item, err := requestItem(ir, request)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return workflow.NodeOutput{{item}}, nil
+}
+
+// webhookFiles is whether a webhook's author asked for files as files, and the
+// prefix they are named with. n8n's Webhook always does; one saved here before
+// the option existed reads them from the body, in base64.
+func webhookFiles(binding repository.WebhookBinding) (webhook.FileNaming, bool) {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	receives, _ := options["receiveFiles"].(bool)
+	prefix, _ := options["binaryPropertyName"].(string)
+	return webhook.FileNaming{Prefix: strings.TrimSpace(prefix)}, receives
+}
+
+// requestItem puts the files a request brought on its item, when it brought any.
+// The boundary stored them under this execution before it queued it and the
+// input names them, as for a chat message (see chatTriggerItem). Only a run the
+// boundary queued, or a retry of one, names files this way.
+func requestItem(ir workflow.IRNode, request engine.Request) (workflow.Item, error) {
+	raw, present := request.Input.JSON[chatfiles.RequestKey]
+	if !present || (ir.Type != WebhookNodeType && ir.Type != APIEndpointNodeType && ir.Type != FormTriggerNodeType) ||
+		request.Execution.Mode != string(execution.TriggerWebhook) {
+		return request.Input, nil
+	}
+	entries, isList := raw.([]any)
+	if !isList {
+		return workflow.Item{}, fmt.Errorf("the request's files arrived in a shape this trigger cannot read")
+	}
+	if request.Binaries == nil {
+		return workflow.Item{}, fmt.Errorf("this server has no binary storage (binary.root), so the files sent with this request cannot be read")
+	}
+	fields := maps.Clone(request.Input.JSON)
+	delete(fields, chatfiles.RequestKey)
+	binaries := make(map[string]workflow.BinaryRef, len(entries))
+	for index, entry := range entries {
+		file, ok := chatfiles.Read(entry)
+		if !ok || file.ID == "" || file.Property == "" {
+			return workflow.Item{}, fmt.Errorf("file %d of the request could not be read", index+1)
+		}
+		reference, err := chatFileReference(request.Binaries, file)
+		if err != nil {
+			return workflow.Item{}, fmt.Errorf("file %d of the request: %w", index+1, err)
+		}
+		binaries[file.Property] = reference
+	}
+	return workflow.Item{JSON: fields, Binary: binaries}, nil
 }
 
 // executeSchedule emits the scheduled fire time as the trigger item.
@@ -878,14 +973,19 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		if code < 100 || code > 599 {
 			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
-		headers := map[string]any{}
-		for key, value := range mapValue(parameters["responseHeaders"]) {
-			headers[key] = textValue(value, "")
-		}
+		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 
-		var body string
+		var body, channel string
 		var file *workflow.BinaryRef
-		if with == RespondWithBinary {
+		if with == RespondWithEventStream {
+			// The first event is the answer's body, so that whoever reads the
+			// answer without staying connected still gets it.
+			if index == 0 {
+				if channel, body, err = respondStream(parameters, code); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+			}
+		} else if with == RespondWithBinary {
 			// Only the first item answers, so only its file is looked for: a
 			// later item without one must not fail a response it takes no
 			// part in.
@@ -905,6 +1005,13 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			if with == RespondWithRedirect {
+				// Under any spelling: the redirect's own address is the answer,
+				// not one the header list names in lower case.
+				for name := range headers {
+					if strings.EqualFold(name, "Location") {
+						delete(headers, name)
+					}
+				}
 				headers["Location"] = textValue(parameters["redirectURL"], "")
 			}
 			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
@@ -921,12 +1028,21 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// The first item's response is the one the caller receives, which is
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
+			if err := holdAnswer(ctx, len(body)); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
 			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
+			if len(repeated) > 0 {
+				response[webhook.RepeatedHeadersKey] = repeated
+			}
 			if file != nil {
 				// The reference, never the bytes: this detail is persisted with
 				// the node's trace row and relayed as an event, and the HTTP
 				// boundary streams the contents from the binary store itself.
 				response["binary"] = file
+			}
+			if channel != "" {
+				response["channel"] = channel
 			}
 			detail, err := json.Marshal(response)
 			if err != nil {
@@ -942,6 +1058,97 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		}
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// largeAnswer is from how much text on an answer is asked for.
+const largeAnswer = 256 << 10
+
+// holdAnswer asks for the memory of a large answer: the run has it as its
+// response until it is written, beside the one the caller is sent.
+func holdAnswer(ctx context.Context, size int) error {
+	if size < largeAnswer {
+		return nil
+	}
+	account, bytes := runmemory.From(ctx), int64(size)
+	return account.Need(ctx, runmemory.Ask{Data: 2 * bytes, Save: account.Saving(0, bytes)})
+}
+
+// respondHeaders reads the node's header list: one value of every name, and
+// all the values of each name that is sent several times.
+//
+// A name is given twice as a list under it, which is how the editor and the n8n
+// importer store it, or under two spellings. Whether a value is such a list is
+// read from what the author saved, texts and expressions: an expression that
+// comes out as a list, and a list of numbers or objects, have always been sent as
+// their JSON text, and still are. Set-Cookie is the exception, because JSON text
+// is no cookie: there a list is one cookie each, and an empty value none.
+func respondHeaders(saved, resolved map[string]any) (headers map[string]any, repeated map[string][]string) {
+	headers = map[string]any{}
+	values, spelled := map[string][]string{}, map[string]string{}
+	names := make([]string, 0, len(resolved))
+	for name := range resolved {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(name)
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = name
+		}
+		list, isList := resolved[name].([]any)
+		if canonical == "Set-Cookie" {
+			values[canonical] = append(values[canonical], cookieTexts(resolved[name])...)
+			continue
+		}
+		if !isList || !listsValues(saved[name]) {
+			list = []any{resolved[name]}
+		}
+		for _, value := range list {
+			values[canonical] = append(values[canonical], textValue(value, ""))
+		}
+	}
+	for canonical, list := range values {
+		if len(list) == 0 {
+			continue
+		}
+		name := spelled[canonical]
+		headers[name] = list[len(list)-1]
+		if len(list) > 1 && !webhook.SentOnce(name) {
+			if repeated == nil {
+				repeated = map[string][]string{}
+			}
+			repeated[name] = list
+		}
+	}
+	return headers, repeated
+}
+
+// listsValues reports whether a saved header value is several values: a list of
+// texts and expressions, which is what a name on several rows is stored as.
+func listsValues(saved any) bool {
+	list, _ := saved.([]any)
+	for _, value := range list {
+		if _, text := value.(string); !text && !expression.IsExpression(value) {
+			return false
+		}
+	}
+	return len(list) > 0
+}
+
+// cookieTexts are the cookies in a Set-Cookie value: one, or a list, where a row
+// may itself come out as a list.
+func cookieTexts(value any) []string {
+	if list, isList := value.([]any); isList {
+		var cookies []string
+		for _, item := range list {
+			cookies = append(cookies, cookieTexts(item)...)
+		}
+		return cookies
+	}
+	if text := textValue(value, ""); strings.TrimSpace(text) != "" {
+		return []string{text}
+	}
+	return nil
 }
 
 // wrapResponseKey wraps a JSON response under the key the node names.

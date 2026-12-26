@@ -38,7 +38,8 @@ applied whole after the other, and the last one wins.
   can't.
 - **Row limits.** Two runs can each see room for one more row, so a table can end up slightly over
   [its limit](/guides/data-tables/). The two safe upserts can't.
-- **Steps you put together**, such as Get, then Set, then Update.
+- **Steps you put together**, such as Get, then Set, then Update. [Transactions](/guides/transactions/)
+  don't cover data tables.
 
 ## Unique columns
 

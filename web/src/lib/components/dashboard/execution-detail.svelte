@@ -23,10 +23,11 @@
 	import { isFinishedStatus } from '#lib/dashboard/execution-list.js';
 	import { exactly } from '#lib/dashboard/when.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { executionDurationMs, formatDuration, formatTimestamp, statusLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * One run: its header (status, timings, Stop, Retry, Delete, Debug in
@@ -53,7 +54,7 @@
 	} = $props();
 	const pane = $derived(variant === 'pane');
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId, () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId, () => SHOWN_RUN, () => ({
 		query: {
 			select: (response) => {
 				if (response.status !== 200) throw new Error(m.executions_unexpected_execution());
@@ -165,6 +166,13 @@
 
 	const liveStatus = $derived(latestExecutionStatus(live.events));
 	const status = $derived(liveStatus ?? execution.data?.status ?? 'queued');
+	const startedOver = $derived(live.events.findLast(startsOver));
+	const forMemory = $derived(startedOver && waitsForMemory(startedOver) && status === 'queued');
+	// The trace that was fetched still has what the run did before that.
+	const startedOverAt = $derived(startedOver?.id);
+	$effect(() => {
+		if (startedOverAt !== undefined) untrack(() => void execution.refetch());
+	});
 	// Who queued a manual run or a retry, or which workflow started this one in
 	// the background; other trigger-started runs name nobody.
 	const runActor = $derived(actorName(execution.data?.actorKind, execution.data?.actorLabel));
@@ -255,7 +263,7 @@
 						</div>
 						<div class="flex gap-1">
 							<dt>{m.executions_trigger()}</dt>
-							<dd class="text-foreground">{statusLabel(execution.data.trigger)}{#if runActor} · {#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
+							<dd class="text-foreground">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
 						</div>
 					</dl>
 					{#if execution.data.draft}<span>{m.executions_draft_run()}</span>{/if}
@@ -277,7 +285,7 @@
 						<Copy aria-hidden="true" class="size-3.5 shrink-0" />
 					</button>
 				</div>
-				<!-- What an Execution Data node saved on the run, each pair a link
+				<!-- The labels of the run, each pair a link
 				     to the other runs tagged with it. -->
 				{#if execution.data.customData && Object.keys(execution.data.customData).length > 0}
 					<div class="mt-2"><ExecutionCustomData data={execution.data.customData} linked /></div>
@@ -309,6 +317,9 @@
 			</div>
 		</div>
 
+		{#if forMemory}
+			<p class="rounded-xl border border-border bg-muted/40 p-4 text-sm" role="status" data-testid="waiting-memory">{m.executions_waiting_memory()}</p>
+		{/if}
 		{#if status === 'waiting'}
 			{#if waiting.kind === 'question'}
 				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4" data-testid="waiting-question">

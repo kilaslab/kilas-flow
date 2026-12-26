@@ -104,19 +104,20 @@ origin may frame the dashboard.
 
 [Roles](/operate/deployment/#roles) says when to split the API from the workers. Each
 process keeps its own database connections: `execution.max_concurrent` plus 5, at least 4
-and at most 50. `database.max_open_conns` sets another number.
+and at most 50. `database.max_open_conns` sets another number. Beside them it listens for
+news on 2 more, and a `both` process on 4.
 
 | Processes | `execution.max_concurrent` | Connections each | In total |
 | --- | --- | ---: | ---: |
-| 1 `both` | 10 (default) | 15 | 15 |
-| 1 `api`, 2 `worker` | 10 | 15 | 45 |
-| 1 `api`, 4 `worker` | 10 | 15 | 75 |
-| 1 `api`, 4 `worker`, `max_open_conns=10` | 10 | 10 | 50 |
+| 1 `both` | 10 (default) | 19 | 19 |
+| 1 `api`, 2 `worker` | 10 | 17 | 51 |
+| 1 `api`, 4 `worker` | 10 | 17 | 85 |
+| 1 `api`, 4 `worker`, `max_open_conns=10` | 10 | 12 | 60 |
 
 PostgreSQL allows 100 connections by default (`max_connections`), and your app uses them
 too. Add everything up before you add workers.
 
-Workflows that query PostgreSQL open connections of their own, up to
+Workflows that query PostgreSQL or MySQL open connections of their own, up to
 `sql.pool_connections` (default 10) for each credential in each process. Count those as
 well if a credential points at the same server.
 
@@ -140,6 +141,7 @@ the others:
 | `ratelimit.run_per_minute` | 120 | Runs, retries and tool calls over the API get `429` |
 | `ratelimit.events_per_minute` | 600 | Published events get `429` |
 | `execution.max_queued_per_tenant` | 10,000 | Deliveries and tool calls get `429` until the queue shrinks |
+| `execution.max_consumers_per_tenant` | 50 | Further [message queue](/guides/message-queues/) triggers wait |
 | `ai.max_memory_messages_per_tenant` | 100,000 | The customer's oldest agent conversations are deleted |
 
 All of them count for each tenant. With several `api` or `both` processes, set
@@ -157,7 +159,7 @@ Two nodes need attention:
 
 - **Redis Chat Memory** uses the session key as the Redis key. Customers who share a Redis
   database can read each other's conversations. Give each customer a database or an ACL
-  user of their own, and put a prefix in the Session Key.
+  user of their own, and put a prefix in the Session key.
 - **Community nodes** run in the [JavaScript sidecar](/operate/javascript-sidecar/), with
   one Node.js process for each tenant and `sidecar.max_processes` (default 16) at once. The
   next one waits. It is off by default.

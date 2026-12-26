@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,7 +133,7 @@ func (helpers *codeHelpers) HTTPRequest(ctx context.Context, described jsrun.HTT
 		limit = safehttp.DefaultPolicy().MaxResponseBytes
 	}
 	limit = min(limit, jsrun.MaxFileBytes)
-	contents, truncated, err := safehttp.Policy{MaxResponseBytes: limit}.ReadBody(response.Body)
+	contents, truncated, err := safehttp.Policy{MaxResponseBytes: limit}.ReadResponse(response)
 	if err != nil {
 		return jsrun.HTTPResponse{}, nil, fmt.Errorf("reading the response: %w", err)
 	}
@@ -213,7 +214,7 @@ func (helpers *codeHelpers) WriteFile(ctx context.Context, data []byte, fileName
 	}
 	media := strings.TrimSpace(mimeType)
 	if media == "" && path.Ext(name) != "" {
-		media = mediaType(mime.TypeByExtension(path.Ext(name)))
+		media = cmp.Or(mediaType(mime.TypeByExtension(path.Ext(name))), binary.TypeByName(name))
 	}
 	if media == "" {
 		if sniffed := mediaType(http.DetectContentType(data)); sniffed != "application/octet-stream" {

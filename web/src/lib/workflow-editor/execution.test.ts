@@ -334,7 +334,8 @@ describe('describeError', () => {
 	// The texts internal/routing/refusal_test.go holds the server to.
 	it.each([
 		['node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Send', 'This is a trial: nothing is sent.'],
-		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed']
+		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed'],
+		['node "Pay": POST /v1/messages/this chat/pay returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Pay', 'This is a trial: nothing is sent.']
 	])('leads with what the service said: %s', (message, node, sentence) => {
 		expect(describeError({ code: 'node.failed', message })).toEqual({ node, sentence });
 	});
@@ -360,6 +361,9 @@ describe('describeError', () => {
 		expect(describeError({ message: 'dial tcp: connection refused' })).toEqual({ sentence: 'dial tcp: connection refused' });
 		expect(describeError({ message: 'node "Get": response is not JSON: EOF' })).toEqual({ node: 'Get', sentence: 'response is not JSON: EOF' });
 		expect(describeError({ code: 'execution.timeout' })).toEqual({ sentence: 'execution.timeout' });
+		for (const written of ['HTTP call to the shop returned 500: ask Budi', 'A request to the warehouse returned 404: check the address', 'GET the invoice, it returned 404: ask Budi']) {
+			expect(describeError({ message: `node "Stop": ${written}` })).toEqual({ node: 'Stop', sentence: written });
+		}
 		expect(describeError(null).sentence).not.toBe('');
 	});
 });
@@ -370,8 +374,10 @@ describe('triggerLabel', () => {
 	it('names every recorded trigger in the reader language', () => {
 		expect(triggerLabel('hostEvent')).toBe('Host event');
 		expect(triggerLabel('subworkflow')).toBe('Sub-workflow');
+		expect(triggerLabel('queue')).toBe('Message queue');
 		setLocale('id');
 		expect(triggerLabel('schedule')).toBe('Jadwal');
+		expect(triggerLabel('queue')).toBe('Antrean pesan');
 	});
 
 	it('falls back to the capitalised token for a trigger this build does not know', () => {
@@ -604,6 +610,16 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 			nodeRun({ nodeId: 'loop-body', sequence: 6, status: 'skipped' })
 		]);
 		expect(views.get('loop-body')).toEqual({ status: 'succeeded', items: 3, runs: 2 });
+	});
+
+	it('counts the tries of a node that retries on failure as one run', () => {
+		// Each try has a row and a sequence of its own.
+		const views = nodeRunViews([node('call')], [set], [
+			nodeRun({ nodeId: 'call', sequence: 1, attempt: 1, status: 'failed' }),
+			nodeRun({ nodeId: 'call', sequence: 2, attempt: 2, status: 'failed' }),
+			nodeRun({ nodeId: 'call', sequence: 3, attempt: 3, output: [items(2)] })
+		]);
+		expect(views.get('call')).toEqual({ status: 'succeeded', items: 2, runs: 1 });
 	});
 
 	it('marks a node that only succeeded by continuing past a failure', () => {

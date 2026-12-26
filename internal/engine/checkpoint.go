@@ -22,8 +22,12 @@ import (
 // Version 3 is a checkpoint carrying Reenter. A binary that predates it would
 // complete the node with the answer itself, so an agent asked "may I refund
 // this?" would hand the approval on as its output; the bump makes it refuse.
+//
+// Version 4 is a large checkpoint, whatever it carries, written with each piece
+// of its data once (marshalShared).
 const (
-	checkpointVersion               = 3
+	checkpointVersion               = checkpointVersionShared
+	checkpointVersionReenter        = 3
 	checkpointVersionPartial        = 2
 	checkpointVersionWithoutPartial = 1
 )
@@ -64,7 +68,15 @@ type Checkpoint struct {
 	// Passes counts how often each poll's Wait has been reached, so a poll
 	// that suspends on every pass is still capped (see countPass). Nil in a
 	// checkpoint written before it existed, which starts the count afresh.
-	Passes      map[string]int                 `json:"passes,omitempty"`
+	Passes map[string]int `json:"passes,omitempty"`
+	// LastRun and Batches say which runs belong to the batch a Loop Over Items
+	// is on (runState), where branches meet in one. Nil in every other
+	// checkpoint, and in one written before they existed.
+	LastRun map[string]int            `json:"lastRun,omitempty"`
+	Batches map[string]map[string]int `json:"batches,omitempty"`
+	// Floors is runState's.
+	Floors map[string]int `json:"floors,omitempty"`
+
 	NodeOutputs map[string]map[string]any      `json:"nodeOutputs"`
 	NodeItems   map[string]expression.NodeItem `json:"nodeItems"`
 	// NodeState is the per-execution memory a node keeps between its own
@@ -114,6 +126,12 @@ type Checkpoint struct {
 	// far, which the row of the finished one shows too. Set beside Reenter
 	// when there is no Partial, which holds the same.
 	Captured *CapturedRun `json:"captured,omitempty"`
+	// StaticData is what the run changed in its workflow's static data and does
+	// not leave there: a manual or test run's own copy.
+	StaticData json.RawMessage `json:"staticData,omitempty"`
+	// taken is what the run asked for to read this one. What it holds of it is
+	// counted instead once it goes on.
+	taken int64
 }
 
 // CapturedRun is what a node run collects for its trace row while it runs.
@@ -139,6 +157,9 @@ type PartialOutput struct {
 	// never waited does.
 	Failed int    `json:"failed,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Retried counts the failed tries at them that have rows, which the rows of
+	// the items after Position count on from.
+	Retried int `json:"retried,omitempty"`
 	// Response and Console are what the row would have captured from those
 	// items: the first answer the node produced, and what it printed.
 	Response json.RawMessage `json:"response,omitempty"`
@@ -152,6 +173,8 @@ type PartialOutput struct {
 type PendingNode struct {
 	NodeID string             `json:"nodeId"`
 	Input  workflow.NodeInput `json:"input"`
+	// Back marks what a batch handed back to its loop.
+	Back bool `json:"back,omitempty"`
 }
 
 func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
@@ -160,9 +183,13 @@ func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 		checkpoint.Version = checkpointVersionPartial
 	}
 	if len(checkpoint.Reenter) > 0 {
-		checkpoint.Version = checkpointVersion
+		checkpoint.Version = checkpointVersionReenter
 	}
-	raw, err := json.Marshal(checkpoint)
+	write := func(checkpoint Checkpoint) ([]byte, error) { return json.Marshal(checkpoint) }
+	if checkpoint.large() {
+		write = marshalShared
+	}
+	raw, err := write(checkpoint)
 	if err != nil {
 		return nil, fmt.Errorf("encode wait checkpoint: %w", err)
 	}
@@ -171,25 +198,18 @@ func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 
 func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	var checkpoint Checkpoint
-	if err := json.Unmarshal(raw, &checkpoint); err != nil {
+	shared, rest, err := readShared(raw)
+	if err == nil {
+		err = decodeItems(rest, &checkpoint)
+	}
+	if err != nil {
 		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
-	if checkpoint.Version < checkpointVersionWithoutPartial || checkpoint.Version > checkpointVersion {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d is not supported", checkpoint.Version)
+	if err := checkCheckpoint(checkpoint.Version, checkpoint.SuspendNode, checkpoint.Partial != nil, len(checkpoint.Reenter) > 0); err != nil {
+		return Checkpoint{}, err
 	}
-	// A partial run is only ever written as version 2, with its input and its
-	// waiting position. A version-1 checkpoint carrying one has a shape this
-	// binary cannot resume from — resuming it would run the node over an empty
-	// input and let the pending remainder complete it a second time — so it is
-	// refused rather than read as far as it goes.
-	if checkpoint.Version == checkpointVersionWithoutPartial && checkpoint.Partial != nil {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", checkpoint.Version, checkpointVersionPartial)
-	}
-	if checkpoint.Version < checkpointVersion && len(checkpoint.Reenter) > 0 {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", checkpoint.Version, checkpointVersion)
-	}
-	if checkpoint.SuspendNode == "" {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint names no suspending node")
+	if err := checkpoint.withShared(shared); err != nil {
+		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
 	if checkpoint.Completed == nil {
 		checkpoint.Completed = map[string]workflow.NodeOutput{}
@@ -213,4 +233,68 @@ func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 		checkpoint.Output = map[string]workflow.NodeOutput{}
 	}
 	return checkpoint, nil
+}
+
+// checkCheckpoint refuses a checkpoint this binary cannot continue from.
+func checkCheckpoint(version int, suspendNode string, partial, reenter bool) error {
+	if version < checkpointVersionWithoutPartial || version > checkpointVersion {
+		return fmt.Errorf("wait checkpoint version %d is not supported", version)
+	}
+	// A partial run is only ever written as version 2, with its input and its
+	// waiting position. A version-1 checkpoint carrying one has a shape this
+	// binary cannot resume from — resuming it would run the node over an empty
+	// input and let the pending remainder complete it a second time — so it is
+	// refused rather than read as far as it goes.
+	if version == checkpointVersionWithoutPartial && partial {
+		return fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", version, checkpointVersionPartial)
+	}
+	if version < checkpointVersionReenter && reenter {
+		return fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", version, checkpointVersionReenter)
+	}
+	if suspendNode == "" {
+		return fmt.Errorf("wait checkpoint names no suspending node")
+	}
+	return nil
+}
+
+// checkpointHead is what a checkpoint says about its wait, without the data of
+// the run, which is nearly all of it. It is refused where the whole one is.
+type checkpointHead struct {
+	Version     int                `json:"version"`
+	SuspendNode string             `json:"suspendNode"`
+	Partial     present            `json:"partial"`
+	Reenter     present            `json:"reenter"`
+	Input       workflow.NodeInput `json:"input"`
+	// InputLeftOut is set in what shortCheckpoint makes of one with a large
+	// input.
+	InputLeftOut bool            `json:"inputLeftOut"`
+	ChatMessage  string          `json:"chatMessage"`
+	Page         json.RawMessage `json:"page"`
+}
+
+// present is whether a field is there and not null, whatever it holds.
+type present bool
+
+func (is *present) UnmarshalJSON(text []byte) error {
+	*is = string(text) != "null"
+	return nil
+}
+
+func readCheckpointHead(raw []byte) (checkpointHead, error) {
+	var head checkpointHead
+	shared, rest, err := readShared(raw)
+	if err == nil {
+		err = decodeItems(rest, &head)
+	}
+	if err != nil {
+		return checkpointHead{}, fmt.Errorf("decode wait checkpoint: %w", err)
+	}
+	if err := checkCheckpoint(head.Version, head.SuspendNode, bool(head.Partial), bool(head.Reenter)); err != nil {
+		return head, err
+	}
+	input := Checkpoint{Version: head.Version, Input: head.Input}
+	if err := input.withShared(shared); err != nil {
+		return checkpointHead{}, fmt.Errorf("decode wait checkpoint: %w", err)
+	}
+	return head, nil
 }

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -154,7 +153,7 @@ func (handler *Handler) allowCaller(w http.ResponseWriter, r *http.Request, bind
 // networkCaller names a caller by its network, for a limit that has no key to
 // count by.
 func networkCaller(r *http.Request) string {
-	return "ip:" + callerNetwork(peerAddress(r))
+	return "ip:" + ratelimit.CallerNetwork(peerAddress(r))
 }
 
 // openEndpoint reports whether binding is an API endpoint anyone may call. Its
@@ -199,36 +198,18 @@ func (handler *Handler) isChatMessage(r *http.Request, binding repository.Webhoo
 // lock every other visitor out. It runs before the tenant-wide allowance, so
 // a message it refuses spends none of the workspace's tokens. The page itself
 // is not counted: opening it sends no message, and it is still held to the
-// workspace's limit. A caller is its network (see callerNetwork), signed in
-// or not: a chat's callers are mostly people with no account here.
+// workspace's limit. A caller is its network (ratelimit.CallerNetwork), signed in or
+// not: a chat's callers are mostly people with no account here.
 func (handler *Handler) allowChatCaller(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding) bool {
 	limit := handler.limits.ChatCallerPerMinute
 	if limit <= 0 {
 		return true
 	}
-	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00ip:" + callerNetwork(peerAddress(r))))
+	sum := sha256.Sum256([]byte(binding.WorkflowID + "\x00" + binding.NodeID + "\x00ip:" + ratelimit.CallerNetwork(peerAddress(r))))
 	allowed, retryAfter, err := handler.strangerLimitStore(binding.TenantID).Spend(r.Context(), binding.TenantID, "chat:"+hex.EncodeToString(sum[:12]),
 		float64(limit), float64(limit)/time.Minute.Seconds(), time.Now())
 	return handler.answerLimit(w, binding, allowed, retryAfter, err,
 		"This chat allows "+strconv.Itoa(limit)+" messages a minute from each network; retry after the named delay.")
-}
-
-// callerNetwork is the address a per-caller limit counts by. An IPv4 address
-// counts alone. An IPv6 address counts by its /64: one subscriber is usually
-// handed a whole /64, so counting each address apart would give one caller
-// 2^64 allowances, and as many tracked buckets as it cares to fill. An IPv4
-// address written as IPv6 (::ffff:a.b.c.d) counts as the IPv4 address it is.
-// Anything that does not parse is counted as written.
-func callerNetwork(peer string) string {
-	address, err := netip.ParseAddr(peer)
-	if err != nil {
-		return peer
-	}
-	address = address.WithZone("").Unmap()
-	if address.Is4() {
-		return address.String()
-	}
-	return netip.PrefixFrom(address, 64).Masked().String()
 }
 
 // answerLimit writes the refusal for a limit that said no, in the shape the

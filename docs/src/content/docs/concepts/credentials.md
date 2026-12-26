@@ -48,8 +48,8 @@ Query, Custom or OAuth2, and fill in **Allowed hosts**.
 
 ## Connect an account
 
-Google, Microsoft, Slack, Reddit and generic OAuth2 credentials sign in through an app
-that you register with the provider. The steps are the same for each:
+Google, Microsoft, Slack, Reddit, Supabase and generic OAuth2 credentials sign in through
+an app that you register with the provider. The steps are the same for each:
 
 1. Set [`server.public_url`](/operate/configuration-reference/#serverpublic_url) to the
    address people open KilasFlow at. Providers accept a public `https` address. Google,
@@ -160,9 +160,9 @@ For any other provider, use *OAuth2 API* (`oAuth2Api`) with the provider's own U
 
 | Grant type | Use it when | How the token arrives |
 | --- | --- | --- |
-| Authorization Code | A person signs in | Press **Connect** |
+| Authorization code | A person signs in | Press **Connect** |
 | PKCE | A person signs in, and the client may have no secret | Press **Connect** |
-| Client Credentials | Nobody signs in | The server fetches it when first used |
+| Client credentials | Nobody signs in | The server fetches it when first used |
 
 The token goes out as `Authorization: Bearer …`. Fill in **Allowed hosts** with the API's
 host. The list does not cover the token request, so you need not add the sign-in host.
@@ -247,8 +247,35 @@ unless you set the header yourself.
 
 ### Supabase
 
-Paste the project URL and its service role key or a secret key (`sb_secret_…`). The key
-bypasses row-level security.
+For one project, use *Supabase* (`supabaseApi`). Paste the project URL and its service role key
+or a secret key (`sb_secret_…`).
+
+To work in every project of an account, use [Supabase OAuth2
+API](/reference/credential-types/#supabase-oauth2-api) (`supabaseOAuth2Api`). Only the Supabase node and
+its agent tool take it.
+
+1. In the Supabase dashboard, open your organization's settings, then **OAuth Apps**, and press
+   **Publish OAuth app**.
+2. Enter the redirect URL from the credential's form. Give the app **Read** access to **Projects**
+   and **Secrets**, and nothing else.
+3. Copy the client ID and secret into the credential, save it and press **Connect**. After you
+   change what the app may do, press **Reconnect**.
+4. In the Supabase node, set *Authentication* to **OAuth2** and choose the *Project*.
+
+The node reads the project's key from Supabase. It takes the secret key named `kilasflow`, then
+`default`, then the first secret key, then the legacy `service_role` key. It never creates one, so
+a project needs a key first. Name one `kilasflow` to be able to revoke it alone.
+
+:::caution[The key opens every table]
+Both credentials bypass row-level security. With a connected account, whoever edits a workflow
+that uses it can read and write every table of every project the account can see. In an embedded
+workspace, use `supabaseApi`.
+:::
+
+After you revoke the app in Supabase, KilasFlow can use a key it already read for up to five
+minutes. Delete the key itself to stop that at once.
+
+If `outbound.allowed_hosts` is set, add `api.supabase.com` and `<project>.supabase.co`.
 
 ### WhatsApp
 
@@ -284,11 +311,11 @@ anything that is not a regular file.
 
 **JWT Auth** signs and verifies tokens for the Webhook, the API Endpoint and the JWT node.
 
-- For tokens your own workflows make, set **Key Type** to Passphrase, **Algorithm** to
+- For tokens your own workflows make, set **Key type** to Passphrase, **Algorithm** to
   HS256, and **Secret** to at least 32 random characters. [Sign up and log
   in](/guides/sign-up-and-log-in/) builds a login with it.
-- To accept another system's tokens, set **Key Type** to PEM Key, paste its **Public Key**
-  and pick its algorithm. Signing takes the **Private Key** as well.
+- To accept another system's tokens, set **Key type** to PEM key, paste its **Public key**
+  and pick its algorithm. Signing takes the **Private key** as well.
 
 **HMAC Signature** checks requests to an API Endpoint. [HMAC
 signatures](/concepts/api-endpoints/#hmac-signatures) shows how a caller signs one.
@@ -311,8 +338,13 @@ An empty list means the service's own address, where the type has one:
 | `anthropicApi`, `cohereApi`, `telegramApi`, `wahaApi`, `wordpressApi`, `wooCommerceApi`, `githubApi`, `qdrantApi`, `supabaseApi` | the host of the address you typed, or the service's own |
 | `zendeskApi`, `aws` | the hosts of its **Subdomain** or **Region** |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` | **any host** |
-| `postgres`, `mysql`, `redis`, `smtp`, `imap` | the server named in the credential |
+| `postgres`, `mysql`, `redis`, `rabbitmq`, `smtp`, `imap` | the server named in the credential |
+| `kafka` | **every broker the cluster names**, not only the ones in the credential |
 | any other service | that service's fixed hosts, listed in [Credential types](/reference/credential-types/) |
+
+A Kafka cluster tells its clients which brokers to connect to, and each of them gets the
+login. Fill in **Allowed hosts** with your brokers' names, such as `*.kafka.example.com`.
+Every broker still has to pass the server's rules for private networks.
 
 Add the host yourself for an Azure OpenAI custom endpoint, a dedicated Hugging Face
 Inference Endpoint, another **Host** for `googlePalmApi`, or a gateway that only a node's
@@ -325,8 +357,8 @@ Three more rules hold for every request:
   that is not followed gives the node the `30x` answer.
 - **Plain `http`.** These types are sent over `https` only, except to `localhost` or a
   loopback address: `apiTemplateIoApi`, `cloudflareApi`, `googlePalmApi`, `notionApi`,
-  `redditOAuth2Api`, `slackOAuth2Api`, `supabaseApi`, `todoistApi`, `virusTotalApi`,
-  `wooCommerceApi` and `zendeskApi`.
+  `redditOAuth2Api`, `slackOAuth2Api`, `supabaseApi`, `supabaseOAuth2Api`, `todoistApi`,
+  `virusTotalApi`, `wooCommerceApi` and `zendeskApi`.
 - **The server's own rules.** An allowed host still has to pass
   [`outbound.*`](/concepts/safety-boundaries/#outbound-http).
 
@@ -352,7 +384,7 @@ cleared. Otherwise the answer is `422`, with an error on each `fields.<key>` tha
 missing, and nothing is stored. This holds when you change:
 
 - the scheme, host or port of a base URL;
-- the `host` or `port` of a database, mail or Redis server;
+- the host or port of a database, mail, Redis or RabbitMQ server, or a new Kafka broker;
 - a field that is part of the host, such as Azure's **Resource name** or the AWS region;
 - the scheme, host or port of the access token URL or authorization URL of an `oAuth2Api`
   credential;
@@ -476,7 +508,7 @@ connected each credential. No endpoint reads it.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-64 credential types ship.
+67 credential types ship.
 <!-- /generated:credential-types -->
 
 [Credential types](/reference/credential-types/) has the fields of each. *HTTP Request* means
@@ -517,6 +549,7 @@ that node only, with the predefined type.
 | `huggingFaceApi` | Hugging Face models and embeddings | A token allowed to call Inference Providers |
 | `imap` | IMAP Email Trigger | A host, user and password |
 | `jwtAuth` | Webhook, API Endpoint, JWT | A [passphrase or PEM key](#tokens-and-signatures-you-check-yourself) |
+| `kafka` | Kafka Trigger | The brokers as `host:port`, and a user and password if the cluster asks for a login |
 | `linkedInOAuth2Api` | LinkedIn | An [access token](#linkedin) |
 | `microsoftExcelOAuth2Api` | Microsoft Excel 365 | [Connect](#microsoft) |
 | `microsoftOutlookOAuth2Api` | Microsoft Outlook | [Connect](#microsoft) |
@@ -530,6 +563,7 @@ that node only, with the predefined type.
 | `pineconeApi` | Pinecone Vector Store | An API key |
 | `postgres` | PostgreSQL | A host, database, user and password |
 | `qdrantApi` | Qdrant Vector Store | The server's URL, and a key if it has one |
+| `rabbitmq` | RabbitMQ Trigger | A host, user, password and virtual host |
 | `redditOAuth2Api` | Reddit | [Connect](#reddit) |
 | `redis` | Redis | A host, and a password if it has one |
 | `serpApi` | SerpAPI tool | An API key |
@@ -538,6 +572,7 @@ that node only, with the predefined type.
 | `smtp` | Send Email | A host, and a login if the server wants one |
 | `sqlite` | SQLite | A [file path](#sqlite-files) |
 | `supabaseApi` | Supabase, Supabase Vector Store | The [project URL and a key](#supabase) |
+| `supabaseOAuth2Api` | Supabase | [Connect](#supabase) |
 | `telegramApi` | Telegram and its trigger | The token from BotFather |
 | `todoistApi` | HTTP Request | An API token |
 | `virusTotalApi` | HTTP Request | An API key |

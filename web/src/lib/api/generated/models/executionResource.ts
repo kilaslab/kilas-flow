@@ -9,6 +9,7 @@ import type { ExecutionNodeRunResource } from './executionNodeRunResource';
 import type { ExecutionResourceActorKind } from './executionResourceActorKind';
 import type { ExecutionResourceCustomData } from './executionResourceCustomData';
 import type { ExecutionResourceDestinationMode } from './executionResourceDestinationMode';
+import type { OmittedExecutionData } from './omittedExecutionData';
 
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
@@ -24,7 +25,7 @@ export interface ExecutionResource {
   /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
-  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
+  /** Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
   customData?: ExecutionResourceCustomData;
   /** Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). */
   destinationMode?: ExecutionResourceDestinationMode;
@@ -38,6 +39,8 @@ export interface ExecutionResource {
   input?: unknown;
   /** @nullable */
   nodeRuns: ExecutionNodeRunResource[] | null;
+  /** What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. */
+  omitted?: OmittedExecutionData;
   output?: unknown;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;

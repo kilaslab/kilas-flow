@@ -204,7 +204,7 @@ func googleCalendarToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			options["recurringEventHandling"] = "first"
 			lossy = append(lossy, Lossy{
 				Severity: SeverityLossy, Field: "options.recurringEventHandling",
-				Reason: "n8n lists each recurring series once only as First Occurrence, which also leaves out a series created before After",
+				Reason: "n8n lists each recurring series once only as First occurrence, which also leaves out a series created before After",
 			})
 		}
 	}
@@ -320,6 +320,7 @@ func googleDocsToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		parameters = map[string]any{}
 	}
 	parameters["authentication"] = "oAuth2"
+	rowsToN8N(parameters, node.Parameters, map[string]string{"actionsUi": "actionFields", "updateFields": "writeControlObject"})
 	var lossy []Lossy
 	actions, _ := parameters["actionsUi"].(map[string]any)
 	list, _ := actions["actionFields"].([]any)

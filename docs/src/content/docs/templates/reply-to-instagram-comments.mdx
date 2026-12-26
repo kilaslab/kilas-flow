@@ -1,0 +1,40 @@
+---
+title: Reply to Instagram comments with AI
+description: "AI answers new comments from the facts about your shop. Hard questions go to a person in Telegram."
+workflowTemplate:
+  category: Social media
+  uses: ["Instagram", "OpenAI", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+It remembers which comments it has handled, so nobody gets two replies.
+
+<Template slug="reply-to-instagram-comments" />
+
+## How it works
+
+1. Every 15 minutes, read the comments on your latest posts.
+2. Leave out your own replies and the comments already handled.
+3. AI decides whether to answer or to pass the comment on.
+4. The reply goes under the comment, or a person is told in Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Facebook Graph API | A Meta access token | Get latest posts, Reply to comment |
+| OpenAI | An API key | AI model |
+| Telegram | The token from BotFather | Tell a person |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Get latest posts | Node | Instagram business account ID |
+| Tell a person | Chat ID | The Telegram chat ID of whoever answers |
+
+- Put the facts about your own shop in the Think of an answer node.
+- The Meta token needs the `instagram_manage_comments` permission.
+
+## Limits
+
+- The first run also answers old comments on your last 10 posts.

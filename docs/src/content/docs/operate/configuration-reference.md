@@ -428,7 +428,20 @@ This section bounds one inbound trigger request.
 
 `KILASFLOW_WEBHOOK_MAX_BODY_BYTES` (integer (bytes)). Default: `1048576`.
 
-The largest inbound delivery accepted, in bytes.
+The largest inbound delivery accepted, in bytes. It is
+also the largest message a trigger takes from a message broker.
+
+### webhook.max_upload_bytes
+
+`KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES` (integer (bytes)). Default: `33554432`.
+
+The largest request that brings files to an API
+endpoint, to a form with a file field, or to a webhook that receives
+files, in bytes. The files go to binary storage as they arrive, so they
+are not held in memory; the text fields beside them stay within
+max_body_bytes, and each file within binary.max_bytes. A request signed with HMAC is held in memory until its
+signature is checked, so there the limit is 16 MiB at the most. A value
+below max_body_bytes counts as max_body_bytes.
 
 ### webhook.response_timeout
 
@@ -461,6 +474,23 @@ so a network past its share spends none of it. A caller is its address
 visitor shares the proxy's address, and an office behind one NAT shares
 one allowance, so raise this or turn it off and rate-limit at the proxy
 there. Zero means the default; a negative value turns the limit off.
+
+### webhook.max_streams
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS` (integer). Default: `5000`.
+
+How many event streams one server process holds open, for
+every workspace together. An event stream is a browser that waits for
+live updates: a Respond to Webhook node opened it, and Send Event nodes
+write to it. Each one is a connection and an open file, so raise the
+process's limit of open files with this. One more is answered 503.
+
+### webhook.max_streams_per_tenant
+
+`KILASFLOW_WEBHOOK_MAX_STREAMS_PER_TENANT` (integer). Default: `2000`.
+
+How many of them one workspace may have in one
+server process. One more is answered 429.
 
 ## metrics
 
@@ -634,7 +664,8 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always writes on one connection.
+raises the pool with it; SQLite always writes on one connection. In a
+container with less than 128 MiB of memory it is 4 unless it is set.
 
 ### execution.default_timeout
 
@@ -692,8 +723,52 @@ MCP Server Trigger's tool list and tool calls) and workflows started in
 the background by another are refused, the latter by failing the node
 that starts them: schedules, polls (Telegram's included), host events and
 runs started from the editor or the API still queue, since nothing would
-retry them. The count and the insert are separate statements, so
-concurrent deliveries can pass it by a few. Zero turns the bound off.
+retry them. A trigger that consumes from a message broker waits instead,
+and its messages with the broker. The count and the insert are separate
+statements, so concurrent deliveries can pass it by a few. Zero turns the
+bound off.
+
+### execution.run_memory_mb
+
+`KILASFLOW_EXECUTION_RUN_MEMORY_MB` (integer). Default: `0`.
+
+How much memory, in MiB, the data of large runs may take
+together in one process: what their steps put out, which a run keeps until
+it ends, the copies made while a step is saved, what a script is handed,
+and finished runs that are read back, which wait up to 30 seconds. A step that needs more
+than there is at all fails, and names this setting. One that would fit
+without the other large runs waits for them, up to two minutes. Runs with
+less than 1 MB of data never wait. Zero is 60 percent of the container's
+memory limit, less than that below 700 MB (256 MB of 512, 102 of 256, 32 of
+128), or half of the machine's memory where there is no limit.
+
+### execution.max_consumers_per_tenant
+
+`KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT` (integer). Default: `50`.
+
+Bounds how many triggers of one tenant's active
+workflows may hold a connection to a message broker open, in the whole
+deployment. The oldest ones have the places; a newer one waits until one
+of them is deactivated, and the log names the tenant.
+
+### execution.max_consumers
+
+`KILASFLOW_EXECUTION_MAX_CONSUMERS` (integer). Default: `1000`.
+
+Bounds the same connections of one process, over all
+tenants. Every trigger past it waits, whichever tenant it belongs to,
+for a place or for another process that runs the scheduler.
+
+### execution.expression_memory_mb
+
+`KILASFLOW_EXECUTION_EXPRESSION_MEMORY_MB` (integer). Default: `0`.
+
+How much the texts, lists and objects may take that
+one `{{ }}` makes and still holds. An expression past it fails its node.
+Its result may take twice as much, because most of that can be the item's
+own data. The process takes a few times as much for a moment, so few large
+expressions run at once. Zero is 128 MiB, or a sixteenth of the server's
+memory where that is less.
 
 ### execution.fast_concurrency
 
@@ -747,11 +822,16 @@ This section bounds how long a request's Idempotency-Key is remembered.
 
 `KILASFLOW_IDEMPOTENCY_RETENTION` (duration). Default: `24h0m0s`.
 
-How long a completed request's key is remembered. Within
-it, a retry carrying the same key from the same tenant is answered with
-the first request's outcome and repeats no side effect; a key past its
+How long a completed request's key is remembered, by the
+management API and by the API endpoints workflows serve. Within it, a
+retry carrying the same key from the same tenant is answered with the
+first request's outcome and repeats no side effect; a key past its
 retention behaves as never seen and the request runs again. Bounded to
 between 1m and 720h.
+
+An API endpoint keeps each answer in the database for as long, up to
+1 MiB of it. Endpoints with many such requests or large answers need the
+disk space for that: 10,000 answers of 20 KB a day are about 200 MB.
 
 If you set execution.retention (default 0, keep everything, so there is
 nothing to align with by default), keep this at or below it: a replay of
@@ -869,8 +949,8 @@ anything that is not a regular file, stay refused either way.
 
 `KILASFLOW_SQL_POOL_CONNECTIONS` (integer). Default: `10`.
 
-How many connections the PostgreSQL and Redis nodes
-keep open between runs, for each credential. The next node run with the
+How many connections the PostgreSQL, MySQL and Redis
+nodes keep open between runs, for each credential. The next node run with the
 same credential takes one instead of connecting again, which for a short
 query is most of its time.
 
@@ -878,11 +958,12 @@ Runs take turns with them: with all of them in use, a run waits up to a
 tenth of a second for one to come back before it opens one more, which is
 closed again after it. So this is what a credential settles at, and not a
 limit on slow statements. Idle connections count toward the database's own
-connection limit; when it has none left, they are closed to make room. A
-PostgreSQL session is wiped between two runs (settings, roles, locks,
-temporary tables), so nothing one run set reaches the next. Workspaces
-never share a connection. Zero closes every connection after its run.
-MySQL connections are always closed.
+connection limit; when it has none left for a run, they are closed to
+make room, which does nothing for other programs that use the database. A
+PostgreSQL or MySQL session is wiped between two runs (settings, roles,
+locks, temporary tables), so nothing one run set reaches the next.
+Workspaces never share a connection. Zero closes every connection after
+its run.
 
 ### sql.pool_idle_time
 
@@ -1313,7 +1394,8 @@ can overrun its limit by up to this long.
 
 Bounds how many JavaScript Code nodes run at
 once across the server, and so how many worker processes run them;
-more wait their turn. Zero means one per CPU.
+more wait their turn. Zero means one per CPU, and in a container with a
+memory limit no more than one per 64 MiB of it.
 
 ### code.javascript_heap_ceiling_mb
 
@@ -1325,7 +1407,8 @@ Scripts run in workers apart from the server, so a runaway script costs
 a worker, never the server; on Linux a worker that outgrows this in one
 step is stopped by an address-space limit of four times it plus 3 GiB,
 or by the kernel, which is asked to choose workers first. Budget up to
-javascript_max_concurrent workers of this size. Zero means 1024.
+javascript_max_concurrent workers of this size. Zero means 1024, or half
+the container's memory limit where that is less.
 
 ### code.javascript_max_input_bytes
 
@@ -1702,3 +1785,32 @@ with the memory.
 How many commands of the server's own workspace run at
 once in this process, and how many of all other tenants together, of which
 one tenant gets half at most. The next one waits.
+
+## mcp
+
+This section configures the address AI agents connect to, /mcp on this server.
+
+### mcp.enabled
+
+`KILASFLOW_MCP_ENABLED` (bool). Default: `true`.
+
+Says whether the server answers agents at /mcp.
+
+An agent reaches nothing there without an API key that has scopes, and
+then only what the same key may do through the API. A server that asks
+nobody to sign in does not answer agents, whatever this says.
+
+### mcp.oauth
+
+`KILASFLOW_MCP_OAUTH` (bool). Default: `false`.
+
+Lets an app sign in to /mcp instead of bringing a key, which is the
+only way in that Claude, ChatGPT and OpenAI Dots have. Somebody with an
+account here opens the app's request in the browser, sees where the answer
+goes and chooses what the app may do. Settings lists the connected apps.
+
+Any app may ask, so the page to do it on is open to whoever can reach this
+server. It needs server.public_url with https, or http on localhost.
+
+Turning it off takes the access of the connected apps away until it is on
+again. Settings goes on listing them, so that you can disconnect them.

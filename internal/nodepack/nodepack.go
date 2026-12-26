@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -200,9 +201,7 @@ type ParameterGroup struct {
 // ParameterField is one column of a ParameterGroup.
 //
 // Its own type rather than Parameter: a cell belongs to its row, so it has no
-// resources and operations of its own, and it loads nothing from the customer's
-// service, because a loader on a cell would escape the credential rule the
-// top-level parameters are held to.
+// resources and operations of its own.
 type ParameterField struct {
 	Key         string                    `json:"key"`
 	Label       string                    `json:"label"`
@@ -214,10 +213,14 @@ type ParameterField struct {
 	TypeOptions *property.TypeOptions     `json:"typeOptions,omitempty"`
 	// VisibleWhen shows the field by the values of other fields of its row.
 	VisibleWhen []property.VisibilityCondition `json:"visibleWhen,omitempty"`
+	// LoadOptions fills the field's picker from the customer's service, under
+	// the rules a parameter's own loader is held to. See checkRowLoaders for
+	// the two it has beside them.
+	LoadOptions *property.OptionsLoader `json:"loadOptions,omitempty"`
 }
 
 // groups converts the declared rows, refusing what a cell cannot be.
-func (parameter Parameter) groups() ([]property.PropertyGroup, error) {
+func (parameter Parameter) groups(allowedCredentials map[string]bool) ([]property.PropertyGroup, error) {
 	if len(parameter.Groups) == 0 {
 		return nil, nil
 	}
@@ -238,6 +241,9 @@ func (parameter Parameter) groups() ([]property.PropertyGroup, error) {
 				return nil, fmt.Errorf("group %q field %q: a field is a string, number, boolean, options, multiOptions, dateTime or json, not %q",
 					group.Key, field.Key, field.Kind)
 			}
+			if err := checkPickerLoader(field.Kind, field.LoadOptions, allowedCredentials); err != nil {
+				return nil, fmt.Errorf("group %q field %q: %w", group.Key, field.Key, err)
+			}
 			for _, condition := range field.VisibleWhen {
 				if !slices.ContainsFunc(group.Fields, func(other ParameterField) bool { return other.Key == condition.Key }) {
 					return nil, fmt.Errorf("group %q field %q is shown by %q, which is not a field of its row", group.Key, field.Key, condition.Key)
@@ -246,7 +252,7 @@ func (parameter Parameter) groups() ([]property.PropertyGroup, error) {
 			declared.Fields = append(declared.Fields, property.PropertyDefinition{
 				Key: field.Key, Label: field.Label, Description: field.Description, Kind: field.Kind,
 				Required: field.Required, Default: field.Default, Options: field.Options,
-				TypeOptions: field.TypeOptions, VisibleWhen: field.VisibleWhen,
+				TypeOptions: field.TypeOptions, VisibleWhen: field.VisibleWhen, LoadOptions: field.LoadOptions,
 			})
 		}
 		groups = append(groups, declared)
@@ -459,6 +465,10 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		definition.Parameters = append(definition.Parameters, declared)
 	}
 
+	if err := checkRowLoaders(definition.Parameters); err != nil {
+		return node.Definition{}, nil, fmt.Errorf("node pack %q %w", pack.Type, err)
+	}
+
 	if declaresNative(pack) {
 		// The interpreter hands a native operation all of the node's input at
 		// once, so the runner must not split it. An operation that declares a
@@ -483,6 +493,11 @@ func checkLoaderAddress(pack *Pack, parameter Parameter) error {
 	loaders := []*property.OptionsLoader{parameter.LoadOptions}
 	for _, mode := range parameter.Modes {
 		loaders = append(loaders, mode.LoadOptions)
+	}
+	for _, group := range parameter.Groups {
+		for _, field := range group.Fields {
+			loaders = append(loaders, field.LoadOptions)
+		}
 	}
 	for _, loader := range loaders {
 		if loader == nil || loader.BaseURLCredentialField == "" {
@@ -537,6 +552,9 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 	definition.Outputs = trigger.Ports()
 	definition.Webhook = trigger.Webhook
 	definition.ExecutorID = TriggerExecutorID
+	// It hands the delivery on. Media it fetches first goes through
+	// Request.Binaries, which asks before it stores any.
+	definition.Harmless = func(map[string]any) bool { return true }
 	if trigger.HostEvents != nil {
 		// The opt-in half: the events are the ports, and the item an event
 		// becomes routes by the same path a webhook delivery does. The
@@ -586,6 +604,9 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 		seen[parameter.Key] = true
 		definition.Parameters = append(definition.Parameters, declared)
 	}
+	if err := checkRowLoaders(definition.Parameters); err != nil {
+		return node.Definition{}, nil, fmt.Errorf("node pack %q %w", pack.Type, err)
+	}
 	// Every pack trigger is filterable at the boundary, the same as the
 	// built-in Webhook and Host Event triggers. The key is reserved rather
 	// than merged: a pack declaring it would be configuring something else
@@ -617,7 +638,7 @@ func (parameter Parameter) definition(allowedCredentials map[string]bool) (prope
 	if err := checkParameterLoader(parameter, allowedCredentials); err != nil {
 		return property.PropertyDefinition{}, err
 	}
-	groups, err := parameter.groups()
+	groups, err := parameter.groups(allowedCredentials)
 	if err != nil {
 		return property.PropertyDefinition{}, err
 	}
@@ -655,35 +676,11 @@ func (parameter Parameter) definition(allowedCredentials map[string]bool) (prope
 // unsigned — or worse, with whatever the editor attached — and look
 // configured while it is not.
 func checkParameterLoader(parameter Parameter, allowedCredentials map[string]bool) error {
-	switch parameter.Kind {
-	case property.KindOptions, property.KindMultiOptions:
-	case property.KindResourceLocator:
-		if parameter.LoadOptions != nil {
-			return fmt.Errorf("a resourceLocator loads its list mode's values: declare loadOptions on the mode, not the property")
-		}
-	default:
-		if parameter.LoadOptions != nil {
-			return fmt.Errorf("only options, multiOptions and a resourceLocator's list mode load their values, not %s", parameter.Kind)
-		}
+	if parameter.Kind == property.KindResourceLocator && parameter.LoadOptions != nil {
+		return fmt.Errorf("a resourceLocator loads its list mode's values: declare loadOptions on the mode, not the property")
 	}
-	for _, loader := range []*property.OptionsLoader{parameter.LoadOptions} {
-		if loader == nil {
-			continue
-		}
-		if loader.Source != property.LoaderHTTP {
-			// The internal registry is the server's own: names like the
-			// operations cascade and the datastore list are registered by the
-			// binary, not authored by a pack. A pack naming one would either
-			// point at nothing, or at a lookup its tenant never agreed to put
-			// behind this node.
-			return fmt.Errorf("a pack's loadOptions must be an http source; internal loaders are the server's own")
-		}
-		if err := property.ValidateLoader(loader); err != nil {
-			return fmt.Errorf("loadOptions: %w", err)
-		}
-		if loader.CredentialType != "" && !allowedCredentials[loader.CredentialType] {
-			return fmt.Errorf("loadOptions names credential type %q, which this pack does not require; use the pack's own credentialType", loader.CredentialType)
-		}
+	if err := checkPickerLoader(parameter.Kind, parameter.LoadOptions, allowedCredentials); err != nil {
+		return err
 	}
 	for _, mode := range parameter.Modes {
 		if mode.LoadOptions == nil {
@@ -701,6 +698,65 @@ func checkParameterLoader(parameter Parameter, allowedCredentials map[string]boo
 	}
 	if err := property.ValidateModes(parameter.Kind, parameter.Modes); err != nil {
 		return err
+	}
+	return nil
+}
+
+// checkPickerLoader is the part of those rules a parameter shares with a field
+// of a row: which kinds a list can fill, where it may come from, and which
+// credential it may name.
+func checkPickerLoader(kind property.Kind, loader *property.OptionsLoader, allowedCredentials map[string]bool) error {
+	if loader == nil {
+		return nil
+	}
+	if kind != property.KindOptions && kind != property.KindMultiOptions {
+		return fmt.Errorf("only options, multiOptions and a resourceLocator's list mode load their values, not %s", kind)
+	}
+	if loader.Source != property.LoaderHTTP {
+		// The internal registry is the server's own: names like the
+		// operations cascade and the datastore list are registered by the
+		// binary, not authored by a pack. A pack naming one would either
+		// point at nothing, or at a lookup its tenant never agreed to put
+		// behind this node.
+		return fmt.Errorf("a pack's loadOptions must be an http source; internal loaders are the server's own")
+	}
+	if err := property.ValidateLoader(loader); err != nil {
+		return fmt.Errorf("loadOptions: %w", err)
+	}
+	if loader.CredentialType != "" && !allowedCredentials[loader.CredentialType] {
+		return fmt.Errorf("loadOptions names credential type %q, which this pack does not require; use the pack's own credentialType", loader.CredentialType)
+	}
+	return nil
+}
+
+// checkRowLoaders holds the lists of rows to what the editor can ask for.
+//
+// It asks by the field's key and sends the node's own parameters, not the row
+// the picker is in. So a list that follows a field of its row would never see
+// it, and a key that names another field of the node as well has to mean the
+// same list, or the row would be offered the other field's.
+func checkRowLoaders(parameters []property.PropertyDefinition) error {
+	for _, parameter := range parameters {
+		for _, group := range parameter.Groups {
+			for _, field := range group.Fields {
+				if field.LoadOptions == nil {
+					continue
+				}
+				at := fmt.Sprintf("parameter %q group %q field %q", parameter.Key, group.Key, field.Key)
+				follows := field.LoadOptions.DependsOn
+				if base := field.LoadOptions.BaseURLParameter; base != "" {
+					follows = append(slices.Clone(follows), base)
+				}
+				for _, key := range follows {
+					if !slices.ContainsFunc(parameters, func(other property.PropertyDefinition) bool { return other.Key == key }) {
+						return fmt.Errorf("%s: loadOptions depends on %q, which is not a parameter of the node; a list in a row can't follow the row's other fields", at, key)
+					}
+				}
+				if asked := property.Find(parameters, field.Key); asked == nil || !reflect.DeepEqual(asked.LoadOptions, field.LoadOptions) {
+					return fmt.Errorf("%s: another field of the node has the key %q and a different list; give one of them another key", at, field.Key)
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -895,6 +951,9 @@ func loadModule(pack *Pack, lookup credentialLookup) (node.Definition, *routing.
 			return node.Definition{}, nil, fmt.Errorf("node pack %q: %w", pack.Type, err)
 		}
 		parameters = append(parameters, definition)
+	}
+	if err := checkRowLoaders(parameters); err != nil {
+		return node.Definition{}, nil, fmt.Errorf("node pack %q %w", pack.Type, err)
 	}
 
 	requirements := make([]node.CredentialRequirement, 0, len(module.credentials())+1)

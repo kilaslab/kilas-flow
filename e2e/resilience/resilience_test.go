@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // The verdicts rest on these comparisons, and a comparison that finds nothing
 // looks the same as an installation with nothing wrong.
@@ -81,5 +84,68 @@ func TestAnInstallationsPortsAreItsOwn(t *testing.T) {
 			t.Fatalf("port %d, after %d others", port, len(seen))
 		}
 		seen[port] = true
+	}
+}
+
+// An export may leave out what 0.1.0 wrote wrongly, and nothing beside it.
+func TestCompareKnowsWhatAnExportCorrects(t *testing.T) {
+	stop := func(setting string) object {
+		return object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock", "errorObject": setting}}}}}
+	}
+	after := object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock"}}}}}
+	for name, test := range map[string]struct {
+		where       string
+		before      object
+		differences int
+	}{
+		"our own setting": {"workflow Stop/export", stop("message"), 0},
+		"n8n's JSON":      {"workflow Stop/export", stop(`{"message":"no stock"}`), 1},
+		"not an export":   {"workflow Stop", stop("message"), 1},
+	} {
+		if found := compare(test.where, test.before, after); len(found) != test.differences {
+			t.Errorf("%s: differences = %v, want %d", name, found, test.differences)
+		}
+	}
+}
+
+// What is pruned is compared from the minute the first old runs went, and one
+// that is never pruned still shows in an hour.
+func TestPrunedSizesAreComparedOnceTheySettle(t *testing.T) {
+	soak := func(minutes int, stored func(minute float64) float64) []map[string]float64 {
+		rows := make([]map[string]float64, minutes*4)
+		for index := range rows {
+			minute := float64(index) / 4
+			rows[index] = map[string]float64{"minutes": minute, "runs.stored": stored(minute)}
+		}
+		return rows
+	}
+	// A run a second, and the ones older than twenty minutes go every fifteen.
+	kept := func(minute float64) float64 {
+		return 60 * (minute - max(0, math.Floor(minute/15)*15-20))
+	}
+	leaked := func(minute float64) float64 { return 60 * minute }
+	for minutes, want := range map[int][2]float64{30: {}, 45: {}, 60: {35, 40}, 90: {35, 45}, 120: {35, 60}, 300: {75, 150}} {
+		rows := soak(minutes, kept)
+		from, to := settledPart(rows)
+		if got := [2]float64{rows[from]["minutes"], rows[to]["minutes"]}; got != want {
+			t.Errorf("a soak of %d minutes is compared from %v, want %v", minutes, got, want)
+		}
+		if to == 0 {
+			continue
+		}
+		limit, _ := growthLimit("sqlite", "runs.stored")
+		for name, stored := range map[string]func(float64) float64{"kept": kept, "leaked": leaked} {
+			rows := soak(minutes, stored)
+			middle := func(from, to int) float64 {
+				values := []float64{}
+				for _, row := range rows[from:to] {
+					values = append(values, row["runs.stored"])
+				}
+				return median(values)
+			}
+			if level := middle(3*len(rows)/4, len(rows)) <= middle(from, to)*limit.factor+limit.slack; level != (name == "kept") {
+				t.Errorf("a soak of %d minutes whose runs are %s is level: %v", minutes, name, level)
+			}
+		}
 	}
 }

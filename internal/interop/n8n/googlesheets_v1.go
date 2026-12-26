@@ -371,7 +371,7 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 			"row's number as row_number."))
 		if continueOnEmpty, _ := options["continue"].(bool); continueOnEmpty && !node.AlwaysOutputData {
 			issues = append(issues, sheetsV1Lossy("options.continue", "this node passed on one empty item when it found "+
-				"no rows; turn on Always Output Data in the step's settings for the same."))
+				"no rows; turn on Always output data in the step's settings for the same."))
 		}
 		if operation == "lookup" {
 			column := stringParameter(source, "lookupColumn")
@@ -392,7 +392,7 @@ func googleSheetsV1ToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 		} else if !node.ExecuteOnce {
 			issues = append(issues, sheetsV1Lossy("operation", "n8n's version 1 read the range once whatever number of "+
-				"items came in; the native node reads it for each item, so turn on Execute Once in the step's settings "+
+				"items came in; the native node reads it for each item, so turn on Execute once in the step's settings "+
 				"if more than one item reaches it."))
 		}
 	case "append", "update", "upsert":

@@ -74,9 +74,10 @@ connection types, `typeVersion` as a JSON number, and `__rl` in a resource locat
 
 The API reference at `/docs` and the editor's fonts are part of the program, so both work without
 internet. A strict `Content-Security-Policy` blocks what the reference page would still load. The
-fonts are Atkinson Hyperlegible, under the SIL Open Font License 1.1. Their licences are served at
+fonts are Atkinson Hyperlegible Next and, for expressions and code, JetBrains Mono, both under the
+SIL Open Font License 1.1. Their licences are served at
 `/vendor/fonts/atkinson-hyperlegible-next-LICENSE.txt` and
-`/vendor/fonts/atkinson-hyperlegible-mono-LICENSE.txt`.
+`/vendor/fonts/jetbrains-mono-LICENSE.txt`.
 
 ## Package map
 
@@ -116,6 +117,7 @@ internal/
   chatwidget/           serves the browser chat widget
   scheduler/            runs cron-triggered workflows
   poller/               runs the triggers that ask a service for news (Gmail, Drive, RSS)
+  consumer/             runs the triggers that read a message broker (RabbitMQ, Kafka)
   hostevents/           starts workflows on the events a host publishes
   triggerfilter/        decides whether a trigger's item starts a run
   tools/                runs a workflow as a tool of the host's own agent
@@ -138,6 +140,8 @@ internal/
   sqlguard/             decides whether a text is one SQL statement the server will send
   sqlnode/              connects workflows to databases the user configures
   redisclient/, mail/   the Redis, SMTP and IMAP clients, under the outbound policy
+  rabbitmq/             the RabbitMQ client, which checks what the broker sends
+  kafkaclient/          the Kafka client, which checks every broker and what it sends
   awssigv4/, jwtkey/    signing AWS requests, and reading a JWT credential's key
   runcode/              compiles and executes user-supplied Go for the Code node
   jsrun/                runs Code-node JavaScript on an embedded engine, with n8n's globals

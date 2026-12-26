@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +57,7 @@ func TestAnArrayArrivesAsItWas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for by, db := range map[string]*sql.DB{"a taught connection": stdlib.OpenDB(*config, Option()), "any other": stdlib.OpenDB(*config)} {
+	for by, db := range map[string]*sql.DB{"a taught connection": stdlib.OpenDB(*config, Options()...), "any other": stdlib.OpenDB(*config)} {
 		defer db.Close()
 		for name, array := range arrays() {
 			if len(array) == 0 {
@@ -79,6 +80,73 @@ func TestAnArrayArrivesAsItWas(t *testing.T) {
 			if err := rows.Err(); err != nil || at != len(array) {
 				t.Errorf("%s by %s: %d parts, %v, want %d", name, by, at, err, len(array))
 			}
+		}
+	}
+}
+
+// A connection back in its pool holds nothing of what it sent, however the
+// query went.
+func TestAnIdleConnectionHoldsNoLargeParameter(t *testing.T) {
+	dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set KILASFLOW_TEST_POSTGRES_DSN to run against a server")
+	}
+	config, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := stdlib.OpenDB(*config, Options()...)
+	defer db.Close()
+	heap := func() uint64 {
+		runtime.GC()
+		runtime.GC()
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		return stats.HeapAlloc
+	}
+	const size = 32 << 20
+	if err := db.Ping(); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range map[string]func(large []byte) error{
+		"exec": func(large []byte) error { _, err := db.Exec("SELECT length($1::bytea)", large); return err },
+		"array": func(large []byte) error {
+			_, err := db.Exec("SELECT array_length($1::bytea[], 1)", Array{large})
+			return err
+		},
+		"query": func(large []byte) (err error) {
+			var length int
+			if err = db.QueryRow("SELECT length($1::bytea)", large).Scan(&length); length != size {
+				t.Errorf("the server got %d bytes", length)
+			}
+			return err
+		},
+		"refused": func(large []byte) error {
+			if _, err := db.Exec("SELECT 1 / (length($1::bytea) - $2::int)", large, size); err == nil {
+				t.Error("a division by zero went through")
+			}
+			return nil
+		},
+		"in a transaction that failed": func(large []byte) error {
+			transaction, err := db.Begin()
+			if err != nil {
+				return err
+			}
+			_, _ = transaction.Exec("SELECT 1 / 0")
+			_, _ = transaction.Exec("SELECT length($1::bytea)", large)
+			return transaction.Rollback()
+		},
+	} {
+		before := heap()
+		if err := query(bytes.Repeat([]byte("x"), size)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if after := heap(); after > before+size/2 {
+			t.Errorf("%s: %d MB are still held", name, (after-before)>>20)
+		}
+		var one int
+		if err := db.QueryRow("SELECT 1").Scan(&one); err != nil || one != 1 {
+			t.Errorf("%s: the next query on the connection: %v", name, err)
 		}
 	}
 }

@@ -18,11 +18,13 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -178,10 +180,10 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 			appResourceImage: {appOperationAnalyze, appOperationGenerate},
 			appResourceAudio: {appOperationTranscribe, appOperationTranslate, appOperationGenerate},
 		}, []node.PropertyOption{
-			{Label: "Message a Model", Value: appOperationMessage},
-			{Label: "Analyze Image", Value: appOperationAnalyze},
-			{Label: "Transcribe Audio", Value: appOperationTranscribe},
-			{Label: "Translate Audio to English", Value: appOperationTranslate},
+			{Label: "Message a model", Value: appOperationMessage},
+			{Label: "Analyze image", Value: appOperationAnalyze},
+			{Label: "Transcribe audio", Value: appOperationTranscribe},
+			{Label: "Translate audio to English", Value: appOperationTranslate},
 			{Label: "Generate", Value: appOperationGenerate},
 		}),
 		Description: "What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1.",
@@ -194,7 +196,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		}
 		operation = node.PropertyDefinition{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: appOperationMessage,
-			Options:     []node.PropertyOption{{Label: "Message a Model", Value: appOperationMessage}},
+			Options:     []node.PropertyOption{{Label: "Message a model", Value: appOperationMessage}},
 			Description: "Messages the model with the message list below.",
 		}
 	}
@@ -239,7 +241,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		},
 		appMessagesParameter(),
 		{
-			Key: "jsonOutput", Label: "Output Content as JSON", Kind: node.PropertyBoolean, Default: false,
+			Key: "jsonOutput", Label: "Output content as JSON", Kind: node.PropertyBoolean, Default: false,
 			Description: "Ask the model for a JSON object. The parsed object is also written to the item's output field.",
 			VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceText}},
 		},
@@ -252,7 +254,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceImage}},
 			},
 			node.PropertyDefinition{
-				Key: "binaryInput", Label: "Input Binary Field", Kind: node.PropertyString, Default: "data",
+				Key: "binaryInput", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
 				Description: "The binary field of the incoming item holding the image, or the audio file.",
 				// Shown for the operations that read a file: every one but
 				// generate. An unset operation never hides it, so a node that
@@ -280,10 +282,10 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		// Only the OpenAI node calls tools, and only on its message
 		// operation, as n8n's does: its Gemini sibling has no tools port.
 		options.Fields = append(options.Fields, node.PropertyDefinition{
-			Key: appOptionMaxToolsIterations, Label: "Max Tool Calls Iterations", Kind: node.PropertyNumber,
+			Key: appOptionMaxToolsIterations, Label: "Max tool calls iterations", Kind: node.PropertyNumber,
 			Default:     float64(defaultAppToolsIterations),
 			TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(maxAppToolsIterations)},
-			Description: "With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most " + fmt.Sprint(maxAppToolsIterations) + ": a larger value, and 0, mean " + fmt.Sprint(maxAppToolsIterations) + ", this server's own bound; the run also stops at the deployment's model time limit.",
+			Description: "With tools connected to a Message a model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most " + fmt.Sprint(maxAppToolsIterations) + ": a larger value, and 0, mean " + fmt.Sprint(maxAppToolsIterations) + ", this server's own bound; the run also stops at the deployment's model time limit.",
 		})
 		inputs = appToolInputs()
 		portsFor = appModelPortsFor
@@ -410,24 +412,24 @@ func appModelOptions(provider appModelProvider) node.PropertyDefinition {
 		Description: "An option you do not add is not sent, so the provider applies its own default.",
 		Fields: []node.PropertyDefinition{
 			{
-				Key: ModelOptionFrequencyPenalty, Label: "Frequency Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionFrequencyPenalty, Label: "Frequency penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 			},
 			{
-				Key: ModelOptionMaxTokens, Label: "Maximum Number of Tokens", Kind: node.PropertyNumber, Default: float64(-1),
+				Key: ModelOptionMaxTokens, Label: "Maximum number of tokens", Kind: node.PropertyNumber, Default: float64(-1),
 				Description: "How many tokens the completion may run to. -1 leaves it to the model.",
 			},
 			{
-				Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(2),
+				Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(2),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 				Description: "How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once.",
 			},
 			{
-				Key: ModelOptionPresencePenalty, Label: "Presence Penalty", Kind: node.PropertyNumber, Default: float64(0),
+				Key: ModelOptionPresencePenalty, Label: "Presence penalty", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(-2), MaxValue: numberBound(2)},
 			},
 			{
-				Key: ModelOptionTemperature, Label: "Sampling Temperature", Kind: node.PropertyNumber, Default: float64(0.7),
+				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(2)},
 			},
 			{
@@ -668,7 +670,7 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		if len(tools) > 0 && (resource != appResourceText || operation != appOperationMessage) {
 			// Connected tools that this step would never offer the model are
 			// a wiring mistake to name, not something to drop quietly.
-			return nil, fmt.Errorf("node %q: tools are connected, but %s/%s does not call tools; only Message a Model (text/message) does",
+			return nil, fmt.Errorf("node %q: tools are connected, but %s/%s does not call tools; only Message a model (text/message) does",
 				ir.Name, resource, operation)
 		}
 		switch resource + "/" + operation {
@@ -1091,20 +1093,29 @@ func appErrorSnippet(body []byte) string {
 }
 
 // appAudioFilename names the uploaded file after the binary's own file name,
-// or after its media type when the item carried none — the transcription
-// endpoint reads the format from the file name's extension.
-func appAudioFilename(reference workflow.BinaryRef, mediaType string) string {
-	if name := strings.TrimSpace(reference.FileName); name != "" {
+// with the extension of its media type when the name has none — the
+// transcription endpoint reads the format from the file name's extension.
+func appAudioFilename(reference workflow.BinaryRef, media string) string {
+	name := strings.TrimSpace(reference.FileName)
+	switch extension := strings.ToLower(path.Ext(name)); extension {
+	case "":
+	case ".oga", ".opus":
+		// Voice notes from Telegram and WhatsApp. They are Ogg files, and .ogg
+		// is the one of the three names every provider knows.
+		return name[:len(name)-len(extension)] + ".ogg"
+	default:
 		return name
 	}
 	extensions := map[string]string{
 		"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "mp4", "audio/m4a": "m4a",
 		"audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "webm", "audio/ogg": "ogg",
+		"audio/wave": "wav", "audio/flac": "flac", "audio/aiff": "aiff",
 	}
-	if extension, known := extensions[strings.ToLower(mediaType)]; known {
-		return "audio." + extension
+	name = cmp.Or(name, "audio")
+	if extension, known := extensions[strings.ToLower(mediaType(media))]; known {
+		return name + "." + extension
 	}
-	return "audio"
+	return name
 }
 
 // appProviderArtwork is the small monochrome mark each provider app node ships

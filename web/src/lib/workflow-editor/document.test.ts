@@ -6,6 +6,7 @@ import {
 	BRANCH_COLUMN,
 	COLUMN,
 	columnAfter,
+	startLeadsTo,
 	upstreamNodeNames,
 	createWorkflowNode,
 	mintedPathKey,
@@ -156,11 +157,13 @@ describe('workflow editor document helpers', () => {
 
 	it('starts the next column past a wide tile, so a step after an agent does not land on it', () => {
 		// A 68px tile keeps the ordinary pitch, as does one not measured yet.
-		expect(columnAfter(68, false)).toBe(COLUMN);
-		expect(columnAfter(0, false)).toBe(COLUMN);
-		expect(columnAfter(68, true)).toBe(BRANCH_COLUMN);
+		expect(columnAfter(68, 1)).toBe(COLUMN);
+		expect(columnAfter(0, 1)).toBe(COLUMN);
+		expect(columnAfter(68, 2)).toBe(BRANCH_COLUMN);
+		// Four and more names sit on their wires, past the grip of a selected one.
+		expect(columnAfter(68, 4)).toBeGreaterThan(BRANCH_COLUMN);
 		// The gap after a hub is the gap after a tile.
-		expect(columnAfter(192, false) - 192).toBe(COLUMN - 68);
+		expect(columnAfter(192, 1) - 192).toBe(COLUMN - 68);
 	});
 
 	it('keeps a new sticky note clear of the steps it would cover', () => {
@@ -594,6 +597,23 @@ describe('canvas authoring helpers', () => {
 		expect(canvas.edges[0].ariaLabel).toBe('Manual Trigger main to Set main');
 		expect(canvas.toDocument(original)).toEqual(original);
 	});
+});
+
+it('startLeadsTo follows every kind of connection from a node that is there and on', () => {
+	const node = (id: string, disabled = false) => ({ id, name: id, type: 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 }, disabled });
+	const edge = (source: string, target: string, kind = 'main') => ({ id: `${source}-${target}`, kind, source: { nodeId: source, port: 'main' }, target: { nodeId: target, port: 'main' } });
+	const graph: Document = {
+		id: 'w',
+		schemaVersion: 1,
+		name: 'Two starts',
+		nodes: [node('one'), node('two'), node('off', true), node('loader'), node('store'), node('last')],
+		connections: [edge('one', 'loader'), edge('loader', 'store', 'document'), edge('store', 'last'), edge('last', 'loader'), edge('off', 'last')],
+		settings: {}
+	};
+	expect(startLeadsTo(graph, 'one', 'last')).toBe(true);
+	expect(startLeadsTo(graph, 'two', 'last')).toBe(false);
+	expect(startLeadsTo(graph, 'off', 'last')).toBe(false);
+	expect(startLeadsTo(graph, 'gone', 'last')).toBe(false);
 });
 
 describe('upstreamNodeNames', () => {

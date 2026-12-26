@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
@@ -65,21 +66,21 @@ func googleDriveTrigger() node.Definition {
 		Credentials: []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "triggerOn", Label: "Trigger On", Kind: node.PropertyOptions, Default: "specificFolder",
+				Key: "triggerOn", Label: "Trigger on", Kind: node.PropertyOptions, Default: "specificFolder",
 				Options: []node.PropertyOption{
-					{Label: "Changes to a Specific File", Value: "specificFile"},
-					{Label: "Changes Involving a Specific Folder", Value: "specificFolder"},
-					{Label: "Changes to Any File or Folder", Value: "anyFileFolder"},
+					{Label: "Changes to a specific file", Value: "specificFile"},
+					{Label: "Changes involving a specific folder", Value: "specificFolder"},
+					{Label: "Changes to any file or folder", Value: "anyFileFolder"},
 				},
 			},
 			{
 				Key: "event", Label: "Event", Kind: node.PropertyOptions, Default: "fileUpdated",
 				Options: []node.PropertyOption{
-					{Label: "File Created", Value: "fileCreated"},
-					{Label: "File Updated", Value: "fileUpdated"},
-					{Label: "Folder Created", Value: "folderCreated"},
-					{Label: "Folder Updated", Value: "folderUpdated"},
-					{Label: "Watch Folder Updated", Value: "watchFolderUpdated"},
+					{Label: "File created", Value: "fileCreated"},
+					{Label: "File updated", Value: "fileUpdated"},
+					{Label: "Folder created", Value: "folderCreated"},
+					{Label: "Folder updated", Value: "folderUpdated"},
+					{Label: "Watch folder updated", Value: "watchFolderUpdated"},
 				},
 			},
 			{
@@ -100,7 +101,7 @@ func googleDriveTrigger() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "fileType", Label: "File Type", Kind: node.PropertyString, Default: "all",
+					{Key: "fileType", Label: "File type", Kind: node.PropertyString, Default: "all",
 						Description: "Only files of this MIME type, such as application/pdf, or all."},
 				},
 			},
@@ -395,7 +396,7 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if response != nil && response.Header.Get("Content-Type") != "" {
 		media = response.Header.Get("Content-Type")
 	}
-	reference, err := request.Binaries.Put(name, media, bytes.NewReader(contents))
+	reference, err := request.Binaries.Put(name, binary.MediaType(media, name, contents), bytes.NewReader(contents))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store downloaded file: %w", ir.Name, err)
 	}

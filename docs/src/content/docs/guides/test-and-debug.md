@@ -18,9 +18,9 @@ not have to be active.
 | Chat | A message in the chat below the canvas. Sending one saves your changes. |
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
-previous nodes**, in the right-click menu, stops just before it. Both use the outputs of
-your last run where nothing changed, so press **Execute** once first, also after you
-reload the editor. **Stop run** ends a run.
+previous nodes**, in the right-click menu, stops just before it. Both start with the data
+of your last run and use its outputs where nothing changed, so press **Execute** once
+first. **Stop run** ends a run.
 
 These are real runs: a node that sends a message sends it. The **Test run** button with
 the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your
@@ -80,6 +80,18 @@ builds one.
 A node's **Settings** tab lets it [try again or go on after a
 failure](/concepts/execution-model/#failure-retries-and-tolerance).
 
+### A trigger that starts nothing
+
+Mail, Google, RSS, RabbitMQ and Kafka triggers ask another service for work. When that
+fails there is no run to look at, so the editor tells you, above the canvas, on the
+trigger and in its panel, with what is wrong and when it tries again. The list of
+workflows shows **Trigger failing**. Once you change a credential or publish the
+workflow, it tries again at once.
+
+The message never holds an address or a login. The error itself is in the server's log.
+Your backend can read the same from
+[`GET /api/v1/workflows/{id}/triggers`](/reference/api/workflows/#list-how-a-workflows-triggers-are-doing).
+
 ## What you see, and what to do
 
 | What you see | What it means | What to do |
@@ -94,7 +106,7 @@ failure](/concepts/execution-model/#failure-retries-and-tolerance).
 | The webhook answers `404`, `No active workflow is bound to this webhook.` | The workflow is not active, the method is wrong, or the address is. | Switch the workflow on, compare the **HTTP method**, and copy the **Webhook URL** again. |
 | The workflow never starts, and **Executions** is empty | Nothing reached the trigger. | Check that it is **Active** and shows no notice about a trigger. For a webhook, look at the sender's own log. See [which trigger to use](/concepts/webhooks/#which-trigger-to-use). |
 | Your change works with **Execute**, and callers still get the old answer | Saving does not change what an active workflow runs. | Open **History**, select the new revision and **Publish** it. |
-| The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always Output Data** in its **Settings** lets the branch go on with one empty item. |
+| The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always output data** in its **Settings** lets the branch go on with one empty item. |
 | The run stays **Queued** | Every worker is busy, or none is running. | Stop runs that hang, or ask whoever runs the server about [`execution.max_concurrent`](/concepts/execution-model/#timeouts-and-concurrency). |
 | The run stays **Waiting** | It waits for a time, a call or a person. | Its page says which. **Stop waiting run** ends it. |
 | `context deadline exceeded` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |

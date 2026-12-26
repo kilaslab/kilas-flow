@@ -47,6 +47,10 @@ func (stub *conflictRepository) Activate(context.Context, repository.TenantScope
 	return workflow.StoredWorkflow{}, errors.New("Activate is not part of this test")
 }
 
+func (stub *conflictRepository) ActivateRevision(context.Context, repository.TenantScope, string, string, workflow.Catalog) (workflow.StoredWorkflow, error) {
+	return workflow.StoredWorkflow{}, errors.New("ActivateRevision is not part of this test")
+}
+
 func (stub *conflictRepository) PublishVersion(context.Context, repository.TenantScope, string, string, workflow.Catalog, string) (workflow.StoredWorkflow, error) {
 	return workflow.StoredWorkflow{}, errors.New("PublishVersion is not part of this test")
 }

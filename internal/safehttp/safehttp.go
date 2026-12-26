@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // ErrBlocked reports a target the policy refuses to contact.
@@ -90,9 +92,11 @@ type Policy struct {
 	// because `*.internal:11434` is a licence to sweep a network — which is
 	// the thing this field exists to avoid — and an entry that cannot be
 	// parsed matches nothing, so a typo costs the allowance rather than
-	// widening it. The host is compared as the URL wrote it, never as it
-	// resolves, so an entry for `localhost:11434` does not admit
-	// `127.0.0.1:11434`: name the form the workflow actually uses.
+	// widening it. The host is compared by name, never by what it resolves to,
+	// so an entry for `localhost:11434` does not admit `127.0.0.1:11434`: name
+	// the form the workflow actually uses. Capitals and a final dot make no
+	// difference, and the request that goes out names the host as the entry
+	// does, whatever spelling the workflow chose.
 	//
 	// What it does not protect against, stated plainly rather than left to be
 	// discovered:
@@ -447,7 +451,8 @@ func NewClient(policy Policy) *http.Client {
 }
 
 // policyTransport applies CheckURL to every request the client sends, the
-// first one included, not only to redirect hops.
+// first one included, not only to redirect hops, and sends each to the host in
+// the form the policy compares (sentAsMatched).
 //
 // Callers are meant to check a URL before they build a request, and most do.
 // The ones that did not (a credential test, a webhook's lifecycle call) still
@@ -468,7 +473,12 @@ func (transport *policyTransport) RoundTrip(request *http.Request) (*http.Respon
 		}
 		return nil, err
 	}
-	return transport.base.RoundTrip(request)
+	response, err := transport.base.RoundTrip(sentAsMatched(request))
+	if response != nil {
+		// Callers read the address they asked for from here.
+		response.Request = request
+	}
+	return response, err
 }
 
 // CloseIdleConnections lets http.Client.CloseIdleConnections reach the pool.
@@ -547,4 +557,13 @@ func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
 		return contents[:limit], true, nil
 	}
 	return contents, false, nil
+}
+
+// ReadResponse is ReadBody for the answer to a request. What a workflow's step
+// reads this way it keeps, so it counts for the step's run as it comes in.
+func (policy Policy) ReadResponse(response *http.Response) ([]byte, bool, error) {
+	if response.Request == nil || !runmemory.Gathering(response.Request.Context()) {
+		return policy.ReadBody(response.Body)
+	}
+	return policy.ReadBody(runmemory.Reader(response.Request.Context(), response.Body))
 }

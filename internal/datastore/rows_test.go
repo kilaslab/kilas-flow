@@ -134,26 +134,26 @@ func TestFilterOperatorsResolveThroughOneSwitch(t *testing.T) {
 // columnName/condition/value: the importer maps between the two, and Must
 // Match Any/All becomes the or/and envelope.
 func TestNodeFilterMapping(t *testing.T) {
-	got, err := NodeConditionsToFilter("Any Condition", []NodeFilterCondition{
+	got, err := NodeConditionsToFilter("Any condition", []NodeFilterCondition{
 		{KeyName: "title", Condition: CondEq, KeyValue: "hello"},
 	})
 	if err != nil {
-		t.Fatalf("Any Condition: %v", err)
+		t.Fatalf("Any condition: %v", err)
 	}
 	if got.Type != "or" {
-		t.Errorf("Any Condition type = %q, want or", got.Type)
+		t.Errorf("Any condition type = %q, want or", got.Type)
 	}
 	if len(got.Conditions) != 1 || got.Conditions[0].Column != "title" || got.Conditions[0].Value != "hello" {
 		t.Errorf("node condition mapped to %+v, want columnName=title value=hello", got.Conditions)
 	}
-	got, err = NodeConditionsToFilter("All Conditions", []NodeFilterCondition{
+	got, err = NodeConditionsToFilter("All conditions", []NodeFilterCondition{
 		{KeyName: "score", Condition: CondGt, KeyValue: 3.0},
 	})
 	if err != nil {
-		t.Fatalf("All Conditions: %v", err)
+		t.Fatalf("All conditions: %v", err)
 	}
 	if got.Type != "and" {
-		t.Errorf("All Conditions type = %q, want and", got.Type)
+		t.Errorf("All conditions type = %q, want and", got.Type)
 	}
 	if _, err := NodeConditionsToFilter("Sometimes", nil); err == nil {
 		t.Error("unknown match mode = nil, want refusal")

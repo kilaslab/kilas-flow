@@ -9,6 +9,7 @@
 	import { createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import type { Definition, ExecutionDocumentResource, ExecutionResource } from '#lib/api/generated/models/index.js';
+	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
@@ -16,6 +17,7 @@
 	import { isTerminalStatus } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel } from '#lib/workflow-editor/execution.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
+	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { traceRefetchInterval } from './executions';
@@ -55,7 +57,7 @@
 	let back = $state<HTMLElement | null>(null);
 	onMount(() => back?.focus());
 
-	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => ({
+	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => SHOWN_RUN, () => ({
 		query: {
 			enabled: executionId !== null,
 			// The embed cannot follow a run over its event stream (an
@@ -164,6 +166,9 @@
 							{version.data?.document.name ?? ''}{#if execution.data.draft}{version.data?.document.name ? ' · ' : ''}{m.executions_draft_run()}{/if}
 						</p>
 					{/if}
+					{#if Object.keys(execution.data.customData ?? {}).length > 0}
+						<div class="mt-1"><ExecutionCustomData data={execution.data.customData} /></div>
+					{/if}
 					<!-- What a host's support asks for, and nobody else reads. -->
 					<details class="mt-1 text-xs text-muted-foreground">
 						<summary class="cursor-pointer underline-offset-4 hover:underline">{m.executions_technical_detail()}</summary>
@@ -173,7 +178,7 @@
 				<dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
-						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor} · {runActor}{/if}</dd>
+						<dd class="mt-1" data-testid="embed-execution-trigger">{triggerLabel(execution.data.trigger)}{#if runActor}{' · '}{runActor}{/if}</dd>
 					</div>
 					<div>
 						<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>

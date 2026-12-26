@@ -17,7 +17,7 @@ export interface ExecutionSummary {
   actorKind?: ExecutionSummaryActorKind;
   /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
-  /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
+  /** Key/value pairs saved on this run, such as a customer or order ID, by an Execution Data node or by the host that started it. Absent when none was saved. */
   customData?: ExecutionSummaryCustomData;
   /** Wall-clock duration in milliseconds, once the execution has finished */
   durationMs?: number;

@@ -125,7 +125,7 @@ func redditNode() node.Definition {
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: RedditDefaultResource,
 			Options: []node.PropertyOption{
 				{Label: "Post", Value: RedditResourcePost},
-				{Label: "Post Comment", Value: RedditResourcePostComment},
+				{Label: "Post comment", Value: RedditResourcePostComment},
 				{Label: "Profile", Value: RedditResourceProfile},
 				{Label: "Subreddit", Value: RedditResourceSubreddit},
 				{Label: "User", Value: RedditResourceUser},
@@ -137,7 +137,7 @@ func redditNode() node.Definition {
 				{Label: "Create", Value: RedditOperationCreate},
 				{Label: "Delete", Value: RedditOperationDelete},
 				{Label: "Get", Value: RedditOperationGet},
-				{Label: "Get Many", Value: RedditOperationGetAll},
+				{Label: "Get many", Value: RedditOperationGetAll},
 				{Label: "Reply", Value: RedditOperationReply},
 				{Label: "Search", Value: RedditOperationSearch},
 			}),
@@ -162,8 +162,8 @@ func redditNode() node.Definition {
 		{
 			Key: "kind", Label: "Kind", Kind: node.PropertyOptions, Default: "self",
 			Options: []node.PropertyOption{
-				{Label: "Text Post", Value: "self"},
-				{Label: "Link Post", Value: "link"},
+				{Label: "Text post", Value: "self"},
+				{Label: "Link post", Value: "link"},
 			},
 			DisplayOptions: outlookShown(posts, RedditOperationCreate),
 		},
@@ -209,7 +209,7 @@ func redditNode() node.Definition {
 		},
 		// --- Comments --------------------------------------------------------
 		{
-			Key: "commentText", Label: "Comment Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
+			Key: "commentText", Label: "Comment text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
 			Description: "The comment, in Markdown.", DisplayOptions: outlookShown(comments, RedditOperationCreate),
 		},
 		{
@@ -218,7 +218,7 @@ func redditNode() node.Definition {
 			DisplayOptions: outlookShown(comments, RedditOperationDelete, RedditOperationReply),
 		},
 		{
-			Key: "replyText", Label: "Reply Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
+			Key: "replyText", Label: "Reply text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
 			Description: "The reply, in Markdown.", DisplayOptions: outlookShown(comments, RedditOperationReply),
 		},
 		// --- Profile, subreddits and users ------------------------------------
@@ -244,15 +244,15 @@ func redditNode() node.Definition {
 			// a default of its own for each; an empty value is that default.
 			Key: "details", Label: "Details", Kind: node.PropertyOptions, Default: "",
 			Options: []node.PropertyOption{
-				{Label: "About (User)", Value: "about"},
-				{Label: "Comments (User)", Value: "comments"},
-				{Label: "Gilded (User)", Value: "gilded"},
-				{Label: "Identity (Profile)", Value: "identity"},
-				{Label: "Karma (Profile)", Value: "karma"},
-				{Label: "Overview (User)", Value: "overview"},
-				{Label: "Preferences (Profile)", Value: "prefs"},
-				{Label: "Submissions (User)", Value: "submitted"},
-				{Label: "Trophies (Profile)", Value: "trophies"},
+				{Label: "About (user)", Value: "about"},
+				{Label: "Comments (user)", Value: "comments"},
+				{Label: "Gilded (user)", Value: "gilded"},
+				{Label: "Identity (profile)", Value: "identity"},
+				{Label: "Karma (profile)", Value: "karma"},
+				{Label: "Overview (user)", Value: "overview"},
+				{Label: "Preferences (profile)", Value: "prefs"},
+				{Label: "Submissions (user)", Value: "submitted"},
+				{Label: "Trophies (profile)", Value: "trophies"},
 			},
 			Description: "What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. " +
 				"User: about (when empty), comments, gilded, overview or submitted.",
@@ -269,9 +269,9 @@ func redditNode() node.Definition {
 	limited := node.Visibility{Show: append(append([]node.Condition{}, listings.Show...), node.Condition{Key: "returnAll", Values: []any{false}})}
 	parameters = append(parameters,
 		node.PropertyDefinition{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description: fmt.Sprintf("Read every result, %d to a request, instead of stopping at the limit. ", redditPageSize) +
-				"Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only.",
+				"Post Get many and Search, Post comment Get many, Subreddit Get many and User Get (but About) only.",
 			DisplayOptions: listings,
 		},
 		node.PropertyDefinition{
@@ -286,22 +286,22 @@ func redditNode() node.Definition {
 				{
 					Key: "category", Label: "Category", Kind: node.PropertyOptions, Default: "top",
 					Options: []node.PropertyOption{
-						{Label: "Hot Posts", Value: "hot"},
-						{Label: "New Posts", Value: "new"},
-						{Label: "Rising Posts", Value: "rising"},
-						{Label: "Top Posts", Value: "top"},
+						{Label: "Hot posts", Value: "hot"},
+						{Label: "New posts", Value: "new"},
+						{Label: "Rising posts", Value: "rising"},
+						{Label: "Top posts", Value: "top"},
 					},
 					Description: "The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot.",
 				},
 				{
 					Key: "keyword", Label: "Keyword", Kind: node.PropertyString, Default: "",
-					Description: "Subreddits matching this; without it, the popular ones. Subreddit Get Many only.",
+					Description: "Subreddits matching this; without it, the popular ones. Subreddit Get many only.",
 				},
 			},
 			DisplayOptions: outlookShown(nil, RedditOperationGetAll),
 		},
 		node.PropertyDefinition{
-			Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+			Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{
 					Key: "sort", Label: "Sort", Kind: node.PropertyOptions, Default: "relevance",

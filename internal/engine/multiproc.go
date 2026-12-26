@@ -66,6 +66,14 @@ func ExecutionCancelChannel(tablePrefix string) string {
 	return tablePrefix + executionCancelBaseName
 }
 
+// EventStreamsChannel derives the PostgreSQL LISTEN/NOTIFY channel for what
+// workflows send to open event streams (internal/eventstream), for the same
+// reason. It is apart from the events of runs: those are a view of something
+// stored and may be thinned out, these are all there is.
+func EventStreamsChannel(tablePrefix string) string {
+	return tablePrefix + "event_streams"
+}
+
 // eventNotice is one cross-process execution event: identifiers, never the
 // node's output. A typical encoding is tens of bytes; one carrying a delta is
 // held under noticeDeltaBudget for the text, far inside the ~8000-byte NOTIFY
@@ -78,6 +86,7 @@ type eventNotice struct {
 	Type        events.Type      `json:"type"`
 	Status      execution.Status `json:"status,omitempty"`
 	Sequence    int              `json:"sequence,omitempty"`
+	RunIndex    int              `json:"run_index,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
 	// At is when the event happened. It also tells the passes of a loop apart,
 	// which are otherwise the same notice: PostgreSQL delivers equal ones of a
@@ -120,7 +129,7 @@ func encodeEventNotices(origin string, event events.Event) ([]string, error) {
 	notice := eventNotice{
 		TenantID: event.TenantID, ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID,
-		Type: event.Type, Status: event.Status, Sequence: event.Sequence,
+		Type: event.Type, Status: event.Status, Sequence: event.Sequence, RunIndex: event.RunIndex,
 		Origin: origin, At: event.At, Recovered: events.StartIsRecovery(event),
 	}
 	pieces := []string{""}
@@ -280,11 +289,11 @@ func (service *Service) notifyCancel(tenantID, executionID string) {
 // Run it on processes serving the API, not (only) on workers: a worker-only
 // process has no browser audience, and a process that both publishes and
 // watches skips its own origin rather than rendering every event twice. The
-// 100 ms worker poll has no equivalent here — there is nothing to fall back
-// to — which is acceptable because events are live updates only: the durable
-// trace behind GET stays complete whether or not a notice lands.
+// workers' look at the queue has no equivalent here — there is nothing to fall
+// back to — which is acceptable because events are live updates only: the
+// durable trace behind GET stays complete whether or not a notice lands.
 func (service *Service) WatchRemoteEvents(ctx context.Context, dsn, tablePrefix string, onError func(error)) error {
-	return watchNotifyChannel(ctx, dsn, ExecutionEventsChannel(tablePrefix), onError, func(payload string) {
+	return watchNotifyChannel(ctx, dsn, ExecutionEventsChannel(tablePrefix), onError, nil, func(payload string) {
 		notice, err := decodeEventNotice(payload)
 		if err != nil {
 			if onError != nil {
@@ -312,7 +321,7 @@ func remoteEvent(notice eventNotice) events.Event {
 	event := events.Event{
 		TenantID: notice.TenantID, ExecutionID: notice.ExecutionID,
 		WorkflowID: notice.WorkflowID, NodeID: notice.NodeID,
-		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence,
+		Type: notice.Type, Status: notice.Status, Sequence: notice.Sequence, RunIndex: notice.RunIndex,
 		At: at,
 	}
 	switch {
@@ -331,7 +340,7 @@ func remoteEvent(notice eventNotice) events.Event {
 // run holding the named lease, if any. A notice for an execution this process
 // does not hold is simply ignored: the holder (if any) got its own copy.
 func (service *Service) WatchCancellations(ctx context.Context, dsn, tablePrefix string, onError func(error)) error {
-	return watchNotifyChannel(ctx, dsn, ExecutionCancelChannel(tablePrefix), onError, func(payload string) {
+	return watchNotifyChannel(ctx, dsn, ExecutionCancelChannel(tablePrefix), onError, nil, func(payload string) {
 		notice, err := decodeCancelNotice(payload)
 		if err != nil {
 			if onError != nil {
@@ -348,19 +357,51 @@ func (service *Service) WatchCancellations(ctx context.Context, dsn, tablePrefix
 	})
 }
 
+// WatchEventStreams LISTENs for the events workflows send in other processes and
+// hands them to the connections open here. Run it on processes serving the API.
+// onError hears that the connection to the database broke, and onSkipped that one
+// notice could not be read.
+func (service *Service) WatchEventStreams(ctx context.Context, dsn, tablePrefix string, onError, onSkipped func(error)) error {
+	hub := service.eventStreams
+	if hub == nil {
+		return nil
+	}
+	receiver := hub.Receiver()
+	return watchNotifyChannel(ctx, dsn, EventStreamsChannel(tablePrefix), onError, func(listening bool) {
+		if listening {
+			receiver = hub.Receiver()
+		}
+		hub.Hearing(listening)
+	}, func(payload string) {
+		if err := receiver.Receive(payload); err != nil && onSkipped != nil {
+			onSkipped(err)
+		}
+	})
+}
+
 // watchNotifyChannel holds one LISTEN connection until it drops, reconnecting
-// with backoff. It mirrors repository.WatchExecutions: a dropped listener
+// with backoff. onListening, when it is given, is told when notifications begin
+// to arrive and when they no longer do. It mirrors repository.WatchExecutions: a dropped listener
 // reports to onError and retries, a malformed payload reports and drops the
 // notification rather than the listener, and stopping the context stops
 // quietly rather than as an error.
-func watchNotifyChannel(ctx context.Context, dsn, channel string, onError func(error), onNotice func(string)) error {
+func watchNotifyChannel(ctx context.Context, dsn, channel string, onError func(error), onListening func(bool), onNotice func(string)) error {
 	// Validated by config, but a listener built by hand should not turn an
 	// odd prefix into SQL text: pgx quotes the identifier.
 	listen := "LISTEN " + pgx.Identifier{channel}.Sanitize()
 	backoff := time.Second
 	const maxBackoff = 30 * time.Second
+	listening := func(now bool) {
+		if now {
+			// The database was there: whatever comes next is a new failure.
+			backoff = time.Second
+		}
+		if onListening != nil {
+			onListening(now)
+		}
+	}
 	for {
-		if err := watchNotifyOnce(ctx, dsn, listen, channel, onError, onNotice); err == nil {
+		if err := watchNotifyOnce(ctx, dsn, listen, channel, onError, listening, onNotice); err == nil {
 			return nil
 		} else if ctx.Err() != nil {
 			return nil
@@ -378,7 +419,7 @@ func watchNotifyChannel(ctx context.Context, dsn, channel string, onError func(e
 	}
 }
 
-func watchNotifyOnce(ctx context.Context, dsn, listen, channel string, onError func(error), onNotice func(string)) error {
+func watchNotifyOnce(ctx context.Context, dsn, listen, channel string, onError func(error), onListening func(bool), onNotice func(string)) error {
 	report := func(err error) {
 		if onError != nil {
 			onError(err)
@@ -400,6 +441,8 @@ func watchNotifyOnce(ctx context.Context, dsn, listen, channel string, onError f
 		report(fmt.Errorf("execution notify listener listen: %w", err))
 		return err
 	}
+	onListening(true)
+	defer onListening(false)
 	for {
 		notification, err := conn.WaitForNotification(ctx)
 		if err != nil {

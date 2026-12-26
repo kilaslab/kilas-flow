@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 1,
+  "name": "One Threads post a day",
+  "nodes": [
+    {
+      "id": "every-day-at-1-pm",
+      "name": "Every day at 1 pm",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 13 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "take-one-topic",
+      "name": "Take one topic",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "content_topics"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "used",
+              "condition": "eq",
+              "keyValue": false
+            }
+          ]
+        },
+        "limitPerInputRow": 1
+      }
+    },
+    {
+      "id": "write-post",
+      "name": "Write post",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "Topic: {{ $json.topic }}\nNotes: {{ $json.notes }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Write one Threads post in everyday language, 450 characters at most. Start from one experience or one question. No hashtags and hardly any emoji. Answer with the text of the post alone."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 418,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "prepare-post",
+      "name": "Prepare post",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 726,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.threads.net/v1.0/me/threads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "media_type": "TEXT",
+          "text": {
+            "mode": "expression",
+            "value": "{{ $json.text.trim() }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "wait-a-moment",
+      "name": "Wait a moment",
+      "type": "kilasflow.wait",
+      "typeVersion": 1,
+      "position": {
+        "x": 946,
+        "y": 0
+      },
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 30,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "publish",
+      "name": "Publish",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 1166,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.threads.net/v1.0/me/threads_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "creation_id": {
+            "mode": "expression",
+            "value": "{{ $json.id }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "mark-as-used",
+      "name": "Mark as used",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 1386,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "content_topics"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $('Take one topic').item.json.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "used": true,
+            "post_id": {
+              "mode": "expression",
+              "value": "{{ $json.id }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -260
+      },
+      "parameters": {
+        "content": "## One Threads post a day\nEvery afternoon AI writes a short post from your list of topics and publishes it on Threads.\n\n**Choose credentials:**\n- OpenAI: AI model\n- Query Auth for Threads: Prepare post, Publish\n\n**Create these data tables first:**\n- content_topics: topic, notes, used, post_id",
+        "width": 460,
+        "height": 204,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-1-pm",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "take-one-topic",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "take-one-topic",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "write-post",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "write-post",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "write-post",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "prepare-post",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "prepare-post",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-a-moment",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "wait-a-moment",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "publish",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "publish",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "mark-as-used",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

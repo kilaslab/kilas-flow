@@ -26,14 +26,24 @@
 // parameter reads "only run when", and an event nobody could show matches is
 // not one the author asked to run for. The reason is returned rather than
 // swallowed so the boundary can log it and answer it.
+//
+// # The clock is the workflow's
+//
+// `$now` and `$today` read the zone the run itself would: a filter for "today"
+// that compared with UTC's day let events in, and kept them out, by the wrong
+// calendar for part of every day.
 package triggerfilter
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // ParameterKey is the trigger parameter holding the filter.
@@ -65,29 +75,73 @@ type Result struct {
 	Reason string
 }
 
+// Clock is what `$now` and `$today` read in a filter.
+type Clock struct {
+	// Timezone answers the workflow's IANA zone. It is asked only by a filter
+	// with an expression in it, because the answer can take a read of the
+	// workflow. Nil means UTC.
+	Timezone func() (string, error)
+	// Now is the present. Zero means the time of the check.
+	Now time.Time
+}
+
 // Check evaluates a trigger's filter against the item the trigger would emit.
 //
 // parameters is the trigger node's own configuration, as the binding or
 // subscription carries it; an absent or empty filter matches. item is the
-// trigger item, exposed to expressions as `$json`.
-func Check(parameters map[string]any, item map[string]any) Result {
+// trigger item, exposed to expressions as `$json` and `$binary`.
+//
+// An error means that the zone could not be read, so nothing was decided about
+// the event: the caller has it sent again rather than dropping it.
+func Check(parameters map[string]any, item workflow.Item, clock Clock) (Result, error) {
 	declared, present := parameters[ParameterKey]
 	if !present || declared == nil {
-		return Result{Matched: true}
+		return Result{Matched: true}, nil
 	}
-	return CheckFilter(declared, item)
+	return CheckFilter(declared, item, clock)
 }
 
 // CheckFilter evaluates a filter value already read out of a trigger's
 // parameters.
-func CheckFilter(declared any, item map[string]any) Result {
+func CheckFilter(declared any, item workflow.Item, clock Clock) (Result, error) {
 	if declared == nil {
-		return Result{Matched: true}
+		return Result{Matched: true}, nil
 	}
-	if item == nil {
-		item = map[string]any{}
+	if item.JSON == nil {
+		item.JSON = map[string]any{}
 	}
-	resolved, err := expression.Resolve(map[string]any{ParameterKey: declared}, expression.Context{JSON: item})
+	timezone := ""
+	if clock.Timezone != nil && hasExpression(declared) {
+		zone, err := clock.Timezone()
+		if err != nil {
+			return Result{}, err
+		}
+		timezone = zone
+	}
+	return check(declared, expression.Context{
+		JSON: item.JSON, Binary: item.FileMetadata(), Now: clock.Now, Timezone: timezone, Workflow: expression.WorkflowContext{Timezone: timezone},
+	}), nil
+}
+
+// hasExpression reports whether any text in a filter holds a template.
+func hasExpression(value any) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(typed, "{{")
+	case []any:
+		return slices.ContainsFunc(typed, hasExpression)
+	case map[string]any:
+		for _, entry := range typed {
+			if hasExpression(entry) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func check(declared any, context expression.Context) Result {
+	resolved, err := expression.Resolve(map[string]any{ParameterKey: declared}, context)
 	if err != nil {
 		return Result{Reason: fmt.Sprintf("the trigger filter could not be evaluated: %v", err)}
 	}

@@ -61,13 +61,73 @@ depend on *Authentication*:
 | `apiKey` | The [key](#api-keys) that called: its `id`, `name` and `prefix`. With **API key**. |
 | `jwtPayload` | The claims of the caller's token, such as `{{ $json.jwtPayload.sub }}`. With **JWT auth**. |
 
-A request may have 1 MiB (`webhook.max_body_bytes`), files included. A larger one is a
-`413`.
+A request may have 1 MiB (`webhook.max_body_bytes`). A larger one is a `413`. Requests with
+[files](#files) may be larger.
+
+## Files
+
+A caller sends a file as a form field, and the workflow gets it as a file:
+
+```sh
+curl "$KILASFLOW/endpoints/$HANDLE/v1/claims" -F title='Broken screen' -F photo=@front.jpg
+```
+
+The item has the file in the binary field `photo`. Give that name to the node that needs the file, such
+as *Input binary field* of Extract From File. `body` describes the file:
+
+```json
+{
+  "title": "Broken screen",
+  "photo": { "fileName": "front.jpg", "mimeType": "image/jpeg", "fileSize": 48211, "binaryKey": "photo" }
+}
+```
+
+- **A field sent more than once** gives `photo0`, `photo1` and so on, and `body.photo` is a list. The `[]`
+  of a name such as `photos[]` is left out of the binary field.
+- **A request that is a file itself**, such as a picture, a PDF or a ZIP, gives one file in `data`. JSON,
+  XML and text stay in `body`, and so does a CSV. With the *Body schema*
+  `{"type": "string", "format": "binary"}`, every body is a file.
+- **The name and type are what the caller claims.** The type is not checked against the contents.
+  To take only pictures, check `{{ $json.body.photo.mimeType }}` with an IF node.
+- **The server needs** [`binary.root`](/operate/configuration-reference/#binaryroot). Without it, a request
+  with a file is a `415`. Separate API and worker processes have to share that directory.
+- **The editor's sample request has no files.** Activate the workflow and send a real one. The run
+  shows its files under **Attachments**.
+
+Files belong to the run and are deleted with it. A request with files always runs as
+[Durable](#durable-or-fast).
+
+To say which files you take, declare them in the *Body schema*. `maxLength` is the size in bytes:
+
+```json
+{
+  "type": "object",
+  "required": ["title", "photo"],
+  "properties": {
+    "title": { "type": "string" },
+    "photo": { "type": "string", "format": "binary", "maxLength": 5000000 }
+  }
+}
+```
+
+| Limit | Default | Past it |
+| --- | --- | --- |
+| The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
+| The whole request, with an [HMAC signature](#hmac-signatures) | 16 MiB, or `webhook.max_upload_bytes` if that is lower | `413` |
+| One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
+| The text fields, with the files' names and types | 1 MiB, `webhook.max_body_bytes` | `413` |
+| Files, and parts of a form in all | 50, and 1,000 | `400` |
+| Time to arrive | 30 minutes. 30 seconds of silence, or less than 16 KiB a second on average, also ends it. | `408` |
+| Requests with files that arrive at once | 128 for a server process, 32 for a workspace, 8 from one address | `503` with `Retry-After` |
+| Signed ones over 1 MiB that arrive at once | 4 for a workspace, 2 from one address | `503` with `Retry-After` |
+
+Behind a reverse proxy, all callers count as one address. The proxy has a size limit of its own. nginx
+takes 1 MiB until you raise `client_max_body_size`.
 
 ## Request validation
 
-Under *Options*, give a JSON Schema for the **Body Schema**, **Query Schema** or **Path
-Parameter Schema**. A request that does not match gets a `400` and starts no run:
+Under *Options*, give a JSON Schema for the **Body schema**, **Query schema** or **Path
+parameter schema**. A request that does not match gets a `400` and starts no run:
 
 ```json
 {
@@ -96,7 +156,7 @@ These keywords of JSON Schema 2020-12 work:
 | For | Keywords |
 | --- | --- |
 | Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
-| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri`, and `binary` for a [file](#files) |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
 | Notes, which check nothing | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
@@ -116,10 +176,11 @@ does a very large pattern such as `[a-z]{1000}`. Query and path schemas have `"t
 | **Immediately, without waiting for the run** | An answer before the run starts |
 | **Streaming AI output as it is generated** | [A stream of events](#streaming-ai-output) |
 
-*Response Code*, under *Options*, sets the status when no Respond to Webhook node does.
-Set a cookie or another header under *Headers* of the Respond to Webhook node. [Four ways
-to answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run
-answers.
+*Response code*, under *Options*, sets the status when no Respond to Webhook node does.
+*Response headers* of the trigger go with every answer of the workflow, which suits a
+`Cache-Control`. Set a cookie or another header of one answer under *Headers* of the Respond to Webhook node, with [a row
+for each cookie](/concepts/webhooks/#one-header-several-times). [Four ways to
+answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run answers.
 
 A run that has not answered after `webhook.response_timeout`, 30 seconds by default, gives
 a `504` and goes on. Each request is listed under Executions with the trigger `webhook`.
@@ -167,10 +228,16 @@ Automatic runs share
 [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent)
 with the workers.
 
-Some requests go through the queue whatever you choose: streams, Fast endpoints that
-answer immediately, and all requests to a server process without workers. So do Automatic
-requests with an HMAC signature, in a workflow that may wait, or of a tenant with a limit
-on concurrent runs.
+Some requests go through the queue whatever you choose: [streamed AI
+output](#streaming-ai-output), Fast endpoints that
+answer immediately, requests with an [`Idempotency-Key`](#idempotent-requests), and all
+requests to a server process without workers. So do Automatic requests with an HMAC
+signature, in a workflow that may wait, or of a tenant with a limit on concurrent runs.
+
+### Live updates
+
+A Respond to Webhook node set to **Event stream** keeps the caller connected, and other workflows send
+events to it. [Live updates](/guides/live-updates/) has an example.
 
 ### Streaming AI output
 
@@ -198,7 +265,7 @@ data: {"text":"Halo, apa kabar?"}
 
 - The model needs **Stream output** on, which is the default. For an AI Agent, **Enable
   streaming** does the same.
-- **Stream From Nodes**, under *Options*, names the AI nodes whose text may go out,
+- **Stream from nodes**, under *Options*, names the AI nodes whose text may go out,
   separated by commas. Empty means all of them, so name one if another node's text is
   private.
 - A Respond to Webhook node is ignored, and AI nodes in a sub-workflow do not stream.
@@ -207,6 +274,76 @@ data: {"text":"Halo, apa kabar?"}
   hour by default. If the caller leaves, the run goes on.
 
 A Webhook trigger does not have this mode.
+
+## Idempotent requests
+
+A caller that got no answer can send the same request again without running the workflow
+twice. It sends an `Idempotency-Key` header, with the same value for every retry:
+
+```bash
+curl -i -X POST "$KILASFLOW/endpoints/$HANDLE/v1/orders" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 7a1c9f0e-2f5b-4c3d-9e10-4b2f8d6a1c33' \
+  -d '{"productId": 1, "email": "ada@example.com"}'
+```
+
+The retry gets the first status, headers and body, and `Idempotent-Replayed: true`. This also
+holds for a run that failed or was cancelled, so send a new key to try again after an error. A
+request that was refused before its run started has not used its key.
+
+*Idempotency key*, under the node's *Options*, applies to `POST`, `PUT`, `PATCH` and `DELETE`. A
+`GET` ignores the header.
+
+| Choice | What it does |
+| --- | --- |
+| **Accept** (the default) | Uses a key when the caller sends one |
+| **Require** | Refuses a request without a key |
+| **Ignore** | Leaves the header to the workflow: `{{ $json.headers['idempotency-key'] }}` |
+
+A key belongs to one request: the method, path parameters, query, body and files have to be the same. The
+order of JSON fields and query parameters does not matter.
+
+| Answer | `code` | Meaning | What the caller does |
+| --- | --- | --- | --- |
+| `400` | `idempotency_key_required` | The endpoint requires a key. | Send one. |
+| `409` | `idempotency_key_reused` | The key was used for another request. | Send a new key. |
+| `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running, also after a `504`. | Send the same key again later. |
+| `409` | `idempotency_key_other_cookies` | The first request had other cookies. Only without *Authentication*. | Nothing ran again. |
+| `409` | `idempotency_stream_over` | The first request opened an [event stream](/guides/live-updates/) more than an hour ago. | Send a new key. |
+| `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer kept. | Nothing ran again. |
+| `422` | `idempotency_key_invalid` | A key has 1 to 255 printable ASCII characters and no spaces. | Correct the key. |
+| `503` | none | The key could not be checked. Nothing ran. | Send the same key again. |
+
+- **A key lasts 24 hours**
+  ([`idempotency.retention`](/operate/configuration-reference/#idempotencyretention)), or until its run
+  ends if that is later. After that it counts as new.
+- **Answers are kept in the database** as the caller got them, tokens and cookies included, even if the
+  workflow saves no runs. Choose **Ignore** if you don't want that. An answer over 1 MiB is read from
+  the run instead, and is a `410` once the run is deleted.
+- **[Streamed AI output](#streaming-ai-output)** is repeated as its `done` or `error` event only.
+- **A [signed](#hmac-signatures) request** needs a new timestamp and signature for the retry, with the same
+  key.
+
+### Who gets the first answer
+
+Callers that pick the same key don't get each other's answers. What counts as one caller depends on
+*Authentication*:
+
+| Authentication | One caller is |
+| --- | --- |
+| API key | One endpoint key |
+| JWT auth | One `sub` of one issuer |
+| Basic auth, Header auth, HMAC signature | Everybody who uses the credential |
+| None | Everybody with the same `Authorization` header, or without one |
+
+:::caution[Callers that share a credential]
+Whoever sends the same key and the same request as another user of the credential gets that user's
+answer. The workflow does not run, so it cannot check them. Use random keys such as a UUID, never an
+order number. Put what tells users apart, such as a user id, in the path, query or body.
+
+With *Authentication* **None**, a workflow that checks its callers by a header other than
+`Authorization` or `Cookie` needs **Ignore**.
+:::
 
 ## Authentication, origins and addresses
 
@@ -218,8 +355,8 @@ A Webhook trigger does not have this mode.
 | [HMAC signature](#hmac-signatures) | A signature of the request |
 
 To let users sign in with their own accounts, [build the endpoints that hand out a
-token](/guides/sign-up-and-log-in/) and check it with JWT auth. *Allowed Origins (CORS)* and
-*IP Allow-list* [work as on a webhook](/concepts/webhooks/#limiting-who-may-call).
+token](/guides/sign-up-and-log-in/) and check it with JWT auth. *Allowed origins (CORS)* and
+*IP allow-list* [work as on a webhook](/concepts/webhooks/#limiting-who-may-call).
 
 ### API keys
 
@@ -259,11 +396,11 @@ Attach an **HMAC Signature** credential (`hmacAuth`):
 | Field | Default | Meaning |
 | --- | --- | --- |
 | Secret | | The secret you share with the caller. |
-| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Signature header | `X-Signature` | Where the caller puts the signature. |
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
-| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. |
+| Timestamp header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
-| Signed Content | Body | **Body**, or **Method, path, query and body**. |
+| Signed content | Body | **Body**, or **Method, path, query and body**. |
 
 The dashboard fills in those defaults. `POST /api/v1/credentials` does not: send
 `signatureHeader`, `algorithm` and `timestampHeader` yourself.
@@ -293,7 +430,7 @@ curl "$KILASFLOW$target" -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256
 :::caution[What a signature does not cover]
 - With **Body**, the method, path and query are not signed. Put what the workflow acts on
   in the body, or sign the request too.
-- With an empty *Timestamp Header*, for senders such as GitHub (`X-Hub-Signature-256`), a
+- With an empty *Timestamp header*, for senders such as GitHub (`X-Hub-Signature-256`), a
   captured request can be sent again for good. Each copy runs.
 - A signature is valid on every endpoint with the same credential. Give each sender its
   own.
@@ -313,7 +450,7 @@ with a new timestamp.
 
 ### Rate limit per caller
 
-*Rate Limit (per caller, per minute)*, under *Options*, limits one caller on this endpoint.
+*Rate limit (per caller, per minute)*, under *Options*, limits one caller on this endpoint.
 Past it the answer is `429` with `Retry-After`. A caller is an API key, or else a network
 address. An IPv6 address counts by its `/64`, and `X-Forwarded-For` is not read.
 
@@ -398,15 +535,20 @@ such as a `401`, has no run.
 
 Over the API these are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests`. The second filters by `method`, `pattern` and
-`outcome=success|clientError|serverError`, and pages with `before`. It also names the
+`outcome=success|clientError|serverError`, and pages with `before`, which takes the `next` of the page before. It also names the
 workflow version that answered. The SDK has `getEndpointStats()` and
 `listEndpointRequests()`.
 
 - The log keeps no body, header, query or path value. It names the route, `/v1/users/:id`.
 - Requests that match no route are not logged. Status `499` means the caller left before the
   answer.
-- Requests are kept for **seven days**. If the database falls behind, some are left out, and
-  the server log says how many.
+- Requests are kept for **seven days**.
+- **The page says how many requests are missing** from the log, and when. This happens only when the
+  database stays behind and the server has 131,072 requests waiting to be logged, or a quarter of that
+  for one workspace. The callers still get their answers. Over the API, `missing` counts them in the
+  stats, and `gaps` lists them as `from`, `to` and `requests`. Both count all routes, whatever filter is
+  set.
+- A crash loses about the last second of the log. The runs are not affected.
 - With more than 20,000 requests in the period, the times come from the newest 20,000.
 
 ## Embedding

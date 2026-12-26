@@ -12,6 +12,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -50,7 +51,7 @@ func (request Request) AuthenticateAs(ctx context.Context, ir workflow.IRNode, c
 		return err
 	}
 	if !found {
-		return fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentialType)
+		return triggerproblem.As(triggerproblem.CredentialMissing, fmt.Errorf("node %q: no %s credential is attached to it", ir.Name, credentialType))
 	}
 	return applyResolved(ir, resolved, httpRequest)
 }
@@ -111,7 +112,7 @@ func applyResolved(ir workflow.IRNode, resolved Credential, httpRequest *http.Re
 // signature two callers already use.
 func (credential Credential) ScopeRequest(httpRequest *http.Request) error {
 	if !credential.AllowsHost(httpRequest.URL.Host) {
-		return fmt.Errorf("credential %q is not allowed for host %q", credential.Name, httpRequest.URL.Hostname())
+		return triggerproblem.As(triggerproblem.AddressNotAllowed, fmt.Errorf("credential %q is not allowed for host %q", credential.Name, httpRequest.URL.Hostname()))
 	}
 	*httpRequest = *httpRequest.WithContext(safehttp.WithCredentialScope(httpRequest.Context(), credential.RedirectScope()))
 	return nil
@@ -252,6 +253,7 @@ type inputView struct {
 	mu    sync.Mutex
 	from  workflow.NodeInput
 	ports map[string][]map[string]any
+	files map[string][]map[string]any
 	lists expression.Lists
 }
 
@@ -266,9 +268,9 @@ func (view *inputView) shared() *expression.Lists {
 // of returns the view of input, which is nearly always the one it has. It is
 // made anew when a port has another list, by its place or its length. No
 // executor swaps the data of an item within one.
-func (view *inputView) of(input workflow.NodeInput) map[string][]map[string]any {
+func (view *inputView) of(input workflow.NodeInput) (ports, files map[string][]map[string]any) {
 	if view == nil {
-		return inputPorts(input)
+		return inputPorts(input), inputFiles(input)
 	}
 	view.mu.Lock()
 	defer view.mu.Unlock()
@@ -276,9 +278,24 @@ func (view *inputView) of(input workflow.NodeInput) map[string][]map[string]any 
 		return len(port) == len(other) && (len(port) == 0 || &port[0] == &other[0])
 	}
 	if view.ports == nil || !maps.EqualFunc(view.from, input, same) {
-		view.from, view.ports = maps.Clone(input), inputPorts(input)
+		view.from, view.ports, view.files = maps.Clone(input), inputPorts(input), inputFiles(input)
 	}
-	return view.ports
+	return view.ports, view.files
+}
+
+// inputFiles is what `.binary` reads of each input item, by port. Nil when no
+// item has a file.
+func inputFiles(input workflow.NodeInput) map[string][]map[string]any {
+	var files map[string][]map[string]any
+	for port, items := range input {
+		if metadata := workflow.FilesOf(items); metadata != nil {
+			if files == nil {
+				files = make(map[string][]map[string]any, len(input))
+			}
+			files[port] = metadata
+		}
+	}
+	return files
 }
 
 func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
@@ -300,11 +317,16 @@ func inputPorts(input workflow.NodeInput) map[string][]map[string]any {
 // all see exactly the same data. The routing interpreter adds its own three
 // roots on top of this; it does not build a different context.
 func (request Request) ExpressionContext(item workflow.Item, input workflow.NodeInput, index int) expression.Context {
+	ports, files := request.inputs.of(input)
 	return expression.Context{
-		JSON:  item.JSON,
-		Input: request.inputs.of(input),
-		Lists: request.inputs.shared(),
-		Nodes: request.NodeOutputs,
+		JSON:       item.JSON,
+		Binary:     item.FileMetadata(),
+		Input:      ports,
+		InputFiles: files,
+		Lists:      request.inputs.shared(),
+		Results:    request.results,
+		Done:       request.done,
+		Nodes:      request.NodeOutputs,
 		// Pairing is done here rather than left to each node, because this is
 		// the one place every executor's expression context is built: an
 		// executor that forgot it would read `$('X').item` and the legacy
@@ -337,5 +359,6 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 		// `$fromAI` an error everywhere else.
 		FromAIArguments: request.FromAIArguments,
 		ParameterLabel:  request.ParameterLabel,
+		Memory:          request.memory,
 	}
 }

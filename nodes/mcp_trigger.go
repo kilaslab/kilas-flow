@@ -184,6 +184,9 @@ func (executor mcpTriggerExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	if err != nil {
 		return nil, fmt.Errorf("node %q: encode the MCP answer: %w", ir.Name, err)
 	}
+	if err := holdAnswer(ctx, len(body)); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	detail, err := json.Marshal(map[string]any{
 		"statusCode": float64(http.StatusOK),
 		"headers":    map[string]any{"Content-Type": "application/json"},

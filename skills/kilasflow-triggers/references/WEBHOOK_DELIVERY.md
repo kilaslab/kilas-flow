@@ -25,7 +25,12 @@ credential.
   and then the credential, in that order, so a refused caller cannot use the
   endpoint to probe for valid secrets. A body that cannot be read is **413**,
   including an oversized one (`webhook.max_body_bytes`, 1 MiB by default);
-  `readDelivery` maps every failure at that step to the same status.
+  `readDelivery` maps every failure at that step to the same status. A request
+  with files to an API Endpoint, or to a Webhook with **Receive files** on, may
+  have `webhook.max_upload_bytes` (32 MiB) instead. Its files are stored while they
+  arrive and are binary properties of the trigger's item, named after their form
+  fields, or `data` for a body that is a file; `body` holds only their name, type
+  and size.
 - Two limits belong to the tenant and answer **429** with `Retry-After`, before
   anything is queued: deliveries per minute (`ratelimit.webhook_per_minute`, 600
   by default, `code: rate_limited`), and runs already waiting for a worker
@@ -43,7 +48,7 @@ execution exists:
   the boundary: a request that fails it must never become a run.
 - **Accept.** A trigger restricted to certain events answers
   `200 {"filtered": true, "reason": …}` for one it was restricted away from, and
-  **Ignore Bots** answers `200 {"filtered": true, …}` for a delivery whose
+  **Ignore bots** answers `200 {"filtered": true, …}` for a delivery whose
   User-Agent names a crawler, so a chat client's link preview does not trigger
   the workflow's side effects. Filtering is not verification: the
   delivery arrived correctly and was deliberately not acted on, so the sender is
@@ -84,7 +89,9 @@ on the Webhook node and answered by the webhook boundary.
 **Immediate** (the default) acknowledges without waiting, with n8n's own body
 `{"message":"Workflow was started"}`. `options.responseCode` sets the status
 (100–599; anything else is 200) and the legacy top-level `responseCode` is read
-too; `options.responseHeaders` adds headers in either shape;
+too; `options.responseHeaders` adds headers in either shape, and a list of values under
+one name sends it once for each (two cookies: `"Set-Cookie": ["a=1", "b=2"]`,
+which works in a Respond to Webhook node's `responseHeaders` too);
 `options.responseData` sends that text instead of the JSON body as
 `text/html; charset=utf-8`; `options.noResponseBody` sends the status with no
 body. A form trigger answers its submitter with a rendered page instead.
@@ -123,6 +130,12 @@ once. Routing and authentication finish regardless of the signal, so a stop is
 never a `404` or a `500`. Once accepted, the duplicate claim and the execution
 are written together whatever the signal or a hang-up does, so a claim never
 points at a run that does not exist.
+
+With `respondWith: eventStream` the node answers with server-sent events and the
+connection stays open after the run: every `kilasflow.sendEvent` to the same
+`channel` of the workspace reaches it, for up to an hour, then the browser connects
+again. The answer is always a 200, or a `429` or `503` with `Retry-After` when the
+server has no place for another stream.
 
 ## 5. Authentication on the way in
 

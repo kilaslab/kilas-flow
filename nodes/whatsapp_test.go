@@ -185,7 +185,7 @@ func TestWhatsAppGetsAMediaURL(t *testing.T) {
 		t.Errorf("item = %#v, want Meta's answer as it is", item.JSON)
 	}
 	if len(item.Binary) != 0 {
-		t.Errorf("binary = %#v, want none: Get Media URL does not download", item.Binary)
+		t.Errorf("binary = %#v, want none: Get media URL does not download", item.Binary)
 	}
 }
 

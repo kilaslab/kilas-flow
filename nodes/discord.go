@@ -34,7 +34,7 @@ func discordNode() node.Definition {
 		Type:        DiscordNodeType,
 		Version:     workflow.V(2),
 		DisplayName: "Discord",
-		Description: "Sends a Discord message, as a bot or through a channel webhook. Other Discord resources are not in this slice.",
+		Description: "Sends a Discord message, as a bot or through a channel webhook.",
 		Category:    "Communication",
 		Group:       []node.NodeGroup{node.GroupOutput},
 		Icon:        &node.NodeIcon{Light: "builtin:headset"},
@@ -48,9 +48,9 @@ func discordNode() node.Definition {
 		},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "authentication", Label: "Connection Type", Kind: node.PropertyOptions, Default: "botToken",
+				Key: "authentication", Label: "Connection type", Kind: node.PropertyOptions, Default: "botToken",
 				Options: []node.PropertyOption{
-					{Label: "Bot Token", Value: "botToken"},
+					{Label: "Bot token", Value: "botToken"},
 					{Label: "Webhook", Value: "webhook"},
 				},
 				Description: "A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in.",
@@ -74,7 +74,7 @@ func discordNode() node.Definition {
 				Modes:       []node.PropertyMode{{Name: "id", Label: "By ID", Kind: node.PropertyString}},
 			},
 			{
-				Key: "sendTo", Label: "Send To", Kind: node.PropertyOptions, Default: "channel", VisibleWhen: bot,
+				Key: "sendTo", Label: "Send to", Kind: node.PropertyOptions, Default: "channel", VisibleWhen: bot,
 				Options: []node.PropertyOption{{Label: "Channel", Value: "channel"}, {Label: "User", Value: "user"}},
 			},
 			{
@@ -86,7 +86,7 @@ func discordNode() node.Definition {
 			},
 			{
 				Key: "userId", Label: "User", Kind: node.PropertyResourceLocator, VisibleWhen: bot,
-				Description: "The member to message directly, when Send To is User.",
+				Description: "The member to message directly, when Send to is User.",
 				Modes:       []node.PropertyMode{{Name: "id", Label: "By ID", Kind: node.PropertyString}},
 			},
 			{
@@ -97,13 +97,13 @@ func discordNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "tts", Label: "Text-to-Speech", Kind: node.PropertyBoolean, Default: false},
+					{Key: "tts", Label: "Text-to-speech", Kind: node.PropertyBoolean, Default: false},
 					{Key: "flags", Label: "Flags", Kind: node.PropertyMultiOptions,
 						Options: []node.PropertyOption{
-							{Label: "Suppress Embeds", Value: "SUPPRESS_EMBEDS"},
-							{Label: "Suppress Notifications", Value: "SUPPRESS_NOTIFICATIONS"},
+							{Label: "Suppress embeds", Value: "SUPPRESS_EMBEDS"},
+							{Label: "Suppress notifications", Value: "SUPPRESS_NOTIFICATIONS"},
 						}},
-					{Key: "message_reference", Label: "Message to Reply to", Kind: node.PropertyString,
+					{Key: "message_reference", Label: "Message to reply to", Kind: node.PropertyString,
 						Description: "The ID of the message this one answers. Bot connection only."},
 					{Key: "username", Label: "Username", Kind: node.PropertyString,
 						Description: "Post under this name. Webhook connection only."},
@@ -112,13 +112,43 @@ func discordNode() node.Definition {
 				},
 			},
 			{
-				Key: "embeds", Label: "Embeds", Kind: node.PropertyJSON,
-				Description: "`{\"values\": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{\"inputMethod\": \"json\", \"json\": {…}}` with a whole embed object.",
+				Key: "embeds", Label: "Embeds", Kind: node.PropertyFixedCollection,
+				Description: "Cards shown under the message, up to 10.",
+				TypeOptions: &node.TypeOptions{MultipleValues: true, JSONValue: true},
+				Groups:      []node.PropertyGroup{{Key: "values", Label: "Embed", Fields: discordEmbedFields()}},
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     DiscordExecutorID,
 		Validate:       validateDiscord,
+	}
+}
+
+// discordEmbedFields are one embed's fields, under n8n's names.
+func discordEmbedFields() []node.PropertyDefinition {
+	fields := []node.VisibilityCondition{{Key: "inputMethod", Equals: "fields"}}
+	return []node.PropertyDefinition{
+		{
+			Key: "inputMethod", Label: "Input method", Kind: node.PropertyOptions, Default: "fields",
+			Options:     []node.PropertyOption{{Label: "Enter fields", Value: "fields"}, {Label: "Raw JSON", Value: "json"}},
+			Description: "Raw JSON takes everything Discord allows in an embed, such as a footer or columns.",
+		},
+		{
+			Key: "json", Label: "Embed JSON", Kind: node.PropertyJSON, TypeOptions: &node.TypeOptions{Rows: 6},
+			Description: "One embed object as Discord documents it, or a list of them.",
+			VisibleWhen: []node.VisibilityCondition{{Key: "inputMethod", Equals: "json"}},
+		},
+		{Key: "title", Label: "Title", Kind: node.PropertyString, VisibleWhen: fields},
+		{Key: "description", Label: "Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, VisibleWhen: fields},
+		{Key: "url", Label: "URL", Kind: node.PropertyString, Description: "Where the title links to.", VisibleWhen: fields},
+		{Key: "color", Label: "Color", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Editor: node.EditorColor}, Description: "The bar on the left of the embed, such as #5865f2.", VisibleWhen: fields},
+		{Key: "author", Label: "Author", Kind: node.PropertyString, Description: "The name above the title.", VisibleWhen: fields},
+		{Key: "image", Label: "Image URL", Kind: node.PropertyString, VisibleWhen: fields},
+		{Key: "thumbnail", Label: "Thumbnail URL", Kind: node.PropertyString, Description: "The small picture on the right.", VisibleWhen: fields},
+		{
+			Key: "timestamp", Label: "Timestamp", Kind: node.PropertyString, Description: "A date and time such as 2026-12-24T09:00:00Z.",
+			VisibleWhen: fields,
+		},
 	}
 }
 
@@ -372,11 +402,17 @@ func discordMessage(ir workflow.IRNode, webhook bool) (map[string]any, error) {
 	return message, nil
 }
 
-// discordEmbeds reads the embeds collection into Discord's embed objects.
+// discordEmbeds reads the embeds collection into Discord's embed objects. A
+// list on its own is read as the form shows it: as the embeds. An entry can be
+// a row of the form, or an embed as Discord documents it, whose author, image,
+// thumbnail, footer and columns are objects: those go out as they are written.
 func discordEmbeds(ir workflow.IRNode) ([]any, error) {
 	raw, err := jsonParameter(ir.Parameters["embeds"])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: the embeds are not valid JSON: %w", ir.Name, err)
+	}
+	if list, bare := raw.([]any); bare {
+		raw = map[string]any{"values": list}
 	}
 	embeds := make([]any, 0)
 	for _, entry := range collectionEntries(raw, "values") {
@@ -402,13 +438,18 @@ func discordEmbeds(ir workflow.IRNode) ([]any, error) {
 				embed[key] = value
 			}
 		}
-		if author := strings.TrimSpace(textValue(entry["author"], "")); author != "" {
-			embed["author"] = map[string]any{"name": author}
-		}
-		for _, key := range []string{"image", "thumbnail"} {
-			if link := strings.TrimSpace(textValue(entry[key], "")); link != "" {
-				embed[key] = map[string]any{"url": link}
+		for key, holds := range map[string]string{"author": "name", "image": "url", "thumbnail": "url"} {
+			if _, written := entry[key].(map[string]any); written {
+				embed[key] = entry[key]
+			} else if text := strings.TrimSpace(textValue(entry[key], "")); text != "" {
+				embed[key] = map[string]any{holds: text}
 			}
+		}
+		if footer, written := entry["footer"].(map[string]any); written {
+			embed["footer"] = footer
+		}
+		if columns, written := entry["fields"].([]any); written {
+			embed["fields"] = columns
 		}
 		if color, present := discordColor(entry["color"]); present {
 			embed["color"] = color

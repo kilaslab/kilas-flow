@@ -1,0 +1,38 @@
+---
+title: Label new GitHub issues with AI
+description: "AI reads each new issue and labels it bug, enhancement or question. A serious bug goes to Telegram."
+workflowTemplate:
+  category: Developers
+  uses: ["GitHub", "OpenAI", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The workflow checks the repository itself, so there is no webhook to set up on GitHub.
+
+<Template slug="label-github-issues" />
+
+## How it works
+
+1. Every 15 minutes, read the open issues.
+2. Leave out the ones already handled.
+3. AI picks a label and says whether it is serious.
+4. The label is added on GitHub, and a serious bug goes to Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| GitHub | An access token | Get issues, Add label |
+| OpenAI | An API key | AI model |
+| Telegram | The token from BotFather | Send alert |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Get issues | Repository owner | Who owns the repository |
+| Get issues | Repository name | The repository's name |
+| Add label | Repository owner | The same owner |
+| Add label | Repository name | The same repository |
+| Send alert | Chat ID | Your Telegram chat ID |
+
+- The GitHub token has to be able to read and change issues in that repository.

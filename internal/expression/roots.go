@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // fromAIRoot is the marker an AI agent fills in.
@@ -43,15 +45,39 @@ const nodeReadKey = "node\x00read"
 // refuse in the same words.
 type nodeRead struct {
 	name    string
-	items   []map[string]any
+	items   itemList
 	lengths []int
 	latest  int
 	branch  int
 	// listed is what all made, for an expression that reads the view's list
 	// again. One expression evaluates one view, on one goroutine.
 	listed *[]any
-	lists  *Lists
+	lists  lister
 }
+
+// itemList is some of a node's items: the data of each and, at the same place,
+// the metadata of its files. files is nil when none of the node's items has one.
+type itemList struct {
+	data  []map[string]any
+	files []map[string]any
+}
+
+func (items itemList) slice(start, count int) itemList {
+	items.data = items.data[start : start+count]
+	if items.files != nil {
+		items.files = items.files[start : start+count]
+	}
+	return items
+}
+
+// fileKey is `binary` on an item: the metadata of its files.
+const fileKey = "binary"
+
+// itemFilesKey is where a wrapped item carries what `.binary` reads. Like
+// nodeReadKey it is a name no expression can spell, so that what is written out
+// of a whole item, `{{ $input.item }}` or `JSON.stringify($input.all())`, is the
+// data it always was.
+const itemFilesKey = "item\x00files"
 
 // Lists keeps the lists `$input.all()` and `$('Name').all()` have made, for
 // every item one node is evaluated for. Each item reads the same list, and
@@ -71,21 +97,55 @@ type listKey struct {
 	count int
 }
 
-func (lists *Lists) of(items []map[string]any) []any {
-	if lists == nil || len(items) < 2 {
+func (lists *Lists) find(key listKey) (made []any, found bool) {
+	lists.mu.Lock()
+	defer lists.mu.Unlock()
+	made, found = lists.made[key]
+	return made, found
+}
+
+// lister makes lists for one evaluation, and keeps them in its context's Lists.
+type lister struct {
+	*Lists
+	all *evaluation
+}
+
+func (ctx *Context) lister() lister { return lister{ctx.Lists, ctx.all} }
+
+func (lists lister) of(items itemList) []any {
+	if lists.Lists == nil || len(items.data) < 2 {
 		return wrapItems(items)
+	}
+	key := listKey{&items.data[0], len(items.data)}
+	if made, found := lists.find(key); found {
+		return made
+	}
+	// Asked for without the lock, as it may wait.
+	back, lent := lists.all.lend(wrappedSize(items))
+	if !lent {
+		return nil
 	}
 	lists.mu.Lock()
 	defer lists.mu.Unlock()
-	key := listKey{&items[0], len(items)}
 	made, found := lists.made[key]
-	if !found {
-		if made = wrapItems(items); lists.made == nil {
-			lists.made = make(map[listKey][]any)
-		}
-		lists.made[key] = made
+	if found {
+		back()
+		return made
 	}
+	if made = wrapItems(items); lists.made == nil {
+		lists.made = make(map[listKey][]any)
+	}
+	lists.made[key] = made
 	return made
+}
+
+// wrappedSize is what wrapItems makes.
+func wrappedSize(items itemList) int64 {
+	size := int64(len(items.data)) * entrySize
+	for _, entry := range items.data {
+		size += runmemory.MapOf(len(entry) + 2)
+	}
+	return size
 }
 
 // list is one read of the node's output as all, first and last spell it.
@@ -97,31 +157,31 @@ func (lists *Lists) of(items []map[string]any) []any {
 // does not have it. The run may be the node's latest by its number or as
 // n8n's -1; an earlier one is refused rather than answered with the latest —
 // the same words the Code node's read and `$items(name, output, run)` use.
-func (read nodeRead) list(label string, args []any) ([]map[string]any, error) {
+func (read nodeRead) list(label string, args []any) (itemList, error) {
 	output := -1
 	if len(args) > 0 && !isNullish(args[0]) {
 		index, ok := wholeIndex(args[0])
 		if !ok {
-			return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, jsString(args[0])))
+			return itemList{}, fmt.Errorf("%s %s", label, noOutputMessage(read.name, brief(args[0])))
 		}
 		output = index
 	}
 	if len(args) > 1 && !IsUndefined(args[1]) {
 		if message := runMessage(read.name, args[1], read.latest); message != "" {
-			return nil, fmt.Errorf("%s %s", label, message)
+			return itemList{}, fmt.Errorf("%s %s", label, message)
 		}
 	}
 	if output < 0 {
-		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
-			return read.items[start : start+count], nil
+		if start, count, ok := outputSlice(read.lengths, len(read.items.data), read.branch); ok {
+			return read.items.slice(start, count), nil
 		}
 		return read.items, nil
 	}
-	start, count, ok := outputSlice(read.lengths, len(read.items), output)
+	start, count, ok := outputSlice(read.lengths, len(read.items.data), output)
 	if !ok {
-		return nil, fmt.Errorf("%s %s", label, noOutputMessage(read.name, strconv.Itoa(output)))
+		return itemList{}, fmt.Errorf("%s %s", label, noOutputMessage(read.name, strconv.Itoa(output)))
 	}
-	return read.items[start : start+count], nil
+	return read.items.slice(start, count), nil
 }
 
 // nodeReadOf reads the state a node view carries for `.all()`, `.first()` and
@@ -143,8 +203,8 @@ func nodeReadOf(receiver any) (nodeRead, bool) {
 func (read nodeRead) all() []any {
 	if *read.listed == nil {
 		items := read.items
-		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
-			items = read.items[start : start+count]
+		if start, count, ok := outputSlice(read.lengths, len(read.items.data), read.branch); ok {
+			items = read.items.slice(start, count)
 		}
 		*read.listed = read.lists.of(items)
 	}
@@ -152,7 +212,8 @@ func (read nodeRead) all() []any {
 }
 
 // member is one named member of an object. A node view's list comes before a
-// field of the item that has its name.
+// field of the item that has its name, and an item's files after one: a bare
+// field read is older than `.binary`, and `$binary` reads the files either way.
 func member(object map[string]any, name string) (any, bool) {
 	if name == nodeItemsKey {
 		if read, ok := nodeReadOf(object); ok {
@@ -160,24 +221,29 @@ func member(object map[string]any, name string) (any, bool) {
 		}
 	}
 	value, found := object[name]
+	if !found && name == fileKey {
+		value, found = object[itemFilesKey]
+	}
 	return value, found
 }
 
 // members is an object with every member it has, for a reader that walks them
-// all: a node view with its list and without the runtime's bookkeeping, and any
-// other object as it is.
+// all: a node view with its list and without the runtime's bookkeeping, an item
+// without its files, and any other object as it is.
 func members(object map[string]any) map[string]any {
-	read, ok := nodeReadOf(object)
-	if !ok {
+	read, isNode := nodeReadOf(object)
+	if _, hasFiles := object[itemFilesKey]; !isNode && !hasFiles {
 		return object
 	}
 	whole := make(map[string]any, len(object))
 	for key, value := range object {
-		if key != nodeReadKey {
+		if key != nodeReadKey && key != itemFilesKey {
 			whole[key] = value
 		}
 	}
-	whole[nodeItemsKey] = read.all()
+	if isNode {
+		whole[nodeItemsKey] = read.all()
+	}
 	return whole
 }
 
@@ -190,10 +256,13 @@ func members(object map[string]any) map[string]any {
 type NodeItem struct {
 	// JSON is the item's fields.
 	JSON map[string]any
-	// Binary names the item's attachments.
+	// Binary is the metadata of the item's files (workflow.Item.FileMetadata).
 	Binary map[string]any
 	// Items is every item the node's run produced, backing `.all()`.
 	Items []map[string]any
+	// Files is the metadata of the files of each entry of Items, or nil when
+	// none has a file, and in a checkpoint written before it existed.
+	Files []map[string]any `json:",omitempty"`
 	// ItemOrigins is one canonical OriginKey per entry of Items, so the runtime
 	// can pair the current item with this node's items without re-deriving the
 	// format.
@@ -225,6 +294,8 @@ type NodeItem struct {
 	// backing `.item` and the `.json` read. Nil when lineage could not be
 	// established.
 	Paired map[string]any
+	// PairedFiles is the metadata of that item's files.
+	PairedFiles map[string]any `json:",omitempty"`
 	// LineageReason explains a nil Paired, so `.item` can fail with something
 	// a workflow author can act on.
 	LineageReason string
@@ -232,6 +303,16 @@ type NodeItem struct {
 	// `$('X').params`. Nil when the runtime did not supply it.
 	Parameters map[string]any
 }
+
+// FilesAt is the metadata of the files of one of Items, or nil.
+func (item NodeItem) FilesAt(index int) map[string]any {
+	if index < 0 || index >= len(item.Files) {
+		return nil
+	}
+	return item.Files[index]
+}
+
+func (item NodeItem) list() itemList { return itemList{data: item.Items, files: item.Files} }
 
 // LatestRun is the number of the run Items came from, as n8n and `$runIndex`
 // number runs: real runs only, from 0. A node recorded before Executions was
@@ -290,8 +371,9 @@ func (workflow WorkflowContext) hasNode(name string) (has, known bool) {
 // a name the workflow does not have is a typo or a node renamed or deleted
 // since, fixed in the expression; a node that exists but did not run is on a
 // branch this run did not take or runs after this one, fixed in the graph.
-func noOutputError(form, name string, ctx Context) error {
+func noOutputError(form, name string, ctx *Context) error {
 	has, known := ctx.Workflow.hasNode(name)
+	name = brief(name)
 	switch {
 	case !known:
 		return fmt.Errorf("%s names a node that has not produced output in this run", form)
@@ -325,8 +407,11 @@ type envSource map[string]string
 // here: the ports are still readable by name, and the n8n API works on top.
 type inputSource struct {
 	ports   map[string][]map[string]any
+	files   map[string][]map[string]any
 	current map[string]any
-	lists   *Lists
+	// currentFiles is the metadata of the current item's files.
+	currentFiles map[string]any
+	lists        lister
 }
 
 // sourceName picks the port the n8n-style accessors read: `main` when it is
@@ -346,8 +431,17 @@ func (source inputSource) sourceName() string {
 	return names[0]
 }
 
-func (source inputSource) items() []map[string]any {
-	return source.ports[source.sourceName()]
+func (source inputSource) items() itemList {
+	return source.port(source.sourceName())
+}
+
+// port is the items of one input, with their files.
+func (source inputSource) port(name string) itemList {
+	items := itemList{data: source.ports[name], files: source.files[name]}
+	if len(items.files) != len(items.data) {
+		items.files = nil
+	}
+	return items
 }
 
 // all is every item on the source port, wrapped so `.json` and a bare field
@@ -360,14 +454,14 @@ func (source inputSource) all() []any {
 func (source inputSource) member(name string) (any, error) {
 	switch name {
 	case "item":
-		return itemWrapper(anyMap(source.current), nil), nil
+		return itemWrapper(anyMap(source.current), source.currentFiles), nil
 	case "params":
 		return Undefined, nil
 	case "isExecuted":
 		return true, nil
 	}
-	if items, found := source.ports[name]; found {
-		return source.lists.of(items), nil
+	if _, found := source.ports[name]; found {
+		return source.lists.of(source.port(name)), nil
 	}
 	return Undefined, nil
 }
@@ -398,15 +492,16 @@ func fieldsOfEnv(source envSource) map[string]any {
 }
 
 // itemWrapper exposes one item the way n8n does: `json` for the payload, and
-// the payload's own fields for the bare reads KilasFlow documented.
-func itemWrapper(fields map[string]any, extra map[string]any) map[string]any {
-	wrapped := make(map[string]any, len(fields)+1)
+// the payload's own fields for the bare reads KilasFlow documented. `binary` is
+// its files, unless the payload has a field of that name (see member).
+func itemWrapper(fields map[string]any, files map[string]any) map[string]any {
+	wrapped := make(map[string]any, len(fields)+2)
 	for key, value := range fields {
 		wrapped[key] = value
 	}
 	wrapped["json"] = anyMap(fields)
-	for key, value := range extra {
-		wrapped[key] = value
+	if len(files) > 0 {
+		wrapped[itemFilesKey] = files
 	}
 	return wrapped
 }
@@ -420,7 +515,7 @@ type lineageError struct{ reason string }
 // is what makes adding a root in Go require no client change.
 func Roots() []string {
 	roots := []string{
-		"$json", "$input", "$node", "$env", "$execution", "$workflow",
+		"$json", "$input", "$binary", "$node", "$env", "$execution", "$workflow",
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
 	}
 	roots = append(roots, fromAISpellings...)
@@ -439,10 +534,14 @@ func sortedStrings(values []string) []string {
 }
 
 // resolveRoot reads a root that holds a value.
-func resolveRoot(name string, ctx Context) (any, error) {
+func resolveRoot(name string, ctx *Context) (any, error) {
 	switch name {
 	case "$json":
 		return anyMap(ctx.JSON), nil
+	case "$binary":
+		// An empty object without files, as in n8n and the Code node, so that
+		// `Object.keys($binary).length` counts them.
+		return anyMap(ctx.Binary), nil
 	case "$input":
 		return ctx.input(), nil
 	case "$node":
@@ -511,12 +610,12 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		if isFromAISpelling(name) {
 			return nil, fmt.Errorf("%s is a function and has to be called: %s(…)", name, name)
 		}
-		return nil, fmt.Errorf("expression root %q is not supported", name)
+		return nil, unknownNameError(fmt.Sprintf("expression root %q is not supported", name))
 	}
 }
 
 // callRoot reads a root that is a function.
-func callRoot(name string, ctx Context, args []any) (any, error) {
+func callRoot(name string, ctx *Context, args []any) (any, error) {
 	switch name {
 	case fromAIRoot:
 		if ctx.FromAIArguments != nil {
@@ -557,17 +656,17 @@ func fromAIArgument(arguments map[string]any, args []any) (any, error) {
 	if len(args) > 3 && !isNullish(args[3]) {
 		return args[3], nil
 	}
-	return nil, fmt.Errorf("tool argument %q was not supplied and $fromAI(%q, …) declares no default", key, key)
+	return nil, fmt.Errorf("tool argument %q was not supplied and $fromAI(%q, …) declares no default", brief(key), brief(key))
 }
 
 // nodeRootValue resolves the `$('Name')` form.
-func nodeRootValue(name string, ctx Context) (any, error) {
+func nodeRootValue(name string, ctx *Context) (any, error) {
 	item, found := ctx.NodeItems[name]
 	if !found {
 		// A node that has not run yet is a mistake in the workflow, not an
 		// absent field: naming a node that never produced anything cannot be
 		// what the author meant, so it fails rather than resolving to nothing.
-		return nil, noOutputError(fmt.Sprintf("$('%s')", name), name, ctx)
+		return nil, noOutputError(fmt.Sprintf("$('%s')", brief(name)), name, ctx)
 	}
 	return nodeWrapper(name, item, ctx, ctx.NodeBranches[name]), nil
 }
@@ -578,20 +677,20 @@ func nodeRootValue(name string, ctx Context) (any, error) {
 // node's latest run unless the third names one. Only the latest run is kept,
 // so naming an earlier one is an error rather than the latest passed off as
 // it; the Code node's $items says the same, in the same words.
-func legacyItems(ctx Context, args []any) (any, error) {
+func legacyItems(ctx *Context, args []any) (any, error) {
 	if len(args) == 0 || isNullish(args[0]) {
 		return ctx.input().all(), nil
 	}
 	name := jsString(args[0])
 	item, found := ctx.NodeItems[name]
 	if !found {
-		return nil, noOutputError(fmt.Sprintf("$items('%s')", name), name, ctx)
+		return nil, noOutputError(fmt.Sprintf("$items('%s')", brief(name)), name, ctx)
 	}
 	output := 0
 	if len(args) > 1 && truthy(args[1]) {
 		index, ok := wholeIndex(args[1])
 		if !ok {
-			return nil, fmt.Errorf("$items() %s", noOutputMessage(name, jsString(args[1])))
+			return nil, fmt.Errorf("$items() %s", noOutputMessage(name, brief(args[1])))
 		}
 		output = index
 	}
@@ -604,14 +703,18 @@ func legacyItems(ctx Context, args []any) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("$items() %s", noOutputMessage(name, strconv.Itoa(output)))
 	}
-	return wrapItems(item.Items[start : start+count]), nil
+	return ctx.lister().of(item.list().slice(start, count)), nil
 }
 
 // wrapItems is items as the grammar sees them, each with its `json` wrapper.
-func wrapItems(items []map[string]any) []any {
-	wrapped := make([]any, 0, len(items))
-	for _, entry := range items {
-		wrapped = append(wrapped, itemWrapper(entry, nil))
+func wrapItems(items itemList) []any {
+	wrapped := make([]any, 0, len(items.data))
+	for index, entry := range items.data {
+		var files map[string]any
+		if items.files != nil {
+			files = items.files[index]
+		}
+		wrapped = append(wrapped, itemWrapper(entry, files))
 	}
 	return wrapped
 }
@@ -666,11 +769,11 @@ func runMessage(name string, run any, latest int) string {
 	case whole && index >= 0 && index < float64(latest) && index == math.Trunc(index):
 		return fmt.Sprintf("reads run %d of node %q, but only its latest run, %d, is kept", int(index), name, latest)
 	}
-	return fmt.Sprintf("names run %s of node %q, which has no such run", jsString(run), name)
+	return fmt.Sprintf("names run %s of node %q, which has no such run", brief(run), name)
 }
 
 // nodeRootMap is the `$node` root: every completed node by display name.
-func nodeRootMap(ctx Context) map[string]any {
+func nodeRootMap(ctx *Context) map[string]any {
 	nodes := make(map[string]any, len(ctx.NodeItems)+len(ctx.Nodes))
 	for name, item := range ctx.NodeItems {
 		nodes[name] = nodeWrapper(name, item, ctx, ctx.NodeBranches[name])
@@ -704,27 +807,27 @@ func nodeRootMap(ctx Context) map[string]any {
 // before they existed) cannot be split, and is read whole as it always was.
 // A branch and a run can be named instead — `.all(1)`, `.first(0, -1)` —
 // which nodeRead serves, as the Code node's read does.
-func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string]any {
-	current := item.JSON
+func nodeWrapper(name string, item NodeItem, ctx *Context, branch int) map[string]any {
+	current, files := item.JSON, item.Binary
 	switch {
 	case item.Paired != nil:
-		current = item.Paired
+		current, files = item.Paired, item.PairedFiles
 	case ctx.ItemIndex >= 0 && ctx.ItemIndex < len(item.Items):
-		current = item.Items[ctx.ItemIndex]
+		current, files = item.Items[ctx.ItemIndex], item.FilesAt(ctx.ItemIndex)
 	}
 	value := itemWrapper(anyMap(current), nil)
-	value["binary"] = item.Binary
+	value[fileKey] = files
 	value[nodeReadKey] = nodeRead{
 		name:    name,
-		items:   item.Items,
+		items:   item.list(),
 		lengths: item.OutputLengths,
 		latest:  item.LatestRun(),
 		branch:  branch,
 		listed:  new([]any),
-		lists:   ctx.Lists,
+		lists:   ctx.lister(),
 	}
 	if item.Paired != nil {
-		value["item"] = itemWrapper(item.Paired, nil)
+		value["item"] = itemWrapper(item.Paired, item.PairedFiles)
 	} else {
 		reason := item.LineageReason
 		if reason == "" {
@@ -740,20 +843,20 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 }
 
 // input is the `$input` root for this context.
-func (ctx Context) input() inputSource {
-	return inputSource{ports: ctx.Input, current: ctx.JSON, lists: ctx.Lists}
+func (ctx *Context) input() inputSource {
+	return inputSource{ports: ctx.Input, files: ctx.InputFiles, current: ctx.JSON, currentFiles: ctx.Binary, lists: ctx.lister()}
 }
 
 // location is the zone a workflow's clock reads: its own settings.timezone,
 // then UTC. An unparseable zone is UTC rather than an error, because the
 // compiler refuses unknown zones at save time and an execution that is already
 // running should not fail on the clock.
-func (ctx Context) location() *time.Location {
+func (ctx *Context) location() *time.Location {
 	if ctx.Timezone == "" {
 		return time.UTC
 	}
-	location, err := time.LoadLocation(ctx.Timezone)
-	if err != nil {
+	location := zones.get(ctx.Timezone)
+	if location == nil {
 		return time.UTC
 	}
 	return location
@@ -761,16 +864,16 @@ func (ctx Context) location() *time.Location {
 
 // clock is the instant `$now` and `$today` read. One instant per evaluation, so
 // two expressions in the same parameter tree cannot disagree about the time.
-func (ctx Context) clock() time.Time {
-	return ctx.clockStopped().Now.In(ctx.location())
+func (ctx *Context) clock() time.Time {
+	ctx.stopClock()
+	return ctx.Now.In(ctx.location())
 }
 
-// clockStopped is the context with its clock pinned to the present, unless the
-// caller pinned it. Whatever evaluates more than one expression, or one that
-// may name `$now` twice, stops the clock before the first.
-func (ctx Context) clockStopped() Context {
+// stopClock pins the context's clock to the present, unless the caller pinned
+// it. Whatever evaluates more than one expression, or one that may name `$now`
+// twice, stops the clock before the first.
+func (ctx *Context) stopClock() {
 	if ctx.Now.IsZero() {
 		ctx.Now = time.Now()
 	}
-	return ctx
 }

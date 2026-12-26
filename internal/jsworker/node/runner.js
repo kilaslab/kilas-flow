@@ -18,6 +18,7 @@
   'use strict';
 
   const fs = require('fs');
+  const v8 = require('v8');
   const vm = require('vm');
   const crypto = require('crypto');
   const { performance } = require('perf_hooks');
@@ -1195,6 +1196,38 @@
     return found;
   }
 
+  // ---- What jobs leave behind ----------------------------------------------------------------------------------------
+
+  // Every job has a VM of its own, and the one before is garbage. V8 clears it
+  // away once the heap is nearly full. A job that then makes much finds no room,
+  // and is stopped for memory that others left. So the worker clears up between
+  // two jobs, once they have used half of what there was for them.
+  const collectGarbage = (() => {
+    v8.setFlagsFromString('--expose-gc');
+    const found = vm.runInNewContext('gc');
+    // The VMs of jobs are made without it.
+    v8.setFlagsFromString('--no-expose-gc');
+    return found;
+  })();
+  const ceiling = Number(/^--max-old-space-size=(\d+)$/m.exec(process.execArgv.join('\n'))[1]) * 2 ** 20;
+  const noJobs = v8.getHeapStatistics().number_of_native_contexts;
+  let collectAt = 0;
+
+  function letGo() {
+    let heap = v8.getHeapStatistics();
+    const halfway = () => (heap.used_heap_size + ceiling) / 2;
+    if (collectAt === 0) collectAt = halfway();
+    if (heap.used_heap_size < collectAt) return;
+    // Where V8 is at it already, the first turn ends that, with every VM that
+    // was made since it began still there.
+    for (let turn = 0; turn < 4; turn++) {
+      collectGarbage();
+      heap = v8.getHeapStatistics();
+      if (heap.number_of_native_contexts <= noJobs) break;
+    }
+    collectAt = halfway();
+  }
+
   // ---- Jobs --------------------------------------------------------------------------------------------------------
 
   let spare;
@@ -1293,6 +1326,7 @@
     if (frame.m.type === 'reply' && frame.m.nonce === ended) continue;
     if (frame.m.type !== 'run' || !frame.m.program) broken('expected a job');
     run(frame);
+    letGo();
     spare = makeVM();
   }
 })

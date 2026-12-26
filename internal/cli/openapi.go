@@ -216,7 +216,7 @@ func fillPath(template, id string, params map[string]string) (string, error) {
 			flags = append(flags, fmt.Sprintf("--path %s=<value>", name))
 		}
 
-		return "", usageError("operation %s needs %s", id, strings.Join(flags, " "))
+		return "", usageError("operation %s needs %s", id, ownWords(strings.Join(flags, " ")))
 	}
 
 	return target, nil

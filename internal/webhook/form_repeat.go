@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/ratelimit"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -96,7 +97,12 @@ func takeSendKey(delivery *Delivery) string {
 	if err != nil {
 		return ""
 	}
-	return formSendID(value, browserOf(delivery.Request), string(answers))
+	parts := []string{value, browserOf(delivery.Request), string(answers)}
+	for _, file := range delivery.Upload.Files() {
+		// The answers name a file and its size. Another one can have both.
+		parts = append(parts, file.Digest)
+	}
+	return formSendID(parts...)
 }
 
 func formSendID(parts ...string) string {
@@ -119,7 +125,7 @@ func browserOf(r *http.Request) string {
 	if address = strings.TrimSpace(address); address == "" {
 		address = peerAddress(r)
 	}
-	return callerNetwork(address) + "\n" + r.UserAgent()
+	return ratelimit.CallerNetwork(address) + "\n" + r.UserAgent()
 }
 
 type formSendContextKey struct{}
@@ -148,7 +154,12 @@ func (handler *Handler) sendsAgain(r *http.Request, binding repository.WebhookBi
 	if record.FinishedAt == nil || time.Since(*record.FinishedAt) < formSendFailureSeen {
 		return false
 	}
-	_, answered := findResponse(record.NodeRuns)
+	finished, held, err := handler.finishedRun(r.Context(), repository.TenantScope{ID: binding.TenantID}, executionID, answerFrom{responses: true})
+	if err != nil {
+		return false
+	}
+	defer held.Close()
+	_, answered := findResponse(finished.NodeRuns)
 	return !answered
 }
 

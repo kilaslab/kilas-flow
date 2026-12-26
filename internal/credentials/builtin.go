@@ -62,10 +62,10 @@ func RegisterAll(registry *Registry) error {
 			Description: "Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT node.",
 			Properties: []property.PropertyDefinition{
 				{
-					Key: "keyType", Label: "Key Type", Kind: property.KindOptions, Required: true, Default: "passphrase",
+					Key: "keyType", Label: "Key type", Kind: property.KindOptions, Required: true, Default: "passphrase",
 					Options: []property.PropertyOption{
 						{Label: "Passphrase", Value: "passphrase"},
-						{Label: "PEM Key", Value: "pemKey"},
+						{Label: "PEM key", Value: "pemKey"},
 					},
 				},
 				{
@@ -75,13 +75,13 @@ func RegisterAll(registry *Registry) error {
 					Description: "The shared secret tokens are signed and verified with. Use at least 32 random characters.",
 				},
 				{
-					Key: "publicKey", Label: "Public Key", Kind: property.KindString,
+					Key: "publicKey", Label: "Public key", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
 				{
-					Key: "privateKey", Label: "Private Key", Kind: property.KindString,
+					Key: "privateKey", Label: "Private key", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Password: true},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded private key the JWT node signs with. Verifying needs only the public key.",
@@ -112,7 +112,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "The shared secret the caller signs each request with.",
 				},
 				{
-					Key: "signatureHeader", Label: "Signature Header", Kind: property.KindString, Required: true, Default: "X-Signature",
+					Key: "signatureHeader", Label: "Signature header", Kind: property.KindString, Required: true, Default: "X-Signature",
 					Description: "The header carrying the hex digest, bare or prefixed as sha256=… or sha512=….",
 				},
 				{
@@ -122,8 +122,8 @@ func RegisterAll(registry *Registry) error {
 					},
 				},
 				{
-					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
-					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\" (with Signed Content set to the request, a first \"<timestamp>\\n\" line), " +
+					Key: "timestampHeader", Label: "Timestamp header", Kind: property.KindString, Default: "X-Signature-Timestamp",
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\" (with Signed content set to the request, a first \"<timestamp>\\n\" line), " +
 						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
 						"Leave empty for senders that sign the body alone.",
 				},
@@ -132,7 +132,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
 				},
 				{
-					Key: "signedContent", Label: "Signed Content", Kind: property.KindOptions, Default: "body",
+					Key: "signedContent", Label: "Signed content", Kind: property.KindOptions, Default: "body",
 					Options: []property.PropertyOption{
 						{Label: "Body", Value: "body"},
 						{Label: "Method, path, query and body", Value: "request"},
@@ -866,6 +866,9 @@ func RegisterAll(registry *Registry) error {
 			// Nor over plain http to anywhere but this machine.
 			HTTPSOnly: true,
 		},
+		// The sign-in to a Supabase account, n8n's second one for its Supabase
+		// node, with the same Connect popup.
+		supabaseOAuthType(),
 		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server.",
@@ -912,7 +915,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it.",
 				},
 				{
-					Key: "allowUnauthorizedCerts", Label: "Allow Self-Signed Certificates", Kind: property.KindBoolean, Default: "false",
+					Key: "allowUnauthorizedCerts", Label: "Allow self-signed certificates", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect even when the server's certificate cannot be verified.",
 				},
 			},
@@ -933,13 +936,13 @@ func RegisterAll(registry *Registry) error {
 					Description: "The ACL user. Leave it empty to log in with the password alone."},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
 				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "6379"},
-				{Key: "database", Label: "Database Number", Kind: property.KindNumber, Default: "0"},
+				{Key: "database", Label: "Database number", Kind: property.KindNumber, Default: "0"},
 				{
 					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect with TLS and check the server's certificate and host name.",
 				},
 				{
-					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Key: "disableTlsVerification", Label: "Disable TLS verification (insecure)", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
 				},
 			},
@@ -949,6 +952,96 @@ func RegisterAll(registry *Registry) error {
 			// fields name and speaks Redis. Its test is the dial kind.
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "redis"},
+		},
+		{
+			// n8n's ID and field keys.
+			ID: "kafka", DisplayName: "Kafka",
+			Description: "Connects to a Kafka cluster, or one that speaks its protocol, such as Redpanda.",
+			Properties: []property.PropertyDefinition{
+				{Key: "clientId", Label: "Client ID", Kind: property.KindString,
+					Description: "What the cluster's logs and quotas call this client. Empty is kilasflow."},
+				{Key: "brokers", Label: "Brokers", Kind: property.KindString, Required: true,
+					Description: "host:port of one or more brokers, separated by commas. They name the rest of the cluster, and this server must reach every address they name."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "true",
+					Description: "Connect with TLS and check each broker's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "cert", Label: "Client certificate", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM, for a cluster that asks clients for one. Only read when SSL is on.",
+				},
+				{
+					Key: "key", Label: "Client private key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true, Rows: 4},
+					Description: "PEM, without a passphrase. Only read when SSL is on.",
+				},
+				{
+					Key: "allowUnauthorizedCerts", Label: "Disable TLS verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when a broker's certificate cannot be verified. Only read when SSL is on.",
+				},
+				{Key: "authentication", Label: "Authentication", Kind: property.KindBoolean, Default: "false",
+					Description: "Log in with a user and password (SASL)."},
+				{Key: "username", Label: "Username", Kind: property.KindString},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{
+					Key: "saslMechanism", Label: "SASL mechanism", Kind: property.KindOptions, Default: "plain",
+					Options: []property.PropertyOption{
+						{Label: "Plain", Value: "plain"},
+						{Label: "SCRAM-SHA-256", Value: "scram-sha-256"},
+						{Label: "SCRAM-SHA-512", Value: "scram-sha-512"},
+					},
+					Description: "Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it.",
+				},
+			},
+			Secrets: []string{"password", "key"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "kafka"},
+		},
+		{
+			// n8n's ID and field keys. Its client certificate fields are not
+			// offered: logging in with one is not implemented.
+			ID: "rabbitmq", DisplayName: "RabbitMQ",
+			Description: "Connects to a RabbitMQ server over AMQP 0-9-1.",
+			Properties: []property.PropertyDefinition{
+				{Key: "hostname", Label: "Hostname", Kind: property.KindString, Required: true,
+					Description: "The host name alone, such as rabbit.example.com."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber,
+					Description: "Leave it empty for the usual one: 5672, or 5671 with SSL."},
+				{Key: "username", Label: "User", Kind: property.KindString, Required: true},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{Key: "vhost", Label: "Vhost", Kind: property.KindString, Default: "/",
+					Description: "The virtual host. A hosted RabbitMQ often names it after the user."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect with TLS and check the server's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "disableTlsVerification", Label: "Disable TLS verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
+				},
+			},
+			Secrets: []string{"password"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "rabbitmq"},
 		},
 		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -244,5 +246,63 @@ func TestTheEncoderGoesOnAfterAPanic(t *testing.T) {
 	want, _ := (&ItemEncoder{}).Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
 	if err != nil || string(got.text) != string(want.text) {
 		t.Errorf("got %s, %v, want %s", got.text, err, want.text)
+	}
+}
+
+// What a large text is written into is handed out, not copied: a run's data may
+// be a good part of what the server has.
+func TestALargeTextIsNotCopied(t *testing.T) {
+	const size = 16 << 20
+	output := workflow.NodeOutput{{{JSON: map[string]any{"text": strings.Repeat("x", size)}}}}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	text, err := (&ItemEncoder{}).Output(output)
+	runtime.ReadMemStats(&after)
+	if err != nil || len(text.JSON()) < size {
+		t.Fatalf("Output() = %d bytes, %v", len(text.JSON()), err)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > size*3/2 {
+		t.Errorf("writing %d bytes took %d", size, took)
+	}
+	// Room that is not needed is given back.
+	if roomy := cut(make([]byte, size, 2*size)); cap(roomy) > size+size/4 {
+		t.Errorf("a text of %d bytes keeps %d", size, cap(roomy))
+	}
+}
+
+// Rows of a table say more about where they come from than they hold. Their text
+// was taken for half as long as it is, so the room made for it ran out, and it
+// was copied again and again on the way to its length.
+func TestTheLengthOfManySmallItemsIsKnown(t *testing.T) {
+	origin := &workflow.PairedItem{SourceNodeID: "hook", From: []workflow.ItemRef{{NodeID: "hook", Port: "main"}}}
+	for name, paired := range map[string]func(int) *workflow.PairedItem{
+		"no origin": func(int) *workflow.PairedItem { return nil },
+		"one": func(index int) *workflow.PairedItem {
+			return &workflow.PairedItem{SourceNodeID: "rows", ItemIndex: index}
+		},
+		"one of a fan-out": func(index int) *workflow.PairedItem {
+			return &workflow.PairedItem{SourceNodeID: "5f0f5c1e-7f0b-4b3c-8d0c-0d1f8f9a2b3c", SourcePort: "main", ItemIndex: index, Parent: origin,
+				From: []workflow.ItemRef{{NodeID: "5f0f5c1e-7f0b-4b3c-8d0c-0d1f8f9a2b3c", Port: "main", Index: index}}}
+		},
+	} {
+		items := make([]workflow.Item, 60_000)
+		for index := range items {
+			items[index] = workflow.Item{JSON: map[string]any{"id": float64(index), "name": "name", "text": strings.Repeat("x", 50)}, Paired: paired(index)}
+		}
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		text, err := (&ItemEncoder{}).Output(workflow.NodeOutput{items})
+		runtime.ReadMemStats(&after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		length := int64(len(text.JSON()))
+		if counted := runmemory.Text(items); counted < length*95/100 || counted > length*130/100 {
+			t.Errorf("%s: %d bytes are taken for %d", name, length, counted)
+		}
+		// Beside the text there is what the encoder knows of 60,000 objects.
+		if took := int64(after.TotalAlloc - before.TotalAlloc); took > length*2+16<<20 {
+			t.Errorf("%s: writing %d bytes took %d", name, length, took)
+		}
 	}
 }

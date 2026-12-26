@@ -29,8 +29,13 @@ type FormField struct {
 	Placeholder string   `json:"placeholder,omitempty"`
 	Options     []string `json:"options,omitempty"`
 	// Multiple lets a dropdown take several choices, which is n8n's
-	// multiselect: the submission then carries a list under the label.
+	// multiselect, and an upload field several files, its multipleFiles: the
+	// submission then carries a list under the label.
 	Multiple bool `json:"multiple,omitempty"`
+	// Accept is the types of file an upload field asks for, as a browser reads
+	// them: ".pdf, image/*". The browser offers those first, and nothing makes
+	// sure of it.
+	Accept string `json:"accept,omitempty"`
 	// Value is a hidden field's value, which n8n calls fieldValue: it reaches
 	// the submission without the person seeing it. On a page a waiting run
 	// serves it is also kept from being changed — the stored value replaces
@@ -51,7 +56,7 @@ type FormField struct {
 // control. Any other kind would be drawn as a text box, which is not the
 // field its author asked for.
 var renderedFormFieldKinds = map[string]bool{
-	"text": true, "email": true, "number": true, "date": true, "textarea": true, "dropdown": true, "file": true,
+	"text": true, "email": true, "number": true, "date": true, "textarea": true, "dropdown": true, "file": true, formFieldUpload: true,
 	formFieldPassword: true, formFieldHidden: true, formFieldHTML: true, formFieldCheckbox: true, formFieldRadio: true,
 }
 
@@ -90,6 +95,9 @@ type Form struct {
 	// the answers so that sending them twice starts one run (see
 	// form_repeat.go). Empty renders none.
 	SendKey string `json:"-"`
+	// FileLimit is the largest file the server takes, in bytes, which the page
+	// says beside an upload field. Zero says nothing.
+	FileLimit int64 `json:"-"`
 }
 
 // Form field kinds beyond the ones a form trigger has always rendered, using
@@ -230,6 +238,10 @@ func FormFieldsFromRows(entries []any) []FormField {
 		if multiple, ok := row["multiselect"].(bool); ok {
 			field.Multiple = multiple
 		}
+		if field.Kind == formFieldUpload {
+			field.Multiple, _ = row["multipleFiles"].(bool)
+			field.Accept = strings.TrimSpace(text(row["acceptFileTypes"]))
+		}
 		field.Value = fieldValueText(row["fieldValue"])
 		field.HTML = text(row["html"])
 		if field.Kind == formFieldHTML {
@@ -329,7 +341,7 @@ func renderForm(language string, form Form, action string, submitted map[string]
 	}
 	builder.WriteString("<div class=\"fields\">\n")
 	for index, field := range form.Fields {
-		state := fieldState{language: language, index: index, value: submitted[field.Label]}
+		state := fieldState{language: language, index: index, value: submitted[field.Label], fileLimit: form.FileLimit}
 		if slices.Contains(missing, field.Label) {
 			state.problem = missingFieldProblem(field)
 		}
@@ -394,16 +406,15 @@ func renderFormEnding(language string, ending FormEnding) []byte {
 }
 
 // renderFormWorking builds the page shown while the run between two pages is
-// still working: it reloads itself from the address it names, which the
-// caller keeps scoped to the execution. A meta refresh rather than script, so
-// it works in a browser that runs none.
-func renderFormWorking(language, refresh string) []byte {
+// still working or pausing. The caller has the browser ask again at address by
+// itself (see answerStep); the link is for one that is set not to.
+func renderFormWorking(language, address string) []byte {
 	var builder strings.Builder
-	openPage(&builder, language, pageWord(language, "One moment"),
-		"<meta http-equiv=\"refresh\" content=\"2;url="+html.EscapeString(refresh)+"\">\n")
+	openPage(&builder, language, pageWord(language, "One moment"), "")
 	builder.WriteString("<p class=\"description\" role=\"status\">" + html.EscapeString(pageWord(language,
-		"Your answers were received and the next step is being prepared. This page reloads on its own.")) + "</p>\n")
+		"Your answers were received and the next step is being prepared. This page continues by itself.")) + "</p>\n")
 	builder.WriteString("<div class=\"working\" aria-hidden=\"true\"></div>\n")
+	builder.WriteString("<p class=\"again\"><a href=\"" + html.EscapeString(address) + "\">" + html.EscapeString(pageWord(language, "Check now")) + "</a></p>\n")
 	closePage(&builder, "")
 	return []byte(builder.String())
 }
@@ -413,8 +424,9 @@ type fieldState struct {
 	language string
 	index    int
 	// value is what was submitted for the field: text, or a list.
-	value   any
-	problem string
+	value     any
+	problem   string
+	fileLimit int64
 }
 
 // has reports whether option is among the submitted choices.
@@ -436,7 +448,7 @@ func missingFieldProblem(field FormField) string {
 		return "Choose at least one."
 	case field.Kind == formFieldRadio || field.Kind == "dropdown":
 		return "Choose one."
-	case field.Kind == "file":
+	case field.Kind == "file" || field.Kind == formFieldUpload:
 		return "Choose a file."
 	default:
 		return "Fill in this field."
@@ -466,10 +478,14 @@ func renderField(field FormField, state fieldState) string {
 	problem := ""
 	if state.problem != "" {
 		problem = "<p class=\"problem\" id=\"" + problemID + "\">" + word(state.problem) + "</p>\n"
-	} else if field.Kind == "file" && !blankSubmission(state.value) {
+	} else if (field.Kind == "file" || field.Kind == formFieldUpload) && !blankSubmission(state.value) {
 		// A browser never lets a page fill a file box in, so the choice made
 		// before is gone and the person has to know.
-		problem = "<p class=\"note\">" + word("Choose the file again.") + "</p>\n"
+		again := "Choose the file again."
+		if field.Multiple {
+			again = "Choose the files again."
+		}
+		problem = "<p class=\"note\">" + word(again) + "</p>\n"
 	}
 	wrap := func(control string) string {
 		return "<div class=\"field\" id=\"field-" + strconv.Itoa(state.index) + "\">\n<label for=\"" + name + "\">" + name + mark + "</label>\n" + control + "\n" + problem + "</div>\n"
@@ -519,6 +535,22 @@ func renderField(field FormField, state fieldState) string {
 		// file to attach, which is the author's intent when they mark it
 		// required; the boundary refuses a submission that omits it.
 		return wrap("<input type=\"file\"" + identity + attributes + ">")
+	case formFieldUpload:
+		if field.Multiple {
+			attributes += " multiple"
+		}
+		if field.Accept != "" {
+			attributes += " accept=\"" + html.EscapeString(field.Accept) + "\""
+		}
+		limit := ""
+		if state.fileLimit > 0 {
+			most := "Up to %s."
+			if field.Multiple {
+				most = "Up to %s for each file."
+			}
+			limit = "\n<p class=\"note\">" + html.EscapeString(fmt.Sprintf(pageWord(state.language, most), sizeText(state.fileLimit))) + "</p>"
+		}
+		return wrap("<input type=\"file\"" + identity + attributes + ">" + limit)
 	default:
 		kind := field.Kind
 		switch kind {

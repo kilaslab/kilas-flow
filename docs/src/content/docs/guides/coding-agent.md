@@ -86,12 +86,12 @@ reference](/operate/configuration-reference/#codingagent) has the rest.
 | --- | --- |
 | **Agent** | Claude Code or OpenCode |
 | **Prompt** | The task. The node runs once for each item. |
-| **Sign In With** | An API key, or the [subscription](#your-own-subscription) on the server |
+| **Sign in with** | An API key, or the [subscription](#your-own-subscription) on the server |
 | **Credential** | Anthropic for Claude Code. Anthropic, OpenAI (or anything that speaks its chat completions) or OpenRouter for OpenCode. |
 | **Model** | A model of that provider. OpenCode needs one. |
 | **Folder** | Where it works, inside the workspace's own directory. It is made when missing and kept between runs. |
 | **Permission** | See the next table. It cannot be an expression. |
-| **Continue Session** | The `sessionId` of an earlier run, to go on with it. A connected memory does this for you. |
+| **Continue session** | The `sessionId` of an earlier run, to go on with it. A connected memory does this for you. |
 | **Options** | Standing instructions, a public repository to clone into an empty folder, a JSON Schema for the answer, and limits: 20 turns, $1 and 10 minutes unless you change them |
 
 | Permission | The agent may |
@@ -158,8 +158,8 @@ Memory.
 Whoever opens it gives an agent on your machine its orders and spends your key. Ask for
 a sign-in on the trigger and keep the permission narrow. The visitor is sent the whole
 last item, with the cost, the session and the file names. So end the workflow on a Set
-node that makes `output` from `{{ $json.text }}`, with **Input Fields to Include** at
-**No Input Fields**.
+node that makes `output` from `{{ $json.text }}`, with **Input fields to include** at
+**No input fields**.
 :::
 
 A public chat waits ten minutes for its answer, so keep the node's time limit under
@@ -189,7 +189,7 @@ with a Coding Agent in it.
 ## An answer in a shape
 
 Connect a **Structured Output Parser**, or write a JSON Schema into **Options → Output
-Schema**. The answer comes as `structured`. If it does not fit, the agent gets it back
+schema**. The answer comes as `structured`. If it does not fit, the agent gets it back
 with what was wrong, twice unless the parser says otherwise. Then the node fails.
 
 ## Skills
@@ -252,7 +252,7 @@ docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runne
   env HOME=/tmp XDG_DATA_HOME=/data/login opencode auth login
 ```
 
-On the node, set **Sign In With** to *Subscription on the server*. The log says at the
+On the node, set **Sign in with** to *Subscription on the server*. The log says at the
 start which subscriptions it found.
 
 - **It is for one person.** It is refused once a second person can sign in to that
@@ -294,6 +294,9 @@ start which subscriptions it found.
   proxy. Whoever controls the prompt and a server that listens on every port can carry
   the folder's contents out. A firewall around the container closes this.
 - **Linux before 6.7**, in such a container, cannot limit TCP at all.
+- **What it says over `https`** is its own. The outbound rules check which address a
+  command connects to, and cannot see the `Host` header or anything else inside. An
+  internal service on port 443 that you opened to workflows must guard itself.
 - **Names, sizes and dates** of any file the server's user can reach are visible to the
   agent, but not what is in them.
 - **Disk and memory** have no limit of their own. Put the workspace on a volume with a

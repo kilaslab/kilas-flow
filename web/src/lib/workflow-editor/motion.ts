@@ -158,6 +158,40 @@ export function afterNextPaint(done: () => void, env: FrameEnvironment = globalT
 	return () => cancelFrame(frame);
 }
 
+/** What `afterNextPaintOrPress` needs besides the frames. */
+export type PressEnvironment = FrameEnvironment & {
+	document?: { visibilityState?: string } | undefined;
+	addEventListener?: ((type: string, listener: () => void, capture: boolean) => void) | undefined;
+	removeEventListener?: ((type: string, listener: () => void, capture: boolean) => void) | undefined;
+};
+
+/**
+ * `afterNextPaint` for a change that is already decided and only waits for the
+ * screen: the next key or button pressed brings it forward, before anything
+ * else hears of that press, so nobody can act on what is about to be replaced.
+ * A page that is not on screen draws no frames, and there it is made at once.
+ * Returns a cancel.
+ */
+export function afterNextPaintOrPress(done: () => void, env: PressEnvironment = globalThis as PressEnvironment): () => void {
+	if (env.document?.visibilityState === 'hidden') {
+		done();
+		return () => {};
+	}
+	const run = () => {
+		cancel();
+		done();
+	};
+	const cancelPaint = afterNextPaint(run, env);
+	const cancel = () => {
+		cancelPaint();
+		env.removeEventListener?.('keydown', run, true);
+		env.removeEventListener?.('pointerdown', run, true);
+	};
+	env.addEventListener?.('keydown', run, true);
+	env.addEventListener?.('pointerdown', run, true);
+	return cancel;
+}
+
 /**
  * Calls `done` once the exit an element has just been switched to has played:
  * the node picker and the inspector stay mounted while they leave
@@ -190,5 +224,24 @@ export function afterExit(element: Element, done: () => void, env: FrameEnvironm
 	return () => {
 		cancelled = true;
 		cancelFrame(frame);
+	};
+}
+
+/**
+ * Ends a zoom that is still animated at once, for whoever has to know what the
+ * view will show: a step in sight now can be out of it when the zoom is over.
+ */
+export function zoomUnderWay(now: () => number = () => performance.now()) {
+	let ends: { at: number; finish: () => void } | null = null;
+	return {
+		started(duration: number, finish: () => void): void {
+			ends = duration > 0 ? { at: now() + duration, finish } : null;
+		},
+		/** A zoom whose time is up is over, or the wheel took the view elsewhere. */
+		end(): void {
+			const zoom = ends;
+			ends = null;
+			if (zoom && now() < zoom.at) zoom.finish();
+		}
 	};
 }

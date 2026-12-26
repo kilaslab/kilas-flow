@@ -1,6 +1,12 @@
 package webhook
 
-import "net/http"
+import (
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/kilaslab/kilas-flow/internal/auth"
+)
 
 // Webhook responses are served on the instance's own origin — the same one as
 // the dashboard, the API and every embed iframe — and their bodies are written
@@ -106,7 +112,8 @@ func trustPolicy(w http.ResponseWriter, policy string) bool {
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *sandboxedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// harden sets the response's security headers, replacing any a workflow set.
+// harden sets the response's security headers, replacing any a workflow set, and
+// takes out what would touch KilasFlow's own cookies.
 //
 // The hosted-page policy is kept when it is the only policy present, because
 // writePage sets it for KilasFlow's own pages. A workflow that sets that exact
@@ -123,4 +130,32 @@ func harden(header http.Header, trusted string) {
 	// sent with a vague or empty type is not second-guessed into a document
 	// or a script.
 	header.Set("X-Content-Type-Options", "nosniff")
+	keepOwnCookies(header)
+}
+
+// keepOwnCookies leaves KilasFlow's own cookies out of what a workflow may set
+// on this origin. Its other cookies go out as it wrote them. Nothing KilasFlow
+// answers on this surface sets one of its own, so whatever is found came from a
+// workflow.
+func keepOwnCookies(header http.Header) {
+	if cookies, present := header["Set-Cookie"]; present {
+		// A copy, because the values may belong to a stored answer.
+		if cookies = slices.DeleteFunc(slices.Clone(cookies), auth.OwnsCookie); len(cookies) > 0 {
+			header["Set-Cookie"] = cookies
+		} else {
+			header.Del("Set-Cookie")
+		}
+	}
+	// This one clears every cookie of the origin, whoever set it.
+	if values := header.Values("Clear-Site-Data"); len(values) > 0 {
+		kept := slices.DeleteFunc(strings.Split(strings.Join(values, ","), ","), func(directive string) bool {
+			name := strings.ToLower(strings.Trim(directive, " \t\""))
+			return name == "" || name == "*" || name == "cookies"
+		})
+		if len(kept) > 0 {
+			header.Set("Clear-Site-Data", strings.TrimSpace(strings.Join(kept, ",")))
+		} else {
+			header.Del("Clear-Site-Data")
+		}
+	}
 }

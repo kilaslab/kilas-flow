@@ -10,6 +10,8 @@
  * on a promise for exactly that request id.
  */
 
+import type { RunSkip } from '#lib/workflow-editor/run-trigger.js';
+
 export const COMMAND_TYPE = 'kilasflow:command';
 export const COMMAND_RESULT_TYPE = 'kilasflow:command-result';
 
@@ -61,6 +63,28 @@ export function parseHostCommand(data: unknown): ParsedCommand | null {
 			return typeof raw.nodeId === 'string' && raw.nodeId !== '' ? { command: 'focusNode', requestId, nodeId: raw.nodeId } : null;
 		default:
 			return { command: 'unknown', requestId, name: typeof raw.command === 'string' ? raw.command : '' };
+	}
+}
+
+/**
+ * The answer to a host whose run the editor did not start, with the reason.
+ *
+ * Passed on as `ok` with no execution, it read as a run that started.
+ */
+export function refuseRun(requestId: string, reason: 'forbidden' | Exclude<RunSkip, 'unsaved'>): CommandReply {
+	const refused = (code: CommandFailureCode, message: string): CommandReply => ({ requestId, ok: false, code, message });
+	switch (reason) {
+		case 'forbidden':
+			return refused('forbidden', 'This session carries no workflow:run scope.');
+		case 'hidden':
+			return refused(
+				'unavailable',
+				'This session was minted with branding.hideRun, so its editor starts no run. Start it from your server, or mint the session without hideRun.'
+			);
+		case 'running':
+			return refused('not-ready', 'The editor is still following another run of this workflow.');
+		case 'previewing':
+			return refused('not-ready', 'The user is looking at an earlier version of this workflow, and the editor runs only the latest. Ask again when they have left it.');
 	}
 }
 

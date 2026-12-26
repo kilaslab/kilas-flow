@@ -150,6 +150,24 @@ func (difference Difference) String() string {
 // and the rest is a clock (a schedule's updatedAt moves when it fires).
 var notData = []string{"$schema", "supportedMappings", "lastUsedAt", "nextRunAt"}
 
+// corrected are values the old release wrote wrongly and this one leaves out:
+// where they end, and what they were. 0.1.0 exported a Stop and Error with its
+// own setting errorObject, which in n8n is the error's JSON.
+var corrected = map[string]any{
+	".parameters.errorObject": "message",
+}
+
+// isCorrected reports whether an exported n8n file no longer has a value that
+// was wrong in it.
+func isCorrected(where string, before any) bool {
+	for end, value := range corrected {
+		if strings.Contains(where, "/export.workflow.nodes[") && strings.HasSuffix(where, end) && before == value {
+			return true
+		}
+	}
+	return false
+}
+
 // compare reports every value of before that after changed or lost. What after
 // adds is not a difference: a release may answer with more, never with less.
 func compare(where string, before, after any) []Difference {
@@ -164,13 +182,19 @@ func compare(where string, before, after any) []Difference {
 			if slices.Contains(notData, key) || key == "updatedAt" && strings.HasPrefix(where, "schedules") {
 				continue
 			}
+			// Where an export puts a node is worked out for n8n's tiles, and a
+			// release may work it out better. The stored place is compared in the
+			// workflow itself.
+			if key == "position" && strings.Contains(where, "/export.workflow.nodes[") {
+				continue
+			}
 			value, there := current[key]
 			if key == "lastRunAt" && strings.HasPrefix(where, "schedules") && firedSince(old[key], value) {
 				continue
 			}
 			if !there {
-				if isZero(old[key]) {
-					continue // omitted instead of null or empty
+				if isZero(old[key]) || isCorrected(where+"."+key, old[key]) {
+					continue // omitted instead of null, empty or wrong
 				}
 				value = "(absent)"
 			}

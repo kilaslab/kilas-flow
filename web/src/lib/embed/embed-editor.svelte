@@ -18,7 +18,7 @@
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { runFailure } from './run-failure';
-	import { parseHostCommand, type CommandReply, type ParsedCommand } from './commands';
+	import { parseHostCommand, refuseRun, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
@@ -245,7 +245,7 @@
 			}
 			case 'run': {
 				if (!canRun) {
-					replyHostCommand({ requestId: command.requestId, ok: false, code: 'forbidden', message: 'This session carries no workflow:run scope.' });
+					replyHostCommand(refuseRun(command.requestId, 'forbidden'));
 					return;
 				}
 				// Exactly the toolbar's Execute: a dirty canvas is saved first,
@@ -253,8 +253,12 @@
 				// want progress while it runs already have execution-started
 				// and execution-finished.
 				const execution = await editorInstance.runDraft();
-				if (editorDirty) {
+				if (execution === 'unsaved') {
 					replyHostCommand({ requestId: command.requestId, ok: false, code: 'save-failed', message: saveError ?? undefined, dirty: true });
+					return;
+				}
+				if (typeof execution === 'string') {
+					replyHostCommand(refuseRun(command.requestId, execution));
 					return;
 				}
 				if (runError) {
@@ -383,11 +387,13 @@
 					onPublished: (workflow, version) => {
 						currentWorkflow = workflow;
 						cacheWorkflow(queryClient, workflow);
+						notices = activationNotices(workflow.notices, workflow.activeVersion?.document.nodes);
 						notifyHost('workflow-published', { versionId: version.id, revision: version.revision });
 					},
 					onUnpublished: (workflow) => {
 						currentWorkflow = workflow;
 						cacheWorkflow(queryClient, workflow);
+						notices = [];
 					}
 				}
 			: null
@@ -482,6 +488,7 @@
 			if (response.status !== 200) throw new Error(m.versions_unexpected_publish_response());
 			currentWorkflow = response.data;
 			cacheWorkflow(queryClient, response.data);
+			notices = activationNotices(response.data.notices, response.data.activeVersion?.document.nodes);
 		} catch (error) {
 			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
 			activationIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
@@ -533,7 +540,7 @@
 			const outcome = await followRun(queued.data.id, {
 				onEvent: selection?.onEvent,
 				onExecution: selection?.onExecution,
-				onStatus: (status) => (runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status })),
+				onStatus: (said) => (runMessage = said),
 				after: reply?.after,
 				chat: selection?.chat,
 				current: () => token === pollingRun

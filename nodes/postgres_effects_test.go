@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -68,5 +69,16 @@ func TestPostgresAsksBeforeWhatIsMoreThanARead(t *testing.T) {
 				t.Errorf("%s where the run cannot be stored: error = %v", test.name, err)
 			}
 		}
+	}
+	// So it is for a read that its run has no memory for.
+	account := runmemory.New(64<<20, false).Account()
+	defer account.Close()
+	ctx, step := runmemory.Begin(context.Background(), account)
+	defer step.End()
+	asked := 0
+	_, err := executor.Execute(ctx, databaseNode(t, nodes.PostgresNodeType, "postgres", "cred-db", query("SELECT repeat('x', 500000) AS text FROM generate_series(1, 400)")),
+		workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engine.Request{Credentials: resolver, BeforeEffects: func(context.Context) error { asked++; return nil }})
+	if !runmemory.Refused(err) || asked != 0 {
+		t.Errorf("a read with no memory for it = %v and asked %d times, want 0", err, asked)
 	}
 }

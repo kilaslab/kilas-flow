@@ -85,6 +85,9 @@ type NodeView struct {
 type Host struct {
 	// Node returns a node's NodeView as JSON, or false when it has not run.
 	Node func(name string) (string, bool)
+	// Weigh is about how much memory that takes, here and in the code's hands.
+	// Only the server's host has it.
+	Weigh func(name string) int64
 	// Pair is Roots.Pair.
 	Pair func(name string, index int) (int, string)
 	// StaticData returns the workflow's static data of one kind, "global" or

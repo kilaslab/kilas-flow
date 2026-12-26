@@ -57,8 +57,8 @@ func switchNode() node.Definition {
 		Outputs: []workflow.Port{{Name: "0", DisplayName: "Rule 1", Kind: workflow.ConnectionMain}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "rules", Label: "Routing Rules", Kind: node.PropertyFixedCollection, Required: true,
-				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on.",
+				Key: "rules", Label: "Routing rules", Kind: node.PropertyFixedCollection, Required: true,
+				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Rule", Fields: []node.PropertyDefinition{
 					{
@@ -68,13 +68,13 @@ func switchNode() node.Definition {
 						}}},
 					},
 					{
-						Key: "outputKey", Label: "Output Name", Kind: node.PropertyString,
+						Key: "outputKey", Label: "Output name", Kind: node.PropertyString,
 						Description: "What the output is called on the canvas. Empty numbers it: Rule 1, Rule 2.",
 					},
 				}}},
 			},
 			{
-				Key: "fallbackOutput", Label: "Fallback Output", Kind: node.PropertyOptions, Default: "none",
+				Key: "fallbackOutput", Label: "Fallback output", Kind: node.PropertyOptions, Default: "none",
 				Options: []node.PropertyOption{
 					{Label: "None — drop unmatched items", Value: "none"},
 					{Label: "Extra output", Value: "extra"},
@@ -82,7 +82,7 @@ func switchNode() node.Definition {
 				Description: "Where an item that matched no rule goes. Without one it is dropped.",
 			},
 			{
-				Key: "allMatchingOutputs", Label: "Send to All Matching Outputs", Kind: node.PropertyBoolean, Default: false,
+				Key: "allMatchingOutputs", Label: "Send to all matching outputs", Kind: node.PropertyBoolean, Default: false,
 				Description: "Send an item to every rule it matches rather than only the first.",
 			},
 		},
@@ -310,14 +310,14 @@ func limitNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "maxItems", Label: "Max Items", Kind: node.PropertyNumber, Default: 1,
+				Key: "maxItems", Label: "Max items", Kind: node.PropertyNumber, Default: 1,
 				Description: "How many items to keep.",
 			},
 			{
 				Key: "keep", Label: "Keep", Kind: node.PropertyOptions, Default: "firstItems",
 				Options: []node.PropertyOption{
-					{Label: "First Items", Value: "firstItems"},
-					{Label: "Last Items", Value: "lastItems"},
+					{Label: "First items", Value: "firstItems"},
+					{Label: "Last items", Value: "lastItems"},
 				},
 			},
 		},

@@ -86,6 +86,15 @@ export const PAGE_PAIRS: ContrastPair[] = [
 	{ fg: '--kf-skeleton', bg: '--kf-bg', min: 1.3, kind: 'state' }
 ];
 
+/**
+ * The colours of a template's parts (template-colours.svelte), in the box an
+ * expression is typed in and in its list of suggestions, whose current row is
+ * on --accent.
+ */
+export const TEMPLATE_PAIRS: ContrastPair[] = ['--kf-accent-text', '--code-keyword', '--code-function', '--code-string', '--code-number'].flatMap((fg) =>
+	['--background', '--popover', '--accent'].map((bg) => text(fg, bg))
+);
+
 /** Guards the shadcn/Tailwind aliases that existing markup still uses. */
 export const ALIAS_PAIRS: ContrastPair[] = [
 	text('--foreground', '--background'),

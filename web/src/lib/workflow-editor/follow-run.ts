@@ -2,8 +2,9 @@ import { cancelExecution, getExecution } from '#lib/api/generated/executions/exe
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
-import type { ExecutionEvent } from './event-stream.svelte';
+import { waitsForMemory, type ExecutionEvent } from './event-stream.svelte';
 import { watchExecutionEvents } from './execution-watch';
+import { SHOWN_RUN } from './shown-run';
 
 /**
  * How following a run ended. `asked`: it waits for the chat's reply, and the
@@ -19,7 +20,8 @@ export type RunOutcome =
 
 export type FollowOptions = {
 	onEvent?: (event: ExecutionEvent) => void;
-	onStatus?: (status: string) => void;
+	/** What to say about the run while it goes on, and in the end. */
+	onStatus?: (said: string) => void;
 	/** The run as each look at it found it, for what it asks while it waits. */
 	onExecution?: (execution: ExecutionResource) => void;
 	/** Open the stream after this event: the pause of a run the chat resumes. */
@@ -32,6 +34,11 @@ export type FollowOptions = {
 
 export function isFinished(status: string): boolean {
 	return ['succeeded', 'failed', 'cancelled'].includes(status);
+}
+
+function said(status: string, forMemory: boolean): string {
+	if (status === 'succeeded') return m.workflows_run_succeeded();
+	return forMemory && status === 'queued' ? m.executions_waiting_memory() : m.workflows_run_status({ status });
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -49,6 +56,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export async function followRun(executionId: string, options: FollowOptions): Promise<RunOutcome> {
 	const deadline = Date.now() + 30 * 60 * 1000;
+	let forMemory = false;
 	let paused: () => void = () => {};
 	const pauseSeen = new Promise<void>((resolve) => (paused = resolve));
 	const watch = watchExecutionEvents(
@@ -56,6 +64,7 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 		(event) => {
 			options.onEvent?.(event);
 			if (event.type === 'execution.waiting') paused();
+			if (event.type === 'execution.started') forMemory = waitsForMemory(event);
 		},
 		undefined,
 		options.after ?? 0
@@ -70,10 +79,10 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 			// own event by a commit: poll briefly rather than race a promise
 			// that is already settled, which would spin.
 			await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
-			const response = await getExecution(executionId);
+			const response = await getExecution(executionId, SHOWN_RUN);
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
 			const execution = response.data;
-			options.onStatus?.(execution.status);
+			options.onStatus?.(said(execution.status, forMemory));
 			options.onExecution?.(execution);
 			if (isFinished(execution.status)) return { kind: 'finished', execution };
 			// Waiting for the chat's answer: the Chat panel shows the question

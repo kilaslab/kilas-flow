@@ -10,6 +10,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -136,8 +137,9 @@ func dateTimeNode() node.Definition {
 			},
 			{
 				Key: "format", Label: "Format", Kind: node.PropertyString, Default: "yyyy-MM-dd'T'HH:mm:ssZZ",
-				Description: "Format tokens: yyyy-MM-dd for the date, cccc for the weekday, " +
-					"HH:mm for the time. Text inside single quotes is kept as written.",
+				Description: "Luxon's format tokens: yyyy-MM-dd for the date, cccc for the weekday, " +
+					"HH:mm for the time, ZZ for an offset such as +07:00, X for Unix seconds. " +
+					"Text inside single quotes is kept as written.",
 				VisibleWhen: shownFor(dateOperationFormat),
 			},
 			{
@@ -200,6 +202,7 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
@@ -221,6 +224,9 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		binary := item.Binary
 		if request.FromAIArguments != nil {
 			binary = nil
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(produced))); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		out = append(out, workflow.Item{JSON: produced, Binary: binary, Paired: item.Paired})
 	}
@@ -244,7 +250,16 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 		return now.In(location).Format(time.RFC3339), nil
 	}
 
-	instant, err := datetime.Parse(parameters["date"], location)
+	read := func(key string) (time.Time, error) {
+		instant, err := datetime.Parse(parameters[key], location)
+		if err != nil || location == time.UTC {
+			// UTC is also what every node holds whose zone nobody chose, and such
+			// a node counts in the date's own offset.
+			return instant, err
+		}
+		return instant.In(location), nil
+	}
+	instant, err := read("date")
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +276,7 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 	case dateOperationExtract:
 		return extract(instant, textValue(parameters["part"], "year")), nil
 	case dateOperationCompare:
-		other, err := datetime.Parse(parameters["endDate"], location)
+		other, err := read("endDate")
 		if err != nil {
 			return nil, err
 		}
@@ -314,16 +329,16 @@ func durationKey(unit string) string {
 
 // shift moves an instant by whole units.
 //
-// Calendar units go through AddDate so "one month after 31 January" lands where
-// a person expects rather than 31 days later, and so a shift across a daylight
-// saving boundary keeps the wall-clock time. Clock units are added as
+// Calendar units move the date, so a shift across a daylight saving boundary
+// keeps the wall-clock time, and one month after 31 January is the last day of
+// February (see datetime.AddMonths). Clock units are added as
 // durations, because that is what "add two hours" means.
 func shift(instant time.Time, unit string, amount int) time.Time {
 	switch normalizeDateUnit(unit) {
 	case "years":
-		return instant.AddDate(amount, 0, 0)
+		return datetime.AddMonths(instant, 12*amount)
 	case "months":
-		return instant.AddDate(0, amount, 0)
+		return datetime.AddMonths(instant, amount)
 	case "weeks":
 		return instant.AddDate(0, 0, 7*amount)
 	case "days":

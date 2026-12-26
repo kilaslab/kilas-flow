@@ -357,7 +357,7 @@ func TestAirtableBoundsTheRecordsARunReads(t *testing.T) {
 	}
 	harness.fake.add(harness.fake.table(), rows...)
 	_, err := harness.run(airtableParameters("search", nil), itemsOf(map[string]any{}), false)
-	if err == nil || !strings.Contains(err.Error(), "the search passed 150 records") || !strings.Contains(err.Error(), "Filter By Formula") {
+	if err == nil || !strings.Contains(err.Error(), "the search passed 150 records") || !strings.Contains(err.Error(), "Filter by formula") {
 		t.Errorf("search error = %v, want the bound named with a way to narrow the read", err)
 	}
 	if calls := len(harness.fake.received()); calls != 2 {

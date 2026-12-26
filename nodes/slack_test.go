@@ -210,7 +210,7 @@ func TestSlackSearchSendsTheUserTokenAndPagesToTheLimit(t *testing.T) {
 	}
 	calls = stub.received()[2:]
 	if len(all[0]) != 6 || len(calls) != 3 || calls[0].Query.Get("sort") != "score" || calls[0].Query.Has("sort_dir") || calls[0].Query.Get("count") != "100" {
-		t.Fatalf("Return All = %d matches over %d calls (%v), want all three pages sorted by score", len(all[0]), len(calls), calls[0].Query)
+		t.Fatalf("Return all = %d matches over %d calls (%v), want all three pages sorted by score", len(all[0]), len(calls), calls[0].Query)
 	}
 }
 

@@ -222,7 +222,7 @@ func TestAirtableSearchFollowsTheOffsetAcrossPages(t *testing.T) {
 			t.Errorf("page %d query = %v", index, query)
 		}
 		if query.Has("maxRecords") {
-			t.Errorf("page %d asked for maxRecords under Return All", index)
+			t.Errorf("page %d asked for maxRecords under Return all", index)
 		}
 	}
 	if calls[0].Query.Has("offset") || calls[1].Query.Get("offset") != "itr/100" || calls[2].Query.Get("offset") != "itr/200" {
