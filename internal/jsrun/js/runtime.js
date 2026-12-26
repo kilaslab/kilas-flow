@@ -247,6 +247,8 @@
         if (thrown instanceof ReferenceErrorType) message = withAdvice(thrown, message);
         return { kind: 'error', name: String(thrown.name), message: message, stack: String(thrown.stack) };
       }
+      // Code may throw a plain object with a message, as some clients do.
+      if (isObject(thrown) && typeof thrown.message === 'string' && thrown.message !== '') thrown = thrown.message;
       return { kind: 'value', message: String(thrown) };
     } catch (_) {
       return { kind: 'value', message: 'the code threw a value that cannot be shown as text' };

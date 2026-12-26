@@ -371,6 +371,23 @@ func TestAThrownNonErrorIsReportedAsItsString(t *testing.T) {
 	}
 }
 
+func TestAThrownObjectIsReportedByItsMessage(t *testing.T) {
+	for source, want := range map[string]string{
+		"throw { message: 'no stock', code: 7 }":               "no stock",
+		"await Promise.reject({ message: 'no stock' })":        "no stock",
+		"throw { code: 7 }":                                    "[object Object]",
+		"throw { message: 5 }":                                 "[object Object]",
+		"throw { get message() { throw 1 } }":                  "the code threw a value that cannot be shown as text",
+		"throw { message: '', toString() { return 'other' } }": "other",
+	} {
+		_, err := runAll(t, newRunner(), source, nil)
+		var script *jsrun.ScriptError
+		if !errors.As(err, &script) || script.Message != want {
+			t.Errorf("%s: error = %v, want %q", source, err, want)
+		}
+	}
+}
+
 func TestASyntaxErrorReportsLineAndColumn(t *testing.T) {
 	for _, check := range []func(string) error{
 		func(source string) error { _, err := jsrun.Analyze(source, jsrun.ModeAllItems); return err },
