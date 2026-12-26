@@ -126,8 +126,11 @@ type Record struct {
 	// Empty for every run nobody asked to retry. It is an identifier and not a
 	// foreign key: deleting the original must not take its retries with it,
 	// so a retry may name a run that is no longer there.
-	RetryOf                 string          `json:"retryOf,omitempty"`
-	Input                   json.RawMessage `json:"input,omitempty"`
+	RetryOf string          `json:"retryOf,omitempty"`
+	Input   json.RawMessage `json:"input,omitempty"`
+	// InputLeftOut is how many bytes of input a claimed run has that were not read with
+	// it, because they are many. Input is empty then.
+	InputLeftOut            int64           `json:"-"`
 	Output                  json.RawMessage `json:"output,omitempty"`
 	Error                   json.RawMessage `json:"error,omitempty"`
 	StartedAt               time.Time       `json:"startedAt"`

@@ -125,7 +125,8 @@ func (helpers *codeHelpers) HTTPRequest(ctx context.Context, described jsrun.HTT
 	}
 	response, err := helpers.http.client(described.Redirects).Do(outgoing)
 	if err != nil {
-		return jsrun.HTTPResponse{}, nil, err
+		// Its text ends in the run's record, and the URL may hold a key.
+		return jsrun.HTTPResponse{}, nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
 	limit := policy.MaxResponseBytes
