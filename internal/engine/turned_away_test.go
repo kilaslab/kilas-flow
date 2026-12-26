@@ -294,10 +294,7 @@ func TestAWaitWithoutMemoryStartsAgain(t *testing.T) {
 				setup.idle(t)
 				return
 			}
-			setup.together(t, 1)
-			if record := setup.read(t, run); record.Status != execution.StatusWaiting {
-				t.Fatalf("the run is %s with %s, want it waiting", record.Status, record.Error)
-			}
+			setup.worksUntil(t, 1, []string{run}, execution.StatusWaiting)
 			// It goes on from the Wait and not from its start.
 			time.Sleep(60 * time.Millisecond)
 			if count, err := setup.service.SweepWaits(t.Context()); err != nil || count != 1 {
