@@ -2154,6 +2154,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A run that waits with much data is saved in less space. An older version cannot go on with it.
 - A live event with more than 1 MB of data comes without it. Read the run for the data.
 - An idle server uses less CPU, and starts new work as fast as before.
+- Many workflows in use at the same time take less memory, and start faster.
+- Steps you copy or paste together read each other. `$('Name')` in a copy still read the
+  original; set that name again if you want it to.
 - On SQLite, a long queue no longer slows down taking the next run.
 - **Large lists take less time in expressions**, in `map`, `filter`, `sort`, `unique()` and a text
   that `reduce` builds row by row.
@@ -2853,6 +2856,17 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   runs for every batch now. 0.1.0 has this fault.
 - **A Loop Over Items with two ways back**, such as both arms of an IF, put items through its
   steps twice, or never ended. It now waits for everything that leads back to it.
+- **Runs that append to one Google sheet or Excel worksheet at the same time keep each other's
+  rows.** One could write over the other's, and both read succeeded. Excel also appends below
+  a sheet's only heading. Separate server processes can still choose the same row.
+- **Many waits that end together go on in time.** With 1,000 on a small server, the last run
+  went on more than a minute late. A wait that ended while the server was down goes on as soon
+  as it starts.
+- **The editor keeps what you type.** Emptying an expression field moved the focus to the page,
+  where Backspace deleted the step. `1.05` in a query parameter or header was saved as `15`,
+  and *Save mine anyway* saved the version that had been refused.
+- **A short network drop no longer shows "Run failed"** while the run goes on. The editor says
+  that the server does not answer, and shows the real end when it comes.
 - **A file that comes without a type gets one**, from its name or its first bytes. *Transcribe
   audio* and the steps that look at a picture refused voice notes and photos from Telegram.
 - **A trigger's *Only run when* uses the workflow's day.** In Jakarta, a condition on today
@@ -2887,6 +2901,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   expression. Clearing a number or a date leaves the column out instead of writing 0.
 - A step's badge and the Logs column count its runs, not its tries, and the page of a run says
   how many attempts failed.
+- In the editor, steps moved with the arrow keys are saved, *Delete* on a panel's switch or
+  button leaves the step alone, and a double click on a button leaves its dialog open.
+- More than 100 rows of a data table can be deleted at once, and a value that does not fit its
+  column stays in the cell with the reason.
+- On SQLite, a request waits up to 5 seconds while another program, such as a backup, writes to
+  the database. It failed at once. A full disk answers `503` with `Retry-After`.
+- In a small container, Code steps that wait for memory begin in the order they came.
+- A calculation or a dotted field name past 1,000 levels fails its step with an error.
 - When a service refuses a node pack's call, the run shows the service's own sentence first.
 - Undoing **Tidy up** on 300 steps no longer stops the page, and an imported Switch with six or
   more outputs no longer covers the step above it.
