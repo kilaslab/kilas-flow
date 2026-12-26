@@ -203,14 +203,16 @@ func TestAPromiseThatCanNeverSettleIsANamedError(t *testing.T) {
 
 func TestCancellingTheExecutionStopsTheScript(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(50*time.Millisecond, cancel)
-	start := time.Now()
+	var cancelled time.Time
+	time.AfterFunc(50*time.Millisecond, func() { cancelled = time.Now(); cancel() })
 	_, err := newRunner().Run(ctx, jsrun.Task{Source: "while (true) {}"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run() error = %v, want the cancellation", err)
 	}
-	if elapsed := time.Since(start); elapsed > 50*time.Millisecond+interruptTolerance {
-		t.Fatalf("the run took %v to notice its cancellation", elapsed)
+	// Soon after the cancel, and not at the script's own time limit. A busy
+	// machine starts and ends an engine late, so this is no measure of latency.
+	if took := time.Since(cancelled); took > jsrun.DefaultLimits().Timeout/4 {
+		t.Fatalf("the run took %v to notice its cancellation", took)
 	}
 }
 

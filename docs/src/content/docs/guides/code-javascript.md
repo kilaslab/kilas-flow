@@ -148,10 +148,11 @@ and the line, such as `out of stock [line 3]`. For other nodes, `error` is an ob
 The [migration guide](/guides/n8n-migration/#the-code-node) says what an import does to
 a Code node. Your code may notice these:
 
-- **Heavy computing is slow.** The code runs on [goja](https://github.com/dop251/goja),
-  an interpreter. A loop of arithmetic takes ten to fifty times longer than in Node.js.
-  Reshaping 1,000 items takes about 20 ms. The server can use
-  [Node.js](#the-nodejs-engine) instead.
+- **Heavy computing is slower than in Node.js.** The code runs on our version of
+  [goja](https://github.com/dop251/goja), an interpreter. It is quick at loops over
+  numbers and arrays. Code that mostly calls its own small functions or builds text can
+  take ten times longer or more. Reshaping 1,000 items takes about 20 ms. The server can
+  use [Node.js](#the-nodejs-engine) instead.
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
   node that runs once for all items (Function) or once for each item (Function Item).
 - **`moment` is not there.** Use Luxon. `NODE_FUNCTION_ALLOW_BUILTIN` and
