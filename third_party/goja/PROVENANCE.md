@@ -24,6 +24,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: a comparator that returns `-0`** counted as "smaller", so sorting with `(a - b) * -1` turned the order of equal items around (`sortCompare` in `builtin_array.go`, `Less` in `builtin_typedarrays.go`). `TestSortComparatorReturnValueNegZero` and its twin for typed arrays asked for that; they now ask for what ECMAScript says.
 - **Fixed: a comparator that changes the array** made the engine fail when it got shorter, and one that throws left it half sorted. A copy is sorted and written back (`arrayproto_sort`, `sortTypedArray`).
 - **Fixed: a direct `eval` in a `switch` that declares variables** made the engine ask for 64 GB (`compileSwitchStatement` in `compiler_stmt.go`).
+- **Fixed: `a < b < c`** and the like, with `in` and `instanceof` too, were read from right to left (`parseRelationalExpression` in `parser/expression.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests
