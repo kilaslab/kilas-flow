@@ -9,9 +9,12 @@
 	}: DialogPrimitive.OverlayProps = $props();
 </script>
 
+<!-- A press on the backdrop takes no focus: when it does not close what is open, the
+	field inside keeps the caret. -->
 <DialogPrimitive.Overlay
 	bind:ref
 	data-slot="dialog-overlay"
+	onmousedown={(event: MouseEvent) => event.preventDefault()}
 	class={cn("bg-black/10 data-open:duration-(--kf-dur-panel) data-open:ease-(--kf-ease-out) data-closed:duration-(--kf-dur-exit) data-closed:ease-(--kf-ease-in) supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 isolate z-50", className)}
 	{...restProps}
 />

@@ -6,6 +6,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Dialog from "./index.js";
 	import DialogPortal from "./dialog-portal.svelte";
+	import { openingPress } from "../opening-press.js";
 	import type { Snippet } from "svelte";
 	import type { ComponentProps } from "svelte";
 
@@ -14,6 +15,7 @@
 		class: className,
 		portalProps,
 		children,
+		onInteractOutside,
 		showCloseButton = true,
 		overlayClass,
 		size = 'sm',
@@ -31,6 +33,11 @@
 		size?: 'sm' | 'md' | 'lg';
 	} = $props();
 
+	const press = openingPress();
+	$effect(() => {
+		if (ref) press.opened();
+	});
+
 	const WIDTH = { sm: 'sm:max-w-(--kf-dialog-sm)', md: 'sm:max-w-(--kf-dialog-md)', lg: 'sm:max-w-(--kf-dialog-lg)' } as const;
 </script>
 
@@ -45,6 +52,7 @@
 			className
 		)}
 		{...restProps}
+		onInteractOutside={press.outside(onInteractOutside)}
 	>
 		{@render children?.()}
 		{#if showCloseButton}

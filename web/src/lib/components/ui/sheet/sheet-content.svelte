@@ -10,6 +10,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import SheetOverlay from "./sheet-overlay.svelte";
 	import SheetPortal from "./sheet-portal.svelte";
+	import { openingPress } from "../opening-press.js";
 	import type { Snippet } from "svelte";
 	import type { ComponentProps } from "svelte";
 
@@ -21,6 +22,7 @@
 		showOverlay = true,
 		portalProps,
 		children,
+		onInteractOutside,
 		...restProps
 	}: WithoutChildrenOrChild<SheetPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SheetPortal>>;
@@ -36,6 +38,11 @@
 		showOverlay?: boolean;
 		children: Snippet;
 	} = $props();
+
+	const press = openingPress();
+	$effect(() => {
+		if (ref) press.opened();
+	});
 </script>
 
 <SheetPortal {...portalProps}>
@@ -49,6 +56,7 @@
 			className
 		)}
 		{...restProps}
+		onInteractOutside={press.outside(onInteractOutside)}
 	>
 		{@render children?.()}
 		{#if showCloseButton}
