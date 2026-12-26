@@ -1,7 +1,8 @@
-STOPPED locator.waitFor: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:169:74
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+a {"x":240,"y":0} b {"x":240,"y":20}
+--- edit both
+   ERR error: Permissions policy violation: The Clipboard API has been blocked because of a permissions policy applied to the current document. See https://crbug.com/414348233 for more details.
+   ERR error: Permissions policy violation: The Clipboard API has been blocked because of a permissions policy applied to the current document. See https://crbug.com/414348233 for more details.
+second has 3 steps
+--- copy from one, paste in the other
+[{"i":2,"at":350,"type":"ready","datastoreId":"datastore_01a2b36a-d322-74bd-911a-66abf1c5997e","protocol":2},{"i":0,"at":393,"type":"ready","workflowId":"wf_01a2b36a-d31d-7980-a00d-602c96e4ec5c","protocol":2},{"i":1,"at":394,"type":"ready","workflowId":"wf_01a2b36a-d320-7466-9fab-5e20ffb1183f","protocol":2},{"i":0,"at":583,"type":"dirty-changed","workflowId":"wf_01a2b36a-d31d-7980-a00d-602c96e4ec5c","dirty":false},{"i":1,"at":583,"type":"dirty-changed","workflowId":"wf_01a2b36a-d320-7466-9fab-5e20ffb1183f","dirty":false},{"i":0,"at":1556,"type":"dirty-changed","workflowId":"wf_01a2b36a-d31d-7980-a00d-602c96e4ec5c","dirty":true},{"i":1,"at":1857,"type":"dirty-changed","workflowId":"wf_01a2b36a-d320-7466-9fab-5e20ffb1183f","dirty":true},{"i":1,"at":2059,"type":"workflow-saved","workflowId":"wf_01a2b36a-d320-7466-9fab-5e20ffb1183f","revision":2},{"i":1,"at":2059,"type":"dirty-changed","workflowId":"wf_01a2b36a-d320-7466-9fab-5e20ffb1183f","dirty":false}]
+errors: 2

@@ -1,8 +1,9 @@
-STOPPED Error: POST /workflows/wf_01a2b35a-1da2-72b9-bd3f-1b8185306fe2/run: status 422, want 202 (body: {"$schema":"http://127.0.0.1:23931/api/schemas/ErrorModel.json","status":422,"detail":"workflow validation failed","errors":[{"message":"node \"c\" configuration is invalid: code is required","location":"body/nodes/1/parameters","value":{"code":"config.invalid","nodeId":"c"}},{"message":"node type \"kilasflow.loopOverItems\" version 1 is not registered","location":"body/nodes/2/type","value":{"code":"node.unknown_type","nodeId":"l"}}]}
-)
-    at api (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
-    at processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at runWorkflow (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:240:14)
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:67:45
-    at file:///home/run
+succeeded ""
+open run: 1071 ms
+elements 321
+in the editor: 591 ms
+run {"count":477,"worst":117,"over34":2,"over100":1,"ms":8133}
+FAIL logs panel: TimeoutError: locator.click: Timeout 8000ms exceeded. / Call log: /   - waiting for getByTestId('logs-dock-toggle') / 
+Set One Execute step Input 1 item Search Input Schema Table JSON i 499 nama Orang 499 Node name Core Parameters Settings Mode Fixed Expression Manual mapping Fields to set* Fixed Expression String value Fixed Expression Add field Input fields to include Fixed Expression All input fields Duplicate item Options + Add option Adds or replaces fields on every incoming item. kilasflow.set@1 Drag a field from Input into a parameter to use its value. Run 500 of 500 Output 1 item Search Output Schema Table JSON # i nama v 1 499 Orang 499 x
+--- node view of the looped step
 errors: 0

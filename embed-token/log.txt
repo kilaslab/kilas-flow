@@ -1,7 +1,8 @@
-STOPPED locator.waitFor: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:72:38
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+   ERR HTTP 401 PUT /api/v1/workflows/wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea
+   ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+status Add step Save Test run Inactive Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving. Save failed: your session has ended. Your changes are still here; save again in a moment. Manual Trigger Set One HTTP Request GET http://127.0.0.1:42219/ok?a=1&b=2 Svelte Flow Execute workflow Node name Core Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication None Send query parameters Send headers Send body Response format Fixed Expression Autodetect Include response headers and status Follow re
+box http://127.0.0.1:42219/ok?a=1&b=2&c=3&d=4
+stored {"method":"GET","url":"http://127.0.0.1:42219/ok?a=1&b=2&c=3&d=4"} minted 1
+--- type while it expires
+[{"i":0,"at":615,"type":"ready","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","protocol":2},{"i":0,"at":835,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","dirty":false},{"i":0,"at":1555,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","dirty":true},{"i":0,"at":1555,"type":"unauthorized","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea"},{"i":0,"at":1557,"type":"error","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","code":"save-failed","message":"your session has ended. Your changes are still here; save again in a moment."},{"i":0,"at":3062,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","dirty":true},{"i":0,"at":4759,"type":"workflow-saved","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","revision":2},{"i":0,"at":4759,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3c-7cc8-8fc4-72c2927951ea","dirty":false}]
+errors: 2

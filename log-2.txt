@@ -1,20 +1,28 @@
 
-Running 16 tests using 3 workers, shard 2 of 3
+Running 24 tests using 3 workers, shard 2 of 3
 
-[1/16] [chromium] › sweep/hunt.ts:160:2 › credential-secret-kept
-[2/16] [chromium] › sweep/hunt.ts:160:2 › credential-every-type
-[3/16] [chromium] › sweep/hunt.ts:160:2 › long-texts
-[4/16] [chromium] › sweep/hunt.ts:160:2 › import-dialog
-[5/16] [chromium] › sweep/hunt.ts:160:2 › tablet
-[6/16] [chromium] › sweep/hunt.ts:160:2 › form-and-chat-on-a-phone
-[7/16] [chromium] › sweep/hunt.ts:160:2 › ten-thousand-runs
-[8/16] [chromium] › sweep/hunt.ts:160:2 › wide-and-long-table
-[9/16] [chromium] › sweep/hunt.ts:160:2 › run-with-a-thousand-node-runs
-[10/16] [chromium] › sweep/hunt.ts:160:2 › zoom-motion-contrast
-[11/16] [chromium] › sweep/hunt.ts:160:2 › dates-and-numbers
-[12/16] [chromium] › sweep/hunt.ts:160:2 › versions-and-settings
-[13/16] [chromium] › sweep/hunt.ts:160:2 › pic-number
-[14/16] [chromium] › sweep/hunt.ts:160:2 › pic-copy
-[15/16] [chromium] › sweep/hunt.ts:160:2 › pic-network
-[16/16] [chromium] › sweep/hunt.ts:160:2 › pic-merge
-  16 passed (2.4m)
+[1/24] [chromium] › sweep/hunt.ts:162:2 › versions-and-settings
+[2/24] [chromium] › sweep/hunt.ts:162:2 › dates-and-numbers
+[3/24] [chromium] › sweep/hunt.ts:162:2 › zoom-motion-contrast
+[4/24] [chromium] › sweep/hunt.ts:162:2 › pic-number
+[5/24] [chromium] › sweep/hunt.ts:162:2 › pic-copy
+[6/24] [chromium] › sweep/hunt.ts:162:2 › pic-network
+[7/24] [chromium] › sweep/hunt.ts:162:2 › pic-merge
+[8/24] [chromium] › sweep/hunt.ts:162:2 › pic-row-limit
+[9/24] [chromium] › sweep/hunt.ts:162:2 › embed-links
+[10/24] [chromium] › sweep/hunt.ts:162:2 › embed-review
+[11/24] [chromium] › sweep/hunt.ts:162:2 › embed-narrow-drag
+[12/24] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[13/24] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[14/24] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[15/24] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[16/24] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[17/24] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[18/24] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[19/24] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[20/24] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[21/24] [chromium] › tests/canvas-hands-on.spec.ts:298:1 › in a narrow window a step is moved without its panel covering the canvas
+[22/24] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
+[23/24] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
+[24/24] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+  24 passed (48.3s)

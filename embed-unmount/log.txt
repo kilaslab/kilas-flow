@@ -1,7 +1,5 @@
-STOPPED locator.waitFor: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:201:46
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+run then unmount: REJECTED Error: The editor was unmounted before it answered.
+frames left 0
+["succeeded"]
+[{"i":0,"at":188,"type":"ready","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","protocol":2},{"i":0,"at":286,"type":"dirty-changed","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","dirty":false},{"i":0,"at":311,"type":"execution-started","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","executionId":"exec_01a2b36a-e443-7805-a554-0e00fa2103ad"},{"i":0,"at":1878,"type":"ready","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","protocol":2},{"i":0,"at":1937,"type":"dirty-changed","workflowId":"wf_01a2b36a-e312-7215-a626-804494032b39","dirty":false}]
 errors: 0

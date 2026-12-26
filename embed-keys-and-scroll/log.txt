@@ -1,7 +1,22 @@
-STOPPED locator.waitFor: Timeout 30000ms exceeded.
+ok   opening the editor does not scroll the page: 0
+focus after open BODY
+ArrowDown: page at 450 (was 450)
+ArrowDown: page at 450 (was 450)
+ : page at 450 (was 450)
+PageDown: page at 1124 (was 450)
+Escape: page at 1237 (was 450)
+Tab: page at 152 (was 450)
+Tab: page at 257 (was 450)
+wheel: page at 557
+--- wheel on the canvas
+STOPPED locator.click: Timeout 8000ms exceeded.
 Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/q-embed2.spec.ts:59:38
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-add-step')
+    - locator resolved to <button type="button" aria-label="Add step" aria-keyshortcuts="Tab N" title="Add step (Tab / N)" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <button type="button" tabindex="-1" aria-hidden="true" class="absolute inset-0 cursor-default"></button> from <div role="presentation" class="absolute inset-0 z-40 flex justify-en
 errors: 0

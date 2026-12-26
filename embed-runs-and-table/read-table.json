@@ -1,0 +1,11 @@
+{
+ "small": [
+  "button[Sort by ID ascending] 13x16",
+  "button[Sort by Nama ascending] 30x16",
+  "button[Sort by Umur ascending] 29x16",
+  "button[Sort by Aktif ascending] 25x16",
+  "button[Sort by Sejak ascending] 29x16",
+  "button[Sort by Created ascending] 43x16",
+  "button[Sort by Updated ascending] 46x16"
+ ]
+}

@@ -1,4 +1,23 @@
-FAIL phone: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
-FAIL short: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
-FAIL narrow: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
+no /settings|pengaturan/i TimeoutError: locator.click: Timeout 2500ms exceeded.
+Call log:
+[2m  - waiting 
+phone /history|riwayat/i dialog {"x":30,"y":63,"width":345,"height":600} frame {"x":0,"y":63,"width":375,"height":600}
+no /shortcut|pintasan/i TimeoutError: locator.click: Timeout 2500ms exceeded.
+Call log:
+[2m  - waiting 
+--- phone
+no /settings|pengaturan/i TimeoutError: locator.click: Timeout 2500ms exceeded.
+Call log:
+[2m  - waiting 
+short /history|riwayat/i dialog {"x":840,"y":42,"width":360,"height":360} frame {"x":0,"y":42,"width":1200,"height":360}
+short /shortcut|pintasan/i dialog {"x":320,"y":58,"width":560,"height":328} frame {"x":0,"y":42,"width":1200,"height":360}
+--- short
+no /settings|pengaturan/i TimeoutError: locator.click: Timeout 2500ms exceeded.
+Call log:
+[2m  - waiting 
+narrow /history|riwayat/i dialog {"x":160,"y":42,"width":360,"height":600} frame {"x":0,"y":42,"width":520,"height":600}
+no /shortcut|pintasan/i TimeoutError: locator.click: Timeout 2500ms exceeded.
+Call log:
+[2m  - waiting 
+--- narrow
 errors: 0

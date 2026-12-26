@@ -1,0 +1,8 @@
+{
+ "cut": [
+  "p[GET http://127.0.0.1:37031/ok] 137>128"
+ ],
+ "small": [
+  "button[Otomasi aktif] 24x14"
+ ]
+}

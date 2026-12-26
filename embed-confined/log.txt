@@ -1,7 +1,8 @@
-STOPPED locator.click: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-add-step')
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:311:42
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+picker: Add a step Search nodes CORE HTTP Request Calls an external HTTP API and returns its response as items. IF Routes items to the true or false branch. Set Adds or replaces fields on every incoming item. ANNOTATION Sticky Note A note on the canvas. It never runs and never affects a workflow's result. TRIGGERS Manual Trigger Starts the workflow when you run it by hand. 5 of 5 nodes · ↑↓ to move, Enter to add
+slack: Add a step Search nodes No node matches “slack”. If the service has an API, you can call it with HTTP Request. Use HTTP Request Calls an external HTTP API and returns its response as items. 0 of 5 nodes · ↑↓ to move, Enter to add
+panel: Node name Core Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication None Send query parameters Send headers Send body Response format Fixed Expression Autodetect Include response headers and status Follow redirects Never fail on HTTP error status Request timeout (seconds) Fixed Expression Calls an external HTTP API and returns its response as items.
+   ERR error: Permissions policy violation: The Clipboard API has been blocked because of a permissions policy applied to the current document. See https://crbug.com/414348233 for more details.
+Add step Save Test run Inactive All changes saved Manual Trigger Set One HTTP Request GET http://127.0.0.1:46097/ok Svelte Flow Execute workflow The browser would not let this page read the clipboard. Node name Core Parameters Settings Method* Fixed Expression GET URL* Fixed Expression Authentication None Send query parameters Send headers Send body Response format Fixed Expression Autodetect Include response headers and status Follow redirects Never fail on HTTP error status Request timeout (seconds) Fixed Expression Calls an external HTTP API and returns its response as items.
+--- paste a step that is not allowed
+[{"i":0,"at":217,"type":"ready","workflowId":"wf_01a2b36b-0899-7391-90fb-a50df3e0da85","protocol":2},{"i":0,"at":315,"type":"dirty-changed","workflowId":"wf_01a2b36b-0899-7391-90fb-a50df3e0da85","dirty":false}]
+errors: 1

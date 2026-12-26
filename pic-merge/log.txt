@@ -1,3 +1,2 @@
 Node name Core Parameters Settings Mode* Fixed Expression Combine by matching fields Number of inputs Fixed Expression Fields to match Fixed Expression Output type Fixed Expression Keep non-matches Output data from Fixed Expression Both inputs Combines several item streams. kilasflow.merge@1
-Node name Core Parameters Settings Mode* Fixed Expression Combine by position Number of inputs Fixed Expression Include unpaired items Combines several item streams. kilasflow.merge@1
 errors: 0

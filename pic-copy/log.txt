@@ -1,10 +1,2 @@
-STOPPED TypeError: Cannot read properties of undefined (reading 'url')
-    at map (file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/v-pictures.spec.ts:35:77)
-    at Array.map (<anonymous>)
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/v-pictures.spec.ts:35:33
-    at processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/lib/worker/workerProcessEntry.js:1647:9
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/lib/worker/workerProcessEntry.js:1136:11
-    at TimeoutManager.withRunnable (/home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/lib/worker/workerProces
+[["m","Manual Trigger",null],["s","Shape",null],["t","Send",{"mode":"expression","value":"https://example.com/?total={{ $('Shape').item.json.total }}"}],["0ebee3f9-d5c0-4bd9-8468-790bc36b5be8","Shape1",null],["6cfef095-9776-4891-a2d9-de498cfbaa99","Send1",{"mode":"expression","value":"https://example.com/?total={{ $('Shape1').item.json.total }}"}]]
 errors: 0

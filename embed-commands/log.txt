@@ -1,7 +1,13 @@
-STOPPED locator.waitFor: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:25:38
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+save clean {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"saved":false,"dirty":false,"revision":1}
+focus unknown {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":false,"code":"unknown-node","message":"No node 'nope' on the canvas."}
+focus s {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true}
+active in host after focusNode: BODY
+save dirty {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"saved":true,"dirty":false,"revision":2}
+position {"x":250,"y":0}
+--- edit then host save
+run {"workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","ok":true,"executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81","status":"succeeded"}
+ok   host box holds what was typed
+ok   no step lost
+--- host typing keeps its keys
+[{"i":0,"at":683,"type":"ready","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","protocol":2},{"i":0,"at":898,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":false},{"i":0,"at":1494,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":true},{"i":0,"at":1796,"type":"workflow-saved","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","revision":2},{"i":0,"at":1796,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","dirty":false},{"i":0,"at":1807,"type":"execution-started","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81"},{"i":0,"at":1846,"type":"execution-finished","workflowId":"wf_01a2b36a-bb3e-7de1-80a0-4541d2cfaf9a","executionId":"exec_01a2b36a-c263-7949-a4da-f0acd4042f81","status":"succeeded"}]
 errors: 0

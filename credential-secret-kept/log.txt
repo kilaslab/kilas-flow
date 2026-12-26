@@ -1,10 +1,6 @@
-STOPPED Error: POST /workflows: status 422, want 201 (body: {"$schema":"http://127.0.0.1:31475/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"expected string","location":"body.nodes[1].credentials.httpHeaderAuth"}]}
-)
-    at api (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
-    at processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at createWorkflow (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:203:18)
-    at Hunt.make (file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:67:11)
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/s-forms.spec.ts:44:13
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/
+placeholder null
+Skip to content K KilasFlow Overview Workflows Executions Schedules Credentials Data tables API Settings Help Theme Dark English Credentials Credentials Secrets are encrypted before storage and never returned once saved. Scope a credential to the hosts it may be sent to. New credential Database PostgreSQL · Any host Header HTTP Header Auth · 127.0.0.1 Edit credential Leave a secret field untouched to keep its stored value. Name* Type Sends a fixed header, for example an API key. Header name* Header value* Enter Header value. Allowed hosts Comma separated. Leave empty to allow any host. Cancel Save credential Close
+--- type into a stored secret, take it back, save
+ok   the other credential does not show the first one's failed test: Edit credential Leave a secret field untouched to keep its stored value. Name* Type Sends a fixed header, for example an API key. Header name* Header value* Allowed hosts Comma separated. Leave empty to allow any host. Cancel Save credential Close
+--- a failed test, then another credential
 errors: 0

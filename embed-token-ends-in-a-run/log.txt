@@ -1,7 +1,7 @@
-STOPPED locator.click: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().getByTestId('canvas-execute')
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/p-embed.spec.ts:111:40
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+   ERR HTTP 401 GET /api/v1/executions/exec_01a2b36a-bf1c-7c82-8803-f29a4dcc4492?maxDataBytes=20000000
+   ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+   ERR HTTP 401 GET /api/v1/executions/exec_01a2b36a-bf1c-7c82-8803-f29a4dcc4492?maxDataBytes=20000000
+   ERR error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[{"i":0,"at":623,"type":"ready","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d","protocol":2},{"i":0,"at":846,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d","dirty":false},{"i":0,"at":964,"type":"execution-started","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d","executionId":"exec_01a2b36a-bf1c-7c82-8803-f29a4dcc4492"},{"i":0,"at":2971,"type":"unauthorized","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d"},{"i":0,"at":3978,"type":"dirty-changed","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d","dirty":false},{"i":0,"at":6964,"type":"execution-finished","workflowId":"wf_01a2b36a-bb3d-720d-9505-cf23d6667a2d","executionId":"exec_01a2b36a-bf1c-7c82-8803-f29a4dcc4492","status":"succeeded"}]
+ok   host hears the end of the run
+errors: 4

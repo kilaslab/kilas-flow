@@ -1,7 +1,6 @@
-STOPPED locator.click: Timeout 30000ms exceeded.
-Call log:
-  - waiting for locator('#m0 iframe').contentFrame().locator('.svelte-flow__node[data-id="t"]')
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/w-links.spec.ts:14:53
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+   ERR error: Blocked opening 'https://core.telegram.org/bots/api' in a new window because the request was made in a sandboxed frame whose 'allow-popups' permission is not set.
+frames http://127.0.0.1:41833/customer/app http://127.0.0.1:20198/embed/wf_01a2b36c-efce-73a8-be74-a20c58b749e8
+--- docs link
+FAIL View execution: TimeoutError: locator.click: Timeout 3000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByRole('link', { name: 'View execution' }).first() / 
+[{"i":0,"at":311,"type":"ready","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","protocol":2},{"i":0,"at":408,"type":"dirty-changed","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","dirty":false},{"i":0,"at":1896,"type":"dirty-changed","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","dirty":true},{"i":0,"at":2017,"type":"workflow-saved","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","revision":2},{"i":0,"at":2017,"type":"dirty-changed","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","dirty":false},{"i":0,"at":2025,"type":"execution-started","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","executionId":"exec_01a2b36c-f7b8-70dc-ae9f-8f09ca507b75"},{"i":0,"at":2058,"type":"execution-finished","workflowId":"wf_01a2b36c-efce-73a8-be74-a20c58b749e8","executionId":"exec_01a2b36c-f7b8-70dc-ae9f-8f09ca507b75","status":"succeeded"}]
+errors: 1

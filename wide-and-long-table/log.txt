@@ -1,19 +1,19 @@
-columns 200 ms
-import part 0: 200 {"$schema":"http://127.0.0.1:25525/api/schemas/CSVImportReport.json","inserted":10000,"updated":0,"skipped":0,"failed":[]}
- size 5222680
-import part 1: 413 {"$schema":"http://127.0.0.1:25525/api/schemas/ErrorModel.json","title":"Request Entity Too Large","status":413,"detail":"a synchronous import takes at most 5242880 bytes; send this file with async=true, which takes up to 16777216"}
- size 5500430
-rows 957 ms
-open: 734 ms
-scroll right {"count":57,"worst":33,"over34":0,"over100":0,"ms":967}
-more 0: 643 ms
-more 1: 434 ms
-more 2: 718 ms
-more 3: 1151 ms
-more 4: 828 ms
+columns 275 ms
+import part 0: 200 {"$schema":"http://127.0.0.1:23506/api/schemas/CSVImportReport.json","inserted":8500,"updated":0,"skipped":0,"failed":[]}
+ size 4435180
+import part 11: 422 {"$schema":"http://127.0.0.1:23506/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"import refused: 8500 more rows would take the table past the maximum 100000; no rows were imported"}
+ size 4725430
+rows 12015 ms
+open: 1530 ms
+scroll right {"count":57,"worst":67,"over34":3,"over100":0,"ms":1133}
+more 0: 714 ms
+more 1: 852 ms
+more 2: 510 ms
+more 3: 1010 ms
+more 4: 625 ms
 STOPPED page.waitForFunction: Timeout 30000ms exceeded.
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:53:103
-    at time (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:45:91)
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:53:2
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:58:103
+    at time (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:50:91)
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:58:2
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:172:4
 errors: 0

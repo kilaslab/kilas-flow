@@ -1,0 +1,2 @@
+dialogs after a drag: 0
+errors: 0

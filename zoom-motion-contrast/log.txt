@@ -1,9 +1,16 @@
-STOPPED Error: POST /workflows/wf_01a2b35a-1f33-7a20-9c7d-ae2666758b92/run: status 422, want 202 (body: {"$schema":"http://127.0.0.1:31855/api/schemas/ErrorModel.json","status":422,"detail":"workflow validation failed","errors":[{"message":"node \"i\": conditions is required","location":"body/nodes/2/parameters/conditions","value":{"code":"config.required","nodeId":"i"}}]}
-)
-    at api (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
-    at processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at runWorkflow (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:240:14)
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:85:45
-    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/l
+--- zoom200
+forced-dark /executions/exec_01a2b36c-9178-7e5d-b02f-61d1484a6eba covered: ["div[Set One input main] under div[]"]
+--- forced-dark
+forced-light /executions/exec_01a2b36c-9178-7e5d-b02f-61d1484a6eba covered: ["div[Set One input main] under div[]"]
+--- forced-light
+running animations on /app/workflows: 
+running animations on /app/workflows/wf_01a2b36c-9157-7783-a344-18e214058767: 
+reduced /executions/exec_01a2b36c-9178-7e5d-b02f-61d1484a6eba covered: ["div[Set One input main] under div[]"]
+running animations on /executions/exec_01a2b36c-9178-7e5d-b02f-61d1484a6eba: 
+running animations on /datastores/datastore_01a2b36c-9162-729f-8563-4f605b41a709: 
+running animations on /credentials: 
+running animations on /schedules: 
+--- reduced
+contrast /executions/exec_01a2b36c-9178-7e5d-b02f-61d1484a6eba covered: ["div[Set One input main] under div[]"]
+--- contrast
 errors: 0
