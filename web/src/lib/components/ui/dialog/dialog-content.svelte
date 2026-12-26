@@ -42,7 +42,7 @@
 </script>
 
 <DialogPortal {...portalProps}>
-	<Dialog.Overlay class={overlayClass} />
+	<Dialog.Overlay class={overlayClass} onmousedown={press.backdrop} />
 	<DialogPrimitive.Content
 		bind:ref
 		data-slot="dialog-content"

@@ -46,7 +46,7 @@
 </script>
 
 <SheetPortal {...portalProps}>
-	{#if showOverlay}<SheetOverlay />{/if}
+	{#if showOverlay}<SheetOverlay onmousedown={press.backdrop} />{/if}
 	<SheetPrimitive.Content
 		bind:ref
 		data-slot="sheet-content"

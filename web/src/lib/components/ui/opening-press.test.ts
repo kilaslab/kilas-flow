@@ -15,10 +15,18 @@ describe('openingPress', () => {
 		expect(second.defaultPrevented).toBe(true);
 		expect(own).not.toHaveBeenCalled();
 
+		const mouse = new Event('mousedown', { cancelable: true });
+		press.backdrop(mouse);
+		expect(mouse.defaultPrevented).toBe(true);
+
 		clock += 400;
 		const later = new Event('pointerdown', { cancelable: true });
 		press.outside(own)(later);
 		expect(later.defaultPrevented).toBe(false);
 		expect(own).toHaveBeenCalledWith(later);
+		// The field inside is left as anywhere else, and stores what was typed.
+		const leaving = new Event('mousedown', { cancelable: true });
+		press.backdrop(leaving);
+		expect(leaving.defaultPrevented).toBe(false);
 	});
 });

@@ -9,11 +9,9 @@
 	}: SheetPrimitive.OverlayProps = $props();
 </script>
 
-<!-- As in dialog-overlay.svelte: a press on the backdrop takes no focus. -->
 <SheetPrimitive.Overlay
 	bind:ref
 	data-slot="sheet-overlay"
-	onmousedown={(event: MouseEvent) => event.preventDefault()}
 	class={cn("bg-black/10 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 z-50", className)}
 	{...restProps}
 />
