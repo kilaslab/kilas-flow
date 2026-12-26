@@ -614,6 +614,9 @@ func (carried *carriedTexts) find(site textSite, works func(textSite) bool) (boo
 	}
 	best, bestScore := -1, 0
 	for index, candidate := range carried.sites {
+		if carried.budget <= 0 {
+			break // Nothing more is read, so no other place can hold it.
+		}
 		if slices.ContainsFunc(bodies, func(body string) bool { return !carried.holds(index, body) }) {
 			continue
 		}
