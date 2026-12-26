@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/toomany"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -75,6 +76,10 @@ func newMicrosoftOutlookExecutor(policy safehttp.Policy, root string) *Microsoft
 	stopping.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &MicrosoftOutlookExecutor{policy: policy, root: parsed, client: client, stopping: &stopping}
 }
+
+// outlookRateLimitWaits bound how often a call Graph refuses with a 429 is sent
+// again, after the wait Graph asks for.
+var outlookRateLimitWaits = make([]time.Duration, 3)
 
 // outlookMailbox is the mailbox one item's requests address: the signed-in
 // user's own (/me), or the shared mailbox the credential names.
@@ -142,7 +147,7 @@ func (executor *MicrosoftOutlookExecutor) runItem(ctx context.Context, ir workfl
 		if err != nil {
 			return nil, err
 		}
-		if err := outlookMessageFilter(ir, query); err != nil {
+		if err := outlookMessageFilter(ir, request.Workflow.Timezone, query); err != nil {
 			return nil, err
 		}
 		messages, err := executor.list(ctx, ir, request, mailbox, path, query, "listing messages")
@@ -384,8 +389,9 @@ func outlookQuote(value string) string {
 }
 
 // outlookTime reads a filter date: RFC 3339 text, a date, or milliseconds
-// since the epoch, as an OData date-time literal in UTC.
-func outlookTime(ir workflow.IRNode, label string, raw any) (string, error) {
+// since the epoch, as an OData date-time literal in UTC. One without an offset
+// is a time in the workflow's zone.
+func outlookTime(ir workflow.IRNode, label string, raw any, location *time.Location) (string, error) {
 	var at time.Time
 	switch typed := raw.(type) {
 	case float64:
@@ -394,7 +400,7 @@ func outlookTime(ir workflow.IRNode, label string, raw any) (string, error) {
 		text := strings.TrimSpace(typed)
 		parsed := false
 		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
-			if value, err := time.Parse(layout, text); err == nil {
+			if value, err := time.ParseInLocation(layout, text, location); err == nil {
 				at, parsed = value, true
 				break
 			}
@@ -414,7 +420,7 @@ func outlookTime(ir workflow.IRNode, label string, raw any) (string, error) {
 }
 
 // outlookMessageFilter adds a listing's $search or $filter.
-func outlookMessageFilter(ir workflow.IRNode, query url.Values) error {
+func outlookMessageFilter(ir workflow.IRNode, zone string, query url.Values) error {
 	values := mapValue(mapValue(ir.Parameters["filtersUI"])["values"])
 	if values == nil {
 		return nil
@@ -473,12 +479,16 @@ func outlookMessageFilter(ir workflow.IRNode, query url.Values) error {
 	default:
 		return fmt.Errorf("node %q: filters.readStatus %q is not one of both, unread or read", ir.Name, status)
 	}
+	location, _, err := workflowLocation("", zone)
+	if err != nil {
+		return fmt.Errorf("node %q: %w", ir.Name, err)
+	}
 	for _, bound := range []struct{ key, operator string }{{"receivedAfter", "ge"}, {"receivedBefore", "le"}} {
 		raw := filters[bound.key]
 		if raw == nil || textValue(raw, "") == "" {
 			continue
 		}
-		literal, err := outlookTime(ir, "filters."+bound.key, raw)
+		literal, err := outlookTime(ir, "filters."+bound.key, raw, location)
 		if err != nil {
 			return err
 		}
@@ -670,7 +680,7 @@ func (executor *MicrosoftOutlookExecutor) open(ctx context.Context, ir workflow.
 	if method != http.MethodGet && method != http.MethodHead {
 		client = executor.stopping
 	}
-	response, err := client.Do(httpRequest)
+	response, err := toomany.Do(client, httpRequest, outlookRateLimitWaits)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: Microsoft Graph could not be reached: %w", ir.Name, safehttp.RedactError(err))
 	}

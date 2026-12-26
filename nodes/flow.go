@@ -192,7 +192,7 @@ func executeSwitch(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	fallback := textOf(ir.Parameters["fallbackOutput"]) == "extra"
 	all := ir.Parameters["allMatchingOutputs"] == true
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		resolved, err := expression.Resolve(ir.Parameters, comparisonContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -275,7 +275,7 @@ func executeFilter(ctx context.Context, ir workflow.IRNode, input workflow.NodeI
 	}
 	kept := []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		resolved, err := expression.Resolve(ir.Parameters, comparisonContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}

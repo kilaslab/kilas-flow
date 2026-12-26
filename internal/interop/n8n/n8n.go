@@ -2211,6 +2211,12 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 				issue.NodeName, issue.NodeID = name, id
 				unsupported = append(unsupported, issue)
 			}
+			if !node.Disabled {
+				for _, issue := range unreadableExpressionIssues(converted, unsupported[reported:]) {
+					issue.NodeName, issue.NodeID = name, id
+					unsupported = append(unsupported, issue)
+				}
+			}
 		}
 		// Carried as itself. A disabled node is one the author switched off, and
 		// the runtime skips it — passing its input through and never starting a

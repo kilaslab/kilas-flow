@@ -489,6 +489,12 @@ func vectorStoreModePorts(parameters map[string]any, _ workflow.TypeVersion) ([]
 	}
 }
 
+// splitRecursive splits text at paragraphs, and a paragraph that is too long
+// at its lines, then its words, then anywhere. Neighbouring pieces are joined
+// again with what stood between them into chunks of at most chunkSize
+// characters, and the next chunk starts with as many whole trailing pieces of
+// the last one as fit in overlap (mergePieces). A part that had to be split
+// further is chunked on its own, so its overlap is added once.
 func splitRecursive(text string, chunkSize, overlap int, separators []string) []string {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -513,38 +519,16 @@ func splitRecursive(text string, chunkSize, overlap int, separators []string) []
 	}
 	pieces := strings.Split(text, sep)
 	chunks := make([]string, 0, len(pieces))
-	var current strings.Builder
-	flush := func() {
-		part := strings.TrimSpace(current.String())
-		if part == "" {
-			current.Reset()
-			return
-		}
-		if utf8.RuneCountInString(part) > chunkSize {
-			chunks = append(chunks, splitRecursive(part, chunkSize, overlap, rest)...)
-		} else {
-			chunks = append(chunks, part)
-		}
-		current.Reset()
-	}
-	for _, piece := range pieces {
-		candidate := piece
-		if current.Len() > 0 {
-			candidate = current.String() + sep + piece
-		}
-		if utf8.RuneCountInString(strings.TrimSpace(candidate)) <= chunkSize {
-			current.Reset()
-			current.WriteString(candidate)
+	start := 0
+	for index, piece := range pieces {
+		if utf8.RuneCountInString(piece) <= chunkSize {
 			continue
 		}
-		flush()
-		current.WriteString(piece)
+		chunks = append(chunks, mergePieces(pieces[start:index], sep, chunkSize, overlap)...)
+		chunks = append(chunks, splitRecursive(piece, chunkSize, overlap, rest)...)
+		start = index + 1
 	}
-	flush()
-	if overlap == 0 || len(chunks) < 2 {
-		return chunks
-	}
-	return applyOverlap(chunks, overlap)
+	return append(chunks, mergePieces(pieces[start:], sep, chunkSize, overlap)...)
 }
 
 func splitByRunes(text string, chunkSize, overlap int) []string {
@@ -565,22 +549,4 @@ func splitByRunes(text string, chunkSize, overlap int) []string {
 		}
 	}
 	return chunks
-}
-
-func applyOverlap(chunks []string, overlap int) []string {
-	if overlap <= 0 || len(chunks) < 2 {
-		return chunks
-	}
-	out := make([]string, 0, len(chunks))
-	out = append(out, chunks[0])
-	for index := 1; index < len(chunks); index++ {
-		previous := []rune(out[len(out)-1])
-		prefix := overlap
-		if prefix > len(previous) {
-			prefix = len(previous)
-		}
-		merged := string(previous[len(previous)-prefix:]) + chunks[index]
-		out = append(out, merged)
-	}
-	return out
 }

@@ -50,7 +50,7 @@ type GoogleSheetsPoller struct {
 
 // NewGoogleSheetsPoller builds the Sheets trigger's poll handler.
 func NewGoogleSheetsPoller(policy safehttp.Policy) *GoogleSheetsPoller {
-	return &GoogleSheetsPoller{google: NewGoogleClient(policy)}
+	return &GoogleSheetsPoller{google: newGooglePollClient(policy)}
 }
 
 // sheetsPollCursor is what a tick leaves for the next one.

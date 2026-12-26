@@ -67,11 +67,11 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MySQLExecutorID:                  NewDatabaseExecutor(sqlnode.DriverMySQL, "mysql", databaseGuard, settings.databaseCeiling),
 		MySQLV2ExecutorID:                NewMySQLV2Executor(databaseGuard, settings.databaseCeiling),
 		SQLiteExecutorID:                 NewDatabaseExecutor(sqlnode.DriverSQLite, "sqlite", databaseGuard, settings.databaseCeiling),
-		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModel),
-		OpenAIChatModelExecutorID:        executeProviderChatModel(openAIChatModelProvider()),
-		OpenRouterChatModelExecutorID:    executeProviderChatModel(openRouterChatModelProvider()),
-		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeAnthropicChatModel),
-		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
+		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModelNode),
+		OpenAIChatModelExecutorID:        engine.ExecutorFunc(executeChatModelNode),
+		OpenRouterChatModelExecutorID:    engine.ExecutorFunc(executeChatModelNode),
+		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeChatModelNode),
+		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeChatModelNode),
 		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
 		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
@@ -193,7 +193,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 
 		// Hugging Face's router, over the OpenAI-compatible adapter.
-		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeHuggingFaceInferenceModel),
+		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeChatModelNode),
 		APITemplateIoExecutorID:             NewAPITemplateIoExecutor(httpPolicy),
 	} {
 		if err := registry.Register(id, executor); err != nil {
@@ -482,7 +482,9 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			writeField(built.JSON, row.Name, place(value), dotted)
+			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+				return workflow.Item{}, err
+			}
 		}
 	}
 
@@ -563,22 +565,12 @@ func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
 // a nested object. Defaulting it off would make every imported Set with a
 // dotted name subtly wrong in a way nobody notices until an HTTP node sends the
 // wrong body.
-func writeField(target map[string]any, name string, value any, dotted bool) {
-	if !dotted || !strings.Contains(name, ".") {
-		target[name] = value
-		return
+func writeField(target map[string]any, name string, value any, dotted bool) error {
+	if dotted {
+		return setPath(target, name, value)
 	}
-	segments := strings.Split(name, ".")
-	current := target
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			next = map[string]any{}
-			current[segment] = next
-		}
-		current = next
-	}
-	current[segments[len(segments)-1]] = value
+	target[name] = value
+	return nil
 }
 
 // executeIF routes each item by its condition.
@@ -603,7 +595,7 @@ func executeIF(ctx context.Context, node workflow.IRNode, input workflow.NodeInp
 	// right item.
 	trueItems, falseItems := []workflow.Item{}, []workflow.Item{}
 	for index, item := range input["main"] {
-		resolved, err := expression.Resolve(node.Parameters, expressionContext(item, input, request, index))
+		resolved, err := expression.Resolve(node.Parameters, comparisonContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", node.Name, err)
 		}
@@ -670,7 +662,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		return workflow.NodeOutput{streams[branch-1]}, nil
 
 	case MergeByPosition:
-		return workflow.NodeOutput{mergeByPosition(streams)}, nil
+		return workflow.NodeOutput{mergeByPosition(streams, ir.Parameters["includeUnpaired"] == true)}, nil
 
 	case MergeCombineAll:
 		combined, err := mergeCombineAll(ctx, streams)
@@ -684,7 +676,7 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 		if len(fields) == 0 {
 			return nil, fmt.Errorf("node %q: combining by fields needs at least one field to match on", ir.Name)
 		}
-		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]))
+		combined, err := mergeByFields(ctx, streams, fields, textOf(ir.Parameters["joinMode"]), textOf(ir.Parameters["outputDataFrom"]))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
@@ -699,22 +691,32 @@ func executeMerge(ctx context.Context, ir workflow.IRNode, input workflow.NodeIn
 //
 // The result is as long as the *shortest* stream: pairing position 3 of one
 // stream with nothing would produce an item that claims a correspondence
-// nobody established.
-func mergeByPosition(streams [][]workflow.Item) []workflow.Item {
-	shortest := -1
+// nobody established. unpaired asks for the rest of the longer ones too, each
+// item on its own.
+func mergeByPosition(streams [][]workflow.Item, unpaired bool) []workflow.Item {
+	shortest, longest := -1, 0
 	for _, stream := range streams {
 		if shortest < 0 || len(stream) < shortest {
 			shortest = len(stream)
 		}
+		longest = max(longest, len(stream))
 	}
-	if shortest <= 0 {
-		return []workflow.Item{}
+	rows := max(shortest, 0)
+	if unpaired {
+		rows = longest
 	}
-	combined := make([]workflow.Item, 0, shortest)
-	for index := 0; index < shortest; index++ {
+	combined := make([]workflow.Item, 0, rows)
+	for index := 0; index < rows; index++ {
 		row := make([]workflow.Item, 0, len(streams))
 		for _, stream := range streams {
-			row = append(row, stream[index])
+			if index < len(stream) {
+				row = append(row, stream[index])
+			}
+		}
+		if len(row) == 1 && len(streams) > 1 {
+			// What it is made of is known here, unlike that of a pair.
+			combined = append(combined, row[0])
+			continue
 		}
 		combined = append(combined, mergeItems(row))
 	}
@@ -756,12 +758,26 @@ func mergeCombineAll(ctx context.Context, streams [][]workflow.Item) ([]workflow
 // The join is left to right: input 1 against input 2, then that result against
 // input 3. That is what n8n does and it is what makes a three-way join mean
 // something rather than depending on which pair happened to be compared first.
-func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
+func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []string, joinMode, from string) ([]workflow.Item, error) {
 	if len(streams) == 0 {
 		return []workflow.Item{}, nil
 	}
+	// With one input to choose from, its items pass as they came.
+	oneSide := (from == "input1" || from == "input2") && (joinMode == "" || joinMode == "keepMatches" || joinMode == "keepNonMatches")
+	if len(streams) > 1 && (joinMode == "enrichInput2" || oneSide && from == "input2") {
+		// What input 1 does, seen from the other side: input 2's items are the
+		// ones that stay, in their order.
+		streams = append([][]workflow.Item{streams[1], streams[0]}, streams[2:]...)
+		if joinMode == "enrichInput2" {
+			joinMode = "enrichInput1"
+		}
+	}
 	combined := streams[0]
 	for _, right := range streams[1:] {
+		if oneSide {
+			combined = itemsByMatch(combined, right, fields, joinMode != "keepNonMatches")
+			continue
+		}
 		joined, err := joinOnFields(ctx, combined, right, fields, joinMode)
 		if err != nil {
 			return nil, err
@@ -813,10 +829,9 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		key, ok := matchKey(item, fields)
 		partners := index[key]
 		if !ok || len(partners) == 0 {
-			// keepEverything, enrichInput1 and enrichInput2 all keep an
-			// unmatched left item; keepMatches drops it, which is what a
-			// join means.
-			if joinMode == "keepEverything" || joinMode == "enrichInput1" || joinMode == "enrichInput2" {
+			// keepEverything and enrichInput1 keep an unmatched left item;
+			// keepMatches drops it, which is what a join means.
+			if joinMode == "keepEverything" || joinMode == "enrichInput1" {
 				combined = append(combined, item)
 			}
 			continue
@@ -840,6 +855,24 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		}
 	}
 	return combined, nil
+}
+
+// itemsByMatch is the items of one stream that have a match in the other one,
+// or those that have none, as they came and in their order.
+func itemsByMatch(items, others []workflow.Item, fields []string, matching bool) []workflow.Item {
+	found := make(map[string]bool, len(others))
+	for _, item := range others {
+		if key, ok := matchKey(item, fields); ok {
+			found[key] = true
+		}
+	}
+	kept := []workflow.Item{}
+	for _, item := range items {
+		if key, ok := matchKey(item, fields); (ok && found[key]) == matching {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }
 
 // matchKey renders the values of the join fields. An item missing one of them

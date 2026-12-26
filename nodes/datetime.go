@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -220,7 +221,9 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		}
 		// Dot notation on, as the Set node does, so `result.date` writes a
 		// nested object rather than a key with a dot in its name.
-		writeField(produced, defaultString(textValue(parameters["outputField"], ""), "date"), value, true)
+		if err := writeField(produced, defaultString(textValue(parameters["outputField"], ""), "date"), value, true); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
 		binary := item.Binary
 		if request.FromAIArguments != nil {
 			binary = nil
@@ -266,9 +269,9 @@ func applyDateOperation(parameters map[string]any, startedAt time.Time) (any, er
 
 	switch operation {
 	case dateOperationAdd:
-		return shift(instant, textValue(parameters["unit"], "days"), int(numberValue(parameters["duration"]))).In(location).Format(time.RFC3339), nil
+		return shift(instant, textValue(parameters["unit"], "days"), numberValue(parameters["duration"])).In(location).Format(time.RFC3339), nil
 	case dateOperationSubtract:
-		return shift(instant, textValue(parameters["unit"], "days"), -int(numberValue(parameters["duration"]))).In(location).Format(time.RFC3339), nil
+		return shift(instant, textValue(parameters["unit"], "days"), -numberValue(parameters["duration"])).In(location).Format(time.RFC3339), nil
 	case dateOperationFormat:
 		return datetime.Format(instant.In(location), textValue(parameters["format"], "yyyy-MM-dd'T'HH:mm:ssZZ")), nil
 	case dateOperationRound:
@@ -327,30 +330,37 @@ func durationKey(unit string) string {
 	}
 }
 
-// shift moves an instant by whole units.
+// shift moves an instant by an amount of a unit.
 //
 // Calendar units move the date, so a shift across a daylight saving boundary
 // keeps the wall-clock time, and one month after 31 January is the last day of
 // February (see datetime.AddMonths). Clock units are added as
 // durations, because that is what "add two hours" means.
-func shift(instant time.Time, unit string, amount int) time.Time {
+//
+// Whole units are counted on the calendar and what is left of one on the
+// clock, as an expression's plus() does: a day and a half is a day and 12
+// hours, and half a month 15 days.
+func shift(instant time.Time, unit string, amount float64) time.Time {
+	whole, rest := math.Modf(amount)
+	const day = 24 * float64(time.Hour)
+	clock := func(length float64) time.Duration { return time.Duration(math.Round(length)) }
 	switch normalizeDateUnit(unit) {
 	case "years":
-		return datetime.AddMonths(instant, 12*amount)
+		return datetime.AddMonths(instant, 12*int(whole)).Add(clock(rest * 365 * day))
 	case "months":
-		return datetime.AddMonths(instant, amount)
+		return datetime.AddMonths(instant, int(whole)).Add(clock(rest * 30 * day))
 	case "weeks":
-		return instant.AddDate(0, 0, 7*amount)
+		return instant.AddDate(0, 0, 7*int(whole)).Add(clock(rest * 7 * day))
 	case "days":
-		return instant.AddDate(0, 0, amount)
+		return instant.AddDate(0, 0, int(whole)).Add(clock(rest * day))
 	case "hours":
-		return instant.Add(time.Duration(amount) * time.Hour)
+		return instant.Add(clock(amount * float64(time.Hour)))
 	case "minutes":
-		return instant.Add(time.Duration(amount) * time.Minute)
+		return instant.Add(clock(amount * float64(time.Minute)))
 	case "seconds":
-		return instant.Add(time.Duration(amount) * time.Second)
+		return instant.Add(clock(amount * float64(time.Second)))
 	case "milliseconds":
-		return instant.Add(time.Duration(amount) * time.Millisecond)
+		return instant.Add(clock(amount * float64(time.Millisecond)))
 	default:
 		return instant
 	}

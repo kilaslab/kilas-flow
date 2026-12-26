@@ -474,3 +474,30 @@ func TestTheWaitNodeSuspendsOnTheModesThatWaitForACall(t *testing.T) {
 		t.Error("Validate() accepted a limit at a specified time with no time")
 	}
 }
+
+// An hour and a half is an hour and a half: the node added one hour and said
+// nothing. What is left of a whole unit is counted on the clock, as n8n does.
+func TestTheDateNodeMovesADateByAFraction(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		amount float64
+		unit   string
+		want   string
+	}{
+		{1.5, "hours", "2026-03-15T12:00:00Z"},
+		{-2.25, "minutes", "2026-03-15T10:27:45Z"},
+		{1.5, "days", "2026-03-16T22:30:00Z"},
+		{0.5, "weeks", "2026-03-18T22:30:00Z"},
+		{0.5, "months", "2026-03-30T10:30:00Z"},
+		{-1.5, "months", "2026-01-31T10:30:00Z"},
+		{1.5, "years", "2027-09-13T22:30:00Z"},
+		{2, "days", "2026-03-17T10:30:00Z"},
+	} {
+		output := runNode(t, nodes.DateTimeNodeType, map[string]any{
+			"operation": "addToDate", "date": "2026-03-15T10:30:00Z", "duration": test.amount, "unit": test.unit, "outputField": "moved",
+		}, []workflow.Item{{JSON: map[string]any{}}})
+		if got := output[0][0].JSON["moved"]; got != test.want {
+			t.Errorf("%v %s = %v, want %s", test.amount, test.unit, got, test.want)
+		}
+	}
+}

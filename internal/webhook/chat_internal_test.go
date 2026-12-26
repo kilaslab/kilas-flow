@@ -245,6 +245,11 @@ func TestAStreamedChatAnswerIsSentAsOrderedChunks(t *testing.T) {
 			status:      succeeded, runs: []execution.NodeRun{chatNodeRun("set", 3, succeeded, map[string]any{"output": "whole"})},
 			want: "begin@n1 item@n1:whole end@n1",
 		},
+		"an agent whose model answered with nothing": {
+			streamNodes: []string{"writer"},
+			status:      succeeded, runs: []execution.NodeRun{chatNodeRun("writer", 2, succeeded, map[string]any{"output": "", "iterations": 1})},
+			want: "",
+		},
 		"two streaming nodes": {
 			publish: func(broker *events.Broker) {
 				broker.Publish(delta("classifier", "billing"))

@@ -95,8 +95,8 @@ func TestHTMLTemplateImportsWithItsExpression(t *testing.T) {
 	if output[0][0].JSON["html"] != "<p>Hi Ada</p>" {
 		t.Fatalf("output = %#v", output[0][0].JSON)
 	}
-	if returned := exportedLegacyNode(t, result); returned.Parameters["html"] != "=<p>Hi {{ $json.name }}</p>" {
-		t.Fatalf("exported html = %#v, want the =-prefixed template", returned.Parameters["html"])
+	if returned := exportedLegacyNode(t, result); returned.Parameters["html"] != "<p>Hi {{ $json.name }}</p>" {
+		t.Fatalf("exported html = %#v, want the template as n8n's editor writes it", returned.Parameters["html"])
 	}
 }
 

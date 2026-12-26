@@ -5,8 +5,19 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/conditions"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
+
+// comparisonContext is what the parameters of a node that compares are read
+// with: a field an item does not have stays apart from one that is null, since
+// they compare differently.
+func comparisonContext(item workflow.Item, input workflow.NodeInput, request engine.Request, index int) expression.Context {
+	scope := expressionContext(item, input, request, index)
+	scope.KeepUndefined = true
+	return scope
+}
 
 // readFilter reads a node's condition parameter in either shape.
 //

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -43,12 +42,7 @@ func anthropicModelToKilas(node Node) (map[string]any, []Unsupported) {
 	for _, key := range sortedKeys(options) {
 		switch {
 		case slices.Contains(n8nAnthropicOptionKeys, key):
-			value, ok := numberOrExpression(options[key])
-			if expression.IsExpression(value) {
-				issues = append(issues, computedModelOption(key, options[key]))
-				continue
-			}
-			if ok {
+			if value, ok := numberOrExpression(options[key]); ok {
 				carried[key] = value
 				continue
 			}

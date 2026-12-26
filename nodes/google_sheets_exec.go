@@ -115,6 +115,16 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	// Google's own append call finds the last row itself, so nothing is held up
+	// for it.
+	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(first["options"])["useAppend"])
+	if operation != SheetsOperationRead && !appendsAtOnce {
+		release, err := sheetsWriters.acquire(ctx, request.Execution.TenantID, docID)
+		if err != nil {
+			return nil, fmt.Errorf("node %q: other runs are writing this spreadsheet: %w", ir.Name, err)
+		}
+		defer release()
+	}
 	tab, err := run.findTab(ref)
 	if err != nil {
 		return nil, err

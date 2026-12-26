@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -122,6 +123,10 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 	return ModelResponse{Message: message, Usage: payload.Usage.toUsage(), FinishReason: payload.StopReason}, nil
 }
 
+// ErrDeclined is a model that was asked and would not answer, or whose provider
+// stopped the text.
+var ErrDeclined = errors.New("the model declined to answer")
+
 // anthropicStopError turns the two stop reasons whose turn must not be used
 // as it stands into errors.
 //
@@ -136,11 +141,10 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 func anthropicStopError(stopReason string, details *anthropicStopDetails, message Message) error {
 	switch stopReason {
 	case "refusal":
-		reason := "the model declined to answer (stop reason refusal)"
 		if details != nil && strings.TrimSpace(details.Category) != "" {
-			reason = fmt.Sprintf("the model declined to answer (stop reason refusal, category %s)", details.Category)
+			return fmt.Errorf("%w (stop reason refusal, category %s)", ErrDeclined, details.Category)
 		}
-		return fmt.Errorf("%s", reason)
+		return fmt.Errorf("%w (stop reason refusal)", ErrDeclined)
 	case "max_tokens":
 		if len(message.ToolCalls) > 0 {
 			return fmt.Errorf("the model reached its token limit while writing a tool call, so the call's input is incomplete " +

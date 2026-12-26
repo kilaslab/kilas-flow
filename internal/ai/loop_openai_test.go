@@ -300,6 +300,44 @@ func TestARateLimitIsWaitedOutBeforeTheFallback(t *testing.T) {
 	}
 }
 
+// TestAStreamedAnswerHoldsEveryPart: the visitor of a chat reads the stream
+// alone, so it holds the answer a bound gives in the model's place, and each
+// turn's words are a paragraph of their own.
+func TestAStreamedAnswerHoldsEveryPart(t *testing.T) {
+	t.Parallel()
+
+	asks := func() openaitest.Reply {
+		reply := openaitest.Calls(openaitest.Call{Name: "look"})
+		reply.Text, reply.PromptTokens = "Let me check.", 900
+		return reply
+	}
+	for name, test := range map[string]struct {
+		replies  []openaitest.Reply
+		change   func(*ai.AgentRequest)
+		streamed string
+	}{
+		"an answer after a tool": {[]openaitest.Reply{asks(), openaitest.Text("It is 4.")}, func(*ai.AgentRequest) {}, "Let me check.\n\nIt is 4."},
+		"the last iteration":     {[]openaitest.Reply{asks()}, func(request *ai.AgentRequest) { request.MaxIterations = 1 }, "Let me check.\n\n" + ai.MaxIterationsMessage},
+		"a limit": {[]openaitest.Reply{asks()}, func(request *ai.AgentRequest) { request.Controls.Limits.TotalTokens = 500 },
+			"Let me check.\n\n" + ai.TokenLimitMessage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			request := agentOver(openaitest.New(t, test.replies...), returns("look", "4"))
+			request.Stream = true
+			test.change(&request)
+			_, events := run(t, request)
+			var streamed strings.Builder
+			for _, event := range events {
+				streamed.WriteString(event.Delta)
+			}
+			if streamed.String() != test.streamed {
+				t.Errorf("streamed %q, want %q", streamed.String(), test.streamed)
+			}
+		})
+	}
+}
+
 func TestLimitsEndARun(t *testing.T) {
 	t.Parallel()
 

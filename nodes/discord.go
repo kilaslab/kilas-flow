@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -199,8 +200,12 @@ type DiscordExecutor struct {
 
 // NewDiscordExecutor builds the Discord action node over the egress policy.
 func NewDiscordExecutor(policy safehttp.Policy) *DiscordExecutor {
+	api := newChatAPI("Discord", discordAPIRoot, policy)
+	// Discord takes about five messages in five seconds for one channel, and
+	// says how long to wait.
+	api.rateLimitWaits = make([]time.Duration, 5)
 	return &DiscordExecutor{
-		api:           newChatAPI("Discord", discordAPIRoot, policy),
+		api:           api,
 		webhookHosts:  discordWebhookHosts,
 		webhookScheme: "https",
 	}

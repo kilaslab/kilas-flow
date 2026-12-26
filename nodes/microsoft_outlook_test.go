@@ -202,6 +202,26 @@ func TestOutlookGetAllBuildsTheFilterAndPagesToTheLimit(t *testing.T) {
 	}
 }
 
+// A filter date with no offset is a time in the workflow's zone.
+func TestOutlookFilterDatesAreInTheWorkflowsZone(t *testing.T) {
+	t.Parallel()
+	fake := newFakeGraph(t, func(outlookCall, string) (int, any) { return http.StatusOK, map[string]any{"value": []any{}} })
+	request := engine.Request{}
+	request.Workflow.Timezone = "Asia/Jakarta"
+	if _, err := fake.run(t, map[string]any{
+		"resource": "message", "operation": "getAll",
+		"filtersUI": map[string]any{"values": map[string]any{"filterBy": "filters", "filters": map[string]any{
+			"receivedAfter": "2026-12-26T07:00:00", "receivedBefore": "2026-12-26T01:00:00Z",
+		}}},
+	}, nil, request); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	want := "receivedDateTime ge 2026-12-26T00:00:00Z and receivedDateTime le 2026-12-26T01:00:00Z"
+	if got := fake.received()[0].Query.Get("$filter"); got != want {
+		t.Errorf("$filter = %q, want %q", got, want)
+	}
+}
+
 func TestOutlookReturnAllStopsAtThePageBound(t *testing.T) {
 	t.Parallel()
 	fake := newFakeGraph(t, func(call outlookCall, root string) (int, any) {

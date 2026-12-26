@@ -12,7 +12,10 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"mime"
+	"mime/multipart"
 	"net"
+	"net/mail"
 	"reflect"
 	"slices"
 	"strings"
@@ -747,6 +750,60 @@ func TestTheImapPollerWatermarksAndMarksSeen(t *testing.T) {
 
 // A mailbox that is too slow for one poll is read in as many as it takes. Started
 // over each time, it would never get past the messages the first one had time for.
+// Much mail is in another charset than UTF-8, and its text and subject arrive in
+// the letters they were written in. A text file beside an HTML mail is not the
+// mail's own text.
+func TestTheImapTriggerReadsMailInOtherCharsets(t *testing.T) {
+	t.Parallel()
+	part := func(headers, body string) string { return "--bb\r\n" + headers + "\r\n\r\n" + body + "\r\n" }
+	multipart := "Subject: report\r\nContent-Type: multipart/mixed; boundary=\"bb\"\r\n\r\n"
+	for name, test := range map[string]struct{ mail, subject, plain, html string }{
+		"windows-1252, quoted-printable": {
+			mail:    "Subject: =?windows-1252?Q?=80_5_caf=E9?=\r\nContent-Type: text/plain; charset=\"Windows-1252\"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=93caf=E9=94 =80 5",
+			subject: "€ 5 café", plain: "“café” € 5",
+		},
+		"iso-8859-1 in a part": {
+			mail:    multipart + part("Content-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: base64", base64.StdEncoding.EncodeToString([]byte("caf\xe9"))) + "--bb--\r\n",
+			subject: "report", plain: "café",
+		},
+		"shift_jis": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=Shift_JIS\r\n\r\n\x93\xfa\x96\x7b",
+			subject: "report", plain: "日本",
+		},
+		"no charset named": {
+			mail:    "Subject: report\r\nContent-Type: text/plain\r\n\r\ncaf\xe9",
+			subject: "report", plain: "café",
+		},
+		"UTF-8 with a letter cut in half": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=utf-8\r\n\r\ncaf\xc3\xa9 \xf0\x9f",
+			subject: "report", plain: "caf\u00e9 \ufffd",
+		},
+		"a charset nobody knows": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=x-unknown\r\n\r\nplain",
+			subject: "report", plain: "plain",
+		},
+		"a text file beside an HTML mail": {
+			mail: multipart + part("Content-Type: text/html; charset=utf-8", "<p>Halo</p>") +
+				part("Content-Type: text/plain; name=\"notes.txt\"\r\nContent-Disposition: attachment; filename=\"notes.txt\"", "the notes") + "--bb--\r\n",
+			subject: "report", plain: "<p>Halo</p>", html: "<p>Halo</p>",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("first"), 2: test.mail})
+			resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
+			items, _, err := nodes.NewEmailImapPoller(localPolicy()).Poll(context.Background(), imapPollClaim(t, server, resolver, `{"uidValidity":385792458,"uid":1}`))
+			if err != nil || len(items) != 1 {
+				t.Fatalf("Poll() = %d items, %v, want the mail", len(items), err)
+			}
+			message := items[0].JSON
+			if message["subject"] != test.subject || message["textPlain"] != test.plain || message["textHtml"] != test.html {
+				t.Errorf("subject, text and HTML = %q, %q, %q, want %q, %q, %q",
+					message["subject"], message["textPlain"], message["textHtml"], test.subject, test.plain, test.html)
+			}
+		})
+	}
+}
+
 func TestAnImapPollThatRunsOutOfTimeKeepsWhatItRead(t *testing.T) {
 	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
 	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
@@ -824,5 +881,80 @@ func TestTheImapTriggerEmitsItsInputOnAManualRun(t *testing.T) {
 	}
 	if len(output) != 1 || output[0][0].JSON["chatInput"] != "hello" {
 		t.Fatalf("output = %#v, want the trigger's input item", output)
+	}
+}
+
+// TestAPartsBoundaryMayBeginLikeTheOneAroundIt: a boundary stands on a line of
+// its own, so the inner "b-1" does not end a part of "b".
+func TestAPartsBoundaryMayBeginLikeTheOneAroundIt(t *testing.T) {
+	t.Parallel()
+	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
+	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
+	handler := nodes.NewEmailImapPoller(localPolicy())
+	_, cursor, err := handler.Poll(context.Background(), imapPollClaim(t, server, resolver, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.deliver(2, "From: r@example.test\r\nSubject: Hi\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n"+
+		"--b\r\nContent-Type: multipart/alternative; boundary=\"b-1\"\r\n\r\n"+
+		"--b-1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCafé --b 5\r\n"+
+		"--b-1\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Café</p>\r\n--b-1--\r\n--b--\r\n")
+	items, _, err := handler.Poll(context.Background(), imapPollClaim(t, server, resolver, cursor))
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Poll() = %v, %v, want the new message", items, err)
+	}
+	for key, want := range map[string]string{"textPlain": "Café --b 5", "textHtml": "<p>Café</p>"} {
+		if got := items[0].JSON[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestSendEmailEncodesNamesThatAreNotPlain: a mail header is ASCII. A name sent
+// as it is arrives as other characters, or the message is refused.
+func TestSendEmailEncodesNamesThatAreNotPlain(t *testing.T) {
+	t.Parallel()
+	server := startFakeMailSMTP(t)
+	store := binaryStore(t)
+	report, err := store.Put("résumé.csv", "text/csv; charset=utf-8", strings.NewReader("a,b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = runEmailSend(t, map[string]any{
+		"fromEmail": "René <rene@example.test>", "toEmail": "a@example.test", "text": "hi",
+		"options": map[string]any{"replyTo": "Zoë <zoe@example.test>, b@example.test", "fileAttachments": "report"},
+	}, smtpCredential(appendMap(server.hostPort(), "secure", "false")),
+		workflow.NodeInput{"main": {{Binary: map[string]workflow.BinaryRef{"report": report}}}}, engine.Request{Binaries: store})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	sent := server.delivered()[0]
+	for _, char := range sent {
+		if char > 127 {
+			t.Fatalf("the message holds %q as it is:\n%s", char, sent)
+		}
+	}
+	parsed, err := mail.ReadMessage(strings.NewReader(sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := parsed.Header.AddressList("From")
+	if err != nil || from[0].Name != "René" || from[0].Address != "rene@example.test" {
+		t.Errorf("From = %v, %v", from, err)
+	}
+	if reply, err := parsed.Header.AddressList("Reply-To"); err != nil || len(reply) != 2 || reply[0].Name != "Zoë" {
+		t.Errorf("Reply-To = %v, %v", reply, err)
+	}
+	_, parameters, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	parts := multipart.NewReader(parsed.Body, parameters["boundary"])
+	_, _ = parts.NextPart()
+	part, err := parts.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, parameters, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+	if err != nil || part.FileName() != "résumé.csv" || kind != "text/csv" || parameters["charset"] != "utf-8" || parameters["name"] != "résumé.csv" {
+		t.Errorf("the attachment is %q of %s %v (%v)", part.FileName(), kind, parameters, err)
 	}
 }

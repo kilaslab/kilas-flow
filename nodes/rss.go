@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/html/charset"
+
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -393,12 +395,18 @@ type xmlNode struct {
 // parseFeed decodes one feed document.
 func parseFeed(body []byte) (any, error) {
 	trimmed := bytes.TrimSpace(body)
+	// Go's decoder reads UTF-8 alone, and a feed may declare another charset.
+	decode := func(document any) error {
+		decoder := xml.NewDecoder(bytes.NewReader(trimmed))
+		decoder.CharsetReader = charset.NewReaderLabel
+		return decoder.Decode(document)
+	}
 	var rss rssDocument
-	if err := xml.Unmarshal(trimmed, &rss); err == nil && rss.Channel.Title != "" || len(rss.Channel.Items) > 0 {
+	if err := decode(&rss); err == nil && rss.Channel.Title != "" || len(rss.Channel.Items) > 0 {
 		return rss, nil
 	}
 	var atom atomDocument
-	if err := xml.Unmarshal(trimmed, &atom); err == nil && (atom.Title != "" || len(atom.Entries) > 0) {
+	if err := decode(&atom); err == nil && (atom.Title != "" || len(atom.Entries) > 0) {
 		return atom, nil
 	}
 	return nil, fmt.Errorf("this document is neither an RSS nor an Atom feed")

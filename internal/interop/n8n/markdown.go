@@ -14,8 +14,8 @@ import (
 //
 //   - n8n's converters have defaults of their own that differ from the native
 //     node's (Markdown to HTML leaves tables, strikethrough, task lists and
-//     auto links off; HTML to Markdown writes setext headings, `*` bullets and
-//     `_` emphasis). n8n omits an option that equals its default, so the import
+//     auto links off; HTML to Markdown writes `*` bullets, `_` emphasis and
+//     `---` rules). n8n omits an option that equals its default, so the import
 //     writes those defaults out, and the converted text stays what the author's
 //     workflow produced.
 //   - The options are an allow-list per mode: one the native node lacks would
@@ -43,7 +43,9 @@ func MarkdownOptionSupported(mode, key string) bool {
 }
 
 func markdownMode(node Node) string {
-	return defaultString(stringParameter(node.Parameters, "mode"), "markdownToHtml")
+	// n8n's node starts out as HTML to Markdown, and an export leaves out what
+	// was not changed.
+	return defaultString(stringParameter(node.Parameters, "mode"), "htmlToMarkdown")
 }
 
 // ignorableMarkdownOption reports whether an option the node lacks can be left
@@ -84,13 +86,14 @@ var (
 		"tables": false, "strikethrough": false, "tasklists": false, "simplifiedAutoLink": false,
 	}
 	htmlToMarkdownDefaults = map[string]any{
-		"headingStyle": "setext", "bulletMarker": "*", "emDelimiter": "_",
+		"headingStyle": "atx", "bulletMarker": "*", "emDelimiter": "_", "hr": "---",
 	}
 )
 
 func markdownToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := copyToKilas(node.Parameters, "mode", "markdown", "html", "destinationKey")
 	mode := markdownMode(node)
+	converted["mode"] = mode
 	source, _ := node.Parameters["options"].(map[string]any)
 	options := map[string]any{}
 	issues := make([]Unsupported, 0)
@@ -103,13 +106,12 @@ func markdownToKilas(node Node) (map[string]any, []Unsupported) {
 				options[key] = fromN8NValue(value)
 			}
 		}
-		// The converter writes fenced code blocks only; n8n's default is
-		// indented ones.
-		if style := textOf(source["codeBlockStyle"]); style != "fenced" {
+		// The converter writes fenced code blocks only, which is n8n's default.
+		if style := textOf(source["codeBlockStyle"]); style != "" && style != "fenced" {
 			delete(options, "codeBlockStyle")
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "options.codeBlockStyle",
-				Reason: "this node writes code blocks indented (the converter's default), and KilasFlow's Markdown node writes them fenced",
+				Reason: "this node writes code blocks indented, and KilasFlow's Markdown node writes them fenced",
 			})
 		}
 	} else {
