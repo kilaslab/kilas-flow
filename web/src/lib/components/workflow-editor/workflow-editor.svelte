@@ -3430,7 +3430,9 @@
 			     pan on focus came a moment later and took the view elsewhere.
 			     Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
-			     them, and its own ring is visible without the lift. -->
+			     them, and its own ring is visible without the lift.
+			     Where a selected step's panel covers the canvas, moving a step
+			     does not select it. -->
 			<SvelteFlow
 				bind:nodes
 				bind:edges
@@ -3446,6 +3448,7 @@
 				onlyRenderVisibleElements
 				autoPanOnNodeFocus={false}
 				nodesDraggable={!locked}
+				selectNodesOnDrag={!narrow.current}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
 				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, movedEdge ? (draft.connections ?? []).filter((held) => held.id !== movedEdge) : (draft.connections ?? []))}
