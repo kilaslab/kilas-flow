@@ -1,7 +1,6 @@
 
-Running 3 tests using 3 workers, shard 4 of 8
+Running 2 tests using 2 workers, shard 4 of 5
 
-[1/3] sweep/hunt.ts:160:2 › expression-copy-zoom-1.25
-[2/3] sweep/hunt.ts:160:2 › expression-copy-zoom-0.8
-[3/3] sweep/hunt.ts:160:2 › expression-typing-and-suggestions
-  3 passed (22.6s)
+[1/2] sweep/hunt.ts:160:2 › keyboard-only
+[2/2] sweep/hunt.ts:160:2 › text-in-forms
+  2 passed (9.5s)

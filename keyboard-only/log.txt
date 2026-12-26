@@ -1,0 +1,8 @@
+focus focus-region hidden min-h-0 border-l border-border lg:block 
+ok   a chain of four built from the keyboard: [["Manual Trigger","Set","HTTP Request","IF"],3]
+ok   Delete right after adding removes it: ["Manual Trigger","Set","HTTP Request"]
+ok   Ctrl+Z brings it back
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2b6-b44f-7a69-8e14-23031c9f3d33/run
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+alerts This workflow can’t run yet. Fix these first: notes  This workflow can’t run yet. Fix these first:  Set: Fields to set is requiredHTTP Request: URL is requiredIF: Conditions is required
+errors: 2

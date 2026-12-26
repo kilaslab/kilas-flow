@@ -1,0 +1,22 @@
+Rename | Duplicate | Delete
+--- menu
+after a double click on Duplicate: Editor | Executions url http://127.0.0.1:23294/app/workflows/wf_01a2b2b6-aca1-7826-bc66-5d40f17c5feb
+--- duplicate twice
+Workflows 5 in this workspace Import n8n New workflow Search State All Sort Recently updated 1 selected Activate Deactivate Delete Clear 1 of 5 workflows · page 1 of 1 <b>Tiga</b> Draft Updated Today, 9:17 PM
+--- search and select all
+broken: Import from n8n Bring an n8n workflow export. Unsupported nodes arrive as visible placeholders, never silent remaps. Export file Choose file No file chosen Or fetch it from a URL Link to the JSON itself, on a site that lets other pages read it. Raw GitHub and gist links work. Or paste the export Wor
+   ERR HTTP 422 POST /api/v1/workflows/import
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+   ERR HTTP 422 POST /api/v1/workflows/convert
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+notn8n: Import from n8n Bring an n8n workflow export. Unsupported nodes arrive as visible placeholders, never silent remaps. Export file Choose file No file chosen Or fetch it from a URL Link to the JSON itself, on a site that lets other pages read it. Raw GitHub and gist links work. Or paste the export Wor
+   ERR HTTP 422 POST /api/v1/workflows/import
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+   ERR HTTP 422 POST /api/v1/workflows/convert
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+empty: Import from n8n Bring an n8n workflow export. Unsupported nodes arrive as visible placeholders, never silent remaps. Export file Choose file No file chosen Or fetch it from a URL Link to the JSON itself, on a site that lets other pages read it. Raw GitHub and gist links work. Or paste the export Wor
+html: Import from n8n Bring an n8n workflow export. Unsupported nodes arrive as visible placeholders, never silent remaps. Export file Choose file No file chosen Or fetch it from a URL Link to the JSON itself, on a site that lets other pages read it. Raw GitHub and gist links work. Or paste the export Wor
+ok: Imported Impor What the file became. Read the report, re-point any webhooks, then open the workflow. This workflow will activate as imported. Read the lossy and dropped entries and decide whether the differences matter. Webhook addresses · 0 Every webhook URL changes on import — prefix it with your 
+imported 1 time(s)
+--- import dialog
+errors: 8

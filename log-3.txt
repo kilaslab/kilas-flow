@@ -1,7 +1,6 @@
 
-Running 3 tests using 3 workers, shard 3 of 8
+Running 2 tests using 2 workers, shard 3 of 5
 
-[1/3] sweep/hunt.ts:160:2 › expression-copy-zoom-1
-[2/3] sweep/hunt.ts:160:2 › duplicate-cut-paste
-[3/3] sweep/hunt.ts:160:2 › paste-odd-things
-  3 passed (20.1s)
+[1/2] sweep/hunt.ts:160:2 › grid-numbers-and-tab
+[2/2] sweep/hunt.ts:160:2 › runs-paging
+  2 passed (21.6s)

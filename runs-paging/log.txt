@@ -1,0 +1,8 @@
+loaded 70
+after 60 more 50
+ok   all 130 are listed: 130
+ok   the tab lists all: 130
+   ERR warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
+   ERR warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration
+tab after 3 more: 133, picked still 1
+errors: 2
