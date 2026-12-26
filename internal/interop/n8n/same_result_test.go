@@ -1,0 +1,111 @@
+package n8n_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/sqlnode"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// These tests hold an imported node to what the same node gives in n8n: they
+// import it, run it, and compare the items. The wanted items are what n8n
+// 2.50 gave for the same file and the same input.
+
+// outputsOf runs an imported node on its inputs, each a list of items as JSON,
+// and answers with what each of its outputs gave, as JSON.
+func outputsOf(t *testing.T, imported workflow.Node, inputs ...string) []string {
+	t.Helper()
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, nil, nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	definition, found := registry(t).Lookup(imported.Type, imported.TypeVersion)
+	if !found {
+		t.Fatalf("no definition for %s", imported.Type)
+	}
+	executor, found := executors.Lookup(definition.ExecutorID)
+	if !found {
+		t.Fatalf("no executor for %s", imported.Type)
+	}
+	given := workflow.NodeInput{}
+	for index, input := range inputs {
+		var decoded []map[string]any
+		if err := json.Unmarshal([]byte(input), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		port := definition.Inputs[min(index, len(definition.Inputs)-1)].Name
+		for _, fields := range decoded {
+			given[port] = append(given[port], workflow.Item{JSON: fields})
+		}
+	}
+	output, err := executor.Execute(context.Background(), workflow.IRNode{
+		ID: imported.ID, Name: imported.Name, Type: imported.Type, TypeVersion: imported.TypeVersion,
+		Parameters: imported.Parameters, Definition: definition,
+	}, given, engine.Request{})
+	if err != nil {
+		t.Fatalf("Execute(%s) error = %v", imported.Type, err)
+	}
+	written := make([]string, 0, len(output))
+	for _, items := range output {
+		fields := make([]map[string]any, 0, len(items))
+		for _, item := range items {
+			fields = append(fields, item.JSON)
+		}
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, string(encoded))
+	}
+	return written
+}
+
+type sameResult struct {
+	nodeType   string
+	version    float64
+	parameters string
+	inputs     []string
+	want       []string
+}
+
+func (test sameResult) run(t *testing.T) n8n.ImportResult {
+	t.Helper()
+	imported, own := importOne(t, test.nodeType, test.version, test.parameters)
+	got := outputsOf(t, imported, test.inputs...)
+	if len(got) != len(test.want) {
+		t.Fatalf("outputs = %v, want %v", got, test.want)
+	}
+	for index := range got {
+		if got[index] != test.want[index] {
+			t.Errorf("output %d = %s\nwant       %s", index, got[index], test.want[index])
+		}
+	}
+	return own
+}
+
+// Version 1 of the If and the Filter say how their conditions are joined
+// beside them. "Any" used to run as "all", and the report said nothing.
+func TestVersionOneConditionsKeepAnyOf(t *testing.T) {
+	t.Parallel()
+	people := `[{"id":1,"name":"Budi"},{"id":2,"name":"Ani"},{"id":3,"name":"Citra"}]`
+	both := `"conditions":{"string":[{"value1":"={{ $json.name }}","value2":"Budi"},{"value1":"={{ $json.name }}","value2":"Ani"}]}`
+	kept, others := `[{"id":1,"name":"Budi"},{"id":2,"name":"Ani"}]`, `[{"id":3,"name":"Citra"}]`
+	for name, test := range map[string]sameResult{
+		"if any":        {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"any"}`, []string{people}, []string{kept, others}},
+		"if all":        {"n8n-nodes-base.if", 1, `{` + both + `,"combineOperation":"all"}`, []string{people}, []string{`[]`, people}},
+		"if by default": {"n8n-nodes-base.if", 1, `{` + both + `}`, []string{people}, []string{`[]`, people}},
+		"filter or":     {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"OR"}`, []string{people}, []string{kept}},
+		"filter and":    {"n8n-nodes-base.filter", 1, `{` + both + `,"combineConditions":"AND"}`, []string{people}, []string{`[]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test.run(t)
+		})
+	}
+}

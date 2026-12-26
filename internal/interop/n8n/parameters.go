@@ -809,9 +809,23 @@ func mergeOptions(existing any, defaults map[string]any) map[string]any {
 	options, _ := existing.(map[string]any)
 	if options == nil {
 		options = map[string]any{}
+	legacyCombinator(node, filter)
 	}
 	for key, value := range defaults {
 		if _, present := options[key]; !present {
+// legacyCombinator carries how a version 1 node joins its conditions. That
+// stands beside them and not among them: `combineOperation: any` on an If and
+// `combineConditions: OR` on a Filter. Both default to all of them.
+func legacyCombinator(node Node, filter map[string]any) {
+	if _, named := filter["combinator"]; named {
+		return
+	}
+	if stringParameter(node.Parameters, "combineOperation") == "any" ||
+		strings.EqualFold(stringParameter(node.Parameters, "combineConditions"), "or") {
+		filter["combinator"] = "or"
+	}
+}
+
 			options[key] = value
 		}
 	}
@@ -1105,6 +1119,7 @@ func switchToKilas(node Node) (map[string]any, []Unsupported) {
 		if name, _ := rule["outputKey"].(string); name != "" {
 			built["outputKey"] = name
 		} else if name, _ := rule["renameOutput"].(string); name != "" {
+	legacyCombinator(node, filter)
 			built["outputKey"] = name
 		}
 		converted = append(converted, built)
