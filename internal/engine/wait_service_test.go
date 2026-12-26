@@ -86,6 +86,8 @@ type waitSuspender struct {
 	// page is the hosted form page the suspension carries, as a Form node's
 	// does; empty for every other kind of wait.
 	page json.RawMessage
+	// continues makes the deadline a limit of the author's own.
+	continues bool
 }
 
 func (executor *waitSuspender) Execute(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
@@ -99,7 +101,7 @@ func (executor *waitSuspender) Execute(_ context.Context, _ workflow.IRNode, _ w
 		}
 		expiresAt = now().Add(executor.expiresAfter)
 	}
-	return nil, &engine.SuspendError{Mode: executor.mode, ExpiresAt: expiresAt, Page: executor.page}
+	return nil, &engine.SuspendError{Mode: executor.mode, ExpiresAt: expiresAt, Page: executor.page, ContinueAtLimit: executor.continues}
 }
 
 func waitTestDefinition(nodeType, executorID string) node.Definition {
@@ -1539,6 +1541,65 @@ func TestExpiredWaitsResolveOnTheirOwnDeadline(t *testing.T) {
 	}
 	if resumedUntil.Status != execution.StatusSucceeded {
 		t.Fatalf("until status = %q, want succeeded (error %s)", resumedUntil.Status, resumedUntil.Error)
+	}
+}
+
+// An approval with a limit is a person's answer until the limit, with its page
+// and its shape, and goes on with the node's items at it instead of failing.
+func TestAnApprovalWithALimitIsAnsweredOrGoesOn(t *testing.T) {
+	ctx, db, store, catalog, executors, tenant := waitTestSetup(t)
+	clock := newWaitClock()
+	timers := &waitTimerStub{}
+	hold := &waitSuspender{mode: engine.WaitModeApproval, expiresAfter: time.Minute, now: clock.Now, continues: true}
+	var calls int
+	var inputs []workflow.NodeInput
+	hold.calls = &calls
+	hold.requests = &[]engine.Request{}
+	waitRegisterFakes(t, executors, hold, &calls, &inputs)
+	saved, err := repository.NewWorkflowStore(db.DB).SaveDraft(ctx, tenant, waitTestWorkflow())
+	if err != nil {
+		t.Fatalf("SaveDraft() error = %v", err)
+	}
+	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
+
+	for _, answered := range []bool{true, false} {
+		queued, err := store.QueueManualLatest(ctx, tenant, saved.ID, catalog, "", json.RawMessage(`{"customer":"Ada"}`))
+		if err != nil {
+			t.Fatalf("QueueManualLatest() error = %v", err)
+		}
+		if worked, err := service.RunOnce(ctx); err != nil || !worked {
+			t.Fatalf("RunOnce(suspend) = (%v, %v), want (true, nil)", worked, err)
+		}
+		links, ok := service.WaitingLinks(ctx, tenant, queued.ID)
+		if !ok || links.ApprovalURL == "" || links.ResumeAt == nil || !links.ResumeAt.Equal(clock.Now().Add(time.Minute)) {
+			t.Fatalf("WaitingLinks() = %+v, %t, want the approval page and the limit", links, ok)
+		}
+		want := `"customer":"Ada"`
+		if answered {
+			want = `"approved":true`
+			wait, err := store.FindActiveWait(ctx, tenant, queued.ID)
+			if err != nil {
+				t.Fatalf("FindActiveWait() error = %v", err)
+			}
+			if _, _, err := service.ResumeApproval(ctx, tenant.ID, wait.ResumeToken, engine.ApprovalDecision{Approved: true}, false); err != nil {
+				t.Fatalf("ResumeApproval() error = %v", err)
+			}
+		} else {
+			clock.Advance(time.Minute)
+			if settled, err := service.SweepWaits(ctx); err != nil || settled != 1 {
+				t.Fatalf("SweepWaits() = (%d, %v), want (1, nil)", settled, err)
+			}
+		}
+		if worked, err := service.RunOnce(ctx); err != nil || !worked {
+			t.Fatalf("RunOnce(resume) = (%v, %v), want (true, nil)", worked, err)
+		}
+		record, err := store.Get(ctx, tenant, queued.ID)
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		if record.Status != execution.StatusSucceeded || !strings.Contains(string(record.Output), want) {
+			t.Errorf("answered %t: %s with %s, want it to go on with %s", answered, record.Status, record.Output, want)
+		}
 	}
 }
 

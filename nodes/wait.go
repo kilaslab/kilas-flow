@@ -286,7 +286,8 @@ func executeWait(ctx context.Context, ir workflow.IRNode, input workflow.NodeInp
 // by deadline, while webhook and approval waits resolve when something calls
 // their resume URL. A call-resumed wait with a limit is deliberately *not* one
 // of the call modes — its limit is what resumes it, so it is held as a timer
-// and a call to the resume URL simply ends it early.
+// and a call to the resume URL simply ends it early. An approval stays one, and
+// says that its limit continues the run.
 func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendError, error) {
 	switch resume := textValue(parameters["resume"], waitResumeInterval); resume {
 	case waitResumeInterval, waitResumeSpecificTime:
@@ -348,6 +349,12 @@ func waitSuspension(parameters map[string]any, now time.Time) (*engine.SuspendEr
 		if limit.Sub(now) > MaxWaitDuration {
 			return nil, fmt.Errorf("a wait of %s is longer than this server's limit of %s",
 				limit.Sub(now).Truncate(time.Second), MaxWaitDuration)
+		}
+		if waitMode == engine.WaitModeApproval {
+			// Still a person's answer to give, on the page that takes it and in
+			// the shape it has without a limit: held as a timer, their approval
+			// reached the run as a call's body, and an IF on it read no.
+			return &engine.SuspendError{Mode: waitMode, ExpiresAt: limit, ContinueAtLimit: true}, nil
 		}
 		// Held as a timer like any limited wait; the page goes with it, so the
 		// form is still served until the limit, and a submission ends the wait
