@@ -5,11 +5,19 @@ import (
 	"sync"
 )
 
-// sheetsWriters lets one run at a time write a spreadsheet. A write reads the
-// sheet, works out which rows it means, and then sends them by number: two runs
-// that read the same sheet both chose the row after the last one, and the
-// second wrote over the first. Runs of other processes are not held back.
-var sheetsWriters = &documentWriters{held: map[string]*documentWriter{}}
+// sheetsWriters and excelWriters let one run at a time write a spreadsheet. A
+// write reads the sheet, works out which rows it means, and then sends them by
+// number: two runs that read the same sheet both chose the row after the last
+// one, and the second wrote over the first. Runs of other processes are not
+// held back.
+var (
+	sheetsWriters = newDocumentWriters()
+	excelWriters  = newDocumentWriters()
+)
+
+func newDocumentWriters() *documentWriters {
+	return &documentWriters{held: map[string]*documentWriter{}}
+}
 
 type documentWriters struct {
 	mu   sync.Mutex
