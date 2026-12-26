@@ -317,9 +317,17 @@ describe('formatTimestamp', () => {
 	// The embed passes its session's locale, so an Indonesian host's dates
 	// read in Indonesian whatever the browser's own language is.
 	it('formats in the locale it is given', () => {
-		const iso = '2026-08-05T01:02:03Z';
+		const iso = new Date(new Date().getFullYear(), 7, 5, 1, 2, 3).toISOString();
 		expect(formatTimestamp(iso, 'id')).toBe(new Date(iso).toLocaleString('id', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 		expect(formatTimestamp(iso, 'id')).not.toBe(formatTimestamp(iso, 'en'));
+	});
+
+	it('names the year of a date that is not from this one', () => {
+		const year = new Date().getFullYear();
+		const day = (of: number) => formatTimestamp(new Date(of, 7, 5, 1, 2, 3).toISOString(), 'en');
+		expect(day(year)).not.toContain(String(year));
+		expect(day(year - 7)).toContain(String(year - 7));
+		expect(day(year + 1)).toContain(String(year + 1));
 	});
 });
 
