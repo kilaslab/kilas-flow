@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-code: [main, turns]
+        code: [main, turns]
         load: [128 none 5000 warm, 128 0.5 5000 warm, 128 0.5 5000 fresh]
         round: [1, 2]
     steps:
