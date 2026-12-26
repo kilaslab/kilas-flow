@@ -89,6 +89,8 @@ describe('mountWorkflowEditor', () => {
 		expect(sandbox).toContain('allow-same-origin');
 		expect(sandbox).not.toContain('allow-top-navigation');
 		expect(sandbox).not.toContain('allow-popups');
+		// Copy and paste of steps, and the copy buttons.
+		expect(mounted.iframe.getAttribute('allow')).toBe('clipboard-read; clipboard-write');
 	});
 
 	it('sends the session only after the editor announces itself, to its exact origin', () => {

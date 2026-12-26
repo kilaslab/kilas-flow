@@ -30,7 +30,7 @@ test('an editor opened with an ended session has everything once the host renews
 		name: 'Renewed',
 		nodes: [
 			step('manual', 'Manual Trigger', 'manual', 0),
-			step('http', 'Call API', 'httpRequest', 240, { parameters: { method: 'GET', url: 'https://example.com', authentication: 'httpHeaderAuth' }, credentials: { httpHeaderAuth: credential.id } })
+			step('http', 'Call API', 'httpRequest', 240, { parameters: { method: 'GET', url: 'https://example.com', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' }, credentials: { httpHeaderAuth: credential.id } })
 		],
 		connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'http', port: 'main' } }],
 		settings: {}

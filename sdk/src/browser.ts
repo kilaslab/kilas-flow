@@ -542,6 +542,10 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 	// denied top-level navigation and popups, so a compromised frame cannot
 	// navigate the host page away.
 	iframe.setAttribute('sandbox', surface.sandbox ?? EDITOR_SANDBOX);
+	// A frame of another origin has no clipboard unless its page hands it on:
+	// steps could be neither copied nor pasted, nor a webhook address copied.
+	// The browser still asks the reader before it lets the editor read.
+	iframe.setAttribute('allow', 'clipboard-read; clipboard-write');
 	iframe.setAttribute('referrerpolicy', 'origin');
 
 	let settled = false;
