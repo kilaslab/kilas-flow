@@ -514,7 +514,9 @@ func TestARunThatIsToldOfRoomGetsIt(t *testing.T) {
 // next, as at any other time.
 func TestARunWhoseWorkerEndsBeforePuttingItBackIsTakenOver(t *testing.T) {
 	setup := newLimited(t, 64*megabyte)
-	setup.lease = 200 * time.Millisecond
+	// An idle server looks four times a second, and takes over nothing after half a
+	// lease of silence.
+	setup.lease = time.Second
 	setup.serve(t, setup.pool, "ends")
 	var ran atomic.Int64
 	setup.between = func(context.Context) error { ran.Add(1); return nil }
