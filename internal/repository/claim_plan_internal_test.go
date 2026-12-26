@@ -51,11 +51,19 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 	}{
 		{"fair tenant pick", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, nil).Scan(&picked)
+			return fairClaimTenantQuery(tx, nil, true).Scan(&picked)
 		}, "idx_executions_queued_tenant"},
 		{"fair tenant pick with a tenant excluded", func(tx *gorm.DB) *gorm.DB {
 			var picked []string
-			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}).Scan(&picked)
+			return fairClaimTenantQuery(tx, []string{"drv-plan-noisy"}, true).Scan(&picked)
+		}, "idx_executions_queued_tenant"},
+		{"older queued run of another tenant", func(tx *gorm.DB) *gorm.DB {
+			var found []string
+			return olderElsewhereQuery(tx, []string{"drv-plan-noisy"}, now.Add(-24*time.Hour), ClaimOf{Except: []string{"one"}, NotOf: []string{"two"}}, true).Scan(&found)
+		}, "idx_executions_queued_tenant"},
+		{"queued run of the picked tenant's other workflows", func(tx *gorm.DB) *gorm.DB {
+			var row executionModel
+			return ClaimOf{NotOf: []string{"drv-plan-noisy_wf"}, QueuedBy: now}.scope(claimQueuedQuery(tx, "drv-plan-noisy", nil)).First(&row)
 		}, "idx_executions_queued_tenant"},
 		{"queued run of the picked tenant", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
