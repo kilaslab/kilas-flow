@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/atcommit"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 // This file is the row store (FEAT-nrfg6e): insert, get, list, update,
@@ -366,6 +367,12 @@ func canonicalValues(cols []ColumnDef, values map[string]any) (map[string]any, e
 // differ per driver — SQLite booleans arrive as 0/1, datetimes as strings —
 // so every column is normalised by its catalogue type here, once.
 func scanRows(sqlRows *sql.Rows, cols []ColumnDef) ([]Row, error) {
+	return scanRowsCounted(sqlRows, cols, nil)
+}
+
+// scanRowsCounted is scanRows that has count look at each row before it is kept.
+// text is how much of the row was text in the columns that are weighed.
+func scanRowsCounted(sqlRows *sql.Rows, cols []ColumnDef, count func(row Row, text int64) error) ([]Row, error) {
 	defer sqlRows.Close()
 	names, err := sqlRows.Columns()
 	if err != nil {
@@ -385,10 +392,18 @@ func scanRows(sqlRows *sql.Rows, cols []ColumnDef) ([]Row, error) {
 		if err := sqlRows.Scan(holders...); err != nil {
 			return nil, fmt.Errorf("datastore: scan row: %w", err)
 		}
-		row := Row{}
+		row, text := Row{}, int64(0)
 		for i, name := range names {
 			raw := *(holders[i].(*any))
+			if count != nil && isText(byName[name]) {
+				text += textOf(raw)
+			}
 			row[name] = normaliseValue(name, byName[name], raw)
+		}
+		if count != nil {
+			if err := count(row, text); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, row)
 	}
@@ -531,12 +546,18 @@ func boolOf(v any) any {
 // normalised rows.
 func (e *Engine) selectProjection(ctx context.Context, dialect, table string, cols []ColumnDef, suffix string, args ...any) ([]Row, error) {
 	statement := "SELECT " + quotedProjection(dialect, cols) + " FROM " + quoteIdent(dialect, table) + suffix
-	e.emit(statement)
-	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
-	if err != nil {
-		return nil, fmt.Errorf("datastore: select rows: %w", err)
+	read := func(count func(row Row, text int64) error) ([]Row, error) {
+		e.emit(statement)
+		sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
+		if err != nil {
+			return nil, fmt.Errorf("datastore: select rows: %w", err)
+		}
+		return scanRowsCounted(sqlRows, cols, count)
 	}
-	return scanRows(sqlRows, cols)
+	if !runmemory.Gathering(ctx) {
+		return read(nil)
+	}
+	return e.readForStep(ctx, dialect, table, cols, suffix, args, read)
 }
 
 // Insert writes one row and reads it back: the id auto-increments from 1

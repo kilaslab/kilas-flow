@@ -1050,6 +1050,35 @@ func Gather(ctx context.Context, bytes int64) error {
 	return nil
 }
 
+// TryGather is Gather for a step that holds something others need, such as a
+// database connection, and can let go of it. It answers ErrBusy where Gather would
+// have waited, and the step is not refused by that: it gives back what it gathered
+// (Return) and asks for all of it at once.
+func TryGather(ctx context.Context, bytes int64) error {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return nil
+	}
+	if err := step.account.TryTake(Ask{Data: bytes}); err != nil {
+		return err
+	}
+	step.add(bytes)
+	return nil
+}
+
+// Return gives back some of what the step gathered.
+func Return(ctx context.Context, bytes int64) {
+	step, _ := ctx.Value(stepKey{}).(*Step)
+	if step == nil {
+		return
+	}
+	step.mu.Lock()
+	bytes = min(bytes, step.taken)
+	step.taken -= bytes
+	step.mu.Unlock()
+	step.account.Give(bytes)
+}
+
 // Borrow is Gather for an estimate of what the step needs for a while, such as
 // the memory of a script. back gives it back; the end of the step does so too.
 // It waits for other runs, and can be refused because of them. A run that is
