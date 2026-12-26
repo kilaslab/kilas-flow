@@ -202,6 +202,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   or give the container more.
 - [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
   each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
+- [ ] **Large runs have a limit.** Their data shares a part of the server's memory. A run that needs
+  more than all of it fails at that step, and the message names
+  [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb). Look at loops
+  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). Raise the setting, or give
+  the container more memory.
+- [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
+  another number. We recommend 256 MiB for real use: see [Small pods](/operate/deployment/#small-pods).
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
   256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
   [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
@@ -241,11 +248,22 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **A webhook no longer echoes its request when the last step puts nothing out.** This is for
   *When the last node finishes*. It answers `500 {"message":"No item to return was found"}`, or
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
+- [ ] **A webhook's *Response headers* go with every answer**, also that of the last step or of a Respond
+  to Webhook node, whose own headers win. They used to go only with an immediate answer.
+- [ ] **A webhook that answers from its run runs at once**, not through the queue. If the server crashes, a run
+  whose steps only read can be missing from the history. A signed delivery, or one with an ID of its own,
+  is queued first as before.
 - [ ] **A workflow that ends on a data table answers with its rows**, and so does a chat. End it on
   an Edit Fields node to choose the answer.
 
 **Steps**
 
+- [ ] **Steps after a Merge that 0.1.0 skipped now run.** It skipped a Merge after an IF or a Switch, and all
+  that follows, when the branch that was not taken had two or more steps. In a Loop Over Items a Merge ran
+  for the first batch only. Look for such a Merge in active workflows that send, pay or delete
+  something after it.
+- [ ] **A Merge that is switched off passes its first input on.** It used to end its branch. Remove it
+  if nothing after it should run.
 - [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
   embeddings API, writes to the collection, and clears it first with **Clear store** on. Look
   at these workflows before you upgrade.
@@ -365,6 +383,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
+- [ ] **A run's input must be a JSON object.** Text, a number or a list answers `422`.
 - [ ] **Data table filters repeat.** `GET /datastores/{id}/rows` no longer splits at commas: send
   `columnName`, `condition` and `value` once for each filter.
 - [ ] **Data tables are stricter.** A number column refuses `NaN` and infinity. A CSV import writes

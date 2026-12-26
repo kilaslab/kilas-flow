@@ -44,6 +44,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
 - A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
+- Steps after a Merge that 0.1.0 skipped now run: look at active workflows that send, pay or delete there.
+- A Merge that is switched off passes its first input on; it ended its branch.
+- `/mcp` answers AI agents that bring a scoped key; limit it like `/api`, or set `mcp.enabled: false`.
+- An expression that holds over 128 MiB fails its node; `execution.expression_memory_mb` raises it.
+- A run whose data does not fit the server's memory fails at that step; `execution.run_memory_mb` raises it.
+- In a container below 128 MiB, 4 workflows run at once, no longer 10, unless `execution.max_concurrent` is set.
+- A Code node gets half the memory of a container under 2 GiB; `code.javascript_heap_ceiling_mb` raises it.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
 - `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
@@ -74,6 +81,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
 - Dates an expression makes are in the workflow's time zone: take out a hand-made `.plus({hours: 7})`.
 - Date patterns follow Luxon: `toFormat('ZZ')` gives `+07:00`, no longer `+0700`.
+- A Date & Time node's formats follow Luxon too: `Z` is `+7` and `ZZZ` is `+0700`.
+- A Date & Time node counts in its Timezone, no longer in the offset written in the date.
+- A month after January 31 is the last day of February, no longer a day in March.
+- A trigger's *Only run when* reads `$now` and `$today` in the workflow's time zone, no longer in UTC.
+- Text is read as a number as in JavaScript: `'0x10' == 16` is true, and `'1_000'` is no number.
+- A file that comes without a type gets one: look at conditions on `mimeType` or `mediaType`.
+- A Webhook's *Response headers* go with every answer, no longer only with an immediate one.
+- A run's input must be a JSON object, or the API answers `422`.
 - An answer that sets a cookie whose name begins with `kilasflow_` goes out without it.
 - A list under a header name in Respond to Webhook is sent as one header for each text, not as JSON.
 - An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
@@ -89,6 +104,41 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **AI agents can build and run your workflows.** A server that asks for a
+  sign-in answers them at `/mcp`. A plugin for Claude Code, OpenClaw, Codex and Grok, and a
+  skill for Hermes, teach an agent which jobs to hand over. **Connect an AI agent** in
+  Settings makes a limited key and shows the command.
+  See the [guide](docs/src/content/docs/guides/connect-an-ai-agent.md).
+- **Claude, ChatGPT and other apps can connect by signing in** (`mcp.oauth`, off by default).
+  You choose what each app may do, and disconnect it in Settings. Migration `000068_oauth_apps`.
+- API keys can have the scope `workflow:activate`: such a key switches on the workflows it made
+  itself, and no others. The list of keys says what each may do.
+- `kilasflow node search "send a message"` finds the node for a job, also as an MCP tool, and
+  `kilasflow mcp --tools agent` offers a small set of tools with shorter answers.
+- **A limit for the data of large runs.** They share a part of the server's memory
+  (`execution.run_memory_mb`) and take turns, and a run that needs more fails at that step
+  with a message that says so, while the others go on. Runs with little data never wait. See
+  [Runs with much data](docs/src/content/docs/operate/limits.md#runs-with-much-data).
+- The editor shows how large a step's data is when it is too much to show, and downloads the
+  whole run. `GET /executions/{id}?maxDataBytes=` leaves out the largest data, and `omitted`
+  says what is missing.
+- **A trigger that cannot do its work says so in the editor**, with what is wrong and when it
+  is tried again, and the list of workflows shows **Trigger failing**. This covers mail,
+  Google, RSS, RabbitMQ and Kafka triggers. Also `GET /workflows/{id}/triggers` and
+  `kilasflow workflow triggers`. Migration `000067_trigger_problems`.
+- **Files sent with a form are files in the workflow**, up to 16 MiB each and 32 MiB for a
+  page, on every page of a form and in custom forms sent in a message. A *File* field from
+  before is now called *File as base64 text* and works as it did.
+- **Switching a workflow on warns about Data table steps that can only fail**: a value that
+  does not fit its column, or a column that is gone. The API has them as `notices`.
+- **An event and a tool call can say who the run is about.** Their `customData`, such as a
+  customer or an order, is on every run they start and in the run lists. Migration
+  `000066_execution_custom_data_start_value`.
+- **Expressions read a file's name, type and size**, as in `{{ $binary.data.fileName }}`.
+- List methods in an expression take a function by its name: `.map(String)`, `.filter(Boolean)`.
+- A field in the rows of a node pack's `fixedCollection` can have `loadOptions`.
+- `GET /executions/{id}?data=false` answers a run without the data of its steps, and
+  `node.completed` and `node.failed` on the live feed have `runIndex`.
 - **Database Transaction**: the steps connected to it are saved in PostgreSQL, MySQL or
   SQLite as a whole, or not at all. A failed step, a time limit or a server that stops
   takes everything back. See the [guide](docs/src/content/docs/guides/transactions.md).
@@ -104,12 +154,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   webhook imported from n8n.
 - **A web page can get live updates from your workflows.** A Respond to Webhook node set to
   **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
-  sends to it from any workflow. Nothing is stored. See the
+  sends to it from any workflow. Nothing is stored. `webhook.max_streams` (5,000) and
+  `webhook.max_streams_per_tenant` (2,000) limit the connections. See the
   [guide](docs/src/content/docs/guides/live-updates.md).
 - **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
   node, or of a trigger's *Response headers*, is sent twice.
 - **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
-  topic, at least once, and both credentials can be tested. n8n's triggers import.
+  topic, at least once, and both credentials can be tested. Their runs have the trigger
+  `queue`. n8n's triggers import.
   `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
   See the [guide](docs/src/content/docs/guides/message-queues.md).
 - **Supabase sign-in with Connect.** A `supabaseOAuth2Api` credential connects a Supabase
@@ -121,7 +173,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   and n8n loaders that do so import and export.
 - Tab reaches every step of a workflow of any size, in the order of the flow. Home and
   End go to the first and the last step.
-- **A library of workflow templates** in the documentation: 37 workflows to copy
+- **A library of workflow templates** in the documentation, to copy
   into the editor, from social media posts and customer support to APIs with a
   log-in. Each has a page with its steps, a drawing, what to fill in and its
   JSON. Programs find them in `templates.json`, and the files are in
@@ -2084,6 +2136,35 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **A run whose server died starts again within about a minute.** It took four. Runs that were
+  cut off twice make their last attempt one after another, so one that brings the server down
+  no longer takes the others with it. Migration `000069_execution_reclaimed_at`.
+- **KilasFlow fits small containers better.** It uses no more CPUs and script processes than
+  their memory allows, large runs take turns, and opening a large run or going on after a Wait
+  takes much less memory. We recommend 256 MiB for real use. See
+  [Small pods](docs/src/content/docs/operate/deployment.md#small-pods).
+- **On a busy server, small runs go before older large ones** of the same workspace. A run with
+  much data can start up to a minute later for that.
+- A queued run that other large runs left no memory for starts again, for up to 30 minutes,
+  unless it already did something outside, such as an HTTP Request.
+- Large request bodies are read in turns. One that gets no turn is answered `503` with
+  `Retry-After`, and nothing ran. A caller who takes nothing of a large answer is cut off.
+- A run that waits with much data is saved in less space. An older version cannot go on with it.
+- A live event with more than 1 MB of data comes without it. Read the run for the data.
+- An idle server uses less CPU, and starts new work as fast as before.
+- On SQLite, a long queue no longer slows down taking the next run.
+- **Large lists take less time in expressions**, in `map`, `filter`, `sort`, `unique()` and a text
+  that `reduce` builds row by row.
+- An expression ends when its node's time is up or its run is cancelled.
+- A Merge that is switched off passes its first input on. It ended its branch.
+- Without `code.javascript_heap_ceiling_mb`, a script may use half the container's memory
+  limit, and 1 GiB at most. It was 1 GiB in every container.
+- **Execute step** starts with the data of the last run after a reload of the page too.
+- A form that is refused, for its size for example, answers a browser with a page.
+- The node panel leaves out a setting whose only choice is already chosen.
+- An export to n8n puts a step with more than two inputs or outputs where the canvas shows it.
+- `kilasflow skills install --target codex` writes to `.agents/skills`, where Codex looks. A
+  copy in `.codex/skills` stays, and the command says how to move it.
 - **Fields and options in the node panels are named in one style**: "Fields to set" instead of
   "Fields to Set". Parameter names and saved workflows don't change.
 - **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
@@ -2096,8 +2177,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   the reports say so.
 - Cookies whose name begins with `kilasflow_` belong to the server. An answer that sets one
   goes out without it, and `Clear-Site-Data` no longer clears cookies from a workflow.
-- Google Docs actions, Discord embeds and the Structured Output Parser's schema are forms
-  instead of JSON boxes. Saved and imported workflows keep working.
+- Google Docs actions, Google Analytics filters, Discord embeds and the Structured Output
+  Parser's schema are forms instead of JSON boxes. Saved and imported workflows keep working.
 - A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
   ignored before.
 - Nodes with four or more inputs or outputs give each one a row of its own.
@@ -2123,8 +2204,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   UTC, the default, only a text with another offset differs. `{setZone: true}` as the
   last argument keeps the offset of the text, and `{zone: 'utc'}` gives UTC. A column
   that stores no offset, such as `timestamp` in PostgreSQL, now gets the workflow's
-  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`,
-  the Date & Time node and the Code node are as they were.
+  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`
+  and the Code node are as they were.
 - **The app opens with less.** The first page loads fewer files, all asked for
   at once, and the editor's files load while you name a workflow.
 - **What stops a workflow from running or being switched on is listed once**,
@@ -2761,6 +2842,61 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Merge after an IF or a Switch was skipped, with every step after it**, when the branch
+  that was not taken had two or more steps, and the run read succeeded. Compare Datasets too.
+  0.1.0 has this fault.
+- **A Merge in a Loop Over Items ran for the first batch only, and the loop stopped there.** It
+  runs for every batch now. 0.1.0 has this fault.
+- **A Loop Over Items with two ways back**, such as both arms of an IF, put items through its
+  steps twice, or never ended. It now waits for everything that leads back to it.
+- **A file that comes without a type gets one**, from its name or its first bytes. *Transcribe
+  audio* and the steps that look at a picture refused voice notes and photos from Telegram.
+- **A trigger's *Only run when* uses the workflow's day.** In Jakarta, a condition on today
+  dropped every call between midnight and 07:00.
+- **The Date & Time node writes Luxon's tokens**, counts in its Timezone, and adds months as
+  Luxon does. The [upgrade guide](docs/src/content/docs/operate/upgrades.md#what-changed) has
+  a table. A month added with `.plus()` in an expression follows the same rule.
+- **An imported Date & Time node keeps its format, defaults and time zone.** *Get current date*
+  gave yesterday until seven in the morning in Jakarta. Import such a workflow again.
+- **An export to n8n writes what n8n's nodes read.** The JSON of Edit Fields and Respond to
+  Webhook, the SQL of version 1 database nodes, large numbers in bound values, and Ollama and
+  Gemini embeddings went out wrong or not at all.
+- **The import and export reports name what stays behind**: an extractor's optional
+  attributes, *Duplicate Item*, a trigger's *Only run when*, a query's row limit and others
+  went missing without a line.
+- Stop and Error keeps n8n's error object, a version 1 PostgreSQL node its number format, a
+  Webhook with several methods n8n's default of GET and POST, and an MCP Client Tool its time
+  limit.
+- **Response headers of a Webhook or API Endpoint go with every answer of the workflow.** They
+  were sent only with an immediate one.
+- Whole numbers above 2^53, such as another system's IDs, are no longer rounded after a Wait
+  or in a queued run.
+- After a Wait, a run keeps its history from before the wait when the server dies, and a
+  manual run keeps what it changed in `$getWorkflowStaticData`, for itself alone.
+- `parseInt`, `parseFloat` and `Number` read text as JavaScript does: `parseFloat('12px')` is 12.
+  `Array.from(list, fn)` uses its function.
+- An error in an expression names a list or an item. It wrote all of it into the log.
+- A column mapped by hand has a Fixed/Expression switch, and `{{` typed there makes an
+  expression. Clearing a number or a date leaves the column out instead of writing 0.
+- A step's badge and the Logs column count its runs, not its tries, and the page of a run says
+  how many attempts failed.
+- When a service refuses a node pack's call, the run shows the service's own sentence first.
+- Undoing **Tidy up** on 300 steps no longer stops the page, and an imported Switch with six or
+  more outputs no longer covers the step above it.
+- Connecting an OAuth2 credential again while a run refreshes its token keeps the new sign-in,
+  and a refresh no longer writes over a credential saved or deleted meanwhile.
+- **`workflow validate` reports an expression that reads a name with no value**, such as
+  `{{ $foo.x }}`, and `pack validate` a credential or parameter that points at nothing.
+- A list filter that cannot be read is refused with `422`. It was left out, so the answer could
+  hold more than was asked for. `isEmpty` and `isNotEmpty` on rows take no value.
+- A run refuses an input that is not a JSON object, with `422`.
+- `kilasflow` prints the server's reasons for a refusal, up to 20. The MCP tools speak of their
+  properties, such as `confirm`, and no longer of flags.
+- `editor.run()` in an embedded editor says why when it starts nothing. It answered `ok`.
+- The server no longer warns at boot about the CLI's own variables, such as `KILASFLOW_TOKEN`.
+- A Wait whose saved state cannot be read no longer holds up the ones after it.
+- Large numbers stay as they are written where a run's data is masked.
+- A panic in a database driver no longer leaves a connection open on the MySQL server.
 - **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
   Request that is tried again, and behind the error output of a Database Transaction. The run
   failed there with "the item being processed lost its lineage".
@@ -2804,8 +2940,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
   `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
   the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
-  New tokens: `DDD`, `DDDD`, `W`, `WW`, `kkkk`, `o`, `ooo`, `X` and `x`. A workflow
-  that wrote an offset for an API with `ZZ` and wanted `+0700` needs `ZZZ`. The Date & Time node and the Code node are as they were.
+  New tokens: `ZZZZ`, `D` to `DDDD`, `t` to `ttt`, `T` to `TTT`, `f` to `fff`, `F` to `FFF`,
+  `MMMMM`, `LLLLL`, `ccccc`, `EEEEE`, `W`, `WW`, `G`, `GG`, `GGGGG`, `u`, `uu`, `uuu`, `kk`,
+  `kkkk`, `qq`, `yyyyyy`, `o`, `ooo`, `X` and `x`. Put words in single quotes. A workflow
+  that wrote an offset for an API with `ZZ` and wanted `+0700` needs `ZZZ`. The Code node is as it was.
 - **Documents are stored when a trigger starts the workflow.** A form, a
   webhook, a schedule or a chat ran as far as the Default Data Loader; the
   Vector Store behind it, and its embeddings, never ran, and the run read
@@ -3564,6 +3702,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Security
 
+- **One expression could stop the whole server, and every run in it.** 0.1.0 has this fault.
+  Such an expression now fails its node with the limit it met, and the server goes on. See
+  [all limits](docs/src/content/docs/reference/expression-grammar.md#limits).
+- **A service named in `outbound.allowed_private_endpoints` always gets its host name as the
+  list has it.** In 0.1.0 the `Host` header could differ from it, which could mislead a service
+  that decides by that header.
+- A credential that somebody changes while a person signs in to it with **Connect** is refused,
+  and Connect has to be pressed again. 0.1.0 used the sign-in for the changed credential.
 - **A Coding Agent's confinement covers file attributes and other processes'
   settings.** A run changes the mode, the owner and the times of files in its own
   folders only, and it opens no terminal.

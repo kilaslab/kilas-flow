@@ -97,6 +97,7 @@ can pull.
   for routes where speed matters more than surviving a crash.
 - Sign-up and log-in without code: password hashing, a JWT node, and answers
   that set cookies.
+- Files in requests and forms, and live updates that a web page listens to.
 
 **Embedding**
 - React, Vue and Svelte components for the editor, the run history and the data
@@ -134,6 +135,8 @@ A default install has 165 node types.
 - Gmail, Telegram and any SMTP mailbox can send a message and wait for the
   person's answer.
 - Mail, Google and RSS triggers look for new items on the days and hours you set.
+- RabbitMQ and Kafka triggers start a run for each message, and the Database
+  Transaction node saves several steps as a whole.
 - A loop can go back through an If, with no Loop Over Items node (at most 100
   passes).
 - The import dialog maps the sub-workflows a file calls, and the import report
@@ -144,6 +147,7 @@ A default install has 165 node types.
   table, JSON or schema, and fields you drag into parameters.
 - Expressions show their result as you type, and required fields that are empty
   are marked while you edit.
+- A trigger that can't reach its service says so, with what is wrong.
 - A visual pass over the canvas, menus, dialogs and pickers in both themes, with
   visual regression tests in CI.
 
@@ -151,7 +155,10 @@ A default install has 165 node types.
 - Nearly every API operation now has its own command, and so its own MCP tool:
   editing and publishing workflows, table rows, schedules, credentials, endpoints
   and tenants.
-- The MCP server also speaks HTTP, behind a bearer token.
+- A running server answers AI agents at `/mcp`, with a key you limit. There is a plugin
+  for Claude Code, OpenClaw, Codex and Grok, a skill for Hermes, and Claude and ChatGPT
+  can sign in
+  ([guide](https://kilaslab.github.io/kilas-flow/guides/connect-an-ai-agent/)).
 
 **Operations**
 - Runs over many items take far less time and memory, runs of one tenant no
@@ -160,6 +167,8 @@ A default install has 165 node types.
 - Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
   while they work, and by hours of load. The lost and doubled work that found is
   fixed.
+- Large runs share a set part of the memory and take turns, and small containers get
+  [a guide of their own](https://kilaslab.github.io/kilas-flow/operate/deployment/#small-pods).
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
   sessions and credentials; see the Security sections of the changelog.

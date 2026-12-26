@@ -9,6 +9,10 @@ until the server surface it targets is considered stable; see `README.md`.
 
 ## 0.2.0
 
+- **Additive**: `publishEvent` and `callTool` take `customData`, labels that every run
+  they start carries, such as the customer or the order.
+- **Additive**: `activateWorkflow` and `publishWorkflowVersion` answer the workflow with
+  `notices`, what to look at in a version that is now live.
 - **Additive**: `listWorkflowTriggers` says how the triggers of an active workflow
   that poll or hold a connection open are doing, and what is wrong with one that
   starts nothing. `listWorkflows` counts those as `failingTriggers`.

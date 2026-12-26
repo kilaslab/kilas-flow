@@ -5,16 +5,30 @@ description: Start a workflow for each message in a RabbitMQ queue or a Kafka to
 
 A workflow can start for each message in a [RabbitMQ](#rabbitmq) queue or a [Kafka](#kafka) topic. The
 trigger keeps a connection open while the workflow is active, so a run starts as soon as a message arrives.
-A run by hand does not read messages. It starts with the input you give it.
+
+## Before you start
+
+KilasFlow refuses to connect to private addresses, and a broker in Docker or on your own network has one.
+**Test** then says `request target is not allowed`. Name the brokers in `.env`, as the credential will name
+them, and start the server again:
+
+```sh
+KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=rabbit:5672,kafka:9092
+```
+
+This opens them to every workflow on the server. [Which setting to
+use](/concepts/safety-boundaries/#which-setting-to-use) has the details.
 
 ## RabbitMQ
 
-1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password and virtual host, and press **Test**. The
-   port is 5672, or 5671 with SSL, unless you set another.
-2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue doesn't exist, turn on **Create
-   queue if missing**, which makes a durable one. The trigger binds no exchange, so do that in RabbitMQ.
-3. Under *Options*, turn on **JSON parse body** if the messages are JSON.
-4. Activate the workflow. It reads the queue within about five seconds.
+1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password
+   and virtual host, and press **Test**. The port is 5672, or 5671 with SSL, unless you set another.
+2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue
+   doesn't exist, turn on **Create queue if missing**, which makes a durable one. The trigger binds no
+   exchange, so do that in RabbitMQ.
+3. If the messages are JSON, press **Add option**, choose **JSON parse body** and switch it on.
+4. Save, then turn on the switch marked **Inactive**. The trigger reads the queue within about five seconds.
+5. [Check that it works](#check-that-it-works).
 
 Each message starts one run with this item, and the next node reads the order as
 `{{ $json.content.order }}`:
@@ -36,25 +50,34 @@ Each message starts one run with this item, and the next node reads the order as
 Content that is not UTF-8 text comes as base64, with `contentIsBase64: true`. The trigger reads classic and
 quorum queues, not streams.
 
-:::caution[A quorum queue can delete a message]
-RabbitMQ 4 deletes a message that was given back more than 20 times. The trigger gives back a message it
-can't store, for instance one that is too large. Give the queue a [dead-letter
-exchange](https://www.rabbitmq.com/docs/dlx) to keep such messages. In a classic queue the message stays
-first, and the ones behind it wait.
+:::caution[One message can hold up the rest]
+The trigger gives back a message it can't store, for instance one that is too large, and tries again later.
+The messages behind it wait. A classic queue keeps it until you take it out. A quorum queue in RabbitMQ 4
+deletes it after 20 tries, which takes about eight hours.
+
+To keep such a message, give the quorum queue a [dead-letter
+exchange](https://www.rabbitmq.com/docs/dlx) that leads to a classic queue. To get past it sooner, lower the
+queue's delivery limit: with 5, the wait is about half an hour.
 :::
 
 ## Kafka
 
-1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more brokers as `host:port`, separated by commas. SSL is on by
-   default. If the cluster asks for a login, turn on **Authentication** and choose SCRAM or Plain. Press
-   **Test**.
-2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that nothing else uses. The topic
-   has to exist.
-3. Under *Options*, turn on **JSON parse message** if the messages are JSON.
-4. Activate the workflow. It reads the topic within about five seconds.
+1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more brokers as `host:port`,
+   separated by commas. Turn **SSL** off if your cluster has none. With it on, **Test** then fails with
+   `the TLS handshake … failed`. If the cluster asks for a login, turn on **Authentication** and choose SCRAM
+   or Plain. Press **Test**.
+2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that
+   nothing else uses. The topic has to exist.
+3. If the messages are JSON, press **Add option**, choose **JSON parse message** and switch it on.
+4. Save, then turn on the switch marked **Inactive**. The trigger reads the topic within about five seconds.
+5. [Check that it works](#check-that-it-works).
 
-KilasFlow has to reach every address in the cluster's `advertised.listeners`, not only the ones in the
-credential. An address such as `kafka:9092` often works only inside the cluster's network.
+:::caution[Test can pass and the trigger still fail]
+Kafka tells its clients which addresses to use, in `advertised.listeners`. KilasFlow has to reach every one
+of them, and **Test** does not try them. A Kafka container with the default settings advertises
+`localhost:9092`, which no other machine or container can reach. Set `advertised.listeners` to an address
+that KilasFlow can reach, and allow each private one as [above](#before-you-start).
+:::
 
 :::caution[Plain needs SSL]
 With Plain and without SSL, anyone on the network can read the password. SCRAM never sends it.
@@ -106,6 +129,16 @@ kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workfl
   --topic orders:2 --reset-offsets --to-offset 1842 --execute
 ```
 
+## Check that it works
+
+Send one message, then open **Executions**. Its run is there within a few seconds. If there is none, open the
+workflow: a notice above the canvas says what is wrong with the trigger. [When it does not
+start](#when-it-does-not-start) says what to do.
+
+- **After you change an active workflow**, press **Publish changes**. Until then the old version runs.
+- **Execute doesn't read a message.** It runs at once, with an empty item. To build the next steps, [pin a
+  message](/guides/test-and-debug/#pin-an-output) on the trigger.
+
 ## When a message counts as read
 
 A message is read when its run is stored, not when the run ends. If the run fails, the message does not come
@@ -118,8 +151,8 @@ recognises a repeat and does not run it again. Two cases are not covered:
 - **RabbitMQ messages without a message ID** run again. Let the publisher set a different ID on each.
 - **Deactivating the workflow** forgets what was seen.
 
-Runs are queued in the order of the queue, or of the partition. They run side by side, so a later one can
-finish first.
+Runs are queued in the order of the queue, or of the partition. They run side by side, and on a busy server
+[small runs go before large ones](/operate/limits/#runs-with-much-data), so a later one can finish first.
 
 ## When it does not start
 
@@ -132,12 +165,12 @@ workflow and the node.
 | The broker is away, or the connection is lost | Tries again after a second, then less and less often, down to once a minute |
 | A refused login, a missing queue or topic, an untrusted certificate, a forbidden host | Tries again after a minute, then down to every half hour. It tries a changed credential or workflow at once. |
 | A message over [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes), 1 MiB by default | Leaves it with the broker, and the ones behind it wait. Raise the limit, take it out of the queue, or [skip it](#skip-a-message) in Kafka. |
+| A Kafka partition has no leader, because its broker is down | Reads the other partitions, and this one once it is back |
 | The workspace's [queue of runs](/operate/configuration-reference/#executionmax_queued_per_tenant) is full | Waits, and leaves the messages with the broker |
 
 - **After you create a missing queue or topic**, deactivate and activate the workflow to connect at once.
-- **A broker on a private network** needs
-  [`outbound.allowed_private_endpoints`](/concepts/safety-boundaries/#which-setting-to-use). For Kafka, list
-  every advertised address.
+- **A log line with `request target is not allowed`** names an address that you have to [allow
+  first](#before-you-start). For Kafka, that is every advertised one.
 
 ## Several servers and limits
 
