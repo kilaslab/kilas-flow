@@ -197,7 +197,11 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 		// would have been answerable: a link copied from a browser history
 		// does not lead into the run's later pages for good.
 		if !handler.clock().Before(wait.ExpiresAt) {
-			writeFormGone(w, r, http.StatusNotFound)
+			status := http.StatusNotFound
+			if wait.TimedOut() {
+				status = http.StatusGone
+			}
+			writeFormGone(w, r, status)
 			return
 		}
 		if page.Ending != nil {

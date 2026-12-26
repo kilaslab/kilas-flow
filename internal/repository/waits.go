@@ -139,6 +139,13 @@ type Wait struct {
 	CreatedAt       time.Time
 }
 
+// TimedOut reports whether the wait was over at its limit and nobody answered it. An
+// answer is refused from the limit on, and the sweep settles only from it on, so when
+// the wait was consumed says which of the two consumed it.
+func (wait Wait) TimedOut() bool {
+	return wait.ConsumedAt != nil && !wait.ConsumedAt.Before(wait.ExpiresAt)
+}
+
 func waitFromModel(model executionWaitModel) Wait {
 	return Wait{
 		ID: model.ID, TenantID: model.TenantID, ExecutionID: model.ExecutionID,
@@ -386,11 +393,11 @@ func (store *GORMExecutionStore) ResumeWait(ctx context.Context, callerTenant, t
 		if callerTenant != "" && wait.TenantID != callerTenant {
 			return ErrWaitNotFound
 		}
+		if !now.Before(wait.ExpiresAt) && wait.ConsumedAt == nil || waitFromModel(wait).TimedOut() {
+			return ErrWaitExpired
+		}
 		if wait.ConsumedAt != nil {
 			return ErrWaitConsumed
-		}
-		if !now.Before(wait.ExpiresAt) {
-			return ErrWaitExpired
 		}
 		var model executionModel
 		if err := tx.Where("tenant_id = ? AND id = ?", wait.TenantID, wait.ExecutionID).First(&model).Error; err != nil {
