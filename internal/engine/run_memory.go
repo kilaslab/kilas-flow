@@ -313,7 +313,8 @@ func outputText(output workflow.NodeOutput) int64 {
 	return size
 }
 
-// measuredItems is a list with its runmemory.Room.
+// measuredItems is a list with its runmemory.Room. Nobody may put other data into the
+// items of a list that a node has put out.
 type measuredItems struct {
 	items []workflow.Item
 	room  int64
