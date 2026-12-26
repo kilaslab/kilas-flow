@@ -688,11 +688,11 @@ func (executor *VectorStorePineconeExecutor) search(ctx context.Context, ir work
 			}
 			described[config.index] = index
 		}
-		vectors, err := executor.embedder.EmbedFromDescriptor(ctx, ir.Name, descriptor, request, []string{queryText})
+		vector, err := executor.embedder.EmbedQueryFromDescriptor(ctx, ir.Name, descriptor, request, queryText)
 		if err != nil {
 			return nil, err
 		}
-		matches, err := session.query(ctx, index, config.namespace, vectors[0], config.topK, config.filter)
+		matches, err := session.query(ctx, index, config.namespace, vector, config.topK, config.filter)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
