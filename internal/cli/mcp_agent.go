@@ -530,24 +530,16 @@ func agentAnswer(path, answer string) string {
 	case "tool call":
 		// Nothing else shows the caller the rest of what the tool answered, so
 		// it is cut only when it is too long to send.
-		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, runCut{items: 100, text: agentTextKept, fields: agentFieldsKept})
-		}
-		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, runCut{items: agentItemsKept, text: 200, fields: 40})
-		}
-		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, runCut{items: 1, text: 60, fields: 12})
-		}
+		cutToLength(envelope,
+			runCut{items: 100, text: agentTextKept, fields: agentFieldsKept},
+			runCut{items: agentItemsKept, text: 200, fields: 40},
+			runCut{items: 1, text: 60, fields: 12})
 	case "run", "workflow run-draft", "exec get", "exec retry", "exec cancel", "debug eval":
 		dropRepeats(envelope)
 		cutRunData(envelope, runCut{items: agentItemsKept, text: agentTextKept, fields: agentFieldsKept})
-		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, runCut{items: 1, text: 200, fields: 40, steps: agentStepsKept})
-		}
-		if encodedLength(envelope) > agentAnswerMax {
-			cutRunData(envelope, runCut{items: 1, text: 60, fields: 12, steps: 10})
-		}
+		cutToLength(envelope,
+			runCut{items: 1, text: 200, fields: 40, steps: agentStepsKept},
+			runCut{items: 1, text: 60, fields: 12, steps: 10})
 	}
 
 	encoded, err := encodeAnswer(envelope)
@@ -556,6 +548,26 @@ func agentAnswer(path, answer string) string {
 	}
 
 	return encoded
+}
+
+// cutToLength cuts an answer that is too long to send, each time by more. Data
+// nested so deep that it is too long even then is left out.
+func cutToLength(envelope map[string]any, cuts ...runCut) {
+	for _, cut := range cuts {
+		if encodedLength(envelope) <= agentAnswerMax {
+			return
+		}
+		cutRunData(envelope, cut)
+	}
+	data, _ := envelope["data"].(map[string]any)
+	if encodedLength(envelope) <= agentAnswerMax {
+		return
+	}
+	for name, value := range data {
+		if encodedLength(value) > agentAnswerMax/20 {
+			data[name] = "not shown: too long, and nested too deep to be cut"
+		}
+	}
 }
 
 func encodeAnswer(value any) (string, error) {
@@ -599,6 +611,38 @@ func dropSchemaLinks(value any) {
 // text, the fields of an object, and the steps. Zero steps keeps them all.
 type runCut struct{ items, text, fields, steps int }
 
+// leftOut and shortText are written as text only when the answer is sent: an
+// answer that is still too long is cut again, and has to count from the whole.
+type leftOut struct {
+	count int
+	what  string
+}
+
+func (note leftOut) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "… %d more %snot shown", note.count, note.what), nil
+}
+
+type shortText struct {
+	kept string
+	more int
+}
+
+func (short shortText) MarshalText() ([]byte, error) {
+	return fmt.Appendf(nil, "%s… %d more characters not shown", short.kept, short.more), nil
+}
+
+// countOf is how many entries these stand for.
+func countOf(entries []any) int {
+	count := len(entries)
+	for _, entry := range entries {
+		if note, ok := entry.(leftOut); ok {
+			count += note.count - 1
+		}
+	}
+
+	return count
+}
+
 // cutSteps keeps the first and the last steps. A run that failed says so in its
 // last ones, and a loop fills the middle.
 func cutSteps(steps []any, keep int) []any {
@@ -607,7 +651,7 @@ func cutSteps(steps []any, keep int) []any {
 	}
 	first, last := keep/4, keep-keep/4
 	kept := append(make([]any, 0, keep+1), steps[:first]...)
-	kept = append(kept, fmt.Sprintf("… %d more steps not shown", len(steps)-keep))
+	kept = append(kept, leftOut{count: countOf(steps[first : len(steps)-last]), what: "steps "})
 
 	return append(kept, steps[len(steps)-last:]...)
 }
@@ -622,12 +666,16 @@ func cutRunData(value any, cut runCut) any {
 		if _, isItem := typed["json"]; isItem {
 			delete(typed, "pairedItem")
 		}
+		before, _ := typed["…"].(leftOut)
+		if before.count > 0 {
+			delete(typed, "…")
+		}
 		if len(typed) > cut.fields {
 			names := slices.Sorted(maps.Keys(typed))
 			for _, name := range names[cut.fields:] {
 				delete(typed, name)
 			}
-			typed["…"] = fmt.Sprintf("%d more fields not shown", len(names)-cut.fields)
+			before.count += len(names) - cut.fields
 		}
 		for key, inner := range typed {
 			if list, ok := inner.([]any); ok && key == "nodeRuns" {
@@ -639,12 +687,15 @@ func cutRunData(value any, cut runCut) any {
 			}
 			typed[key] = cutRunData(inner, cut)
 		}
+		if before.count > 0 {
+			typed["…"] = leftOut{count: before.count, what: "fields "}
+		}
 
 		return typed
 	case []any:
 		kept := typed
 		if len(typed) > cut.items {
-			kept = append(append(make([]any, 0, cut.items+1), typed[:cut.items]...), fmt.Sprintf("… %d more not shown", len(typed)-cut.items))
+			kept = append(append(make([]any, 0, cut.items+1), typed[:cut.items]...), leftOut{count: countOf(typed[cut.items:])})
 		}
 		for index, inner := range kept {
 			kept[index] = cutRunData(inner, cut)
@@ -657,7 +708,13 @@ func cutRunData(value any, cut runCut) any {
 		}
 		letters := []rune(typed)
 
-		return string(letters[:cut.text]) + fmt.Sprintf("… %d more characters not shown", len(letters)-cut.text)
+		return shortText{kept: string(letters[:cut.text]), more: len(letters) - cut.text}
+	case shortText:
+		if letters := []rune(typed.kept); len(letters) > cut.text {
+			return shortText{kept: string(letters[:cut.text]), more: typed.more + len(letters) - cut.text}
+		}
+
+		return typed
 	default:
 		return value
 	}

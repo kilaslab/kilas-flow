@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -503,8 +504,50 @@ func TestAToolsAnswerIsWhole(t *testing.T) {
 	if whole := agentAnswer("tool call", answer(50)); strings.Contains(whole, "not shown") || !strings.Contains(whole, `"order":49`) {
 		t.Errorf("an answer of 50 rows is cut: %s", whole)
 	}
-	if cut := agentAnswer("tool call", answer(20_000)); len(cut) > agentAnswerMax || !strings.Contains(cut, "more not shown") {
-		t.Errorf("an answer of 20,000 rows takes %d bytes, want at most %d, and it said that it was cut", len(cut), agentAnswerMax)
+	cut := agentAnswer("tool call", answer(20_000))
+	if len(cut) > agentAnswerMax || !strings.Contains(cut, "… 19900 more not shown") || !strings.Contains(cut, "… 3500 more characters not shown") {
+		t.Errorf("an answer of 20,000 rows takes %d bytes, want at most %d, and it said how much is left out", len(cut), agentAnswerMax)
+	}
+}
+
+func TestAnAnswerNestedTooDeepToCutIsLeftOut(t *testing.T) {
+	var nested any = strings.Repeat("v", 50)
+	for range 4 {
+		level := map[string]any{}
+		for index := range 14 {
+			level[strconv.Itoa(index)] = nested
+		}
+		nested = level
+	}
+	answer, _ := encodeAnswer(map[string]any{"ok": true, "data": map[string]any{"status": "succeeded", "executionId": "exec_1", "result": nested}})
+	cut := agentAnswer("tool call", answer)
+	if len(cut) > agentAnswerMax || !strings.Contains(cut, "not shown") || !strings.Contains(cut, `"executionId":"exec_1"`) {
+		t.Errorf("the answer takes %d bytes, want at most %d, with the run it came from", len(cut), agentAnswerMax)
+	}
+}
+
+// An answer that is still too long is cut again, and what it says is missing is
+// missing from the whole.
+func TestAnAnswerCutTwiceCountsFromTheWhole(t *testing.T) {
+	fields, steps := map[string]any{}, make([]any, 100)
+	for index := range 250 {
+		fields[fmt.Sprintf("f%03d", index)] = 1
+	}
+	fields["書"] = 1
+	for index := range steps {
+		steps[index] = map[string]any{"nodeId": index}
+	}
+	var value any = map[string]any{"list": slices.Repeat([]any{1}, 1000), "text": strings.Repeat("é", 5000), "fields": fields, "nodeRuns": steps}
+	value = cutRunData(value, runCut{items: 100, text: 1500, fields: 200, steps: 40})
+	value = cutRunData(value, runCut{items: 5, text: 200, fields: 40, steps: 10})
+	said, err := encodeAnswer(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"… 995 more not shown"`, "é… 4800 more characters not shown", `"…":"… 211 more fields not shown"`, `"… 90 more steps not shown"`} {
+		if strings.Count(said, want) != 1 {
+			t.Errorf("the answer does not say %q once: %s", want, said)
+		}
 	}
 }
 
