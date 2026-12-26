@@ -34,6 +34,9 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/html/charset"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -1056,7 +1059,8 @@ func headerValue(headers []emailHeader, name string) string {
 // decodeEmailHeader decodes RFC 2047 encoded words on a best-effort basis: an
 // undecodable value crosses as itself rather than costing the message.
 func decodeEmailHeader(value string) string {
-	decoded, err := new(mime.WordDecoder).DecodeHeader(value)
+	decoder := mime.WordDecoder{CharsetReader: charset.NewReaderLabel}
+	decoded, err := decoder.DecodeHeader(value)
 	if err != nil {
 		return value
 	}
@@ -1065,7 +1069,8 @@ func decodeEmailHeader(value string) string {
 
 // collectBodies walks a MIME part: a multipart part recurses into its
 // children, a text part decodes into the body its subtype names, and anything
-// else is an attachment this slice leaves alone.
+// else is an attachment this slice leaves alone. So is a text that says it is
+// one: a notes.txt beside an HTML mail is not what the mail says.
 func collectBodies(body []byte, contentType string, parameters map[string]string, transferEncoding string, parsed *parsedEmailMessage) {
 	if contentType == "" {
 		contentType = "text/plain"
@@ -1085,8 +1090,11 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 				collectBodies(partBody, partType, partParameters, headerValue(partHeaders, "content-transfer-encoding"), parsed)
 				continue
 			}
+			if disposition, _, _ := strings.Cut(headerValue(partHeaders, "content-disposition"), ";"); strings.EqualFold(strings.TrimSpace(disposition), "attachment") {
+				continue
+			}
 			if partMedia, _, isText := strings.Cut(partType, "/"); isText && partMedia == "text" {
-				decoded := decodeTransfer(partBody, headerValue(partHeaders, "content-transfer-encoding"))
+				decoded := decodeText(partBody, headerValue(partHeaders, "content-transfer-encoding"), partParameters["charset"])
 				switch strings.ToLower(partType) {
 				case "text/plain":
 					if parsed.textPlain == "" {
@@ -1102,7 +1110,7 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 		return
 	}
 	if media, _, isText := strings.Cut(contentType, "/"); isText && media == "text" {
-		decoded := decodeTransfer(body, transferEncoding)
+		decoded := decodeText(body, transferEncoding, parameters["charset"])
 		switch strings.ToLower(contentType) {
 		case "text/plain":
 			parsed.textPlain = decoded
@@ -1110,6 +1118,29 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 			parsed.textHtml = decoded
 		}
 	}
+}
+
+// decodeText is a text part's body in UTF-8, whatever charset it was written in.
+// Much mail is still in ISO-8859-1 or Windows-1252, and some of it does not say
+// so: bytes that are no UTF-8 are read as the latter, which is what they mostly
+// are. A charset nobody knows leaves the text as it came.
+func decodeText(body []byte, transferEncoding, label string) string {
+	decoded := decodeTransfer(body, transferEncoding)
+	if utf8.ValidString(decoded) && (label == "" || strings.EqualFold(label, "utf-8") || strings.EqualFold(label, "us-ascii")) {
+		return decoded
+	}
+	if label == "" || strings.EqualFold(label, "utf-8") {
+		label = "windows-1252"
+	}
+	reader, err := charset.NewReaderLabel(label, strings.NewReader(decoded))
+	if err != nil {
+		return decoded
+	}
+	text, err := io.ReadAll(reader)
+	if err != nil {
+		return decoded
+	}
+	return string(text)
 }
 
 // splitMultipart divides a multipart body on its boundary, dropping the
