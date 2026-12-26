@@ -123,7 +123,8 @@ func (model *Anthropic) Complete(ctx context.Context, request ModelRequest) (Mod
 	return ModelResponse{Message: message, Usage: payload.Usage.toUsage(), FinishReason: payload.StopReason}, nil
 }
 
-// ErrDeclined is a model that was asked and would not answer.
+// ErrDeclined is a model that was asked and would not answer, or whose provider
+// stopped the text.
 var ErrDeclined = errors.New("the model declined to answer")
 
 // anthropicStopError turns the two stop reasons whose turn must not be used

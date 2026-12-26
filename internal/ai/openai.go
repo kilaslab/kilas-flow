@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -589,8 +590,22 @@ func modelStatusError(response *http.Response, apiKey string) error {
 	if detail == "" {
 		return fmt.Errorf("model request failed with status %d", response.StatusCode)
 	}
-	return fmt.Errorf("model request failed with status %d: %s", response.StatusCode, detail)
+	refused := fmt.Errorf("model request failed with status %d: %s", response.StatusCode, detail)
+	if response.StatusCode == http.StatusBadRequest && slices.ContainsFunc(textRefusals, func(sign string) bool { return strings.Contains(detail, sign) }) {
+		return declinedError{refused}
+	}
+	return refused
 }
+
+// textRefusals are what a provider says of a 400 that is about this text, and
+// not about the request: its filter stopped it, as Azure's does, or it is too
+// long.
+var textRefusals = []string{"content_filter", "content_policy_violation", "context_length_exceeded", "prompt is too long"}
+
+// declinedError is a refusal that counts as ErrDeclined and keeps its own words.
+type declinedError struct{ error }
+
+func (declinedError) Is(target error) bool { return target == ErrDeclined }
 
 // withholdKey replaces every occurrence of the key in text. A key shorter
 // than the run's scrubbing minimum is left alone, as the run leaves it.
