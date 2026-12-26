@@ -190,8 +190,9 @@ section. Only the operator key can do this, so a customer cannot raise their own
   is, and take it once there are runs again, as far as the service still has it: Telegram
   keeps updates for 24 hours, Kafka often keeps messages for 7 days, and a feed shows only
   its newest entries.
-- The limit can be passed by the runs that start while the last ones are counted, and by
-  what one poll finds. A customer never gets fewer runs than the limit.
+- The limit can be passed by the runs that start while the last ones are counted, by a few
+  more when several servers start runs at the same moment, and by what one poll finds. So
+  bill by `used`, not by the limit. A customer never gets fewer runs than the limit.
 
 A higher limit works within a few seconds. The customer sees why nothing starts on the
 triggers in the editor, and `monthlyLimit` in the [usage](#what-a-tenant-used) has the
