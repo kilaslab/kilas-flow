@@ -714,3 +714,64 @@ func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
 		}
 	})
 }
+
+// fullStore takes no writes of a run that goes on while it is full, and answers reads.
+type fullStore struct {
+	*repository.GORMExecutionStore
+	full atomic.Bool
+}
+
+type noRoom struct{ error }
+
+func (noRoom) Code() int { return 13 }
+
+func (store *fullStore) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
+	if store.full.Load() {
+		return nil, noRoom{errors.New("database or disk is full")}
+	}
+	return store.GORMExecutionStore.CreateNodeRuns(ctx, tenant, runs)
+}
+
+func (store *fullStore) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	if store.full.Load() {
+		return execution.Record{}, noRoom{errors.New("database or disk is full")}
+	}
+	return store.GORMExecutionStore.UpdateRuntime(ctx, tenant, record)
+}
+
+// A run that has done everything waits for a database without room and is written then.
+// Requests that need no writing are answered meanwhile, on a server with one place too.
+func TestAnInlineRunThatIsOverWaitsForRoomWithoutItsPlace(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &fullStore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+			deps.Executions = store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		h.reading(t)
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			// Long enough to be shown, after which it is written as a worker's run is.
+			time.Sleep(1200 * time.Millisecond)
+			store.full.Store(true)
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		slow := h.activate(t, endpointDocument("Slow", automaticEndpoint("/slow", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+		h.activate(t, endpointDocument("Quick", automaticEndpoint("/quick", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		if response := call(router, base+"/v1/slow"); response.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", response.Code, response.Body)
+		}
+		eventually(t, "the place is free", func() bool { return call(router, base+"/v1/quick").Code == http.StatusOK })
+		if row := h.rows(t, slow.ID)[0]; row.Status != "running" || row.LeaseOwner == "" {
+			t.Errorf("without room the run is %q of %q, want it still running", row.Status, row.LeaseOwner)
+		}
+		store.full.Store(false)
+		eventually(t, "the run is written", func() bool {
+			row := h.rows(t, slow.ID)[0]
+			return row.Status == "succeeded" && row.LeaseOwner == ""
+		})
+		if acts.calls.Load() != 1 {
+			t.Errorf("the node ran %d times", acts.calls.Load())
+		}
+	})
+}

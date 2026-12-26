@@ -77,10 +77,15 @@ func TestUsageIsMeteredOnceWhenAnExecutionEnds(t *testing.T) {
 		if err != nil {
 			t.Fatalf("UpdateRuntime() error = %v", err)
 		}
-		// The same settle again lost its lease: it changes nothing, so it
-		// must meter nothing either.
-		if _, err := executions.UpdateRuntime(ctx, tenant, claimed); !errors.Is(err, repository.ErrNotFound) {
-			t.Fatalf("second UpdateRuntime() error = %v, want ErrNotFound", err)
+		// The same settle again, as after an answer that was lost, changes
+		// nothing, so it must meter nothing either. Another one lost its lease.
+		if again, err := executions.UpdateRuntime(ctx, tenant, claimed); err != nil || again.Status != settled.Status || string(again.Output) != string(settled.Output) || len(again.NodeRuns) != len(settled.NodeRuns) {
+			t.Fatalf("UpdateRuntime() again = %q, %v, want the run as it was settled", again.Status, err)
+		}
+		later, ended := now.Add(time.Second), claimed
+		ended.FinishedAt, ended.Status = &later, execution.StatusFailed
+		if _, err := executions.UpdateRuntime(ctx, tenant, ended); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("another UpdateRuntime() error = %v, want ErrNotFound", err)
 		}
 
 		// A queued run cancelled before any worker took it.

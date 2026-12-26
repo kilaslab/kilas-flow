@@ -1,0 +1,308 @@
+package engine_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+	"github.com/kilaslab/kilas-flow/nodes"
+)
+
+// endings are how a run can be over, told by what its last step answers.
+var endings = map[string]struct {
+	answer error
+	status execution.Status
+}{
+	"succeeds":  {nil, execution.StatusSucceeded},
+	"fails":     {errors.New("the step says no"), execution.StatusFailed},
+	"pauses":    {&engine.SuspendError{Mode: engine.WaitModeInterval}, execution.StatusSucceeded},
+	"in a call": {nil, execution.StatusSucceeded},
+}
+
+// actingRun saves a workflow whose only step is act, or one that calls it.
+func actingRun(t *testing.T, site chatLimitSite, called bool, act engine.ExecutorFunc) {
+	t.Helper()
+	if err := site.catalog.Register(multiprocessDefinition("test.act", "test.act")); err != nil {
+		t.Fatal(err)
+	}
+	if err := site.executors.Register("test.act", act); err != nil {
+		t.Fatal(err)
+	}
+	link := func(from, to string) []workflow.Connection {
+		return []workflow.Connection{{ID: from + "-" + to, Kind: workflow.ConnectionMain,
+			Source: workflow.Endpoint{NodeID: from, Port: "main"}, Target: workflow.Endpoint{NodeID: to, Port: "main"}}}
+	}
+	step := workflow.Node{ID: "act", Name: "Act", Type: "test.act", TypeVersion: workflow.V(1)}
+	document := func(id string, first, second workflow.Node) workflow.Document {
+		return workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, ID: id, Name: id, Nodes: []workflow.Node{first, second},
+			Connections: link(first.ID, second.ID), Settings: map[string]any{}}
+	}
+	store := repository.NewWorkflowStore(site.db.DB)
+	if called {
+		if _, err := store.SaveDraft(site.ctx, site.tenant, document("wf_acting_child",
+			workflow.Node{ID: "called", Name: "Called", Type: nodes.ExecuteWorkflowTriggerType, TypeVersion: workflow.V(1)}, step)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Activate(site.ctx, site.tenant, "wf_acting_child", site.catalog); err != nil {
+			t.Fatal(err)
+		}
+		step = workflow.Node{ID: "call", Name: "Call", Type: nodes.ExecuteWorkflowNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"workflowId": "wf_acting_child"}}
+	}
+	if _, err := store.SaveDraft(site.ctx, site.tenant, document("wf_acting",
+		workflow.Node{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)}, step)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (site chatLimitSite) queueActing(t *testing.T) string {
+	t.Helper()
+	record, err := site.store.QueueManualLatest(site.ctx, site.tenant, "wf_acting", site.catalog, "", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record.ID
+}
+
+func (site chatLimitSite) process(t *testing.T, worker string, store engine.ExecutionStore, lease time.Duration) *engine.Service {
+	t.Helper()
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: store, Catalog: site.catalog, Runner: engine.NewRunner(site.executors), WorkerID: worker,
+		DefaultTimeout: time.Minute, LeaseDuration: lease, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
+		PollInterval: 20 * time.Millisecond, SweepInterval: 50 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+// settled waits until a run is over.
+func (site chatLimitSite) settled(t *testing.T, id string) execution.Record {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		record, err := site.store.Get(site.ctx, site.tenant, id)
+		if err == nil && record.FinishedAt != nil {
+			return record
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the run is still %q (%v)", record.Status, err)
+		}
+	}
+}
+
+// A database that takes no writes when a run has done its last step, for longer than
+// a lease, has the run written once it does. It is not done a second time.
+func TestARunThatTheDatabaseDoesNotTakeIsKept(t *testing.T) {
+	const lease = 400 * time.Millisecond
+	for name, ending := range endings {
+		for _, kind := range []string{refuses, readOnly, full} {
+			t.Run(name+", "+kind, func(t *testing.T) {
+				eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+					ctx, stop := context.WithCancel(site.ctx)
+					defer stop()
+					cut := &outage{kind: kind}
+					cut.register(t, site.db)
+					var acts atomic.Int64
+					actingRun(t, site, name == "in a call", func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+						acts.Add(1)
+						cut.away.Store(true)
+						time.AfterFunc(3*lease, func() { cut.away.Store(false) })
+						if pause := (*engine.SuspendError)(nil); errors.As(ending.answer, &pause) {
+							return nil, &engine.SuspendError{Mode: pause.Mode, ExpiresAt: time.Now().Add(lease)}
+						}
+						return workflow.NodeOutput{{{JSON: map[string]any{"done": true}}}}, ending.answer
+					})
+					id := site.queueActing(t)
+					if err := site.process(t, "keeps", site.store, lease).Start(ctx, 2); err != nil {
+						t.Fatal(err)
+					}
+					record := site.settled(t, id)
+					if record.Status != ending.status {
+						t.Errorf("the run is %q %s, want %q", record.Status, record.Error, ending.status)
+					}
+					if len(record.NodeRuns) != 2 {
+						t.Errorf("%d steps are stored, want 2", len(record.NodeRuns))
+					}
+					time.Sleep(2 * lease)
+					if acts.Load() != 1 {
+						t.Errorf("the step ran %d times", acts.Load())
+					}
+					var open int64
+					if err := site.db.Table("executions").Where("tenant_id = ? AND finished_at IS NULL", site.tenant.ID).Count(&open).Error; err != nil || open != 0 {
+						t.Errorf("%d runs are not over, %v", open, err)
+					}
+				})
+			})
+		}
+	}
+}
+
+// A process that is cut off from the database while others are not loses its run to
+// one of them when the lease is over. What it stores late, while that one is at it,
+// changes nothing.
+func TestARunKeptForTooLongIsNotStoredOverAnothers(t *testing.T) {
+	const lease = 500 * time.Millisecond
+	for _, name := range []string{"succeeds", "fails", "pauses"} {
+		t.Run(name, func(t *testing.T) {
+			eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+				cut, late := &cutOff{ExecutionStore: site.store}, make(chan struct{})
+				var acts atomic.Int64
+				actingRun(t, site, false, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+					by := acts.Add(1)
+					if by == 1 {
+						cut.away.Store(true)
+						if name != "succeeds" {
+							answer := endings[name].answer
+							if name == "pauses" {
+								answer = &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(time.Hour)}
+							}
+							return nil, answer
+						}
+					} else {
+						cut.away.Store(false)
+						select {
+						case <-late:
+						case <-time.After(10 * time.Second):
+							t.Error("the first process still tries to store the run")
+						}
+					}
+					return workflow.NodeOutput{{{JSON: map[string]any{"by": by}}}}, nil
+				})
+				id := site.queueActing(t)
+				go func() {
+					defer close(late)
+					_, _ = site.process(t, "cut-off", cut, lease).RunOnce(site.ctx)
+				}()
+				waitFor(t, func() bool { return acts.Load() == 1 })
+				ctx, stop := context.WithCancel(site.ctx)
+				defer stop()
+				if err := site.process(t, "other", site.store, lease).Start(ctx, 1); err != nil {
+					t.Fatal(err)
+				}
+				record := site.settled(t, id)
+				if acts.Load() != 2 || record.Status != execution.StatusSucceeded || !strings.Contains(string(record.Output), `"by":2`) || len(record.NodeRuns) != 2 {
+					t.Errorf("after %d tries the run is %q with %s and %d steps, want what the other process made of it", acts.Load(), record.Status, record.Output, len(record.NodeRuns))
+				}
+				var waits int64
+				if err := site.db.Table("execution_waits").Where("tenant_id = ?", site.tenant.ID).Count(&waits).Error; err != nil || waits != 0 {
+					t.Errorf("%d waits, %v", waits, err)
+				}
+			})
+		})
+	}
+}
+
+// Stopping does not wait for the database past its time, and the run is not lost.
+func TestStoppingEndsTheTriesToStoreARun(t *testing.T) {
+	const lease = 500 * time.Millisecond
+	site := chatLimitSite{}
+	site.ctx, site.db, site.store, site.catalog, site.executors, site.tenant = waitTestSetup(t)
+	cut := &cutOff{ExecutionStore: site.store}
+	var acts atomic.Int64
+	actingRun(t, site, false, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+		cut.away.Store(acts.Add(1) == 1)
+		return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
+	})
+	id := site.queueActing(t)
+	stopping := site.process(t, "stopping", cut, lease)
+	if err := stopping.Start(site.ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return cut.refused.Load() > 3 })
+	ctx, cancel := context.WithTimeout(site.ctx, time.Second)
+	defer cancel()
+	begun := time.Now()
+	if err := stopping.Drain(ctx); err != nil {
+		t.Errorf("Drain() = %v after %s, want the worker ended in time", err, time.Since(begun))
+	}
+	next, stop := context.WithCancel(site.ctx)
+	defer stop()
+	if err := site.process(t, "next", site.store, lease).Start(next, 1); err != nil {
+		t.Fatal(err)
+	}
+	if record := site.settled(t, id); record.Status != execution.StatusSucceeded {
+		t.Errorf("the run is %q after the restart", record.Status)
+	}
+}
+
+func waitFor(t *testing.T, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("it did not come to that")
+		}
+	}
+}
+
+// cutOff is the store of a process that cannot reach the database while it is away.
+type cutOff struct {
+	engine.ExecutionStore
+	away    atomic.Bool
+	refused atomic.Int64
+}
+
+func (store *cutOff) answer() error {
+	if store.away.Load() {
+		store.refused.Add(1)
+		return errors.New("connection refused")
+	}
+	return nil
+}
+
+func (store *cutOff) ClaimNext(ctx context.Context, worker string, until time.Time) (execution.Record, workflow.Document, bool, error) {
+	if err := store.answer(); err != nil {
+		return execution.Record{}, workflow.Document{}, false, err
+	}
+	return store.ExecutionStore.ClaimNext(ctx, worker, until)
+}
+
+func (store *cutOff) ExtendLease(ctx context.Context, tenant repository.TenantScope, id, owner string, until time.Time) (bool, error) {
+	if err := store.answer(); err != nil {
+		return false, err
+	}
+	return store.ExecutionStore.ExtendLease(ctx, tenant, id, owner, until)
+}
+
+func (store *cutOff) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	if err := store.answer(); err != nil {
+		return "", false, err
+	}
+	return store.ExecutionStore.ExecutionState(ctx, tenant, id)
+}
+
+func (store *cutOff) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
+	if err := store.answer(); err != nil {
+		return nil, err
+	}
+	return store.ExecutionStore.CreateNodeRuns(ctx, tenant, runs)
+}
+
+func (store *cutOff) CreateNodeRun(ctx context.Context, tenant repository.TenantScope, run execution.NodeRun) (execution.NodeRun, error) {
+	if err := store.answer(); err != nil {
+		return execution.NodeRun{}, err
+	}
+	return store.ExecutionStore.CreateNodeRun(ctx, tenant, run)
+}
+
+func (store *cutOff) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	if err := store.answer(); err != nil {
+		return execution.Record{}, err
+	}
+	return store.ExecutionStore.UpdateRuntime(ctx, tenant, record)
+}
+
+func (store *cutOff) SuspendExecution(ctx context.Context, tenant repository.TenantScope, params repository.SuspendWaitParams) (repository.Wait, execution.Record, error) {
+	if err := store.answer(); err != nil {
+		return repository.Wait{}, execution.Record{}, err
+	}
+	return store.ExecutionStore.SuspendExecution(ctx, tenant, params)
+}

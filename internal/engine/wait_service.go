@@ -410,6 +410,7 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	// One wait the database cannot read must not keep the others, of other
 	// tenants too, from going on. A database that answers nothing ends it.
 	var failed error
+	unsettled := 0
 	var last repository.Wait
 sweep:
 	for {
@@ -422,7 +423,9 @@ sweep:
 			last = wait
 			ended, goesOn, err := service.settleOne(ctx, wait, now)
 			if err != nil {
-				failed = errors.Join(failed, err)
+				if unsettled++; unsettled <= sweptErrors {
+					failed = errors.Join(failed, err)
+				}
 				if _, down := service.executions.ListExpiredWaits(ctx, now, repository.Wait{}, 1); down != nil {
 					break sweep
 				}
@@ -443,11 +446,18 @@ sweep:
 	if requeued {
 		service.Wake()
 	}
+	if unsettled > sweptErrors {
+		failed = errors.Join(failed, fmt.Errorf("and %d more waits", unsettled-sweptErrors))
+	}
 	return settled, failed
 }
 
-// sweptAtOnce is how many waits a sweep lists at a time.
-const sweptAtOnce = 100
+const (
+	// sweptAtOnce is how many waits a sweep lists at a time.
+	sweptAtOnce = 100
+	// sweptErrors is for how many of those it cannot settle it says why.
+	sweptErrors = 3
+)
 
 // settleInTurn settles a wait so large that its checkpoint cannot be read beside the
 // large runs of now: it takes its turn with them. The other waits do not wait for it,
@@ -913,13 +923,18 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 		keepDeliveriesUntil = expiresAt.Add(ChatSessionMargin)
 	}
 	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
-	wait, suspendedRecord, err := service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
-		ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
-		WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
-		TokenHash: repository.HashWaitToken(token), ResumeToken: token,
-		Checkpoint: suspended.Checkpoint,
-		RunCount:   seqBase + len(result.NodeRuns),
-		ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
+	var wait repository.Wait
+	var suspendedRecord execution.Record
+	err = service.untilStored(ctx, record.ID, func() (err error) {
+		wait, suspendedRecord, err = service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
+			ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
+			WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
+			TokenHash: repository.HashWaitToken(token), ResumeToken: token,
+			Checkpoint: suspended.Checkpoint,
+			RunCount:   seqBase + len(result.NodeRuns),
+			ExpiresAt:  expiresAt, KeepDeliveriesUntil: keepDeliveriesUntil,
+		})
+		return err
 	})
 	saved()
 	if err != nil {
@@ -987,9 +1002,13 @@ func (service *Service) persistTraceRow(ctx context.Context, tenant repository.T
 		errorPayload = structuredError(run.ErrorCode, run.Error)
 	}
 	startedAt, finishedAt := service.runTimes(run)
-	if _, err := service.executions.CreateNodeRun(ctx, tenant, execution.NodeRun{
+	row := execution.NodeRun{
 		TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID, Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequence,
 		Status: status, Input: input, Output: output, Error: errorPayload, Response: run.Response, Console: run.Console, AILog: run.AILog, StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
+	}
+	if err := service.untilStored(ctx, record.ID, func() error {
+		_, err := service.executions.CreateNodeRun(ctx, tenant, row)
+		return err
 	}); err != nil {
 		return fmt.Errorf("persist node %q run: %w", run.NodeID, err)
 	}

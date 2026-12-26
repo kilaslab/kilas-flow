@@ -137,6 +137,39 @@ func TestADeliveryThatCouldNotBeQueuedLeavesItsClaimToTheRetry(t *testing.T) {
 	}
 }
 
+// While the database's disk is full the sender is asked to send again, which many
+// do only after a 503, and the delivery runs once there is room.
+func TestADeliveryIsAskedForAgainWhileTheDiskIsFull(t *testing.T) {
+	h := newHarness(t)
+	url := h.url(t, h.activate(t, webhookDocument("Full", map[string]any{"path": "full", "httpMethod": http.MethodPost, "responseMode": "immediate"})))
+	send := func() *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		h.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, url, strings.NewReader(`{"text":"`+strings.Repeat("x", 400)+`"}`)))
+		return recorder
+	}
+	// SQLite answers a database at its page limit, which is the size it has, as
+	// it answers a full disk.
+	if err := h.db.Exec("PRAGMA max_page_count = 1").Error; err != nil {
+		t.Fatal(err)
+	}
+	refused, stored := send(), int64(0)
+	for ; refused.Code == http.StatusOK && stored < 1000; refused = send() {
+		stored++
+	}
+	if refused.Code != http.StatusServiceUnavailable || refused.Header().Get("Retry-After") == "" {
+		t.Errorf("a delivery to a full disk = %d %s, want 503 with Retry-After", refused.Code, refused.Body)
+	}
+	if count := countRows(t, h, "executions"); count != stored {
+		t.Errorf("%d runs are stored, want the %d that were accepted", count, stored)
+	}
+	if err := h.db.Exec("PRAGMA max_page_count = 1000000").Error; err != nil {
+		t.Fatal(err)
+	}
+	if again := send(); again.Code != http.StatusOK || countRows(t, h, "executions") != stored+1 {
+		t.Errorf("the delivery sent again = %d %s, with %d runs, want %d", again.Code, again.Body, countRows(t, h, "executions"), stored+1)
+	}
+}
+
 // A request that stands still between reading a pending claim and queueing must
 // not trust what it read: by then a retry may have run the delivery and the run
 // may be deleted, or the claim may have expired and been taken anew.
