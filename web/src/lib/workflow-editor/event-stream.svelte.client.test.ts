@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { executionEvents, startsOver, type ExecutionEvent } from './event-stream.svelte';
+import { executionEvents, startOverKey, startsOver, type ExecutionEvent } from './event-stream.svelte';
 
 // It draws icons, which need a DOM, and nothing here reads it.
 vi.mock('./execution', () => ({}));
@@ -68,5 +68,27 @@ it('opens one stream for a run, however often the run is read', () => {
 	run = { id: 'exec-2', status: 'succeeded' };
 	flushSync();
 	expect(streams.map((stream) => stream.closed)).toEqual([true, true]);
+	stop();
+});
+
+// The page of a run reads it again each time it starts over, by this key. The server
+// has restarted twice here, and both of its first events have the number 1.
+it('tells two starts over apart that have the same number', () => {
+	let reads = 0;
+	const stop = $effect.root(() => {
+		const live = executionEvents(() => 'exec-1');
+		const startedOver = $derived(live.events.findLast(startsOver));
+		const key = $derived(startedOver && startOverKey(startedOver));
+		$effect(() => {
+			if (key !== undefined) reads += 1;
+		});
+	});
+	flushSync();
+	const again = { id: 1, type: 'execution.started', status: 'running', data: { recovered: true } };
+	streams[0].tell({ ...again, at: '2026-12-26T10:00:00Z' });
+	streams[0].tell({ id: 2, type: 'node.started', nodeId: 'a', status: 'running', at: '2026-12-26T10:00:01Z' });
+	expect(reads).toBe(1);
+	streams[0].tell({ ...again, at: '2026-12-26T10:00:09Z' });
+	expect(reads).toBe(2);
 	stop();
 });

@@ -169,10 +169,11 @@ func internalFailure(err error) bool {
 }
 
 // connectionLost reports whether err is a database connection that ended in the
-// middle of a statement, or a database that another program has locked. The drivers report that with the standard library's
-// own errors, which internalFailure takes for the caller's, so a client whose
-// insert met a restarting database was told that its row was invalid. It is
-// asked only where err cannot come from reading the request.
+// middle of a statement, or a database that another program has locked. The
+// drivers report the first with the standard library's own errors, which
+// internalFailure takes for the caller's, so a client whose insert met a
+// restarting database was told that its row was invalid. It is asked only where
+// err cannot come from reading the request.
 func connectionLost(err error) bool {
 	for _, lost := range []error{io.EOF, io.ErrUnexpectedEOF, driver.ErrBadConn, sql.ErrConnDone, sql.ErrTxDone, net.ErrClosed} {
 		if errors.Is(err, lost) {
