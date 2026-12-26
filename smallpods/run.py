@@ -152,6 +152,41 @@ def restart(name):
     return go
 
 
+def burst(port, rows, runs=30, limit=420):
+    """Many large runs at once, started by hand so that all go through the queue. How they end, and after how long."""
+    make = "return Array.from({length: %d}, (_, i) => ({json: {i, name: 'customer ' + i, mail: 'c' + i + '@example.com', city: 'Bandung', note: 'x'.repeat(100)}}))" % rows
+    nodes = [node("m", "manual", {}), node("list", "jsCode", {"jsCode": make}),
+             *(node(f"s{i}", "set", {"include": "all", "assignments": {f"c{i}": {"mode": "expression", "value": "{{ $json.i }}"}}}) for i in range(3))]
+    links = [{"id": f"c{i}", "kind": "main", "source": {"nodeId": a["id"], "port": "main"}, "target": {"nodeId": b["id"], "port": "main"}} for i, (a, b) in enumerate(zip(nodes, nodes[1:]))]
+    w = call(port, "POST", "/api/v1/workflows", {"name": "burst", "schemaVersion": 1, "settings": {}, "nodes": nodes, "connections": links})
+    w = w.get("id") or w["workflow"]["id"]
+    start, sent, ends = time.time(), 0, {}
+
+    def go():
+        nonlocal sent
+        for _ in range(20):
+            try:
+                call(port, "POST", f"/api/v1/workflows/{w}/run", {}, 30)
+                sent += 1
+                return
+            except Exception:  # noqa: BLE001
+                time.sleep(0.5)
+    threads = [threading.Thread(target=go) for _ in range(runs)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    while time.time() - start < limit:
+        try:
+            got = call(port, "GET", f"/api/v1/executions?workflowId={w}&limit=100", timeout=5)
+            got = got if isinstance(got, list) else got["items"]
+            ends = collections.Counter(e["status"] for e in got)
+            if ends and not set(ends) & {"queued", "running", "waiting"}:
+                break
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(0.5)
+    return f"{sent} sent, {dict(ends)} after {time.time() - start:.0f} s"
+
+
 k("apply", "-f", "-", stdin="""apiVersion: v1
 kind: Service
 metadata: { name: postgres }
@@ -200,6 +235,9 @@ for size in SIZES:
         print("1,000 rows, 5 callers      ", load(port, rows, 5, 15), pods(name), flush=True)
         print("restart during load        ", load(port, small, 5, 45, restart(name)), pods(name), flush=True)
         print("one server killed          ", load(port, small, 5, 30, kill(name)), pods(name), flush=True)
+        if not size.startswith("64"):
+            count = 12000 if size.startswith("256") else 5000
+            print(f"30 runs of {count:,} rows    ", burst(port, count), pods(name), flush=True)
         stored = call(port, "GET", "/api/v1/workflows?limit=50")
         print("workflows still there      ", len(stored if isinstance(stored, list) else stored["items"]), "| events:", sh("bash", "-c", f"kubectl get events | grep '{name}-' | grep -iE 'unhealthy|oom|backoff' | awk '{{$1=\"\"; print}}' | sort | uniq -c | head -4", ok=False), flush=True)
         k("delete", "deployment", name)
