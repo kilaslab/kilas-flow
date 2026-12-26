@@ -45,6 +45,9 @@ func (place *runPlace) leave(ctx context.Context) (back func()) {
 
 // goAway gives the place up to small runs, until leave's back or free.
 func (place *runPlace) goAway() {
+	if place == nil {
+		return
+	}
 	place.mu.Lock()
 	defer place.mu.Unlock()
 	if place.held {
