@@ -50,7 +50,11 @@
 		onBack?: () => void;
 	} = $props();
 
-	linkToHost(() => session, 'trace');
+	linkToHost(() => session, 'trace', undefined, () => {
+		if (execution.isError) void execution.refetch();
+		if (version.isError) void version.refetch();
+		if (nodeTypes.isError) void nodeTypes.refetch();
+	});
 
 	// Opened over the run list, the row that had focus is gone: the keyboard
 	// goes on from the way back. A trace the host opened takes no focus.

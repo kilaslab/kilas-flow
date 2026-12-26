@@ -78,6 +78,21 @@ describe('followRun', () => {
 		expect(said).toEqual([m.workflows_run_status({ status: 'running' }), m.workflows_run_no_answer(), m.workflows_run_no_answer(), m.workflows_run_succeeded()]);
 	});
 
+	it('goes on after the session was renewed in the middle of the run', async () => {
+		const answers: (() => unknown)[] = [
+			() => ({ status: 200, data: { id: 'ex_1', status: 'running' } }),
+			() => Promise.reject(new ApiError(401, 'the embed session has expired')),
+			() => Promise.reject(new ApiError(401, 'the embed session has expired')),
+			() => ({ status: 200, data: { id: 'ex_1', status: 'succeeded' } })
+		];
+		api.getExecution.mockImplementation(async () => answers.shift()!());
+		const said: string[] = [];
+		const following = followRun('ex_1', { current: () => true, onStatus: (text) => said.push(text) });
+		await vi.advanceTimersByTimeAsync(4100);
+		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
+		expect(said).toEqual([m.workflows_run_status({ status: 'running' }), m.workflows_run_succeeded()]);
+	});
+
 	it('gives up on a server that stays away, and at once on a run it may not read', async () => {
 		api.getExecution.mockRejectedValue(new ServerUnreachableError(new TypeError('Failed to fetch')));
 		const following = followRun('ex_1', { current: () => true });

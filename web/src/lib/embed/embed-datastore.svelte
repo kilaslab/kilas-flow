@@ -29,7 +29,8 @@
 	linkToHost(
 		() => session,
 		'datastore',
-		(command) => (isRefreshCommand(command) ? refresh(command.requestId) : null)
+		(command) => (isRefreshCommand(command) ? refresh(command.requestId) : null),
+		() => grid?.retryFailed()
 	);
 </script>
 
