@@ -79,37 +79,34 @@ func reusableOutputs(current, previous workflow.Document, runs []execution.NodeR
 	before := documentShape(previous)
 	now := documentShape(current)
 
-	// Whether a node and everything above it is as it was. Cyclic graphs are
-	// handled by assuming a node being visited is unchanged: a loop of
-	// unchanged nodes is unchanged.
-	steady := make(map[string]bool, len(current.Nodes))
-	visiting := make(map[string]bool, len(current.Nodes))
-	var unchanged func(nodeID string) bool
-	unchanged = func(nodeID string) bool {
-		if known, done := steady[nodeID]; done {
-			return known
+	// What is no longer as it was, and everything below it. Walked down from what
+	// changed, so a loop is reached whichever of its nodes comes first.
+	below := make(map[string][]string, len(current.Nodes))
+	for target, sources := range now.sources {
+		for _, source := range sources {
+			below[source] = append(below[source], target)
 		}
-		if visiting[nodeID] {
-			return true
+	}
+	changed := make(map[string]bool, len(current.Nodes))
+	var change func(nodeID string)
+	change = func(nodeID string) {
+		if changed[nodeID] {
+			return
 		}
-		visiting[nodeID] = true
-		result := now.nodes[nodeID] != "" && now.nodes[nodeID] == before.nodes[nodeID] &&
-			now.pins[nodeID] == before.pins[nodeID] && now.incoming[nodeID] == before.incoming[nodeID]
-		// A node pinned the same way in both documents emits its pin whatever
-		// feeds it, so the walk stops there.
-		if result && now.pins[nodeID] == "" {
-			// A start that gets another input is another start.
-			result = sameStart || !now.starts[nodeID]
-			for _, source := range now.sources[nodeID] {
-				if !unchanged(source) {
-					result = false
-					break
-				}
+		changed[nodeID] = true
+		for _, target := range below[nodeID] {
+			// A pinned node emits its pin whatever feeds it, so the walk stops there.
+			if now.pins[target] == "" {
+				change(target)
 			}
 		}
-		visiting[nodeID] = false
-		steady[nodeID] = result
-		return result
+	}
+	for nodeID, node := range now.nodes {
+		if node != before.nodes[nodeID] || now.pins[nodeID] != before.pins[nodeID] || now.incoming[nodeID] != before.incoming[nodeID] ||
+			// A start that gets another input is another start.
+			(now.starts[nodeID] && !sameStart && now.pins[nodeID] == "") {
+			change(nodeID)
+		}
 	}
 
 	rows := make(map[string][]execution.NodeRun, len(runs))
@@ -128,7 +125,7 @@ func reusableOutputs(current, previous workflow.Document, runs []execution.NodeR
 		if len(now.sources[node.ID]) == 0 && !sameStart {
 			continue
 		}
-		if !unchanged(node.ID) {
+		if changed[node.ID] {
 			continue
 		}
 		output, faithful := storedOutput(row[0].Output)
