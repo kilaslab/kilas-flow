@@ -138,6 +138,8 @@
 	} = $props();
 
 	const PAGE_SIZE = 50;
+	// The most conditions one filter may hold, and so the most rows one request deletes.
+	const MAX_FILTER_CONDITIONS = 100;
 	// The most rows read again in one go to put a change on screen.
 	const MAX_RELOADED_ROWS = DRAIN_PAGE_LIMIT;
 
@@ -216,7 +218,7 @@
 	let sortDirection = $state<'asc' | 'desc'>('asc');
 	let editingCell = $state<{ rowID: string; column: string } | null>(null);
 	let cellError = $state<string | null>(null);
-	/** A value the server refused after the reader had gone on to another cell. */
+	/** A value that was refused after the reader had gone on to another cell. */
 	let refused = $state.raw<{ key: string; draft: string; reason: string; text: string } | null>(null);
 	/** The cell whose value is on its way to the server. */
 	let savingCell = $state<string | null>(null);
@@ -481,6 +483,13 @@
 		void tick().then(() => gridElement?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(rowID, column))}"]`)?.focus());
 	}
 
+	const notSaved = (rowID: string, column: GridColumn, draft: string, reason: string) => ({
+		key: cellKey(rowID, column.name),
+		draft,
+		reason,
+		text: m.datastores_cell_not_saved({ column: titleOf(column), row: rowID, error: reason })
+	});
+
 	async function commitCellEdit(rowID: string, column: GridColumn, draft: string, stay: boolean) {
 		const key = cellKey(rowID, column.name);
 		// The field that closes loses focus as it goes, and leaving a field saves
@@ -494,6 +503,8 @@
 				const coerced = coerceValue(declaration.type, titleOf(declaration), draft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
+					// Left for another cell, what was typed waits there and says so.
+					if (!stay) refused = notSaved(rowID, column, draft, coerced.error);
 					return;
 				}
 				next = coerced.value;
@@ -527,7 +538,7 @@
 			}
 			// Another cell is open by now: the error is not that one's. It
 			// names its own cell, and what was typed waits there.
-			refused = { key, draft, reason: text, text: m.datastores_cell_not_saved({ column: titleOf(column), row: rowID, error: text }) };
+			refused = notSaved(rowID, column, draft, text);
 		} finally {
 			if (savingCell === key) savingCell = null;
 		}
@@ -800,27 +811,29 @@
 		if (targets.length === 0) return;
 		removingRows = true;
 		try {
-			const response = await deleteDatastoreRows(id, {
-				filter: {
-					type: 'or',
-					filters: targets.map((rowID) => ({
-						columnName: 'id',
-						condition: 'eq',
-						value: Number(rowID)
-					}))
-				}
-			});
-			if (response.status !== 200) throw new Error(m.datastores_error_row_delete_response());
+			for (let from = 0; from < targets.length; from += MAX_FILTER_CONDITIONS) {
+				const batch = targets.slice(from, from + MAX_FILTER_CONDITIONS);
+				const response = await deleteDatastoreRows(id, {
+					filter: {
+						type: 'or',
+						filters: batch.map((rowID) => ({
+							columnName: 'id',
+							condition: 'eq',
+							value: Number(rowID)
+						}))
+					}
+				});
+				if (response.status !== 200) throw new Error(m.datastores_error_row_delete_response());
+				onRowsChanged?.('deleted', batch.length);
+				// The rows go from what is loaded: the cursor Load more resumes from
+				// does not move when rows above it are gone.
+				const gone = new Set(batch);
+				rows = { ...rows, items: rows.items.filter((row) => !gone.has(String(row.id))) };
+				if (total !== null) total = Math.max(0, total - batch.length);
+			}
 			confirmingRows = false;
-			const count = targets.length;
-			toast.success(m.datastores_rows_deleted({ count }));
-			onRowsChanged?.('deleted', count);
-			// The rows go from what is loaded: the cursor Load more resumes from
-			// does not move when rows above it are gone.
-			const gone = new Set(targets);
-			rows = { ...rows, items: rows.items.filter((row) => !gone.has(String(row.id))) };
+			toast.success(m.datastores_rows_deleted({ count: targets.length }));
 			checkState = {};
-			if (total !== null) total = Math.max(0, total - count);
 			if (rows.items.length === 0 && canLoadMore(rows)) await load(id);
 		} catch (error) {
 			headerError = message(error);

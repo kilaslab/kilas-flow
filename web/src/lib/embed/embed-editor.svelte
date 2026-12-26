@@ -101,8 +101,6 @@
 	let activationIssues = $state<CanvasValidationIssue[]>([]);
 	let notices = $state<ActivationNoticeView[]>([]);
 	let newerRevision = $state<WorkflowResource | null>(null);
-	/** The draft the last save carried, kept for the overwrite answer. */
-	let pendingSave = $state<WorkflowDocumentInput | null>(null);
 	let pollingRun = 0;
 
 	/**
@@ -305,11 +303,8 @@
 		}
 	}
 
-	async function overwriteTheirs() {
-		if (!pendingSave) return;
-		saveConflict = false;
-		saveError = null;
-		await save(pendingSave, { force: true });
+	async function overwriteTheirs(draft: WorkflowDocumentInput) {
+		await save(draft, { force: true });
 	}
 
 	async function save(document: WorkflowDocumentInput, options: { force?: boolean } = {}) {
@@ -322,7 +317,6 @@
 		// Both are about the revision this save replaces.
 		activationIssues = [];
 		activationError = null;
-		pendingSave = document;
 		try {
 			const response = await updateWorkflow(currentWorkflow.id, {
 				...document,
@@ -330,6 +324,7 @@
 			});
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_save());
 			currentWorkflow = response.data;
+			newerRevision = null;
 			cacheWorkflow(queryClient, response.data);
 			notifyHost('workflow-saved', { revision: response.data.latestVersion.revision });
 		} catch (error) {
@@ -629,7 +624,7 @@
 			hostIssues={[...runIssues, ...activationIssues]}
 			onDirtyChange={onDirtyChanged}
 			onReloadConflict={() => void reloadTheirs()}
-			onOverwriteConflict={() => void overwriteTheirs()}
+			onOverwriteConflict={(draft) => void overwriteTheirs(draft)}
 			active={currentWorkflow.active}
 			notLive={hasUnpublishedChanges(currentWorkflow)}
 			{activating}

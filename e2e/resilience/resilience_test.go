@@ -89,20 +89,26 @@ func TestAnInstallationsPortsAreItsOwn(t *testing.T) {
 
 // An export may leave out what 0.1.0 wrote wrongly, and nothing beside it.
 func TestCompareKnowsWhatAnExportCorrects(t *testing.T) {
-	stop := func(setting string) object {
-		return object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock", "errorObject": setting}}}}}
+	export := func(parameters object) object {
+		return object{"workflow": object{"nodes": []any{object{"parameters": parameters}}}}
 	}
-	after := object{"workflow": object{"nodes": []any{object{"parameters": object{"errorMessage": "no stock"}}}}}
+	stop := func(setting string) object { return export(object{"errorMessage": "no stock", "errorObject": setting}) }
+	stopped := export(object{"errorMessage": "no stock"})
+	limited := export(object{"resume": "form", "options": object{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": 25.0, "limitUnit": "seconds"}})
+	moved := export(object{"resume": "form", "limitWaitTime": true, "limitType": "afterTimeInterval", "resumeAmount": 25.0, "resumeUnit": "seconds"})
 	for name, test := range map[string]struct {
-		where       string
-		before      object
-		differences int
+		where         string
+		before, after object
+		differences   int
 	}{
-		"our own setting": {"workflow Stop/export", stop("message"), 0},
-		"n8n's JSON":      {"workflow Stop/export", stop(`{"message":"no stock"}`), 1},
-		"not an export":   {"workflow Stop", stop("message"), 1},
+		"our own setting":       {"workflow Stop/export", stop("message"), stopped, 0},
+		"n8n's JSON":            {"workflow Stop/export", stop(`{"message":"no stock"}`), stopped, 1},
+		"not an export":         {"workflow Stop", stop("message"), stopped, 1},
+		"a limit moved":         {"workflow Wait/export", limited, moved, 0},
+		"a limit lost":          {"workflow Wait/export", limited, export(object{"resume": "form"}), 1},
+		"a limit, not exported": {"workflow Wait", limited, moved, 1},
 	} {
-		if found := compare(test.where, test.before, after); len(found) != test.differences {
+		if found := compare(test.where, test.before, test.after); len(found) != test.differences {
 			t.Errorf("%s: differences = %v, want %d", name, found, test.differences)
 		}
 	}
