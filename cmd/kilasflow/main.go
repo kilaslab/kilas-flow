@@ -2520,7 +2520,8 @@ func workflowEnvironment() map[string]string {
 // default they would land on stderr in a different shape from every other line,
 // which is exactly the line an operator would then fail to find.
 func newLogger(cfg config.Log) *slog.Logger {
-	opts := &slog.HandlerOptions{Level: parseLevel(cfg.Level)}
+	level, _ := parseLevel(cfg.Level)
+	opts := &slog.HandlerOptions{Level: level}
 
 	var handler slog.Handler
 	if cfg.Format == "json" {
@@ -2531,6 +2532,10 @@ func newLogger(cfg config.Log) *slog.Logger {
 
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
+	if _, known := parseLevel(cfg.Level); !known {
+		logger.Warn("log.level is not a level, so the server logs from info up",
+			"level", cfg.Level, "use", "debug, info, warn or error")
+	}
 	return logger
 }
 
@@ -2547,13 +2552,18 @@ func installBootLogger(out io.Writer) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(out, nil)))
 }
 
-func parseLevel(level string) slog.Level {
+// parseLevel reads log.level, and says whether it is one. Anything else is info:
+// a misspelled level must not keep a server from starting.
+func parseLevel(level string) (slog.Level, bool) {
+	if level == "" {
+		return slog.LevelInfo, true
+	}
 	var parsed slog.Level
 	if err := parsed.UnmarshalText([]byte(level)); err != nil {
-		return slog.LevelInfo
+		return slog.LevelInfo, false
 	}
 
-	return parsed
+	return parsed, true
 }
 
 // credentialLookup resolves a credential under one tenant, for edit-time option

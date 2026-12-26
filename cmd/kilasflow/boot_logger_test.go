@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/config"
 )
 
 func TestTheBootLoggerWritesTheSameTextLinesAsTheConfiguredOne(t *testing.T) {
@@ -26,5 +30,28 @@ func TestTheBootLoggerWritesTheSameTextLinesAsTheConfiguredOne(t *testing.T) {
 	}
 	if !strings.Contains(line, "key=outbound.allowed_private_endpoint") {
 		t.Errorf("boot warning = %q, want its attributes", line)
+	}
+}
+
+func TestALogLevelThatIsNoneIsSaid(t *testing.T) {
+	previous, stdout := slog.Default(), os.Stdout
+	t.Cleanup(func() { slog.SetDefault(previous); os.Stdout = stdout })
+
+	for level, warned := range map[string]bool{"": false, "debug": false, "WARN": false, "error": false, "verbose": true} {
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdout = writer
+		newLogger(config.Log{Level: level})
+		os.Stdout = stdout
+		_ = writer.Close()
+		said, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(said), "log.level is not a level") && strings.Contains(string(said), "level="+level); got != warned {
+			t.Errorf("log.level %q: the log says %q, want a warning: %v", level, said, warned)
+		}
 	}
 }
