@@ -770,6 +770,33 @@ func TestTheImapTriggerReadsMailInOtherCharsets(t *testing.T) {
 			mail:    "Subject: report\r\nContent-Type: text/plain; charset=Shift_JIS\r\n\r\n\x93\xfa\x96\x7b",
 			subject: "report", plain: "日本",
 		},
+		// Names some mail programs use for sets the web calls otherwise.
+		"cp932": {
+			mail:    "Subject: =?CP932?B?k/qWew==?=\r\nContent-Type: text/plain; charset=cp932\r\n\r\n\x93\xfa\x96\x7b",
+			subject: "日本", plain: "日本",
+		},
+		"cp936": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=CP936\r\n\r\n\xd6\xd0\xb9\xfa",
+			subject: "report", plain: "中国",
+		},
+		"cp949": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=cp949\r\n\r\n\xc7\xd1\xb1\xb9",
+			subject: "report", plain: "한국",
+		},
+		"cp950": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=cp950\r\n\r\n\xa4\xa4\xa4\xe5",
+			subject: "report", plain: "中文",
+		},
+		// Sets that are not read: the text stays as it came, with its address and
+		// its numbers, and is not one replacement character.
+		"iso-2022-kr": {
+			mail:    "Subject: =?iso-2022-kr?Q?=1B=24=29C=0EGQ19=0F_42?=\r\nContent-Type: text/plain; charset=iso-2022-kr\r\n\r\n\x1b$)C\x0eGQ19\x0f 42",
+			subject: "=?iso-2022-kr?Q?=1B=24=29C=0EGQ19=0F_42?=", plain: "\x1b$)C\x0eGQ19\x0f 42",
+		},
+		"hz-gb-2312": {
+			mail:    "Subject: report\r\nContent-Type: text/plain; charset=hz-gb-2312\r\n\r\n~{VP9z~} 42",
+			subject: "report", plain: "~{VP9z~} 42",
+		},
 		"no charset named": {
 			mail:    "Subject: report\r\nContent-Type: text/plain\r\n\r\ncaf\xe9",
 			subject: "report", plain: "café",

@@ -1085,7 +1085,7 @@ func headerValue(headers []emailHeader, name string) string {
 // decodeEmailHeader decodes RFC 2047 encoded words on a best-effort basis: an
 // undecodable value crosses as itself rather than costing the message.
 func decodeEmailHeader(value string) string {
-	decoder := mime.WordDecoder{CharsetReader: charset.NewReaderLabel}
+	decoder := mime.WordDecoder{CharsetReader: mailCharsetReader}
 	decoded, err := decoder.DecodeHeader(value)
 	if err != nil {
 		return value
@@ -1150,7 +1150,7 @@ func collectBodies(body []byte, contentType string, parameters map[string]string
 // Much mail is still in ISO-8859-1 or Windows-1252, and some of it does not say
 // so: bytes that are no UTF-8 are read as the latter, which is what they mostly
 // are. In a text that says it is UTF-8 they are a letter cut in half, and the
-// rest of it stays. A charset nobody knows leaves the text as it came.
+// rest of it stays. A charset nobody can read leaves the text as it came.
 func decodeText(body []byte, transferEncoding, label string) string {
 	decoded := decodeTransfer(body, transferEncoding)
 	if utf8.ValidString(decoded) && (label == "" || strings.EqualFold(label, "utf-8") || strings.EqualFold(label, "us-ascii")) {
@@ -1159,7 +1159,7 @@ func decodeText(body []byte, transferEncoding, label string) string {
 	if label == "" {
 		label = "windows-1252"
 	}
-	reader, err := charset.NewReaderLabel(label, strings.NewReader(decoded))
+	reader, err := mailCharsetReader(label, strings.NewReader(decoded))
 	if err != nil {
 		return decoded
 	}
@@ -1168,6 +1168,32 @@ func decodeText(body []byte, transferEncoding, label string) string {
 		return decoded
 	}
 	return string(text)
+}
+
+// mailCharsetNames are names mail programs give a character set that the web's
+// list, which charset reads, knows under another one.
+var mailCharsetNames = map[string]string{
+	"cp932":       "shift_jis",
+	"cp936":       "gbk",
+	"ms936":       "gbk",
+	"windows-936": "gbk",
+	"cp949":       "euc-kr",
+	"ms949":       "euc-kr",
+	"cp950":       "big5",
+}
+
+// mailCharsetReader reads a text in the character set a mail names. The web's
+// list has a few it refuses to read, such as ISO-2022-KR: it stands one
+// replacement character in for the whole text. That is an error here, so the
+// text is kept as it came.
+func mailCharsetReader(label string, input io.Reader) (io.Reader, error) {
+	if known, renamed := mailCharsetNames[strings.ToLower(strings.TrimSpace(label))]; renamed {
+		label = known
+	}
+	if _, name := charset.Lookup(label); name == "replacement" {
+		return nil, fmt.Errorf("unsupported charset: %q", label)
+	}
+	return charset.NewReaderLabel(label, input)
 }
 
 // splitMultipart divides a multipart body on its boundary, dropping the

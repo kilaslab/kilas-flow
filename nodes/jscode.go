@@ -117,6 +117,26 @@ type JSCodeExecutor struct {
 	disabled string
 }
 
+// tenantScripts refuses the script of a tenant that may not use Code
+// (JavaScript), whichever node it comes from.
+//
+// The compiler refuses such a node before a run starts (internal/node/scripts.go).
+// This stands in front of the engine itself, so a node that runs a script and
+// that the compiler could not tell does is refused too, and so is a script that
+// reached an agent some other way than from a Code Tool's own settings.
+type tenantScripts struct {
+	engine  jsrun.Engine
+	catalog workflow.Catalog
+}
+
+func (scripts tenantScripts) Run(ctx context.Context, task jsrun.Task) (jsrun.Result, error) {
+	catalog, narrowed := workflow.CatalogFor(scripts.catalog, task.Tenant).(workflow.RestrictedCatalog)
+	if narrowed && catalog.Restricted(JSCodeNodeType) {
+		return jsrun.Result{}, errors.New("JavaScript is not available to this workspace")
+	}
+	return scripts.engine.Run(ctx, task)
+}
+
 // defaultJSRunner is the runtime a caller that configures none gets, with
 // the shipped limits, in this process. One per process, since a runner
 // bounds concurrency across everything it runs. The server configures a
