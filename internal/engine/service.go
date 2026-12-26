@@ -2723,6 +2723,13 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
+		ctx := ctx
+		if seconds, set := settingNumber(document.Settings[ExecutionTimeoutSetting]); set && seconds != 0 {
+			// Within the caller's budget, which is all that bounds one that sets none.
+			budget, cancel := service.runBudget(ctx, document)
+			defer cancel()
+			ctx = budget
+		}
 		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
 	})
 	// What the caller is handed counts as the output of the node that called.
