@@ -1163,6 +1163,13 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 	})
 	if err != nil {
 		store.leases.failed(ctx, leaseUntil.Sub(now))
+		if found && ctx.Err() != nil {
+			// The server stops, and the claim may be stored all the same. Left so,
+			// the run would wait for its lease to run out.
+			back, cancel := context.WithTimeout(context.WithoutCancel(ctx), claimLookTimeout)
+			defer cancel()
+			_, _ = store.PutBack(back, TenantScope{ID: claimed.TenantID}, execution.Record{ID: claimed.ID, LeaseOwner: leaseOwner, Recovered: recovered})
+		}
 		return execution.Record{}, workflow.Document{}, false, err
 	}
 	store.leases.wrote(leaseUntil.Sub(now))
