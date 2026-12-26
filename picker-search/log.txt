@@ -1,0 +1,113 @@
+en "http" -> HTTP Request Calls an external HTTP API  | Respond to Webhook Matches “http respons | HTTP Request Tool Lets an AI Agent call  | API Endpoint Matches “http” · Serves thi
+en "email" -> Email Trigger (IMAP) Starts a workflow w | Gmail Trigger Matches “email” · Starts a | Send Email Sends an email over SMTP: tex | Gmail Matches “email” · Gets, sends and 
+en "surel" -> Use HTTP Request Calls an external HTTP 
+en "kirim email" -> Use HTTP Request Calls an external HTTP 
+en "formulir" -> Use HTTP Request Calls an external HTTP 
+en "tabel" -> Use HTTP Request Calls an external HTTP 
+en "jadwal" -> Use HTTP Request Calls an external HTTP 
+en "jika" -> Use HTTP Request Calls an external HTTP 
+en "if" -> IF Routes items to the true or false bra | Execute Sub-workflow Runs another of you | Database Transaction Saves everything th | Data table Matches “If exists” · Stores 
+en "cabang" -> Use HTTP Request Calls an external HTTP 
+en "tunggu" -> Use HTTP Request Calls an external HTTP 
+en "wait" -> Wait Pauses the workflow for a set time, | Form Page Adds a further page, or the en | Respond to Chat Matches “ask and wait” · | Send Email Sends an email over SMTP: tex
+en "loop" -> Loop Over Items Splits incoming items in | Human Review Matches “human in the loop”
+en "ulang" -> Use HTTP Request Calls an external HTTP 
+en "gabung" -> Use HTTP Request Calls an external HTTP 
+en "merge" -> Merge Combines several item streams.
+en "whatsapp" -> WhatsApp Business Cloud Sends WhatsApp m | WhatsApp Trigger Starts a workflow when  | WAHA Trigger Matches “whatsapp” · Starts | WAHA Matches “whatsapp” · WhatsApp throu
+en "wa" -> Wait Pauses the workflow for a set time, | Execute Sub-workflow Runs another of you | Form Page Adds a further page, or the en | WAHA WhatsApp through a self-hosted WAHA
+en "telegram" -> Telegram Send messages, media and chat a | Telegram Trigger Starts a workflow when  | Telegram Tool Lets an AI Agent send Tele
+en "kode" -> Use HTTP Request Calls an external HTTP 
+en "code" -> Code Runs Go code you write on the incom | Code (JavaScript) Runs JavaScript you wr | Code Tool Lets an AI Agent call JavaScri | Airtable Matches “no-code” · Creates, up
+en "python" -> Use HTTP Request Calls an external HTTP 
+en "excel" -> Microsoft Excel 365 Lists workbooks and  | Convert to File Matches “excel” · Turns  | Google Sheets Matches “excel” · Reads, a
+en "csv" -> Convert to File Matches “csv” · Turns it | Extract From File Matches “Extract from 
+en "google" -> Google Gemini Messages a Gemini model th | Embeddings Matches “embeddings google ge | Google Analytics Reads a Google Analytic | Google Drive Searches, downloads, moves 
+en "sheet" -> Google Sheets Reads, appends, updates, d | Google Sheets Trigger Starts a workflow  | Google Sheets Tool Lets an AI Agent look | Microsoft Excel 365 Matches “sheet” · Li
+en "chatgpt" -> OpenAI Matches “chatgpt” · Calls OpenAI  | OpenAI Chat Model Matches “chatgpt” · Su
+en "openai" -> OpenAI Calls OpenAI directly: message a  | Embeddings Matches “embeddings openai” · | Google Gemini Messages a Gemini model th | OpenAI Chat Model Supplies an OpenAI cha
+en "gemini" -> Google Gemini Messages a Gemini model th | Embeddings Matches “embeddings google ge
+en "claude" -> Anthropic Chat Model Matches “claude” · 
+en "webhook" -> Webhook Starts a workflow when another s | Respond to Webhook Sends the response ba | HTTP Request Matches “webhook out” · Cal | Discord Matches “webhook” · Sends a Disc
+en "filter" -> Filter Passes on only the items whose co | Execution Data Saves key/value pairs on  | Supabase Creates, reads, updates and del | Data table Stores rows in a KilasFlow da
+en "saring" -> Use HTTP Request Calls an external HTTP 
+en "urutkan" -> Use HTTP Request Calls an external HTTP 
+en "sort" -> Sort Reorders items by one or more field | Compare Datasets Compares two item strea | Reranker Cohere Matches “sort” · Reorder
+en "tanggal" -> Use HTTP Request Calls an external HTTP 
+en "date" -> Date & Time Reads, shifts, rounds, forma | Date & Time Tool Lets an AI Agent read t | Wait Pauses the workflow for a set time, | Google Analytics Reads a Google Analytic
+en "pdf" -> APITemplate.io Matches “pdf” · Generates | Extract From File Matches “pdf” · Extrac
+en "gambar" -> Use HTTP Request Calls an external HTTP 
+en "database" -> Database Transaction Saves everything th | Airtable Matches “database” · Creates, u | MySQL Matches “database” · Selects, inse | PostgreSQL Matches “database” · Selects,
+en "postgres" -> Postgres PGVector Store Inserts and retr | Supabase Vector Store Matches “postgrest | Vector Store Inserts, deletes and simila | PostgreSQL Selects, inserts, updates and
+en "mysql" -> MySQL Selects, inserts, updates and dele
+en "slack" -> Slack Posts, updates and searches Slack  | Slack Trigger Starts a workflow when Sla | Slack Tool Lets an AI Agent send, update
+en "notion" -> Notion Creates, reads, queries and updat
+en "xyzzy" -> Use HTTP Request Calls an external HTTP 
+en "HTTP " -> HTTP Request Calls an external HTTP API  | Respond to Webhook Matches “http respons | HTTP Request Tool Lets an AI Agent call  | API Endpoint Matches “http” · Serves thi
+en " http request" -> HTTP Request Calls an external HTTP API  | HTTP Request Tool Lets an AI Agent call  | Webhook Starts a workflow when another s | API Endpoint Serves this workflow as one
+en "htp" -> Use HTTP Request Calls an external HTTP 
+en "set" -> Set Adds or replaces fields on every inc | Wait Pauses the workflow for a set time, | Read/Write Files from Disk Reads files f | Schedule Starts a workflow on a schedule
+en "edit fields" -> Set Matches “edit fields” · Adds or repl
+en "catatan" -> Use HTTP Request Calls an external HTTP 
+en "error" -> Error Trigger Starts an error workflow w | Stop and Error Stops the workflow and fa
+en "galat" -> Use HTTP Request Calls an external HTTP 
+en "subworkflow" -> Execute Sub-workflow Matches “subworkflo | When Executed by Another Workflow Matche | Workflow Tool Matches “subworkflow” · Le
+en "ai" -> AI Agent Runs a model with optional memo | Google Gemini Matches “google ai” · Mess | Basic LLM Chain Prompts a language model | Chat Memory Manager Reads, adds or delet
+en "agen" -> AI Agent Runs a model with optional memo | AI Agent Tool An agent that another AI A | Simple Memory Lets an AI Agent remember  | Airtable Tool Lets an AI Agent search, r
+id "http" -> HTTP Request Memanggil API lewat HTTP da | Respond to Webhook Cocok dengan “http re | HTTP Request Tool Lets an AI Agent call  | API Endpoint Cocok dengan “http” · Serve
+id "email" -> Email Trigger (IMAP) Starts a workflow w | Gmail Trigger Cocok dengan “email” · Sta | Send Email Sends an email over SMTP: tex | Gmail Cocok dengan “email” · Gets, sends
+id "surel" -> Gmail Cocok dengan “surel” · Gets, sends | Send Email Cocok dengan “surel” · Sends  | Email Trigger (IMAP) Cocok dengan “surel | Gmail Trigger Cocok dengan “surel” · Sta
+id "kirim email" -> Gmail Cocok dengan “kirim email” · Gets, | Send Email Cocok dengan “kirim email” · 
+id "formulir" -> Form Page Cocok dengan “formulir” · Adds | Form Cocok dengan “Formulir” · Menampilk
+id "tabel" -> Data table Cocok dengan “Tabel data” · M | Data table Tool Cocok dengan “tabel” · L | Summarize Mengelompokkan item dan mering
+id "jadwal" -> Schedule Cocok dengan “Jadwal” · Memulai
+id "jika" -> IF Cocok dengan “Jika” · Mengirim item k
+id "if" -> IF Mengirim item ke jalur ya atau tidak. | Database Transaction Saves everything th
+id "cabang" -> Gunakan HTTP Request Memanggil API lewat
+id "tunggu" -> Wait Cocok dengan “Tunggu” · Menghentika
+id "wait" -> Wait Menghentikan otomasi sementara, sel | Form Page Adds a further page, or the en | Respond to Chat Cocok dengan “ask and wa | Send Email Sends an email over SMTP: tex
+id "loop" -> Loop Over Items Membagi item jadi bebera | Human Review Cocok dengan “human in the 
+id "ulang" -> Loop Over Items Cocok dengan “Ulangi per
+id "gabung" -> Merge Cocok dengan “Gabungkan” · Menggab | Aggregate Cocok dengan “gabung” · Mengum
+id "merge" -> Merge Menggabungkan beberapa jalur item.
+id "whatsapp" -> WhatsApp Business Cloud Sends WhatsApp m | WhatsApp Trigger Starts a workflow when  | WAHA Trigger Cocok dengan “whatsapp” · S | WAHA Cocok dengan “whatsapp” · WhatsApp 
+id "wa" -> Wait Menghentikan otomasi sementara, sel | Form Page Adds a further page, or the en | WAHA WhatsApp through a self-hosted WAHA | Telegram Cocok dengan “Send and Wait for
+id "telegram" -> Telegram Send messages, media and chat a | Telegram Trigger Starts a workflow when  | Telegram Tool Lets an AI Agent send Tele
+id "kode" -> Code (JavaScript) Cocok dengan “Kode (Ja | Sort Mengurutkan item dari satu field at
+id "code" -> Code Runs Go code you write on the incom | Code (JavaScript) Menjalankan JavaScript | Code Tool Lets an AI Agent call JavaScri | Airtable Cocok dengan “no-code” · Create
+id "python" -> Gunakan HTTP Request Memanggil API lewat
+id "excel" -> Microsoft Excel 365 Lists workbooks and  | Convert to File Cocok dengan “excel” · T | Google Sheets Cocok dengan “excel” · Rea
+id "csv" -> Convert to File Cocok dengan “csv” · Tur | Extract From File Cocok dengan “Extract 
+id "google" -> Google Gemini Messages a Gemini model th | Embeddings Cocok dengan “embeddings goog | Google Analytics Reads a Google Analytic | Google Drive Searches, downloads, moves 
+id "sheet" -> Google Sheets Reads, appends, updates, d | Google Sheets Trigger Starts a workflow  | Google Sheets Tool Lets an AI Agent look | Microsoft Excel 365 Cocok dengan “sheet”
+id "chatgpt" -> OpenAI Cocok dengan “chatgpt” · Calls Op | OpenAI Chat Model Cocok dengan “chatgpt”
+id "openai" -> OpenAI Calls OpenAI directly: message a  | Embeddings Cocok dengan “embeddings open | Google Gemini Messages a Gemini model th | OpenAI Chat Model Supplies an OpenAI cha
+id "gemini" -> Google Gemini Messages a Gemini model th | Embeddings Cocok dengan “embeddings goog
+id "claude" -> Anthropic Chat Model Cocok dengan “claud
+id "webhook" -> Webhook Memulai otomasi saat layanan lai | Respond to Webhook Mengirim jawaban ke y | HTTP Request Cocok dengan “webhook out”  | Discord Cocok dengan “webhook” · Mengiri
+id "filter" -> Filter Hanya meneruskan item yang cocok  | Execution Data Saves key/value pairs on  | Supabase Creates, reads, updates and del | Supabase Tool Lets an AI Agent create, r
+id "saring" -> Filter Cocok dengan “saring” · Hanya men
+id "urutkan" -> Sort Cocok dengan “Urutkan” · Mengurutka
+id "sort" -> Sort Mengurutkan item dari satu field at | Compare Datasets Compares two item strea | Reranker Cohere Cocok dengan “sort” · Re
+id "tanggal" -> Date & Time Cocok dengan “Tanggal & wakt | Wait Menghentikan otomasi sementara, sel
+id "date" -> Date & Time Membaca, menggeser, membulat | Date & Time Tool Lets an AI Agent read t | Google Analytics Reads a Google Analytic
+id "pdf" -> APITemplate.io Cocok dengan “pdf” · Gene | Extract From File Cocok dengan “pdf” · E
+id "gambar" -> Edit Image Cocok dengan “gambar” · Resiz
+id "database" -> Database Transaction Saves everything th | Airtable Cocok dengan “database” · Creat | MySQL Cocok dengan “database” · Selects, | PostgreSQL Cocok dengan “database” · Sel
+id "postgres" -> Postgres PGVector Store Inserts and retr | Supabase Vector Store Cocok dengan “post | Vector Store Inserts, deletes and simila | PostgreSQL Selects, inserts, updates and
+id "mysql" -> MySQL Selects, inserts, updates and dele
+id "slack" -> Slack Posts, updates and searches Slack  | Slack Trigger Starts a workflow when Sla | Slack Tool Lets an AI Agent send, update
+id "notion" -> Notion Creates, reads, queries and updat
+id "xyzzy" -> Gunakan HTTP Request Memanggil API lewat
+id "HTTP " -> HTTP Request Memanggil API lewat HTTP da | Respond to Webhook Cocok dengan “http re | HTTP Request Tool Lets an AI Agent call  | API Endpoint Cocok dengan “http” · Serve
+id " http request" -> HTTP Request Memanggil API lewat HTTP da | HTTP Request Tool Lets an AI Agent call  | API Endpoint Serves this workflow as one | Webhook Memulai otomasi saat layanan lai
+id "htp" -> Gunakan HTTP Request Memanggil API lewat
+id "set" -> Set Menambah atau mengganti field di tia | Schedule Cocok dengan “setiap hari” · Me | Human Review Cocok dengan “setujui” · As | Data table Tool Lets an AI Agent read an
+id "edit fields" -> Set Cocok dengan “edit fields” · Menamba
+id "catatan" -> Sticky Note Cocok dengan “Catatan” · Cat | Remove Duplicates Cocok dengan “Kosongka
+id "error" -> Error Trigger Memulai otomasi ini saat o | Stop and Error Menghentikan otomasi dan 
+id "galat" -> Gunakan HTTP Request Memanggil API lewat
+id "subworkflow" -> Execute Sub-workflow Cocok dengan “subwo | When Executed by Another Workflow Cocok  | Workflow Tool Cocok dengan “subworkflow”
+id "ai" -> AI Agent Runs a model with optional memo | Google Gemini Cocok dengan “google ai” · | Basic LLM Chain Prompts a language model | Chat Memory Manager Reads, adds or delet
+id "agen" -> AI Agent Runs a model with optional memo | AI Agent Tool An agent that another AI A | Simple Memory Lets an AI Agent remember  | Airtable Tool Lets an AI Agent search, r
+errors: 0

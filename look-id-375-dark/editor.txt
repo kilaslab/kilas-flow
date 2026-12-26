@@ -1,0 +1,23 @@
+Langsung ke isi
+Otomasi
+Order baru dari formulir
+Editor
+Run
+Nonaktif
+Semua perubahan tersimpan
+
+Manual Trigger
+
+Call API
+
+GET https://example.com
+
+Check
+
+ya
+tidak
+
+Fields
+
+Svelte Flow
+Jalankan otomasi

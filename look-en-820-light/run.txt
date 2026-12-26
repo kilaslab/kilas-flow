@@ -1,0 +1,32 @@
+Skip to content
+Executions
+/
+Runs
+All executions
+Runs
+Succeeded
+Started
+Dec 26, 09:07:38 PM
+Duration
+5 ms
+Trigger
+Manual
+Open workflow
+exec_01a2b2ad-b7c9-7c6a-bd04-e45771344d72
+Debug in editor
+Retry
+Delete
+1 item
+1
+
+Manual Trigger
+
+1
+
+After
+
+Svelte Flow
+
+Read-only replay
+
+Select a node on the canvas to inspect the data it received and produced.

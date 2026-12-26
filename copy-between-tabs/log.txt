@@ -1,10 +1,10 @@
 note: Copied 4 nodes.     
 note: Pasted 4 nodes.     
 ok   the pasted nodes are selected: 4 selected
-Manual Trigger {"x":48,"y":48} | Shape {"x":196,"y":48} | Manual Trigger1 {"x":-4,"y":204} | Shape1 {"x":144,"y":204} | Use {"x":292,"y":204} | Sticky Note {"x":-52,"y":356}
+Manual Trigger {"x":0,"y":0} | Shape {"x":240,"y":0} | Manual Trigger1 {"x":-120,"y":172} | Shape1 {"x":120,"y":172} | Use {"x":360,"y":172} | Sticky Note {"x":-120,"y":372}
 ok   six nodes and three wires: [6,3]
 BAD  references follow the copy: ["Shape1",{"assignments":{"assignments":[{"id":"1","name":"y","type":"string","value":{"mode":"expression","value":"{{ $('Shape').item.json.x }}-{{ $node['Shape'].json.x }}"}}]}}]
 ok   names are unique
 ok   Delete right after a paste removes the pasted nodes only: ["Manual Trigger","Shape"]
-ok   two pastes do not lie on each other: ["{\"x\":48,\"y\":48}","{\"x\":196,\"y\":48}","{\"x\":-2,\"y\":244}","{\"x\":146,\"y\":244}","{\"x\":294,\"y\":244}","{\"x\":-50,\"y\":396}","{\"x\":-2,\"y\":516}","{\"x\":146,\"y\":516}","{\"x\":294,\"y\":516}","{\"x\":-50,\"y\":668}"]
+ok   two pastes do not lie on each other: ["{\"x\":0,\"y\":0}","{\"x\":240,\"y\":0}","{\"x\":-120,\"y\":172}","{\"x\":120,\"y\":172}","{\"x\":360,\"y\":172}","{\"x\":-120,\"y\":372}","{\"x\":-120,\"y\":580}","{\"x\":120,\"y\":580}","{\"x\":360,\"y\":580}","{\"x\":-120,\"y\":780}"]
 errors: 0

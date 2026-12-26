@@ -1,0 +1,14 @@
+Langsung ke isi
+K
+Bahasa Indonesia
+Order baru dari formulir
+Editor
+Run
+Tampilkan
+Semua status
+Muat ulang otomatis
+Belum ada run
+
+Jalankan otomasi di editor, atau biarkan trigger-nya memulai, dan setiap run muncul di sini.
+
+Buka editor

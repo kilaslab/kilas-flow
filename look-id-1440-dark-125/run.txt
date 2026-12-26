@@ -1,0 +1,46 @@
+Langsung ke isi
+K
+KilasFlow
+Ringkasan
+Otomasi
+Run
+Jadwal
+Credential
+Tabel data
+API
+Pengaturan
+Bantuan
+Tema
+Gelap
+Bahasa Indonesia
+Run
+/
+Runs
+Semua run
+Runs
+Berhasil
+Dimulai
+26 Des, 21.08.03
+Durasi
+15 ms
+Trigger
+Manual
+Buka otomasi
+exec_01a2b2ae-17df-70b0-849f-6184602c88ac
+Debug di editor
+Coba lagi
+Hapus
+1 item
+1
+
+Manual Trigger
+
+1
+
+After
+
+Svelte Flow
+
+Rekaman run, hanya bisa dilihat
+
+Pilih node di kanvas untuk memeriksa data yang diterima dan dihasilkannya.

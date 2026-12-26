@@ -1,0 +1,26 @@
+Skip to content
+Executions
+Executions
+
+Every run your workspace has recorded, newest first. Open one to replay its graph.
+
+Auto-refresh
+Refresh
+Status
+All statuses
+Workflow
+Started from
+Started until
+Custom data
+
+Showing the only execution.
+
+Workflow executions, newest first
+	Status	Workflow	Started	Duration	Trigger	
+Actions
+
+
+	
+Succeeded	
+Runs
+	Today, 9:07 PM	4 ms	Manual	

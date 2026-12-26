@@ -1,0 +1,28 @@
+Langsung ke isi
+K
+Bahasa Indonesia
+Order baru dari formulir
+Tambah langkah
+Simpan
+Uji coba
+Jalankan
+Editor
+Run
+Nonaktif
+Semua perubahan tersimpan
+
+Manual Trigger
+
+Call API
+
+GET https://example.com
+
+Check
+
+ya
+tidak
+
+Fields
+
+Svelte Flow
+Jalankan otomasi

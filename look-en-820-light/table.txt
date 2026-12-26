@@ -1,0 +1,32 @@
+Skip to content
+Data tables
+/
+Pelanggan
+Data tables
+Pelanggan
+
+1 column
+
+Import
+Export
+Create REST API
+Add row
+Add column
+Search rows
+Filter
+
+1 of 1 row
+
+Rows in Pelanggan
+	
+id
+	
+nama
+· string
+	
+createdAt
+	
+updatedAt
+
+
+	1	Rina	Dec 26, 09:07:38 PM	Dec 26, 09:07:38 PM

@@ -1,0 +1,23 @@
+Langsung ke isi
+K
+KilasFlow
+Ringkasan
+Otomasi
+Run
+Jadwal
+Credential
+Tabel data
+API
+Pengaturan
+Bantuan
+Tema
+Gelap
+Bahasa Indonesia
+Tabel data
+Tabel data
+
+Tabel terstruktur yang dapat dibaca dan ditulis oleh otomasi Anda, di samping otomasi dan credential yang memakainya.
+
+Tabel data baru
+Pelanggan
+1 kolom

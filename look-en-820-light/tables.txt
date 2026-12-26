@@ -1,0 +1,9 @@
+Skip to content
+Data tables
+Data tables
+
+Structured tables your workflows can read and write, beside the workflows and credentials that use them.
+
+New data table
+Pelanggan
+1 column

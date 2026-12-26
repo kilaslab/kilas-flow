@@ -1,0 +1,26 @@
+Skip to content
+Workflows
+Order baru dari formulir
+Add step
+Save
+Execute
+Editor
+Executions
+Inactive
+All changes saved
+
+Manual Trigger
+
+Call API
+
+GET https://example.com
+
+Check
+
+true
+false
+
+Fields
+
+Svelte Flow
+Execute workflow

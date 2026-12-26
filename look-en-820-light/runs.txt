@@ -1,0 +1,13 @@
+Skip to content
+Workflows
+Order baru dari formulir
+Editor
+Executions
+Show
+All statuses
+Auto-refresh
+No executions yet
+
+Run the workflow in the editor, or let its trigger start it, and every run shows up here.
+
+Open editor

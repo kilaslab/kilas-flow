@@ -1,0 +1,29 @@
+Nama node
+
+Set
+
+Parameter
+Pengaturan
+Mode
+Fixed
+Expression
+Isi satu per satu
+Field yang diisi*
+Fixed
+Expression
+Teks
+nilai
+Fixed
+Expression
+Tambah field
+Field masuk yang ikut
+Fixed
+Expression
+Semua field
+Gandakan item
+Pilihan lain
++ Tambah opsi
+
+Menambah atau mengganti field di tiap item masuk.
+
+kilasflow.set@1

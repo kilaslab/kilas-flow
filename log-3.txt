@@ -1,8 +1,7 @@
 
-Running 4 tests using 3 workers, shard 3 of 4
+Running 3 tests using 3 workers, shard 3 of 8
 
-[1/4] sweep/hunt.ts:160:2 › two-tabs-save
-[2/4] sweep/hunt.ts:160:2 › old-answer-arrives-after-a-save
-[3/4] sweep/hunt.ts:160:2 › api-changes-it-meanwhile
-[4/4] sweep/hunt.ts:160:2 › leave-with-unsaved
-  4 passed (12.7s)
+[1/3] sweep/hunt.ts:160:2 › expression-copy-zoom-1
+[2/3] sweep/hunt.ts:160:2 › duplicate-cut-paste
+[3/3] sweep/hunt.ts:160:2 › paste-odd-things
+  3 passed (20.1s)

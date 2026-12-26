@@ -1,0 +1,23 @@
+Nama node
+
+IF
+
+Parameter
+Pengaturan
+Kondisi*
+Fixed
+Expression
+Cocok kalau
+Semua kondisi terpenuhi
+Kondisi 1
+Fixed
+Expression
+Teks
+sama dengan
+Fixed
+Expression
+Tambah kondisi
+
+Mengirim item ke jalur ya atau tidak.
+
+kilasflow.if@1

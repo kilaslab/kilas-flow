@@ -1,6 +1,6 @@
 moved on screen by 100
 BAD  arrow keys on a box selection are saved: {"screen":100,"enabled":false,"before":{"x":800,"y":0},"after":{"x":800,"y":0}}
-ok   dragging the selection box is saved: [{"x":800,"y":0},{"x":516,"y":166}]
-BAD  delete on a box selection: ["Alpha","Beta","Gamma"]
+ok   dragging the selection box is saved: [{"x":800,"y":0},{"x":746,"y":154}]
+ok   delete on a box selection: ["Manual Trigger","Call API","Route","Alpha","Sticky Note"]
 ok   undo brings both back: ["Manual Trigger","Call API","Route","Alpha","Beta","Gamma","Sticky Note"]
 errors: 0

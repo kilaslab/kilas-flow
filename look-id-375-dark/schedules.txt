@@ -1,0 +1,15 @@
+Langsung ke isi
+Jadwal
+Jadwal
+
+Jalankan otomasi yang aktif pada cron expression. Waktu run di bawah ditampilkan dalam waktu lokal Anda.
+
+Jadwal baru
+
+Runs
+
+0 9 * * 1 UTC · Berikutnya Sen, 28 Des, 16.00 WIB · Terakhir —
+
+Otomasi ini belum diaktifkan, jadi jadwal ini tidak akan berjalan sampai otomasi tersebut diaktifkan.
+
+Aktif
