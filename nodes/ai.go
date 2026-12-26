@@ -1746,17 +1746,22 @@ type agentStep struct {
 // The parser's synthetic format tool is left out: it is how a run ends, not a
 // step of it.
 func agentSteps(messages []ai.Message) []agentStep {
-	observations := map[string]string{}
-	for _, message := range messages {
-		if message.Role == ai.RoleTool {
-			observations[message.ToolCallID] = message.Content
-		}
-	}
-	steps := make([]agentStep, 0, len(observations))
-	for _, message := range messages {
+	steps := []agentStep{}
+	for index, message := range messages {
 		if message.Role != ai.RoleAssistant {
 			continue
 		}
+		// The answers follow the turn that asked. A server may number its
+		// calls anew on every turn, so an id is looked for no further than
+		// that, and an answer is used once.
+		answers := messages[index+1:]
+		for end, answer := range answers {
+			if answer.Role != ai.RoleTool {
+				answers = answers[:end]
+				break
+			}
+		}
+		answered := make([]bool, len(answers))
 		for _, call := range message.ToolCalls {
 			if call.Name == ai.FormatFinalJSONResponse {
 				continue
@@ -1768,12 +1773,19 @@ func agentSteps(messages []ai.Message) []agentStep {
 					input = decoded
 				}
 			}
+			observation := ""
+			for position, answer := range answers {
+				if !answered[position] && answer.ToolCallID == call.ID {
+					observation, answered[position] = answer.Content, true
+					break
+				}
+			}
 			steps = append(steps, agentStep{
 				Action: map[string]any{
 					"tool": call.Name, "toolInput": input, "toolCallId": call.ID,
 					"log": call.Name, "messageLog": message.Content,
 				},
-				Observation: observations[call.ID],
+				Observation: observation,
 			})
 		}
 	}
