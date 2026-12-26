@@ -51,8 +51,9 @@ func (service *Service) shareFiles(tenantID, from, to string, items []workflow.I
 
 // startWithFiles gives an execution the files on items before start stores it, since a
 // worker may take it at once. What a failed start leaves behind is swept later (see
-// package chatfiles): the failure may be one after the execution was stored.
-func (service *Service) startWithFiles(tenantID, from, to string, items []workflow.Item, start func() error) error {
+// package chatfiles): the failure may be one after the execution was stored. Files that
+// could not all be handed over go at once, unless to may be an execution from before.
+func (service *Service) startWithFiles(tenantID, from, to string, mayExist bool, items []workflow.Item, start func() error) error {
 	has := false
 	for _, item := range items {
 		has = has || len(item.Binary) > 0
@@ -65,6 +66,9 @@ func (service *Service) startWithFiles(tenantID, from, to string, items []workfl
 		return fmt.Errorf("hand over the files: %w", err)
 	}
 	if err := service.shareFiles(tenantID, from, to, items); err != nil {
+		if !mayExist && service.binaries.DeleteExecution(scope) == nil {
+			_ = service.binaries.Release(scope)
+		}
 		return err
 	}
 	if err := start(); err != nil {

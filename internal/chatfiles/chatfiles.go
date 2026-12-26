@@ -140,12 +140,15 @@ func itemReference(stored workflow.BinaryRef, property string, item int) map[str
 }
 
 // OfItems names the files on the items one workflow hands to another, for the called
-// one's input under RequestKey.
+// one's input under RequestKey. One without a name or an ID, which a script can make,
+// is none that the called workflow could read.
 func OfItems(items []workflow.Item) []any {
 	var entries []any
 	for index, item := range items {
 		for _, property := range slices.Sorted(maps.Keys(item.Binary)) {
-			entries = append(entries, itemReference(item.Binary[property], property, index))
+			if file := item.Binary[property]; property != "" && file.ID != "" {
+				entries = append(entries, itemReference(file, property, index))
+			}
 		}
 	}
 	return entries

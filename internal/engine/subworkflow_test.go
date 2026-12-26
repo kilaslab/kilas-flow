@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -668,6 +670,80 @@ func TestABackgroundCallWithNewFilesStartsNothingNew(t *testing.T) {
 	}
 	if len(started) != 2 {
 		t.Errorf("three calls, two of them the same, started %d runs, want 2", len(started))
+	}
+}
+
+// A file that has no name or no ID, as a script or a pinned item can have it, is left
+// out. The call still runs.
+func TestACallLeavesOutWhatIsNoFile(t *testing.T) {
+	files, err := binary.NewFileStore(t.TempDir(), 1<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	setup := newCompositionWithFiles(t, map[string]engine.ExecutorFunc{
+		"test.make": func(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			file, err := request.Binaries.Put("a.txt", "text/plain", strings.NewReader("a"))
+			return workflow.NodeOutput{{{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"": file, "data": file, "pinned": {FileName: "b.txt"}}}}}, err
+		},
+		"test.read": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			got = append(got, slices.Sorted(maps.Keys(input["main"][0].Binary))...)
+			return workflow.NodeOutput{input["main"]}, nil
+		},
+	}, files)
+	child := subworkflow("Reads files", "")
+	child.Nodes[1] = workflow.Node{ID: "set", Name: "Read", Type: "test.read", TypeVersion: workflow.V(1)}
+	parent := caller("Hands files over", setup.activate(t, setup.tenant, child), nil)
+	parent.Nodes = append(parent.Nodes, workflow.Node{ID: "make", Name: "Make", Type: "test.make", TypeVersion: workflow.V(1)})
+	parent.Connections = []workflow.Connection{mainEdge("c1", "manual", "main", "make"), mainEdge("c2", "make", "main", "call")}
+	if record := setup.runManual(t, setup.activate(t, setup.tenant, parent), `{}`); record.Status != execution.StatusSucceeded {
+		t.Fatalf("the caller %s: %s", record.Status, record.Error)
+	}
+	if !slices.Equal(got, []string{"data"}) {
+		t.Errorf("the called workflow has the files %q, want only data", got)
+	}
+}
+
+// sharesOne is a store with room for one more file.
+type sharesOne struct {
+	binary.Store
+	shared int
+}
+
+func (store *sharesOne) Share(from binary.Scope, id string, to binary.Scope) error {
+	if store.shared++; store.shared > 1 {
+		return syscall.ENOSPC
+	}
+	return store.Store.Share(from, id, to)
+}
+
+// Files that could not all be handed over are deleted at once, unless the run may be one
+// that a call before this one started.
+func TestACallThatCannotHandOverItsFilesKeepsNone(t *testing.T) {
+	for _, detach := range []bool{false, true} {
+		files, err := binary.NewFileStore(t.TempDir(), 1<<10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		setup := newCompositionWithFiles(t, nil, &sharesOne{Store: files})
+		child := setup.activate(t, setup.tenant, subworkflow("Child", "stamped"))
+		items := []workflow.Item{{JSON: map[string]any{}}, {JSON: map[string]any{}}}
+		for index := range items {
+			file, err := files.Put(binary.Scope{TenantID: setup.tenant.ID, ExecutionID: "exec_caller"}, "a.txt", "text/plain", strings.NewReader("a"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			items[index].Binary = map[string]workflow.BinaryRef{"data": file}
+		}
+		_, err = setup.service.InvokeWorkflow(context.Background(), engine.ExecutionContext{ID: "exec_caller", TenantID: setup.tenant.ID, WorkflowID: "wf_caller"},
+			engine.WorkflowCall{WorkflowID: child, Wait: !detach, Detach: detach, Key: "call/0/0", Items: items})
+		if !errors.Is(err, syscall.ENOSPC) {
+			t.Fatalf("the call = %v, want that the disk is full", err)
+		}
+		held, err := files.Held(time.Now().Add(time.Hour))
+		if err != nil || len(held) > 0 != detach {
+			t.Errorf("in the background %v: left for the sweep %v, %v", detach, held, err)
+		}
 	}
 }
 

@@ -2698,7 +2698,7 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
 	var record execution.Record
 	var document workflow.Document
-	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, call.Items, func() (err error) {
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, false, call.Items, func() (err error) {
 		record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
 			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
 			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
@@ -2810,7 +2810,7 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, call.Items, func() error {
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, true, call.Items, func() error {
 		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
 			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
 				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
