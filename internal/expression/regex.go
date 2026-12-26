@@ -45,6 +45,9 @@ func (e *evaluator) newPattern(expression newPatternNode) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := oneOrTwo.checkLeast("RegExp", len(args)); err != nil {
+		return nil, err
+	}
 	source, flags := "", ""
 	if from, isPattern := args[0].(*pattern); isPattern {
 		source, flags = from.source, from.flags

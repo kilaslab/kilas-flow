@@ -385,9 +385,10 @@ func registerJSDates() {
 			if err != nil {
 				return nil, err
 			}
-			given := make([]float64, len(args))
-			for index, argument := range args {
-				if given[index], err = e.number(argument); err != nil {
+			// A spread may hand over more than it reads.
+			given := make([]float64, min(len(args), bounds.max))
+			for index := range given {
+				if given[index], err = e.number(args[index]); err != nil {
 					return nil, err
 				}
 			}

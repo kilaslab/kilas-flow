@@ -21,10 +21,21 @@ import (
 // which is what JavaScript's own variadic methods allow.
 type arity struct{ min, max int }
 
-func (bounds arity) check(name string, count int) error {
-	switch {
-	case count < bounds.min:
+// checkLeast refuses a call with too few arguments. The parser counts them as they
+// are written, and `f(...list)` hands over as many as the list has. More than a
+// function reads do no harm.
+func (bounds arity) checkLeast(name string, count int) error {
+	if count < bounds.min {
 		return fmt.Errorf("%s() takes at least %d argument(s), got %d", name, bounds.min, count)
+	}
+	return nil
+}
+
+func (bounds arity) check(name string, count int) error {
+	if err := bounds.checkLeast(name, count); err != nil {
+		return err
+	}
+	switch {
 	case bounds.max >= 0 && count > bounds.max:
 		return fmt.Errorf("%s() takes at most %d argument(s), got %d", name, bounds.max, count)
 	default:

@@ -261,6 +261,26 @@ func TestTheItemStaysAsItIs(t *testing.T) {
 	}
 }
 
+// How many arguments a spread hands over is known only when it runs.
+func TestASpreadWithTooFewArgumentsIsAnError(t *testing.T) {
+	t.Parallel()
+	refuses(t, expression.Context{}, map[string]string{
+		"[1].some(...[])":             "some() takes at least 1 argument",
+		"parseInt(...[])":             "parseInt() takes at least 1 argument",
+		"JSON.stringify(...[])":       "stringify() takes at least 1 argument",
+		"'a'.replace('a', ...[])":     "replace() takes at least 2 argument",
+		"new Date().setMonth(...[])":  "setMonth() takes at least 1 argument",
+		"[Object].map(o => o.keys())": "keys() takes at least 1 argument",
+		"new RegExp(...[]).test('a')": "RegExp() takes at least 1 argument",
+		"new Set(...[1, 2]).size":     "only meaningful inside a function call",
+	})
+	answers(t, expression.Context{}, map[string]string{
+		"'5'.padStart(...[3, '0', 'x'])":            `"005"`,
+		"Math.max(...[])":                           `null`,
+		"new Date(0).setMilliseconds(...[1, 2, 3])": `1`,
+	})
+}
+
 func TestTooManyNamesAreRefused(t *testing.T) {
 	t.Parallel()
 	names := "a" + strings.Repeat(", a", 1_000)

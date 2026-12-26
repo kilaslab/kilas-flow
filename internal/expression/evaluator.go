@@ -627,6 +627,9 @@ func (e *evaluator) call(expression callNode) (any, error) {
 		return e.method(target.name, receiver, values)
 	case identNode:
 		function, err := globalFunction(target.name)
+		if err == nil {
+			err = function.bounds.checkLeast(target.name, len(values))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -771,6 +774,9 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	// of a namespace object rather than methods of a value.
 	if namespace, ok := receiver.(namespaceValue); ok {
 		function, err := namespace.function(name)
+		if err == nil {
+			err = function.bounds.checkLeast(name, len(args))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -779,6 +785,9 @@ func (e *evaluator) method(name string, receiver any, args []any) (any, error) {
 	entry, found := methods[name]
 	if !found {
 		return nil, fmt.Errorf("%s is not a function", name)
+	}
+	if err := entry.bounds.checkLeast(name, len(args)); err != nil {
+		return nil, err
 	}
 	// A list method such as indexOf or includes walks its receiver in Go,
 	// where the step counter cannot see it. Charge one step per element so a
