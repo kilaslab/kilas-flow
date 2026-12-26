@@ -12,3 +12,11 @@ func TestNegativeZeroIsFoundAsZero(t *testing.T) {
 	].join()`,
 		asciiString("true,true,true,false,false,false,true,1,true,1,1,0,true,false,true,-1,true"), t)
 }
+
+func TestIncrementGivesAnInteger(t *testing.T) {
+	testScript(`
+	let up = -0, down = -0, half = 0.5; up++; down--; half += 0.5; half++;
+	const seen = new Map([[up, "one"]]), one = {}; one[up] = 1;
+	[[up].includes(1), [down].includes(-1), [half].includes(2), seen.get(1), new Set([down]).has(-1), Object.is(up, 1), one[1]].join()`,
+		asciiString("true,true,true,one,true,true,1"), t)
+}

@@ -26,6 +26,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: a direct `eval` in a `switch` that declares variables** made the engine ask for 64 GB (`compileSwitchStatement` in `compiler_stmt.go`).
 - **Fixed: `a < b < c`** and the like, with `in` and `instanceof` too, were read from right to left (`parseRelationalExpression` in `parser/expression.go`).
 - **Fixed: `includes(0)` finds `-0`,** and in arrays of floats `indexOf` and `lastIndexOf` do too (`arrayproto_includes`, `rawForms`).
+- **Fixed: `x++` on `-0`** gave a 1 that `includes`, `Map` and `Set` did not find (`_inc` and `_dec` in `vm.go`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests
