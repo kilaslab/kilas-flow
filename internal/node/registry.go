@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	propertypkg "github.com/kilaslab/kilas-flow/internal/property"
@@ -466,6 +467,12 @@ type NodeCodex struct {
 // assembled at startup and is read-only once the server begins handling work.
 type Registry struct {
 	definitions map[definitionKey]Definition
+	// versions lists the registered versions of each type, newest first, so
+	// picking one does not walk the whole catalogue.
+	versions map[string][]workflow.TypeVersion
+	// compiled holds the workflow.NodeDefinition of each definition a compile
+	// has asked for, by definitionKey; see Lookup.
+	compiled sync.Map
 	// scopes indexes the tenants each scoped node type is visible to. It is
 	// created on the first write, so a registry that scopes nothing — the
 	// default — carries no map, and the lookup path pays one length check.
@@ -489,7 +496,10 @@ var _ workflow.TypeCatalog = (*Registry)(nil)
 // NewRegistry creates an empty registry. Callers register all built-ins during
 // composition before sharing it with API, compiler, and runtime services.
 func NewRegistry() *Registry {
-	return &Registry{definitions: make(map[definitionKey]Definition)}
+	return &Registry{
+		definitions: make(map[definitionKey]Definition),
+		versions:    make(map[string][]workflow.TypeVersion),
+	}
 }
 
 // Register adds one immutable node definition. A type/version pair can never
@@ -566,6 +576,9 @@ func (registry *Registry) register(definition Definition, source Source) error {
 		return err
 	}
 	registry.definitions[key] = cloneDefinition(definition)
+	versions := append(registry.versions[definition.Type], definition.Version)
+	slices.SortFunc(versions, func(left, right workflow.TypeVersion) int { return right.Compare(left) })
+	registry.versions[definition.Type] = versions
 	registry.indexScope(definition.Type, tenants)
 	if definition.HomeOnly {
 		if registry.homeOnly == nil {
@@ -632,27 +645,26 @@ func (registry *Registry) LifecycleIDs() []string {
 // version 1 is registered, so it resolves to 1 today and lands on the right
 // shape the moment a 3.4 is registered — without rewriting the document.
 func (registry *Registry) Resolve(nodeType string, version workflow.TypeVersion) (Definition, bool) {
+	key, found := registry.choose(nodeType, version)
+	if !found {
+		return Definition{}, false
+	}
+	return cloneDefinition(registry.definitions[key]), true
+}
+
+// choose is the rule Resolve and Lookup share: the newest registered version
+// that is not newer than the one asked for, or the newest of all for a document
+// that names none.
+func (registry *Registry) choose(nodeType string, version workflow.TypeVersion) (definitionKey, bool) {
 	if registry == nil {
-		return Definition{}, false
+		return definitionKey{}, false
 	}
-	var best Definition
-	var chosen bool
-	for key, candidate := range registry.definitions {
-		if key.nodeType != nodeType {
-			continue
+	for _, candidate := range registry.versions[nodeType] {
+		if version.IsZero() || candidate.Compare(version) <= 0 {
+			return definitionKey{nodeType: nodeType, version: candidate}, true
 		}
-		if !version.IsZero() && key.version.Compare(version) > 0 {
-			continue
-		}
-		if chosen && best.Version.Compare(key.version) >= 0 {
-			continue
-		}
-		best, chosen = candidate, true
 	}
-	if !chosen {
-		return Definition{}, false
-	}
-	return cloneDefinition(best), true
+	return definitionKey{}, false
 }
 
 // List returns every definition in stable type/version order.
@@ -674,28 +686,48 @@ func (registry *Registry) List() []Definition {
 }
 
 // Lookup implements workflow.Catalog for graph compilation.
+//
+// Every caller asking for one definition gets the same answer, slices and
+// callbacks included, so nobody may write into it. A compiled workflow is kept
+// between runs with one of these in each of its steps, and a copy per step was
+// most of what a server with many active workflows held in memory. The answer
+// is built once and never dropped: a registered definition is not replaced, and
+// the one thing that changes later, which tenants see it, is not in here.
 func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) (workflow.NodeDefinition, bool) {
-	definition, found := registry.Resolve(nodeType, version)
+	key, found := registry.choose(nodeType, version)
 	if !found {
 		return workflow.NodeDefinition{}, false
 	}
+	if known, built := registry.compiled.Load(key); built {
+		return *known.(*workflow.NodeDefinition), true
+	}
+	built := compileDefinition(registry.definitions[key])
+	// Two compiles may build it at once; both go on with the one kept.
+	kept, _ := registry.compiled.LoadOrStore(key, &built)
+	return *kept.(*workflow.NodeDefinition), true
+}
+
+// compileDefinition is what the compiler and the engine need of a definition.
+// Its callbacks read the definition they are given and never change it.
+func compileDefinition(definition Definition) workflow.NodeDefinition {
 	return workflow.NodeDefinition{
-		Type:               definition.Type,
-		Version:            definition.Version,
-		LoopEntry:          definition.LoopEntry,
-		Transaction:        definition.Transaction,
-		ReentryPoint:       definition.ReentryPoint,
-		WholeBatch:         definition.WholeBatch,
-		WholeBatchFor:      definition.WholeBatchFor,
-		ErrorAsMessage:     definition.ErrorAsMessage,
-		Pauses:             definition.Pauses,
-		Harmless:           definition.Harmless,
-		AsksFirst:          definition.AsksFirst,
-		Answers:            definition.Answers,
-		AttachmentRoot:     attachmentRoot(definition),
-		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
-		Outputs:            append([]workflow.Port(nil), definition.Outputs...),
-		RequiredParameters: requiredParameters(definition.Parameters),
+		Type:           definition.Type,
+		Version:        definition.Version,
+		LoopEntry:      definition.LoopEntry,
+		Transaction:    definition.Transaction,
+		ReentryPoint:   definition.ReentryPoint,
+		WholeBatch:     definition.WholeBatch,
+		WholeBatchFor:  definition.WholeBatchFor,
+		ErrorAsMessage: definition.ErrorAsMessage,
+		Pauses:         definition.Pauses,
+		Harmless:       definition.Harmless,
+		AsksFirst:      definition.AsksFirst,
+		Answers:        definition.Answers,
+		AttachmentRoot: attachmentRoot(definition),
+		// Clipped, so appending to a shared list copies it.
+		Inputs:             slices.Clip(slices.Clone(definition.Inputs)),
+		Outputs:            slices.Clip(slices.Clone(definition.Outputs)),
+		RequiredParameters: slices.Clip(requiredParameters(definition.Parameters)),
 		// The compiler asks this per node, so a parameter hidden by that node's
 		// own configuration is not demanded of it.
 		RequiredFor: func(parameters map[string]any, typeVersion workflow.TypeVersion) []string {
@@ -722,7 +754,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		ParameterLabel: func(parameters map[string]any, typeVersion workflow.TypeVersion, path []any) string {
 			return propertypkg.ParameterLabel(definition.Parameters, parameters, typeVersion.String(), path)
 		},
-	}, true
+	}
 }
 
 // attachmentRoot reports a trigger whose inputs all take attachments, which
@@ -832,15 +864,7 @@ func webhookPathParameter(definition Definition) string {
 // HasType implements workflow.TypeCatalog, allowing the compiler to report an
 // unknown node version separately from an unknown node type.
 func (registry *Registry) HasType(nodeType string) bool {
-	if registry == nil {
-		return false
-	}
-	for key := range registry.definitions {
-		if key.nodeType == nodeType {
-			return true
-		}
-	}
-	return false
+	return registry != nil && len(registry.versions[nodeType]) > 0
 }
 
 // ResolveN8NType finds the definition this installation runs for a community
