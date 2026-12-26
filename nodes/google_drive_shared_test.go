@@ -26,6 +26,7 @@ type driveCall struct {
 	method, path string
 	query        url.Values
 	body         map[string]any
+	mediaType    string
 }
 
 // fakeDrive answers Drive (…/drive/v3) and its upload endpoint
@@ -45,7 +46,7 @@ func newFakeDrive(t *testing.T, routes map[string]string) *fakeDrive {
 			_ = json.Unmarshal(contents, &body)
 		}
 		fake.mu.Lock()
-		fake.calls = append(fake.calls, driveCall{method: r.Method, path: r.URL.Path, query: r.URL.Query(), body: body})
+		fake.calls = append(fake.calls, driveCall{method: r.Method, path: r.URL.Path, query: r.URL.Query(), body: body, mediaType: r.Header.Get("Content-Type")})
 		fake.mu.Unlock()
 		answer, found := routes[r.Method+" "+r.URL.Path]
 		if !found {
@@ -487,5 +488,97 @@ func TestGoogleDriveShowsAStoredPermission(t *testing.T) {
 		if call := fake.lastCall(t); !reflect.DeepEqual(any(call.body), test.want) {
 			t.Errorf("permissions %v shared with %v, want %v", test.permissions, call.body, test.want)
 		}
+	}
+}
+
+// TestGoogleDriveMoveLeavesTheFoldersTheFileIsIn: a file has one parent, so a
+// move names the one it leaves. The incoming item tells it only when it is that
+// file; the item may as well be a webhook's, or another file.
+func TestGoogleDriveMoveLeavesTheFoldersTheFileIsIn(t *testing.T) {
+	for name, item := range map[string]map[string]any{
+		"an item that is no file": {"order": 7.0},
+		"another file's item":     {"id": "file-2", "parents": []any{"other"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeDrive(t, map[string]string{
+				"GET /drive/v3/files/file-1":   `{"parents":["inbox"]}`,
+				"PATCH /drive/v3/files/file-1": `{"id":"file-1","parents":["done"]}`,
+			})
+			fake.run(t, map[string]any{"operation": "move", "fileId": "file-1", "folderId": "done"}, workflow.Item{JSON: item}, nil)
+			if query := fake.lastCall(t).query; query.Get("addParents") != "done" || query.Get("removeParents") != "inbox" {
+				t.Errorf("query = %v, want it moved from inbox to done", query)
+			}
+			fake.everyCallSupportsAllDrives(t)
+		})
+	}
+}
+
+// TestGoogleDriveDownloadLeavesItsInputAlone: the incoming item is the output of
+// the node before, which other nodes read after the download.
+func TestGoogleDriveDownloadLeavesItsInputAlone(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{"GET /drive/v3/files/file-1": `{"id":"file-1","name":"a.txt","mimeType":"text/plain"}`})
+	item := workflow.Item{JSON: map[string]any{"id": 7.0, "name": "Budi"}, Binary: map[string]workflow.BinaryRef{"photo": {ID: "p"}}}
+	output := fake.run(t, map[string]any{"operation": "download", "fileId": "file-1"}, item, binaryStore(t))
+	if item.JSON["id"] != 7.0 || item.JSON["name"] != "Budi" || len(item.JSON) != 2 || len(item.Binary) != 1 {
+		t.Errorf("the incoming item is now %v with %v", item.JSON, item.Binary)
+	}
+	if got := output[0][0]; got.JSON["name"] != "a.txt" || len(got.Binary) != 2 {
+		t.Errorf("output = %v with %v, want the file beside what came in", got.JSON, got.Binary)
+	}
+}
+
+// TestGoogleDriveUploadNamesTheKindOfFile: Drive keeps a file of no kind as one
+// it neither shows nor searches.
+func TestGoogleDriveUploadNamesTheKindOfFile(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"POST /drive/v3/files":               `{"id":"new-1"}`,
+		"PATCH /upload/drive/v3/files/new-1": `{"id":"new-1"}`,
+		"PATCH /drive/v3/files/new-1":        `{"id":"new-1"}`,
+	})
+	store := binaryStore(t)
+	reference, err := store.Put("a.pdf", "application/pdf", strings.NewReader("%PDF-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+	fake.run(t, map[string]any{"operation": "upload"}, item, store)
+	if fake.calls[0].body["mimeType"] != "application/pdf" || fake.calls[1].mediaType != "application/pdf" {
+		t.Errorf("sent %v, then %s, want a PDF both times", fake.calls[0].body, fake.calls[1].mediaType)
+	}
+	fake.run(t, map[string]any{"operation": "createFromText", "content": "hello"}, item, store)
+	if upload := fake.lastCall(t); upload.mediaType != "text/plain; charset=utf-8" {
+		t.Errorf("text went as %s", upload.mediaType)
+	}
+	// An imported Update names its new content and name in fields of its own.
+	fake.run(t, map[string]any{"operation": "update", "fileId": "new-1", "changeFileContent": true, "newUpdatedFileName": "b.pdf"}, item, store)
+	if calls := fake.calls[len(fake.calls)-2:]; calls[0].mediaType != "application/pdf" || calls[1].body["name"] != "b.pdf" {
+		t.Errorf("update sent %+v, want the new file and the new name", calls)
+	}
+}
+
+// TestGoogleDriveReadsWhatAnImportedStepSays: the format of a Google document's
+// download, and who a file is shared with, are nested in an imported workflow.
+func TestGoogleDriveReadsWhatAnImportedStepSays(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"GET /drive/v3/files/sheet":              `{"id":"sheet","name":"Sales","mimeType":"application/vnd.google-apps.spreadsheet"}`,
+		"GET /drive/v3/files/sheet/export":       `a,b`,
+		"POST /drive/v3/files/sheet/permissions": `{"id":"p"}`,
+	})
+	item := workflow.Item{JSON: map[string]any{}}
+	export := func(options map[string]any) string {
+		fake.run(t, map[string]any{"operation": "download", "fileId": "sheet", "options": options}, item, binaryStore(t))
+		return fake.lastCall(t).query.Get("mimeType")
+	}
+	if got := export(nil); got != "application/pdf" {
+		t.Errorf("with nothing named it is exported as %s, want a PDF", got)
+	}
+	conversion := map[string]any{"googleFileConversion": map[string]any{"conversion": map[string]any{"sheetsToFormat": "text/csv", "docsToFormat": "text/html"}}}
+	if got := export(conversion); got != "text/csv" {
+		t.Errorf("exported as %s, want text/csv", got)
+	}
+	fake.run(t, map[string]any{"operation": "share", "fileId": "sheet",
+		"permissionsUi": map[string]any{"permissionsValues": map[string]any{"role": "writer", "type": "anyone"}}}, item, nil)
+	if body := fake.lastCall(t).body; body["role"] != "writer" || body["type"] != "anyone" {
+		t.Errorf("shared with %v, want anyone as writer", body)
 	}
 }
