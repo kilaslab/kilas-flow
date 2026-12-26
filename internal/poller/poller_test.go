@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,5 +174,83 @@ func TestAPanicInAPollFailsThatPollAlone(t *testing.T) {
 	}
 	if !slices.Equal(cursors.complete, []string{"bad postponed: other", "good:next"}) {
 		t.Errorf("complete = %v", cursors.complete)
+	}
+}
+
+type pollFunc func(context.Context, poller.Claim) ([]workflow.Item, string, error)
+
+func (poll pollFunc) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
+	return poll(ctx, claim)
+}
+
+// lockedCursors is memoryCursors for polls that run beside each other. It keeps
+// the moment each was claimed at.
+type lockedCursors struct {
+	mu sync.Mutex
+	memoryCursors
+	claimed []time.Time
+}
+
+func (store *lockedCursors) ClaimDue(ctx context.Context, now time.Time, worker string, lease time.Duration) ([]repository.DuePoll, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	due, err := store.memoryCursors.ClaimDue(ctx, now, worker, lease)
+	if len(due) > 0 {
+		store.claimed = append(store.claimed, now)
+	}
+	return due, err
+}
+
+func (store *lockedCursors) Complete(ctx context.Context, due repository.DuePoll, cursor string, next time.Time, worker string) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return store.memoryCursors.Complete(ctx, due, cursor, next, worker)
+}
+
+// A service that does not answer keeps only its own trigger waiting. The others
+// poll meanwhile, and the lease of each counts from the moment it was claimed.
+func TestASlowPollDoesNotHoldUpTheOthers(t *testing.T) {
+	t.Parallel()
+
+	due := func(id, kind string) repository.DuePoll {
+		return repository.DuePoll{WorkflowVersionID: "ver", Cursor: repository.PollCursor{
+			ID: id, TenantID: "t", WorkflowID: "wf", NodeID: id, NodeType: kind, Interval: time.Minute,
+		}}
+	}
+	cursors := &lockedCursors{memoryCursors: memoryCursors{due: []repository.DuePoll{due("silent", "slow"), due("feed", "quick")}}}
+	answered := make(chan struct{})
+	service, err := poller.New(poller.Options{
+		Cursors: cursors,
+		Versions: memoryVersions{document: workflow.Document{Nodes: []workflow.Node{
+			{ID: "silent", Name: "Silent", Type: "slow"}, {ID: "feed", Name: "Feed", Type: "quick"},
+		}}},
+		Handlers: map[string]poller.Handler{
+			"slow": pollFunc(func(context.Context, poller.Claim) ([]workflow.Item, string, error) {
+				select {
+				case <-answered:
+					return nil, "late", nil
+				case <-time.After(15 * time.Second):
+					return nil, "", errors.New("the other trigger never polled")
+				}
+			}),
+			"quick": pollFunc(func(context.Context, poller.Claim) ([]workflow.Item, string, error) {
+				close(answered)
+				return nil, "read", nil
+			}),
+		},
+		Queue: func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if _, err := service.Tick(context.Background()); err != nil {
+		t.Fatalf("Tick() error = %v", err)
+	}
+	slices.Sort(cursors.complete)
+	if want := []string{"feed:read", "silent:late"}; !slices.Equal(cursors.complete, want) {
+		t.Errorf("polls ended as %v, want %v", cursors.complete, want)
+	}
+	if len(cursors.claimed) != 2 || cursors.claimed[1].Sub(cursors.claimed[0]) < time.Second {
+		t.Errorf("claimed at %v, want the second at its own moment", cursors.claimed)
 	}
 }

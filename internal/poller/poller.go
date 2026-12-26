@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -27,6 +28,14 @@ const DefaultLease = 3 * time.Minute
 
 // DefaultBudget is how long one poll may spend fetching remote items.
 const DefaultBudget = 2 * time.Minute
+
+// Polls run one after the other, so that a small server holds one mailbox page or
+// feed at a time. One that has not answered after pollPatience no longer keeps
+// the others waiting: up to maximumSlowPolls of them go on beside the rest.
+const (
+	pollPatience     = 2 * time.Second
+	maximumSlowPolls = 8
+)
 
 // How soon a poll runs again when it is not finished, whatever its poll times
 // say. A trigger that polls once a day must not lose a day to one failed
@@ -93,6 +102,8 @@ type Service struct {
 	clock    func() time.Time
 	logger   *slog.Logger
 	zone     string
+	// slow has a place for every poll that others no longer wait for.
+	slow chan struct{}
 	// warned holds the version each poll's unusable poll times were last
 	// reported for, so a trigger polling every minute says it once.
 	warned sync.Map
@@ -158,33 +169,74 @@ func New(options Options) (*Service, error) {
 		queue: options.Queue, request: options.Request, workerID: options.WorkerID,
 		lease: options.Lease, budget: options.Budget, interval: options.Interval,
 		clock: options.Clock, logger: options.Logger, zone: options.DefaultTimezone,
+		slow: make(chan struct{}, maximumSlowPolls),
 	}, nil
 }
 
 // Tick claims due polls one at a time, fetches new items, queues one
 // execution per item, and advances each cursor. Claiming one row per
 // transaction lets SKIP LOCKED fan replicas out instead of locking the
-// whole due set.
+// whole due set. It returns when every poll it started is done.
 func (service *Service) Tick(ctx context.Context) (int, error) {
-	now := service.clock()
-	queued := 0
+	var running sync.WaitGroup
+	var queued atomic.Int64
+	err := service.startDue(ctx, &running, &queued)
+	running.Wait()
+	return int(queued.Load()), err
+}
+
+// startDue runs every due poll and returns when none is due. The slow ones may
+// still be running then, and running counts them.
+func (service *Service) startDue(ctx context.Context, running *sync.WaitGroup, queued *atomic.Int64) error {
 	for ctx.Err() == nil {
+		// Read again for each poll: a lease counted from the start of a long
+		// tick is over before its poll is, and another replica would poll too.
+		now := service.clock()
 		due, err := service.cursors.ClaimDue(ctx, now, service.workerID, service.lease)
 		if err != nil {
-			return queued, err
+			return err
 		}
 		if len(due) == 0 {
-			return queued, nil
+			return nil
 		}
 		for _, item := range due {
-			count, err := service.runOne(ctx, now, item)
-			if err != nil && ctx.Err() == nil {
-				service.logger.Error("poll tick", "poll", item.Cursor.ID, "node", item.Cursor.NodeID, "error", err)
-			}
-			queued += count
+			finished := make(chan struct{})
+			running.Go(func() {
+				defer close(finished)
+				var count int
+				err := panics.Catch(service.logger, "the poller", func() (err error) {
+					count, err = service.runOne(ctx, now, item)
+					return err
+				})
+				if err != nil && ctx.Err() == nil {
+					service.logger.Error("poll tick", "poll", item.Cursor.ID, "node", item.Cursor.NodeID, "error", err)
+				}
+				queued.Add(int64(count))
+			})
+			service.waitFor(finished)
 		}
 	}
-	return queued, ctx.Err()
+	return ctx.Err()
+}
+
+// waitFor returns when a poll is done, or when it has been slow for
+// pollPatience and there is a place for it among the slow ones.
+func (service *Service) waitFor(finished <-chan struct{}) {
+	patience := time.NewTimer(pollPatience)
+	defer patience.Stop()
+	select {
+	case <-finished:
+		return
+	case <-patience.C:
+	}
+	select {
+	case <-finished:
+	case service.slow <- struct{}{}:
+		go func() {
+			<-finished
+			<-service.slow
+		}()
+	}
 }
 
 func (service *Service) runOne(ctx context.Context, now time.Time, due repository.DuePoll) (int, error) {
@@ -329,9 +381,11 @@ func queueProblem(err error) error {
 	return triggerproblem.As(problem, fmt.Errorf("queue polled execution: %w", err))
 }
 
-// Start runs Tick on an interval until the context is cancelled.
+// Start looks for due polls on an interval until the context is cancelled.
 func (service *Service) Start(ctx context.Context) {
 	ticker := time.NewTicker(service.interval)
+	var running sync.WaitGroup
+	var queued atomic.Int64
 	go func() {
 		defer ticker.Stop()
 		for {
@@ -339,7 +393,7 @@ func (service *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := panics.Catch(service.logger, "the poller", func() error { _, err := service.Tick(ctx); return err }); err != nil && ctx.Err() == nil {
+				if err := panics.Catch(service.logger, "the poller", func() error { return service.startDue(ctx, &running, &queued) }); err != nil && ctx.Err() == nil {
 					service.logger.Error("poller tick", "error", err)
 				}
 			}
