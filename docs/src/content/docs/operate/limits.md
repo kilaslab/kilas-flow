@@ -156,15 +156,6 @@ This much data, in MB, went through a single run, by the container's memory:
 | Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
 | A loop collects it, batch by batch | 56 | 128 | 256 |
 
-Lists of small items take more than their data. A stored item also says which item of which step it
-came from, in 250 to 450 bytes. Through a Code step and two Edit Fields went this many rows of 150
-bytes:
-
-| Container | SQLite | PostgreSQL |
-| --- | ---: | ---: |
-| 256 MB | 17,000 | 21,000 |
-| 512 MB | 44,000 | 53,000 |
-
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
 back when it ends.

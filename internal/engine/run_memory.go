@@ -97,8 +97,8 @@ func (memory *runMemory) expressions(ctx context.Context) *expression.Memory {
 type itemRow struct {
 	input workflow.NodeInput
 	// into is how long the input is, measured when it matters, and out the
-	// output so far, of which origins is where its items come from.
-	into, out, origins int64
+	// output so far.
+	into, out int64
 }
 
 // byItem is called before a node is resolved item by item, some of whose items
@@ -109,7 +109,7 @@ func (memory *runMemory) byItem(input workflow.NodeInput, sofar workflow.NodeOut
 	}
 	memory.items = &itemRow{input: input}
 	if memory.account.Large() {
-		memory.items.out, memory.items.origins = outputText(sofar), originsText(sofar)
+		memory.items.out = outputRoom(sofar)
 	}
 	return func() { memory.items = nil }
 }
@@ -124,9 +124,9 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 		return nil
 	}
 	memory.texts = rowTexts{}
-	before := itemRow{}
+	sofar := int64(0)
 	if memory.items != nil {
-		before = *memory.items
+		sofar = memory.items.out
 	}
 	fresh, whole := memory.data.Add(output)
 	ask := runmemory.Ask{Data: fresh, Back: step.Handed()}
@@ -137,7 +137,7 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 		memory.data.Forget()
 		memory.account.Give(ask.Back)
 		if memory.items != nil {
-			memory.items.out, memory.items.origins = before.out, before.origins
+			memory.items.out = sofar
 		}
 		return err
 	}
@@ -146,18 +146,17 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 }
 
 func (memory *runMemory) rowSaving(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) int64 {
-	into, added := int64(0), addedOrigins(input, output)
-	out, origins := outputText(output)+added, originsText(output)+added
+	into, out := int64(0), outputRoom(output)
 	if row := memory.items; row != nil {
 		if row.into == 0 {
-			row.into = inputText(row.input)
+			row.into = inputRoom(row.input)
 		}
-		row.out, row.origins = row.out+out, row.origins+origins
-		into, out, origins = row.into, row.out, row.origins
+		row.out += out
+		into, out = row.into, row.out
 	} else {
-		into = inputText(input)
+		into = inputRoom(input)
 	}
-	memory.texts = rowTexts{into, out, origins}
+	memory.texts = rowTexts{into, out}
 	saving := memory.account.Saving(into, out)
 	if others != nil {
 		saving = max(saving, memory.account.Saving(0, out+others()))
@@ -187,15 +186,20 @@ func (memory *runMemory) row(run *NodeRun) {
 	}
 	counted := memory.counted
 	memory.counted = false
-	if counted && memory.texts.out > 0 {
-		// Each item has its origin by now, which keep could only guess.
+	if counted && memory.texts != (rowTexts{}) {
+		// Each item has its origin by now, and the save counts them in full.
 		run.texts = memory.texts
-		run.texts.out += originsText(run.Output) - run.texts.origins
+		for _, items := range run.Input {
+			run.texts.into += runmemory.Origins(items)
+		}
+		for _, items := range run.Output {
+			run.texts.out += runmemory.Origins(items)
+		}
 	}
 	if counted || !memory.account.Large() {
 		return
 	}
-	saving := memory.account.Saving(inputText(run.Input), outputText(run.Output))
+	saving := memory.account.Saving(inputRoom(run.Input), outputRoom(run.Output))
 	if memory.account.Take(memory.ctx, runmemory.Ask{Save: saving}) != nil {
 		run.Input = nil
 	}
@@ -304,47 +308,23 @@ func outputText(output workflow.NodeOutput) int64 {
 	return size
 }
 
-// originsText is the part of outputText that says where the items come from.
-func originsText(output workflow.NodeOutput) int64 {
+// inputRoom and outputRoom are what is set aside for those texts before the run
+// goes on (see runmemory.Room).
+func inputRoom(input workflow.NodeInput) int64 {
 	size := int64(0)
-	for _, items := range output {
-		for _, item := range items {
-			size += runmemory.Origin(item.Paired)
-		}
-	}
-	return size
-}
-
-// addedOrigins is about how long what the runner adds to the origins of a node's
-// items will be, once it completes the node. An item without one takes over that
-// of the item it was made from, if there are as many, and gets a new one if not.
-// Several items made from one get a new one each that names that one (see
-// anchorFanOuts).
-func addedOrigins(input workflow.NodeInput, output workflow.NodeOutput) int64 {
-	given, longest := 0, int64(0)
 	for _, items := range input {
-		given += len(items)
-		for _, item := range items {
-			longest = max(longest, runmemory.Origin(item.Paired))
-		}
-	}
-	size := int64(0)
-	for _, items := range output {
-		same := len(items) == given && longest > 0
-		for _, item := range items {
-			switch {
-			case item.Paired == nil && same:
-				size += longest
-			case item.Paired == nil || len(items) > given:
-				size += newOrigin
-			}
-		}
+		size += runmemory.Room(items)
 	}
 	return size
 }
 
-// newOrigin is about how long a new origin is, besides the one it names.
-const newOrigin = 200
+func outputRoom(output workflow.NodeOutput) int64 {
+	size := int64(0)
+	for _, items := range output {
+		size += runmemory.Room(items)
+	}
+	return size
+}
 
 func outputsText(outputs map[string]workflow.NodeOutput) int64 {
 	size := int64(0)
@@ -418,14 +398,13 @@ func handOver(ctx context.Context, call WorkflowCall) (done func(), err error) {
 }
 
 // rowTexts is about how long the texts of a row's input and of its output are.
-// origins is the part of the output that says where its items come from.
-type rowTexts struct{ into, out, origins int64 }
+type rowTexts struct{ into, out int64 }
 
 // textsOf measures them, unless the step already did.
 func textsOf(run NodeRun) rowTexts {
 	texts := run.texts
 	if texts == (rowTexts{}) {
-		texts = rowTexts{into: inputText(run.Input), out: outputText(run.Output)}
+		texts = rowTexts{inputText(run.Input), outputText(run.Output)}
 	}
 	texts.out += int64(len(run.Response) + len(run.Console) + len(run.AILog))
 	return texts

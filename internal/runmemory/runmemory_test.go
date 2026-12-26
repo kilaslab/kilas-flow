@@ -672,6 +672,23 @@ func TestTextOfIsAboutTheLengthOfTheJSON(t *testing.T) {
 
 // A value that holds itself, which a script can make, is counted as far as it
 // can be written, and not for ever.
+// What is set aside for a save before a run goes on has only part of the origins in
+// it. With all of them a run that goes through alone would be refused.
+func TestRoomAndOriginsAreTheWholeText(t *testing.T) {
+	items := make([]workflow.Item, 1000)
+	for index := range items {
+		items[index] = workflow.Item{JSON: map[string]any{"id": float64(index)}, Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index,
+			Parent: &workflow.PairedItem{SourceNodeID: "hook"}, From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}}}
+	}
+	room, origins, text := Room(items), Origins(items), Text(items)
+	if room+origins != text {
+		t.Errorf("%d and %d are not the %d of the whole text", room, origins, text)
+	}
+	if room > text*2/3 {
+		t.Errorf("%d is set aside for a text of %d", room, text)
+	}
+}
+
 func TestAnEndlessValueIsNotCountedForEver(t *testing.T) {
 	t.Parallel()
 	endless := map[string]any{"text": "x"}
