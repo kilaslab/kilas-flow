@@ -770,9 +770,23 @@ func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []stri
 	if len(streams) == 0 {
 		return []workflow.Item{}, nil
 	}
+	// With one input to choose from, its items pass as they came.
+	oneSide := (from == "input1" || from == "input2") && (joinMode == "" || joinMode == "keepMatches" || joinMode == "keepNonMatches")
+	if len(streams) > 1 && (joinMode == "enrichInput2" || oneSide && from == "input2") {
+		// What input 1 does, seen from the other side: input 2's items are the
+		// ones that stay, in their order.
+		streams = append([][]workflow.Item{streams[1], streams[0]}, streams[2:]...)
+		if joinMode == "enrichInput2" {
+			joinMode = "enrichInput1"
+		}
+	}
 	combined := streams[0]
 	for _, right := range streams[1:] {
-		joined, err := joinOnFields(ctx, combined, right, fields, joinMode, from)
+		if oneSide {
+			combined = itemsByMatch(combined, right, fields, joinMode != "keepNonMatches")
+			continue
+		}
+		joined, err := joinOnFields(ctx, combined, right, fields, joinMode)
 		if err != nil {
 			return nil, err
 		}
@@ -781,22 +795,7 @@ func mergeByFields(ctx context.Context, streams [][]workflow.Item, fields []stri
 	return combined, nil
 }
 
-// joinOnFields joins two streams. from is `input1` or `input2` for a join that
-// only chooses which items of that side pass, and anything else for one that
-// gives both.
-func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode, from string) ([]workflow.Item, error) {
-	if (joinMode == "" || joinMode == "keepMatches" || joinMode == "keepNonMatches") && (from == "input1" || from == "input2") {
-		if from == "input2" {
-			left, right = right, left
-		}
-		return itemsByMatch(left, right, fields, joinMode != "keepNonMatches"), nil
-	}
-	if joinMode == "enrichInput2" {
-		// The mirror of enriching input 1: every item of input 2 stays, and
-		// gets the fields of the items of input 1 it matches.
-		left, right = right, left
-	}
-
+func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []string, joinMode string) ([]workflow.Item, error) {
 	index := make(map[string][]workflow.Item, len(right))
 	for _, item := range right {
 		key, ok := matchKey(item, fields)
@@ -838,10 +837,9 @@ func joinOnFields(ctx context.Context, left, right []workflow.Item, fields []str
 		key, ok := matchKey(item, fields)
 		partners := index[key]
 		if !ok || len(partners) == 0 {
-			// keepEverything keeps an unmatched left item, and so does
-			// enriching one side, which is the left one here; keepMatches
-			// drops it, which is what a join means.
-			if joinMode == "keepEverything" || joinMode == "enrichInput1" || joinMode == "enrichInput2" {
+			// keepEverything and enrichInput1 keep an unmatched left item;
+			// keepMatches drops it, which is what a join means.
+			if joinMode == "keepEverything" || joinMode == "enrichInput1" {
 				combined = append(combined, item)
 			}
 			continue
