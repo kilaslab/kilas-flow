@@ -630,6 +630,9 @@ func run(args []string) error {
 		oauthSigningKey, derivedSessionKey = keys.oauthState, keys.sessions
 		credentialStore = repository.NewCredentialStore(db.DB, keys.cipher)
 		credentialCipher = keys.cipher
+		if err := warnOtherKey(ctx, cfg, credentialStore, log); err != nil {
+			return err
+		}
 	}
 	oauthHTTP := safehttp.NewClient(outboundPolicy(cfg.Outbound))
 	credentialsRepo := repository.NewRefreshingCredentialStore(
@@ -2395,6 +2398,22 @@ func unopenableHint(cfg config.Config) string {
 		hint += "; security.legacy_seals is refuse, so a payload sealed before v1 does not open under any key: set it to open for the reseal"
 	}
 	return hint
+}
+
+// warnOtherKey says at boot that the server runs with another key than the
+// credentials were saved with. Otherwise the first sign of it is a run that
+// fails, hours later. The server starts all the same: a person who lost the key
+// for good has to be able to make the credentials again.
+func warnOtherKey(ctx context.Context, cfg config.Config, store *repository.GORMCredentialStore, log *slog.Logger) error {
+	other, err := store.OpensNone(ctx)
+	if err != nil {
+		return err
+	}
+	if other {
+		log.Error("the encryption key does not open the stored credentials: start the server with the key they were saved with, or delete each credential and make it again",
+			"variable", cfg.Security.EncryptionKeyEnv, "security.legacy_seals", cfg.Security.LegacySeals)
+	}
+	return nil
 }
 
 // resealCredentials is the -reseal-credentials pass: every credential and

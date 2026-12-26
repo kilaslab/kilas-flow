@@ -157,6 +157,44 @@ func TestResealCredentialsReportsAndFailsOnAnUnopenableRow(t *testing.T) {
 	}
 }
 
+// A server started with another key says so at boot, not only when a run fails.
+func TestAnotherEncryptionKeyIsSaidAtBoot(t *testing.T) {
+	ctx, cfg, db := context.Background(), rotationConfig(t), openMigrated(t)
+	saved, _ := credentials.NewCipher(bytes.Repeat([]byte{0x31}, credentials.KeySize))
+	other, _ := credentials.NewCipher(bytes.Repeat([]byte{0x32}, credentials.KeySize))
+	check := func(cipher *credentials.Cipher) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := warnOtherKey(ctx, cfg, repository.NewCredentialStore(db.DB, cipher), slog.New(slog.NewTextHandler(&out, nil))); err != nil {
+			t.Fatalf("warnOtherKey() error = %v", err)
+		}
+		return out.String()
+	}
+	if said := check(other); said != "" {
+		t.Errorf("without credentials the log says %q, want nothing", said)
+	}
+	create := func(cipher *credentials.Cipher, name string) {
+		t.Helper()
+		if _, err := repository.NewCredentialStore(db.DB, cipher).Create(ctx, repository.TenantScope{ID: "default"}, credentials.Record{
+			Name: name, Type: "httpBearerAuth", Fields: map[string]string{"token": "t"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create(saved, "saved")
+	if said := check(saved); said != "" {
+		t.Errorf("with the right key the log says %q, want nothing", said)
+	}
+	if said := check(other); !strings.Contains(said, "does not open the stored credentials") || !strings.Contains(said, "KILASFLOW_TEST_RESEAL_KEY") {
+		t.Errorf("with another key the log says %q, want the variable to look at", said)
+	}
+	// One that opens means the key is right and another row is damaged.
+	create(other, "made since")
+	if said := check(other); said != "" {
+		t.Errorf("with a credential that opens the log says %q, want nothing", said)
+	}
+}
+
 // security.legacy_seals reaches the keyring the server and the reseal pass
 // build: open keeps reading payloads from before v1, refuse never does.
 func TestLegacySealsSettingReachesTheBootKeyring(t *testing.T) {
