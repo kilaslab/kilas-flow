@@ -5809,11 +5809,22 @@ func extractFromFileToKilas(node Node) (map[string]any, []Unsupported) {
 			Reason:   fmt.Sprintf("this Extract From File reads %q, which this server has no reader for; rebuild the step around an operation the node runs (csv, xlsx, ods, json, text, xml, pdf or binaryToProperty) or the run fails", strings.TrimSpace(fmt.Sprint(raw))),
 		})
 	}
-	// n8n's text, JSON and XML reads write to the field named data unless
+	if converted["operation"] == "binarytoproperty" {
+		field := defaultString(textOf(converted["destinationKey"]), "data")
+		if expression.IsExpression(converted["destinationKey"]) {
+			field = "<field>"
+		}
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "operation",
+			Reason: fmt.Sprintf("this Extract From File moves the file into a field as base64 text, and here the field holds an object with that text in dataBase64 and the file's type in mimeType: "+
+				"where a later node reads $json.%s, write $json.%s.dataBase64", field, field),
+		})
+	}
+	// n8n's text, JSON, XML and base64 reads write to the field named data unless
 	// told otherwise, and leave that default out of the file; the native
 	// node's own default is text, the field a PDF read fills in both. Writing
 	// n8n's default down keeps every later $json.data pointing at the file.
-	if operation := converted["operation"]; operation == "text" || operation == "json" {
+	if operation := converted["operation"]; operation == "text" || operation == "json" || operation == "binarytoproperty" {
 		if _, named := converted["destinationKey"]; !named {
 			converted["destinationKey"] = "data"
 		}

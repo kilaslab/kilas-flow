@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -331,8 +332,8 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 	t.Parallel()
 	for field, parameters := range map[string]string{
-		"options.outputFormat":         `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"outputFormat":"singleItem"}}`,
-		"options.skipEmptySplitFields": `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"skipEmptySplitFields":true}}`,
+		"options.outputFormat":                     `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"outputFormat":"singleItem"}}`,
+		"options.skipEmptySplitFields":             `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"skipEmptySplitFields":true}}`,
 		"fieldsToSummarize.values[1].includeEmpty": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":true}]},"options":{}}`,
 		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":false}]},"fieldsToSplitBy":"g",
 		  "options":{"outputFormat":"separateItems","skipEmptySplitFields":false,"continueIfFieldNotFound":true}}`,
@@ -346,6 +347,24 @@ func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
 			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == field; named != (field != "") {
 				t.Errorf("%s %s: issues = %+v, want %q named and nothing else", nodeType, parameters, own.Unsupported, field)
 			}
+		}
+	}
+}
+
+// n8n moves a file into a field as base64 text, and here the field holds an
+// object with that text in it.
+func TestFileMovedAsBase64SaysWhereTheTextIs(t *testing.T) {
+	t.Parallel()
+	for parameters, field := range map[string]string{
+		`{"operation":"binaryToPropery","options":{}}`:                         "data",
+		`{"operation":"binaryToPropery","destinationKey":"file","options":{}}`: "file",
+	} {
+		imported, own := importOne(t, "n8n-nodes-base.extractFromFile", 1, parameters)
+		if imported.Parameters["destinationKey"] != field {
+			t.Errorf("destinationKey = %v, want %s", imported.Parameters["destinationKey"], field)
+		}
+		if len(own.Unsupported) != 1 || !strings.Contains(own.Unsupported[0].Reason, "$json."+field+".dataBase64") {
+			t.Errorf("issues = %+v, want one that names $json.%s.dataBase64", own.Unsupported, field)
 		}
 	}
 }
