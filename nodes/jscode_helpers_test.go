@@ -54,6 +54,30 @@ func runCode(t *testing.T, executor engine.Executor, source string, input workfl
 	return executor.Execute(context.Background(), jsNode(nodes.JSCodeNodeType, map[string]any{"jsCode": source}), input, request)
 }
 
+// What a request that got no answer says ends in the run's record, and a URL
+// can hold a key: only its host is named.
+func TestACodeNodesFailedRequestNamesOnlyTheHost(t *testing.T) {
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, gone.URL+"/next?key=s3cret", http.StatusFound)
+	}))
+	defer moved.Close()
+	silent := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-silent }))
+	defer slow.Close()
+	defer close(silent)
+	executor := jsExecutorUnder(t, allowing(gone, moved, slow))
+	for name, test := range map[string]struct{ url, host string }{
+		"refused": {gone.URL, gone.URL}, "refused after a redirect": {moved.URL, gone.URL}, "too slow": {slow.URL, slow.URL},
+	} {
+		_, err := runCode(t, executor, "return await this.helpers.httpRequest({ url: '"+test.url+"/bot-s3cret/x', qs: { key: 's3cret' }, timeout: 300 })", nil, engine.Request{})
+		if err == nil || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), test.host) {
+			t.Errorf("%s: error = %v, want one that names %s and no more of the URL", name, err, test.host)
+		}
+	}
+}
+
 // The server sends the request, under the deployment's policy, and hands the
 // code n8n's answer.
 func TestACodeNodesRequestIsSentByTheServerUnderThePolicy(t *testing.T) {
