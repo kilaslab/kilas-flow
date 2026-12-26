@@ -277,7 +277,7 @@ func TestSettleExpiredWaitRequeuesTimers(t *testing.T) {
 	_, wait := suspendWaitFixture(t, store, tenant, record, deadline)
 	ctx := context.Background()
 
-	expired, err := store.ListExpiredWaits(ctx, deadline.Add(time.Minute), 10)
+	expired, err := store.ListExpiredWaits(ctx, deadline.Add(time.Minute), repository.Wait{}, 10)
 	if err != nil {
 		t.Fatalf("ListExpiredWaits() error = %v", err)
 	}
@@ -362,7 +362,7 @@ func TestCancelWaitingRecordsTheSuspendedNodeAsCancelled(t *testing.T) {
 	if _, _, err := store.ResumeWait(ctx, "", repository.HashWaitToken(token), json.RawMessage(`{}`), time.Now().UTC()); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("ResumeWait() after cancel = %v, want ErrWaitConsumed", err)
 	}
-	expired, err := store.ListExpiredWaits(ctx, time.Now().UTC().Add(2*time.Hour), 0)
+	expired, err := store.ListExpiredWaits(ctx, time.Now().UTC().Add(2*time.Hour), repository.Wait{}, 0)
 	if err != nil {
 		t.Fatalf("ListExpiredWaits() error = %v", err)
 	}

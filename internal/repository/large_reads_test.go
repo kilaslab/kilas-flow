@@ -94,7 +94,7 @@ func TestEndingAWaitLeavesTheCheckpointInTheDatabase(t *testing.T) {
 			late := expires.Add(time.Minute)
 			var due []repository.Wait
 			took := readBytes(func() {
-				if due, err = store.ListExpiredWaits(ctx, late, 0); err == nil {
+				if due, err = store.ListExpiredWaits(ctx, late, repository.Wait{}, 0); err == nil {
 					_, _, err = end(store, token, parked.ID, late)
 				}
 			})
