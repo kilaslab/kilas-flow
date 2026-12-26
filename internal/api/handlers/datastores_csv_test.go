@@ -97,7 +97,7 @@ func TestCSVExportRoundTripRestoresTheStoredValue(t *testing.T) {
 		records = append(records, csvExportRecord(header, nil, row))
 	}
 
-	decoded, skipped, failed, err := decodeCSVImport(csvTestBody(t, records), csvTestColumns(), 1<<20, 1000)
+	decoded, skipped, failed, err := decodeCSV(csvTestBody(t, records), csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("import the exported file: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestCSVImportAcceptsNeutralisedNumericCells(t *testing.T) {
 		{"'-5", "'-1.5", "true"},
 		{"'=1+1", "'+2", "false"},
 	})
-	decoded, _, failed, err := decodeCSVImport(body, csvTestColumns(), 1<<20, 1000)
+	decoded, _, failed, err := decodeCSV(body, csvTestColumns(), 1<<20, 1000)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -144,4 +144,23 @@ func TestCSVImportAcceptsNeutralisedNumericCells(t *testing.T) {
 			t.Errorf("row %d = %v, want %v", index, decoded[index].values, expected)
 		}
 	}
+}
+
+// decodedRow is a row of a file, with its line.
+type decodedRow struct {
+	line   int
+	values map[string]any
+}
+
+func decodeCSV(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int) (rows []decodedRow, skipped int, failed []CSVImportIssue, err error) {
+	file := importFile{format: importFormatCSV, body: body, columns: cols, maxValueBytes: maxValueBytes, maxRecords: maxRecords}
+	skipped, err = file.each(func(line int, values map[string]any, issue *CSVImportIssue) error {
+		if issue != nil {
+			failed = append(failed, *issue)
+			return nil
+		}
+		rows = append(rows, decodedRow{line: line, values: values})
+		return nil
+	})
+	return rows, skipped, failed, err
 }

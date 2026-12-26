@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"iter"
 	"math"
 	"slices"
 	"strconv"
@@ -664,7 +665,14 @@ func (e *BatchRowError) Unwrap() error { return e.Err }
 // batch inside the same transaction, so a batch that would cross it is
 // refused before any row is written. It answers how many rows it wrote.
 func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any) (int, error) {
-	return e.insertAll(ctx, tenantID, dsID, rows, nil)
+	return e.InsertEach(ctx, tenantID, dsID, slices.Values(rows))
+}
+
+// InsertEach is InsertAll for rows that are made one at a time, so that a large
+// batch is never in memory whole. It goes through them twice, and they must be the
+// same both times.
+func (e *Engine) InsertEach(ctx context.Context, tenantID, dsID string, rows iter.Seq[map[string]any]) (int, error) {
+	return e.insertEach(ctx, tenantID, dsID, rows, nil)
 }
 
 // batchCommitHook runs as the last statement of a batch write's transaction,
@@ -672,29 +680,22 @@ func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []ma
 // at all. An import job writes its success through one.
 type batchCommitHook func(tx *gorm.DB, count KeyedUpsertCount) error
 
-func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any, onCommit batchCommitHook) (int, error) {
+func (e *Engine) insertEach(ctx context.Context, tenantID, dsID string, rows iter.Seq[map[string]any], onCommit batchCommitHook) (int, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return 0, err
 	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	bound := make([]map[string]any, len(rows))
-	for index, values := range rows {
-		canonical, err := canonicalValues(cols, values)
+	batch, err := e.checkBatch(ctx, tenantID, dsID, cols, rows, func(values map[string]any) (map[string]any, error) {
+		bound, err := canonicalValues(cols, values)
 		if err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
+			return nil, err
 		}
-		if err := checkRequired(cols, canonical, true); err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
+		if err := checkRequired(cols, bound, true); err != nil {
+			return nil, err
 		}
-		if err := e.checkValues(canonical); err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
-		}
-		bound[index] = canonical
-	}
-	if err := e.checkReferences(ctx, tenantID, dsID, cols, bound); err != nil {
+		return bound, e.checkValues(bound)
+	})
+	if err != nil || batch.size == 0 {
 		return 0, err
 	}
 	limits, err := e.limitsFor(ctx, tenantID)
@@ -703,25 +704,69 @@ func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []ma
 	}
 	dialect := e.dialect()
 	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := e.checkRowRoom(tx, table, limits.MaxRowsPerDatastore, len(bound)); err != nil {
+		if err := e.checkRowRoom(tx, table, limits.MaxRowsPerDatastore, batch.size); err != nil {
 			return err
 		}
-		for index, values := range bound {
+		if err := batch.each(func(values map[string]any) error {
 			statement, args := insertStatement(dialect, table, cols, values)
 			e.emit(statement)
 			if err := tx.Exec(statement, args...).Error; err != nil {
-				return &BatchRowError{Index: index, Err: e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
+				return e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 		if onCommit != nil {
-			return onCommit(tx, KeyedUpsertCount{Inserted: len(bound)})
+			return onCommit(tx, KeyedUpsertCount{Inserted: batch.size})
 		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	return len(bound), nil
+	return batch.size, nil
+}
+
+// checkedBatch is a batch of rows that passed every check that needs no write.
+type checkedBatch struct {
+	size int
+	rows iter.Seq[map[string]any]
+	bind func(values map[string]any) (map[string]any, error)
+}
+
+// checkBatch goes through the rows once. bind checks one and makes the values
+// that are written of it.
+func (e *Engine) checkBatch(ctx context.Context, tenantID, dsID string, cols []ColumnDef, rows iter.Seq[map[string]any], bind func(values map[string]any) (map[string]any, error)) (checkedBatch, error) {
+	batch, wanted := checkedBatch{rows: rows, bind: bind}, wantedReferences{}
+	for values := range rows {
+		bound, err := bind(values)
+		if err != nil {
+			return checkedBatch{}, &BatchRowError{Index: batch.size, Err: err}
+		}
+		wanted.add(cols, batch.size, bound)
+		batch.size++
+	}
+	return batch, e.checkReferences(ctx, tenantID, dsID, cols, wanted)
+}
+
+// each hands every row to write, which writes it. An error is the row's.
+func (batch checkedBatch) each(write func(values map[string]any) error) error {
+	index := 0
+	for values := range batch.rows {
+		bound, err := batch.bind(values)
+		if err == nil {
+			err = write(bound)
+		}
+		if err != nil {
+			return &BatchRowError{Index: index, Err: err}
+		}
+		index++
+	}
+	if index != batch.size {
+		return fmt.Errorf("datastore: a batch of %d rows had %d when they were written", batch.size, index)
+	}
+	return nil
 }
 
 // Get returns one row by id.
