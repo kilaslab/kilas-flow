@@ -1345,7 +1345,7 @@ func readDocument(files localFiles, path string, stdin io.Reader) ([]byte, error
 	}
 
 	if !json.Valid(raw) {
-		return nil, usageError("the document read from %s is not valid JSON", path)
+		return nil, usageError("the document read from %s is not valid JSON%s", path, notJSON(raw))
 	}
 
 	return raw, nil

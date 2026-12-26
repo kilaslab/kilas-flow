@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"io"
 	"strings"
@@ -37,6 +38,29 @@ type GlobalFlags struct {
 	provided map[string]bool
 }
 
+// duration is a time.Duration flag that says what it takes when it is refused.
+// The standard one answers `--timeout 5` with "parse error".
+type duration time.Duration
+
+// durationFlag registers a flag that holds a duration.
+func durationFlag(fs *flag.FlagSet, into *time.Duration, name string, preset time.Duration, usage string) {
+	*into = preset
+	fs.Var((*duration)(into), name, usage+" (a `duration`, such as 30s or 5m)")
+}
+
+func (d *duration) String() string { return time.Duration(*d).String() }
+
+func (d *duration) Get() any { return time.Duration(*d) }
+
+func (d *duration) Set(text string) error {
+	value, err := time.ParseDuration(text)
+	if err != nil {
+		return errors.New("write a duration with its unit, such as 30s or 2m")
+	}
+	*d = duration(value)
+	return nil
+}
+
 // wasProvided reports whether the caller set the named flag.
 func (f *GlobalFlags) wasProvided(name string) bool { return f.provided[name] }
 
@@ -52,7 +76,7 @@ func registerGlobalFlags(fs *flag.FlagSet) *GlobalFlags {
 	fs.StringVar(&flags.Token, "token", "", "API token to send; prefer the environment to keep it out of a process listing")
 	fs.StringVar(&flags.TokenFile, "token-file", "", "file holding the API token")
 	fs.StringVar(&flags.Config, "config", "", "path to the CLI configuration file")
-	fs.DurationVar(&flags.Timeout, "timeout", defaultTimeout, "deadline for one command")
+	durationFlag(fs, &flags.Timeout, "timeout", defaultTimeout, "deadline for one command")
 
 	return flags
 }

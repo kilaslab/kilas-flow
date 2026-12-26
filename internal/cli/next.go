@@ -108,7 +108,7 @@ func nextAction(failure *ExitError, verb Verb) string {
 	}
 
 	if failure.Status == http.StatusRequestEntityTooLarge {
-		return "send something smaller, or have the operator raise the limit the message names"
+		return "send something smaller: most of these limits have no setting that raises them"
 	}
 
 	next, found := verbNextActions[verb.Path][failure.ErrCode]
