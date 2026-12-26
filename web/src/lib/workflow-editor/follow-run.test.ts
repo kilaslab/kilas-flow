@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError, ServerUnreachableError } from '#lib/api/http.js';
 import * as m from '#lib/paraglide/messages.js';
 
 import type { ExecutionEvent } from './event-stream.svelte';
@@ -60,6 +61,38 @@ describe('followRun', () => {
 		await vi.advanceTimersByTimeAsync(2100);
 		await following;
 		expect(said).toEqual([m.workflows_run_status({ status: 'queued' }), m.executions_waiting_memory(), m.workflows_run_status({ status: 'running' }), m.workflows_run_succeeded()]);
+	});
+
+	it('goes on asking after a look that got no answer, and has the run\'s end', async () => {
+		const answers: (() => unknown)[] = [
+			() => ({ status: 200, data: { id: 'ex_1', status: 'running' } }),
+			() => Promise.reject(new ServerUnreachableError(new TypeError('Failed to fetch'))),
+			() => Promise.reject(new ApiError(502, 'Bad Gateway')),
+			() => ({ status: 200, data: { id: 'ex_1', status: 'succeeded' } })
+		];
+		api.getExecution.mockImplementation(async () => answers.shift()!());
+		const said: string[] = [];
+		const following = followRun('ex_1', { current: () => true, onStatus: (text) => said.push(text) });
+		await vi.advanceTimersByTimeAsync(4100);
+		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
+		expect(said).toEqual([m.workflows_run_status({ status: 'running' }), m.workflows_run_no_answer(), m.workflows_run_no_answer(), m.workflows_run_succeeded()]);
+	});
+
+	it('gives up on a server that stays away, and at once on a run it may not read', async () => {
+		api.getExecution.mockRejectedValue(new ServerUnreachableError(new TypeError('Failed to fetch')));
+		const following = followRun('ex_1', { current: () => true });
+		// The stream said the run ended: the looks must not turn into a tight loop.
+		end();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(api.getExecution.mock.calls.length).toBeLessThanOrEqual(61);
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		expect(await following).toEqual({ kind: 'stopped' });
+		expect(closed).toBe(true);
+
+		api.getExecution.mockRejectedValue(new ApiError(404, 'Not found'));
+		const refused = expect(followRun('ex_1', { current: () => true })).rejects.toThrow('Not found');
+		await vi.advanceTimersByTimeAsync(1100);
+		await refused;
 	});
 
 	it('shows a run that waits for a person as it is read, and keeps following it', async () => {

@@ -186,6 +186,17 @@ export function choiceAfterMove(value: unknown, options: readonly { value: strin
 }
 
 /**
+ * A typed text as the number it is, or as typed when it is none. A whole number
+ * too long to be kept exactly stays text, or an ID of 19 digits would be saved
+ * as its neighbour.
+ */
+export function exactNumber(text: string): number | string {
+	const parsed = Number(text);
+	const exact = Number.isFinite(parsed) && (!Number.isInteger(parsed) || Number.isSafeInteger(parsed));
+	return exact ? parsed : text;
+}
+
+/**
  * A stored value as the text of a plain box. An imported node may keep an ID as
  * n8n's locator, an object around it, where the field here is text: it read
  * "[object Object]", and typing beside it wrote that into the document.

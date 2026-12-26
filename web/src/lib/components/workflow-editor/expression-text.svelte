@@ -114,11 +114,21 @@
 	}
 
 	function typed(event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+		const box = event.currentTarget;
+		const at = box.selectionStart;
 		highlighted = 0;
 		open = true;
-		drawn = event.currentTarget.value;
+		drawn = box.value;
 		follow();
 		oninput(event);
+		// The last line break deleted, a box of one line takes this one's place:
+		// the author goes on in it. With the focus left on the page, the next
+		// Backspace was the canvas's, which deleted the step.
+		void tick().then(() => {
+			if (box.isConnected || !control?.isConnected || control === box) return;
+			control.focus();
+			control.setSelectionRange(at, at);
+		});
 		// A typed {{ is closed for the author and the caret put between the
 		// braces once they are drawn.
 		void tick().then(() => tick()).then(follow);

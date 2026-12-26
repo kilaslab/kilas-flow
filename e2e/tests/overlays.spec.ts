@@ -125,3 +125,15 @@ for (const viewport of [
 		}
 	});
 }
+
+test('a double click on a button that opens a dialog leaves it open', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'New workflow' }).first().dblclick({ delay: 40 });
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('textbox').first()).toBeFocused();
+	// Longer than a double click later, a press beside it closes it as before.
+	await page.waitForTimeout(600);
+	await expect(dialog).toBeVisible();
+	await page.mouse.click(8, 8);
+	await expect(dialog).toHaveCount(0);
+});
