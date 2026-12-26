@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"gorm.io/gorm"
@@ -46,11 +47,21 @@ func (tx *lostTx) QueryContext(ctx context.Context, query string, args ...any) (
 func (tx *lostTx) Rollback() error { return tx.tx.Rollback() }
 
 func (tx *lostTx) Commit() error {
+	if tx.at == "before the commit" {
+		_ = tx.tx.Rollback()
+		return notSent{}
+	}
 	if err := tx.tx.Commit(); err != nil {
 		return err
 	}
 	return io.ErrUnexpectedEOF
 }
+
+// notSent is how the driver says that the connection was closed already.
+type notSent struct{}
+
+func (notSent) Error() string     { return "conn closed" }
+func (notSent) SafeToRetry() bool { return true }
 
 // Whoever queues a run is told that nothing was queued only where that is certain: not
 // when the answer to the commit was lost.
@@ -71,11 +82,11 @@ func TestAConnectionLostWhileARunIsQueued(t *testing.T) {
 			t.Fatal(err)
 		}
 		for at, want := range map[string]struct{ unavailable, queued bool }{
-			"begin": {unavailable: true}, "statement": {unavailable: true}, "commit": {queued: true},
+			"begin": {unavailable: true}, "statement": {unavailable: true}, "before the commit": {unavailable: true}, "commit": {queued: true},
 		} {
 			cut := db.DB.Session(&gorm.Session{NewDB: true, Context: t.Context()})
 			cut.Statement.ConnPool = lostAt{ConnPool: db.DB.Statement.ConnPool, at: at}
-			id := "exec_lost_" + at
+			id := "exec_lost_" + strings.ReplaceAll(at, " ", "_")
 			_, err := repository.NewExecutionStore(cut).QueueTriggeredAs(t.Context(), tenant, id, saved.ID, active.ActiveVersion.ID, execution.TriggerWebhook, "manual", nil)
 			if err == nil || errors.Is(err, repository.ErrUnavailable) != want.unavailable {
 				t.Errorf("lost at the %s: %v, want ErrUnavailable %v", at, err, want.unavailable)

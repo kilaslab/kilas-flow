@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -600,9 +601,9 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		return err
 	})
 	if err != nil {
-		if !committing && ConnectionLost(err) {
-			// Without a commit nothing is queued, which cannot be told of one whose
-			// answer was lost.
+		if ConnectionLost(err) && (!committing || pgconn.SafeToRetry(err)) {
+			// Without a commit nothing is queued. One that found the connection closed
+			// was not sent. One whose answer was lost may be done.
 			err = fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		return execution.Record{}, err
