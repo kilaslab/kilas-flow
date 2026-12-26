@@ -27,7 +27,7 @@ def manifest(name, size, replicas, env, volume, pre_stop, port):
     assert memory == "256Mi" or "256Mi" not in values
     if pre_stop:
         values += "lifecycle: { preStop: { sleep: { seconds: 5 } } }\n"
-    env = {"KILASFLOW_AUTH_ENABLED": "false", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE": "1000000", **({"KILASFLOW_EXECUTION_MAX_CONCURRENT": "1"} if memory == "128Mi" else {}), **env}
+    env = {"KILASFLOW_AUTH_ENABLED": "false", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE": "1000000", **env}
     lines = "\n".join(f"        - {{ name: {n}, value: '{v}' }}" for n, v in env.items())
     data = f"persistentVolumeClaim: {{ claimName: {name} }}" if volume else "emptyDir: {}"
     claim = f"""apiVersion: v1

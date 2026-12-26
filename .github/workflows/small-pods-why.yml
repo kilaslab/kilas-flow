@@ -12,12 +12,14 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        atonce: [1]
+        code: [main, p623]
         load: [128 none 5000 warm, 128 0.5 5000 warm, 128 0.5 5000 fresh]
         round: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.code == 'main'
+        run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- internal cmd
       - run: docker build -t kilasflow:test .
       - run: python3 -u smallpods/why.py ${{ matrix.load }}
-        env: { PODENV: 'KILASFLOW_EXECUTION_MAX_CONCURRENT=${{ matrix.atonce }}' }
