@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -403,5 +404,35 @@ func TestValidateValueCountsTheViolationsPastTheFirstFifty(t *testing.T) {
 	}
 	if err := ai.ValidateValue(schema, values[:2], "arguments"); err == nil || strings.Count(err.Error(), "nope") != 2 {
 		t.Errorf("two violations = %v, want both named", err)
+	}
+}
+
+// TestAnswerInAFenceIsFound: a model asked for JSON often wraps it in a fence
+// and says a word around it, and the JSON is still the answer.
+func TestAnswerInAFenceIsFound(t *testing.T) {
+	t.Parallel()
+	schema := map[string]any{"type": "object", "required": []any{"id"}, "properties": map[string]any{"id": map[string]any{"type": "number"}}}
+	for _, raw := range []string{
+		"```json\n{\"id\":1}\n```",
+		"```json {\"id\":1} ```",
+		"```{\"id\":1}```",
+		"Here you are:\n\n```json\n{\"id\":1}\n```\n\nAnything else?",
+		"```json\n{\"id\":1}\n```\nThat is the order.",
+		"Run this:\n```sh\nls\n```\nand the answer is\n```\n{\"id\":1}\n```",
+	} {
+		value, err := ai.ParseAndValidateOutput(schema, raw)
+		if err != nil || !reflect.DeepEqual(value, map[string]any{"id": float64(1)}) {
+			t.Errorf("%q gave %v, %v", raw, value, err)
+		}
+	}
+	for _, raw := range []string{
+		"No answer.",
+		"```json\n{\"id\":\n```",
+		"```json\n{\"id\":\"one\"}\n``` it is",
+		"```json\n{\"id\":1} and more\n``` it is",
+	} {
+		if value, err := ai.ParseAndValidateOutput(schema, raw); err == nil {
+			t.Errorf("%q gave %v, want an error", raw, value)
+		}
 	}
 }
