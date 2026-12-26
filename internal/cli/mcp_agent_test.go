@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -351,6 +352,45 @@ func TestAgentWordsNameTheToolsOfTheSet(t *testing.T) {
 	want := "failed; read it with exec_get; run `kilasflow auth login` first, or workflow_run_draft"
 	if got != want {
 		t.Errorf("agentWords = %q, want %q", got, want)
+	}
+}
+
+// Every failure a tool of the set can answer with says what to do next in terms
+// of the set. A tool it names and does not offer is a call that is refused.
+func TestTheAdviceToAgentsNamesTheirTools(t *testing.T) {
+	offered := map[string]bool{}
+	for _, tool := range mcpAgentTools {
+		offered[mcpToolName(tool.path)] = true
+	}
+	every := map[string]bool{}
+	for _, verb := range registry() {
+		every[mcpToolName(verb.Path)] = true
+	}
+	check := func(where, message string) {
+		for _, word := range regexp.MustCompile(`[a-z_]+`).FindAllString(message, -1) {
+			if strings.Contains(word, "_") && every[word] && !offered[word] {
+				t.Errorf("%s names %s, which agents don't have: %s", where, word, message)
+			}
+		}
+		if strings.Contains(message, "'s the ") {
+			t.Errorf("%s reads badly: %s", where, message)
+		}
+	}
+
+	for _, tool := range mcpAgentTools {
+		verb, found := lookupVerb(registry(), tool.path)
+		if !found {
+			t.Fatalf("no verb %q", tool.path)
+		}
+		for code := range nextActions {
+			check(tool.path+" "+code, mcpFailureMessage(&ExitError{ErrCode: code, Message: "it failed"}, verb, true))
+		}
+	}
+
+	describe, _ := lookupVerb(registry(), "node describe")
+	unknown := &ExitError{ErrCode: "not_found", Message: "no node type", Next: "run `kilasflow node list` for the catalogue"}
+	if got := mcpFailureMessage(unknown, describe, true); !strings.Contains(got, "node_search") {
+		t.Errorf("an unknown node type is answered with %q, want node_search named", got)
 	}
 }
 

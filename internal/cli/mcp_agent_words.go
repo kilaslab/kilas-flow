@@ -43,19 +43,56 @@ func agentWords(message string) string {
 	message = strings.ReplaceAll(message, nextActions[confirmationCode], "pass confirm: true if the user asked for this")
 
 	return commandInWords.ReplaceAllStringFunc(message, func(command string) string {
-		line := commandInWords.FindStringSubmatch(command)[1]
-		best := ""
-		for _, offered := range mcpAgentTools {
-			if (line == offered.path || strings.HasPrefix(line, offered.path+" ")) && len(offered.path) > len(best) {
-				best = offered.path
-			}
-		}
+		best := agentToolFor(commandInWords.FindStringSubmatch(command)[1])
 		if best == "" {
 			return command
 		}
 
 		return mcpToolName(best)
 	})
+}
+
+// agentNextActions stand in for the advice that names a tool the agent set does
+// not offer, by verb path and error code.
+var agentNextActions = map[string]map[string]string{
+	"node describe": {"not_found": "find the type with `kilasflow node search`"},
+	"run":           {"not_found": "check the id; `kilasflow workflow list` lists the workflows"},
+	"skills show":   {"not_found": "pass one of those names"},
+}
+
+// agentScopeDenied is what an agent does about a step its key may not take. It
+// cannot change the key, so the step is the user's.
+const agentScopeDenied = "do not retry; key.may in the answer of `kilasflow context` says what this key may do, so leave this step to the user"
+
+// agentNextAction is what to do about a failure for a caller of the agent set:
+// its own advice where there is one, else the advice given.
+func agentNextAction(failure *ExitError, verb Verb, advice string) string {
+	if own, found := agentNextActions[verb.Path][failure.ErrCode]; found {
+		return own
+	}
+	if advice == nextActions[scopeDeniedCode] {
+		return agentScopeDenied
+	}
+	for _, command := range commandInWords.FindAllStringSubmatch(advice, -1) {
+		if mcpToolFromCommand(command[1]) != "" && agentToolFor(command[1]) == "" {
+			// A tool the caller does not have is a call that is refused.
+			return "correct what the message names, then call the tool again"
+		}
+	}
+
+	return advice
+}
+
+// agentToolFor is the verb of the set a command line runs, or "".
+func agentToolFor(line string) string {
+	best := ""
+	for _, offered := range mcpAgentTools {
+		if (line == offered.path || strings.HasPrefix(line, offered.path+" ")) && len(offered.path) > len(best) {
+			best = offered.path
+		}
+	}
+
+	return best
 }
 
 // dropRepeats takes out what a run says twice: a step's input is the output of

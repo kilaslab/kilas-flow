@@ -88,8 +88,15 @@ var verbNextActions = map[string]map[string]string{
 		"not_found": "check the id; `kilasflow workflow list` lists the workflows, and `kilasflow workflow versions <workflow id>` the revisions --revision takes",
 	},
 	"debug eval": {
-		"not_found":   "--execution takes an id from `kilasflow exec list`, and --node a nodeId from that run's `kilasflow exec get <execution id>`",
-		"bad_request": "--node takes a nodeId from the run's `kilasflow exec get <execution id>`, not a node's name; `kilasflow debug eval --help` shows the flags",
+		"not_found": "--execution takes an id that `kilasflow exec list` prints, and --node a nodeId that `kilasflow exec get <execution id>` shows",
+		"bad_request": "correct what the message names; --node takes a nodeId as `kilasflow exec get <execution id>` shows it, not a node's name; " +
+			"`kilasflow debug eval --help` shows the flags",
+	},
+	"node options": {
+		"not_found": "`kilasflow node describe <type>` lists the properties that node has",
+	},
+	"node schema": {
+		"not_found": "`kilasflow node describe <type>` lists the properties that node has",
 	},
 }
 
