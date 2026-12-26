@@ -363,8 +363,8 @@
 		onDirtyChange?: (dirty: boolean) => void;
 		/** Replace the draft with the server's newer revision. */
 		onReloadConflict?: () => void;
-		/** Keep this draft and store it over the newer revision. */
-		onOverwriteConflict?: () => void;
+		/** Store the draft, as it is on the canvas now, over the newer revision. */
+		onOverwriteConflict?: (draft: WorkflowDocumentInput) => void;
 		/**
 		 * Whether a node's credential picker may make a new credential in place.
 		 * The dashboard says yes; an embedded editor keeps to what its host lists.
@@ -1510,9 +1510,12 @@
 		replaceDraft(documentFromFlow(draft, nodes, edges));
 	}
 
-	/** Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up. */
+	/**
+	 * Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up.
+	 * The key is a selected node's, or that of the box drawn around several, which takes the focus.
+	 */
 	function onCanvasKeyup(event: KeyboardEvent) {
-		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected')) return;
+		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected, .svelte-flow__selection-wrapper')) return;
 		syncCanvas();
 	}
 
@@ -2467,7 +2470,7 @@
 
 	/** Rename from the inspector's title, which is where n8n renames from. */
 	function renameSelected(rawName: string) {
-		if (locked || !selectedNode) return;
+		if (locked || !selectedNode || rawName.trim() === '') return;
 		const taken = (draft.nodes ?? []).filter((node) => node.id !== selectedNode.id).map((node) => node.name);
 		const name = uniqueNodeName(rawName, taken);
 		if (name !== rawName.trim()) canvasMessage = m.editor_renamed_taken({ name });
@@ -2478,6 +2481,8 @@
 		const nodeID = renameTarget;
 		renameTarget = null;
 		if (!nodeID) return;
+		// A field left empty keeps the name the node has.
+		if (renameValue.trim() === '') return restoreFocus();
 		const taken = (draft.nodes ?? []).filter((node) => node.id !== nodeID).map((node) => node.name);
 		const name = uniqueNodeName(renameValue, taken);
 		if (name !== renameValue.trim()) canvasMessage = m.editor_renamed_taken({ name });
@@ -3381,7 +3386,7 @@
 		<div role="alert" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1 text-xs">
 			<span class="min-w-0 flex-1">{m.editor_conflict_notice()}</span>
 			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onReloadConflict?.()}>{m.workflows_reload_theirs()}</button>
-			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onOverwriteConflict?.()}>{m.editor_save_mine_anyway()}</button>
+			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onOverwriteConflict?.(toWorkflowInput(draft))}>{m.editor_save_mine_anyway()}</button>
 		</div>
 	{/if}
 	<!-- One banner per failure: a conflict is explained above, and the server's
@@ -3741,7 +3746,10 @@
 				ondblclick={finishDoubleClickOnNode}
 			>
 				<RailGrip />
-				<div class="flex h-full min-h-0 flex-col bg-card">
+				<!-- `nokey`: Svelte Flow hears Delete anywhere on the page, and on a
+				     button or a switch of the panel it is not meant for the step. On
+				     the panel itself, focused as a step is added, it is. -->
+				<div class="nokey flex h-full min-h-0 flex-col bg-card">
 					{#if inspectorFilled}
 						<div class="min-h-0 flex-1">
 							<PropertiesPanel node={shown.node} definition={shown.definition} trigger={triggerStatuses.get(shown.node.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
@@ -3804,7 +3812,7 @@
 		{/if}
 
 		{#if narrow.current && inspecting && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+			<div bind:this={propertyDialog} class="nokey focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
 					<PropertiesPanel node={selectedNode} definition={selectedDefinition} trigger={triggerStatuses.get(selectedNode.id) ?? null} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
