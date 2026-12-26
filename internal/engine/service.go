@@ -690,6 +690,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	// result in memory — so a failure here costs a live update, never a trace.
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
 	trace.acted = new(atomic.Bool)
+	account.StartsAgain(func() bool { return !trace.acted.Load() })
 	result, runErr := service.guarded(record, func() (Result, error) {
 		if resumeState != nil {
 			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, resumeState, admitted, resume, trace)

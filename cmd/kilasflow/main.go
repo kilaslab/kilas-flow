@@ -923,9 +923,13 @@ func run(args []string) error {
 	if credentialCipher != nil {
 		triggerCoordinator.WithState(workflows)
 	}
+	largeRuns := runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres")
+	if takeTurns(memory) {
+		largeRuns.TakeTurns()
+	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:      log,
-		Memory:      runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
+		Memory:      largeRuns,
 		Executions:  executions,
 		Binaries:    binaries,
 		Events:      eventBroker,

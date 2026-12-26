@@ -3,7 +3,7 @@ name: Small pods why
 on:
   push:
     branches: [test/small-pods-k8s]
-    paths: [smallpods/why.py, .github/workflows/small-pods-why.yml]
+    paths: [smallpods/why.py, internal/runmemory/**, .github/workflows/small-pods-why.yml]
 permissions:
   contents: read
 jobs:
@@ -13,8 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        load: [128 none 5000 fresh, 128 0.5 5000 fresh, 128 none 5000 warm, 128 0.5 5000 warm, 256 0.5 12000 warm, 256 none 12000 warm]
+code: [main, turns]
+        load: [128 none 5000 warm, 128 0.5 5000 warm, 128 0.5 5000 fresh]
+        round: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.code == 'main'
+        run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- internal cmd
       - run: docker build -t kilasflow:test .
       - run: python3 -u smallpods/why.py ${{ matrix.load }}
