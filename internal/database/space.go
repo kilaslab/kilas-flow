@@ -53,3 +53,21 @@ func Locked(err error) bool {
 // its disk is full or another program holds its lock. Nothing of the statement or
 // its transaction is stored then, and the same write succeeds later.
 func Refused(err error) bool { return OutOfSpace(err) || Locked(err) }
+
+// Passing reports whether a write failed for a reason that has nothing to do with it
+// and passes: besides what Refused knows, a server that goes down, has no connection
+// left, stands by for another one or cannot reach its disk, and a write that lost
+// against others at the same time. It may be stored all the same.
+func Passing(err error) bool {
+	var postgres *pgconn.PgError
+	if errors.As(err, &postgres) {
+		switch postgres.Code {
+		case "25006", "53300", "40001", "40P01", "57P01", "57P02", "57P03":
+			return true
+		}
+		return Refused(err) || strings.HasPrefix(postgres.Code, "08") || strings.HasPrefix(postgres.Code, "58")
+	}
+	// SQLITE_READONLY, SQLITE_IOERR and SQLITE_CANTOPEN.
+	var sqlite interface{ Code() int }
+	return Refused(err) || (errors.As(err, &sqlite) && slices.Contains([]int{8, 10, 14}, sqlite.Code()&0xff))
+}

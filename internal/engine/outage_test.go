@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -33,7 +34,14 @@ const (
 	stalls = "stalled"
 	// readOnly refuses only what changes or locks a row, as a standby does.
 	readOnly = "read-only"
+	// full refuses what changes a row for want of room, and still locks.
+	full = "full"
 )
+
+// noRoom is the answer of SQLite and of PostgreSQL to a write on a full disk.
+type noRoom struct{ error }
+
+func (noRoom) Code() int { return 13 }
 
 func (cut *outage) register(t *testing.T, db *database.DB) {
 	t.Helper()
@@ -42,6 +50,16 @@ func (cut *outage) register(t *testing.T, db *database.DB) {
 			return
 		}
 		if _, locks := tx.Statement.Clauses["FOR"]; cut.kind == readOnly && !writes && !locks {
+			return
+		}
+		if cut.kind == full {
+			if writes {
+				_ = tx.AddError(noRoom{errors.New("database or disk is full")})
+			}
+			return
+		}
+		if cut.kind == readOnly {
+			_ = tx.AddError(&pgconn.PgError{Code: "25006", Message: "cannot execute UPDATE in a read-only transaction"})
 			return
 		}
 		if cut.kind != stalls {
