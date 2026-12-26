@@ -674,6 +674,16 @@ func (r *Runtime) typedArrayProto_forEach(call FunctionCall) Value {
 	panic(r.NewTypeError("Method TypedArray.prototype.forEach called on incompatible receiver %s", r.objectproto_toString(FunctionCall{This: call.This})))
 }
 
+// rawForms returns the two forms in which an element equal to v can be stored:
+// 0 and -0 differ in an array of floats. For any other number both are the same.
+func (a *typedArrayObject) rawForms(v Value) (uint64, uint64) {
+	raw := a.typedArray.toRaw(v)
+	if v == _positiveZero {
+		return raw, a.typedArray.toRaw(_negativeZero)
+	}
+	return raw, raw
+}
+
 func (r *Runtime) typedArrayProto_includes(call FunctionCall) Value {
 	if ta, ok := r.toObject(call.This).self.(*typedArrayObject); ok {
 		ta.viewedArrayBuf.ensureNotDetached(true)
@@ -703,9 +713,9 @@ func (r *Runtime) typedArrayProto_includes(call FunctionCall) Value {
 			return valueFalse
 		}
 		if ta.typedArray.typeMatch(searchElement) {
-			se := ta.typedArray.toRaw(searchElement)
+			se, other := ta.rawForms(searchElement)
 			for k := startIdx; k < ta.length; k++ {
-				if ta.typedArray.getRaw(ta.offset+k) == se {
+				if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 					return valueTrue
 				}
 			}
@@ -757,9 +767,9 @@ func (r *Runtime) typedArrayProto_indexOf(call FunctionCall) Value {
 				searchElement = _positiveZero
 			}
 			if !IsNaN(searchElement) && ta.typedArray.typeMatch(searchElement) {
-				se := ta.typedArray.toRaw(searchElement)
+				se, other := ta.rawForms(searchElement)
 				for k := toIntStrict(n); k < ta.length; k++ {
-					if ta.typedArray.getRaw(ta.offset+k) == se {
+					if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 						return intToValue(int64(k))
 					}
 				}
@@ -848,9 +858,9 @@ func (r *Runtime) typedArrayProto_lastIndexOf(call FunctionCall) Value {
 				searchElement = _positiveZero
 			}
 			if !IsNaN(searchElement) && ta.typedArray.typeMatch(searchElement) {
-				se := ta.typedArray.toRaw(searchElement)
+				se, other := ta.rawForms(searchElement)
 				for k := toIntStrict(fromIndex); k >= 0; k-- {
-					if ta.typedArray.getRaw(ta.offset+k) == se {
+					if raw := ta.typedArray.getRaw(ta.offset + k); raw == se || raw == other {
 						return intToValue(int64(k))
 					}
 				}

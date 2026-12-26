@@ -25,6 +25,7 @@ The module as published is the commit before the first change here: `git log -- 
 - **Fixed: a comparator that changes the array** made the engine fail when it got shorter, and one that throws left it half sorted. A copy is sorted and written back (`arrayproto_sort`, `sortTypedArray`).
 - **Fixed: a direct `eval` in a `switch` that declares variables** made the engine ask for 64 GB (`compileSwitchStatement` in `compiler_stmt.go`).
 - **Fixed: `a < b < c`** and the like, with `in` and `instanceof` too, were read from right to left (`parseRelationalExpression` in `parser/expression.go`).
+- **Fixed: `includes(0)` finds `-0`,** and in arrays of floats `indexOf` and `lastIndexOf` do too (`arrayproto_includes`, `rawForms`).
 - `parser/parser_test.go`: a made-up path without a home directory in it.
 
 ## Tests

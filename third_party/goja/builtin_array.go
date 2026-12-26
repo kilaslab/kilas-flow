@@ -647,14 +647,13 @@ func (r *Runtime) arrayproto_includes(call FunctionCall) Value {
 		n = max(length+n, 0)
 	}
 
+	// Equal as === has it, by which 0 is -0, but NaN is found too.
 	searchElement := call.Argument(0)
-	if searchElement == _negativeZero {
-		searchElement = _positiveZero
-	}
+	nan := IsNaN(searchElement)
 
 	if arr := r.checkStdArrayObj(o); arr != nil {
 		for _, val := range arr.values[n:] {
-			if searchElement.SameAs(val) {
+			if searchElement.StrictEquals(val) || nan && IsNaN(val) {
 				return valueTrue
 			}
 		}
@@ -664,7 +663,7 @@ func (r *Runtime) arrayproto_includes(call FunctionCall) Value {
 	for ; n < length; n++ {
 		idx := valueInt(n)
 		val := nilSafe(o.self.getIdx(idx, nil))
-		if searchElement.SameAs(val) {
+		if searchElement.StrictEquals(val) || nan && IsNaN(val) {
 			return valueTrue
 		}
 	}
