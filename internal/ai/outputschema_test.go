@@ -435,4 +435,8 @@ func TestAnswerInAFenceIsFound(t *testing.T) {
 			t.Errorf("%q gave %v, want an error", raw, value)
 		}
 	}
+	// The model is told what to correct: the value, not the words around it.
+	if _, err := ai.ParseAndValidateOutput(schema, "Here:\n```json\n{\"id\":\"one\"}\n```"); err == nil || !strings.Contains(err.Error(), "output.id: want number") {
+		t.Errorf("error = %v, want the field that is wrong", err)
+	}
 }

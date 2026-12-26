@@ -441,10 +441,11 @@ func ParseAndValidateOutput(schema map[string]any, raw string) (any, error) {
 	text := unwrapCodeFence(raw)
 	var value any
 	if err := json.Unmarshal([]byte(text), &value); err != nil {
-		if fenced, found := fencedJSON(raw); found && ValidateValue(schema, fenced, "output") == nil {
-			return fenced, nil
+		fenced, found := fencedJSON(raw)
+		if !found {
+			return nil, fmt.Errorf("output is not valid JSON: %w; raw output: %s", err, raw)
 		}
-		return nil, fmt.Errorf("output is not valid JSON: %w; raw output: %s", err, raw)
+		value = fenced
 	}
 	if err := ValidateValue(schema, value, "output"); err != nil {
 		return nil, fmt.Errorf("%w; raw output: %s", err, raw)
