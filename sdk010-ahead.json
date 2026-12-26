@@ -1,0 +1,27 @@
+{
+ "mints": 3,
+ "first": {
+  "workflowId": "wf_01a2b3b0-1482-7331-8ff3-8f5314eb7922",
+  "ok": true,
+  "saved": true,
+  "dirty": false,
+  "revision": 2
+ },
+ "saved": {
+  "workflowId": "wf_01a2b3b0-1482-7331-8ff3-8f5314eb7922",
+  "ok": true,
+  "saved": true,
+  "dirty": false,
+  "revision": 2
+ },
+ "events": [
+  "ready",
+  "session-expiring",
+  "dirty-changed",
+  "dirty-changed",
+  "session-expiring",
+  "dirty-changed",
+  "workflow-saved",
+  "dirty-changed"
+ ]
+}

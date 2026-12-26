@@ -1,0 +1,63 @@
+{
+ "mints": 4,
+ "answers": [
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": false,
+   "code": "save-failed",
+   "message": "your session has ended. Your changes are still here; save again in a moment.",
+   "dirty": true
+  },
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": false,
+   "code": "save-failed",
+   "message": "your session has ended. Your changes are still here; save again in a moment.",
+   "dirty": true
+  },
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": false,
+   "code": "save-failed",
+   "message": "your session has ended. Your changes are still here; save again in a moment.",
+   "dirty": true
+  },
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": false,
+   "code": "save-failed",
+   "message": "your session has ended. Your changes are still here; save again in a moment.",
+   "dirty": true
+  },
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": false,
+   "code": "save-failed",
+   "message": "your session has ended. Your changes are still here; save again in a moment.",
+   "dirty": true
+  },
+  {
+   "workflowId": "wf_01a2b3b1-20cd-7259-a95d-7fdcbd792b97",
+   "ok": true,
+   "saved": true,
+   "dirty": false,
+   "revision": 2
+  }
+ ],
+ "events": [
+  "ready",
+  "session-expiring",
+  "dirty-changed",
+  "dirty-changed",
+  "unauthorized",
+  "error:save-failed",
+  "error:save-failed",
+  "error:save-failed",
+  "error:save-failed",
+  "error:save-failed",
+  "unauthorized",
+  "dirty-changed",
+  "workflow-saved",
+  "dirty-changed"
+ ]
+}

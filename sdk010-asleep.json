@@ -1,0 +1,21 @@
+{
+ "run": {
+  "workflowId": "wf_01a2b3b1-fd1e-74e6-97e8-ef5fafa66d1e",
+  "ok": true,
+  "executionId": "exec_01a2b3b1-ff20-715a-98de-d0d404b8f161",
+  "status": "succeeded"
+ },
+ "mints": 3,
+ "events": [
+  "ready",
+  "session-expiring",
+  "dirty-changed",
+  "dirty-changed",
+  "workflow-saved",
+  "dirty-changed",
+  "execution-started",
+  "execution-finished",
+  "session-expiring",
+  "dirty-changed"
+ ]
+}
