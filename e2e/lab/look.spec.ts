@@ -110,17 +110,18 @@ test('which events tell of an input that scrolled', async ({ page, browserName }
 	writeFileSync(`${OUT}/${VARIANT}-events-${browserName}.txt`, out.join('\n'));
 });
 
-test('double click', async ({ page, server }) => {
-	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'dbl', nodes: [{ id: 'mail', name: 'Mail', type: 'kilasflow.emailSend', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { operation: 'send', emailFormat: 'text', subject: ex('Hi {{ $json.name }}') } }], connections: [], settings: {} });
+test('drag corner', async ({ page, server, browserName }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'drag', nodes: [{ id: 'mail', name: 'Mail', type: 'kilasflow.emailSend', typeVersion: 1, position: { x: 240, y: 0 }, parameters: { operation: 'send', emailFormat: 'text', text: ex('a\nb\nc {{ $json.name }}\nd\ne\nf') } }], connections: [], settings: {} });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	await page.locator('.svelte-flow__node[data-id="mail"]').click();
-	const subject = page.getByRole('combobox', { name: 'Subject', exact: true });
+	const box = page.getByRole('combobox', { name: 'Text', exact: true });
+	await box.scrollIntoViewIfNeeded();
 	const out: string[] = [];
-	const state = () => subject.evaluate((e: HTMLTextAreaElement) => JSON.stringify([e.selectionStart, e.selectionEnd, e.value, document.elementFromPoint(e.getBoundingClientRect().x + 14, e.getBoundingClientRect().y + 14)?.tagName]));
-	await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
-	await page.keyboard.press('Escape');
-	await subject.focus(); await subject.press('End'); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
-	await subject.press('End'); await subject.pressSequentially(', bye'); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
-	await page.waitForTimeout(700); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
-	writeFileSync(`${OUT}/${VARIANT}-dbl.txt`, out.join('\n'));
+	for (const by of [-60, 20, 60]) {
+		const b = (await box.boundingBox())!;
+		const at = { x: b.x + b.width - 6, y: b.y + b.height - 6 };
+		await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, at.y + by / 2); await page.mouse.move(at.x, at.y + by); await page.mouse.up();
+		out.push(`${by}: ${JSON.stringify(b)} -> ${(await box.boundingBox())!.height} style=${await box.getAttribute('style')}`);
+	}
+	writeFileSync(`${OUT}/${VARIANT}-drag-${browserName}.txt`, out.join('\n') + '\n');
 });

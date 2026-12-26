@@ -43,7 +43,9 @@ jobs:
         run: |
           mkdir -p lab/output
           pnpm exec playwright test -c playwright.lab.config.ts --project=chromium $(test ${{ matrix.variant }} = before && echo lab/look) > lab/output/log-${{ matrix.variant }}-chromium.txt 2>&1 || true
+          pnpm exec playwright test -c playwright.lab.config.ts --project=firefox --project=webkit -g "drag corner" > lab/output/log-${{ matrix.variant }}-drag.txt 2>&1 || true
           if [ ${{ matrix.variant }} = after ]; then
+            export LAB_OTHERS=1
             pnpm exec playwright test -c playwright.lab.config.ts --project=firefox --project=webkit -g "colou|undo|caret|composing|dragged|lies" > lab/output/log-after-others.txt 2>&1 || true
             find lab-results \( -name '*.png' \) | while read -r f; do cp "$f" "lab/output/failed-$(echo "$f" | tr '/' '_')"; done
           fi

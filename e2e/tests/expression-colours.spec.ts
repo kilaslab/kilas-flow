@@ -16,7 +16,7 @@ const COPY = '[data-template-colours]';
 // Real scrollbars, which headless Chromium hides: they take width from the text.
 // And one kind of smoothing: a box that scrolls is drawn on a layer of its own,
 // where Chromium smooths letters in grey and not in colour.
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-lcd-text'] } });
+test.use({ launchOptions: process.env.LAB_OTHERS ? {} : { ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-lcd-text'] } });
 
 async function open(page: Page, baseURL: string, parameters: Record<string, unknown>) {
 	const workflow = await createWorkflow(baseURL, {
@@ -84,6 +84,9 @@ async function strayPixels(page: Page, box: Locator): Promise<{ ink: number; str
 		[own, copy] as const
 	);
 	if (result.stray > 0) {
+		const { writeFileSync } = await import('node:fs');
+		writeFileSync(test.info().outputPath('stray-own.png'), Buffer.from(own, 'base64'));
+		writeFileSync(test.info().outputPath('stray-copy.png'), Buffer.from(copy, 'base64'));
 		await test.info().attach('own text', { body: Buffer.from(own, 'base64'), contentType: 'image/png' });
 		await test.info().attach('coloured copy', { body: Buffer.from(copy, 'base64'), contentType: 'image/png' });
 	}
