@@ -1,7 +1,7 @@
 focus now=0 focus:0 selectionchange:0
-end now=708 keyup:708 scroll:708 selectionchange:708
+end now=708 scroll:708 keyup:708 selectionchange:708
 type now=721 scroll:715 keyup:715 selectionchange:715 keyup:721 scroll:721 selectionchange:721
-home now=0 keyup:0 scroll:0 selectionchange:0
+home now=0 scroll:0 keyup:0 selectionchange:0
 dragselect now=722 selectionchange:0 selectionchange:0 scroll:29 selectionchange:29 scroll:86 selectionchange:86 scroll:171 selectionchange:171 scroll:256 selectionchange:256 scroll:341 selectionchange:341 scroll:426 selectionchange:426 scroll:511 selectionchange:511 scroll:596 selectionchange:596 scroll:681 selectionchange:681 scroll:722 selectionchange:722
 mouseup now=722 select:722
 wheel now=662 scroll:662

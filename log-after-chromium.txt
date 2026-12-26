@@ -1,119 +1,135 @@
 
-Running 30 tests using 3 workers
+Running 14 tests using 3 workers
 
-[1/30] [chromium] › lab/look.spec.ts:52:3 › light shipped
-[2/30] [chromium] › lab/look.spec.ts:52:3 › light geist-mono
-[3/30] [chromium] › lab/look.spec.ts:52:3 › light jetbrains-mono
-[4/30] [chromium] › lab/look.spec.ts:52:3 › light fira-code
-[5/30] [chromium] › lab/look.spec.ts:52:3 › light source-code-pro
-[6/30] [chromium] › lab/look.spec.ts:52:3 › light google-sans-code
-[7/30] [chromium] › lab/look.spec.ts:52:3 › light red-hat-mono
-[8/30] [chromium] › lab/look.spec.ts:52:3 › light commit-mono
-[9/30] [chromium] › lab/look.spec.ts:52:3 › light spline-sans-mono
-[10/30] [chromium] › lab/look.spec.ts:52:3 › light m-plus-1-code
-[11/30] [chromium] › lab/look.spec.ts:52:3 › dark shipped
-[12/30] [chromium] › lab/look.spec.ts:52:3 › dark jetbrains-mono
-[13/30] [chromium] › lab/look.spec.ts:52:3 › dark geist-mono
-[14/30] [chromium] › lab/look.spec.ts:52:3 › dark fira-code
-[15/30] [chromium] › lab/look.spec.ts:52:3 › dark source-code-pro
-[16/30] [chromium] › lab/look.spec.ts:52:3 › dark google-sans-code
-[17/30] [chromium] › lab/look.spec.ts:52:3 › dark red-hat-mono
-[18/30] [chromium] › lab/look.spec.ts:52:3 › dark commit-mono
-[19/30] [chromium] › lab/look.spec.ts:52:3 › dark spline-sans-mono
-[20/30] [chromium] › lab/look.spec.ts:52:3 › dark m-plus-1-code
-[21/30] [chromium] › lab/look.spec.ts:77:2 › embedded light
-[22/30] [chromium] › lab/look.spec.ts:77:2 › embedded dark
-[23/30] [chromium] › lab/look.spec.ts:91:1 › which events tell of an input that scrolled
-[24/30] [chromium] › tests/expression-colours.spec.ts:83:1 › the coloured copy lies on the text, wrapped, scrolled, dragged and at the end of the text
-[25/30] [chromium] › tests/expression-colours.spec.ts:131:1 › a one-line expression keeps its colours on its letters while the caret moves through it
-  1) [chromium] › tests/expression-colours.spec.ts:83:1 › the coloured copy lies on the text, wrapped, scrolled, dragged and at the end of the text 
+[1/14] [chromium] › lab/look.spec.ts:52:3 › dark shipped
+[2/14] [chromium] › lab/look.spec.ts:77:2 › embedded light
+[3/14] [chromium] › lab/look.spec.ts:52:3 › light shipped
+[4/14] [chromium] › lab/look.spec.ts:77:2 › embedded dark
+[5/14] [chromium] › lab/look.spec.ts:91:1 › which events tell of an input that scrolled
+[6/14] [chromium] › lab/look.spec.ts:113:1 › double click
+[7/14] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
+[8/14] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
+  1) [chromium] › lab/look.spec.ts:113:1 › double click ────────────────────────────────────────────
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: locator.evaluate: Error: strict mode violation: getByRole('combobox', { name: 'Subject', exact: true }) resolved to 2 elements:
+        1) <textarea rows="2" role="combobox" id="property-c60" spellcheck="false" aria-expanded="false" aria-autocomplete="list" aria-describedby="property-c60-hint" class="min-h-7 w-full resize-y py-1 [scrollbar-width:thin] min-w-0 border bg-background aria-invalid:border-destructive rounded-md border-(--kf-selection) px-2 font-mono text-xs leading-5 text-transparent caret-foreground svelte-87omz0"></textarea> aka getByTestId('node-inspector').getByRole('combobox', { name: 'Subject' })
+        2) <textarea rows="2" role="combobox" id="property-c48" spellcheck="false" aria-expanded="false" aria-autocomplete="list" aria-describedby="property-c48-hint" class="min-h-7 w-full resize-y py-1 [scrollbar-width:thin] min-w-0 border bg-background aria-invalid:border-destructive rounded-md border-(--kf-selection) px-2 font-mono text-xs leading-5 text-transparent caret-foreground svelte-87omz0"></textarea> aka getByTestId('node-view').getByRole('combobox', { name: 'Subject' })
 
-    Expected: 0
-    Received: 2808
+    Call log:
+      - waiting for getByRole('combobox', { name: 'Subject', exact: true })
 
-       95 | 	const text = region.getByRole('combobox', { name: 'Text', exact: true });
-       96 | 	expect(await text.evaluate((element) => element.scrollHeight > element.clientHeight + 100)).toBe(true);
-    >  97 | 	expect((await strayPixels(page, text)).stray).toBe(0);
-          | 	                                              ^
-       98 | 	await text.evaluate((element) => (element.scrollTop = 137));
-       99 | 	expect((await strayPixels(page, text)).stray).toBe(0);
-      100 | 	await text.evaluate((element) => (element.scrollTop = element.scrollHeight));
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:97:48
+
+      117 | 	const subject = page.getByRole('combobox', { name: 'Subject', exact: true });
+      118 | 	const out: string[] = [];
+    > 119 | 	const state = () => subject.evaluate((e: HTMLTextAreaElement) => JSON.stringify([e.selectionStart, e.selectionEnd, e.value, document.elementFromPoint(e.getBoundingClientRect().x + 14, e.getBoundingClientRect().y + 14)?.tagName]));
+          | 	                            ^
+      120 | 	await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+      121 | 	await page.keyboard.press('Escape');
+      122 | 	await subject.focus(); await subject.press('End'); await subject.dblclick({ position: { x: 14, y: 14 } }); out.push(await state());
+        at state (/home/runner/work/kilas-flow/kilas-flow/e2e/lab/look.spec.ts:119:30)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/lab/look.spec.ts:122:124
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    lab-results/tests-expression-colours-t-00555--and-at-the-end-of-the-text-chromium/test-failed-1.png
+    lab-results/lab-look-double-click-chromium/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    lab-results/tests-expression-colours-t-00555--and-at-the-end-of-the-text-chromium/attachments/kilasflow-server-log-7adc06ad9a219ce9c3fa1761e79739dfea65b837.log
+    lab-results/lab-look-double-click-chromium/attachments/kilasflow-server-log-f85c1f768cb80d1bca3eba35d0f2c61beab03b9a.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    Error Context: lab-results/tests-expression-colours-t-00555--and-at-the-end-of-the-text-chromium/error-context.md
+    Error Context: lab-results/lab-look-double-click-chromium/error-context.md
 
 
-[26/30] [chromium] › tests/expression-colours.spec.ts:194:1 › the parts of a template have their own colours, and forced colours keep the box itself
-[27/30] [chromium] › tests/expression-colours.spec.ts:154:1 › typing, undo, selecting and composing work as in a plain box
-[28/30] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
-  2) [chromium] › tests/expression-colours.spec.ts:131:1 › a one-line expression keeps its colours on its letters while the caret moves through it 
+[9/14] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
+[10/14] [chromium] › tests/expression-colours.spec.ts:91:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
+[11/14] [chromium] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
+[12/14] [chromium] › tests/expression-colours.spec.ts:148:1 › a one-line expression keeps its colours on its letters while the caret moves through it
+  2) [chromium] › tests/expression-colours.spec.ts:91:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text 
 
     Error: expect(received).toBe(expected) // Object.is equality
 
     Expected: 0
-    Received: 107
+    Received: 3866
 
-      139 | 	await value.press('End');
-      140 | 	expect(await value.evaluate((element) => element.scrollLeft)).toBeGreaterThan(50);
-    > 141 | 	expect((await strayPixels(page, value)).stray).toBe(0);
+      103 | 	const text = region.getByRole('combobox', { name: 'Text', exact: true });
+      104 | 	expect(await text.evaluate((element) => element.scrollHeight > element.clientHeight + 100)).toBe(true);
+    > 105 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+          | 	                                              ^
+      106 | 	await text.evaluate((element) => (element.scrollTop = 137));
+      107 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+      108 | 	await text.evaluate((element) => (element.scrollTop = element.scrollHeight));
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:105:48
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    lab-results/tests-expression-colours-t-894cb--and-at-the-end-of-the-text-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    lab-results/tests-expression-colours-t-894cb--and-at-the-end-of-the-text-chromium/attachments/kilasflow-server-log-a36198725d0d8ac63ce80a48bf3667a1008583f1.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: lab-results/tests-expression-colours-t-894cb--and-at-the-end-of-the-text-chromium/error-context.md
+
+
+[13/14] [chromium] › tests/expression-colours.spec.ts:171:1 › typing, undo, selecting and composing work as in a plain box
+  3) [chromium] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 987
+
+      135 | 	await drag(await corner(), -box.height + 60);
+      136 | 	expect((await text.boundingBox())!.height).toBeLessThan(90);
+    > 137 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+          | 	                                              ^
+      138 | 	await drag(await corner(), 330);
+      139 | 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
+      140 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:137:48
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-chromium/attachments/kilasflow-server-log-20061ce69e82e36d149041601c6c5ff95e967bb7.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-chromium/error-context.md
+
+
+[14/14] [chromium] › tests/expression-colours.spec.ts:211:1 › the parts of a template have their own colours, and forced colours keep the box itself
+  4) [chromium] › tests/expression-colours.spec.ts:148:1 › a one-line expression keeps its colours on its letters while the caret moves through it 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 137
+
+      156 | 	await value.press('End');
+      157 | 	expect(await value.evaluate((element) => element.scrollLeft)).toBeGreaterThan(50);
+    > 158 | 	expect((await strayPixels(page, value)).stray).toBe(0);
           | 	                                               ^
-      142 | 	for (let step = 0; step < 60; step++) await value.press('ArrowLeft');
-      143 | 	expect((await strayPixels(page, value)).stray).toBe(0);
-      144 | 	await value.press('Home');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:141:49
+      159 | 	for (let step = 0; step < 60; step++) await value.press('ArrowLeft');
+      160 | 	expect((await strayPixels(page, value)).stray).toBe(0);
+      161 | 	await value.press('Home');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:158:49
 
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
     lab-results/tests-expression-colours-a-12b9d--the-caret-moves-through-it-chromium/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    lab-results/tests-expression-colours-a-12b9d--the-caret-moves-through-it-chromium/attachments/kilasflow-server-log-fe90cde938819a460796f8503a7de07468145b36.log
+    attachment #4: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    lab-results/tests-expression-colours-a-12b9d--the-caret-moves-through-it-chromium/attachments/kilasflow-server-log-bd35e675bf61b6b40b7fd23135d8f8ce975e77d8.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: lab-results/tests-expression-colours-a-12b9d--the-caret-moves-through-it-chromium/error-context.md
 
 
-[29/30] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
-  3) [chromium] › tests/expression-colours.spec.ts:154:1 › typing, undo, selecting and composing work as in a plain box 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "Hi"
-    Received: ""
-
-      172 | 	const box = (await subject.boundingBox())!;
-      173 | 	await subject.dblclick({ position: { x: 14, y: box.height > 30 ? 14 : box.height / 2 } });
-    > 174 | 	expect(await subject.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd).trim())).toBe('Hi');
-          | 	                                                                                                                                           ^
-      175 | 	// Tab leaves the box and never stops at its copy.
-      176 | 	await subject.press('Escape');
-      177 | 	await subject.press('Tab');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:174:141
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    lab-results/tests-expression-colours-t-f0622-sing-work-as-in-a-plain-box-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    lab-results/tests-expression-colours-t-f0622-sing-work-as-in-a-plain-box-chromium/attachments/kilasflow-server-log-80caa4a2da21385735ecd9582f7cb4b911dff6c7.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: lab-results/tests-expression-colours-t-f0622-sing-work-as-in-a-plain-box-chromium/error-context.md
-
-
-[30/30] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
-  3 failed
-    [chromium] › tests/expression-colours.spec.ts:83:1 › the coloured copy lies on the text, wrapped, scrolled, dragged and at the end of the text 
-    [chromium] › tests/expression-colours.spec.ts:131:1 › a one-line expression keeps its colours on its letters while the caret moves through it 
-    [chromium] › tests/expression-colours.spec.ts:154:1 › typing, undo, selecting and composing work as in a plain box 
-  27 passed (38.3s)
+  4 failed
+    [chromium] › lab/look.spec.ts:113:1 › double click ─────────────────────────────────────────────
+    [chromium] › tests/expression-colours.spec.ts:91:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text 
+    [chromium] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+    [chromium] › tests/expression-colours.spec.ts:148:1 › a one-line expression keeps its colours on its letters while the caret moves through it 
+  10 passed (23.2s)

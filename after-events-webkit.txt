@@ -1,8 +1,0 @@
-focus now=993 focus:0
-end now=993 selectionchange:993 keyup:993
-type now=1014 selectionchange:1004 keyup:1004 selectionchange:1014 keyup:1014
-home now=0 selectionchange:0 keyup:0 scroll:0
-dragselect now=704 selectionchange:0 select:0 selectionchange:0 select:0 selectionchange:0 select:0 selectionchange:0 select:0 selectionchange:0 select:0 selectionchange:0 scroll:64 select:64 selectionchange:128 scroll:128 select:128 selectionchange:192 scroll:192 select:192 selectionchange:256 scroll:256 select:256 selectionchange:320 scroll:320 select:320 selectionchange:384 scroll:384 select:384 selectionchange:448 scroll:448 select:448 selectionchange:512 scroll:512 select:512 selectionchange:576 scroll:576 select:576 selectionchange:640 scroll:640 select:640 selectionchange:704
-mouseup now=704 scroll:704
-wheel now=704 
-blur now=0 blur:704 scroll:0

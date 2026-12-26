@@ -1,9 +1,10 @@
 
-Running 5 tests using 3 workers
+Running 6 tests using 3 workers
 
-[1/5] [chromium] › lab/look.spec.ts:52:3 › light shipped
-[2/5] [chromium] › lab/look.spec.ts:52:3 › dark shipped
-[3/5] [chromium] › lab/look.spec.ts:77:2 › embedded light
-[4/5] [chromium] › lab/look.spec.ts:77:2 › embedded dark
-[5/5] [chromium] › lab/look.spec.ts:91:1 › which events tell of an input that scrolled
-  5 passed (10.4s)
+[1/6] [chromium] › lab/look.spec.ts:77:2 › embedded light
+[2/6] [chromium] › lab/look.spec.ts:52:3 › light shipped
+[3/6] [chromium] › lab/look.spec.ts:52:3 › dark shipped
+[4/6] [chromium] › lab/look.spec.ts:77:2 › embedded dark
+[5/6] [chromium] › lab/look.spec.ts:91:1 › which events tell of an input that scrolled
+[6/6] [chromium] › lab/look.spec.ts:113:1 › double click
+  6 passed (11.4s)
