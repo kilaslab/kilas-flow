@@ -12,4 +12,10 @@ export default defineConfig({
 	workers: process.env.CI ? 3 : undefined,
 	expect: { timeout: 10_000 },
 	use: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'Asia/Jakarta', actionTimeout: 10_000 }
+,
+	projects: [
+		{ name: 'chromium', use: { browserName: 'chromium' }, testIgnore: '**/z-*.spec.ts' },
+		{ name: 'firefox', use: { browserName: 'firefox' }, testMatch: '**/z-*.spec.ts' },
+		{ name: 'webkit', use: { browserName: 'webkit' }, testMatch: '**/z-*.spec.ts' }
+	]
 });
