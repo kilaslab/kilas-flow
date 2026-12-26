@@ -980,3 +980,26 @@ func TestWordPressCutsErrorTextOnACharacter(t *testing.T) {
 		t.Errorf("error = %q, want valid UTF-8 cut on a character", err)
 	}
 }
+
+// WordPress leaves an entry the account may not read out of its page, so a page
+// that comes short is the last one only when the page count says so.
+func TestWordPressListsPastAPageThatHidesAnEntry(t *testing.T) {
+	t.Parallel()
+	site := newFakeWordPress(t, "")
+	site.override = func(w http.ResponseWriter, call wpCall) bool {
+		w.Header().Set("X-WP-TotalPages", "2")
+		page := []map[string]any{{"id": 3}}
+		if call.Query.Get("page") == "1" {
+			page = []map[string]any{{"id": 1}, {"id": 2}}
+		}
+		wpAnswer(w, http.StatusOK, page)
+		return true
+	}
+	items, err := runWordPress(t, site, site.URL, map[string]any{"operation": "getAll", "returnAll": true}, oneItem())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 3 {
+		t.Errorf("listed %d entries, want the 3 of both pages", len(items))
+	}
+}

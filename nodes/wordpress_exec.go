@@ -543,10 +543,13 @@ func (executor *WordPressExecutor) list(ctx context.Context, ir workflow.IRNode,
 				return collected, nil
 			}
 		}
-		if int64(len(batch)) < pageSize {
-			break
-		}
-		if total, err := strconv.ParseInt(strings.TrimSpace(response.Header.Get("X-WP-TotalPages")), 10, 64); err == nil && page >= total {
+		// The page count comes first: WordPress leaves an entry the account may
+		// not read out of its page, so a short page need not be the last.
+		if total, err := strconv.ParseInt(strings.TrimSpace(response.Header.Get("X-WP-TotalPages")), 10, 64); err == nil {
+			if page >= total {
+				break
+			}
+		} else if int64(len(batch)) < pageSize {
 			break
 		}
 	}
