@@ -430,7 +430,9 @@ func (request AgentRequest) Validate() error {
 		}
 		return nil
 	}
-	if strings.TrimSpace(request.Input) == "" {
+	// A picture on its own is a question too: it is what a chat sends when its
+	// visitor attaches one and writes nothing.
+	if strings.TrimSpace(request.Input) == "" && len(request.Images) == 0 {
 		return fmt.Errorf("an agent needs input")
 	}
 	if request.Memory != nil && !request.Session.Valid() {
