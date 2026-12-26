@@ -2663,7 +2663,25 @@ func evaluateCalculatorExpression(text string) (float64, error) {
 type calcParser struct {
 	input string
 	pos   int
+	depth int
 }
+
+// maxCalculatorDepth bounds how deep brackets, signs and powers may nest, as
+// the expression language bounds its own. Arithmetic anyone writes stays far
+// below it.
+const maxCalculatorDepth = 1000
+
+// enter goes one level down, and refuses the level past the bound. Every call
+// that succeeds is paired with a leave.
+func (parser *calcParser) enter() error {
+	if parser.depth >= maxCalculatorDepth {
+		return fmt.Errorf("the expression nests more than %d levels deep; make it simpler", maxCalculatorDepth)
+	}
+	parser.depth++
+	return nil
+}
+
+func (parser *calcParser) leave() { parser.depth-- }
 
 // calcConstants are the named values the calculator evaluates, matching what
 // n8n's own Calculator tool resolves.
@@ -2738,7 +2756,13 @@ func (parser *calcParser) parseProduct() (float64, error) {
 	}
 }
 
+// parseUnary is on every path by which the parser reaches itself, so this is
+// where the nesting is counted.
 func (parser *calcParser) parseUnary() (float64, error) {
+	if err := parser.enter(); err != nil {
+		return 0, err
+	}
+	defer parser.leave()
 	parser.skipSpaces()
 	if parser.pos < len(parser.input) && (parser.input[parser.pos] == '+' || parser.input[parser.pos] == '-') {
 		negative := parser.input[parser.pos] == '-'
