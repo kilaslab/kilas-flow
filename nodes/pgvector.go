@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -956,42 +957,65 @@ func embeddingsTimeout(ir workflow.IRNode) (time.Duration, error) {
 	return timeout, nil
 }
 
-// embed calls the provider's embeddings endpoint once for the whole batch.
-// One request rather than one per item: the API takes an array, and a call
-// per item would spend the handshake once per row for no reason.
+// The bounds of one embeddings request. Providers refuse a longer one: Gemini
+// takes 100 texts, OpenAI 2,048 and 300,000 tokens. An answer grows with the
+// texts too: two hundred vectors of 3,072 numbers are about 18 MB of JSON.
+const (
+	embeddingsBatchTexts     = 200
+	geminiBatchTexts         = 100
+	embeddingsBatchBytes     = 200_000
+	embeddingsAnswerMaxBytes = 32 << 20
+	// embeddingsRetries is how often a batch the provider was too busy for is
+	// sent again, as often as a chat model's request is by default.
+	embeddingsRetries = 2
+)
+
+// embed calls the provider's embeddings endpoint, a batch of texts at a time,
+// and returns one vector per text in order. timeout is each request's own.
 //
 // The credential's scope rides on the request's context, so the redirect check
 // applies its rules to the call: the key is in an Authorization header, which
 // Go keeps on a same-host redirect, including one down to plain http.
 func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey string, scope *safehttp.CredentialScope, model string, texts []string, timeout time.Duration) ([][]float64, error) {
+	if scope != nil {
+		ctx = safehttp.WithCredentialScope(ctx, *scope)
+	}
+	embeddings := make([][]float64, 0, len(texts))
+	size := embeddingsBatchTexts
+	// By the model too, because Gemini answers behind OpenRouter and other
+	// gateways as well.
+	if strings.Contains(baseURL, "generativelanguage.googleapis.com") || strings.Contains(strings.ToLower(model), "gemini") {
+		size = geminiBatchTexts
+	}
+	for _, batch := range embeddingBatches(texts, size, embeddingsBatchBytes) {
+		vectors, err := executor.embedBatch(ctx, baseURL, apiKey, model, batch, timeout)
+		if err != nil {
+			return nil, err
+		}
+		embeddings = append(embeddings, vectors...)
+	}
+	return embeddings, nil
+}
+
+// embedBatch embeds the texts of one request.
+func (executor *EmbeddingsExecutor) embedBatch(ctx context.Context, baseURL, apiKey, model string, texts []string, timeout time.Duration) ([][]float64, error) {
 	body, err := json.Marshal(map[string]any{"model": model, "input": texts})
 	if err != nil {
 		return nil, fmt.Errorf("the embeddings request does not encode as JSON: %w", err)
 	}
-	if scope != nil {
-		ctx = safehttp.WithCredentialScope(ctx, *scope)
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	call, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/embeddings", bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("the embeddings request could not be built: %w", err)
-	}
-	call.Header.Set("Content-Type", "application/json")
-	if apiKey != "" {
-		call.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	response, err := executor.client.Do(call)
-	if err != nil {
-		return nil, safehttp.RedactError(err)
-	}
-	defer response.Body.Close()
-	payload, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
-	if err != nil {
-		return nil, fmt.Errorf("the embeddings response could not be read: %w", err)
-	}
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the embeddings request failed with status %d: %.200s", response.StatusCode, strings.TrimSpace(string(payload)))
+	var payload []byte
+	for attempt := 0; ; attempt++ {
+		answer, wait, err := executor.sendEmbeddings(ctx, baseURL, apiKey, body, timeout, attempt)
+		if err == nil {
+			payload = answer
+			break
+		}
+		if wait <= 0 || attempt >= embeddingsRetries {
+			return nil, err
+		}
+		if stopped := executor.sleep(ctx, wait); stopped != nil {
+			return nil, stopped
+		}
 	}
 	var decoded struct {
 		Data []struct {
@@ -1016,6 +1040,41 @@ func (executor *EmbeddingsExecutor) embed(ctx context.Context, baseURL, apiKey s
 		embeddings[datum.Index] = datum.Embedding
 	}
 	return embeddings, nil
+}
+
+// sendEmbeddings sends one request and returns its answer. On an error, a wait
+// above zero says that the provider was too busy and when to ask it again.
+func (executor *EmbeddingsExecutor) sendEmbeddings(ctx context.Context, baseURL, apiKey string, body []byte, timeout time.Duration, attempt int) ([]byte, time.Duration, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	call, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/embeddings", bytes.NewReader(body))
+	if err != nil {
+		return nil, 0, fmt.Errorf("the embeddings request could not be built: %w", err)
+	}
+	call.Header.Set("Content-Type", "application/json")
+	if apiKey != "" {
+		call.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	response, err := executor.client.Do(call)
+	if err != nil {
+		return nil, 0, safehttp.RedactError(err)
+	}
+	defer response.Body.Close()
+	payload, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, embeddingsAnswerMaxBytes+1)))
+	if err != nil {
+		return nil, 0, fmt.Errorf("the embeddings response could not be read: %w", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		var wait time.Duration
+		if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
+			wait = embeddingsRetryDelay(attempt, response.Header.Get("Retry-After"))
+		}
+		return nil, wait, fmt.Errorf("the embeddings request failed with status %d: %.200s", response.StatusCode, strings.TrimSpace(string(payload)))
+	}
+	if len(payload) > embeddingsAnswerMaxBytes {
+		return nil, 0, fmt.Errorf("the embeddings response is larger than %d MB", embeddingsAnswerMaxBytes>>20)
+	}
+	return payload, 0, nil
 }
 
 // embeddingsTarget checks where an embeddings call goes and with which key.
