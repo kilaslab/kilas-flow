@@ -42,8 +42,8 @@ const (
 
 // Query batching modes, using n8n's value strings.
 const (
-	// BatchingSingle sends every item's statement as one unit and returns one
-	// combined result.
+	// BatchingSingle runs the items' statements in order and stops at the
+	// first that fails. What ran before it stays.
 	BatchingSingle = "single"
 	// BatchingIndependently runs each item on its own and keeps going past a
 	// failure, reporting it in that item's place.
@@ -111,8 +111,9 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 				{Label: "Independently", Value: BatchingIndependently},
 				{Label: "Transaction", Value: BatchingTransaction},
 			},
-			Description: "How every input item's statement reaches the database. Single sends them together " +
-				"and returns one result. Independently runs each on its own and carries on past a failure, " +
+			Description: "How every input item's statement reaches the database. Single query runs them in " +
+				"order and stops at the first that fails: what the items before it wrote stays, and is " +
+				"written again when the node is retried. Independently runs each on its own and carries on past a failure, " +
 				"putting the error in that item's place — this is an item-level answer and it wins over the " +
 				"node's Continue on fail setting, which decides what happens once the whole node has failed. " +
 				"Transaction rolls every item's work back when any one of them fails.",

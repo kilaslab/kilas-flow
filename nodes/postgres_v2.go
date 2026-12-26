@@ -429,6 +429,11 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 
 	out := make([]workflow.Item, 0, len(statements))
+	cut := false
+	answered := func(result sqlnode.Result) {
+		cut = cut || result.Truncated
+		out = appendResultItems(out, result, batching)
+	}
 	failed := func(index int, cause error) workflow.Item {
 		// The failure takes the failing item's place, so the output still
 		// lines up one-to-one with the input and a downstream node can tell
@@ -453,7 +458,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			return nil, fmt.Errorf("node %q: %w", ir.Name, sqlnode.Sanitize(err))
 		}
 		for _, result := range results {
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
 
 	case BatchingIndependently:
@@ -478,7 +483,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				out = append(out, failed(index, err))
 				continue
 			}
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
 
 	default:
@@ -493,8 +498,11 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				// Saying so is the point of naming the item that stopped it.
 				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, sqlnode.Sanitize(err))
 			}
-			out = appendResultItems(out, result, batching)
+			answered(result)
 		}
+	}
+	if cut {
+		warnOnRun(ir, request, fmt.Sprintf("The database had more rows. This step reads at most %d, and left the rest out: raise Maximum rows, or read them in parts.", limits.MaxRows))
 	}
 	return workflow.NodeOutput{appendClamped(out, clamped)}, nil
 }
