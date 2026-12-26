@@ -2867,8 +2867,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   attributes, *Duplicate Item*, a trigger's *Only run when*, a query's row limit and others
   went missing without a line.
 - Saving a step with a long list of small items takes less memory, and so does a Wait in such a
-  run. The memory a server sets for its large runs counts both in full now. So on a small
-  server the largest run with a Wait is smaller than before. One past it fails with a message.
+  run. The memory a server sets for its large runs counts both in full now. On a small
+  server, a very large run with a Wait can fail for that now, with a message that says why.
 - Stop and Error keeps n8n's error object, a version 1 PostgreSQL node its number format, a
   Webhook with several methods n8n's default of GET and POST, and an MCP Client Tool its time
   limit.
