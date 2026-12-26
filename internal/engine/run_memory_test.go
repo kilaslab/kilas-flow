@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -49,6 +51,13 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// harmless is set before serve for steps that a run may take twice. Then only
+	// test.send does something outside its run.
+	harmless bool
+	// events hears of the runs, if it is set before serve.
+	events *events.Broker
+	// sent counts the runs of test.send.
+	sent atomic.Int64
 	// lease is the workers', a minute if it is 0.
 	lease time.Duration
 }
@@ -59,6 +68,8 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
+	// state is told of a run when somebody looks how it stands.
+	state func(id string)
 	// queued is told of a run once it is stored, or before with stored false.
 	queued func(stored bool) error
 }
@@ -96,6 +107,13 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
 }
 
+func (store *memoryStore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	if store.state != nil {
+		store.state(id)
+	}
+	return store.GORMExecutionStore.ExecutionState(ctx, tenant, id)
+}
+
 func (store *memoryStore) WaitCheckpoint(ctx context.Context, id uint) (json.RawMessage, error) {
 	if store.checkpoint != nil {
 		if err := store.checkpoint(id); err != nil {
@@ -110,7 +128,7 @@ func newLimited(t *testing.T, limit int64) *limited {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	target := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "limited.db")}
 	if dsn := os.Getenv("KILASFLOW_TEST_POSTGRES_DSN"); dsn != "" {
-		target = config.Database{Driver: "postgres", DSN: dsn}
+		target = config.Database{Driver: "postgres", DSN: ownDatabase(t, dsn)}
 	}
 	db, err := database.Open(context.Background(), target, quiet)
 	if err != nil {
@@ -127,6 +145,31 @@ func newLimited(t *testing.T, limit int64) *limited {
 	setup.serve(t, setup.pool, "memory-worker")
 	return setup
 }
+
+// ownDatabase is an empty database on the server of dsn. A worker takes any run that
+// is queued and a sweep any wait that is over, also what another test left.
+func ownDatabase(t *testing.T, dsn string) string {
+	t.Helper()
+	admin, err := database.Open(context.Background(), config.Database{Driver: "postgres", DSN: dsn}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close() })
+	name := fmt.Sprintf("kf_limited_%d_%d", os.Getpid(), databases.Add(1))
+	if err := admin.Exec("CREATE DATABASE " + name).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Exec("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)") })
+	own, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.Path = "/" + name
+	return own.String()
+}
+
+// databases numbers those of ownDatabase.
+var databases atomic.Int64
 
 // serve replaces the service, as after a restart with another setting.
 func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *engine.Service {
@@ -156,6 +199,19 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 			}
 			return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
 		},
+		// test.same is test.pause that puts out what it got.
+		"test.same": func(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			if setup.between != nil {
+				if err := setup.between(ctx); err != nil {
+					return nil, err
+				}
+			}
+			return workflow.NodeOutput{input["main"]}, nil
+		},
+		"test.send": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			setup.sent.Add(1)
+			return workflow.NodeOutput{input["main"]}, nil
+		},
 		"test.hold": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
 			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(50 * time.Millisecond)}
 		},
@@ -166,6 +222,9 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	for typeID := range steps {
 		definition := stepType(typeID, typeID)
 		definition.WholeBatch = typeID == "test.whole"
+		if setup.harmless && typeID != "test.send" {
+			definition.Harmless = func(map[string]any) bool { return true }
+		}
 		definitions = append(definitions, definition)
 	}
 	setup.catalog = testCatalog(t, definitions...)
@@ -180,11 +239,15 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	service, err := engine.NewService(engine.ServiceDeps{
+	deps := engine.ServiceDeps{
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
-	})
+	}
+	if setup.events != nil {
+		deps.Events = setup.events
+	}
+	service, err := engine.NewService(deps)
 	if err != nil {
 		t.Fatal(err)
 	}

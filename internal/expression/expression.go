@@ -384,7 +384,9 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 			if literal != nil {
 				segment.text = literal(segment.text)
 			}
-			builder.WriteString(segment.text)
+			if err := all.write(&builder, segment.text); err != nil {
+				return "", err
+			}
 			continue
 		}
 		text, err := all.text(segment.text, builder.Len())
@@ -394,15 +396,24 @@ func (all *evaluation) render(segments []segment, literal func(string) string) (
 		if err := all.refusal(); err != nil {
 			return "", err
 		}
-		if before := builder.Len(); before+len(text) >= largeCopy && all.lends() {
-			// The text so far may move, and the value is copied behind it.
-			if err := all.grow(int64(all.engine.live + 2*before + len(text))); err != nil {
-				return "", err
-			}
+		if err := all.write(&builder, text); err != nil {
+			return "", err
 		}
-		builder.WriteString(text)
 	}
 	return builder.String(), all.kept(builder.Len())
+}
+
+// write puts text behind what is written already. That moves where there is no room
+// left behind it, and much text is borrowed for first.
+func (all *evaluation) write(builder *strings.Builder, text string) error {
+	before := builder.Len()
+	if before+len(text) >= largeCopy && builder.Cap()-before < len(text) && all.lends() {
+		if err := all.grow(int64(all.engine.live + builder.Cap() + 2*before + len(text))); err != nil {
+			return err
+		}
+	}
+	builder.WriteString(text)
+	return nil
 }
 
 type segment struct {

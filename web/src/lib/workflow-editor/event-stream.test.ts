@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
-import { applyEvents, isTerminal, isTerminalStatus, latestExecutionStatus, liveConsole, runOverlayViews, type ExecutionEvent } from './event-stream.svelte';
+import { applyEvents, beforeStartingOver, isTerminal, isTerminalStatus, latestExecutionStatus, liveConsole, runOverlayViews, startsOver, waitsForMemory, type ExecutionEvent } from './event-stream.svelte';
 import { syncRunViews } from './run-overlay.svelte';
 
 function event(overrides: Partial<ExecutionEvent> & { type: string }): ExecutionEvent {
@@ -263,5 +263,31 @@ describe('syncRunViews', () => {
 		const held = new Map(views(10));
 		expect(syncRunViews(held, views(10))).toBe(0);
 		expect(syncRunViews(held, views(11))).toBe(2);
+	});
+});
+
+// A run that finds no memory goes back to the queue: the step that was refused has
+// failed on the feed, and nothing on the canvas may keep saying so.
+describe('a run that starts over', () => {
+	const back = event({ type: 'execution.started', status: 'queued', data: { recovered: true } });
+
+	it('is told from one that starts', () => {
+		expect(startsOver(back)).toBe(true);
+		expect(waitsForMemory(back)).toBe(true);
+		const again = event({ type: 'execution.started', status: 'running', data: { recovered: true } });
+		expect(startsOver(again)).toBe(true);
+		expect(waitsForMemory(again)).toBe(false);
+		expect(startsOver(event({ type: 'execution.started', status: 'running' }))).toBe(false);
+		expect(startsOver(event({ type: 'node.started', status: 'running', data: { recovered: true } }))).toBe(false);
+	});
+
+	it('keeps only what came before its last wait', () => {
+		const failed = event({ type: 'node.failed', nodeId: 'big', status: 'failed', sequence: 3 });
+		expect(beforeStartingOver([event({ type: 'execution.started' }), failed])).toEqual([]);
+		const done = event({ type: 'node.completed', nodeId: 'first', status: 'succeeded', sequence: 1 });
+		const waits = event({ type: 'execution.waiting', nodeId: 'hold', status: 'waiting' });
+		expect(beforeStartingOver([done, waits, event({ type: 'execution.started' }), failed])).toEqual([done, waits]);
+		const statuses = applyEvents(new Map(), [...beforeStartingOver([done, waits, failed]), back]);
+		expect([...statuses]).toEqual([['first', 'succeeded'], ['hold', 'waiting']]);
 	});
 });

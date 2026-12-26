@@ -26,7 +26,7 @@
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { executionEvents, isTerminalStatus, latestExecutionStatus } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -166,6 +166,13 @@
 
 	const liveStatus = $derived(latestExecutionStatus(live.events));
 	const status = $derived(liveStatus ?? execution.data?.status ?? 'queued');
+	const startedOver = $derived(live.events.findLast(startsOver));
+	const forMemory = $derived(startedOver && waitsForMemory(startedOver) && status === 'queued');
+	// The trace that was fetched still has what the run did before that.
+	const startedOverAt = $derived(startedOver?.id);
+	$effect(() => {
+		if (startedOverAt !== undefined) untrack(() => void execution.refetch());
+	});
 	// Who queued a manual run or a retry, or which workflow started this one in
 	// the background; other trigger-started runs name nobody.
 	const runActor = $derived(actorName(execution.data?.actorKind, execution.data?.actorLabel));
@@ -310,6 +317,9 @@
 			</div>
 		</div>
 
+		{#if forMemory}
+			<p class="rounded-xl border border-border bg-muted/40 p-4 text-sm" role="status" data-testid="waiting-memory">{m.executions_waiting_memory()}</p>
+		{/if}
 		{#if status === 'waiting'}
 			{#if waiting.kind === 'question'}
 				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4" data-testid="waiting-question">

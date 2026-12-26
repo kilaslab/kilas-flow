@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 )
 
 const testToken = "a-token-of-thirty-two-characters"
@@ -167,9 +169,11 @@ func TestHowARunOnARunnerEnds(t *testing.T) {
 	})
 	t.Run("the runner is away", func(t *testing.T) {
 		t.Parallel()
-		client, server, _, _ := waiting(t)
-		server.Close()
-		_, err := client.Run(t.Context(), validRequest(), nil)
+		client, err := NewClient("http://"+nobody.Address(t), testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.Run(t.Context(), validRequest(), nil)
 		wantError(t, err, CodeUnavailable, "cannot be reached")
 	})
 }

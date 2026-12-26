@@ -69,7 +69,7 @@ func TestLargeRunsGetAShareOfTheMemoryThereIs(t *testing.T) {
 		wantMB             int64
 	}{
 		"a container":            {0, 1000 * mebibyte, 16000 * mebibyte, 600},
-		"a small container":      {0, 300 * mebibyte, 16000 * mebibyte, 172},
+		"a small container":      {0, 300 * mebibyte, 16000 * mebibyte, 129},
 		"a very small container": {0, 100 * mebibyte, 16000 * mebibyte, 32},
 		"set in a small one":     {64, 128 * mebibyte, 16000 * mebibyte, 64},
 		"a machine":              {0, 0, 16000 * mebibyte, 8000},
@@ -81,8 +81,8 @@ func TestLargeRunsGetAShareOfTheMemoryThereIs(t *testing.T) {
 		}
 	}
 	for _, test := range []struct{ container, want int64 }{
-		{48, 24}, {64, 32}, {96, 32}, {128, 32}, {129, 32}, {170, 42}, {192, 64}, {255, 127},
-		{256, 128}, {320, 192}, {512, 307}, {1024, 614},
+		{48, 24}, {64, 32}, {96, 32}, {128, 32}, {129, 32}, {170, 42}, {192, 64}, {255, 102},
+		{256, 102}, {320, 141}, {384, 179}, {512, 256}, {699, 419}, {700, 420}, {768, 460}, {1024, 614},
 	} {
 		if got := runMemory(0, test.container*mebibyte, 0) / mebibyte; got != test.want {
 			t.Errorf("runs may take %d MiB of a container with %d, want %d", got, test.container, test.want)

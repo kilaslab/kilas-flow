@@ -3,7 +3,9 @@ package jsworker
 import (
 	"context"
 	"errors"
+	"runtime/debug"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,5 +104,183 @@ func TestIdleWorkersGiveWayToLargeRuns(t *testing.T) {
 	run()
 	if idle() != 1 {
 		t.Errorf("%d workers are kept after the large run, want one", idle())
+	}
+}
+
+// A script that begins beside another needs room for what both may come to hold. One
+// that has run for a while without taking it no longer keeps others out.
+func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {
+	gojaOnly(t, "the sizes are its; both begin alike")
+	busy := func(pool *testPool, milliseconds string, done chan<- error) {
+		_, err := pool.Run(t.Context(), jsrun.Task{
+			Source: "const until = Date.now() + " + milliseconds + "; while (Date.now() < until) {} return items",
+			Limits: jsrun.Limits{Timeout: 20 * time.Second},
+		})
+		done <- err
+	}
+	running := func(pool *testPool) int {
+		pool.running.mu.Lock()
+		defer pool.running.mu.Unlock()
+		return len(pool.running.places)
+	}
+	for name, test := range map[string]struct {
+		container int64
+		// together is whether both run at once, and wait at least how long the
+		// second waits for that.
+		together bool
+		wait     time.Duration
+		// large is how long ago a script held 900 MB, or 0.
+		large time.Duration
+	}{
+		"no limit":            {0, true, 0, 0},
+		"room for both":       {1000 * mb, true, 0, 0},
+		"room once it is old": {170 * mb, true, settled / 2, 0},
+		"room for one":        {100 * mb, false, 0, 0},
+		"a large one ended":   {1000 * mb, false, 0, time.Second},
+		"it ended long ago":   {1000 * mb, true, 0, 2 * rememberedFor},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := newTestPool(t, Options{MaxConcurrent: 4})
+			runmemory.Container(test.container)
+			t.Cleanup(func() { runmemory.Container(0) })
+			if test.large > 0 {
+				pool.running.largest, pool.running.at = 900*mb, time.Now().Add(-test.large)
+			}
+			first, second := make(chan error, 1), make(chan error, 1)
+			go busy(pool, "3000", first)
+			until(t, "the first script", func() bool { return running(pool) == 1 })
+			began := time.Now()
+			go busy(pool, "50", second)
+			var firstErr error
+			select {
+			case err := <-second:
+				if err != nil {
+					t.Fatal(err)
+				}
+				if took := time.Since(began); !test.together || took < test.wait {
+					t.Errorf("the second script was done after %v beside the first", took)
+				}
+				firstErr = <-first
+			case firstErr = <-first:
+				if test.together {
+					t.Error("the second script waited until the first was done")
+				}
+				if err := <-second; err != nil {
+					t.Errorf("the second script: %v", err)
+				}
+			}
+			if firstErr != nil {
+				t.Errorf("the first script: %v", firstErr)
+			}
+			if running(pool) != 0 || len(pool.slots) != 0 {
+				t.Errorf("%d scripts still run and %d places are taken", running(pool), len(pool.slots))
+			}
+		})
+	}
+}
+
+// The only script waits while large runs have the memory, but not for long: they may be
+// waiting for it. One that has begun and comes back from a wait waits no more.
+func TestTheOnlyScriptWaitsForLargeRunsForAWhile(t *testing.T) {
+	gojaOnly(t, "both begin alike")
+	for name, test := range map[string]struct {
+		container, taken int64
+		// free is after how long the runs give the memory back, or 0.
+		free, least, most time.Duration
+	}{
+		"nothing is taken":   {100 * mb, 0, 0, 0, firstWaits / 2},
+		"there is room":      {1000 * mb, 400 * mb, 0, 0, firstWaits / 2},
+		"it is given back":   {400 * mb, 300 * mb, time.Second, time.Second, firstWaits * 5 / 6},
+		"it is never enough": {400 * mb, 300 * mb, 0, firstWaits, 2 * firstWaits},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := newTestPool(t, Options{MaxConcurrent: 1})
+			runmemory.Container(test.container)
+			t.Cleanup(func() { runmemory.Container(0) })
+			giveBack := sync.OnceFunc(runmemory.Elsewhere(test.taken))
+			t.Cleanup(giveBack)
+			if test.free > 0 {
+				time.AfterFunc(test.free, giveBack)
+			}
+			began := time.Now()
+			_, place, err := pool.enter(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer place.done()
+			if took := time.Since(began); took < test.least || took > test.most {
+				t.Errorf("it began after %v, want %v to %v", took, test.least, test.most)
+			}
+			began = time.Now()
+			place.leave()()
+			if took := time.Since(began); took > firstWaits/2 {
+				t.Errorf("it came back after %v", took)
+			}
+		})
+	}
+}
+
+// Who waits for room and gives up leaves nothing behind.
+func TestAScriptThatWaitsForRoomCanBeCancelled(t *testing.T) {
+	gojaOnly(t, "the sizes are its; both begin alike")
+	pool := newTestPool(t, Options{MaxConcurrent: 2})
+	runmemory.Container(100 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	first := make(chan error, 1)
+	go func() {
+		_, err := pool.Run(t.Context(), jsrun.Task{Source: "const until = Date.now() + 1500; while (Date.now() < until) {} return items"})
+		first <- err
+	}()
+	until(t, "the first script", func() bool { return len(pool.slots) == 1 })
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := pool.Run(ctx, jsrun.Task{Source: "return items"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, want the time to be over", err)
+	}
+	if len(pool.slots) != 1 {
+		t.Errorf("%d places are taken, want only the first script's", len(pool.slots))
+	}
+	if err := <-first; err != nil {
+		t.Error(err)
+	}
+	if _, err := pool.Run(t.Context(), jsrun.Task{Source: "return items"}); err != nil {
+		t.Errorf("the next script: %v", err)
+	}
+}
+
+// Go makes room for a script from its start, and has it back as soon as a short one
+// ends, or once a long one has had the time to grow.
+func TestRoomIsMadeForAScriptAsItBegins(t *testing.T) {
+	gojaOnly(t, "both begin alike")
+	pool := newTestPool(t, Options{MaxConcurrent: 1})
+	before := debug.SetMemoryLimit(700 * mb)
+	t.Cleanup(func() { debug.SetMemoryLimit(before) })
+	runmemory.Container(940 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	for milliseconds, held := range map[string]time.Duration{"200": 200 * time.Millisecond, "2500": settled} {
+		done := make(chan error, 1)
+		began := time.Now()
+		go func() {
+			_, err := pool.Run(context.Background(), jsrun.Task{
+				Source: "const until = Date.now() + " + milliseconds + "; while (Date.now() < until) {} return items",
+				Limits: jsrun.Limits{Timeout: 20 * time.Second},
+			})
+			done <- err
+		}()
+		for debug.SetMemoryLimit(-1) == 700*mb {
+			if time.Since(began) > 10*time.Second {
+				t.Fatal("no room is made for the script")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		for debug.SetMemoryLimit(-1) != 700*mb && time.Since(began) < 10*time.Second {
+			time.Sleep(time.Millisecond)
+		}
+		if took := time.Since(began); took < held*9/10 || took > held+time.Second {
+			t.Errorf("a script of %s ms had room made for it for %s, want about %s", milliseconds, took, held)
+		}
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 	}
 }

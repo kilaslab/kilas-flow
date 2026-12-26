@@ -4,27 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
-
-// closedEndpoint is a loopback address nothing listens on, so a request to it
-// fails with a transport error rather than an answer.
-func closedEndpoint(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen() error = %v", err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
-	return address
-}
 
 // A transport error names the URL it failed on, path and query included, and
 // both are places a credential lives: httpQueryAuth puts its secret in the
@@ -35,7 +22,7 @@ func TestRedactErrorWithholdsThePathAndQueryOfATransportError(t *testing.T) {
 
 	policy := safehttp.DefaultPolicy()
 	policy.AllowPrivateNetworks = true
-	endpoint := closedEndpoint(t)
+	endpoint := nobody.Address(t)
 	target := "http://" + endpoint + "/bot123456:PATH-SECRET/sendMessage?api_key=QUERY-SECRET"
 	request, err := http.NewRequest(http.MethodPost, target, nil)
 	if err != nil {

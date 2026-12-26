@@ -18,7 +18,8 @@ import (
 // for its input, and after a wait for its checkpoint. Whoever queued it was told
 // that it is accepted, so it does not fail because others have the memory just
 // then. It goes back to where it was in the queue, and this process passes over it
-// until there is room for it. Whatever else is in the queue goes on.
+// until there is room for it. Whatever else is in the queue goes on. One that is
+// turned away later on goes back as well, if it may start again (see startsAgain).
 //
 // Runs that begin meanwhile could keep the memory taken for good. So room is made
 // for a run that has waited for long (see makeRoom).
@@ -84,8 +85,8 @@ func (shortage *shortage) claimOf() (of repository.ClaimOf) {
 	return of
 }
 
-// add notes that a run was put back.
-func (shortage *shortage) add(record execution.Record, need int64) *putBackRun {
+// add notes that a run was put back. since is when it was before, if it began since.
+func (shortage *shortage) add(record execution.Record, need int64, since time.Time) *putBackRun {
 	shortage.mu.Lock()
 	defer shortage.mu.Unlock()
 	now := time.Now()
@@ -96,7 +97,10 @@ func (shortage *shortage) add(record execution.Record, need int64) *putBackRun {
 	}
 	run := shortage.runs[record.ID]
 	if run == nil {
-		run = &putBackRun{id: record.ID, tenant: repository.TenantScope{ID: record.TenantID}, since: now, room: make(chan struct{}, 1), over: make(chan struct{})}
+		if since.IsZero() {
+			since = now
+		}
+		run = &putBackRun{id: record.ID, tenant: repository.TenantScope{ID: record.TenantID}, since: since, room: make(chan struct{}, 1), over: make(chan struct{})}
 		if shortage.runs == nil {
 			shortage.runs = map[string]*putBackRun{}
 		}
@@ -198,7 +202,7 @@ func (service *Service) makeRoom(claimCtx, runCtx context.Context) {
 					go func() {
 						defer service.workers.Done()
 						defer worker.Store(false)
-						if _, err := service.runOnce(claimCtx, runCtx, service.workerID+"-room", repository.ClaimOf{Only: run.id}); err != nil && claimCtx.Err() == nil {
+						if _, err := service.runOnce(claimCtx, runCtx, service.workerID+"-room", roomyRun, repository.ClaimOf{Only: run.id}); err != nil && claimCtx.Err() == nil {
 							service.log.Error("worker iteration failed", "worker", service.workerID+"-room", "error", err)
 						}
 					}()
@@ -235,7 +239,15 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 	account := runmemory.From(ctx)
 	account.Run(record.ID)
 	admitted.input = inputBytes(record.Input)
+	before := service.turnedAway.of(record.ID).need
 	if wait == nil {
+		if before > smallRun {
+			before = max(before, runmemory.StartNeeds*admitted.input)
+			if account.GoOn(runmemory.Ask{Data: admitted.input}, before) != nil {
+				return admitted, before, errNotNow
+			}
+			return admitted, 0, nil
+		}
 		if admitted.input == 0 {
 			return admitted, 0, nil
 		}
@@ -251,7 +263,7 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 		return admitted, 0, nil
 	}
 	texts := wait.CheckpointBytes + int64(len(wait.ResumeOutput))
-	light := texts <= lightRun && len(record.Input) <= lightRun
+	light := texts <= lightRun && len(record.Input) <= lightRun && before <= smallRun
 	held := readCopies * texts
 	if err := account.TooMuch(held); err != nil {
 		admitted.refused = fmt.Errorf("node %q cannot go on: %w", wait.NodeID, err)
@@ -274,7 +286,7 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 	values := runmemory.Unpacked(admitted.checkpoint)
 	need = max(readCopies*texts, (readCopies-1)*int64(len(admitted.checkpoint))+int64(len(wait.ResumeOutput))+
 		3*values+2*runmemory.Unpacked(wait.ResumeOutput)) + admitted.input
-	most := max(need, texts+admitted.input+6*values)
+	most := max(need, texts+admitted.input+6*values, before)
 	if light || most <= smallRun {
 		account.Hold(need - held)
 	} else if errors.Is(account.GoOn(runmemory.Ask{Data: need, Back: held}, most), runmemory.ErrBusy) {
@@ -285,23 +297,37 @@ func (service *Service) admit(ctx context.Context, record execution.Record, wait
 	return admitted, 0, nil
 }
 
-// putBack returns a claimed run that has not begun to the queue until there is
-// room for it. It reports false when the run is to be cancelled instead.
-func (service *Service) putBack(ctx context.Context, record execution.Record, need int64) (bool, error) {
+// whatBecame is what putBack did with a run.
+type whatBecame int
+
+const (
+	// anothers is a run that is not this worker's any more.
+	anothers whatBecame = iota
+	queuedAgain
+	toBeCancelled
+)
+
+// putBack returns a claimed run to the queue until there is room for it, with nothing
+// of what it did.
+func (service *Service) putBack(ctx context.Context, record execution.Record, need int64, account *runmemory.Account) (whatBecame, error) {
 	tenant := repository.TenantScope{ID: record.TenantID}
 	back, err := service.executions.PutBack(ctx, tenant, record)
 	if err != nil {
-		return true, err
+		return anothers, err
 	}
 	if !back {
 		_, cancelling, err := service.executions.ExecutionState(ctx, tenant, record.ID)
-		return !cancelling, err
+		if cancelling {
+			return toBeCancelled, err
+		}
+		return anothers, err
 	}
 	service.log.Debug("a run waits in the queue for memory", "execution", record.ID, "workflow", record.WorkflowID)
-	run := service.shortage.add(record, need)
+	account.Close()
+	run := service.shortage.add(record, need, service.turnedAway.of(record.ID).first)
 	service.memory.WhenRoom(run.id, need, run.since, func() {
 		service.shortage.tell(run)
 		service.Wake()
 	})
-	return true, nil
+	return queuedAgain, nil
 }

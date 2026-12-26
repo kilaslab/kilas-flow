@@ -869,13 +869,22 @@ type ClaimOf struct {
 	Only string
 	// Except are runs that are left out.
 	Except []string
+	// NotOf are workflows whose runs are left out.
+	NotOf []string
 	// Text leaves out those with more bytes than that of input, or of what they go on
 	// with after a wait. 0 is without an end.
 	Text int64
+	// QueuedBy leaves out those that were queued after it, if it is set.
+	QueuedBy time.Time
+	// Sooner is asked which runs of a tenant go before its oldest queued one, of this
+	// workflow and queued at since, if it is set.
+	Sooner func(workflow string, since time.Time) (of ClaimOf, some bool)
 }
 
 // Any reports whether it is any run.
-func (of ClaimOf) Any() bool { return of.Only == "" && len(of.Except) == 0 && of.Text == 0 }
+func (of ClaimOf) Any() bool {
+	return of.Only == "" && len(of.Except) == 0 && len(of.NotOf) == 0 && of.Text == 0 && of.QueuedBy.IsZero() && of.Sooner == nil
+}
 
 func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 	if of.Only != "" {
@@ -883,6 +892,12 @@ func (of ClaimOf) scope(query *gorm.DB) *gorm.DB {
 	}
 	if len(of.Except) > 0 {
 		query = query.Where("(id NOT IN ? OR status = ?)", of.Except, string(execution.StatusCancelling))
+	}
+	if len(of.NotOf) > 0 {
+		query = query.Where("(workflow_id NOT IN ? OR status = ?)", of.NotOf, string(execution.StatusCancelling))
+	}
+	if !of.QueuedBy.IsZero() {
+		query = query.Where("started_at <= ?", of.QueuedBy)
 	}
 	if of.Text > 0 {
 		query = query.Where("("+lightRun(query)+" OR status = ?)", of.Text, of.Text, string(execution.StatusCancelling))
@@ -902,13 +917,35 @@ func (store *GORMExecutionStore) PutBack(ctx context.Context, tenant TenantScope
 	if record.Recovered {
 		back = map[string]any{"lease_expires_at": time.Now().UTC(), "reclaim_count": gorm.Expr("reclaim_count - 1")}
 	}
-	result := store.db.WithContext(ctx).Model(&executionModel{}).
-		Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?", tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
-		Updates(back)
-	if result.Error != nil {
-		return false, fmt.Errorf("put an execution back: %w", result.Error)
+	put := false
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&executionModel{}).
+			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?", tenant.ID, record.ID, record.LeaseOwner, string(execution.StatusRunning)).
+			Updates(back)
+		if put = result.RowsAffected > 0; result.Error != nil || !put {
+			return result.Error
+		}
+		return clearAttempt(tx, tenant.ID, record.ID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("put an execution back: %w", err)
 	}
-	return result.RowsAffected > 0, nil
+	if put {
+		store.wakes.executionQueued(store.db, tenant.ID, record.ID)
+	}
+	return put, nil
+}
+
+// clearAttempt deletes what an attempt left in the trace of a run that starts again.
+// The runs before the suspension that it continues from stay: they are not part of
+// the attempt, and nothing would write them again.
+func clearAttempt(tx *gorm.DB, tenantID, executionID string) error {
+	if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", tenantID, executionID,
+		resumedWait(tx, tenantID, executionID).Select("run_count").Limit(1),
+	).Delete(&executionNodeRunModel{}).Error; err != nil {
+		return fmt.Errorf("clear abandoned execution trace: %w", err)
+	}
+	return nil
 }
 
 // ClaimNextOf is ClaimNext among some of the runs.
@@ -1091,12 +1128,8 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 				// process can die between individual trace writes, leaving a partial
 				// attempt that would otherwise conflict with the recovered attempt's
 				// (execution, sequence) and (execution, node, attempt) keys.
-				// The runs before the suspension a run continues from stay: they
-				// are not part of the attempt, and nothing would write them again.
-				if err := tx.Where("tenant_id = ? AND execution_id = ? AND sequence > COALESCE((?), 0)", candidate.TenantID, candidate.ID,
-					resumedWait(tx, candidate.TenantID, candidate.ID).Select("run_count").Limit(1),
-				).Delete(&executionNodeRunModel{}).Error; err != nil {
-					return fmt.Errorf("clear abandoned execution trace: %w", err)
+				if err := clearAttempt(tx, candidate.TenantID, candidate.ID); err != nil {
+					return err
 				}
 			}
 			candidate.Status = string(nextStatus)
@@ -2509,6 +2542,11 @@ func nextClaimCandidate(tx *gorm.DB, preferred string, fair bool, excluded []str
 		tenant = preferred
 	}
 	if queued, ok, err := first(beforeHead(claimQueuedQuery(tx, tenant, excluded))); err != nil || ok {
+		if ok && fair && of.Sooner != nil {
+			if sooner, goes, err := soonerThan(queued, tx, excluded, of, beforeHead); err != nil || goes {
+				return sooner, goes, err
+			}
+		}
 		return queued, ok, err
 	}
 	// An expired lease, locked now. It need not be the row read above:

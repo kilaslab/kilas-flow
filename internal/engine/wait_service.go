@@ -175,7 +175,7 @@ func (service *Service) mintResumeURLs() (resumeURLs, error) {
 }
 
 // WatchQueue LISTENs for queued executions and wakes an idle worker for each one
-// another process queued; for its own, this process woke one already. The 100 ms poll stays the fallback: a dropped notification
+// another process queued; for its own, this process woke one already. The poll stays the fallback: a dropped notification
 // costs latency, never a stuck execution. SQLite has no LISTEN/NOTIFY — call
 // this on PostgreSQL only; elsewhere it would only report dial errors while
 // the tick does the work.
@@ -377,44 +377,21 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 		_, down := service.executions.ListExpiredWaits(ctx, now, 1)
 		return down != nil
 	}
+sweep:
 	for _, wait := range waits {
-		resolution, err := service.expiredResolution(ctx, wait)
-		if errors.Is(err, repository.ErrWaitNotFound) || errors.Is(err, runmemory.ErrBusy) {
-			// Gone, or so large that it is left for a later sweep, when the
-			// large runs of now are done.
-			continue
-		}
-		if err != nil {
-			if failing(fmt.Errorf("read expired wait %d: %w", wait.ID, err)) {
-				break
+		goesOn, err := service.settleExpired(ctx, wait, now, (*runmemory.Account).TryTake)
+		switch {
+		case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound):
+		case errors.Is(err, runmemory.ErrBusy):
+			service.settleInTurn(wait)
+		case err != nil:
+			if failing(err) {
+				break sweep
 			}
-			continue
+		default:
+			settled++
+			requeued = requeued || goesOn
 		}
-		_, record, err := service.executions.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{
-			Requeue:      resolution.Requeue,
-			ResumeOutput: resolution.ResumeOutput,
-			FailCode:     resolution.FailCode,
-			FailMessage:  resolution.FailMessage,
-		}, now)
-		if err != nil {
-			if errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound) {
-				continue
-			}
-			if failing(fmt.Errorf("settle expired wait %d: %w", wait.ID, err)) {
-				break
-			}
-			continue
-		}
-		settled++
-		if resolution.Requeue {
-			requeued = true
-			continue
-		}
-		// The record the store returns carries no trace, and the node this
-		// execution failed on is the one its wait was holding.
-		record.NodeRuns = append(record.NodeRuns, execution.NodeRun{NodeID: wait.NodeID, Status: execution.StatusFailed})
-		service.settled(ctx, record, "", record.Error)
-		service.applySaving(ctx, record, nil)
 	}
 	if requeued {
 		service.Wake()
@@ -422,9 +399,61 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	return settled, failed
 }
 
+// settleInTurn settles a wait so large that its checkpoint cannot be read beside the
+// large runs of now: it takes its turn with them. The other waits do not wait for it,
+// and those that are as large come after it.
+func (service *Service) settleInTurn(wait repository.Wait) {
+	ctx := service.waitTimers.context()
+	if ctx == nil || !service.largeWait.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		err := panics.Catch(service.log, "settling a large wait", func() error {
+			defer service.largeWait.Store(false)
+			_, err := service.settleExpired(ctx, wait, service.clock().UTC(), func(account *runmemory.Account, ask runmemory.Ask) error { return account.Take(ctx, ask) })
+			return err
+		})
+		if err != nil {
+			if ctx.Err() == nil && !errors.Is(err, runmemory.ErrBusy) && !errors.Is(err, repository.ErrWaitConsumed) && !errors.Is(err, repository.ErrWaitNotFound) {
+				service.log.Error("settling a large wait", "execution", wait.ExecutionID, "error", err)
+			}
+			return
+		}
+		service.Wake()
+		service.sweepWaits(ctx)
+	}()
+}
+
+// settleExpired settles one wait past its deadline, and reports whether its run goes
+// on. take gets the memory for its checkpoint.
+func (service *Service) settleExpired(ctx context.Context, wait repository.Wait, now time.Time, take func(*runmemory.Account, runmemory.Ask) error) (goesOn bool, err error) {
+	resolution, err := service.expiredResolution(ctx, wait, take)
+	if err != nil {
+		return false, fmt.Errorf("read expired wait %d: %w", wait.ID, err)
+	}
+	_, record, err := service.executions.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{
+		Requeue:      resolution.Requeue,
+		ResumeOutput: resolution.ResumeOutput,
+		FailCode:     resolution.FailCode,
+		FailMessage:  resolution.FailMessage,
+	}, now)
+	if err != nil {
+		return false, fmt.Errorf("settle expired wait %d: %w", wait.ID, err)
+	}
+	if resolution.Requeue {
+		return true, nil
+	}
+	// The record the store returns carries no trace, and the node this
+	// execution failed on is the one its wait was holding.
+	record.NodeRuns = append(record.NodeRuns, execution.NodeRun{NodeID: wait.NodeID, Status: execution.StatusFailed})
+	service.settled(ctx, record, "", record.Error)
+	service.applySaving(ctx, record, nil)
+	return false, nil
+}
+
 // expiredResolution is what becomes of a wait whose deadline passed. Only here
 // is its checkpoint in memory, one wait's at a time.
-func (service *Service) expiredResolution(ctx context.Context, wait repository.Wait) (ExpiredResolution, error) {
+func (service *Service) expiredResolution(ctx context.Context, wait repository.Wait, take func(*runmemory.Account, runmemory.Ask) error) (ExpiredResolution, error) {
 	size, err := service.executions.WaitCheckpointBytes(ctx, wait.ID)
 	if err != nil {
 		return ExpiredResolution{}, err
@@ -433,7 +462,7 @@ func (service *Service) expiredResolution(ctx context.Context, wait repository.W
 	defer account.Close()
 	if account.Would(readCopies * size) {
 		var tooMuch *runmemory.TooMuch
-		if err := account.TryTake(runmemory.Ask{Data: readCopies * size}); errors.As(err, &tooMuch) {
+		if err := take(account, runmemory.Ask{Data: readCopies * size}); errors.As(err, &tooMuch) {
 			// Nor could the run go on.
 			return ExpiredResolution{FailCode: "execution.failed", FailMessage: fmt.Sprintf("node %q cannot go on: %s", wait.NodeID, tooMuch)}, nil
 		} else if err != nil {
@@ -679,6 +708,9 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 	if trace != nil {
 		request.NodeRunSink = trace.sink
 		request.NodeStartSink = trace.start
+		if trace.acted != nil {
+			request.noting(trace.acted)
+		}
 	}
 	return request
 }

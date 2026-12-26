@@ -6,6 +6,7 @@ import (
 	"runtime/metrics"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // elsewhere makes room for memory that is not this process's Go: SQLite's copies
@@ -23,6 +24,15 @@ type outside struct {
 	container int64
 	bytes     int64
 	meters    map[*Meter]int64
+	// expected is what those that begin are to take, which their meters don't show yet,
+	// and before what all meters showed when the first of them began.
+	expected, before int64
+
+	// asked is how often Go's limit was to change since somebody began to see to it.
+	asked atomic.Int64
+	// telling is held while Go is told, which may take until it has collected. It is
+	// taken before mu.
+	telling sync.Mutex
 	// limit is Go's memory limit without them, and now what it was told last.
 	// Both are 0 while it is as it was.
 	limit, now int64
@@ -43,6 +53,14 @@ const (
 	// worthwhile is the part of the container a script holds at least before it
 	// has to go: without a small one there would be no more room than with it.
 	worthwhile = 12
+	// lastPart of the container, and at least lastMemory, is what a script that grows
+	// must not reach whatever fills the rest: the system would end something then.
+	lastPart   = 10
+	lastMemory = 16 << 20
+	// ownMemory is what the server holds at rest.
+	ownMemory = 20 << 20
+	// withGarbage is how much Go has for what it holds while it collects.
+	withGarbage = 1.3
 )
 
 // Container says how much memory the container has. It is called once, after Go
@@ -75,16 +93,32 @@ func (meter *Meter) set(bytes int64, last bool) {
 		return
 	}
 	elsewhere.read(meter, bytes)
-	elsewhere.change(bytes - meter.bytes)
+	by := bytes - meter.bytes
 	meter.bytes, meter.closed = bytes, last
+	if by != 0 {
+		elsewhere.add(by)
+		elsewhere.ask()
+	}
 }
 
 // Crowded reports whether everything together no longer fits into the container,
 // whatever Go gives back, and this is the largest of what is metered.
 func (meter *Meter) Crowded() bool { return elsewhere.crowded(meter) }
 
+// Fits reports whether the container has room for this much more outside of Go.
+func Fits(bytes int64) bool {
+	elsewhere.mu.Lock()
+	defer elsewhere.mu.Unlock()
+	if elsewhere.container <= 0 {
+		return true
+	}
+	// The last collection has not seen what large runs took since.
+	held := max(liveHeap(), short.taken.Load()-elsewhere.bytes+ownMemory)
+	return float64(held)*withGarbage+float64(elsewhere.bytes+bytes) <= float64(elsewhere.container)*crowdedShare
+}
+
 // shortage is whether memory runs short, and what can go then without a loss. It
-// has no part in the lock above, under which Go may be told to collect.
+// has no part in the locks above, under which Go may be told to collect.
 type shortage struct {
 	// most is the part of the container to be taken before it does, or 0 where
 	// nothing limits it. taken is what large runs, SQLite and scripts have.
@@ -137,6 +171,31 @@ func Elsewhere(bytes int64) (done func()) {
 	return func() { elsewhere.change(-bytes) }
 }
 
+// Expect says that something metered is about to take bytes, until done is called: Go
+// gives back what it has too much before that grows, and not after.
+func Expect(bytes int64) (done func()) {
+	elsewhere.expect(bytes)
+	return sync.OnceFunc(func() { elsewhere.expect(-bytes) })
+}
+
+func (outside *outside) expect(by int64) {
+	outside.mu.Lock()
+	if outside.expected == 0 {
+		outside.before = outside.metered()
+	}
+	outside.expected += by
+	outside.mu.Unlock()
+	outside.tell()
+}
+
+// metered is what all meters show.
+func (outside *outside) metered() (bytes int64) {
+	for _, held := range outside.meters {
+		bytes += held
+	}
+	return bytes
+}
+
 func (outside *outside) read(meter *Meter, bytes int64) {
 	outside.mu.Lock()
 	defer outside.mu.Unlock()
@@ -162,27 +221,91 @@ func (outside *outside) crowded(meter *Meter) bool {
 			return false
 		}
 	}
-	return float64(outside.bytes+liveHeap()) > float64(outside.container)*crowdedShare
+	return float64(outside.bytes+liveHeap()) > float64(outside.container)*crowdedShare ||
+		// Go gives garbage back only as fast as it can collect it.
+		outside.bytes+footprint() > outside.container-max(outside.container/lastPart, lastMemory)
+}
+
+// scriptsWait is how long something of the server's waits for the end of a script when
+// both don't fit. A script that takes longer is met by what crowded says.
+const (
+	scriptsWait  = 2 * time.Second
+	scriptsEvery = 20 * time.Millisecond
+)
+
+// waitForScripts holds back what is about to take many bytes while a script holds much
+// and both together don't fit.
+func (outside *outside) waitForScripts(bytes int64) {
+	for began := time.Now(); outside.meetsAScript(bytes) && !Fits(bytes) && time.Since(began) < scriptsWait; {
+		time.Sleep(scriptsEvery)
+	}
+}
+
+// meetsAScript reports whether this is much, and a script holds much or is about to.
+func (outside *outside) meetsAScript(bytes int64) bool {
+	outside.mu.Lock()
+	defer outside.mu.Unlock()
+	if outside.container <= 0 || bytes < outside.container/worthwhile {
+		return false
+	}
+	for _, held := range outside.meters {
+		if held > outside.container/worthwhile*2 {
+			return true
+		}
+	}
+	return outside.expected > 0
 }
 
 func (outside *outside) change(by int64) {
-	if by == 0 {
+	if by != 0 {
+		outside.add(by)
+		outside.tell()
+	}
+}
+
+func (outside *outside) add(by int64) {
+	outside.mu.Lock()
+	outside.bytes += by
+	outside.mu.Unlock()
+	short.take(by)
+}
+
+// ask has Go told without waiting for it. Whoever reads how scripts grow has to
+// go on reading: a large one takes a tenth of a small container in the time Go
+// needs to collect.
+func (outside *outside) ask() {
+	if outside.asked.Add(1) > 1 {
 		return
 	}
+	go func() {
+		for {
+			asked := outside.asked.Load()
+			outside.tell()
+			if outside.asked.CompareAndSwap(asked, 0) {
+				return
+			}
+		}
+	}()
+}
+
+// tell sets Go's limit to what the others leave it.
+func (outside *outside) tell() {
+	outside.telling.Lock()
+	defer outside.telling.Unlock()
 	outside.mu.Lock()
-	defer outside.mu.Unlock()
-	outside.bytes += by
-	short.take(by)
+	container, bytes := outside.container, outside.bytes
+	bytes += max(outside.expected-max(outside.metered()-outside.before, 0), 0)
+	outside.mu.Unlock()
 	limit := outside.limit
 	if limit == 0 {
-		if outside.container <= 0 || outside.bytes < outsideStep {
+		if container <= 0 || bytes < outsideStep {
 			return
 		}
 		if limit = debug.SetMemoryLimit(-1); limit == math.MaxInt64 {
 			return
 		}
 	}
-	past := outside.bytes + limit - int64(float64(outside.container)*filledShare)
+	past := bytes + limit - int64(float64(container)*filledShare)
 	if past <= 0 {
 		if outside.limit != 0 {
 			debug.SetMemoryLimit(outside.limit)

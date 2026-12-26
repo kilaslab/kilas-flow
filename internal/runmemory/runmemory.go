@@ -24,7 +24,8 @@
 //     in which somebody may give data back.
 //  3. A run waits for data while a save or another large run goes on. When all
 //     that hold data wait for more, nobody would give any back: the last to
-//     come is refused, fails, and gives back what it holds.
+//     come is refused, fails, and gives back what it holds. That is for the others:
+//     until one of them goes on, no run is given data that holds none yet.
 //  4. Who reads a finished run back asks for all of it at once, and lets go of
 //     it without asking for more that it needs. Runs come first: a reader is
 //     given nothing that a run which waits would miss once the other runs are
@@ -130,8 +131,10 @@ type Account struct {
 	reader bool
 	// answer is set for one who waits for a run (see Answer).
 	answer bool
-	// busy is set once a step of the run was turned away (see TurnedAway).
-	busy bool
+	// busy is set once a step of the run was turned away (see TurnedAway), and
+	// missed is what the run would have taken then.
+	busy   bool
+	missed int64
 	// body is set while it is a request's (see Body), and came is what a run got
 	// with the request that it was made of.
 	body bool
@@ -153,6 +156,8 @@ type Ask struct {
 	// loan is set for what a step only borrows (see Borrow). A run that is alone
 	// always gets that: where it has too little room for it, less is counted.
 	loan bool
+	// needed is set for what the run is over without (see Need).
+	needed bool
 }
 
 // waiter is somebody who waits, until answer has why it was refused, or nil.
@@ -227,6 +232,13 @@ func (err *TooMuch) Error() string {
 // ErrBusy is a run that would have to wait for runs that wait for it, or that
 // waited for long enough.
 var ErrBusy = errors.New("the run holds much data, and other large runs hold the memory it needs to go on. Run it again when they are done, give the server more memory, or raise " + Setting)
+
+// Refused reports whether err says that a run gets no memory for its data. What was
+// refused is not to be tried another way: that would ask for the same again.
+func Refused(err error) bool {
+	var tooMuch *TooMuch
+	return errors.As(err, &tooMuch) || errors.Is(err, ErrBusy)
+}
 
 func megabytes(bytes int64) int64 { return (bytes + 1<<19) >> 20 }
 
@@ -369,13 +381,30 @@ func (account *Account) Need(ctx context.Context, ask Ask) error {
 }
 
 func (account *Account) need(ctx context.Context, ask Ask) (given int64, err error) {
+	ask.needed = true
 	given, err = account.take(ctx, ask)
 	if errors.Is(err, ErrBusy) {
 		account.pool.mu.Lock()
 		account.busy = true
+		held := account.data + ask.Data - ask.Back
+		// It may not have said what it takes to save what it holds. That is a guess, so it
+		// has no more than one other such run wait for this one.
+		unsaid := min(held+account.Saving(0, held), account.pool.limit/2)
+		account.missed = max(account.missed, held+max(ask.Save, account.save), unsaid)
 		account.pool.mu.Unlock()
 	}
 	return given, err
+}
+
+// Missed is what the run would have held with what it was turned away with, and what
+// it takes to save that, or 0.
+func (account *Account) Missed() int64 {
+	if account == nil {
+		return 0
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	return account.missed
 }
 
 // TurnedAway is ErrBusy once a step of the run was refused what it needed, and
@@ -422,7 +451,7 @@ func (account *Account) holds() (data int64) {
 // gives reports whether something is given back when the run ends.
 func (account *Account) gives() bool {
 	for ; account != nil; account = account.failed {
-		if account.counted() {
+		if account.counted() && !account.empty() {
 			return true
 		}
 	}
@@ -450,6 +479,7 @@ func (account *Account) Close() {
 	}
 	account.pool.mu.Lock()
 	defer account.pool.mu.Unlock()
+	account.most = 0
 	account.set(0, 0)
 	account.closed = true
 	account.pool.settle()
@@ -525,7 +555,8 @@ func (account *Account) set(data, save int64) {
 	}
 	pool.letGo(account.data - data)
 	account.data, account.save = data, save
-	if data > small || save > smallSave || (account.body || account.most > 0) && data > 0 {
+	// A run that was let in with much counts from then on, though it holds nothing yet.
+	if data > small || save > smallSave || account.body && data > 0 || account.most > 0 {
 		pool.data += data
 		if account.reader {
 			pool.read += data
@@ -575,7 +606,12 @@ func (pool *Pool) settle() {
 		waiting.answer <- nil
 		return true
 	}
-	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return !waiting.account.reader && give(waiting) })
+	pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool {
+		return !waiting.account.reader && !waiting.account.isNew() && give(waiting)
+	})
+	if !pool.standsStill() {
+		pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return waiting.account.isNew() && give(waiting) })
+	}
 	// What the runs that still wait will need once the others are done, and the one
 	// that room is made for once it begins.
 	needed := int64(0)
@@ -597,6 +633,9 @@ func (pool *Pool) settle() {
 			if waiting.account.gives() {
 				pool.asking = slices.Delete(pool.asking, index, index+1)
 				waiting.account.wait(-1)
+				// Known at once, and not once its step has heard it: what it gives back
+				// is not for a new run (see standsStill).
+				waiting.account.busy = waiting.account.busy || waiting.ask.needed
 				waiting.answer <- ErrBusy
 				break
 			}
@@ -704,7 +743,7 @@ func cycles() uint64 {
 func (pool *Pool) stuck() bool {
 	held := false
 	for account := range pool.large {
-		if account.body {
+		if account.body || account.empty() {
 			continue
 		}
 		if account.waits == 0 {
@@ -713,6 +752,35 @@ func (pool *Pool) stuck() bool {
 		held = true
 	}
 	return held
+}
+
+// empty reports whether the account is counted for nothing but what its run was let in
+// for (see Start), so that nobody waits for what it has.
+func (account *Account) empty() bool { return account.data == 0 && account.save <= smallSave }
+
+// isNew reports whether the account's run holds nothing yet that counts, and was not
+// let in for more either (see Start). Somebody who waits for a run is not new, nor is
+// the error workflow of one: see makesRoom.
+func (account *Account) isNew() bool {
+	return !account.reader && !account.answer && account.failed == nil && !account.counted()
+}
+
+// standsStill reports whether the runs that hold data all wait for more, or are over
+// because they were refused it (see TurnedAway). What those give back is for the
+// others: a new run that took it would wait next, and the runs would be refused in
+// turn, without end.
+func (pool *Pool) standsStill() bool {
+	waits := false
+	for account := range pool.large {
+		if account.body || account.empty() {
+			continue
+		}
+		if account.waits == 0 && !account.busy {
+			return false
+		}
+		waits = waits || account.waits > 0
+	}
+	return waits
 }
 
 // maySave reports whether a save may go ahead now.
@@ -727,7 +795,7 @@ func (pool *Pool) maySave(waiting *waiter) bool {
 // save. Then it is of no use to wait until some is given back.
 func (pool *Pool) nobodyGives() bool {
 	for account := range pool.large {
-		if account.waits == 0 && !slices.ContainsFunc(pool.savers, func(saver *waiter) bool { return saver.account == account }) {
+		if !account.empty() && account.waits == 0 && !slices.ContainsFunc(pool.savers, func(saver *waiter) bool { return saver.account == account }) {
 			return false
 		}
 	}
@@ -768,7 +836,9 @@ func (pool *Pool) elsewhere(save int64) (done func()) {
 	if pool.apart {
 		return func() {}
 	}
-	return Elsewhere(save * sqliteCopies / savedCopies)
+	copies := save * sqliteCopies / savedCopies
+	elsewhere.waitForScripts(copies)
+	return Elsewhere(copies)
 }
 
 // Limit is what large runs may take, or 0 without one.

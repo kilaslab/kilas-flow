@@ -289,9 +289,9 @@ func (service *Service) notifyCancel(tenantID, executionID string) {
 // Run it on processes serving the API, not (only) on workers: a worker-only
 // process has no browser audience, and a process that both publishes and
 // watches skips its own origin rather than rendering every event twice. The
-// 100 ms worker poll has no equivalent here — there is nothing to fall back
-// to — which is acceptable because events are live updates only: the durable
-// trace behind GET stays complete whether or not a notice lands.
+// workers' look at the queue has no equivalent here — there is nothing to fall
+// back to — which is acceptable because events are live updates only: the
+// durable trace behind GET stays complete whether or not a notice lands.
 func (service *Service) WatchRemoteEvents(ctx context.Context, dsn, tablePrefix string, onError func(error)) error {
 	return watchNotifyChannel(ctx, dsn, ExecutionEventsChannel(tablePrefix), onError, nil, func(payload string) {
 		notice, err := decodeEventNotice(payload)
