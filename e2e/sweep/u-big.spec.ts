@@ -55,7 +55,7 @@ scene('wide-and-long-table', async (h) => {
 	h.log(`scroll right ${JSON.stringify(await frames(p, async () => { await p.locator('table').hover(); for (let i = 0; i < 20; i += 1) { await p.mouse.wheel(300, 0); await p.waitForTimeout(30); } }))}`);
 	await h.shot('right');
 	for (let i = 0; i < 5; i += 1) await time(`more ${i}`, async () => { const c = await p.locator('tbody tr').count(); await p.getByRole('button', { name: 'Load more' }).click(); await p.waitForFunction((k) => document.querySelectorAll('tbody tr').length > k, c, { timeout: 15000 }); });
-	await time('search', async () => { await p.locator('#datastore-search').fill('isi 99999-0'); await p.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1, null, { timeout: 30000 }); });
+	await time('search', async () => { await p.locator('#datastore-search').fill('isi 93499-0'); await p.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1, null, { timeout: 30000 }); });
 	await h.shot('search');
 	await p.locator('#datastore-search').fill('');
 	await p.waitForTimeout(1500);
@@ -78,7 +78,6 @@ scene('run-with-a-thousand-node-runs', async (h) => {
 	await time('in the editor', async () => { await p.goto(`${h.base}/app/workflows/${id}`); await p.getByTestId('toolbar-save').waitFor(); });
 	h.log(`run ${JSON.stringify(await frames(p, async () => { await p.getByTestId('canvas-execute').click(); await p.waitForTimeout(8000); }))}`);
 	await h.shot('ran');
-	await h.step('logs panel', async () => { await p.getByTestId('logs-dock-toggle').click(); await p.waitForTimeout(700); await h.shot('logs'); h.log(text(await p.getByTestId('logs-dock').innerText())); });
 	await h.step('node view of the looped step', async () => { await h.node('s').dblclick(); await p.waitForTimeout(800); await h.shot('view'); h.log(text(await p.getByTestId('node-view').innerText())); });
 });
 
@@ -176,13 +175,13 @@ scene('versions-and-settings', async (h) => {
 	h.log(text(await panel.innerText()));
 	h.log(`buttons ${JSON.stringify([...new Set(await panel.getByRole('button').evaluateAll((b) => b.map((x) => (x.getAttribute('aria-label') ?? x.textContent ?? '').trim())))].slice(0, 30))}`);
 	await h.step('compare', async () => {
-		const b = panel.getByRole('button', { name: /compare/i });
+		const b = panel.getByRole('button', { name: /^Revision/ });
 		h.log(`compare buttons ${await b.count()}`);
 		await b.nth(2).click();
 		await p.waitForTimeout(600);
 		await h.shot('compare');
-		h.log(text(await p.getByRole('dialog').last().innerText()));
-		h.log(JSON.stringify(await audit(p, '[role=dialog]')).slice(0, 700));
+		h.log(text(await panel.innerText()).slice(-900)); h.log(text(await p.locator('main').innerText()).slice(0, 600));
+		h.log(JSON.stringify(await audit(p)).slice(0, 700));
 	});
 	await p.keyboard.press('Escape');
 	await p.keyboard.press('Escape');

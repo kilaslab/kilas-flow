@@ -120,12 +120,12 @@ scene('form-and-chat-on-a-phone', async (h) => {
 	const port = (model.address() as any).port;
 	const server = await startServer({ stubEndpoint: `127.0.0.1:${port}` });
 	const api = (m: string, path: string, b?: unknown, w = 200) => apiJson(server.baseURL, m, path, b, w);
-	const cred = await api('POST', '/credentials', { name: 'AI', type: 'openAiApi', fields: { apiKey: 'k' }, allowedDomains: ['127.0.0.1'] }, 201).catch((e) => h.log(String(e)));
+	const cred = await api('POST', '/credentials', { name: 'AI', type: 'httpBearerAuth', fields: { token: 'k' }, allowedDomains: ['127.0.0.1'] }, 201).catch((e) => h.log(String(e)));
 	const chat = flow('Toko chat', [
 		n('c', 'When chat message received', 'chatTrigger', 0, 0, { public: true, options: { title: 'Toko Maju', responseMode: 'streaming' } }),
 		n('a', 'Assistant', 'agent', 300, 0, { prompt: '{{ $json.chatInput }}', systemMessage: 'x' }),
-		{ ...n('o', 'Model', 'openAiChatModel', 300, 200, { model: 'gpt-4o', baseUrl: `http://127.0.0.1:${port}` }), ...(cred ? { credentials: { openAiApi: (cred as any).id } } : {}) } as any
-	], [wire('c', 'a'), { id: 'x', kind: 'ai_languageModel', source: { nodeId: 'o', port: 'ai_languageModel' }, target: { nodeId: 'a', port: 'ai_languageModel' } }]);
+		{ ...n('o', 'Model', 'chatModel', 300, 200, { model: 'gpt-4o', baseUrl: `http://127.0.0.1:${port}` }), ...(cred ? { credentials: { httpBearerAuth: (cred as any).id } } : {}) } as any
+	], [wire('c', 'a'), { id: 'x', kind: 'ai_languageModel', source: { nodeId: 'o', port: 'model' }, target: { nodeId: 'a', port: 'model' } }]);
 	const phone = async (width = 375, height = 667) => { const c = await h.page.context().browser()!.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale: 'id-ID' }); const p = await c.newPage(); h.watch(p, 'phone '); return p; };
 	await h.step('chat dock in the editor, long streamed answer', async () => {
 		const id = (await api('POST', '/workflows', chat, 201)).id;

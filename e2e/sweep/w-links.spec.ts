@@ -61,3 +61,37 @@ scene('embed-narrow-drag', async (h) => {
 	await h.shot('after-a-drag');
 	h.log(`dialogs after a drag: ${await frames[0].getByRole('dialog').count()}`);
 });
+
+// Sessions of half a minute, and a reader whose clock is 20 minutes ahead: how often is the host asked?
+scene('embed-asked-too-often', async (h) => {
+	const id = await h.make(flow('Sering', [n('m', 'Manual Trigger', 'manual', 0, 0)]));
+	for (const [name, ttl, ahead] of [['30 s sessions', 30, 0], ['clock 20 min ahead', 900, 20 * 60_000]] as const) {
+		const page = await h.page.context().newPage();
+		if (ahead) await page.addInitScript((ms) => { const real = Date.now.bind(Date); Date.now = () => real() + ms; }, ahead);
+		let asked = 0;
+		await page.exposeFunction('newSession', async () => { asked += 1; return mint(h, { workflowId: id, ttlSeconds: ttl }); });
+		const { frames } = await openHost(h, [{ kind: 'editor', id, session: await mint(h, { workflowId: id, ttlSeconds: ttl }) }], { page, renew: true });
+		await frames[0].locator('.svelte-flow__node').first().waitFor({ timeout: 30000 });
+		await page.waitForTimeout(8000);
+		h.log(`${name}: the host was asked ${asked} times in 8 seconds`);
+		await page.close();
+	}
+});
+
+// Copy a step in one editor, paste it in another, and the menu's Copy and Paste.
+scene('embed-clipboard', async (h) => {
+	const doc = (name: string) => flow(name, [n('m', 'Manual Trigger', 'manual', 0, 0), n('s', 'Set One', 'set', 240, 0, { assignments: { v: 'x' } })], [wire('m', 's')]);
+	const [a, b] = [await h.make(doc('A')), await h.make(doc('B'))];
+	await h.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	const { page, frames } = await openHost(h, [{ kind: 'editor', id: a, session: await mint(h, { workflowId: a }), style: 'height:400px' }, { kind: 'editor', id: b, session: await mint(h, { workflowId: b }), style: 'height:400px' }]);
+	await frames[0].locator('.svelte-flow__node[data-id="s"]').click({ timeout: 30000 });
+	await page.keyboard.press('ControlOrMeta+c');
+	await page.waitForTimeout(400);
+	await h.shot('copied');
+	const pane = frames[1].getByTestId('workflow-canvas');
+	await pane.click({ position: { x: 40, y: 150 } });
+	await page.keyboard.press('ControlOrMeta+v');
+	await page.waitForTimeout(600);
+	await h.shot('pasted');
+	h.check('the step is in the second editor', (await frames[1].locator('.svelte-flow__node').count()) === 3, String(await frames[1].locator('.svelte-flow__node').count()));
+});
