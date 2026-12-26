@@ -513,10 +513,11 @@
       "canvas": true
     },
     {
-      "name": "a statement separator",
+      "name": "a statement separator at the end",
       "template": "{{ $json.a; }}",
-      "server": "refuses",
-      "canvas": true
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
     },
     {
       "name": "a spread outside a call",
@@ -583,30 +584,30 @@
     {
       "name": "a regular expression",
       "template": "{{ /ab+c/.test($json.s) }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "JavaScript; the server's parser has no regular expressions."
+      "nodeNames": []
     },
     {
       "name": "a comment",
       "template": "{{ $json.a /* why */ + 1 }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "JavaScript; the server's lexer has no comments."
+      "nodeNames": []
     },
     {
       "name": "typeof",
       "template": "{{ typeof $json.a }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "JavaScript; the server reads `typeof` as a name followed by another."
+      "nodeNames": []
     },
     {
       "name": "a function expression",
       "template": "{{ (function () { return 1 })() }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "JavaScript; the server has no function keyword."
+      "nodeNames": []
     },
     {
       "name": "the comma operator",
@@ -623,11 +624,11 @@
       "note": "JavaScript; the server lexes no `&`."
     },
     {
-      "name": "$if, which the server does not list",
+      "name": "$if",
       "template": "{{ $if($json.a, 1, 2) }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "Parses; the server refuses the call because $if is not an allowed function. The field's function check names it."
+      "nodeNames": []
     },
     {
       "name": "a function the allowlist does not have",
@@ -716,9 +717,11 @@
     {
       "name": "a spread in an array",
       "template": "{{ [...$items('A')] }}",
-      "server": "refuses",
+      "server": "accepts",
       "canvas": false,
-      "note": "The server spreads only call arguments; JavaScript allows it in an array, so `workflow validate` reports it."
+      "nodeNames": [
+        "A"
+      ]
     },
     {
       "name": "$() called as a method",
@@ -751,6 +754,210 @@
     {
       "name": "templates nested 33 deep, then an operator with no right side",
       "template": "{{ `<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${`<${1}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>`}>` + }}",
+      "server": "refuses",
+      "canvas": true,
+      "message": "end"
+    },
+    {
+      "name": "quotes and braces in a regular expression",
+      "template": "{{ $json.s.replace(/['\"{}`]/g, '') }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a }} inside a regular expression",
+      "template": "{{ $json.s.replace(/\\{\\{.*?}}/g, '') + $('After').item.json.x }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "After"
+      ]
+    },
+    {
+      "name": "a slash in a class of a regular expression",
+      "template": "{{ $json.s.split(/[/'\"]+/)[0] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a regular expression after an operator",
+      "template": "{{ $json.a && /'/.test($json.s) ? $json.a / 2 : $json.b / 3 }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a node name inside a regular expression is text",
+      "template": "{{ /$('X')/.test($json.s) || $('Y').item.json.a }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Y"
+      ]
+    },
+    {
+      "name": "a division between two quoted texts",
+      "template": "{{ $json.a / $json['b'] / $json[\"c\"] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a comment with a quote in it",
+      "template": "{{ // the customer's name\n $json.name }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a comment that ends the expression",
+      "template": "{{ $json.name // the name }} and {{ $('B').item.json.b }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "B"
+      ]
+    },
+    {
+      "name": "a comment with a node name in it",
+      "template": "{{ $json.a /* not $('X') */ + $('Y').item.json.b }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "Y"
+      ]
+    },
+    {
+      "name": "a regular expression in a template placeholder",
+      "template": "{{ `a ${$json.s.replace(/}/g, '')} b` }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a spread in an object",
+      "template": "{{ { ...$json, b: 1, ...$('A').item.json } }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": [
+        "A"
+      ]
+    },
+    {
+      "name": "a key without a value, and a computed one",
+      "template": "{{ { $json, ['k' + 1]: $json.a } }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "parameters that are taken apart",
+      "template": "{{ Object.entries($json).map(([key, value]) => key + value) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "parameters that are taken apart, with a default and a rest",
+      "template": "{{ $input.all().map(({ json: { name = 'none', ...rest } }) => name) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a function with statements",
+      "template": "{{ $json.items.map(item => { const x = item.a; if (x) return x; return 0; }) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a function with statements, called at once",
+      "template": "{{ (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString(); })() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "statements that end with their line",
+      "template": "{{ (() => {\n  const x = $json.a\n  return x\n})() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "new Date",
+      "template": "{{ new Date($json.when).toISOString() }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a set read into a list",
+      "template": "{{ [...new Set($json.tags)] }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "new RegExp",
+      "template": "{{ new RegExp($json.p, 'gi').test($json.s) }}",
+      "server": "accepts",
+      "canvas": false,
+      "nodeNames": []
+    },
+    {
+      "name": "a set that is not read into a list",
+      "template": "{{ new Set($json.tags) }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server has only lists, and says how to make one."
+    },
+    {
+      "name": "new of something else",
+      "template": "{{ new URL($json.u).hostname }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server makes a Date, a RegExp, a Set and an Array."
+    },
+    {
+      "name": "a loop",
+      "template": "{{ (() => { for (const x of $json.l) { } return 1; })() }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; a function in an expression has no loops."
+    },
+    {
+      "name": "an assignment in a function",
+      "template": "{{ (() => { let x = 1; x = 2; return x; })() }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript, but the server refuses assignment."
+    },
+    {
+      "name": "a regular expression that looks ahead",
+      "template": "{{ $json.s.replace(/a(?=b)/, '') }}",
+      "server": "refuses",
+      "canvas": false,
+      "note": "JavaScript; the server matches in a time that follows the length of the text, which looking ahead does not."
+    },
+    {
+      "name": "a regular expression that never ends",
+      "template": "{{ $json.s.replace(/a, '') }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a statement separator between two values",
+      "template": "{{ $json.a; $json.b }}",
+      "server": "refuses",
+      "canvas": true
+    },
+    {
+      "name": "a comment that never ends",
+      "template": "{{ $json.a /* why }}",
       "server": "refuses",
       "canvas": true,
       "message": "end"

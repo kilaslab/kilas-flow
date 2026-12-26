@@ -19,12 +19,12 @@ import (
 // between "a workflow that parses here" and "a workflow that was written for
 // n8n".
 //
-// What stays true from the closed grammar it replaces: nothing here is
-// statement-level. There is no assignment, no `;`, no comma operator, no
-// declaration and no access to the host — an expression can only read the roots
-// and transform what it reads with pure functions from a closed list. Widening
-// the syntax did not open a door to code; it removed a door that only blocked
-// legitimate workflows.
+// What stays true from the closed grammar it replaces: there is no assignment,
+// no loop, no comma operator and no access to the host — an expression can only
+// read the roots and transform what it reads with functions from a closed list.
+// Statements exist inside a function's body alone (see syntax.go), and what they
+// declare is gone with the call. Widening the syntax did not open a door to code;
+// it removed a door that only blocked legitimate workflows.
 
 // node is one syntax-tree node.
 type node interface{}
@@ -105,6 +105,8 @@ const (
 	tokenTemplate
 	tokenIdent
 	tokenPunct
+	// tokenPattern is a regular expression: its text, and its flags in texts.
+	tokenPattern
 )
 
 type token struct {
@@ -114,16 +116,40 @@ type token struct {
 	texts  []string
 	exprs  []string
 	pos    int
+	// newline is whether a line ends between the token before and this one,
+	// which ends a statement.
+	newline bool
 }
 
 func lex(source string) ([]token, error) {
 	tokens := make([]token, 0, 16)
 	position := 0
+	newline := false
+	var seen slashes
 	for position < len(source) {
 		char := source[position]
+		read := len(tokens)
 		switch {
 		case char == ' ' || char == '\t' || char == '\n' || char == '\r':
+			newline = newline || char == '\n' || char == '\r'
 			position++
+		case char == '/' && position+1 < len(source) && (source[position+1] == '/' || source[position+1] == '*'):
+			last, closed := seen.skip(source, 0, position)
+			if !closed {
+				return nil, fmt.Errorf("expression has a comment that is not closed")
+			}
+			newline = newline || strings.ContainsAny(source[position:last+1], "\n\r")
+			position = last + 1
+		case char == '/' && beginsValue(source, 0, seen.before(source, 0, position)):
+			last, closed := seen.skip(source, 0, position)
+			if !closed {
+				return nil, fmt.Errorf("expression has a regular expression that is not closed at %q", brief(source[position:]))
+			}
+			slash := strings.LastIndexByte(source[position:last+1], '/')
+			tokens = append(tokens, token{
+				kind: tokenPattern, text: source[position+1 : position+slash], texts: []string{source[position+slash+1 : last+1]}, pos: position,
+			})
+			position = last + 1
 		case char >= '0' && char <= '9':
 			next, number, err := lexNumber(source, position)
 			if err != nil {
@@ -169,8 +195,11 @@ func lex(source string) ([]token, error) {
 			tokens = append(tokens, token{kind: tokenPunct, text: operator, pos: position})
 			position += len(operator)
 		}
+		if len(tokens) > read {
+			tokens[read].newline, newline = newline, false
+		}
 	}
-	tokens = append(tokens, token{kind: tokenEOF, pos: len(source)})
+	tokens = append(tokens, token{kind: tokenEOF, pos: len(source), newline: newline})
 	return tokens, nil
 }
 
@@ -185,14 +214,9 @@ func lexPunct(source string, position int) (string, error) {
 		}
 	}
 	char := source[position]
-	if strings.IndexByte("+-*/%!<>()[]{}.?:,", char) >= 0 {
+	// The parser takes a `;` and a `=` where a function has statements.
+	if strings.IndexByte("+-*/%!<>()[]{}.?:,;=", char) >= 0 {
 		return string(char), nil
-	}
-	if char == '=' {
-		return "", fmt.Errorf("expression cannot assign: %q needs a value it does not have here", source[position:])
-	}
-	if char == ';' {
-		return "", fmt.Errorf("expression cannot contain a statement separator ;")
 	}
 	return "", fmt.Errorf("expression contains unsupported character %q", string(char))
 }
@@ -365,8 +389,13 @@ func scanTemplate(source string, position int) ([]string, []string, int, error) 
 func scanInterpolation(source string, position int) (string, int, error) {
 	depth := 1
 	index := position
+	var seen slashes
 	for index < len(source) {
 		switch source[index] {
+		case '/':
+			if last, skipped := seen.skip(source, position, index); skipped {
+				index = last
+			}
 		case '{':
 			depth++
 		case '}':
@@ -404,6 +433,18 @@ type parser struct {
 	templateDepth int
 	// depth is how many expressions the one being parsed is nested in.
 	depth int
+	// names are the parameters and constants in scope here, the innermost last,
+	// and blocks how many functions with statements are around it.
+	names  []string
+	blocks int
+	// readsMatch is whether the text asks for what a match has beside its
+	// entries: its groups, its index and its input.
+	readsMatch bool
+	// plainObject is one past the `{` of an object in its old form only (see
+	// parseObject).
+	plainObject int
+	// iterators are those that nothing has read into a list yet (see iterable).
+	iterators []iterable
 }
 
 // The bounds on an expression's shape. Reading one and working it out both
@@ -429,10 +470,14 @@ const (
 const maxTemplateNesting = 32
 
 func parseExpression(body string) (node, error) {
-	return parseNestedExpression(body, 0)
+	return parseNestedExpression(body, &parser{
+		readsMatch: strings.Contains(body, "groups") || strings.Contains(body, "index") || strings.Contains(body, "input"),
+	})
 }
 
-func parseNestedExpression(body string, templateDepth int) (node, error) {
+// parseNestedExpression parses a body that sits in the scope of another one.
+func parseNestedExpression(body string, around *parser) (node, error) {
+	templateDepth := around.templateDepth
 	if len(body) > maxExpressionBytes {
 		return nil, fmt.Errorf("expression is longer than %d KiB", maxExpressionBytes>>10)
 	}
@@ -447,15 +492,42 @@ func parseNestedExpression(body string, templateDepth int) (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	parser := &parser{source: body, tokens: tokens, templateDepth: templateDepth}
+	parser := &parser{
+		source: body, tokens: tokens, templateDepth: templateDepth,
+		names: around.names[:len(around.names):len(around.names)], blocks: around.blocks, readsMatch: around.readsMatch,
+	}
 	expression, err := parser.parseConditional()
 	if err != nil {
 		return nil, err
 	}
+	for parser.accept(";") {
+		// One at the end changes nothing.
+	}
 	if parser.peek().kind != tokenEOF {
-		return nil, fmt.Errorf("expression contains unsupported syntax at %q", strings.TrimSpace(parser.source[parser.peek().pos:]))
+		if last := parser.tokens[max(parser.pos-1, 0)]; last.kind == tokenPunct && last.text == ";" {
+			parser.pos--
+		}
+		return nil, parser.unexpected()
+	}
+	if len(parser.iterators) > 0 {
+		return nil, parser.iterators[0].refusal()
 	}
 	return expression, nil
+}
+
+// unexpected is the error for a token that nothing can be made of.
+func (p *parser) unexpected() error {
+	next := p.peek()
+	rest := strings.TrimSpace(p.source[next.pos:])
+	switch {
+	case next.kind == tokenEOF:
+		return fmt.Errorf("expression ends where a value is expected")
+	case next.kind == tokenPunct && next.text == "=":
+		return fmt.Errorf("expression cannot assign: %q needs a value it does not have here", rest)
+	case next.kind == tokenPunct && next.text == ";":
+		return fmt.Errorf("expression cannot contain a statement separator ;")
+	}
+	return fmt.Errorf("expression contains unsupported syntax at %q", rest)
 }
 
 func (p *parser) peek() token { return p.tokens[p.pos] }
@@ -476,6 +548,9 @@ func (p *parser) expect(text string) error {
 	}
 	if p.peek().kind == tokenEOF {
 		return fmt.Errorf("expression ends where %q is expected", text)
+	}
+	if p.at("=") || p.at(";") {
+		return p.unexpected()
 	}
 	return fmt.Errorf("expression expected %q at %q", text, strings.TrimSpace(p.source[p.peek().pos:]))
 }
@@ -585,6 +660,19 @@ func (p *parser) parseUnary() (node, error) {
 		}
 		return unaryNode{op: operator, operand: operand}, nil
 	}
+	if p.typeofAhead() {
+		p.pos++
+		leave, err := p.nested()
+		if err != nil {
+			return nil, err
+		}
+		defer leave()
+		operand, err := p.parseUnary()
+		if err != nil {
+			return nil, err
+		}
+		return typeofNode{operand: operand}, nil
+	}
 	return p.parsePostfix()
 }
 
@@ -600,17 +688,16 @@ func (p *parser) parsePostfix() (node, error) {
 			if err != nil {
 				return nil, err
 			}
-			object = memberNode{object: object, name: name}
+			object = p.newMember(object, name, false)
 		case p.accept("?."):
 			if p.accept("(") {
 				args, err := p.parseArguments()
 				if err != nil {
 					return nil, err
 				}
-				if err := checkArity(callName(object), args); err != nil {
+				if object, err = p.newCall(object, args, true); err != nil {
 					return nil, err
 				}
-				object = callNode{callee: object, args: args, optional: true}
 				continue
 			}
 			if p.accept("[") {
@@ -628,7 +715,7 @@ func (p *parser) parsePostfix() (node, error) {
 			if err != nil {
 				return nil, err
 			}
-			object = memberNode{object: object, name: name, optional: true}
+			object = p.newMember(object, name, true)
 		case p.accept("["):
 			index, err := p.parseConditional()
 			if err != nil {
@@ -643,10 +730,9 @@ func (p *parser) parsePostfix() (node, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := checkArity(callName(object), args); err != nil {
+			if object, err = p.newCall(object, args, false); err != nil {
 				return nil, err
 			}
-			object = callNode{callee: object, args: args}
 		default:
 			return object, nil
 		}
@@ -675,7 +761,7 @@ func (p *parser) parseArguments() ([]node, error) {
 			if err != nil {
 				return nil, err
 			}
-			args = append(args, spreadNode{value: value})
+			args = append(args, spreadNode{value: p.listOf(value)})
 		} else {
 			value, err := p.parseConditional()
 			if err != nil {
@@ -708,11 +794,20 @@ func (p *parser) parsePrimary() (node, error) {
 		p.pos++
 		return p.templateExpression(next)
 	case tokenIdent:
+		if p.newAhead() {
+			return p.parseNew()
+		}
+		if p.functionAhead() {
+			return p.parseFunction()
+		}
 		return p.parseIdentifier()
+	case tokenPattern:
+		p.pos++
+		return p.patternLiteral(next)
 	}
 	if p.accept("(") {
 		if p.arrowAhead() {
-			return p.parseArrow("(")
+			return p.parseArrow()
 		}
 		inner, err := p.parseConditional()
 		if err != nil {
@@ -724,67 +819,20 @@ func (p *parser) parsePrimary() (node, error) {
 		return inner, nil
 	}
 	if p.accept("[") {
-		elements := []node{}
-		for !p.accept("]") {
-			element, err := p.parseConditional()
-			if err != nil {
-				return nil, err
-			}
-			elements = append(elements, element)
-			if p.accept("]") {
-				break
-			}
-			if err := p.expect(","); err != nil {
-				return nil, err
-			}
-		}
-		return arrayNode{elements: elements}, nil
+		return p.parseList()
 	}
 	if p.accept("{") {
-		object := objectNode{}
-		for !p.accept("}") {
-			key := p.peek()
-			var name string
-			switch key.kind {
-			case tokenIdent, tokenString:
-				name = key.text
-				p.pos++
-			case tokenNumber:
-				name = jsNumber(key.number)
-				p.pos++
-			default:
-				return nil, fmt.Errorf("expression has an unreadable object key at %q", strings.TrimSpace(p.source[key.pos:]))
-			}
-			if err := p.expect(":"); err != nil {
-				return nil, err
-			}
-			value, err := p.parseConditional()
-			if err != nil {
-				return nil, err
-			}
-			object.keys = append(object.keys, name)
-			object.values = append(object.values, value)
-			if p.accept("}") {
-				break
-			}
-			if err := p.expect(","); err != nil {
-				return nil, err
-			}
-		}
-		return object, nil
+		return p.parseObject()
 	}
-	// "unsupported syntax at """ was the message for `{{ $json.a + }}`: the
-	// text after the operator is empty, so quoting it said nothing.
-	if next.kind == tokenEOF {
-		return nil, fmt.Errorf("expression ends where a value is expected")
-	}
-	return nil, fmt.Errorf("expression contains unsupported syntax at %q", strings.TrimSpace(p.source[next.pos:]))
+	return nil, p.unexpected()
 }
 
 func (p *parser) templateExpression(next token) (node, error) {
 	template := templateNode{texts: next.texts}
+	p.templateDepth++
+	defer func() { p.templateDepth-- }()
 	for index, source := range next.exprs {
-		expression, err := parseNestedExpression(source, p.templateDepth+1)
+		expression, err := parseNestedExpression(source, p)
 		if err != nil {
 			return nil, fmt.Errorf("template placeholder %d: %w", index+1, err)
 		}
@@ -809,7 +857,8 @@ func (p *parser) parseIdentifier() (node, error) {
 	// A single arrow parameter: `t => t.json`.
 	if p.at("=>") {
 		p.pos++
-		body, err := p.parseConditional()
+		defer p.scope(next.text)()
+		body, err := p.parseArrowBody(true)
 		if err != nil {
 			return nil, err
 		}
@@ -835,19 +884,22 @@ func (p *parser) parseIdentifier() (node, error) {
 // arrowAhead reports whether the `(` just consumed opens an arrow function's
 // parameter list rather than a parenthesised expression.
 //
-// A parameter list is names separated by commas and nothing else — parseArrow
-// accepts no other shape — so the look-ahead reads only that far. Scanning to
-// the matching `)` instead made every opening parenthesis read the whole rest
-// of its group, which is quadratic in the nesting: a 200 KB parameter of
-// nested parentheses held a worker for most of a minute.
+// A parameter list has no parentheses in it, so the look-ahead reads only to the
+// first one. Scanning to the matching `)` instead made every opening parenthesis
+// read the whole rest of its group, which is quadratic in the nesting: a 200 KB
+// parameter of nested parentheses held a worker for most of a minute.
 func (p *parser) arrowAhead() bool {
 	for index := p.pos; index < len(p.tokens); index++ {
-		next := p.tokens[index]
-		switch {
-		case next.kind == tokenIdent:
-		case next.kind == tokenPunct && next.text == ",":
-		case next.kind == tokenPunct && next.text == ")":
-			return index+1 < len(p.tokens) && p.tokens[index+1].kind == tokenPunct && p.tokens[index+1].text == "=>"
+		switch next := p.tokens[index]; next.kind {
+		case tokenIdent, tokenNumber, tokenString:
+		case tokenPunct:
+			switch next.text {
+			case ",", "{", "}", "[", "]", ":", "=", "...", "-", ".":
+			case ")":
+				return index+1 < len(p.tokens) && p.tokens[index+1].kind == tokenPunct && p.tokens[index+1].text == "=>"
+			default:
+				return false
+			}
 		default:
 			return false
 		}
@@ -855,32 +907,18 @@ func (p *parser) arrowAhead() bool {
 	return false
 }
 
-func (p *parser) parseArrow(opening string) (node, error) {
-	params := []string{}
-	if p.accept(")") {
-		// No parameters: `() => …`.
-	} else {
-		for {
-			param := p.peek()
-			if param.kind != tokenIdent {
-				return nil, fmt.Errorf("expression arrow function parameters must be names, got %q", strings.TrimSpace(p.source[param.pos:]))
-			}
-			p.pos++
-			params = append(params, param.text)
-			if p.accept(")") {
-				break
-			}
-			if err := p.expect(","); err != nil {
-				return nil, err
-			}
-		}
+func (p *parser) parseArrow() (node, error) {
+	params, patterns, err := p.parseParameters()
+	if err != nil {
+		return nil, err
 	}
 	if err := p.expect("=>"); err != nil {
 		return nil, err
 	}
-	body, err := p.parseConditional()
+	defer p.scope(namesIn(params, patterns)...)()
+	body, err := p.parseArrowBody(patterns == nil)
 	if err != nil {
 		return nil, err
 	}
-	return arrowNode{params: params, body: body}, nil
+	return newArrow(params, patterns, body), nil
 }

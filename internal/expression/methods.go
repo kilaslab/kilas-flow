@@ -101,6 +101,9 @@ func init() {
 	registerLists()
 	registerDates()
 	registerCommon()
+	registerPatterns()
+	registerJSDates()
+	registerExtensions()
 }
 
 func registerStrings() {
@@ -114,17 +117,20 @@ func registerStrings() {
 		return strings.TrimRight(text, " \t\n\r\v\f")
 	}))
 	registerE("split", spaces, stringMethod("split", func(e *evaluator, text string, args []any) (any, error) {
-		separator := ""
-		if len(args) > 0 && !isNullish(args[0]) {
-			var err error
-			if separator, err = e.argument(args[0]); err != nil {
-				return nil, err
-			}
-		}
 		limit := math.MaxInt
 		if len(args) > 1 {
 			if count, ok := indexOf(args[1]); ok && count >= 0 {
 				limit = count
+			}
+		}
+		separator := ""
+		if len(args) > 0 && !isNullish(args[0]) {
+			if of, isPattern := args[0].(*pattern); isPattern {
+				return e.splitPattern(of, text, limit)
+			}
+			var err error
+			if separator, err = e.argument(args[0]); err != nil {
+				return nil, err
 			}
 		}
 		if separator == "" {
@@ -274,6 +280,9 @@ func registerStrings() {
 		}
 	})
 	registerE("match", fixed(1), stringMethod("match", func(e *evaluator, text string, args []any) (any, error) {
+		if of, isPattern := args[0].(*pattern); isPattern {
+			return e.matchPattern(of, text)
+		}
 		pattern, err := e.argument(args[0])
 		if err != nil {
 			return nil, err
@@ -382,8 +391,17 @@ func (e *evaluator) splitText(text, separator string, limit int) ([]any, error) 
 // negative for all.
 func replaceText(name string, most int) func(*evaluator, any, []any) (any, error) {
 	return stringMethod(name, func(e *evaluator, text string, args []any) (any, error) {
+		if of, isPattern := args[0].(*pattern); isPattern {
+			return e.replacePattern(of, text, args[1], most < 0)
+		}
 		search, err := e.argument(args[0])
 		if err != nil {
+			return nil, err
+		}
+		if fn, isFunction := args[1].(closure); isFunction {
+			return e.replaceBy(fn, text, search, most)
+		}
+		if err := isReplacement(args[1]); err != nil {
 			return nil, err
 		}
 		if search == "" && most < 0 {
@@ -410,6 +428,50 @@ func replaceText(name string, most int) func(*evaluator, any, []any) (any, error
 		}
 		return strings.Replace(text, search, replacement, most), nil
 	})
+}
+
+// replaceBy is replaceText with a function that answers for each text found.
+func (e *evaluator) replaceBy(fn closure, text, search string, most int) (any, error) {
+	if search == "" {
+		return nil, fmt.Errorf("replace() needs a text to look for before a function")
+	}
+	if err := e.scanSearch(len(text), search); err != nil {
+		return nil, err
+	}
+	var made strings.Builder
+	begin := 0
+	for ; most != 0; most-- {
+		found := strings.Index(text[begin:], search)
+		if found < 0 {
+			break
+		}
+		found += begin
+		if err := e.scan(found, copyRate/2); err != nil {
+			return nil, err
+		}
+		before := e.live
+		answer, err := e.replaceWith(fn, []any{search, float64(utf8.RuneCountInString(text[:found])), text})
+		if e.live = before; err != nil {
+			return nil, err
+		}
+		if err := e.holdText(2 * (found - begin + len(answer))); err != nil {
+			return nil, err
+		}
+		if err := e.scan(found-begin+len(answer), copyRate); err != nil {
+			return nil, err
+		}
+		made.WriteString(text[begin:found])
+		made.WriteString(answer)
+		begin = found + len(search)
+	}
+	if begin == 0 {
+		return text, nil
+	}
+	if err := e.holdText(2 * (len(text) - begin)); err != nil {
+		return nil, err
+	}
+	made.WriteString(text[begin:])
+	return made.String(), nil
 }
 
 // scanSearch counts looking for a text in another one of that length.
@@ -967,6 +1029,10 @@ func needed(name string, items itemList) itemList {
 func registerDates() {
 	for _, name := range []string{"format", "toFormat"} {
 		registerE(name, fixed(1), func(e *evaluator, receiver any, args []any) (any, error) {
+			if date, isJSDate := receiver.(*jsDate); isJSDate && date.valid() && name == "format" {
+				// n8n has it for both, and toFormat only for its own dates.
+				receiver = date.local()
+			}
 			date, err := needDate(receiver, name)
 			if err != nil {
 				return nil, err
@@ -1014,6 +1080,9 @@ func registerDates() {
 	})
 	// toISOString is JavaScript's Date method: UTC, milliseconds, `Z`.
 	register("toISOString", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.iso()
+		}
 		date, err := needDate(receiver, "toISOString")
 		if err != nil {
 			return nil, err
@@ -1035,6 +1104,9 @@ func registerDates() {
 		return float64(date.at.Unix()), nil
 	})
 	register("valueOf", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.time, nil
+		}
 		date, err := needDate(receiver, "valueOf")
 		if err != nil {
 			return nil, err
@@ -1044,6 +1116,9 @@ func registerDates() {
 	// toJSON, toUnixInteger and toObject are Luxon's own names for values the
 	// methods above already produce.
 	register("toJSON", fixed(0), func(receiver any, _ []any) (any, error) {
+		if date, isJSDate := receiver.(*jsDate); isJSDate {
+			return date.json(), nil
+		}
 		date, err := needDate(receiver, "toJSON")
 		if err != nil {
 			return nil, err
@@ -1821,6 +1896,10 @@ func FunctionNames() []string {
 		if IsCallableRoot(root) {
 			add(root)
 		}
+	}
+	// What `new` makes, and RegExp and Array without it too.
+	for _, name := range []string{"Array", "Date", "RegExp", "Set"} {
+		add(name)
 	}
 	return sortedStrings(names)
 }
