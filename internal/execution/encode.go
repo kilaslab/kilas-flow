@@ -83,8 +83,12 @@ var buffers = sync.Pool{New: func() any { return new([]byte) }}
 const largestBuffer = 4 << 20
 
 // measuredFrom is how long a text gets before its whole length is measured, so
-// that the room for the rest is made once.
-const measuredFrom = 256 << 10
+// that the room for the rest is made once. That waits until less than leastRoom is
+// left: most texts fit into what one before them took.
+const (
+	measuredFrom = 256 << 10
+	leastRoom    = 32 << 10
+)
 
 // objectShape is an object's keys in the order they are written. The items of
 // a list nearly always have the same ones, and collecting and sorting them
@@ -157,7 +161,7 @@ func outputLength(output workflow.NodeOutput) int64 {
 // room makes room for the whole text at once when it turns out to be a large
 // one. Growing step by step takes several times its size on the way.
 func (encoder *ItemEncoder) room(text []byte, more int) []byte {
-	if len(text)+more <= measuredFrom || encoder.length == nil {
+	if len(text)+more <= measuredFrom || encoder.length == nil || len(text)+more+leastRoom <= cap(text) {
 		return text
 	}
 	length := encoder.length()

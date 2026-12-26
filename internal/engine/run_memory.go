@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
@@ -24,6 +25,9 @@ type runMemory struct {
 	came bool
 	// texts is how long the texts of that row are, if keep measured them.
 	texts rowTexts
+	// measured are the lists that were measured last. What one node puts out is what
+	// the next one gets.
+	measured []measuredItems
 	// items is set while a node is resolved item by item.
 	items *itemRow
 }
@@ -109,7 +113,7 @@ func (memory *runMemory) byItem(input workflow.NodeInput, sofar workflow.NodeOut
 	}
 	memory.items = &itemRow{input: input}
 	if memory.account.Large() {
-		memory.items.out = outputRoom(sofar)
+		memory.items.out = memory.roomOf(sofar)
 	}
 	return func() { memory.items = nil }
 }
@@ -135,6 +139,7 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 	}
 	if err := memory.account.Need(ctx, ask); err != nil {
 		memory.data.Forget()
+		memory.measured = nil // It holds the output.
 		memory.account.Give(ask.Back)
 		if memory.items != nil {
 			memory.items.out = sofar
@@ -146,15 +151,15 @@ func (memory *runMemory) keep(ctx context.Context, input workflow.NodeInput, out
 }
 
 func (memory *runMemory) rowSaving(input workflow.NodeInput, output workflow.NodeOutput, others func() int64) int64 {
-	into, out := int64(0), outputRoom(output)
+	into, out := int64(0), memory.roomOf(output)
 	if row := memory.items; row != nil {
 		if row.into == 0 {
-			row.into = inputRoom(row.input)
+			row.into = memory.inputRoom(row.input)
 		}
 		row.out += out
 		into, out = row.into, row.out
 	} else {
-		into = inputRoom(input)
+		into = memory.inputRoom(input)
 	}
 	memory.texts = rowTexts{into, out}
 	saving := memory.account.Saving(into, out)
@@ -199,7 +204,7 @@ func (memory *runMemory) row(run *NodeRun) {
 	if counted || !memory.account.Large() {
 		return
 	}
-	saving := memory.account.Saving(inputRoom(run.Input), outputRoom(run.Output))
+	saving := memory.account.Saving(memory.inputRoom(run.Input), memory.roomOf(run.Output))
 	if memory.account.Take(memory.ctx, runmemory.Ask{Save: saving}) != nil {
 		run.Input = nil
 	}
@@ -308,22 +313,47 @@ func outputText(output workflow.NodeOutput) int64 {
 	return size
 }
 
-// inputRoom and outputRoom are what is set aside for those texts before the run
-// goes on (see runmemory.Room).
-func inputRoom(input workflow.NodeInput) int64 {
+// measuredItems is a list with its runmemory.Room.
+type measuredItems struct {
+	items []workflow.Item
+	room  int64
+}
+
+// mostMeasured is how many lists are looked at for the one to measure.
+const mostMeasured = 8
+
+// roomOf and inputRoom are what is set aside for those texts before the run goes on.
+func (memory *runMemory) roomOf(output workflow.NodeOutput) int64 {
 	size := int64(0)
-	for _, items := range input {
-		size += runmemory.Room(items)
+	for _, items := range output {
+		size += memory.room(items)
 	}
 	return size
 }
 
-func outputRoom(output workflow.NodeOutput) int64 {
+func (memory *runMemory) inputRoom(input workflow.NodeInput) int64 {
 	size := int64(0)
-	for _, items := range output {
-		size += runmemory.Room(items)
+	for _, items := range input {
+		size += memory.room(items)
 	}
 	return size
+}
+
+func (memory *runMemory) room(items []workflow.Item) int64 {
+	if len(items) == 0 {
+		return 0
+	}
+	for _, known := range memory.measured {
+		if runmemory.Same(known.items, items) {
+			return known.room
+		}
+	}
+	room := runmemory.Room(items)
+	if len(memory.measured) >= mostMeasured {
+		memory.measured = slices.Delete(memory.measured, 0, 1)
+	}
+	memory.measured = append(memory.measured, measuredItems{items, room})
+	return room
 }
 
 func outputsText(outputs map[string]workflow.NodeOutput) int64 {
