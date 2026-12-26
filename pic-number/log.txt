@@ -1,0 +1,2 @@
+shows 1.05 stored {"rate":1.05}
+errors: 0

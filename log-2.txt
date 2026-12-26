@@ -1,0 +1,20 @@
+
+Running 16 tests using 3 workers, shard 2 of 3
+
+[1/16] [chromium] › sweep/hunt.ts:160:2 › credential-secret-kept
+[2/16] [chromium] › sweep/hunt.ts:160:2 › credential-every-type
+[3/16] [chromium] › sweep/hunt.ts:160:2 › long-texts
+[4/16] [chromium] › sweep/hunt.ts:160:2 › import-dialog
+[5/16] [chromium] › sweep/hunt.ts:160:2 › tablet
+[6/16] [chromium] › sweep/hunt.ts:160:2 › form-and-chat-on-a-phone
+[7/16] [chromium] › sweep/hunt.ts:160:2 › ten-thousand-runs
+[8/16] [chromium] › sweep/hunt.ts:160:2 › wide-and-long-table
+[9/16] [chromium] › sweep/hunt.ts:160:2 › run-with-a-thousand-node-runs
+[10/16] [chromium] › sweep/hunt.ts:160:2 › zoom-motion-contrast
+[11/16] [chromium] › sweep/hunt.ts:160:2 › dates-and-numbers
+[12/16] [chromium] › sweep/hunt.ts:160:2 › versions-and-settings
+[13/16] [chromium] › sweep/hunt.ts:160:2 › pic-number
+[14/16] [chromium] › sweep/hunt.ts:160:2 › pic-copy
+[15/16] [chromium] › sweep/hunt.ts:160:2 › pic-network
+[16/16] [chromium] › sweep/hunt.ts:160:2 › pic-merge
+  16 passed (2.4m)

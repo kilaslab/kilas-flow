@@ -1,0 +1,9 @@
+FAIL tags: Error: PUT /workflows/wf_01a2b359-4741-700e-a200-e9c23d0696b6: status 422, want 200 (body: {"$schema":"http://127.0.0.1:26195/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"validation failed","errors":[{"message":"unexpected property","location":"body.id"}]} / )
+1440 /app/workflows/x/executions cut: ["div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 1140>1"]
+1440 /app/workflows/x/executions covered: ["div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] under div[]"]
+375 /credentials cut: ["span[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 806>253"]
+375 /datastores cut: ["a[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 410>161"]
+375 /settings cut: ["p[NAMA_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX] 400>219"]
+375 /app/workflows/x/executions cut: ["div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] 1140>1"]
+375 /app/workflows/x/executions covered: ["div[Manual Trigger output main] under div[]","div[Pesanan_masuk_dari_WhatsApp_Pesanan_masuk_dari_Wha] under div[]"]
+errors: 0

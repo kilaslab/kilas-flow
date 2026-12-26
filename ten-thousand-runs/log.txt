@@ -1,0 +1,17 @@
+339 runs in 110011 ms
+open list: 257 ms
+more 0: 132 ms
+more 1: 108 ms
+more 2: 148 ms
+more 3: 139 ms
+more 4: 168 ms
+more 5: 222 ms
+STOPPED locator.click: Timeout 8000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: 'Load more' })
+
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:18:190
+    at time (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:15:91)
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:18:34
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+errors: 0

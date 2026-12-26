@@ -1,0 +1,20 @@
+
+Running 16 tests using 3 workers, shard 1 of 3
+
+[1/16] [chromium] › sweep/hunt.ts:160:2 › embed-token-ends-in-a-run
+[2/16] [chromium] › sweep/hunt.ts:160:2 › embed-token
+[3/16] [chromium] › sweep/hunt.ts:160:2 › embed-commands
+[4/16] [chromium] › sweep/hunt.ts:160:2 › embed-read-only-and-few-scopes
+[5/16] [chromium] › sweep/hunt.ts:160:2 › embed-two-editors
+[6/16] [chromium] › sweep/hunt.ts:160:2 › embed-unmount
+[7/16] [chromium] › sweep/hunt.ts:160:2 › embed-375-and-short
+[8/16] [chromium] › sweep/hunt.ts:160:2 › embed-runs-and-table
+[9/16] [chromium] › sweep/hunt.ts:160:2 › embed-confined
+[10/16] [chromium] › sweep/hunt.ts:160:2 › embed-expired-from-the-start
+[11/16] [chromium] › sweep/hunt.ts:160:2 › embed-credentials-after-renewal
+[12/16] [chromium] › sweep/hunt.ts:160:2 › embed-short-session
+[13/16] [chromium] › sweep/hunt.ts:160:2 › embed-keys-and-scroll
+[14/16] [chromium] › sweep/hunt.ts:160:2 › embed-chat-reply
+[15/16] [chromium] › sweep/hunt.ts:160:2 › session-ends
+[16/16] [chromium] › sweep/hunt.ts:160:2 › connected-apps-and-keys
+  16 passed (3.6m)

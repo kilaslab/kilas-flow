@@ -1,0 +1,9 @@
+STOPPED Error: POST /credentials: status 422, want 201 (body: {"$schema":"http://127.0.0.1:30774/api/schemas/ErrorModel.json","title":"Unprocessable Entity","status":422,"detail":"PostgreSQL has no field \"ssl\".","errors":[{"message":"PostgreSQL has no field \"ssl\".","location":"body.fields.ssl"}]}
+)
+    at apiJson (file:///home/runner/work/kilas-flow/kilas-flow/e2e/fixtures/datastore.ts:58:9)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/v-pictures.spec.ts:82:12
+    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/lib/worker/workerProcessEntry.js:1647:9
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/node_modules/.pnpm/playwright@1.66.1/node_modules/playwright/lib
+errors: 0

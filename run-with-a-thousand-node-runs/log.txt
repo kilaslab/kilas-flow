@@ -1,0 +1,8 @@
+STOPPED Error: POST /workflows/wf_01a2b35a-1da2-72b9-bd3f-1b8185306fe2/run: status 422, want 202 (body: {"$schema":"http://127.0.0.1:23931/api/schemas/ErrorModel.json","status":422,"detail":"workflow validation failed","errors":[{"message":"node \"c\" configuration is invalid: code is required","location":"body/nodes/1/parameters","value":{"code":"config.invalid","nodeId":"c"}},{"message":"node type \"kilasflow.loopOverItems\" version 1 is not registered","location":"body/nodes/2/type","value":{"code":"node.unknown_type","nodeId":"l"}}]}
+)
+    at api (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:25:9)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at runWorkflow (file:///home/runner/work/kilas-flow/kilas-flow/e2e/helpers/seed.ts:240:14)
+    at file:///home/runner/work/kilas-flow/kilas-flow/e2e/sweep/u-big.spec.ts:67:45
+    at file:///home/run
+errors: 0

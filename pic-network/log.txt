@@ -1,0 +1,6 @@
+   ERR error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+   ERR error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+   ERR error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED
+No answer from the server. The run goes on, and this editor keeps asking about it… View execution (Opens in a new tab)
+Run succeeded. View execution (Opens in a new tab)
+errors: 3

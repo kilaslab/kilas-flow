@@ -1,0 +1,141 @@
+ok   airtableTokenApi saved unchanged
+--- airtableTokenApi
+ok   anthropicApi saved unchanged
+--- anthropicApi
+ok   apiTemplateIoApi saved unchanged
+--- apiTemplateIoApi
+ok   aws saved unchanged
+--- aws
+ok   azureOpenAiApi saved unchanged
+--- azureOpenAiApi
+ok   cloudflareApi saved unchanged
+--- cloudflareApi
+ok   cohereApi saved unchanged
+--- cohereApi
+ok   discordBotApi saved unchanged
+--- discordBotApi
+ok   discordWebhookApi saved unchanged
+--- discordWebhookApi
+ok   facebookGraphApi saved unchanged
+--- facebookGraphApi
+ok   githubApi saved unchanged
+--- githubApi
+ok   gmailOAuth2 saved unchanged
+--- gmailOAuth2
+ok   googleAdsOAuth2Api saved unchanged
+--- googleAdsOAuth2Api
+ok   googleAnalyticsOAuth2Api saved unchanged
+--- googleAnalyticsOAuth2Api
+ok   googleApi saved unchanged
+--- googleApi
+ok   googleCalendarOAuth2Api saved unchanged
+--- googleCalendarOAuth2Api
+ok   googleDocsOAuth2Api saved unchanged
+--- googleDocsOAuth2Api
+ok   googleDriveOAuth2Api saved unchanged
+--- googleDriveOAuth2Api
+ok   googleGeminiApi saved unchanged
+--- googleGeminiApi
+ok   googleOAuth2Api saved unchanged
+--- googleOAuth2Api
+ok   googlePalmApi saved unchanged
+--- googlePalmApi
+ok   googleSheetsOAuth2Api saved unchanged
+--- googleSheetsOAuth2Api
+ok   googleSheetsTriggerOAuth2Api saved unchanged
+--- googleSheetsTriggerOAuth2Api
+ok   googleTasksOAuth2Api saved unchanged
+--- googleTasksOAuth2Api
+ok   hmacAuth saved unchanged
+--- hmacAuth
+ok   httpBasicAuth saved unchanged
+--- httpBasicAuth
+ok   httpBearerAuth saved unchanged
+--- httpBearerAuth
+ok   httpCustomAuth saved unchanged
+--- httpCustomAuth
+ok   httpHeaderAuth saved unchanged
+--- httpHeaderAuth
+ok   httpQueryAuth saved unchanged
+--- httpQueryAuth
+ok   huggingFaceApi saved unchanged
+--- huggingFaceApi
+imap {"small":["button[] 32x18","button[] 32x18"]}
+ok   imap saved unchanged
+--- imap
+ok   jwtAuth saved unchanged
+--- jwtAuth
+kafka {"small":["button[] 32x18","button[] 32x18","button[] 32x18"]}
+ok   kafka saved unchanged
+--- kafka
+ok   linkedInOAuth2Api saved unchanged
+--- linkedInOAuth2Api
+ok   microsoftExcelOAuth2Api saved unchanged
+--- microsoftExcelOAuth2Api
+microsoftOutlookOAuth2Api {"small":["button[] 32x18"]}
+ok   microsoftOutlookOAuth2Api saved unchanged
+--- microsoftOutlookOAuth2Api
+ok   mistralCloudApi saved unchanged
+--- mistralCloudApi
+ok   mysql saved unchanged
+--- mysql
+ok   notionApi saved unchanged
+--- notionApi
+ok   oAuth2Api saved unchanged
+--- oAuth2Api
+ok   openAiApi saved unchanged
+--- openAiApi
+ok   openRouterApi saved unchanged
+--- openRouterApi
+ok   openWeatherMapApi saved unchanged
+--- openWeatherMapApi
+ok   pineconeApi saved unchanged
+--- pineconeApi
+ok   postgres saved unchanged
+--- postgres
+ok   qdrantApi saved unchanged
+--- qdrantApi
+rabbitmq {"small":["button[] 32x18","button[] 32x18"]}
+ok   rabbitmq saved unchanged
+--- rabbitmq
+ok   redditOAuth2Api saved unchanged
+--- redditOAuth2Api
+redis {"small":["button[] 32x18","button[] 32x18"]}
+ok   redis saved unchanged
+--- redis
+ok   serpApi saved unchanged
+--- serpApi
+ok   slackApi saved unchanged
+--- slackApi
+ok   slackOAuth2Api saved unchanged
+--- slackOAuth2Api
+smtp {"small":["button[] 32x18","button[] 32x18"]}
+ok   smtp saved unchanged
+--- smtp
+ok   sqlite saved unchanged
+--- sqlite
+ok   supabaseApi saved unchanged
+--- supabaseApi
+ok   supabaseOAuth2Api saved unchanged
+--- supabaseOAuth2Api
+ok   telegramApi saved unchanged
+--- telegramApi
+ok   todoistApi saved unchanged
+--- todoistApi
+ok   virusTotalApi saved unchanged
+--- virusTotalApi
+ok   wahaApi saved unchanged
+--- wahaApi
+ok   whatsAppApi saved unchanged
+--- whatsAppApi
+ok   whatsAppTriggerApi saved unchanged
+--- whatsAppTriggerApi
+ok   wooCommerceApi saved unchanged
+--- wooCommerceApi
+ok   wordpressApi saved unchanged
+--- wordpressApi
+ok   youTubeOAuth2Api saved unchanged
+--- youTubeOAuth2Api
+ok   zendeskApi saved unchanged
+--- zendeskApi
+errors: 0
