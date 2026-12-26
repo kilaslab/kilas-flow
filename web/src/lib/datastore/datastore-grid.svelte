@@ -218,7 +218,7 @@
 	let sortDirection = $state<'asc' | 'desc'>('asc');
 	let editingCell = $state<{ rowID: string; column: string } | null>(null);
 	let cellError = $state<string | null>(null);
-	/** A value the server refused after the reader had gone on to another cell. */
+	/** A value that was refused after the reader had gone on to another cell. */
 	let refused = $state.raw<{ key: string; draft: string; reason: string; text: string } | null>(null);
 	/** The cell whose value is on its way to the server. */
 	let savingCell = $state<string | null>(null);
@@ -483,6 +483,13 @@
 		void tick().then(() => gridElement?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(rowID, column))}"]`)?.focus());
 	}
 
+	const notSaved = (rowID: string, column: GridColumn, draft: string, reason: string) => ({
+		key: cellKey(rowID, column.name),
+		draft,
+		reason,
+		text: m.datastores_cell_not_saved({ column: titleOf(column), row: rowID, error: reason })
+	});
+
 	async function commitCellEdit(rowID: string, column: GridColumn, draft: string, stay: boolean) {
 		const key = cellKey(rowID, column.name);
 		// The field that closes loses focus as it goes, and leaving a field saves
@@ -496,6 +503,8 @@
 				const coerced = coerceValue(declaration.type, titleOf(declaration), draft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
+					// Left for another cell, what was typed waits there and says so.
+					if (!stay) refused = notSaved(rowID, column, draft, coerced.error);
 					return;
 				}
 				next = coerced.value;
@@ -529,7 +538,7 @@
 			}
 			// Another cell is open by now: the error is not that one's. It
 			// names its own cell, and what was typed waits there.
-			refused = { key, draft, reason: text, text: m.datastores_cell_not_saved({ column: titleOf(column), row: rowID, error: text }) };
+			refused = notSaved(rowID, column, draft, text);
 		} finally {
 			if (savingCell === key) savingCell = null;
 		}

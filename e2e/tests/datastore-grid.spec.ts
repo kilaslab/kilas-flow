@@ -249,3 +249,19 @@ test('more than a hundred rows are deleted in one go', async ({ page, server }) 
 	await expect(toast(page, '110 rows deleted')).toBeVisible();
 	expect((await listRows(server.baseURL, id)).items).toEqual([]);
 });
+
+test('a value that does not fit waits in its cell when another one is opened', async ({ page, server }) => {
+	const id = await people(server.baseURL, 2);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await cell(page, 'points', 1).click();
+	await page.keyboard.type('many');
+	await cell(page, 'name', 2).click();
+	await expect(page.getByRole('textbox', { name: 'Edit name in row 2' })).toBeFocused();
+	await expect(page.getByTestId('datastore-cell-refused')).toContainText('points needs a number.');
+	await page.keyboard.press('Escape');
+	await cell(page, 'points', 1).click();
+	await expect(page.getByRole('textbox', { name: 'Edit points in row 1' })).toHaveValue('many');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('datastore-cell-refused')).toHaveCount(0);
+	await expect(cell(page, 'points', 1)).toHaveText('1');
+});
