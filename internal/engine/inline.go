@@ -90,7 +90,6 @@ type inlineRuns struct {
 	places      *fastSlots
 	recorder    *fastRecorder
 	leases      *inlineLeases
-	compiled    *freshcache.Cache[fastVersion]
 	variables   *freshcache.Cache[map[string]any]
 	credentials *freshcache.Cache[Credential]
 	// unstored counts the runs that are in memory only.
@@ -118,7 +117,6 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		options: options, places: newFastSlots(options.Concurrency),
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
-		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
@@ -177,11 +175,11 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
 		Input: payload.Text,
 	}
-	version, err := service.cachedVersion(ctx, inline.compiled, record)
+	version, err := service.cachedVersion(ctx, record)
 	if err != nil {
 		return nil, err
 	}
-	if version.pauses {
+	if version.mayPause(binding.NodeID) {
 		return nil, ErrNotInline
 	}
 	runCtx, finish, ok := service.lifecycle.enter(&service.workers)
