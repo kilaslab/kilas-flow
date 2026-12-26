@@ -1,0 +1,21 @@
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2d8-0fae-7187-8651-bed12bfc3e1e/run
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+BAD  n opens the picker
+keydown Escape on BUTTON.inline-flex h-7 items-center gap-1 round  view=open
+focusin  on DIV.svelte-flow__node svelte-flow__node-work  view=closed
+pointerdown  on P.text-xs font-medium  view=closed
+focusin  on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+keydown n on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+BAD  n opens the picker
+keydown Escape on BUTTON.inline-flex h-7 items-center gap-1 round  view=open
+focusin  on DIV.svelte-flow__node svelte-flow__node-work  view=closed
+pointerdown  on P.text-xs font-medium  view=closed
+focusin  on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+keydown n on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+BAD  n opens the picker
+keydown Escape on BUTTON.inline-flex h-7 items-center gap-1 round  view=open
+focusin  on DIV.svelte-flow__node svelte-flow__node-work  view=closed
+pointerdown  on P.text-xs font-medium  view=closed
+focusin  on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+keydown n on DIV.focus-region fixed inset-4 z-50 flex fle  view=closed
+errors: 2
