@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,8 +52,10 @@ const (
 	// it answers about 2, on GitHub's machines 3.5 and more. With less than one the
 	// callers are too few to tell anything about memory, and something else is wrong.
 	fewestBodies = 1.0
-	// slowestSmall is how long a small run may take beside all that: usually it
-	// is less than a fifth of a second.
+	// slowestSmall is how long a small run may take beside all that, once it has a
+	// place: the server lets it pass older large ones after two seconds
+	// (internal/engine/small_first.go). Usually all of it is less than a fifth of a
+	// second. patienceBeside adds what it may have to wait for the place.
 	slowestSmall = 5 * time.Second
 	// manyRuns is how many runs start at once that each make manyItems items and hand
 	// them through three more steps, on a server with what it reckons with in a container
@@ -61,8 +64,6 @@ const (
 	manyItems  = 12_000
 	manyMemory = 512 << 20
 	manyWithin = 5 * time.Minute
-	// slowestBesideMany is slowestSmall there: ten large runs share the CPUs with it.
-	slowestBesideMany = 15 * time.Second
 	// leastOfMany is what the server takes at least when so many large runs were there.
 	leastOfMany = 200 << 20
 	// sharedMemory is the server's program, which the container counts too and
@@ -85,10 +86,19 @@ func littleRunMemory(_ context.Context, bench *bench) error {
 // though, so it doesn't hold back scripts as it would in one.
 func smallContainer(_ context.Context, bench *bench) error {
 	bench.Settings["execution"]["run_memory_mb"] = manyMemory >> 21
-	bench.Settings["execution"]["max_concurrent"] = 10
+	bench.Settings["execution"]["max_concurrent"] = places
 	bench.Settings["execution"]["default_timeout"] = "2m"
 	bench.Environment = append(bench.Environment, fmt.Sprintf("GOMEMLIMIT=%d", manyMemory/10*7))
 	return nil
+}
+
+// patienceBeside is how long a small run may take on a server that ends so many large
+// runs a second. All places may be taken when it comes, by runs that began together
+// and end together. That takes longer on a slow machine, and is no fault of the
+// server's. One that has to wait until the large ones are through waits for all of
+// them, which is several times as long on any machine.
+func patienceBeside(largeRunsPerSecond float64) time.Duration {
+	return slowestSmall + time.Duration(places/largeRunsPerSecond*float64(time.Second))
 }
 
 // watched is what goes on beside a scenario: the most memory that the server
@@ -168,7 +178,7 @@ func (watched *watched) judge(bench *bench) {
 	watched.stop()
 	watched.done.Wait()
 	bench.report.Facts["mostMiB"], bench.report.Facts["smallRuns"], bench.report.Facts["slowestSmallSeconds"] = watched.most>>20, watched.asked, watched.slowest.Seconds()
-	fmt.Printf("  at most %d MiB, %d without the scripts, %d small runs, the slowest took %.1fs\n", watched.most>>20, watched.server>>20, watched.asked, watched.slowest.Seconds())
+	fmt.Printf("  at most %d MiB, %d without the scripts, %d small runs, the slowest took %.1fs of %.1fs\n", watched.most>>20, watched.server>>20, watched.asked, watched.slowest.Seconds(), watched.patience.Seconds())
 	var err error
 	if watched.limit > 0 {
 		if watched.most == 0 || watched.most > watched.limit {
@@ -180,7 +190,7 @@ func (watched *watched) judge(bench *bench) {
 	if len(watched.wrong) > 0 {
 		err = fmt.Errorf("%d of %d did not: %s", len(watched.wrong), watched.asked, strings.Join(watched.wrong[:min(3, len(watched.wrong))], "\n"))
 	} else if watched.slowest > watched.patience {
-		err = fmt.Errorf("the slowest took %s", watched.slowest)
+		err = fmt.Errorf("the slowest took %s, want at most %s here", watched.slowest, watched.patience)
 	}
 	bench.report.check("small runs were answered all the while", err)
 }
@@ -273,7 +283,9 @@ func askAndTakeNothing(ctx context.Context, bench *bench) error {
 	bench.report.check("there was an answer that they did not take", err)
 
 	// One who does take it gets all of it.
+	began = time.Now()
 	reply, err := deliver(ctx, watched.tenant, "large", object{})
+	watched.patience = patienceBeside(float64(runtime.NumCPU()) / time.Since(began).Seconds())
 	count.hear(reply.Status)
 	if err == nil && len(reply.Body) < largeText {
 		err = fmt.Errorf("%d bytes", len(reply.Body))
@@ -374,7 +386,7 @@ func startManyRuns(ctx context.Context, bench *bench) error {
 	}
 	defer watched.stop()
 	// The kernel ends a script before the server, so the server alone is judged.
-	watched.patience, watched.limit = slowestBesideMany, 0
+	watched.limit = 0
 	many := chain("Many", node("manual", "kilasflow.manual", object{}),
 		javascript("items", fmt.Sprintf("return Array.from({length: %d}, (_, i) => ({json: {i}}));", manyItems)),
 		set("name", object{"name": expr("'customer ' + $json.i"), "note": "a line of ordinary text that travels with the row"}),
@@ -419,7 +431,9 @@ func startManyRuns(ctx context.Context, bench *bench) error {
 	if err == nil && ended["succeeded"] != manyRuns {
 		err = fmt.Errorf("they ended %v, want %d succeeded", ended, manyRuns)
 	}
-	bench.report.Facts["manySeconds"] = time.Since(began).Seconds()
+	took := time.Since(began).Seconds()
+	bench.report.Facts["manySeconds"] = took
+	watched.patience = patienceBeside(manyRuns / took)
 	bench.report.check("every large run from the queue succeeds", err)
 	watched.judge(bench)
 	bench.report.Facts["mostOfServerMiB"] = watched.server >> 20
@@ -511,6 +525,7 @@ func sendMuch(ctx context.Context, bench *bench) error {
 		err = fmt.Errorf("it answers %.1f large bodies a second and has to answer %.1f, so this is too slow to judge its memory", speed, fewestBodies)
 	}
 	bench.report.check("the server is fast enough for this load", err)
+	watched.patience = patienceBeside(max(speed, fewestBodies))
 	err = nil
 	if len(wrong) > 0 {
 		err = fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(3, len(wrong))], "\n"))

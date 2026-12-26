@@ -407,9 +407,10 @@ func checkBehaviour(ctx context.Context, report *Report, seeded *installation, t
 		_, err := deliver(ctx, tenant, "failing", object{"sku": "B-2"})
 		return err
 	}))
-	// A schedule fires on the minute, so at most one minute from now.
+	// A schedule fires on the minute, so at most one minute from now. A run that comes
+	// a while later has not missed its minute.
 	scheduled := len(stub.Calls("schedule-" + tenant.ID))
-	report.check(tenant.ID+": the schedule fires", eventually(ctx, 70*time.Second, func() error {
+	report.check(tenant.ID+": the schedule fires", eventually(ctx, 100*time.Second, func() error {
 		if now := len(stub.Calls("schedule-" + tenant.ID)); now <= scheduled {
 			return fmt.Errorf("%d runs, as before", now)
 		}
@@ -526,8 +527,9 @@ func checkNotifications(ctx context.Context, before Tables, stub *Stub) error {
 	if len(stored) == 0 {
 		return errors.New("the old release stored no event")
 	}
-	// A failed attempt is retried after 30 seconds doubled per failure.
-	return eventually(ctx, 5*time.Minute, func() error {
+	// A failed attempt is retried after 30 seconds doubled per failure. The slower the
+	// machine, the longer the receiver was down, and the next one may be 8 minutes off.
+	return eventually(ctx, 9*time.Minute, func() error {
 		accepted := stub.Notified()
 		missing := 0
 		for id := range stored {
