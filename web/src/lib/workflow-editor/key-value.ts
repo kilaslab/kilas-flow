@@ -1,4 +1,4 @@
-import { isExpression } from './parameter.js';
+import { exactNumber, isExpression } from './parameter.js';
 
 export function renameKeyValue(values: Record<string, unknown>, previousKey: string, nextKey: string): Record<string, unknown> {
 	const next = { ...values };
@@ -31,6 +31,28 @@ export function keyValueObject(rows: KeyValueRow[]): Record<string, unknown> {
 	const grouped = new Map<string, unknown[]>();
 	for (const { name, value } of rows) grouped.set(name, [...(grouped.get(name) ?? []), value]);
 	return Object.fromEntries([...grouped].map(([name, values]) => [name, values.length === 1 ? values[0] : values]));
+}
+
+/** What a typed text stands for: JSON where it is some, and text otherwise, as is a number too long for one. */
+export function typedValue(text: string): unknown {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return text;
+	}
+	return typeof parsed === 'number' ? exactNumber(text) : parsed;
+}
+
+/**
+ * What a row's box shows: the text as typed, as long as it still says what is
+ * stored. "1.0" stands for 1, and drawing 1 back over it made 15 of a typed
+ * 1.05.
+ */
+export function shownKeyValue(typed: string | undefined, stored: unknown): string {
+	const says = typed !== undefined && typeof stored !== 'string' && JSON.stringify(typedValue(typed)) === JSON.stringify(stored);
+	if (says) return typed;
+	return typeof stored === 'string' ? stored : stored === undefined || stored === null ? '' : JSON.stringify(stored);
 }
 
 /**

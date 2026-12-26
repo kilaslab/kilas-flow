@@ -5,7 +5,7 @@ import { expect, test } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
 
 // What is typed in a field stays in that field: a box that takes another's
-// place takes the focus too.
+// place takes the focus too, and a number is stored as it was typed.
 
 const step = (id: string, name: string, type: string, x: number, parameters: Record<string, unknown> = {}) => ({ id, name, type: `kilasflow.${type}`, typeVersion: 1, position: { x, y: 0 }, parameters });
 const DOCUMENT = {
@@ -56,4 +56,20 @@ test('Backspace held down empties a field and stops there', async ({ page, serve
 	expect(nodes[1].parameters.url).toBe('plain');
 	expect(nodes[2].parameters.assignments.assignments[0].value).toBe('dp');
 	expect(nodes[2].disabled ?? false).toBe(false);
+});
+
+test('a number typed into a row or a number field is stored as it was typed', async ({ page, server }) => {
+	const saved = await open(page, server.baseURL);
+	await node(page, 'http').click();
+	const version = panel(page, 'Call API').getByRole('textbox', { name: 'Query parameters field value', exact: true });
+	for (const [text, stored] of [['1.05', 1.05], ['-0.5', -0.5], ['1234567890123456789', '1234567890123456789']] as const) {
+		await version.fill('');
+		await version.pressSequentially(text);
+		await expect(version).toHaveValue(text);
+		expect((await saved())[1].parameters.queryParameters.version).toBe(stored);
+	}
+	const timeout = panel(page, 'Call API').getByLabel('Request timeout (seconds)', { exact: true });
+	await timeout.fill('');
+	await timeout.pressSequentially('-0.5');
+	await expect(timeout).toHaveValue('-0.5');
 });
