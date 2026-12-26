@@ -152,8 +152,10 @@ This much data, in MB, went through a single run, by the container's memory:
 | One step puts it out at once | 56 | 128 | 256 |
 | Two more steps hand it on, SQLite | 32 | 64 | 128 |
 | Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
-| Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+| Several steps of 14 MB, a Wait after each | 48 | 128 | 256 |
 | A loop collects it, batch by batch | 56 | 128 | 256 |
+
+These are runs with a few long texts. Many small rows get much less far, above all with a Wait.
 
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
