@@ -25,8 +25,12 @@ const (
 	emptyMap     = 48
 	elementBytes = 16
 	numberBytes  = 8
-	// itemText is what an item has beside its data: where it comes from.
-	itemText = 128
+	// itemText is what an item has beside its data and its origin.
+	itemText = 12
+	// originText is what one level of an origin has besides its names and what it
+	// was made from, and hopText one of those.
+	originText = 80
+	hopText    = 60
 	// fractionText is a number with a fraction as text, such as those of an
 	// embedding.
 	fractionText = 18
@@ -282,7 +286,20 @@ func (levels *levels) copied(value any) int64 {
 func Text(items []workflow.Item) int64 {
 	size := int64(0)
 	for _, item := range items {
-		size += TextOf(item.JSON) + itemText
+		size += TextOf(item.JSON) + itemText + Origin(item.Paired)
+	}
+	return size
+}
+
+// Origin is about how long what an item has to say about where it comes from is
+// as JSON. For a small item that is more than its data.
+func Origin(paired *workflow.PairedItem) int64 {
+	size := int64(0)
+	for ; paired != nil; paired = paired.Parent {
+		size += originText + int64(len(paired.SourceNodeID)+len(paired.SourcePort))
+		for _, from := range paired.From {
+			size += hopText + int64(len(from.NodeID)+len(from.Port))
+		}
 	}
 	return size
 }

@@ -119,7 +119,8 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
   how much memory it takes and names the setting, and the steps before it stay readable.
   With *Continue on error* it goes on without that data.
 - A run that would fit without the others waits for them, up to two minutes. It fails when
-  that is over, or sooner when all the large runs wait for each other. Run it again then.
+  that is over, or sooner when all the large runs wait for each other: then one that can start
+  again goes back to the queue first (see below). Run a failed one again.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
@@ -154,6 +155,15 @@ This much data, in MB, went through a single run, by the container's memory:
 | Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
 | Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
 | A loop collects it, batch by batch | 56 | 128 | 256 |
+
+Lists of small items take more than their data. A stored item also says which item of which step it
+came from, in 250 to 450 bytes. Through a Code step and two Edit Fields went this many rows of 150
+bytes:
+
+| Container | SQLite | PostgreSQL |
+| --- | ---: | ---: |
+| 256 MB | 17,000 | 21,000 |
+| 512 MB | 44,000 | 53,000 |
 
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory

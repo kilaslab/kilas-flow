@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,5 +92,77 @@ func TestARunKeepsTheDataThatItsRecordGoesWithout(t *testing.T) {
 	}
 	if len(result.NodeRuns[0].Output) == 0 {
 		t.Error("the run lost its data")
+	}
+}
+
+// A run asks for the memory to save a step before the step's items get their
+// origins, so it has to know about how long those will be.
+func TestTheOriginsThatItemsWillGetAreAskedFor(t *testing.T) {
+	const many = 1000
+	hook := &workflow.PairedItem{SourceNodeID: "hook", From: []workflow.ItemRef{{NodeID: "hook", Port: "main"}}}
+	one := workflow.NodeInput{"main": {{Paired: hook}}}
+	each := workflow.NodeInput{"main": make([]workflow.Item, many)}
+	for index := range each["main"] {
+		each["main"][index].Paired = &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index, Parent: hook,
+			From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}}
+	}
+	step := workflow.IRNode{ID: "step"}
+	from := []workflow.IREdge{{Kind: workflow.ConnectionMain, Source: workflow.Endpoint{NodeID: "before", Port: "main"}, Target: workflow.Endpoint{NodeID: "step", Port: "main"}}}
+	for name, test := range map[string]struct {
+		input workflow.NodeInput
+		named bool
+	}{
+		"many of one": {one, false}, "many of one that say so": {one, true}, "one of each": {each, false},
+	} {
+		output := workflow.NodeOutput{make([]workflow.Item, many)}
+		if test.named {
+			for index := range output[0] {
+				inherited := *hook
+				output[0][index].Paired = &inherited
+			}
+		}
+		asked := originsText(output) + addedOrigins(test.input, output)
+		state := &runState{runs: map[string][]workflow.NodeOutput{}}
+		state.stampProvenance(step, from, test.input, output)
+		anchorFanOuts(step, output, 0)
+		if is := originsText(output); asked < is*80/100 || asked > is*250/100 {
+			t.Errorf("%s: %d bytes are asked for, and the origins take %d", name, asked, is)
+		}
+	}
+}
+
+// What a run holds while it waits is saved whole, and its items name where they
+// come from in every step that has them.
+func TestTheLengthOfAPausedRunWithManySmallItemsIsKnown(t *testing.T) {
+	hook := &workflow.PairedItem{SourceNodeID: "hook", From: []workflow.ItemRef{{NodeID: "hook", Port: "main"}}}
+	rows := make([]workflow.Item, 12_000)
+	for index := range rows {
+		rows[index] = workflow.Item{
+			JSON: map[string]any{"id": float64(index), "text": strings.Repeat("x", 100)},
+			Paired: &workflow.PairedItem{SourceNodeID: "rows", SourcePort: "main", ItemIndex: index, Parent: hook,
+				From: []workflow.ItemRef{{NodeID: "rows", Port: "main", Index: index}}},
+		}
+	}
+	output := workflow.NodeOutput{rows}
+	checkpoint := Checkpoint{
+		Input:     workflow.NodeInput{"main": slices.Clone(rows)},
+		Completed: map[string]workflow.NodeOutput{"a": {slices.Clone(rows)}, "b": {slices.Clone(rows)}},
+		Runs:      map[string][]workflow.NodeOutput{"a": {output}, "b": {{slices.Clone(rows)}}},
+	}
+	counted := checkpoint.text()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	raw, err := marshalShared(checkpoint)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	length := int64(len(raw))
+	if counted < length*90/100 || counted > length*150/100 {
+		t.Errorf("%d bytes are counted for a checkpoint of %d", counted, length)
+	}
+	// Only the text itself is counted, so there is little beside it.
+	if took := int64(after.TotalAlloc - before.TotalAlloc); took > 2*length+8<<20 {
+		t.Errorf("writing a checkpoint of %d bytes took %d", length, took)
 	}
 }
