@@ -378,6 +378,61 @@ func TestMessageFiltersKeepTheNamesWAHAKnows(t *testing.T) {
 	}
 }
 
+// A JSON field holds text when the workflow comes from n8n, and when an
+// expression builds the JSON. WAHA wants the object or the list itself.
+func TestAJSONFieldThatHoldsTextIsSentAsTheObjectItSpells(t *testing.T) {
+	t.Parallel()
+
+	var sent map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = nil
+		decoder := json.NewDecoder(r.Body)
+		decoder.UseNumber()
+		_ = decoder.Decode(&sent)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+
+	policy := safehttp.DefaultPolicy()
+	policy.AllowPrivateNetworks = true
+	set := install(t, policy)
+	packs := actionPacks(t)
+	latest := packs[len(packs)-1]
+	definition, _ := set.definitions.Lookup(waha.NodeType, latest.Version)
+	executor, _ := set.executors.Lookup(routing.ExecutorID)
+	for _, test := range []struct {
+		name  string
+		field string
+		value any
+		want  any
+	}{
+		{"an object", "poll", ` {"name": "Makan?", "options": ["ya"]}`, map[string]any{"name": "Makan?", "options": []any{"ya"}}},
+		{"a list", "poll", `["a"]`, []any{"a"}},
+		{"a long number", "poll", `{"id": 12345678901234567890}`, map[string]any{"id": json.Number("12345678901234567890")}},
+		{"an object that is one already", "poll", map[string]any{"name": "Makan?"}, map[string]any{"name": "Makan?"}},
+		{"text that spells nothing", "poll", `{not json`, `{not json`},
+		{"text after the object", "poll", `{"a":1} and more`, `{"a":1} and more`},
+		{"a plain word", "poll", "ya", "ya"},
+		// A field for text keeps its text, whatever it looks like.
+		{"a text field", "chatId", `["a"]`, `["a"]`},
+	} {
+		parameters := map[string]any{
+			"resource": "Chatting", "operation": "Send Poll", "session": "default", "chatId": "1@c.us", "poll": "x",
+		}
+		parameters[test.field] = test.value
+		if _, err := executor.Execute(context.Background(), workflow.IRNode{
+			ID: "waha-1", Name: "WAHA", Type: waha.NodeType, TypeVersion: latest.Version, Parameters: parameters,
+			Credentials: map[string]string{waha.CredentialType: "cred-1"}, Definition: definition,
+		}, workflow.NodeInput{}, engine.Request{Credentials: stubCredential{baseURL: server.URL}}); err != nil {
+			t.Fatalf("%s: Execute() error = %v", test.name, err)
+		}
+		if !reflect.DeepEqual(sent[test.field], test.want) {
+			t.Errorf("%s: %s = %#v, want %#v", test.name, test.field, sent[test.field], test.want)
+		}
+	}
+}
+
 func item(t *testing.T) map[string]any {
 	t.Helper()
 	return map[string]any{
