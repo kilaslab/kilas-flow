@@ -557,6 +557,18 @@ describe('canvas authoring helpers', () => {
 		expect(reads.slice(3)).toEqual([['Set2', "{{ $('Start').item.json.id }}"], ['Set3', "{{ $('Set2').item.json.x }}"], ['Use1', `{{ $node["Set3"].json.x + $('Set2').item.json.x }}`]]);
 	});
 
+	it('copies a large workflow at once, names that hold quotes included', () => {
+		const names = Array.from({ length: 1000 }, (_, index) => `Bob's "step" ${index}`);
+		const nodes = names.map((name, index) => ({
+			id: `n${index}`, name, type: set.type, typeVersion: 1, position: { x: 0, y: 0 },
+			parameters: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((key) => [key, `{{ $(${JSON.stringify(names[Math.max(0, index - 1)])}).item.json.${key} }}`]))
+		}));
+		const large = { id: 'wf', name: 'Large', schemaVersion: 1, connections: [], settings: {}, nodes } as unknown as Document;
+		const copies = (duplicateNodes(large, nodes.map((node) => node.id)).document.nodes ?? []).slice(1000);
+
+		for (const index of [1, 500, 999]) expect(copies[index].parameters?.a).toBe(`{{ $(${JSON.stringify(copies[index - 1].name)}).item.json.a }}`);
+	});
+
 	it('shares the untouched nodes when one property changes', () => {
 		const original = savedDocument();
 		const next = updateNodeProperty(original, 'set-1', 'parameters', 'assignments', { status: 'queued' });
