@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1045,20 +1046,28 @@ func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error
 	return deleted, nil
 }
 
+// rowsByIDsChunk is how many ids one statement names: SQLite takes 32,766 bound
+// values and PostgreSQL 65,535.
+const rowsByIDsChunk = 10_000
+
 // rowsByIDs reads the given ids back in id order for committed
-// after-images.
+// after-images. The ids are in ascending order.
 func (e *Engine) rowsByIDs(ctx context.Context, dialect, table string, cols []ColumnDef, ids []int64) ([]Row, error) {
-	if len(ids) == 0 {
-		return []Row{}, nil
+	out := make([]Row, 0, len(ids))
+	for chunk := range slices.Chunk(ids, rowsByIDsChunk) {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		holders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		rows, err := e.selectProjection(ctx, dialect, table, cols,
+			" WHERE "+quoteIdent(dialect, "id")+" IN ("+holders+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
 	}
-	holders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		holders[i] = "?"
-		args[i] = id
-	}
-	return e.selectProjection(ctx, dialect, table, cols,
-		" WHERE "+quoteIdent(dialect, "id")+" IN ("+strings.Join(holders, ",")+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+	return out, nil
 }
 
 // countRows returns the row count for tests and smoke evidence.
