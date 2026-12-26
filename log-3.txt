@@ -1,101 +1,102 @@
 
-Running 90 tests using 2 workers, shard 3 of 6
+Running 91 tests using 2 workers, shard 3 of 6
 
-[1/90] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
-[2/90] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
-[3/90] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
-[4/90] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
-[5/90] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
-[6/90] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
-[7/90] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
-[8/90] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
-[9/90] [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent
-[10/90] [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified
-[11/90] [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported
-[12/90] [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing
-[13/90] [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres
-[14/90] [chromium] › tests/epic-machinery.spec.ts:52:1 › no-Node predicate: names are compared as whole basenames, not substrings
-[15/90] [chromium] › tests/epic-machinery.spec.ts:66:1 › no-Node predicate: a container whose comm is a thread name is still flagged from its args
-[16/90] [chromium] › tests/epic-machinery.spec.ts:98:1 › no-Node predicate: a node process whose comm is a full path is flagged (robustness: comm is not always a basename)
-[17/90] [chromium] › tests/epic-machinery.spec.ts:112:1 › no-Node predicate: a node process reached through a shell child is flagged
-[18/90] [chromium] › tests/epic-machinery.spec.ts:130:1 › no-Node predicate: an unrelated node process outside the server subtree is ignored
-[19/90] [chromium] › tests/epic-machinery.spec.ts:146:1 › no-Node predicate: no resolved server pid is reported, never silently clean
-[20/90] [chromium] › tests/epic-machinery.spec.ts:155:1 › no-Node predicate: the process table parser reads pid, ppid and comm rows only
-[21/90] [chromium] › tests/epic-machinery.spec.ts:168:1 › docker top parsing: Docker Desktop and Linux table shapes
-[22/90] [chromium] › tests/epic-machinery.spec.ts:196:1 › container verdict: a stack containing a node process fails naming the container
-[23/90] [chromium] › tests/epic-machinery.spec.ts:238:1 › classification: an activation 502 with an unhealthy re-probe is unavailable and with a healthy re-probe is failed
-[24/90] [chromium] › tests/epic-machinery.spec.ts:271:1 › classification: image pull errors
-[25/90] [chromium] › tests/epic-machinery.spec.ts:290:1 › classification: npm errors
-[26/90] [chromium] › tests/epic-machinery.spec.ts:302:1 › redaction: bot token, api keys, webhook routes and bearer values never reach a report
-[27/90] [chromium] › tests/epic-machinery.spec.ts:315:1 › report: exit code is 0 all passed, 1 any failed or a missing record, 2 only unavailable
-[28/90] [chromium] › tests/epic-machinery.spec.ts:348:1 › report: a skipped proof carries its reason and recovery command in the markdown
-[29/90] [chromium] › tests/epic-machinery.spec.ts:378:1 › corpus: names match the Go loader and join baseline.json rows
-[30/90] [chromium] › tests/epic-machinery.spec.ts:417:1 › capstone config: the image default is a published coordinate and the credential gates name what is missing
-[31/90] [chromium] › tests/epic-machinery.spec.ts:479:1 › docs coverage: the operator page names exactly the capstone knobs the suite reads
-[32/90] [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths
-[33/90] [chromium] › tests/epic-machinery.spec.ts:578:1 › capstone config: sides, tunnel, model base and Telegram inbound default and parse
-[34/90] [chromium] › tests/epic-machinery.spec.ts:603:1 › tunnel: the quick-tunnel address is read out of cloudflared output, nothing else is
-[35/90] [chromium] › tests/epic-machinery.spec.ts:617:1 › outbound: literal private addresses need a private-endpoint admission, public names do not
-[36/90] [chromium] › tests/epic-machinery.spec.ts:626:1 › outbound: a service on the operator machine is reached from the container as host.docker.internal
-[37/90] [chromium] › tests/epic-machinery.spec.ts:634:1 › proof 2 matches only the inbound ping, not the status and ack events a real session also delivers
-[38/90] [chromium] › tests/epic-machinery.spec.ts:644:1 › redaction: WhatsApp addresses and the operator chat never reach a report
-[39/90] [chromium] › tests/epic-machinery.spec.ts:657:1 › template: the pinned WAHA chatting template is refused when its bytes differ from the manifest
-[40/90] [chromium] › tests/epic-machinery.spec.ts:665:1 › emulators: Telegram refuses a non-HTTPS webhook and delivers a user message with the registered secret
-[41/90] [chromium] › tests/epic-machinery.spec.ts:712:1 › emulators: a WAHA message between the two sessions reaches the registered webhook signed over the raw body
-[42/90] [chromium] › tests/execute-command.spec.ts:15:1 › a command runs on the server and its files go on to the next node
-[43/90] [chromium] › tests/execute-command.spec.ts:44:1 › a server that asks nobody to sign in says why no command runs
-[44/90] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
-[45/90] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
-[46/90] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
-[47/90] [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK
-[48/90] [chromium] › tests/expression-unknown-node.spec.ts:52:1 › a field naming a missing node says so, and stops once a node takes that name
-[49/90] [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked
-[50/90] [chromium] › tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
-[51/90] [chromium] › tests/fields-not-json.spec.ts:88:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
-[52/90] [chromium] › tests/fields-not-json.spec.ts:108:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
-[53/90] [chromium] › tests/fields-not-json.spec.ts:123:3 › English, 1440 px › a whole list can be an expression, and its text survives the switch
-[54/90] [chromium] › tests/fields-not-json.spec.ts:149:3 › English, 1440 px › a row that is removed leaves the others and the keyboard where they are
-[55/90] [chromium] › tests/fields-not-json.spec.ts:166:3 › English, 1440 px › emptying the only name keeps its field, and removing one keeps the keyboard
-[56/90] [chromium] › tests/fields-not-json.spec.ts:194:3 › English, 1440 px › Escape closes an open list, not the panel it is in
-[57/90] [chromium] › tests/fields-not-json.spec.ts:210:3 › English, 1440 px › an output parser is a list of fields
-[58/90] [chromium] › tests/fields-not-json.spec.ts:252:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
-[59/90] [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
-[60/90] [chromium] › tests/fields-not-json.spec.ts:88:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
-[61/90] [chromium] › tests/fields-not-json.spec.ts:108:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
-[62/90] [chromium] › tests/fields-not-json.spec.ts:123:3 › Indonesian, 390 px › a whole list can be an expression, and its text survives the switch
+[1/91] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
+[2/91] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
+[3/91] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+[4/91] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+[5/91] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+[6/91] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[7/91] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
+[8/91] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
+[9/91] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
+[10/91] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
+[11/91] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
+[12/91] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
+[13/91] [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent
+[14/91] [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified
+[15/91] [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported
+[16/91] [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing
+[17/91] [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres
+[18/91] [chromium] › tests/epic-machinery.spec.ts:52:1 › no-Node predicate: names are compared as whole basenames, not substrings
+[19/91] [chromium] › tests/epic-machinery.spec.ts:66:1 › no-Node predicate: a container whose comm is a thread name is still flagged from its args
+[20/91] [chromium] › tests/epic-machinery.spec.ts:98:1 › no-Node predicate: a node process whose comm is a full path is flagged (robustness: comm is not always a basename)
+[21/91] [chromium] › tests/epic-machinery.spec.ts:112:1 › no-Node predicate: a node process reached through a shell child is flagged
+[22/91] [chromium] › tests/epic-machinery.spec.ts:130:1 › no-Node predicate: an unrelated node process outside the server subtree is ignored
+[23/91] [chromium] › tests/epic-machinery.spec.ts:146:1 › no-Node predicate: no resolved server pid is reported, never silently clean
+[24/91] [chromium] › tests/epic-machinery.spec.ts:155:1 › no-Node predicate: the process table parser reads pid, ppid and comm rows only
+[25/91] [chromium] › tests/epic-machinery.spec.ts:168:1 › docker top parsing: Docker Desktop and Linux table shapes
+[26/91] [chromium] › tests/epic-machinery.spec.ts:196:1 › container verdict: a stack containing a node process fails naming the container
+[27/91] [chromium] › tests/epic-machinery.spec.ts:238:1 › classification: an activation 502 with an unhealthy re-probe is unavailable and with a healthy re-probe is failed
+[28/91] [chromium] › tests/epic-machinery.spec.ts:271:1 › classification: image pull errors
+[29/91] [chromium] › tests/epic-machinery.spec.ts:290:1 › classification: npm errors
+[30/91] [chromium] › tests/epic-machinery.spec.ts:302:1 › redaction: bot token, api keys, webhook routes and bearer values never reach a report
+[31/91] [chromium] › tests/epic-machinery.spec.ts:315:1 › report: exit code is 0 all passed, 1 any failed or a missing record, 2 only unavailable
+[32/91] [chromium] › tests/epic-machinery.spec.ts:348:1 › report: a skipped proof carries its reason and recovery command in the markdown
+[33/91] [chromium] › tests/epic-machinery.spec.ts:378:1 › corpus: names match the Go loader and join baseline.json rows
+[34/91] [chromium] › tests/epic-machinery.spec.ts:417:1 › capstone config: the image default is a published coordinate and the credential gates name what is missing
+[35/91] [chromium] › tests/epic-machinery.spec.ts:479:1 › docs coverage: the operator page names exactly the capstone knobs the suite reads
+[36/91] [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths
+[37/91] [chromium] › tests/epic-machinery.spec.ts:578:1 › capstone config: sides, tunnel, model base and Telegram inbound default and parse
+[38/91] [chromium] › tests/epic-machinery.spec.ts:603:1 › tunnel: the quick-tunnel address is read out of cloudflared output, nothing else is
+[39/91] [chromium] › tests/epic-machinery.spec.ts:617:1 › outbound: literal private addresses need a private-endpoint admission, public names do not
+[40/91] [chromium] › tests/epic-machinery.spec.ts:626:1 › outbound: a service on the operator machine is reached from the container as host.docker.internal
+[41/91] [chromium] › tests/epic-machinery.spec.ts:634:1 › proof 2 matches only the inbound ping, not the status and ack events a real session also delivers
+[42/91] [chromium] › tests/epic-machinery.spec.ts:644:1 › redaction: WhatsApp addresses and the operator chat never reach a report
+[43/91] [chromium] › tests/epic-machinery.spec.ts:657:1 › template: the pinned WAHA chatting template is refused when its bytes differ from the manifest
+[44/91] [chromium] › tests/epic-machinery.spec.ts:665:1 › emulators: Telegram refuses a non-HTTPS webhook and delivers a user message with the registered secret
+[45/91] [chromium] › tests/epic-machinery.spec.ts:712:1 › emulators: a WAHA message between the two sessions reaches the registered webhook signed over the raw body
+[46/91] [chromium] › tests/execute-command.spec.ts:15:1 › a command runs on the server and its files go on to the next node
+[47/91] [chromium] › tests/execute-command.spec.ts:44:1 › a server that asks nobody to sign in says why no command runs
+[48/91] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
+[49/91] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
+[50/91] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
+[51/91] [chromium] › tests/expression-unknown-node.spec.ts:52:1 › a field naming a missing node says so, and stops once a node takes that name
+[52/91] [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked
+[53/91] [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK
+[54/91] [chromium] › tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
+[55/91] [chromium] › tests/fields-not-json.spec.ts:88:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
+[56/91] [chromium] › tests/fields-not-json.spec.ts:108:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
+[57/91] [chromium] › tests/fields-not-json.spec.ts:123:3 › English, 1440 px › a whole list can be an expression, and its text survives the switch
+[58/91] [chromium] › tests/fields-not-json.spec.ts:149:3 › English, 1440 px › a row that is removed leaves the others and the keyboard where they are
+[59/91] [chromium] › tests/fields-not-json.spec.ts:166:3 › English, 1440 px › emptying the only name keeps its field, and removing one keeps the keyboard
+[60/91] [chromium] › tests/fields-not-json.spec.ts:194:3 › English, 1440 px › Escape closes an open list, not the panel it is in
+[61/91] [chromium] › tests/fields-not-json.spec.ts:210:3 › English, 1440 px › an output parser is a list of fields
+[62/91] [chromium] › tests/fields-not-json.spec.ts:252:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
+[63/91] [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
+[64/91] [chromium] › tests/fields-not-json.spec.ts:88:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
+[65/91] [chromium] › tests/fields-not-json.spec.ts:108:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
+[66/91] [chromium] › tests/fields-not-json.spec.ts:123:3 › Indonesian, 390 px › a whole list can be an expression, and its text survives the switch
+[67/91] [chromium] › tests/fields-not-json.spec.ts:149:3 › Indonesian, 390 px › a row that is removed leaves the others and the keyboard where they are
+[68/91] [chromium] › tests/fields-not-json.spec.ts:166:3 › Indonesian, 390 px › emptying the only name keeps its field, and removing one keeps the keyboard
 [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK
-epic proof 4: sdk 0.2.0 from tarball (/tmp/epic-external-JBGaCU/kilaslab-flow-sdk-0.2.0.tgz) drove http://127.0.0.1:28415 (pack pack.e2ehello, datastore datastore_01a2b342-dbcf-7d00-afcc-4d6f4833a0fe, workflow wf_01a2b342-db56-7b73-8847-822c9dc2e522, import wf_01a2b342-dbf8-7160-b645-e26d92480301)
+epic proof 4: sdk 0.2.0 from tarball (/tmp/epic-external-Bz6Vhi/kilaslab-flow-sdk-0.2.0.tgz) drove http://127.0.0.1:27214 (pack pack.e2ehello, datastore datastore_01a2b379-4216-7b0d-971c-9bd3e3b32658, workflow wf_01a2b379-41a3-7241-bdae-3947ce8e82dc, import wf_01a2b379-423a-7a6e-9923-b507277c372c)
 
-[63/90] [chromium] › tests/fields-not-json.spec.ts:149:3 › Indonesian, 390 px › a row that is removed leaves the others and the keyboard where they are
-[64/90] [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity
+[69/91] [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity
 [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity
-epic report: server 7517284, sdk 0.2.0, node-types 174 (builtin:168 pack:6), corpus absent, postgres present, ollama model absent
+epic report: server 9b80ce8, sdk 0.2.0, node-types 174 (builtin:168 pack:6), corpus absent, postgres present, ollama model absent
 
-[65/90] [chromium] › tests/fields-not-json.spec.ts:166:3 › Indonesian, 390 px › emptying the only name keeps its field, and removing one keeps the keyboard
-[66/90] [chromium] › tests/fields-not-json.spec.ts:194:3 › Indonesian, 390 px › Escape closes an open list, not the panel it is in
-[67/90] [chromium] › tests/fields-not-json.spec.ts:210:3 › Indonesian, 390 px › an output parser is a list of fields
-[68/90] [chromium] › tests/fields-not-json.spec.ts:252:3 › Indonesian, 390 px › a saved schema that is an object, or no list of fields, is kept
-[69/90] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
-[70/90] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
-[71/90] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
-[72/90] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
-[73/90] [chromium] › tests/first-workflow.spec.ts:45:1 › the first-workflow page works as written: its commands build, activate and call the workflow
-[74/90] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
-[75/90] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
-[76/90] [chromium] › tests/fonts.spec.ts:10:1 › the fonts and their licences are served by the binary, and no request leaves it
-[77/90] [chromium] › tests/fonts.spec.ts:52:1 › tabular digits are one width at every weight
-[78/90] [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending
-[79/90] [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere
-[80/90] [chromium] › tests/google-oauth.spec.ts:4:1 › Connect with Google opens a popup, not an iframe
-[81/90] [chromium] › tests/google-oauth.spec.ts:137:1 › the node picker offers Drive, Gmail, and PGVector
-[82/90] [chromium] › tests/harness-ports.spec.ts:26:1 › freePort hands out ports below the ephemeral range, free to bind
-[83/90] [chromium] › tests/harness-ports.spec.ts:36:1 › a port taken before the binary binds it is retried on a fresh port
-[84/90] [chromium] › tests/harness-ports.spec.ts:62:1 › a port that stays taken fails after five attempts, with the boot log
-[85/90] [chromium] › tests/harness-ports.spec.ts:85:1 › an early exit for any other reason is not retried
-[86/90] [chromium] › tests/hosted-chat.spec.ts:71:1 › a public chat’s hosted page loads its widget under a strict policy, in the trigger’s own words
-[87/90] [chromium] › tests/hosted-chat.spec.ts:115:1 › n8n’s shape of the address, the chat’s with /chat after it, serves the same chat
-[88/90] [chromium] › tests/hosted-chat.spec.ts:132:1 › a message is answered by the agent, its markdown rendered as formatting
-[89/90] [chromium] › tests/hosted-chat.spec.ts:153:1 › a streaming chat shows the agent’s reply as it is written
-[90/90] [chromium] › tests/hosted-chat.spec.ts:197:1 › a chat that starts with a welcome screen shows its button first
+[70/91] [chromium] › tests/fields-not-json.spec.ts:194:3 › Indonesian, 390 px › Escape closes an open list, not the panel it is in
+[71/91] [chromium] › tests/fields-not-json.spec.ts:210:3 › Indonesian, 390 px › an output parser is a list of fields
+[72/91] [chromium] › tests/fields-not-json.spec.ts:252:3 › Indonesian, 390 px › a saved schema that is an object, or no list of fields, is kept
+[73/91] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
+[74/91] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
+[75/91] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
+[76/91] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
+[77/91] [chromium] › tests/first-workflow.spec.ts:45:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[78/91] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[79/91] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[80/91] [chromium] › tests/fonts.spec.ts:10:1 › the fonts and their licences are served by the binary, and no request leaves it
+[81/91] [chromium] › tests/fonts.spec.ts:52:1 › tabular digits are one width at every weight
+[82/91] [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending
+[83/91] [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere
+[84/91] [chromium] › tests/google-oauth.spec.ts:4:1 › Connect with Google opens a popup, not an iframe
+[85/91] [chromium] › tests/google-oauth.spec.ts:137:1 › the node picker offers Drive, Gmail, and PGVector
+[86/91] [chromium] › tests/harness-ports.spec.ts:26:1 › freePort hands out ports below the ephemeral range, free to bind
+[87/91] [chromium] › tests/harness-ports.spec.ts:36:1 › a port taken before the binary binds it is retried on a fresh port
+[88/91] [chromium] › tests/harness-ports.spec.ts:62:1 › a port that stays taken fails after five attempts, with the boot log
+[89/91] [chromium] › tests/harness-ports.spec.ts:85:1 › an early exit for any other reason is not retried
+[90/91] [chromium] › tests/hosted-chat.spec.ts:71:1 › a public chat’s hosted page loads its widget under a strict policy, in the trigger’s own words
+[91/91] [chromium] › tests/hosted-chat.spec.ts:115:1 › n8n’s shape of the address, the chat’s with /chat after it, serves the same chat
   2 skipped
-  88 passed (2.3m)
+  89 passed (1.7m)

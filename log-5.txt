@@ -1,41 +1,43 @@
 
-Running 95 tests using 2 workers, shard 5 of 6
+Running 96 tests using 2 workers, shard 5 of 6
 
-[1/95] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
-[2/95] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
-[3/95] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
-[4/95] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
-[5/95] [chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
+[1/96] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+[2/96] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[3/96] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[4/96] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[5/96] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[6/96] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[7/96] [chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
 [chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
 n8n-compare matrix: 174 catalogue entries (60 stub-executed, 69 editor-validated, 0 live-service, 42 excluded) across 4 live comparison cases
 
-[6/95] [chromium] › tests/n8n-compare.spec.ts:215:1 › core data-flow nodes run to success and record their outputs
-[7/95] [chromium] › tests/n8n-compare.spec.ts:261:1 › branching and merging nodes route items onto named ports
-[8/95] [chromium] › tests/n8n-compare.spec.ts:334:1 › data-shaping nodes transform a stream end to end
-[9/95] [chromium] › tests/n8n-compare.spec.ts:364:1 › rename keys and compare datasets run end to end
-[10/95] [chromium] › tests/n8n-compare.spec.ts:407:1 › the file and format nodes convert data end to end
-[11/95] [chromium] › tests/n8n-compare.spec.ts:493:1 › http, sqlite, code, calculator, date-time and wait run against the stub
-[12/95] [chromium] › tests/n8n-compare.spec.ts:579:1 › trigger nodes fire on a manual run
-[13/95] [chromium] › tests/n8n-compare.spec.ts:642:1 › the error workflow pair and the hosted form run against the binary
-[14/95] [chromium] › tests/n8n-compare.spec.ts:648:1 › a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub
-[15/95] [chromium] › tests/n8n-compare.spec.ts:765:1 › a set node is configured in the editor, saved, and run to its execution record
-[16/95] [chromium] › tests/n8n-compare.spec.ts:797:1 › a postgres node asks for its credential in the picker instead of crashing
-[17/95] [chromium] › tests/n8n-compare.spec.ts:819:1 › the editor-validated tier refuses with user-facing diagnostics
-[18/95] [chromium] › tests/n8n-compare.spec.ts:1055:1 › an imported n8n webhook binds, delivers, and records
-[19/95] [chromium] › tests/n8n-compare.spec.ts:1094:1 › a telegram trigger activates and deactivates through its lifecycle
-[20/95] [chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
+[8/96] [chromium] › tests/n8n-compare.spec.ts:215:1 › core data-flow nodes run to success and record their outputs
+[9/96] [chromium] › tests/n8n-compare.spec.ts:261:1 › branching and merging nodes route items onto named ports
+[10/96] [chromium] › tests/n8n-compare.spec.ts:334:1 › data-shaping nodes transform a stream end to end
+[11/96] [chromium] › tests/n8n-compare.spec.ts:364:1 › rename keys and compare datasets run end to end
+[12/96] [chromium] › tests/n8n-compare.spec.ts:407:1 › the file and format nodes convert data end to end
+[13/96] [chromium] › tests/n8n-compare.spec.ts:493:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[14/96] [chromium] › tests/n8n-compare.spec.ts:579:1 › trigger nodes fire on a manual run
+[15/96] [chromium] › tests/n8n-compare.spec.ts:642:1 › the error workflow pair and the hosted form run against the binary
+[16/96] [chromium] › tests/n8n-compare.spec.ts:648:1 › a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub
+[17/96] [chromium] › tests/n8n-compare.spec.ts:765:1 › a set node is configured in the editor, saved, and run to its execution record
+[18/96] [chromium] › tests/n8n-compare.spec.ts:797:1 › a postgres node asks for its credential in the picker instead of crashing
+[19/96] [chromium] › tests/n8n-compare.spec.ts:819:1 › the editor-validated tier refuses with user-facing diagnostics
+[20/96] [chromium] › tests/n8n-compare.spec.ts:1055:1 › an imported n8n webhook binds, delivers, and records
+[21/96] [chromium] › tests/n8n-compare.spec.ts:1094:1 › a telegram trigger activates and deactivates through its lifecycle
+[22/96] [chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
 [chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
 live n8n comparison at http://localhost:5678: SKIPPED 4 cases (kilasflow.set@1 — set assigns literal fields; kilasflow.if@1 — if routes on a field predicate; kilasflow.httpRequest@1 — http posts to the stub; kilasflow.webhook@1 — webhook delivers an inbound POST) — live n8n unavailable: N8N_EMAIL/N8N_PASSWORD are not set (N8N_URL is http://localhost:5678); provision with `export N8N_URL="http://localhost:5678" N8N_EMAIL="operator@example.com" N8N_PASSWORD="the-operator-password"` and rerun to execute this case against the reference instance
 
-[21/95] [chromium] › tests/n8n-compare.spec.ts:1150:1 › the output comparison agrees modulo the documented divergences
-[22/95] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.set@1 matches n8n-nodes-base.set: set assigns literal fields
-[23/95] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.if@1 matches n8n-nodes-base.if: if routes on a field predicate
-[24/95] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.httpRequest@1 matches n8n-nodes-base.httpRequest: http posts to the stub
-[25/95] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.webhook@1 matches n8n-nodes-base.webhook: webhook delivers an inbound POST
-[26/95] [chromium] › tests/n8n-compare.spec.ts:1252:2 › live n8n counterpart comparison › credential-gated nodes refuse on both engines without a credential
-[27/95] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
-[28/95] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
-[29/95] [chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
+[23/96] [chromium] › tests/n8n-compare.spec.ts:1150:1 › the output comparison agrees modulo the documented divergences
+[24/96] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.set@1 matches n8n-nodes-base.set: set assigns literal fields
+[25/96] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.if@1 matches n8n-nodes-base.if: if routes on a field predicate
+[26/96] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.httpRequest@1 matches n8n-nodes-base.httpRequest: http posts to the stub
+[27/96] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.webhook@1 matches n8n-nodes-base.webhook: webhook delivers an inbound POST
+[28/96] [chromium] › tests/n8n-compare.spec.ts:1252:2 › live n8n counterpart comparison › credential-gated nodes refuse on both engines without a credential
+[29/96] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
+[30/96] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
+[31/96] [chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
 [chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
 node coverage: 174 catalogue entries
 kilasflow.agent@1 [builtin]
@@ -213,71 +215,70 @@ pack.waha@202502 [pack]
 pack.wahaTrigger@202409 [pack]
 pack.wahaTrigger@202502 [pack]
 
-[30/95] [chromium] › tests/node-coverage.spec.ts:458:1 › manual, set, filter, limit and no-op run headless
-[31/95] [chromium] › tests/node-coverage.spec.ts:511:1 › branching and merging nodes route items onto named ports
-[32/95] [chromium] › tests/node-coverage.spec.ts:591:1 › data-shaping nodes transform a stream end to end
-[33/95] [chromium] › tests/node-coverage.spec.ts:624:1 › rename keys renames a field and compare datasets sorts two inputs onto four outputs
-[34/95] [chromium] › tests/node-coverage.spec.ts:667:1 › the file and format nodes convert data end to end
-[35/95] [chromium] › tests/node-coverage.spec.ts:786:1 › http, sqlite, code, calculator, date-time and wait run against the stub
-[36/95] [chromium] › tests/node-coverage.spec.ts:919:1 › trigger nodes fire on a manual run
-[37/95] [chromium] › tests/node-coverage.spec.ts:1024:1 › the error workflow pair and the hosted form run against the binary
-[38/95] [chromium] › tests/node-coverage.spec.ts:1030:1 › rss read parses the stub feed and the feed trigger fires on a manual run
-[39/95] [chromium] › tests/node-coverage.spec.ts:1066:1 › a loop iterates its body and collects on done
-[40/95] [chromium] › tests/node-coverage.spec.ts:1092:1 › a sticky note saves and runs without affecting the result
-[41/95] [chromium] › tests/node-coverage.spec.ts:1106:1 › execution data tags the run, and the executions API filters by it
-[42/95] [chromium] › tests/node-coverage.spec.ts:1136:1 › the KilasFlow node lists and reads the workspace's own workflows
-[43/95] [chromium] › tests/node-coverage.spec.ts:1162:1 › a sub-workflow call runs the published callee
-[44/95] [chromium] › tests/node-coverage.spec.ts:1182:1 › pack action nodes reach the stub through the outbound policy
-[45/95] [chromium] › tests/node-coverage.spec.ts:1241:1 › import capsules save but refuse to run
-[46/95] [chromium] › tests/node-coverage.spec.ts:1268:1 › the agent cluster fails closed without wiring or credentials
-[47/95] [chromium] › tests/node-coverage.spec.ts:1520:1 › datastore rows insert and read back headless
-[48/95] [chromium] › tests/node-coverage.spec.ts:1544:1 › embeddings refuse without text; the internal vector store runs on SQLite
-[49/95] [chromium] › tests/node-coverage.spec.ts:1586:1 › document loader and text splitter run as a cluster
-[50/95] [chromium] › tests/node-coverage.spec.ts:1630:1 › extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs
-[51/95] [chromium] › tests/node-coverage.spec.ts:1705:1 › remote database nodes fail closed without their credential
-[52/95] [chromium] › tests/node-coverage.spec.ts:1729:1 › an API endpoint answers at its /endpoints address from its Respond node
-[53/95] [chromium] › tests/node-coverage.spec.ts:1759:1 › a Send Event node reaches a caller connected to an event stream
-[54/95] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
-[55/95] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
-[56/95] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
-[57/95] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
-[58/95] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
-[59/95] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
-[60/95] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
-[61/95] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
-[62/95] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
-[63/95] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
-[64/95] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
-[65/95] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
-[66/95] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
-[67/95] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
-[68/95] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
-[69/95] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
-[70/95] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
-[71/95] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
-[72/95] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
-[73/95] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
-[74/95] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
-[75/95] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
-[76/95] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
-[77/95] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
-[78/95] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
-[79/95] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
-[80/95] [chromium] › tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open
-[81/95] [chromium] › tests/owner-setup.spec.ts:43:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
-[82/95] [chromium] › tests/owner-setup.spec.ts:77:1 › a session that ends while a workflow is being edited keeps the edits
-[83/95] [chromium] › tests/owner-setup.spec.ts:113:1 › a server that was used without a sign-in keeps working and invites its owner
-[84/95] [chromium] › tests/owner-setup.spec.ts:159:1 › a server with sign-in switched off invites nobody
-[85/95] [chromium] › tests/pack-converted.spec.ts:46:1 › a converter-produced pack loads and runs with the source resource and operation values
-[86/95] [chromium] › tests/pack-converted.spec.ts:170:1 › an n8n workflow referencing the converted node imports and binds to it
-[87/95] [chromium] › tests/pack-editor.spec.ts:47:1 › a pack node is picked from the node picker and saved
-[88/95] [chromium] › tests/pack-editor.spec.ts:79:1 › a pack node is configured through its fields and the credential picker, saved, and run
-[89/95] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
-[90/95] [chromium] › tests/pack-editor.spec.ts:202:1 › a credential created for the pack type authenticates the outbound call
-[91/95] [chromium] › tests/pack-editor.spec.ts:250:1 › each row of a pack node picks from the service's own list
-[92/95] [chromium] › tests/pack-install.spec.ts:45:1 › an authored pack installs from a directory and runs a workflow through it
-[93/95] [chromium] › tests/pack-install.spec.ts:122:1 › a pack whose manifest no longer matches its checksum refuses startup naming the pack
-[94/95] [chromium] › tests/pack-install.spec.ts:135:1 › a malformed pack refuses startup naming the pack and its manifest
-[95/95] [chromium] › tests/pack-install.spec.ts:160:1 › a pack claiming the reserved namespace refuses startup naming the pack
+[32/96] [chromium] › tests/node-coverage.spec.ts:458:1 › manual, set, filter, limit and no-op run headless
+[33/96] [chromium] › tests/node-coverage.spec.ts:511:1 › branching and merging nodes route items onto named ports
+[34/96] [chromium] › tests/node-coverage.spec.ts:591:1 › data-shaping nodes transform a stream end to end
+[35/96] [chromium] › tests/node-coverage.spec.ts:624:1 › rename keys renames a field and compare datasets sorts two inputs onto four outputs
+[36/96] [chromium] › tests/node-coverage.spec.ts:667:1 › the file and format nodes convert data end to end
+[37/96] [chromium] › tests/node-coverage.spec.ts:786:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[38/96] [chromium] › tests/node-coverage.spec.ts:919:1 › trigger nodes fire on a manual run
+[39/96] [chromium] › tests/node-coverage.spec.ts:1024:1 › the error workflow pair and the hosted form run against the binary
+[40/96] [chromium] › tests/node-coverage.spec.ts:1030:1 › rss read parses the stub feed and the feed trigger fires on a manual run
+[41/96] [chromium] › tests/node-coverage.spec.ts:1066:1 › a loop iterates its body and collects on done
+[42/96] [chromium] › tests/node-coverage.spec.ts:1092:1 › a sticky note saves and runs without affecting the result
+[43/96] [chromium] › tests/node-coverage.spec.ts:1106:1 › execution data tags the run, and the executions API filters by it
+[44/96] [chromium] › tests/node-coverage.spec.ts:1136:1 › the KilasFlow node lists and reads the workspace's own workflows
+[45/96] [chromium] › tests/node-coverage.spec.ts:1162:1 › a sub-workflow call runs the published callee
+[46/96] [chromium] › tests/node-coverage.spec.ts:1182:1 › pack action nodes reach the stub through the outbound policy
+[47/96] [chromium] › tests/node-coverage.spec.ts:1241:1 › import capsules save but refuse to run
+[48/96] [chromium] › tests/node-coverage.spec.ts:1268:1 › the agent cluster fails closed without wiring or credentials
+[49/96] [chromium] › tests/node-coverage.spec.ts:1520:1 › datastore rows insert and read back headless
+[50/96] [chromium] › tests/node-coverage.spec.ts:1544:1 › embeddings refuse without text; the internal vector store runs on SQLite
+[51/96] [chromium] › tests/node-coverage.spec.ts:1586:1 › document loader and text splitter run as a cluster
+[52/96] [chromium] › tests/node-coverage.spec.ts:1630:1 › extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs
+[53/96] [chromium] › tests/node-coverage.spec.ts:1705:1 › remote database nodes fail closed without their credential
+[54/96] [chromium] › tests/node-coverage.spec.ts:1729:1 › an API endpoint answers at its /endpoints address from its Respond node
+[55/96] [chromium] › tests/node-coverage.spec.ts:1759:1 › a Send Event node reaches a caller connected to an event stream
+[56/96] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[57/96] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[58/96] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[59/96] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[60/96] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[61/96] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[62/96] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[63/96] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[64/96] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[65/96] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[66/96] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[67/96] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[68/96] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[69/96] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[70/96] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[71/96] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[72/96] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[73/96] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[74/96] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[75/96] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[76/96] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[77/96] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[78/96] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[79/96] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[80/96] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[81/96] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[82/96] [chromium] › tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open
+[83/96] [chromium] › tests/owner-setup.spec.ts:44:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[84/96] [chromium] › tests/owner-setup.spec.ts:78:1 › a session that ends while a workflow is being edited keeps the edits
+[85/96] [chromium] › tests/owner-setup.spec.ts:117:1 › a server that was used without a sign-in keeps working and invites its owner
+[86/96] [chromium] › tests/owner-setup.spec.ts:163:1 › a server with sign-in switched off invites nobody
+[87/96] [chromium] › tests/pack-converted.spec.ts:46:1 › a converter-produced pack loads and runs with the source resource and operation values
+[88/96] [chromium] › tests/pack-converted.spec.ts:170:1 › an n8n workflow referencing the converted node imports and binds to it
+[89/96] [chromium] › tests/pack-editor.spec.ts:47:1 › a pack node is picked from the node picker and saved
+[90/96] [chromium] › tests/pack-editor.spec.ts:79:1 › a pack node is configured through its fields and the credential picker, saved, and run
+[91/96] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
+[92/96] [chromium] › tests/pack-editor.spec.ts:202:1 › a credential created for the pack type authenticates the outbound call
+[93/96] [chromium] › tests/pack-editor.spec.ts:250:1 › each row of a pack node picks from the service's own list
+[94/96] [chromium] › tests/pack-install.spec.ts:45:1 › an authored pack installs from a directory and runs a workflow through it
+[95/96] [chromium] › tests/pack-install.spec.ts:122:1 › a pack whose manifest no longer matches its checksum refuses startup naming the pack
+[96/96] [chromium] › tests/pack-install.spec.ts:135:1 › a malformed pack refuses startup naming the pack and its manifest
   5 skipped
-  90 passed (2.8m)
+  91 passed (3.5m)

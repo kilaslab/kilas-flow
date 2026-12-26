@@ -1,94 +1,95 @@
 
-Running 90 tests using 2 workers, shard 2 of 6
+Running 91 tests using 2 workers, shard 2 of 6
 
-[1/90] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
-[2/90] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
-[3/90] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
-[4/90] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
-[5/90] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
-[6/90] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
-[7/90] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
-[8/90] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
-[9/90] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
-[10/90] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
-[11/90] [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now
-[12/90] [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window
-[13/90] [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away
-[14/90] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
-[15/90] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
-[16/90] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
-[17/90] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
-[18/90] [chromium] › tests/dashboard-styled-controls.spec.ts:66:1 › the workflow list filters are styled selects a keyboard drives, and the URL follows
-[19/90] [chromium] › tests/dashboard-styled-controls.spec.ts:139:1 › the executions filters are styled selects a keyboard drives, and the URL follows
-[20/90] [chromium] › tests/dashboard-styled-controls.spec.ts:189:1 › a workflow's Executions status filter is a styled select a keyboard drives
-[21/90] [chromium] › tests/dashboard-styled-controls.spec.ts:209:1 › the n8n import dialog opens its file picker from the keyboard and maps a called workflow by keyboard
-[22/90] [chromium] › tests/dashboard-styled-controls.spec.ts:258:1 › the CSV import opens its file picker from the keyboard
-[23/90] [chromium] › tests/dashboard-styled-controls.spec.ts:281:1 › the datastore list right-aligns its column counts in tabular figures
-[24/90] [chromium] › tests/dashboard-styled-controls.spec.ts:293:1 › the data table grid's row form, filter and column dialog are styled selects
-[25/90] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
-[26/90] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
-[27/90] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
-[28/90] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
-[29/90] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
-[30/90] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
-[31/90] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
-[32/90] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
-[33/90] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
-[34/90] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
-[35/90] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
-[36/90] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
-[37/90] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
-[38/90] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
-[39/90] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
-[40/90] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
-[41/90] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
-[42/90] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
-[43/90] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
-[44/90] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
-[45/90] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
-[46/90] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
-[47/90] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
-[48/90] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
-[49/90] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
-[50/90] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
-[51/90] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
-[52/90] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
-[53/90] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
-[54/90] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
-[55/90] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
-[56/90] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
-[57/90] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
-[58/90] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
-[59/90] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
-[60/90] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
-[61/90] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
-[62/90] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
-[63/90] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
-[64/90] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
-[65/90] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
-[66/90] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
-[67/90] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
-[68/90] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
-[69/90] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
-[70/90] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
-[71/90] [chromium] › tests/editor-placement-picker.spec.ts:143:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
-[72/90] [chromium] › tests/editor-placement-picker.spec.ts:162:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
-[73/90] [chromium] › tests/editor-placement-picker.spec.ts:182:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
-[74/90] [chromium] › tests/editor-placement-picker.spec.ts:233:1 › the API and the CLI serve the same aliases the picker searches
-[75/90] [chromium] › tests/editor-placement-picker.spec.ts:246:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
-[76/90] [chromium] › tests/editor-placement-picker.spec.ts:279:1 › every port is one colour whatever the node, while the glyphs say what each node does
-[77/90] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
-[78/90] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
-[79/90] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
-[80/90] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
-[81/90] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
-[82/90] [chromium] › tests/embed-branding.spec.ts:54:1 › one host accent recolours every accent use inside the embed shell
-[83/90] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
-[84/90] [chromium] › tests/embed-chat.spec.ts:84:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
-[85/90] [chromium] › tests/embed-chat.spec.ts:104:1 › Reset session tells the host that the waiting run ended
-[86/90] [chromium] › tests/embed-chat.spec.ts:118:1 › with no actor in the session the question is refused, and the chat says what the host has to do
-[87/90] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
-[88/90] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
-[89/90] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
-[90/90] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
-  90 passed (2.7m)
+[1/91] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
+[2/91] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
+[3/91] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
+[4/91] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
+[5/91] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
+[6/91] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+[7/91] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
+[8/91] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
+[9/91] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
+[10/91] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
+[11/91] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
+[12/91] [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now
+[13/91] [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window
+[14/91] [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away
+[15/91] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
+[16/91] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
+[17/91] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
+[18/91] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
+[19/91] [chromium] › tests/dashboard-styled-controls.spec.ts:66:1 › the workflow list filters are styled selects a keyboard drives, and the URL follows
+[20/91] [chromium] › tests/dashboard-styled-controls.spec.ts:139:1 › the executions filters are styled selects a keyboard drives, and the URL follows
+[21/91] [chromium] › tests/dashboard-styled-controls.spec.ts:189:1 › a workflow's Executions status filter is a styled select a keyboard drives
+[22/91] [chromium] › tests/dashboard-styled-controls.spec.ts:209:1 › the n8n import dialog opens its file picker from the keyboard and maps a called workflow by keyboard
+[23/91] [chromium] › tests/dashboard-styled-controls.spec.ts:258:1 › the CSV import opens its file picker from the keyboard
+[24/91] [chromium] › tests/dashboard-styled-controls.spec.ts:281:1 › the datastore list right-aligns its column counts in tabular figures
+[25/91] [chromium] › tests/dashboard-styled-controls.spec.ts:293:1 › the data table grid's row form, filter and column dialog are styled selects
+[26/91] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[27/91] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[28/91] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[29/91] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[30/91] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[31/91] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[32/91] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[33/91] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+[34/91] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[35/91] [chromium] › tests/datastore-grid.spec.ts:269:1 › a CSV file too large for one request is imported from the dialog
+[36/91] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
+[37/91] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
+[38/91] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
+[39/91] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
+[40/91] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
+[41/91] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
+[42/91] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[43/91] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
+[44/91] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
+[45/91] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
+[46/91] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[47/91] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
+[48/91] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[49/91] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
+[50/91] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[51/91] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[52/91] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
+[53/91] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[54/91] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[55/91] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[56/91] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[57/91] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[58/91] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[59/91] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[60/91] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[61/91] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[62/91] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[63/91] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[64/91] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[65/91] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[66/91] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[67/91] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[68/91] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[69/91] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[70/91] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[71/91] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[72/91] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[73/91] [chromium] › tests/editor-placement-picker.spec.ts:143:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[74/91] [chromium] › tests/editor-placement-picker.spec.ts:162:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[75/91] [chromium] › tests/editor-placement-picker.spec.ts:182:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[76/91] [chromium] › tests/editor-placement-picker.spec.ts:233:1 › the API and the CLI serve the same aliases the picker searches
+[77/91] [chromium] › tests/editor-placement-picker.spec.ts:246:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[78/91] [chromium] › tests/editor-placement-picker.spec.ts:279:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[79/91] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
+[80/91] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+[81/91] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
+[82/91] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[83/91] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
+[84/91] [chromium] › tests/embed-branding.spec.ts:54:1 › one host accent recolours every accent use inside the embed shell
+[85/91] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[86/91] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[87/91] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[88/91] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[89/91] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
+[90/91] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
+[91/91] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
+  91 passed (2.1m)
