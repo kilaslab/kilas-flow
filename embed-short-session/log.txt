@@ -1,0 +1,7 @@
+STOPPED locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('#m0 iframe').contentFrame().locator('.svelte-flow__node[data-id="s"]')
+
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/q-embed2.spec.ts:44:53
+    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
+errors: 0

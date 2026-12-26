@@ -1,0 +1,5 @@
+
+
+[]
+FAIL then a good one: Error: page.evaluate: Error: setSession cannot run before the editor has completed its handshake. /     at Object.setSession (http://127.0.0.1:46583/customer/sdk/browser.js:316:23) /     at eval (eval at evaluate (:377:30), <anonymous>:2:20) /     at UtilityScript.evaluate (<anonymous>:379:16) /     at UtilityScript.<anonymous> (<anonymous>:1:47)
+errors: 0
