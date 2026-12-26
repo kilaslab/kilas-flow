@@ -326,3 +326,26 @@ func TestSplitOutSplitsEveryFieldItNames(t *testing.T) {
 		})
 	}
 }
+
+// What the Summarize node has no setting for is said, and not only carried.
+func TestSummarizeSettingsWithoutAnEqualAreNamed(t *testing.T) {
+	t.Parallel()
+	for field, parameters := range map[string]string{
+		"options.outputFormat":         `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"outputFormat":"singleItem"}}`,
+		"options.skipEmptySplitFields": `{"fieldsToSummarize":{"values":[{"field":"id"}]},"fieldsToSplitBy":"g","options":{"skipEmptySplitFields":true}}`,
+		"fieldsToSummarize.values[1].includeEmpty": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":true}]},"options":{}}`,
+		"": `{"fieldsToSummarize":{"values":[{"field":"id"},{"aggregation":"append","field":"v","includeEmpty":false}]},"fieldsToSplitBy":"g",
+		  "options":{"outputFormat":"separateItems","skipEmptySplitFields":false,"continueIfFieldNotFound":true}}`,
+	} {
+		for _, nodeType := range []string{"n8n-nodes-base.summarize", "n8n-nodes-base.itemLists"} {
+			version := 1.0
+			if nodeType == "n8n-nodes-base.itemLists" {
+				version, parameters = 3, `{"operation":"summarize",`+parameters[1:]
+			}
+			_, own := importOne(t, nodeType, version, parameters)
+			if named := len(own.Unsupported) == 1 && own.Unsupported[0].Field == field; named != (field != "") {
+				t.Errorf("%s %s: issues = %+v, want %q named and nothing else", nodeType, parameters, own.Unsupported, field)
+			}
+		}
+	}
+}

@@ -6579,7 +6579,7 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 	if wrapper, ok := node.Parameters["fieldsToSummarize"].(map[string]any); ok {
 		entries, _ := wrapper["values"].([]any)
 		columns := make([]any, 0, len(entries))
-		for _, entry := range entries {
+		for index, entry := range entries {
 			row, _ := entry.(map[string]any)
 			if row == nil {
 				continue
@@ -6587,6 +6587,12 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 			field, _ := row["field"].(string)
 			if field == "" {
 				continue
+			}
+			if row["includeEmpty"] == true {
+				issues = append(issues, Unsupported{
+					Severity: SeverityLossy, Field: fmt.Sprintf("fieldsToSummarize.values[%d].includeEmpty", index),
+					Reason: fmt.Sprintf("this column kept the empty values of %q; here they are left out", field),
+				})
 			}
 			columns = append(columns, map[string]any{
 				"aggregation": defaultString(stringText(row["aggregation"]), "count"),
@@ -6617,6 +6623,18 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["outputFormat"] = outputFormat
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
+		if stringParameter(options, "outputFormat") == "singleItem" {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.outputFormat",
+				Reason: "this node put all groups into one item, each under its value; here each group is an item of its own, so change the steps that read it",
+			})
+		}
+		if options["skipEmptySplitFields"] == true {
+			issues = append(issues, Unsupported{
+				Severity: SeverityLossy, Field: "options.skipEmptySplitFields",
+				Reason: "this node left out the items without a value to group by; here they are a group too. Put a Filter node before it to leave them out",
+			})
+		}
 		for key, value := range options {
 			if _, carried := converted[key]; !carried && value != nil {
 				if carriedOptions, ok := converted["options"].(map[string]any); ok {
