@@ -1349,6 +1349,7 @@ func run(args []string) error {
 		Executions:        executions,
 		Binaries:          binaries,
 		Datastores:        datastoreEngine,
+		ImportMemory:      memory / importShare,
 		Schedules:         schedules,
 		TriggerStatus:     repository.NewPollCursorStore(db.DB),
 		CredentialRepairs: repository.NewPollCursorStore(db.DB),

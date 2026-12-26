@@ -112,6 +112,9 @@ type Deps struct {
 	NotificationLog handlers.DeliveryLog
 	// Datastores is the row store. A nil engine disables the endpoints.
 	Datastores *datastore.Engine
+	// ImportMemory is what the files being imported into data tables may take
+	// together, or 0 for no limit.
+	ImportMemory int64
 	// Webhook serves the reserved /webhook prefix. A nil handler keeps the
 	// prefix answering "not implemented" rather than falling through to the SPA.
 	Webhook http.Handler

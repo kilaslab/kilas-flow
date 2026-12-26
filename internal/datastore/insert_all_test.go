@@ -3,6 +3,7 @@ package datastore
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -194,6 +195,72 @@ func TestUpsertAllOnUniqueIsAllOrNothing(t *testing.T) {
 			_, err = eng.UpsertAllOnUnique(ctx, "tenant-1", ds.ID, "ref", []map[string]any{{"name": "no key"}})
 			if !errors.As(err, &rowErr) || rowErr.Index != 0 {
 				t.Errorf("row without a key = %v, want a BatchRowError at index 0", err)
+			}
+		})
+	}
+}
+
+// A batch whose rows are made one at a time is never in memory whole, neither
+// while it is checked nor while it is written.
+func TestALargeBatchIsNotHeldInMemory(t *testing.T) {
+	const rows, bytes = 4000, 10_000
+	for _, drv := range testDrivers() {
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ds, err := eng.Create(t.Context(), "tenant-1", "notes", []ColumnInput{{Name: "ref", Type: "integer", Unique: true}, {Name: "note", Type: "string"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			heap := func() int64 {
+				var stats runtime.MemStats
+				runtime.GC()
+				runtime.ReadMemStats(&stats)
+				return int64(stats.HeapAlloc)
+			}
+			before, most := heap(), int64(0)
+			batch := func(yield func(map[string]any) bool) {
+				for index := range rows {
+					if index%1000 == 999 {
+						most = max(most, heap()-before)
+					}
+					if !yield(map[string]any{"ref": int64(index), "note": strings.Repeat(string(rune('a'+index%26)), bytes)}) {
+						return
+					}
+				}
+			}
+			if written, err := eng.InsertEach(t.Context(), "tenant-1", ds.ID, batch); err != nil || written != rows {
+				t.Fatalf("InsertEach = %d, %v", written, err)
+			}
+			if count, err := eng.UpsertEachOnUnique(t.Context(), "tenant-1", ds.ID, "ref", batch); err != nil || count.Updated != rows {
+				t.Fatalf("UpsertEachOnUnique = %+v, %v", count, err)
+			}
+			if most > rows*bytes/4 {
+				t.Errorf("a batch of %d MB took %d MB of memory", rows*bytes>>20, most>>20)
+			}
+		})
+	}
+}
+
+// Text that PostgreSQL can't store is refused as the row's, by both batch writers.
+func TestABatchNamesTheRowWithTextTheDatabaseCannotStore(t *testing.T) {
+	for _, drv := range testDrivers() {
+		if drv.name != "postgres" {
+			continue
+		}
+		t.Run(drv.name, func(t *testing.T) {
+			_, eng := drv.open(t, "")
+			ds, err := eng.Create(t.Context(), "tenant-1", "notes", []ColumnInput{{Name: "ref", Type: "integer", Unique: true}, {Name: "note", Type: "string"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := []map[string]any{{"ref": int64(1), "note": "fine"}, {"ref": int64(2), "note": "a\x00b"}}
+			_, inserted := eng.InsertAll(t.Context(), "tenant-1", ds.ID, rows)
+			_, upserted := eng.UpsertAllOnUnique(t.Context(), "tenant-1", ds.ID, "ref", rows)
+			for name, err := range map[string]error{"insert": inserted, "upsert": upserted} {
+				var refused *BatchRowError
+				if !errors.As(err, &refused) || refused.Index != 1 || !strings.Contains(err.Error(), "NUL character") {
+					t.Errorf("%s = %v, want the second row refused for its NUL character", name, err)
+				}
 			}
 		})
 	}
