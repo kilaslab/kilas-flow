@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
@@ -31,6 +32,17 @@ import (
 // detail is written for the caller and never includes err: a driver message
 // can name a table, a host, or a tenant's identifier.
 func serverProblem(ctx context.Context, detail string, err error) error {
+	// A value the database refuses for what it is came with the request, so the
+	// caller is told. The log keeps the cause as a warning: a value this server
+	// made itself can be too long as well, and nobody would find that otherwise.
+	if valueNotStorable(err) {
+		slog.WarnContext(ctx, "the database refused a value",
+			slog.String("detail", detail),
+			slog.String("request_id", middleware.RequestIDFrom(ctx)),
+			slog.String("error", err.Error()),
+		)
+		return huma.Error422UnprocessableEntity("a value cannot be stored: it is too long, or it contains a character such as a NUL byte or invalid UTF-8; shorten it or remove the character and retry")
+	}
 	slog.ErrorContext(ctx, "request failed",
 		slog.String("detail", detail),
 		slog.String("request_id", middleware.RequestIDFrom(ctx)),
@@ -172,6 +184,17 @@ func connectionLost(err error) bool {
 	}
 	var network *net.OpError
 	return errors.As(err, &network)
+}
+
+// valueNotStorable reports whether err is PostgreSQL refusing a value for what
+// it is: longer than its column (22001), or with a character it cannot hold,
+// such as a NUL (22021, 22P05). SQLite takes both.
+func valueNotStorable(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "22001" || pgErr.Code == "22021" || pgErr.Code == "22P05"
+	}
+	return false
 }
 
 // errorTypePath is the package path of the type behind an error, following

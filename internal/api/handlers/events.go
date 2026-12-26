@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -184,6 +185,11 @@ func (handler *Events) Publish(ctx context.Context, input *publishEventInput) (*
 		}
 	}
 	body := input.Body
+	// The publisher refuses a blank type too, but with an error that reads as a
+	// fault of the server.
+	if strings.TrimSpace(body.Type) == "" {
+		return nil, fieldProblem(http.StatusUnprocessableEntity, "type", "An event needs a type.")
+	}
 	if problem := startCustomDataProblem(body.CustomData); problem != nil {
 		return nil, problem
 	}
