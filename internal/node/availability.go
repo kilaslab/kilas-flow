@@ -34,6 +34,8 @@ import (
 //   - Deny wins over allow: a type on both lists is hidden.
 //   - The types the engine names itself (EngineRequiredTypes) are never hidden,
 //     by either list, and cannot be put on a deny list.
+//   - A tenant without the Code node of a language runs no script in it anywhere
+//     else either; see scripts.go.
 //   - Only built-ins are affected. A pack's nodes keep packs.visible_to.
 //
 // The default is no rule at all, and a registry with none pays one nil check.
@@ -140,7 +142,10 @@ type availability struct {
 	// it: a built-in decides for itself, and a tool form of a built-in follows
 	// its base, because the tool runs the base's executor. A type absent here is
 	// a pack's or a sidecar's and is never touched.
-	decider  map[string]string
+	decider map[string]string
+	// script maps a built-in that is nothing without its script to the Code
+	// node it is hidden with (scripts.go).
+	script   map[string]string
 	global   ruleSet
 	byTenant map[string]ruleSet
 	source   TenantAvailabilitySource
@@ -174,6 +179,9 @@ func (resolved resolvedAvailability) hides(nodeType string) bool {
 		return true
 	}
 	if _, denied := resolved.deny[decider]; denied {
+		return true
+	}
+	if script := resolved.state.script[decider]; script != "" && script != decider && resolved.hides(script) {
 		return true
 	}
 	if len(resolved.allow) > 0 {
@@ -210,16 +218,20 @@ func (state *availability) resolve(tenantID string) resolvedAvailability {
 	}
 }
 
-// indexAvailability rebuilds the map of types the rules can hide. Composition
+// indexAvailability rebuilds the maps of types the rules can hide. Composition
 // time: it scans every definition.
-func (registry *Registry) indexAvailability() map[string]string {
+func (registry *Registry) indexAvailability() (decider, script map[string]string) {
 	builtins := make(map[string]struct{})
+	script = make(map[string]string)
 	for key, definition := range registry.definitions {
 		if definition.Source == SourceBuiltin && definition.ToolFormOf == "" {
 			builtins[key.nodeType] = struct{}{}
+			if scriptType := wholeScript(definition); scriptType != "" {
+				script[key.nodeType] = scriptType
+			}
 		}
 	}
-	decider := make(map[string]string, len(builtins))
+	decider = make(map[string]string, len(builtins))
 	for nodeType := range builtins {
 		decider[nodeType] = nodeType
 	}
@@ -233,7 +245,7 @@ func (registry *Registry) indexAvailability() map[string]string {
 			decider[key.nodeType] = definition.ToolFormOf
 		}
 	}
-	return decider
+	return decider, script
 }
 
 // checkAvailabilityType refuses a type no rule may name, with the reason an
@@ -382,7 +394,7 @@ func (registry *Registry) ensureAvailability() *availability {
 	if registry.availability == nil {
 		registry.availability = &availability{}
 	}
-	registry.availability.decider = registry.indexAvailability()
+	registry.availability.decider, registry.availability.script = registry.indexAvailability()
 	return registry.availability
 }
 

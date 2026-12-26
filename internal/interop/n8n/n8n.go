@@ -2203,6 +2203,10 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		if issue, invented := webhookPathIssue(catalog, name, id, node, &converted); invented {
 			unsupported = append(unsupported, issue)
 		}
+		if issue, withheld := withheldIssue(catalog, converted); withheld {
+			issue.NodeName, issue.NodeID, issue.Type, issue.TypeVersion = name, id, node.Type, sourceTypeVersion(node.TypeVersion)
+			unsupported = append(unsupported, issue)
+		}
 		if !coveredListing {
 			// Last, so it sees the node as it will be saved and everything
 			// already said about it.
@@ -4367,6 +4371,21 @@ func numberSetting(value any) float64 {
 		return float64(typed)
 	}
 	return 0
+}
+
+// withheldIssue reports a node this workspace may use, set up in a way it may
+// not: with a script, where it has no Code node. The compiler refuses it with the
+// same words.
+func withheldIssue(catalog workflow.Catalog, converted workflow.Node) (ImportIssue, bool) {
+	if catalog == nil {
+		return ImportIssue{}, false
+	}
+	definition, found := catalog.Lookup(converted.Type, converted.TypeVersion)
+	if !found || definition.Withheld == nil {
+		return ImportIssue{}, false
+	}
+	key, reason := definition.Withheld(converted.Parameters, converted.TypeVersion)
+	return ImportIssue{Severity: SeverityBlocking, Field: key, Reason: reason + ". Whoever runs this server decides which nodes a workspace has"}, key != ""
 }
 
 // versionIssue reports a source typeVersion the catalogue does not register.
