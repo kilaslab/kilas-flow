@@ -241,7 +241,7 @@ func (memory *runMemory) pause(checkpoint *Checkpoint) error {
 	}
 	text := checkpoint.text()
 	text += text / 32 // It is an estimate, and what is written should fit.
-	return memory.account.Take(memory.ctx, runmemory.Ask{Data: text, Save: memory.account.Saving(0, text) - text})
+	return memory.account.Need(memory.ctx, runmemory.Ask{Data: text, Save: memory.account.Saving(0, text) - text})
 }
 
 // saveCheckpoint waits until there is memory to write a checkpoint, whose text
