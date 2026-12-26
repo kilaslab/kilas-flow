@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -340,6 +341,43 @@ func TestSendTextRunsAgainstAStubWAHAServer(t *testing.T) {
 
 // item is the trigger envelope the send-text test sends, so the recorded-shape
 // assertion above reads the same data the request did.
+// WAHA names a filter with a dot, "filter.fromMe". Sent as an object under
+// "filter", it is a parameter WAHA does not know, and every message comes back.
+func TestMessageFiltersKeepTheNamesWAHAKnows(t *testing.T) {
+	t.Parallel()
+
+	var query url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer server.Close()
+
+	policy := safehttp.DefaultPolicy()
+	policy.AllowPrivateNetworks = true
+	set := install(t, policy)
+	packs := actionPacks(t)
+	latest := packs[len(packs)-1]
+	definition, _ := set.definitions.Lookup(waha.NodeType, latest.Version)
+	executor, _ := set.executors.Lookup(routing.ExecutorID)
+	_, err := executor.Execute(context.Background(), workflow.IRNode{
+		ID: "waha-1", Name: "WAHA", Type: waha.NodeType, TypeVersion: latest.Version,
+		Parameters: map[string]any{
+			"resource": "Chats", "operation": "Get Chat Messages", "session": "default", "chatId": "1@c.us",
+			"filter.fromMe": true, "filter.timestamp.gte": 1766700000,
+		},
+		Credentials: map[string]string{waha.CredentialType: "cred-1"},
+		Definition:  definition,
+	}, workflow.NodeInput{}, engine.Request{Credentials: stubCredential{baseURL: server.URL}})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if query.Get("filter.fromMe") != "true" || query.Get("filter.timestamp.gte") != "1766700000" || query.Has("filter") {
+		t.Fatalf("query = %v, want each filter under WAHA's own name", query)
+	}
+}
+
 func item(t *testing.T) map[string]any {
 	t.Helper()
 	return map[string]any{
