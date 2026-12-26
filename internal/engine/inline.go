@@ -327,6 +327,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 // work executes the run and hands its outcome over to be written.
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, place *runPlace, release func()) {
 	defer release()
+	ctx = place.with(ctx)
 	service := run.service
 	defer service.unwritten.handedOver(run.FastRun)
 	defer func() {

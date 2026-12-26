@@ -11,6 +11,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -20,8 +21,11 @@ type Run interface {
 	// that. It calls done, once, before it goes on, which may take until there is a
 	// place for the run.
 	Waits(holds int64) (done func())
-	// Got is called with what a step has received.
+	// Got is called with what a step has received and holds from now on, or no longer
+	// where bytes is negative.
 	Got(bytes int64)
+	// Kept is called once a step is over. What it received is in its data or gone.
+	Kept()
 }
 
 type runKey struct{}
@@ -45,6 +49,21 @@ func of(ctx context.Context) Run {
 	return run
 }
 
+// Got tells the run of a step that it holds so many bytes more of what it received, or
+// less where bytes is negative.
+func Got(ctx context.Context, bytes int64) {
+	if run := of(ctx); run != nil {
+		run.Got(bytes)
+	}
+}
+
+// Kept is called once the step of ctx is over.
+func Kept(ctx context.Context) {
+	if run := of(ctx); run != nil {
+		run.Kept()
+	}
+}
+
 // Pause waits for so long, or until ctx ends, whose error it returns then.
 func Pause(ctx context.Context, wait time.Duration) error {
 	if wait <= 0 {
@@ -64,19 +83,20 @@ func Pause(ctx context.Context, wait time.Duration) error {
 }
 
 const (
-	// bodyWhile is how much of an answer comes before its reader is no longer one that
-	// waits. Most answers of models are shorter. More is data that the run holds.
-	bodyWhile = 64 << 10
 	// mostSent is how much a request may bring along for its sender to wait without a
 	// place.
 	mostSent = 1 << 20
 	// sentCopies is how often a step holds what it sends: as text, and what that was
 	// made of.
 	sentCopies = 3
+	// streamed is how much of an event stream there is for each byte of what is kept of
+	// it. Models send a few letters in some 300 bytes.
+	streamed = 16
 )
 
 // Do is client.Do for a step that waits. It does so until the body of the answer has
-// come or was closed: what comes in time is not lost while the run waits for a place.
+// come or was closed. The time for that may be limited, and no part of it is lost
+// waiting for a place.
 func Do(client *http.Client, request *http.Request) (*http.Response, error) {
 	run := of(request.Context())
 	sent := request.ContentLength
@@ -97,7 +117,11 @@ func Do(client *http.Client, request *http.Request) (*http.Response, error) {
 		done()
 		return response, err
 	}
-	response.Body = &body{ReadCloser: response.Body, run: run, done: done}
+	share := 1
+	if strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
+		share = streamed
+	}
+	response.Body = &body{ReadCloser: response.Body, run: run, done: done, share: share}
 	return response, nil
 }
 
@@ -105,14 +129,20 @@ type body struct {
 	io.ReadCloser
 	run  Run
 	done func()
-	read int
+	// read is what came and was not told yet, of which one in share is kept.
+	read, share int
 }
+
+// tellEvery is how much comes before the run hears of it.
+const tellEvery = 32 << 10
 
 func (body *body) Read(into []byte) (int, error) {
 	n, err := body.ReadCloser.Read(into)
-	body.read += n
-	body.run.Got(int64(n))
-	if err != nil || body.read >= bodyWhile {
+	if body.read += n; err != nil || body.read >= tellEvery {
+		body.run.Got(int64(body.read / body.share))
+		body.read = 0
+	}
+	if err != nil {
 		body.end()
 	}
 	return n, err

@@ -32,17 +32,21 @@ type runPlace struct {
 
 	mu sync.Mutex
 	is placeState
+	// arrived is closed once the run that comes back has its place, or will have none.
+	arrived chan struct{}
+	// freed is set once the run gave its place up for good.
+	freed bool
 	// service is set while the run is without its place for a service it waits for.
 	service bool
 	// serving is how many of the run's steps wait for a service, and asking how many for
 	// memory. soon ends the moment for which the run keeps its place while some do.
 	serving, asking int
 	soon            *time.Timer
-	// holds is what those steps hold that wait for a service, and got what all steps
-	// have received so far.
+	// holds is what those steps hold that wait for a service, and got what the step has
+	// received that is not in the run's data yet.
 	holds, got int64
-	// unaside is set while the run is out, and has its data no longer counted for it.
-	unaside func()
+	// aside is what counts for the run while it is out.
+	aside *runmemory.Aside
 }
 
 type placeState int
@@ -52,8 +56,10 @@ const (
 	placeless placeState = iota
 	placed
 	// away is a run whose place is for small ones, and out one whose place is for any.
+	// One that is coming waits to have it again.
 	away
 	out
+	coming
 )
 
 // outAfter is how long a run keeps its place while a step of it waits for a service. Most
@@ -121,7 +127,7 @@ func (run waitingRun) Waits(holds int64) (done func()) {
 	if place.is == out && holds > 0 {
 		// It went out with less than that.
 		place.comeBack(ctx)
-	} else if place.serving == 1 {
+	} else if place.serving == 1 && place.is == placed {
 		place.goSoon(ctx)
 	}
 	return func() {
@@ -129,15 +135,27 @@ func (run waitingRun) Waits(holds int64) (done func()) {
 		defer place.mu.Unlock()
 		place.serving--
 		place.holds -= holds
-		place.soon.Stop()
+		if place.soon != nil {
+			place.soon.Stop()
+		}
 		place.comeBack(ctx)
 	}
 }
 
 func (run waitingRun) Got(bytes int64) {
+	place := run.place
+	place.mu.Lock()
+	defer place.mu.Unlock()
+	place.got += bytes
+	if place.is == out && bytes > 0 && !place.aside.Got(bytes) {
+		place.comeBack(run.ctx)
+	}
+}
+
+func (run waitingRun) Kept() {
 	run.place.mu.Lock()
 	defer run.place.mu.Unlock()
-	run.place.got += bytes
+	run.place.got = 0
 }
 
 // goSoon has the run leave its place in a moment, if a step of it waits then. The caller
@@ -163,17 +181,15 @@ func (place *runPlace) goOut(ctx context.Context) {
 	case place.serving == 0:
 		return
 	}
-	back, takes, ok := runmemory.From(ctx).Aside(place.takes(), place.got)
+	aside, takes, ok := runmemory.From(ctx).Aside(place.takes(), place.got)
 	if ok && place.slots.goOut(place.tenant) {
-		place.is, place.service, place.unaside = out, true, back
+		place.is, place.service, place.aside = out, true, aside
 		if place.standIn != nil {
 			place.standIn()
 		}
 		return
 	}
-	if ok {
-		back()
-	}
+	aside.End()
 	// The place is still of use to a small run.
 	place.slots.goAway(place.tenant, place.workflow, takes <= lightWait)
 	place.is, place.service = away, true
@@ -194,14 +210,22 @@ func (place *runPlace) takes() int64 {
 }
 
 // comeBack waits for the place that the run gave up, if it did. The caller holds the
-// lock.
+// lock, which others may have meanwhile: a step that receives something does not wait for
+// one that goes on.
 func (place *runPlace) comeBack(ctx context.Context) {
+	for place.is == coming {
+		place.arrives()
+	}
 	if was := place.is; was == away || was == out {
-		place.is = placeless
-		if place.slots.comeBack(ctx, place.tenant, was == out, place.service) {
+		place.is, place.arrived = coming, make(chan struct{})
+		place.mu.Unlock()
+		has := place.slots.comeBack(ctx, place.tenant, was == out, place.service)
+		place.mu.Lock()
+		if place.is = placeless; has {
 			place.is = placed
 		}
 		place.counted()
+		close(place.arrived)
 	}
 	// The step that goes on may be the last that does anything but wait.
 	if place.serving+place.asking > 0 {
@@ -209,12 +233,48 @@ func (place *runPlace) comeBack(ctx context.Context) {
 	}
 }
 
-// counted ends what holds while the run is out. The caller holds the lock.
+// arrives waits for the step that comes back with the place. The caller holds the lock.
+func (place *runPlace) arrives() {
+	arrived := place.arrived
+	place.mu.Unlock()
+	<-arrived
+	place.mu.Lock()
+}
+
+// counted ends what counts for the run while it is out. The caller holds the lock.
 func (place *runPlace) counted() {
-	if place.unaside != nil {
-		place.unaside()
-		place.unaside = nil
+	place.aside.End()
+	place.aside = nil
+}
+
+type runPlaceKey struct{}
+
+// with is ctx for what is done about the run once its steps are over.
+func (place *runPlace) with(ctx context.Context) context.Context {
+	if place == nil {
+		return ctx
 	}
+	return context.WithValue(ctx, runPlaceKey{}, place)
+}
+
+// placeAgain has a run whose steps are over wait for a place, where it has none because
+// its time was up while it waited for something. Its error workflow works as any run.
+func placeAgain(ctx context.Context) {
+	place, _ := ctx.Value(runPlaceKey{}).(*runPlace)
+	if place == nil {
+		return
+	}
+	place.mu.Lock()
+	defer place.mu.Unlock()
+	for place.is == coming {
+		place.arrives()
+	}
+	if place.is == placeless && !place.freed {
+		place.slots.lost(place.tenant)
+		place.is, place.service = away, true
+	}
+	place.serving, place.asking = 0, 0
+	place.comeBack(ctx)
 }
 
 // during is ctx for the run's steps, which leave the place while they wait.
@@ -258,12 +318,15 @@ func (place *runPlace) free() {
 	}
 	place.mu.Lock()
 	defer place.mu.Unlock()
+	for place.is == coming {
+		place.arrives()
+	}
 	switch place.is {
 	case placed:
 		place.slots.release(place.tenant)
 	case away, out:
 		place.slots.stayAway(place.tenant, place.is == out)
 	}
-	place.is = placeless
+	place.is, place.freed = placeless, true
 	place.counted()
 }

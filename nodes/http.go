@@ -650,6 +650,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}
+	awaiting.Got(ctx, -int64(len(contents)))
 	// The payload itself never enters the item, the execution record or a log
 	// line — only the reference does.
 	stored := workflow.Item{

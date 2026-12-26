@@ -16,6 +16,8 @@ func (run run) Waits(int64) func() {
 
 func (run) Got(int64) {}
 
+func (run) Kept() {}
+
 // A transaction has rows locked that other runs may wait for. Its run keeps its place, or
 // those would have all places and wait for it.
 func TestARunKeepsItsPlaceInATransaction(t *testing.T) {

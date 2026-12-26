@@ -295,33 +295,69 @@ const (
 	asideRun = 128 << 10
 )
 
+// Aside is what a run takes that waits for another service without a place, or nil where
+// nothing bounds that.
+type Aside struct {
+	pool  *Pool
+	bytes int64
+}
+
 // Aside is asked before a run gives its place up to any other, because it only waits
-// for another service. back is called when it goes on. A run with little data is not
-// counted, since only a few work at once. How many wait is not bounded like that, so
-// here their sum is. holds is what the run has beside the data of its steps, and got
-// what it has received, which may be in no step's data yet.
+// for another service. A run with little data is not counted, since only a few work at
+// once. How many wait is not bounded like that, so here their sum is. holds is what the
+// run has beside the data of its steps, and got what a step has received and not put out.
 //
 // It reports false for a run that is counted, and where the others leave no room. Then
 // bytes is what the run takes.
-func (account *Account) Aside(holds, got int64) (back func(), bytes int64, ok bool) {
+func (account *Account) Aside(holds, got int64) (aside *Aside, bytes int64, ok bool) {
 	if account == nil {
-		return func() {}, 0, true
+		return nil, 0, true
 	}
 	pool := account.pool
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
 	// Its steps are kept as text as well, to be saved when it ends.
-	bytes = 2*max(account.data, got) + holds + asideRun
-	aside := pool.aside + bytes
-	if account.counted() || aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
+	bytes = 2*(account.data+got) + holds + asideRun
+	if account.counted() || !pool.setAside(bytes) {
 		return nil, bytes, false
 	}
-	pool.aside += bytes
-	return func() {
-		pool.mu.Lock()
-		defer pool.mu.Unlock()
-		pool.aside -= bytes
-	}, bytes, true
+	return &Aside{pool, bytes}, bytes, true
+}
+
+func (pool *Pool) setAside(bytes int64) bool {
+	aside := pool.aside + bytes
+	if aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
+		return false
+	}
+	pool.aside = aside
+	return true
+}
+
+// Got counts so many bytes more that have come, and reports false where there is no
+// room for them.
+func (aside *Aside) Got(bytes int64) bool {
+	if aside == nil {
+		return true
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	if !aside.pool.setAside(2 * bytes) {
+		return false
+	}
+	aside.bytes += 2 * bytes
+	return true
+}
+
+// End is called when the run goes on.
+func (aside *Aside) End() {
+	if aside == nil {
+		return
+	}
+	aside.pool.mu.Lock()
+	defer aside.pool.mu.Unlock()
+	aside.pool.aside -= aside.bytes
+	aside.bytes = 0
+	aside.pool.settle()
 }
 
 // Take asks for data. It waits while other large runs hold it, for as long as

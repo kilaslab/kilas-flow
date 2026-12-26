@@ -333,6 +333,22 @@ func (slots *fastSlots) comeBack(ctx context.Context, tenant string, out, servic
 	return waiter.given
 }
 
+// lost is for a run without a place that wants one again, as one that is away.
+func (slots *fastSlots) lost(tenant string) {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	state := slots.tenants[tenant]
+	if state == nil {
+		most := slots.share
+		if tenant == workersPlace {
+			most = math.MaxInt
+		}
+		state = slots.of(tenant, most)
+	}
+	slots.away++
+	state.away++
+}
+
 // stayAway is for a run that is over while it is away.
 func (slots *fastSlots) stayAway(tenant string, out bool) {
 	slots.mu.Lock()
@@ -355,7 +371,7 @@ func (slots *fastSlots) back(waiter *fastWaiter) {
 
 const (
 	// stuckAfter is how long a run waits for its place until it goes on beside those that
-	// work. Once one had to, the next ones wait no longer than stuckNext, for stuckFor.
+	// work. Once one had to, another does each stuckNext, for stuckFor.
 	stuckAfter = 15 * time.Second
 	stuckNext  = 2 * time.Second
 	stuckFor   = time.Minute
@@ -367,8 +383,10 @@ const (
 // holds the lock.
 func (slots *fastSlots) unstick(waiter *fastWaiter, waited time.Duration) {
 	most := stuckAfter
-	if !slots.stuck.IsZero() && time.Since(slots.stuck) < stuckFor {
-		most = stuckNext
+	if since := time.Since(slots.stuck); !slots.stuck.IsZero() && since < stuckFor {
+		if most = stuckNext; since < stuckNext {
+			return
+		}
 	}
 	first := slices.IndexFunc(slots.returning, func(other *fastWaiter) bool { return other.service })
 	if waited >= most && slots.returning[first] == waiter {

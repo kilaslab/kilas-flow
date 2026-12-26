@@ -127,6 +127,8 @@ type FastRun struct {
 	record   execution.Record
 	parked   bool
 	refused  bool
+	// place is set for a fast run that leaves its place while it waits for a service.
+	place *runPlace
 }
 
 // Answered is closed when a Respond to Webhook node answered the caller, with
@@ -236,12 +238,11 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	service.unwritten.add(run, record.TenantID)
-	runCtx = runmemory.With(runCtx, account)
 	if limit <= 0 {
 		// Of a tenant that may have so many runs at once each counts, waiting or not.
-		runCtx = place.serves(runCtx)
+		run.place = place
 	}
-	go service.runFast(runCtx, run, record, version, func() {
+	go service.runFast(place.with(runmemory.With(runCtx, account)), run, record, version, func() {
 		account.Close()
 		release()
 	})
@@ -470,6 +471,9 @@ func (service *Service) executeFast(ctx context.Context, run *FastRun, record ex
 	}
 	runCtx, cancel := service.runBudget(ctx, version.document)
 	defer cancel()
+	if run.place != nil {
+		runCtx = run.place.serves(runCtx)
+	}
 	item, counted, err := run.payload.input(runCtx)
 	if err != nil {
 		return Result{}, err

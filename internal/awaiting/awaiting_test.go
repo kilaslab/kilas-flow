@@ -38,26 +38,31 @@ func (run *watched) Got(bytes int64) {
 	run.got += bytes
 }
 
+func (run *watched) Kept() { run.Got(-run.got) }
+
 func (run *watched) waits() bool {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	return run.now == 1
 }
 
-// A step waits from its request until the last of a short answer has come, or the first
-// part of a long one, and never where it said that it holds something.
+// A step waits from its request until the last of the answer has come, and never where it
+// said that it holds something.
 func TestARequestWaitsUntilItsAnswerHasCome(t *testing.T) {
 	run := &watched{}
 	during := make(chan bool, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		_, _ = io.Copy(io.Discard, request.Body)
 		during <- run.waits()
-		_, _ = io.WriteString(w, strings.Repeat("x", 1000))
+		if request.URL.Path == "/stream" {
+			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		}
+		_, _ = io.WriteString(w, strings.Repeat("x", 1024))
 		w.(http.Flusher).Flush()
 		time.Sleep(20 * time.Millisecond)
 		during <- run.waits()
-		if request.URL.Path == "/long" {
-			_, _ = io.WriteString(w, strings.Repeat("x", 200<<10))
+		if request.URL.Path != "/" {
+			_, _ = io.WriteString(w, strings.Repeat("x", 199<<10))
 		}
 	}))
 	defer server.Close()
@@ -81,10 +86,11 @@ func TestARequestWaitsUntilItsAnswerHasCome(t *testing.T) {
 		waits      bool
 		holds, got int64
 	}{
-		{"nothing sent", "/", ctx, nil, true, 0, 1000},
-		{"a long answer", "/long", ctx, strings.NewReader("1234"), true, 12, 1000 + 200<<10},
-		{"much sent", "/", ctx, strings.NewReader(strings.Repeat("x", 1<<20+1)), false, 0, 1000},
-		{"nobody knows how much", "/", ctx, io.MultiReader(strings.NewReader("x")), false, 0, 1000},
+		{"nothing sent", "/", ctx, nil, true, 0, 1024},
+		{"a long answer", "/long", ctx, strings.NewReader("1234"), true, 12, 200 << 10},
+		{"events that stream", "/stream", ctx, nil, true, 0, 200 << 10 / 16},
+		{"much sent", "/", ctx, strings.NewReader(strings.Repeat("x", 1<<20+1)), false, 0, 1024},
+		{"nobody knows how much", "/", ctx, io.MultiReader(strings.NewReader("x")), false, 0, 1024},
 		{"a step that others wait for", "/", awaiting.Stay(ctx), nil, false, 0, 0},
 		{"nobody listens", "/", awaiting.Stay(t.Context()), nil, false, 0, 0},
 	} {

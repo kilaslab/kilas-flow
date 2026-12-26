@@ -23,6 +23,8 @@ func (run *countedRun) Waits(int64) func() {
 
 func (run *countedRun) Got(bytes int64) { run.got.Add(bytes) }
 
+func (*countedRun) Kept() {}
+
 // The HTTP Request step says that its run only waits, for each of its items.
 func TestAnHTTPRequestSaysThatItsRunWaits(t *testing.T) {
 	run := &countedRun{}

@@ -2,7 +2,10 @@ package engine
 
 import (
 	"context"
+	"io"
 	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -176,10 +179,10 @@ func TestRunsThatWaitForServicesHoldALimitedSum(t *testing.T) {
 			slots.mu.Unlock()
 			over.Wait()
 			slots.empty(t, 10)
-			if back, _, ok := pool.Account().Aside(limit/5, 0); !ok {
+			if aside, _, ok := pool.Account().Aside(limit/5, 0); !ok {
 				t.Error("what they took is still counted")
 			} else {
-				back()
+				aside.End()
 			}
 		})
 	}
@@ -211,7 +214,7 @@ func TestARunGoesOnThatAllOthersWaitFor(t *testing.T) {
 				})
 			}
 			over.Wait()
-			if took := time.Since(began); took > 2*time.Minute {
+			if took := time.Since(began); took > 3*time.Minute {
 				t.Errorf("they took %s", took)
 			}
 			slots.empty(t, 2)
@@ -227,8 +230,19 @@ func TestARunThatWaitsCountsWhatItHolds(t *testing.T) {
 	for name, hold := range map[string]func(place *runPlace, ctx context.Context){
 		"it sends 3 MB": func(place *runPlace, ctx context.Context) { place.sends(ctx, 3*megabytes, time.Second) },
 		"it received 1.5 MB": func(place *runPlace, ctx context.Context) {
-			waitingRun{place, ctx}.Got(3 * megabytes / 2)
+			awaiting.Got(ctx, 5*megabytes/2)
+			awaiting.Got(ctx, -megabytes)
 			asks(ctx, time.Second)
+		},
+		"1.5 MB come while it waits": func(place *runPlace, ctx context.Context) {
+			run := waitingRun{place, ctx}
+			done := run.Waits(0)
+			for range 15 {
+				time.Sleep(outAfter * 2)
+				run.Got(megabytes / 10)
+			}
+			time.Sleep(time.Second)
+			done()
 		},
 		"its workflow has 1 MB": func(place *runPlace, ctx context.Context) { asks(ctx, time.Second) },
 	} {
@@ -248,7 +262,7 @@ func TestARunThatWaitsCountsWhatItHolds(t *testing.T) {
 					hold(place, place.during(runmemory.With(t.Context(), account)))
 				})
 			}
-			time.Sleep(time.Second / 2)
+			time.Sleep(3 * time.Second / 4)
 			synctest.Wait()
 			slots.mu.Lock()
 			if slots.out < 8 || slots.out > 15 {
@@ -287,6 +301,126 @@ func TestARunComesBackForWhatAnotherStepSends(t *testing.T) {
 		place.free()
 		slots.empty(t, 1)
 	})
+}
+
+// What a step received is in the run's data once it is over, or gone.
+func TestWhatAStepReceivedIsCountedUntilItIsOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots, pool := outSlots(1, 10), runmemory.New(64*megabytes, true)
+		slots.share = 1
+		place := placeFor(t, slots, "a", "files")
+		ctx := place.during(runmemory.With(t.Context(), pool.Account()))
+		awaiting.Got(ctx, 9*megabytes)
+		awaiting.Kept(ctx)
+		go asks(ctx, time.Second)
+		time.Sleep(time.Second / 2)
+		if out, _ := slots.waiters(); out != 1 {
+			t.Error("a run that holds nothing counts as one with much")
+		}
+		time.Sleep(time.Second)
+		place.free()
+		slots.empty(t, 1)
+	})
+}
+
+// Answers that come all at once, while the places are taken for long, do not have all
+// their runs go on: one more does now and then.
+func TestManyRunsThatComeBackWaitForTheirPlaces(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := outSlots(10, 500)
+		slots.share, slots.maxWaiting = 10, 1000
+		var working, most atomic.Int64
+		var over sync.WaitGroup
+		began := time.Now()
+		for run := range 300 {
+			over.Go(func() {
+				place := placeFor(t, slots, string(rune('a'+run%3)), "answered")
+				defer place.free()
+				asks(place.during(t.Context()), time.Minute+time.Duration(run)*time.Millisecond-time.Since(began))
+				if now := working.Add(1); now > most.Load() {
+					most.Store(now)
+				}
+				time.Sleep(20 * time.Second)
+				working.Add(-1)
+			})
+		}
+		over.Wait()
+		// Each two seconds one more, for as long as each works.
+		if most.Load() > 10+20/2+1 {
+			t.Errorf("%d runs work at once in 10 places", most.Load())
+		}
+		slots.empty(t, 10)
+	})
+}
+
+// A run whose time was up while it waited has no place. What follows waits for one.
+func TestARunWithoutAPlaceWaitsForOneAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := outSlots(1, 10)
+		slots.share = 1
+		place := placeFor(t, slots, "a", "slow")
+		over, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		go func() {
+			time.Sleep(time.Second / 2)
+			other := placeFor(t, slots, "b", "other")
+			time.Sleep(10 * time.Second)
+			other.free()
+		}()
+		asks(place.during(over), time.Hour)
+		if place.is != placeless {
+			t.Fatal("it has a place although its time is up")
+		}
+		began := time.Now()
+		if placeAgain(place.with(t.Context())); time.Since(began) < 9*time.Second || place.is != placed {
+			t.Errorf("what follows began after %s", time.Since(began))
+		}
+		place.free()
+		placeAgain(place.with(t.Context()))
+		placeAgain(t.Context())
+		slots.empty(t, 1)
+	})
+}
+
+// Nothing of an answer is lost while its run, or another step of it, waits for a place.
+func TestAnAnswerThatCameInTimeIsRead(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = io.WriteString(w, strings.Repeat("x", 300<<10))
+		if request.URL.Path == "/longer" {
+			w.(http.Flusher).Flush()
+			time.Sleep(100 * time.Millisecond)
+			_, _ = io.WriteString(w, strings.Repeat("x", 300<<10))
+		}
+	}))
+	defer server.Close()
+	slots := outSlots(1, 10)
+	slots.share = 1
+	place := placeFor(t, slots, "a", "agent")
+	ctx := place.during(t.Context())
+	var both sync.WaitGroup
+	for path, want := range map[string]int{"/": 300 << 10, "/longer": 600 << 10} {
+		both.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+			defer cancel()
+			request, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+path, nil)
+			response, err := awaiting.Do(server.Client(), request)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer response.Body.Close()
+			if text, err := io.ReadAll(response.Body); err != nil || len(text) != want {
+				t.Errorf("%s: %d bytes were read, and then %v", path, len(text), err)
+			}
+		})
+	}
+	other := placeFor(t, slots, "b", "other") // It begins once the first is out.
+	time.Sleep(time.Second)
+	other.free()
+	both.Wait()
+	place.free()
+	slots.empty(t, 1)
 }
 
 // randomRuns has runs work, wait for memory and wait for services, in so many steps
@@ -352,7 +486,7 @@ func randomRuns(t *testing.T, seed uint64, runs, beside int, unit time.Duration)
 	if !ok || pool.Taken() != 0 {
 		t.Fatalf("seed %d: something is still held", seed)
 	}
-	back()
+	back.End()
 }
 
 func TestRunsThatWaitAtRandom(t *testing.T) {

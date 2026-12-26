@@ -2251,6 +2251,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 			}
 		}
 		step.End()
+		awaiting.Kept(ctx)
 		err = secrets.scrub(err)
 		if refused := state.memory.turnedAway(); refused != nil {
 			output, err = nil, refused

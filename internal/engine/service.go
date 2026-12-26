@@ -590,7 +590,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	account := service.memory.Account()
 	defer account.Close()
 	defer account.Input(record.Input)()
-	ctx = storesUntil(runmemory.With(ctx, account), nil)
+	ctx = place.with(storesUntil(runmemory.With(ctx, account), nil))
 	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
@@ -2546,6 +2546,7 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 		})
 		return
 	}
+	placeAgain(ctx)
 	item := errorWorkflowItem(record, document, result, code, runErr, service.publicBaseURL)
 	if service.errorTriggerType == "" {
 		service.log.Warn("no error trigger type is configured; the error workflow starts from every root",

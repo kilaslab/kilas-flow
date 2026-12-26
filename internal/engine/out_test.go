@@ -5,12 +5,14 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/nodes"
 )
 
 // aService is one that answers nobody before it is told to.
@@ -168,5 +170,46 @@ func TestRunsThatWaitCancelledAndDrained(t *testing.T) {
 	}
 	if record := setup.read(t, late); record.Status != execution.StatusQueued {
 		t.Errorf("a run that came after the stop is %s", record.Status)
+	}
+}
+
+// Runs whose time is up while they wait for a service without a place wait for one before
+// their error workflows, which work as any run does.
+func TestErrorWorkflowsHavePlaces(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.waitingRuns = 100
+	setup.serve(t, setup.pool, "worker")
+	if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
+		t.Fatal(err)
+	}
+	var working, most, told atomic.Int64
+	setup.between = func(ctx context.Context) error {
+		if until, ok := ctx.Deadline(); ok && time.Until(until) < 2*time.Second {
+			return awaiting.Pause(ctx, time.Hour)
+		}
+		now := working.Add(1)
+		for before := most.Load(); now > before && !most.CompareAndSwap(before, now); before = most.Load() {
+		}
+		time.Sleep(100 * time.Millisecond)
+		working.Add(-1)
+		told.Add(1)
+		return nil
+	}
+	alert := chainOf("Alert", "tell test.pause")
+	alert.Nodes[0].Type = nodes.ErrorTriggerNodeType
+	document := chainOf("Slow", "ask test.pause")
+	document.Settings["errorWorkflow"], document.Settings["executionTimeout"] = setup.save(t, alert), 1.0
+	slow := setup.save(t, document)
+	for range 12 {
+		setup.queue(t, slow)
+	}
+	setup.works(t, 2)
+	for began := time.Now(); told.Load() < 12; time.Sleep(10 * time.Millisecond) {
+		if time.Since(began) > 20*time.Second {
+			t.Fatalf("%d of 12 error workflows ran", told.Load())
+		}
+	}
+	if most.Load() > 2 {
+		t.Errorf("%d error workflows work at once in 2 places", most.Load())
 	}
 }

@@ -21,6 +21,8 @@ func (run *countedRun) Waits(int64) func() {
 
 func (*countedRun) Got(int64) {}
 
+func (*countedRun) Kept() {}
+
 // A run only waits while its agent asks the model, and not while a tool works.
 func TestAnAgentSaysThatItsRunWaitsForTheModel(t *testing.T) {
 	t.Parallel()
