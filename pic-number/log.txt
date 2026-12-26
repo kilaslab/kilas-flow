@@ -1,2 +1,0 @@
-shows 15 stored {"rate":15}
-errors: 0

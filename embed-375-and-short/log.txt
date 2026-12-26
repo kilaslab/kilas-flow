@@ -1,4 +1,0 @@
-FAIL phone: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
-FAIL short: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
-FAIL narrow: TimeoutError: locator.waitFor: Timeout 30000ms exceeded. / Call log: /   - waiting for locator('#m0 iframe').contentFrame().getByTestId('toolbar-save') to be visible / 
-errors: 0
