@@ -226,6 +226,9 @@ func newGmailMailbox(t *testing.T) *gmailMailbox {
 		case path == "messages":
 			listed := make([]map[string]any, 0)
 			for _, message := range slices.Backward(mailbox.messages) {
+				if slices.Contains(message.labels, "SPAM") && r.URL.Query().Get("includeSpamTrash") != "true" {
+					continue
+				}
 				listed = append(listed, map[string]any{"id": message.id, "threadId": "t"})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"messages": listed})
@@ -337,6 +340,46 @@ func TestGmailTriggerStartsOnSentMailWhenAsked(t *testing.T) {
 			}
 			if !slices.Equal(got, test.want) {
 				t.Errorf("started for %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+// Spam starts a workflow only when the trigger includes it, however it finds new
+// mail: history lists spam and trash too, and a search does not.
+func TestGmailTriggerLeavesSpamOutUnlessIncluded(t *testing.T) {
+	for name, test := range map[string]struct {
+		filters map[string]any
+		want    []string
+	}{
+		"every new mail":            {nil, []string{"customer"}},
+		"every new mail and spam":   {map[string]any{"includeSpamTrash": true}, []string{"junk", "binned", "customer"}},
+		"a search":                  {map[string]any{"q": "invoice"}, []string{"customer"}},
+		"a search that includes it": {map[string]any{"q": "invoice", "includeSpamTrash": true}, []string{"junk", "binned", "customer"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mailbox := newGmailMailbox(t)
+			mailbox.add("old", "INBOX")
+			claim := gmailTriggerClaim(&fakeGmail{t: t, server: mailbox.server}, map[string]any{"filters": test.filters})
+			claim.Cursor.Cursor = ""
+			var started []string
+			for round := range 2 {
+				items, next, err := nodes.NewGmailPoller(allowing(mailbox.server)).Poll(context.Background(), claim)
+				if err != nil {
+					t.Fatalf("poll %d: %v", round, err)
+				}
+				claim.Cursor.Cursor = next
+				for _, item := range items {
+					started = append(started, item.JSON["id"].(string))
+				}
+				if round == 0 {
+					mailbox.add("junk", "SPAM", "UNREAD")
+					mailbox.add("binned", "TRASH", "SPAM")
+					mailbox.add("customer", "INBOX", "UNREAD")
+				}
+			}
+			if !slices.Equal(started, test.want) {
+				t.Errorf("the workflow ran for %v, want %v", started, test.want)
 			}
 		})
 	}
