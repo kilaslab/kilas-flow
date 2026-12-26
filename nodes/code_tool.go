@@ -75,9 +75,9 @@ func CodeToolPythonRefusal() string {
 // `const items` of its own is a legal shadow rather than a redeclaration.
 //
 // The prelude has no newline, so the user's line N is still line N in an
-// error; only the columns of line 1 move. The answer is turned into what the
-// server reads in JavaScript, so a number becomes the text JavaScript gives
-// it, as n8n's String coercion does.
+// error, and inCodeTool puts the columns of line 1 right. The answer is turned
+// into what the server reads in JavaScript, so a number becomes the text
+// JavaScript gives it, as n8n's String coercion does.
 const (
 	codeToolPrelude = "let query = $input.first().json.query; const kilasflowToolValue = await (async function () {"
 	codeToolTrailer = "\n}).call(this);\n" +
@@ -88,6 +88,16 @@ const (
 // wrapCodeTool is the body a Code Tool's source runs as.
 func wrapCodeTool(source string) string {
 	return codeToolPrelude + source + codeToolTrailer
+}
+
+// inCodeTool is an error of the wrapped code as one of the user's: a syntax
+// error names a column, and on line 1 it counts from the prelude.
+func inCodeTool(err error) error {
+	var syntax *jsrun.SyntaxError
+	if !errors.As(err, &syntax) || syntax.Line != 1 || syntax.Column <= len(codeToolPrelude) {
+		return err
+	}
+	return &jsrun.SyntaxError{Message: syntax.Message, Line: 1, Column: syntax.Column - len(codeToolPrelude)}
 }
 
 // codeToolMaxResult bounds what goes back to the model, as the other tools'
@@ -205,7 +215,7 @@ func validateCodeToolConfiguration(n workflow.Node) error {
 // importer refuses what the node's validation refuses, in the same words.
 func AnalyzeCodeTool(source string) error {
 	_, err := jsrun.Analyze(wrapCodeTool(source), jsrun.ModeAllItems)
-	return err
+	return inCodeTool(err)
 }
 
 // CodeToolInputSchema reads the input schema a Code Tool asks the model for:
@@ -387,7 +397,7 @@ func (tool *codeTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 		err = keepStaticData(ctx, tool.request, tool.node.Name, result.StaticData)
 	}
 	if err != nil {
-		return "", fmt.Errorf("tool %q: %w", tool.name, err)
+		return "", fmt.Errorf("tool %q: %w", tool.name, inCodeTool(err))
 	}
 	return codeToolAnswer(result.Items)
 }

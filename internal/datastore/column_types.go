@@ -6,9 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -574,6 +575,29 @@ type referenceTarget struct {
 	Name  string
 }
 
+// wantedReferences are the rows that a batch's reference columns name: for each
+// column, the ids, and the first row of the batch that names each.
+type wantedReferences map[string]map[int64]int
+
+// add notes what the row at this index of the batch names.
+func (wanted wantedReferences) add(cols []ColumnDef, index int, values map[string]any) {
+	for _, col := range cols {
+		if col.Type != ColumnReference {
+			continue
+		}
+		id, ok := values[col.Name].(int64)
+		if !ok {
+			continue
+		}
+		if wanted[col.Name] == nil {
+			wanted[col.Name] = map[int64]int{}
+		}
+		if _, named := wanted[col.Name][id]; !named {
+			wanted[col.Name][id] = index
+		}
+	}
+}
+
 // checkReferences refuses rows whose reference values name rows the
 // referenced table does not hold, before anything is written, so the
 // refusal names the column, the id and (through BatchRowError) the row. The
@@ -581,15 +605,15 @@ type referenceTarget struct {
 // the write is refused by the database and mapped by referenceViolation.
 // One query per reference column for the whole batch; a refusal is a
 // BatchRowError carrying the row's index.
-func (e *Engine) checkReferences(ctx context.Context, tenantID, dsID string, cols []ColumnDef, rows []map[string]any) error {
+func (e *Engine) checkReferences(ctx context.Context, tenantID, dsID string, cols []ColumnDef, wanted wantedReferences) error {
+	if len(wanted) == 0 {
+		return nil
+	}
 	var refs []ColumnDef
 	for _, col := range cols {
 		if col.Type == ColumnReference {
 			refs = append(refs, col)
 		}
-	}
-	if len(refs) == 0 {
-		return nil
 	}
 	db := e.db.WithContext(ctx)
 	var self datastoreModel
@@ -602,27 +626,15 @@ func (e *Engine) checkReferences(ctx context.Context, tenantID, dsID string, col
 	}
 	dialect := e.dialect()
 	for _, col := range refs {
-		wanted := map[int64]bool{}
-		for _, values := range rows {
-			if id, ok := values[col.Name].(int64); ok {
-				wanted[id] = true
-			}
-		}
-		if len(wanted) == 0 {
+		if len(wanted[col.Name]) == 0 {
 			continue
 		}
-		ids := make([]int64, 0, len(wanted))
-		for id := range wanted {
-			ids = append(ids, id)
-		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		ids := slices.Sorted(maps.Keys(wanted[col.Name]))
 		target := targets[col.Name]
 		found := map[int64]bool{}
 		// Chunked so a large import never binds more placeholders than
 		// either driver takes in one statement.
-		for start := 0; start < len(ids); start += 500 {
-			end := min(start+500, len(ids))
-			chunk := ids[start:end]
+		for chunk := range slices.Chunk(ids, 500) {
 			holders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
 			args := make([]any, len(chunk))
 			for i, id := range chunk {
@@ -639,11 +651,14 @@ func (e *Engine) checkReferences(ctx context.Context, tenantID, dsID string, col
 				found[id] = true
 			}
 		}
-		for index, values := range rows {
-			id, ok := values[col.Name].(int64)
-			if ok && !found[id] {
-				return &BatchRowError{Index: index, Err: &ReferenceError{Column: col.Name, Value: id, Table: target.Name}}
+		first, missing := -1, int64(0)
+		for id, index := range wanted[col.Name] {
+			if !found[id] && (first < 0 || index < first) {
+				first, missing = index, id
 			}
+		}
+		if first >= 0 {
+			return &BatchRowError{Index: first, Err: &ReferenceError{Column: col.Name, Value: missing, Table: target.Name}}
 		}
 	}
 	return nil
@@ -652,7 +667,9 @@ func (e *Engine) checkReferences(ctx context.Context, tenantID, dsID string, col
 // checkRowReferences is checkReferences for one row: the refusal comes back
 // bare rather than as row 1 of a batch.
 func (e *Engine) checkRowReferences(ctx context.Context, tenantID, dsID string, cols []ColumnDef, bound map[string]any) error {
-	err := e.checkReferences(ctx, tenantID, dsID, cols, []map[string]any{bound})
+	wanted := wantedReferences{}
+	wanted.add(cols, 0, bound)
+	err := e.checkReferences(ctx, tenantID, dsID, cols, wanted)
 	var rowErr *BatchRowError
 	if errors.As(err, &rowErr) {
 		return rowErr.Err

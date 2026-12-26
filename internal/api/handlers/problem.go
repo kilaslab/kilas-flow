@@ -2,12 +2,8 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
-	"database/sql/driver"
 	"errors"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"reflect"
 	"strings"
@@ -18,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 // serverProblem logs the cause of an internal failure and answers with the
@@ -186,15 +183,7 @@ func internalFailure(err error) bool {
 // internalFailure takes for the caller's, so a client whose insert met a
 // restarting database was told that its row was invalid. It is asked only where
 // err cannot come from reading the request.
-func connectionLost(err error) bool {
-	for _, lost := range []error{io.EOF, io.ErrUnexpectedEOF, driver.ErrBadConn, sql.ErrConnDone, sql.ErrTxDone, net.ErrClosed} {
-		if errors.Is(err, lost) {
-			return true
-		}
-	}
-	var network *net.OpError
-	return errors.As(err, &network) || database.Refused(err)
-}
+func connectionLost(err error) bool { return repository.ConnectionLost(err) || database.Refused(err) }
 
 // valueNotStorable reports whether err is PostgreSQL refusing a value for what
 // it is: longer than its column (22001), or with a character it cannot hold,
