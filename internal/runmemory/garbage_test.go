@@ -33,7 +33,7 @@ func roomyContainer(t *testing.T, bytes int64) (percent func() int) {
 	Container(bytes)
 	t.Cleanup(func() {
 		elsewhere.telling.Lock()
-		elsewhere.heap, elsewhere.freed = 0, time.Time{}
+		elsewhere.heap, elsewhere.freed, elsewhere.freedAt = 0, time.Time{}, 0
 		elsewhere.telling.Unlock()
 		Container(0)
 		debug.SetMemoryLimit(limit)
@@ -61,7 +61,7 @@ func becomes(percent func() int, want int) bool {
 // Go collects less while little is in use, and as usual once much is.
 func TestGoCollectsLessWhereThereIsRoom(t *testing.T) {
 	percent := roomyContainer(t, 1<<30)
-	if roomy := CollectLess(); roomy != 256*mb {
+	if roomy := CollectLess(0); roomy != 256*mb {
 		t.Fatalf("Go may take %d MB", roomy/mb)
 	}
 	if !becomes(percent, mostGarbage) {
@@ -81,19 +81,28 @@ func TestGoCollectsLessWhereThereIsRoom(t *testing.T) {
 // no more of it until they are done.
 func TestGarbageGivesWayToScripts(t *testing.T) {
 	percent := roomyContainer(t, 1<<30)
-	CollectLess()
+	CollectLess(0)
 	if !becomes(percent, mostGarbage) {
 		t.Fatalf("with little in use it is %d%%", percent())
 	}
-	garbage := make([]byte, 200*mb)
-	for index := 0; index < len(garbage); index += 4096 {
-		garbage[index] = 1
+	fill := func() {
+		garbage := make([]byte, 200*mb)
+		for index := 0; index < len(garbage); index += 4096 {
+			garbage[index] = 1
+		}
+		runtime.KeepAlive(garbage)
+		runtime.GC()
+		if footprint() < 200*mb {
+			t.Fatalf("Go has %d MB", footprint()/mb)
+		}
 	}
-	runtime.KeepAlive(garbage)
-	runtime.GC()
-	if footprint() < 200*mb {
-		t.Fatalf("Go has %d MB", footprint()/mb)
+	fill()
+	first := Expect(120 * mb)
+	if now := footprint(); now > 100*mb {
+		t.Errorf("as the first script begins Go has %d MB", now/mb)
 	}
+	defer first()
+	fill() // Within a moment, and larger ones begin.
 	done := Expect(480 * mb)
 	if now := footprint(); percent() != usualGarbage || now > 100*mb {
 		t.Errorf("as scripts begin it is %d%%, and Go has %d MB", percent(), now/mb)
@@ -104,24 +113,35 @@ func TestGarbageGivesWayToScripts(t *testing.T) {
 		t.Errorf("beside scripts it is %d%%", percent())
 	}
 	done()
+	first()
 	if !becomes(percent, mostGarbage) {
 		t.Errorf("after them it is %d%%", percent())
 	}
 }
 
 func TestGoCollectsAsUsualWithoutRoom(t *testing.T) {
-	for name, bytes := range map[string]int64{"a small container": 1<<30 - 1, "no container": 0} {
+	for name, test := range map[string]struct{ container, machine int64 }{
+		"a small container":                    {1<<30 - 1, 64 << 30},
+		"no container":                         {0, 64 << 30},
+		"a large container on a small machine": {4 << 30, 960 * mb},
+	} {
 		t.Run(name, func(t *testing.T) {
-			roomyContainer(t, bytes)
-			if roomy := CollectLess(); roomy != 0 {
+			roomyContainer(t, test.container)
+			if roomy := CollectLess(test.machine); roomy != 0 {
 				t.Errorf("Go may take %d MB", roomy/mb)
 			}
 		})
 	}
+	t.Run("a machine with less than the limit", func(t *testing.T) {
+		roomyContainer(t, 8<<30)
+		if roomy := CollectLess(2 << 30); roomy != 512*mb {
+			t.Errorf("Go may take %d MB, want a quarter of the machine", roomy/mb)
+		}
+	})
 	t.Run("set by the operator", func(t *testing.T) {
 		roomyContainer(t, 4<<30)
 		t.Setenv("GOGC", "100")
-		if CollectLess() != 0 {
+		if CollectLess(0) != 0 {
 			t.Error("what the operator set is changed")
 		}
 	})

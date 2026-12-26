@@ -20,36 +20,42 @@ const (
 	mostGarbage  = 300
 	// garbageStep is how much has to change before Go is told.
 	garbageStep = 10
-	// freedAgain is how long nothing is given back after Go gave back what it could.
+	// freedAgain is how long nothing is given back after Go gave back what it could, unless
+	// others take much more by then.
 	freedAgain = time.Second
 )
 
 // CollectLess has Go collect garbage less often while little is in use beside the memory
 // of the container. Most of what a request leaves is garbage, so a server that has little
-// in use spends a good part of its time on it. It is called once, after Container, and
-// answers how much Go may take that way, or 0 where all stays as it was: in a small
-// container, without a limit of its own, whose true one nobody can tell, and where the
-// operator set GOGC.
-func CollectLess() int64 {
+// in use spends a good part of its time on it. It is called once, after Container, with
+// what the machine has, or 0. It answers how much Go may take that way, or 0 where all
+// stays as it was: in a small container or on a small machine, without a limit of its own,
+// whose true one nobody can tell, and where the operator set GOGC.
+func CollectLess(machine int64) int64 {
 	if os.Getenv("GOGC") != "" {
 		return 0
 	}
-	roomy := elsewhere.roomy()
+	roomy := elsewhere.roomy(machine)
 	if roomy > 0 {
 		afterEachCollection(elsewhere.collected)
 	}
 	return roomy
 }
 
-func (outside *outside) roomy() int64 {
+func (outside *outside) roomy(machine int64) int64 {
 	outside.telling.Lock()
 	defer outside.telling.Unlock()
 	outside.mu.Lock()
 	defer outside.mu.Unlock()
-	if outside.container < roomyFrom {
+	room := outside.container
+	if machine > 0 {
+		// The limit may be more than there is.
+		room = min(room, machine)
+	}
+	if room < roomyFrom {
 		return 0
 	}
-	outside.heap, outside.garbage = outside.container/roomyShare, usualGarbage
+	outside.heap, outside.garbage = room/roomyShare, usualGarbage
 	return outside.heap
 }
 
@@ -74,9 +80,10 @@ func (outside *outside) allow(others int64) {
 		outside.garbage = now
 	}
 	// What is there already goes at once: whoever takes the memory does not wait.
-	if others >= outsideStep && time.Since(outside.freed) >= freedAgain && footprint() > max(most, 2*live)+ownMemory {
+	again := time.Since(outside.freed) >= freedAgain || others-outside.freedAt >= outside.heap/4
+	if others >= outsideStep && again && footprint() > max(most, 2*live)+ownMemory {
 		debug.FreeOSMemory()
-		outside.freed = time.Now()
+		outside.freed, outside.freedAt = time.Now(), others
 	}
 }
 

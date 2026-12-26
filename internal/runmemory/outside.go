@@ -41,7 +41,9 @@ type outside struct {
 	// collects as usual.
 	heap    int64
 	garbage int
+	// freed is when Go gave memory back last, and freedAt what others took then.
 	freed   time.Time
+	freedAt int64
 }
 
 const (
