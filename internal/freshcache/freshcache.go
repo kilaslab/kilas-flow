@@ -35,9 +35,14 @@ type Cache[V any] struct {
 
 	// changes, if set, says when what the values come from was written.
 	changes *Changes
+	// size, if set, says what a value takes, and most is what all may take.
+	size func(V) int64
+	most int64
 
 	mu     sync.Mutex
 	values map[string]*entry[V]
+	// held is what the values take, as size has it.
+	held int64
 	// sweeping is true while a sweep is due.
 	sweeping bool
 }
@@ -50,6 +55,7 @@ type entry[V any] struct {
 	// valid is false until a read succeeded.
 	valid bool
 	err   error
+	size  int64
 }
 
 // New keeps up to entries values, each at most twice age old when it is used.
@@ -86,6 +92,16 @@ func (cache *Cache[V]) Following(changes *Changes) *Cache[V] {
 	return cache
 }
 
+// Holding has the cache keep values that take most together, as size has it, and
+// let go of the ones read longest ago. A value that takes more by itself is
+// handed out and not kept. A most of zero is no limit.
+func (cache *Cache[V]) Holding(most int64, size func(V) int64) *Cache[V] {
+	if most > 0 {
+		cache.most, cache.size = most, size
+	}
+	return cache
+}
+
 // Peek is Get without a read of its own to wait for: it reports false when
 // there is nothing fresh enough, and otherwise refreshes as Get does.
 func (cache *Cache[V]) Peek(ctx context.Context, key string, load func(context.Context) (V, error)) (V, bool) {
@@ -111,9 +127,7 @@ func (cache *Cache[V]) Get(ctx context.Context, key string, load func(context.Co
 		return found.value, nil
 	}
 	if found == nil {
-		if len(cache.values) >= cache.entries {
-			cache.values = map[string]*entry[V]{}
-		}
+		cache.startOver()
 		found = &entry[V]{}
 		cache.values[key] = found
 	}
@@ -139,13 +153,52 @@ func (cache *Cache[V]) Put(key string, value V) {
 	defer cache.mu.Unlock()
 	if found := cache.values[key]; found != nil {
 		found.value, found.read, found.valid, found.err = value, cache.now(), true, nil
+		cache.fit(key, found)
 		return
 	}
-	if len(cache.values) >= cache.entries {
-		cache.values = map[string]*entry[V]{}
-	}
-	cache.values[key] = &entry[V]{value: value, read: cache.now(), valid: true}
+	cache.startOver()
+	found := &entry[V]{value: value, read: cache.now(), valid: true}
+	cache.values[key] = found
+	cache.fit(key, found)
 	cache.expire()
+}
+
+// startOver empties a cache that has no place left. The caller holds the lock.
+func (cache *Cache[V]) startOver() {
+	if len(cache.values) >= cache.entries {
+		cache.values, cache.held = map[string]*entry[V]{}, 0
+	}
+}
+
+// forget drops a value. The caller holds the lock.
+func (cache *Cache[V]) forget(key string, found *entry[V]) {
+	delete(cache.values, key)
+	cache.held -= found.size
+}
+
+// fit counts what key's new value takes and makes room for it. The caller holds
+// the lock.
+func (cache *Cache[V]) fit(key string, found *entry[V]) {
+	if cache.size == nil || cache.values[key] != found {
+		return
+	}
+	size := cache.size(found.value)
+	cache.held += size - found.size
+	found.size = size
+	for cache.held > cache.most {
+		if found.size > cache.most {
+			cache.forget(key, found)
+			continue
+		}
+		// One that is being read again goes too: whoever waits for it has it.
+		var oldest string
+		for other, held := range cache.values {
+			if held != found && held.size > 0 && (oldest == "" || held.read.Before(cache.values[oldest].read)) {
+				oldest = other
+			}
+		}
+		cache.forget(oldest, cache.values[oldest])
+	}
 }
 
 // expire forgets what is too old to be used, and comes back while anything is
@@ -161,7 +214,7 @@ func (cache *Cache[V]) expire() {
 		cache.sweeping = false
 		for key, found := range cache.values {
 			if found.loading == nil && cache.now().Sub(found.read) >= 2*cache.age {
-				delete(cache.values, key)
+				cache.forget(key, found)
 			}
 		}
 		if len(cache.values) > 0 {
@@ -205,9 +258,10 @@ func (cache *Cache[V]) load(ctx context.Context, key string, found *entry[V], lo
 		found.loading, found.err = nil, err
 		if err == nil {
 			found.value, found.read, found.valid = value, began, true
+			cache.fit(key, found)
 			cache.expire()
 		} else if cache.now().Sub(found.read) >= 2*cache.age && cache.values[key] == found {
-			delete(cache.values, key)
+			cache.forget(key, found)
 		}
 		close(loading)
 	}()
