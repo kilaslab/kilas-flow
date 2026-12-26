@@ -49,13 +49,13 @@ const (
 	measuredAtOnce = 4
 	mostCallers    = 400
 	// fewestBodies is how many of them the server has to answer a second. With one CPU
-	// it answers about 2, on GitHub's machines 3.5 and more. With less than one the
+	// it answers about 2, on GitHub's machines 2.2 and more. With less than one the
 	// callers are too few to tell anything about memory, and something else is wrong.
 	fewestBodies = 1.0
-	// slowestSmall is how long a small run may take beside all that, once it has a
-	// place: the server lets it pass older large ones after two seconds
-	// (internal/engine/small_first.go). Usually all of it is less than a fifth of a
-	// second. patienceBeside adds what it may have to wait for the place.
+	// slowestSmall is how long a small run may take beside all that, without the wait
+	// for a place to come free, which patienceBeside adds. Two seconds of it may pass
+	// before the server lets it go before older large ones
+	// (internal/engine/small_first.go). Usually all of it is less than a fifth of a second.
 	slowestSmall = 5 * time.Second
 	// manyRuns is how many runs start at once that each make manyItems items and hand
 	// them through three more steps, on a server with what it reckons with in a container
@@ -95,10 +95,10 @@ func smallContainer(_ context.Context, bench *bench) error {
 // patienceBeside is how long a small run may take on a server that ends so many large
 // runs a second. All places may be taken when it comes, by runs that began together
 // and end together. That takes longer on a slow machine, and is no fault of the
-// server's. One that has to wait until the large ones are through waits for all of
-// them, which is several times as long on any machine.
+// server's. One that has to wait until all large ones are through takes much longer.
+// Below fewestBodies there is no more patience: that may be the server's fault.
 func patienceBeside(largeRunsPerSecond float64) time.Duration {
-	return slowestSmall + time.Duration(places/largeRunsPerSecond*float64(time.Second))
+	return slowestSmall + time.Duration(places/max(largeRunsPerSecond, fewestBodies)*float64(time.Second))
 }
 
 // watched is what goes on beside a scenario: the most memory that the server
@@ -178,6 +178,7 @@ func (watched *watched) judge(bench *bench) {
 	watched.stop()
 	watched.done.Wait()
 	bench.report.Facts["mostMiB"], bench.report.Facts["smallRuns"], bench.report.Facts["slowestSmallSeconds"] = watched.most>>20, watched.asked, watched.slowest.Seconds()
+	bench.report.Facts["smallMayTakeSeconds"] = watched.patience.Seconds()
 	fmt.Printf("  at most %d MiB, %d without the scripts, %d small runs, the slowest took %.1fs of %.1fs\n", watched.most>>20, watched.server>>20, watched.asked, watched.slowest.Seconds(), watched.patience.Seconds())
 	var err error
 	if watched.limit > 0 {
@@ -285,7 +286,8 @@ func askAndTakeNothing(ctx context.Context, bench *bench) error {
 	// One who does take it gets all of it.
 	began = time.Now()
 	reply, err := deliver(ctx, watched.tenant, "large", object{})
-	watched.patience = patienceBeside(float64(runtime.NumCPU()) / time.Since(began).Seconds())
+	// This one had all CPUs to itself and can use one of them.
+	watched.patience = patienceBeside(float64(runtime.GOMAXPROCS(0)) / time.Since(began).Seconds())
 	count.hear(reply.Status)
 	if err == nil && len(reply.Body) < largeText {
 		err = fmt.Errorf("%d bytes", len(reply.Body))
@@ -336,7 +338,9 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 	var count told
 	succeeded := 0
 	var wrong []string
+	slowestRound := 0.0
 	for range 3 {
+		began := time.Now()
 		var runs sync.WaitGroup
 		var mu sync.Mutex
 		for range scriptRuns {
@@ -356,8 +360,10 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 			})
 		}
 		runs.Wait()
+		slowestRound = max(slowestRound, time.Since(began).Seconds())
 		pause(ctx, time.Second)
 	}
+	watched.patience = patienceBeside(scriptRuns / slowestRound)
 	bench.report.Facts["scriptRunsSucceeded"] = succeeded
 	if succeeded < 3 {
 		wrong = append(wrong, fmt.Sprintf("only %d of %d runs had their turn", succeeded, 3*scriptRuns))
@@ -525,7 +531,7 @@ func sendMuch(ctx context.Context, bench *bench) error {
 		err = fmt.Errorf("it answers %.1f large bodies a second and has to answer %.1f, so this is too slow to judge its memory", speed, fewestBodies)
 	}
 	bench.report.check("the server is fast enough for this load", err)
-	watched.patience = patienceBeside(max(speed, fewestBodies))
+	watched.patience = patienceBeside(speed)
 	err = nil
 	if len(wrong) > 0 {
 		err = fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(3, len(wrong))], "\n"))

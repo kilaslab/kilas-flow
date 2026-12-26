@@ -407,8 +407,8 @@ func checkBehaviour(ctx context.Context, report *Report, seeded *installation, t
 		_, err := deliver(ctx, tenant, "failing", object{"sku": "B-2"})
 		return err
 	}))
-	// A schedule fires on the minute, so at most one minute from now. A run that comes
-	// a while later has not missed its minute.
+	// A schedule fires on the minute, so at most one minute from now. The run itself may
+	// take a while on a slow machine.
 	scheduled := len(stub.Calls("schedule-" + tenant.ID))
 	report.check(tenant.ID+": the schedule fires", eventually(ctx, 100*time.Second, func() error {
 		if now := len(stub.Calls("schedule-" + tenant.ID)); now <= scheduled {
