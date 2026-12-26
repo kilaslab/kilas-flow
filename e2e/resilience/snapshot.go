@@ -150,24 +150,33 @@ func (difference Difference) String() string {
 // and the rest is a clock (a schedule's updatedAt moves when it fires).
 var notData = []string{"$schema", "supportedMappings", "lastUsedAt", "nextRunAt"}
 
-// corrected are values the old release wrote wrongly and this one leaves out:
-// where they end, and what they were. 0.1.0 exported a Stop and Error with its
-// own setting errorObject, which in n8n is the error's JSON, and the limit of a
-// Wait under options, where n8n does not look for it.
-var corrected = map[string]any{
-	".parameters.errorObject": "message",
-	".parameters.options": object{
-		"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": float64(reminderWait), "limitUnit": "seconds",
-	},
+// corrected are values the old release exported wrongly and this one does not:
+// where they end, what they were, and what stands beside them now. 0.1.0 exported
+// a Stop and Error with its own setting errorObject, which in n8n is the error's
+// JSON, and the limit of a Wait under options, where n8n does not look for it.
+var corrected = []struct {
+	end    string
+	was    any
+	beside object
+}{
+	{".parameters.errorObject", "message", nil},
+	{".parameters.options",
+		object{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": float64(reminderWait), "limitUnit": "seconds"},
+		object{"limitWaitTime": true, "limitType": "afterTimeInterval", "resumeAmount": float64(reminderWait), "resumeUnit": "seconds"}},
 }
 
 // isCorrected reports whether an exported n8n file no longer has a value that
-// was wrong in it.
-func isCorrected(where string, before any) bool {
-	for end, value := range corrected {
-		if strings.Contains(where, "/export.workflow.nodes[") && strings.HasSuffix(where, end) && reflect.DeepEqual(before, value) {
-			return true
+// was wrong in it, and has what is right instead.
+func isCorrected(where string, before any, current object) bool {
+	for _, value := range corrected {
+		if !strings.Contains(where, "/export.workflow.nodes[") || !strings.HasSuffix(where, value.end) || !reflect.DeepEqual(before, value.was) {
+			continue
 		}
+		moved := true
+		for key, want := range value.beside {
+			moved = moved && reflect.DeepEqual(current[key], want)
+		}
+		return moved
 	}
 	return false
 }
@@ -197,7 +206,7 @@ func compare(where string, before, after any) []Difference {
 				continue
 			}
 			if !there {
-				if isZero(old[key]) || isCorrected(where+"."+key, old[key]) {
+				if isZero(old[key]) || isCorrected(where+"."+key, old[key], current) {
 					continue // omitted instead of null, empty or wrong
 				}
 				value = "(absent)"

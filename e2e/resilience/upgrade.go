@@ -253,10 +253,13 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 	// A 0.1.0 worker process that is told to stop leaves the runs it held as
 	// running, just as a killed one does; a 0.1.0 process that is API and
 	// worker in one writes them down as cancelled.
-	abandoned := false
+	abandoned, waiting := false, 0
 	for id, row := range before["executions"] {
 		if terminal(row["status"]) {
 			continue
+		}
+		if row["status"] == "waiting" {
+			waiting++
 		}
 		abandoned = abandoned || row["status"] == "running"
 		tenant := seeded.Tenants[0]
@@ -271,8 +274,15 @@ func checkPending(ctx context.Context, seeded *installation, before Tables, sinc
 			errs = append(errs, err)
 		}
 	}
-	if elapsed := time.Since(since); elapsed < reminderWait*time.Second {
-		errs = append(errs, fmt.Errorf("the timer of %ds had fired after %s", reminderWait, elapsed))
+	if want := 4 * len(seeded.Tenants); waiting != want {
+		errs = append(errs, fmt.Errorf("%d runs were waiting when the old release ended, want %d: this machine took longer than the %ds they wait", waiting, want, reminderWait))
+	}
+	for _, name := range []string{"reminder", "limited"} {
+		for _, tenant := range seeded.Tenants {
+			if after := seeded.Stub.Arrived(name, tenant.ID).Sub(since); after < reminderWait*time.Second {
+				errs = append(errs, fmt.Errorf("%s: %s went on after %s, want %ds", tenant.ID, name, after, reminderWait))
+			}
+		}
 	}
 	// The decision reaches the workflow as a yes. Nobody answered the one with a
 	// limit, which goes on with what its node was given.
