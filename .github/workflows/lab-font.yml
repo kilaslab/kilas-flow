@@ -1,0 +1,85 @@
+# Lab only, never merged: draws the expression boxes on a runner in candidate
+# fonts, before and after, and commits the pictures to lab-out/expression-font.
+name: Lab font
+on:
+  push:
+    branches: ['lab/expression-font']
+permissions:
+  contents: read
+concurrency:
+  group: lab-font
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: matrix.variant == 'before'
+        run: rm -rf web/src && git checkout 65722e6d1 -- web
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium firefox webkit
+        working-directory: e2e
+      - run: make build-all
+      - name: Look
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+          LAB_VARIANT: ${{ matrix.variant }}
+          LAB_FONTS: ${{ matrix.variant == 'after' && 'jetbrains-mono,geist-mono,fira-code,source-code-pro,google-sans-code,red-hat-mono,commit-mono,spline-sans-mono,m-plus-1-code' || '' }}
+        run: |
+          mkdir -p lab/output
+          pnpm exec playwright test -c playwright.lab.config.ts --project=chromium $(test ${{ matrix.variant }} = before && echo lab/look) > lab/output/log-${{ matrix.variant }}-chromium.txt 2>&1 || true
+          if [ ${{ matrix.variant }} = after ]; then
+            pnpm exec playwright test -c playwright.lab.config.ts --project=firefox --project=webkit -g "colou|undo|caret|events|composing" > lab/output/log-after-others.txt 2>&1 || true
+            find lab-results -name '*.png' | while read -r f; do cp "$f" "lab/output/failed-$(echo "$f" | tr '/' '_')"; done
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.variant }}
+          path: e2e/lab/output/
+          retention-days: 1
+  collect:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          branch="lab-out/${REF#lab/}"
+          remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898297+github-actions[bot]@users.noreply.github.com"
+          if ! git clone --quiet --depth 1 --branch "$branch" --single-branch "$remote" dest 2>/dev/null; then
+            rm -rf dest; git init --quiet -b "$branch" dest; git -C dest remote add origin "$remote"
+          fi
+          find dest -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R out/. dest/ 2>/dev/null || true
+          echo "${{ github.sha }}" > dest/SOURCE_SHA
+          git -C dest add -A
+          git -C dest commit --quiet --allow-empty -m "output of ${{ github.sha }}"
+          git -C dest push --quiet origin "$branch"
