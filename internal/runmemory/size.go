@@ -307,12 +307,12 @@ func Room(items []workflow.Item) int64 {
 
 // Same reports whether two lists have the same data, item by item, without looking into
 // it: a copy of an item's data is not the same.
-func Same(some, others []workflow.Item) bool {
-	if len(some) != len(others) {
+func Same(data []map[string]any, items []workflow.Item) bool {
+	if len(data) != len(items) {
 		return false
 	}
-	for index := range some {
-		if address(some[index].JSON) != address(others[index].JSON) {
+	for index := range data {
+		if address(data[index]) != address(items[index].JSON) {
 			return false
 		}
 	}

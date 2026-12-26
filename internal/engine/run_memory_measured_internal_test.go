@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"runtime"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -43,4 +45,22 @@ func TestWhatOneNodePutsOutIsMeasuredOnce(t *testing.T) {
 	if len(memory.measured) != mostMeasured {
 		t.Errorf("%d lists are kept", len(memory.measured))
 	}
+}
+
+// A list goes once its step is over. What the run keeps of it is the items' data.
+func TestAMeasuredListIsNotKept(t *testing.T) {
+	memory := &runMemory{}
+	list := func() weak.Pointer[workflow.Item] {
+		items := make([]workflow.Item, 1000)
+		for index := range items {
+			items[index].JSON = map[string]any{"n": index}
+		}
+		memory.roomOf(workflow.NodeOutput{items})
+		return weak.Make(&items[0])
+	}()
+	runtime.GC()
+	if list.Value() != nil {
+		t.Error("the run holds the list")
+	}
+	runtime.KeepAlive(memory)
 }

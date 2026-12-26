@@ -316,8 +316,10 @@ func outputText(output workflow.NodeOutput) int64 {
 // measuredItems is a list with its runmemory.Room. Nobody may put other data into the
 // items of a list that a node has put out.
 type measuredItems struct {
-	items []workflow.Item
-	room  int64
+	// data is that of the items, and not the list itself: what the step put there about
+	// where each came from is not what the run keeps.
+	data []map[string]any
+	room int64
 }
 
 // mostMeasured is how many lists are looked at for the one to measure.
@@ -345,7 +347,7 @@ func (memory *runMemory) room(items []workflow.Item) int64 {
 		return 0
 	}
 	for _, known := range memory.measured {
-		if runmemory.Same(known.items, items) {
+		if runmemory.Same(known.data, items) {
 			return known.room
 		}
 	}
@@ -353,7 +355,11 @@ func (memory *runMemory) room(items []workflow.Item) int64 {
 	if len(memory.measured) >= mostMeasured {
 		memory.measured = slices.Delete(memory.measured, 0, 1)
 	}
-	memory.measured = append(memory.measured, measuredItems{items, room})
+	data := make([]map[string]any, len(items))
+	for index := range items {
+		data[index] = items[index].JSON
+	}
+	memory.measured = append(memory.measured, measuredItems{data, room})
 	return room
 }
 
