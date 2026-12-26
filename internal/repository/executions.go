@@ -1405,6 +1405,9 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	// is, and because a cancel request only ever turns running into
 	// cancelling, so one that lands between the two is caught by the second.
 	var affected int64
+	// before is set for a run that ended so before: the answer to that write was lost
+	// on its way, and this is the same once more.
+	var before int64
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		finished := tx.Model(&executionModel{}).
 			Where("tenant_id = ? AND id = ? AND lease_owner = ? AND status = ?",
@@ -1438,7 +1441,8 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 			}
 			affected = cancelled.RowsAffected
 			if affected == 0 {
-				return nil
+				return tx.Model(&executionModel{}).Where("tenant_id = ? AND id = ? AND lease_owner = '' AND finished_at = ?", tenant.ID, record.ID, record.FinishedAt).
+					Count(&before).Error
 			}
 			// The cancellation won the race; the reported outcome is discarded
 			// deliberately, which is what the CASE was expressing. The run is
@@ -1458,8 +1462,11 @@ func (store *GORMExecutionStore) UpdateRuntime(ctx context.Context, tenant Tenan
 	if err != nil {
 		return execution.Record{}, fmt.Errorf("update execution runtime state: %w", err)
 	}
-	if affected == 0 {
+	if affected == 0 && before == 0 {
 		return execution.Record{}, ErrNotFound
+	}
+	if before > 0 {
+		return store.Get(ctx, tenant, record.ID)
 	}
 	settled, err := store.read(ctx, tenant, record.ID, []string{"Input", "Output", "Error"}, settledNodeRunColumns...)
 	if err != nil {

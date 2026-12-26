@@ -125,6 +125,10 @@ If a process is killed, another worker starts its runs again from the first step
 from the wait they had come through, within about a minute. That is how long a lease
 lasts: a worker renews it every 20 seconds while its run goes on.
 
+A run that ends while the database is away or has no disk space left is stored as soon as that
+works again. It is repeated only if its process stops before then, or if that process alone lost
+the database and another worker took the run over.
+
 Runs that were cut off twice make their third and last attempt one after another, so that
 the one that brings the server down is found out and the others get through. The next
 one starts when the last has ended, or after five minutes.

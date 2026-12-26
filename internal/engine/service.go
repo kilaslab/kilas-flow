@@ -579,7 +579,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	account := service.memory.Account()
 	defer account.Close()
 	defer account.Input(record.Input)()
-	ctx = runmemory.With(ctx, account)
+	ctx = storesUntil(runmemory.With(ctx, account), nil)
 	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
@@ -707,6 +707,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	place.ran(account.Large())
 	if runErr == nil || errorWorkflowID(document) == "" {
 		place.over(account.Large())
+		ctx = storesUntil(ctx, place.free)
 	}
 	trace.drain()
 	service.activeMu.Lock()
@@ -807,7 +808,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		record.Status = status
 		record.Error = structuredError(code, runErr)
 		record.FinishedAt = &finishedAt
-		updated, updateErr := service.executions.UpdateRuntime(persistCtx, tenant, record)
+		updated, updateErr := service.storeEnd(persistCtx, tenant, record)
 		if updateErr != nil {
 			return true, updateErr
 		}
@@ -848,7 +849,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.SetRedactedOutput(output)
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
-	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
+	updated, err := service.storeEnd(persistCtx, tenant, record)
 	saved()
 	if err != nil {
 		return true, err
@@ -1191,8 +1192,11 @@ func (service *Service) flushSome(ctx context.Context, tenant repository.TenantS
 		stored = append(stored, row.run)
 		announce[row.run.Sequence] = row.event
 	}
-	created, err := service.executions.CreateNodeRuns(ctx, tenant, stored)
-	if err != nil {
+	var created []execution.NodeRun
+	if err := service.untilStored(ctx, record.ID, func() (err error) {
+		created, err = service.executions.CreateNodeRuns(ctx, tenant, stored)
+		return err
+	}); err != nil {
 		return 0, fmt.Errorf("persist execution trace: %w", err)
 	}
 	// Only the rows this write added are announced: a row the live writer
@@ -1609,7 +1613,7 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 	record.Output = json.RawMessage("null")
 	record.Error = structuredError("execution.persist_failed", cause)
 	record.FinishedAt = &now
-	updated, err := service.executions.UpdateRuntime(ctx, tenant, record)
+	updated, err := service.storeEnd(ctx, tenant, record)
 	if err != nil {
 		// The fence is gone as well — the row was reclaimed or settled
 		// elsewhere — so there is nothing left to mark, and the original cause
@@ -2849,7 +2853,10 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	bytes, end, saved := 0, 0, func() {}
 	defer func() { saved() }()
 	store := func() error {
-		_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+		err := service.untilStored(ctx, record.ID, func() error {
+			_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+			return err
+		})
 		saved()
 		rows, bytes = rows[:0:0], 0
 		if err != nil {
@@ -2919,7 +2926,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		record.SetRedactedOutput(output)
 		record.Error = json.RawMessage("null")
 	}
-	updated, err := service.executions.UpdateRuntime(ctx, tenant, record)
+	updated, err := service.storeEnd(ctx, tenant, record)
 	if err != nil {
 		return err
 	}

@@ -47,3 +47,28 @@ func TestOutOfSpaceKnowsAFullDisk(t *testing.T) {
 		t.Error("an error without a code was taken for a full disk")
 	}
 }
+
+func TestPassingKnowsWhatHasNothingToDoWithTheWrite(t *testing.T) {
+	for code, want := range map[string]bool{
+		"53100": true, "53300": true, "25006": true, "08006": true, "57P01": true, "57P03": true, "58030": true, "40P01": true, "40001": true,
+		"22003": false, "23503": false, "42601": false, "54000": false, "53200": false, "57014": false,
+	} {
+		if got := database.Passing(fmt.Errorf("store: %w", &pgconn.PgError{Code: code})); got != want {
+			t.Errorf("Passing(PostgreSQL %s) = %v, want %v", code, got, want)
+		}
+	}
+	for code, want := range map[int]bool{5: true, 5 | 2<<8: true, 10 | 3<<8: true, 13: true, 8: true, 14: true, 1: false, 18: false, 19: false} {
+		if got := database.Passing(fmt.Errorf("store: %w", sqliteError(code))); got != want {
+			t.Errorf("Passing(SQLite %d) = %v, want %v", code, got, want)
+		}
+	}
+	if database.Passing(nil) || database.Passing(errors.New("connection refused")) {
+		t.Error("an error without a code is taken for one that passes")
+	}
+}
+
+type sqliteError int
+
+func (sqliteError) Error() string { return "an error of SQLite" }
+
+func (code sqliteError) Code() int { return int(code) }

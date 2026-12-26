@@ -221,6 +221,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	run := &inlineRun{service: service, record: record, accepted: accepted,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
+	runCtx = storesUntil(runCtx, nil)
 	cancellable, cancel := context.WithCancel(runmemory.With(runCtx, account))
 	run.cancel = cancel
 	if accepted {
@@ -399,6 +400,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if visible {
 		if runErr == nil || errorWorkflowID(version.document) == "" {
 			place.over(result.memory.large())
+			ctx = storesUntil(ctx, place.free)
 		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
