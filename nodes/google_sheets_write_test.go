@@ -2,7 +2,9 @@ package nodes_test
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -72,6 +74,28 @@ func TestSheetsAppendWritesMappedValuesInHeaderOrder(t *testing.T) {
 	put := setup.fake.callsMatching(`^PUT `)[0]
 	if !strings.HasSuffix(put.Path, "'Sheet1'!6:7") || put.Query.Get("valueInputOption") != "USER_ENTERED" {
 		t.Errorf("write = %s %v, want rows 6 to 7 as USER_ENTERED", put.Path, put.Query)
+	}
+}
+
+// TestSheetsAppendKeepsTheRowsOfRunsThatOverlap: two forms sent in one second
+// are two runs that add a row each, and neither may write over the other.
+func TestSheetsAppendKeepsTheRowsOfRunsThatOverlap(t *testing.T) {
+	setup := newSheetsSetup(t)
+	setup.fake.addTab(0, "Sheet1", 100, sheetsRow("name"))
+	const runs = 8
+	var group sync.WaitGroup
+	for index := range runs {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			setup.run(t, sheetsParams("append", map[string]any{
+				"columns": columnsParam("defineBelow", map[string]any{"name": "run " + strconv.Itoa(index)}),
+			}), nil)
+		}()
+	}
+	group.Wait()
+	if rows := setup.fake.snapshot("Sheet1"); len(rows) != 1+runs {
+		t.Errorf("the sheet holds %d rows, want the heading and %d: %v", len(rows), runs, rows)
 	}
 }
 

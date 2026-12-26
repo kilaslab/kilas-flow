@@ -482,7 +482,9 @@ func setItem(ctx context.Context, node workflow.IRNode, resolved map[string]any,
 				// is the only other honest answer.
 				value = row.Value
 			}
-			writeField(built.JSON, row.Name, place(value), dotted)
+			if err := writeField(built.JSON, row.Name, place(value), dotted); err != nil {
+				return workflow.Item{}, err
+			}
 		}
 	}
 
@@ -563,22 +565,12 @@ func rawSetBody(ctx context.Context, value any) (map[string]any, error) {
 // a nested object. Defaulting it off would make every imported Set with a
 // dotted name subtly wrong in a way nobody notices until an HTTP node sends the
 // wrong body.
-func writeField(target map[string]any, name string, value any, dotted bool) {
-	if !dotted || !strings.Contains(name, ".") {
-		target[name] = value
-		return
+func writeField(target map[string]any, name string, value any, dotted bool) error {
+	if dotted {
+		return setPath(target, name, value)
 	}
-	segments := strings.Split(name, ".")
-	current := target
-	for _, segment := range segments[:len(segments)-1] {
-		next, ok := current[segment].(map[string]any)
-		if !ok {
-			next = map[string]any{}
-			current[segment] = next
-		}
-		current = next
-	}
-	current[segments[len(segments)-1]] = value
+	target[name] = value
+	return nil
 }
 
 // executeIF routes each item by its condition.

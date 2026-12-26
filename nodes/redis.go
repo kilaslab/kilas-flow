@@ -372,7 +372,11 @@ func (run *redisRun) one(operation string, parameters map[string]any, item workf
 		if err != nil {
 			return nil, err
 		}
-		return produce(redisNamed(parameters, value)), nil
+		named, err := redisNamed(parameters, value)
+		if err != nil {
+			return nil, err
+		}
+		return produce(named), nil
 
 	case redisOperationIncr:
 		key := redisText(parameters, "key")
@@ -422,7 +426,11 @@ func (run *redisRun) one(operation string, parameters map[string]any, item workf
 				value = decoded
 			}
 		}
-		return produce(redisNamed(parameters, value)), nil
+		named, err := redisNamed(parameters, value)
+		if err != nil {
+			return nil, err
+		}
+		return produce(named), nil
 
 	case redisOperationPublish:
 		if _, err := run.client.Do(run.ctx, "PUBLISH", redisText(parameters, "channel"), textValue(parameters["messageData"], "")); err != nil {
@@ -706,15 +714,11 @@ func redisValueSize(value any) int64 {
 }
 
 // redisNamed builds a Get or Pop result: the value under the configured name.
-func redisNamed(parameters map[string]any, value any) map[string]any {
+func redisNamed(parameters map[string]any, value any) (map[string]any, error) {
 	name := textValue(parameters["propertyName"], "propertyName")
 	result := map[string]any{}
-	if redisBool(mapValue(parameters["options"]), "dotNotation", true) {
-		setPath(result, name, value)
-	} else {
-		result[name] = value
-	}
-	return result
+	err := writeField(result, name, value, redisBool(mapValue(parameters["options"]), "dotNotation", true))
+	return result, err
 }
 
 // redisHashFields turns a hash value into HSET's alternating field and value
