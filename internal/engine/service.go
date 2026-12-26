@@ -2685,17 +2685,27 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, _, err := callInput(call.Items)
 	if err != nil {
 		handed()
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		handed()
+		return WorkflowCallResult{}, err
+	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, err := service.executions.StartChild(ctx, tenant, repository.ChildExecution{
-		WorkflowID: target, ParentExecutionID: parent.ID,
-		Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
-		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
-		Test: parent.Test,
+	var record execution.Record
+	var document workflow.Document
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, call.Items, func() (err error) {
+		record, document, err = service.executions.StartChild(ctx, tenant, repository.ChildExecution{
+			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID,
+			Input: input, SelectTrigger: selectTrigger, LatestRevision: latestRevision,
+			LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
+			Test: parent.Test,
+		})
+		return err
 	})
 	handed()
 	if err != nil {
@@ -2759,7 +2769,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	if !call.Wait {
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
-	return WorkflowCallResult{ExecutionID: record.ID, Items: terminalItems(result.Output)}, nil
+	items := terminalItems(result.Output)
+	if err := service.shareFiles(parent.TenantID, record.ID, parent.ID, items); err != nil {
+		return WorkflowCallResult{ExecutionID: record.ID}, err
+	}
+	return WorkflowCallResult{ExecutionID: record.ID, Items: items}, nil
 }
 
 // queueWorkflow queues another workflow of the same tenant as a run of its own.
@@ -2788,25 +2802,28 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 		return WorkflowCallResult{}, err
 	}
 	defer handed()
-	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	input, named, err := callInput(call.Items)
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
-	executionID, err := detachedExecutionID(parent.ID, target, call.Key, input)
+	executionID, err := detachedExecutionID(parent.ID, target, call.Key, named)
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
-		record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
-			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
-			Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+	err = service.startWithFiles(parent.TenantID, parent.ID, executionID, call.Items, func() error {
+		_, err := service.queueOwn(executionID, func() (execution.Record, error) {
+			record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+				ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+				Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+			})
+			return record, err
 		})
-		return record, err
+		return err
 	})
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
-	return WorkflowCallResult{ExecutionID: record.ID}, nil
+	return WorkflowCallResult{ExecutionID: executionID}, nil
 }
 
 // detachedExecutionID names a background run after the call that asks for it, so

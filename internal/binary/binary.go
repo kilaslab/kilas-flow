@@ -45,6 +45,9 @@ type Store interface {
 	// Move hands a payload over to another execution of the same tenant, under
 	// the ID it has.
 	Move(from Scope, id string, to Scope) error
+	// Share gives another execution of the same tenant the payload as well, under
+	// the ID it has. Each is deleted with its own execution.
+	Share(from Scope, id string, to Scope) error
 	// DeleteExecution removes everything one execution wrote.
 	DeleteExecution(scope Scope) error
 	// DeleteTenant removes every payload one tenant owns, and only those.
@@ -195,26 +198,78 @@ func (store *FileStore) Get(scope Scope, id string) (io.ReadCloser, workflow.Bin
 
 // Move hands a payload over to another execution of the same tenant.
 func (store *FileStore) Move(from Scope, id string, to Scope) error {
-	if err := errors.Join(from.validate(), to.validate()); err != nil {
+	source, target, err := store.between(from, id, to)
+	if err != nil {
 		return err
 	}
-	if from.TenantID != to.TenantID {
-		return errors.New("binary: a payload does not change its tenant")
-	}
-	if !safeSegment.MatchString(id) {
-		return ErrNotFound
-	}
-	directory := store.directory(to)
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return fmt.Errorf("create binary directory: %w", err)
-	}
-	if err := os.Rename(filepath.Join(store.directory(from), id), filepath.Join(directory, id)); err != nil {
+	if err := os.Rename(source, target); err != nil {
 		if os.IsNotExist(err) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("move binary payload: %w", err)
 	}
 	return nil
+}
+
+// Share gives a payload to another execution of the same tenant as well. No payload
+// is written to once it is stored, so both can have the same one on the disk. One that
+// the execution has already is left as it is.
+func (store *FileStore) Share(from Scope, id string, to Scope) error {
+	source, target, err := store.between(from, id, to)
+	if err != nil {
+		return err
+	}
+	switch err := os.Link(source, target); {
+	case err == nil || os.IsExist(err):
+		return nil
+	case os.IsNotExist(err):
+		return ErrNotFound
+	}
+	// Not every file system has links, and none has them without end.
+	if err := copyFile(source, target); err != nil {
+		return fmt.Errorf("copy binary payload: %w", err)
+	}
+	return nil
+}
+
+// copyFile has the copy appear whole or not at all.
+func copyFile(source, target string) error {
+	from, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	to, err := os.CreateTemp(filepath.Dir(target), ".copy-*")
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(to, from)
+	if err = errors.Join(err, to.Close()); err == nil {
+		err = os.Rename(to.Name(), target)
+	}
+	if err != nil {
+		_ = os.Remove(to.Name())
+	}
+	return err
+}
+
+// between is where a payload is in one execution and where it goes in another, whose
+// directory it makes.
+func (store *FileStore) between(from Scope, id string, to Scope) (source, target string, err error) {
+	if err := errors.Join(from.validate(), to.validate()); err != nil {
+		return "", "", err
+	}
+	if from.TenantID != to.TenantID {
+		return "", "", errors.New("binary: a payload does not change its tenant")
+	}
+	if !safeSegment.MatchString(id) {
+		return "", "", ErrNotFound
+	}
+	directory := store.directory(to)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return "", "", fmt.Errorf("create binary directory: %w", err)
+	}
+	return filepath.Join(store.directory(from), id), filepath.Join(directory, id), nil
 }
 
 // DeleteExecution removes everything one execution wrote.

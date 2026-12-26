@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -44,6 +46,11 @@ func newComposition(t *testing.T) composition {
 // the executor given for it.
 func newCompositionWith(t *testing.T, steps map[string]engine.ExecutorFunc) composition {
 	t.Helper()
+	return newCompositionWithFiles(t, steps, nil)
+}
+
+func newCompositionWithFiles(t *testing.T, steps map[string]engine.ExecutorFunc, files binary.Store) composition {
+	t.Helper()
 	ctx := context.Background()
 	db, err := database.Open(ctx, config.Database{
 		Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "composition.db"),
@@ -66,7 +73,7 @@ func newCompositionWith(t *testing.T, steps map[string]engine.ExecutorFunc) comp
 		Executions: executionStore, Catalog: catalog,
 		Runner: engine.NewRunner(executors), WorkerID: "test-worker",
 		DefaultTimeout:         30 * time.Second,
-		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
+		SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType, Binaries: files,
 	})
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -523,6 +530,144 @@ func TestACalledWorkflowKeepsItsOwnTimeLimit(t *testing.T) {
 		if record.Status != limit.want {
 			t.Errorf("with a limit of %v seconds the caller %s (%s), want %s", limit.seconds, record.Status, record.Error, limit.want)
 		}
+	}
+}
+
+// The files on the items go along, there and back, and each run has them as its own:
+// what deletes the one leaves the other's.
+func TestFilesGoWithTheItemsOfACall(t *testing.T) {
+	for _, call := range []struct {
+		name       string
+		parameters map[string]any
+		back       string
+	}{
+		{"all items", nil, "seen 1"},
+		{"a call for each item", map[string]any{"itemsPerCall": "eachItem"}, "seen 0"},
+		{"with fields of their own", map[string]any{"inputFields": map[string]any{"only": "this"}}, "seen 1"},
+		{"in the background", map[string]any{"mode": "background"}, ""},
+	} {
+		t.Run(call.name, func(t *testing.T) {
+			files, err := binary.NewFileStore(t.TempDir(), 1<<10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := func(request engine.Request, file workflow.BinaryRef) string {
+				body, _, err := request.Binaries.Get(file.ID)
+				if err != nil {
+					return err.Error()
+				}
+				defer func() { _ = body.Close() }()
+				text, _ := io.ReadAll(body)
+				return fmt.Sprintf("%s %s %d %s", file.FileName, file.MediaType, file.Size, text)
+			}
+			var inCall, back []string
+			var setup composition
+			setup = newCompositionWithFiles(t, map[string]engine.ExecutorFunc{
+				"test.make": func(_ context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+					items := []workflow.Item{{JSON: map[string]any{"item": 0}}, {JSON: map[string]any{"item": 1}}}
+					for index := range items {
+						file, err := request.Binaries.Put(fmt.Sprintf("%d.txt", index), "text/plain", strings.NewReader(fmt.Sprintf("file %d", index)))
+						if err != nil {
+							return nil, err
+						}
+						items[index].Binary = map[string]workflow.BinaryRef{"data": file}
+					}
+					return workflow.NodeOutput{items}, nil
+				},
+				"test.read": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+					items := input["main"]
+					for index := range items {
+						inCall = append(inCall, read(request, items[index].Binary["data"]))
+						own, err := request.Binaries.Put("own.txt", "text/plain", strings.NewReader(fmt.Sprintf("seen %d", index)))
+						if err != nil {
+							return nil, err
+						}
+						items[index].Binary = map[string]workflow.BinaryRef{"data": items[index].Binary["data"], "own": own}
+					}
+					return workflow.NodeOutput{items}, nil
+				},
+				"test.after": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+					// The called run goes, and takes nothing that was handed back.
+					page, err := setup.executions.List(context.Background(), repository.TenantScope{ID: request.Execution.TenantID}, repository.ExecutionFilter{})
+					if err != nil {
+						return nil, err
+					}
+					for _, record := range page.Records {
+						if record.ParentExecutionID != "" {
+							if err := files.DeleteExecution(binary.Scope{TenantID: record.TenantID, ExecutionID: record.ID}); err != nil {
+								return nil, err
+							}
+						}
+					}
+					for _, item := range input["main"] {
+						back = append(back, read(request, item.Binary["data"]))
+						if own, has := item.Binary["own"]; has {
+							back = append(back, read(request, own))
+						}
+					}
+					return workflow.NodeOutput{input["main"]}, nil
+				},
+			}, files)
+			child := subworkflow("Reads files", "")
+			child.Nodes[1] = workflow.Node{ID: "set", Name: "Read", Type: "test.read", TypeVersion: workflow.V(1)}
+			parent := caller("Hands files over", setup.activate(t, setup.tenant, child), call.parameters)
+			parent.Nodes = append(parent.Nodes, workflow.Node{ID: "make", Name: "Make", Type: "test.make", TypeVersion: workflow.V(1)},
+				workflow.Node{ID: "after", Name: "After", Type: "test.after", TypeVersion: workflow.V(1)})
+			parent.Connections = []workflow.Connection{mainEdge("c1", "manual", "main", "make"), mainEdge("c2", "make", "main", "call"), mainEdge("c3", "call", "main", "after")}
+			record := setup.runManual(t, setup.activate(t, setup.tenant, parent), `{}`)
+			if record.Status != execution.StatusSucceeded {
+				t.Fatalf("the caller %s: %s", record.Status, record.Error)
+			}
+			want := []string{"0.txt text/plain 6 file 0", "1.txt text/plain 6 file 1"}
+			wantBack := want
+			if call.back == "" {
+				// The caller is gone before the background run begins.
+				if err := files.DeleteExecution(binary.Scope{TenantID: record.TenantID, ExecutionID: record.ID}); err != nil {
+					t.Fatal(err)
+				}
+				if worked, err := setup.service.RunOnce(context.Background()); err != nil || !worked {
+					t.Fatalf("RunOnce() = %v, %v, want the background run", worked, err)
+				}
+			} else {
+				wantBack = []string{want[0], "own.txt text/plain 6 seen 0", want[1], "own.txt text/plain 6 " + call.back}
+			}
+			if !slices.Equal(inCall, want) {
+				t.Errorf("the called workflow reads %q, want %q", inCall, want)
+			}
+			if !slices.Equal(back, wantBack) {
+				t.Errorf("the caller goes on with %q, want %q", back, wantBack)
+			}
+			if held, err := files.Held(time.Now().Add(time.Hour)); err != nil || len(held) != 0 {
+				t.Errorf("still marked as without a run: %v, %v", held, err)
+			}
+		})
+	}
+}
+
+// A caller that runs again after a crash makes its files anew. The background run it
+// started with the first ones is still the one it asks for.
+func TestABackgroundCallWithNewFilesStartsNothingNew(t *testing.T) {
+	files, err := binary.NewFileStore(t.TempDir(), 1<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := newCompositionWithFiles(t, nil, files)
+	child := setup.activate(t, setup.tenant, subworkflow("Child", "stamped"))
+	started := map[string]bool{}
+	for _, text := range []string{"same", "same", "longer"} {
+		file, err := files.Put(binary.Scope{TenantID: setup.tenant.ID, ExecutionID: "exec_caller"}, "a.txt", "text/plain", strings.NewReader(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := setup.service.InvokeWorkflow(context.Background(), engine.ExecutionContext{ID: "exec_caller", TenantID: setup.tenant.ID, WorkflowID: "wf_caller"},
+			engine.WorkflowCall{WorkflowID: child, Detach: true, Key: "call/0/0", Items: []workflow.Item{{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": file}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		started[result.ExecutionID] = true
+	}
+	if len(started) != 2 {
+		t.Errorf("three calls, two of them the same, started %d runs, want 2", len(started))
 	}
 }
 

@@ -460,3 +460,47 @@ func TestAPayloadMovesToAnotherExecution(t *testing.T) {
 		t.Errorf("a second move = %v", err)
 	}
 }
+
+// Two executions can have one payload, and neither loses it with the other.
+func TestAPayloadIsSharedWithAnotherExecution(t *testing.T) {
+	store, err := binary.NewFileStore(t.TempDir(), 1<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := binary.Scope{TenantID: "acme", ExecutionID: "exec_1"}, binary.Scope{TenantID: "acme", ExecutionID: "exec_2"}
+	stored, err := store.Put(from, "a.txt", "text/plain", strings.NewReader("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Share(from, stored.ID, binary.Scope{TenantID: "globex", ExecutionID: "exec_2"}); err == nil {
+		t.Fatal("a payload was shared with another tenant")
+	}
+	for _, id := range []string{"../exec_1/" + stored.ID, "bin_unknown"} {
+		if err := store.Share(from, id, to); !errors.Is(err, binary.ErrNotFound) {
+			t.Errorf("sharing %q = %v, want not found", id, err)
+		}
+	}
+	for range 2 {
+		if err := store.Share(from, stored.ID, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(scope binary.Scope) string {
+		body, _, err := store.Get(scope, stored.ID)
+		if err != nil {
+			return err.Error()
+		}
+		defer func() { _ = body.Close() }()
+		text, _ := io.ReadAll(body)
+		return string(text)
+	}
+	if read(from) != "hello" || read(to) != "hello" {
+		t.Errorf("the two read %q and %q", read(from), read(to))
+	}
+	if err := store.DeleteExecution(from); err != nil {
+		t.Fatal(err)
+	}
+	if read(from) == "hello" || read(to) != "hello" {
+		t.Errorf("with the first execution deleted they read %q and %q", read(from), read(to))
+	}
+}
