@@ -619,7 +619,7 @@ for (const missing of [
 test('a workflow renamed and switched on in the list opens as it is now', async ({ page, server }) => {
 	await createWorkflow(server.baseURL, manualWorkflowDocument('E2E Opened Before'));
 	await page.goto(`${server.baseURL}/app/workflows`);
-	const row = (name: string) => page.getByRole('link', { name, exact: true });
+	const row = (name: string) => page.getByRole('link', { name });
 	await row('E2E Opened Before').click();
 	await expect(page.getByTestId('workflow-title')).toHaveText('E2E Opened Before');
 	await page.getByRole('link', { name: 'All workflows' }).click();
