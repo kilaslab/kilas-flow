@@ -365,6 +365,9 @@ func (store *RefreshingCredentialStore) refused(ctx context.Context, tenant Tena
 	if now, read := store.hold(ctx, tenant, credentialID); read == nil && !needsToken(now.record.Type, now.fields, time.Now().UTC()) {
 		return errSignInReplaced
 	}
+	if credentials.SignInEnded(err) && credentials.UsesConnect(held.record.Type, held.fields) {
+		return fmt.Errorf("%w: the sign-in of credential %q has run out or was taken back; open the credential and press Connect again", err, held.record.Name)
+	}
 	return err
 }
 

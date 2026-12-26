@@ -3020,9 +3020,8 @@ func (tool *workflowTool) Definition() ai.ToolDefinition {
 }
 
 // inDeclaredOrder sorts the required names the way the target declares its
-// fields, then the rest alphabetically. The $fromAI calls arrive in the order a
-// parameter map happened to be walked, which Go randomises, and the model
-// should be offered one schema from one run to the next.
+// fields, then the rest alphabetically: the model should be offered one schema
+// from one run to the next.
 func (tool *workflowTool) inDeclaredOrder(names []string) []string {
 	position := make(map[string]int, len(tool.declared))
 	for index, input := range tool.declared {

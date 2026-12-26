@@ -3,7 +3,9 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,8 +39,8 @@ var fromAITypes = map[string]bool{
 	"string": true, "number": true, "boolean": true, "json": true,
 }
 
-// ExtractFromAI walks a parameter tree and collects every $fromAI call in
-// document order. A repeated key keeps its last occurrence, so redefining a
+// ExtractFromAI walks a parameter tree and collects every $fromAI call, the
+// same way each time: maps in the order of their names, lists as written. A repeated key keeps its last occurrence, so redefining a
 // key refines rather than duplicates its schema property.
 func ExtractFromAI(parameters map[string]any) ([]FromAIArgument, error) {
 	var collected []FromAIArgument
@@ -89,11 +91,10 @@ func WholeFromAICall(template string) (FromAIArgument, bool) {
 // CheckFromAIConsistent refuses a key declared more than once in different
 // ways — another type, description or default.
 //
-// ExtractFromAI keeps one declaration per key, and which one depends on the
-// order a map is walked in, which Go randomises: a key that is a number in one
-// parameter and a string in another is offered to the model as either, and
-// checked as either, from one run to the next. Repeating one declaration
-// exactly is fine; that is how a value used twice is written.
+// ExtractFromAI keeps one declaration per key, and nothing the author sees says
+// which: a key that is a number in one parameter and a string in another would
+// be offered to the model as one of them. Repeating one declaration exactly is
+// fine; that is how a value used twice is written.
 func CheckFromAIConsistent(parameters map[string]any) error {
 	var collected []FromAIArgument
 	if err := collectFromAI(parameters, &collected); err != nil {
@@ -149,8 +150,11 @@ func collectFromAI(value any, collected *[]FromAIArgument) error {
 			*collected = append(*collected, call.Argument)
 		}
 	case map[string]any:
-		for _, nested := range typed {
-			if err := collectFromAI(nested, collected); err != nil {
+		// In the order of the names, because a map has none of its own: the
+		// tools stand first in what a provider caches of a prompt, and one
+		// that reads differently on each call is never found in the cache.
+		for _, key := range slices.Sorted(maps.Keys(typed)) {
+			if err := collectFromAI(typed[key], collected); err != nil {
 				return err
 			}
 		}
