@@ -13,7 +13,6 @@ const step = { id: 'manual', name: 'Manual Trigger', type: 'kilasflow.manual', t
 async function host(page: Page, server: { baseURL: string }, stub: { url(path: string): string; origin: string }, options: { ttl: number; skewMs?: number; failMints?: number[]; dead?: boolean }) {
 	const { id } = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Old host', nodes: [step], connections: [], settings: {} });
 	const log = { mints: 0, events: [] as any[] };
-	await page.route('**/old-sdk.js', (route) => route.fulfill({ contentType: 'text/javascript', body: sdk }));
 	await page.route('**/mint', async (route) => {
 		log.mints += 1;
 		if (options.failMints?.includes(log.mints)) return route.fulfill({ status: 503, body: 'away' });
@@ -23,17 +22,9 @@ async function host(page: Page, server: { baseURL: string }, stub: { url(path: s
 		if (options.dead) session.token = 'dead' + log.mints;
 		await route.fulfill({ json: session });
 	});
-	await page.route('**/old-host', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><body style="margin:0"><div id=c style="height:100vh"></div><script type=module>
-		import { mountWorkflowEditor } from '/old-sdk.js';
-		window.events = []; window.failed = 0;
-		const mint = () => fetch('/mint').then((r) => { if (!r.ok) throw new Error('away'); return r.json(); });
-		window.mint = mint;
-		window.editor = mountWorkflowEditor({ container: document.getElementById('c'), baseUrl: ${JSON.stringify(server.baseURL)}, session: await mint(), onEvent: async (event) => {
-			window.events.push(event);
-			if (event.type === 'session-expiring' || event.type === 'unauthorized') { try { window.editor.setSession(await mint()); } catch { window.failed++; } }
-		}});
-	</script>` }));
-	await page.goto(stub.url('/old-host'));
+	page.on('console', (message) => console.log('page:', message.text()));
+	page.on('pageerror', (error) => console.log('pageerror:', error.message));
+	await page.goto(`${stub.url('/old-host')}?server=${encodeURIComponent(server.baseURL)}`);
 	const frame = page.frameLocator('iframe');
 	return { id, log, frame, node: frame.locator('.svelte-flow__node[data-id="manual"]'), events: () => page.evaluate(() => (window as any).events.map((e: any) => e.type + (e.code ? ':' + e.code : ''))) };
 }
@@ -103,7 +94,7 @@ test('a CSV of 50 MB says that it is too large, and one of 15 MB is imported', a
 	await dialog.getByRole('button', { name: 'Upload' }).click();
 	await expect(dialog.getByRole('button', { name: 'Upload' })).toBeEnabled({ timeout: 60_000 });
 	note('csv50', await dialog.innerText());
-	await expect(dialog).toContainText('too large');
+	await expect(dialog).toContainText('This file is too large to import');
 	await dialog.locator('input[type=file]').setInputFiles('/tmp/15.csv');
 	await dialog.getByRole('button', { name: 'Upload' }).click();
 	await expect(dialog).toContainText('7500 rows imported', { timeout: 60_000 });

@@ -53,6 +53,16 @@ export async function startStub({ bindHost = '127.0.0.1' }: { bindHost?: string 
 				response.end(hostPage());
 				return;
 			}
+			if (url.pathname === '/old-sdk.js') {
+				response.writeHead(200, { 'content-type': 'text/javascript' });
+				response.end(readFileSync(new URL('../sweep/sdk010-browser.js', import.meta.url)));
+				return;
+			}
+			if (url.pathname === '/old-host') {
+				response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+				response.end(OLD_HOST);
+				return;
+			}
 			// A real RSS document, so the RSS Read node and the feed trigger
 			// run against the shape they meet in the world rather than the
 			// stub's JSON default.
@@ -179,3 +189,15 @@ frame.src = server + '/embed/' + (datastoreId ? 'datastores/' + encodeURICompone
 </body></html>
 `;
 }
+
+import { readFileSync } from 'node:fs';
+const OLD_HOST = `<!doctype html><body style="margin:0"><div id=c style="height:100vh"></div><script type=module>
+	import { mountWorkflowEditor } from '/old-sdk.js';
+	window.events = []; window.failed = 0;
+	const mint = () => fetch('/mint').then((r) => { if (!r.ok) throw new Error('away'); return r.json(); });
+	window.mint = mint;
+	window.editor = mountWorkflowEditor({ container: document.getElementById('c'), baseUrl: new URLSearchParams(location.search).get('server'), session: await mint(), onEvent: async (event) => {
+		window.events.push(event);
+		if (event.type === 'session-expiring' || event.type === 'unauthorized') { try { window.editor.setSession(await mint()); } catch { window.failed++; } }
+	}});
+</script>`;

@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 // Lab only: scenes that report and never gate.
 export default defineConfig({
 	testDir: '.',
-	testMatch: ['sweep/*.spec.ts', 'tests/embed*.spec.ts', 'tests/credential-form.spec.ts', 'tests/datastore*.spec.ts', 'tests/canvas*.spec.ts', 'tests/owner-setup.spec.ts', 'tests/epic-machinery.spec.ts', 'tests/i18n.spec.ts', 'tests/chat*.spec.ts', 'tests/editor*.spec.ts'],
+	testMatch: ['sweep/*.spec.ts', 'tests/embed-session-renewal.spec.ts', 'tests/datastore-grid.spec.ts'],
 	globalSetup: './global-setup.ts',
 	outputDir: './sweep/test-results',
 	reporter: [['line']],
