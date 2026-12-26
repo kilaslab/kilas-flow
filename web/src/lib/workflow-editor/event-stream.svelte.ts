@@ -91,6 +91,14 @@ export function waitsForMemory(event: ExecutionEvent): boolean {
 	return startsOver(event) && event.status === 'queued';
 }
 
+/**
+ * Which start over an event is, to tell one from the next. A server that restarts
+ * numbers its events from 1 again, so the number alone can be that of an earlier one.
+ */
+export function startOverKey(event: ExecutionEvent): string {
+	return `${event.id} ${event.at}`;
+}
+
 /** The events that still describe the run once it starts over. */
 export function beforeStartingOver(events: ExecutionEvent[]): ExecutionEvent[] {
 	return events.slice(0, events.findLastIndex((event) => event.type === 'execution.waiting') + 1);

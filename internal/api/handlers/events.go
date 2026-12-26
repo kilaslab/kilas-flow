@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
@@ -298,6 +299,14 @@ func (handler *Events) problem(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrUnavailable) {
 		return huma.ErrorWithHeaders(
 			unavailableProblem(ctx, "A workflow that listens for this event could not be read. Send the event again with the same eventId or Idempotency-Key.", err),
+			http.Header{"Retry-After": {strconv.Itoa(int(shutdown.RetryAfter / time.Second))}},
+		)
+	}
+	if database.Refused(err) {
+		// Workflows before this one may have started. Only the same key keeps them
+		// from starting again.
+		return huma.ErrorWithHeaders(
+			unavailableProblem(ctx, "The server could not store a run for every workflow that listens for this event. Send the event again with the same eventId or Idempotency-Key.", err),
 			http.Header{"Retry-After": {strconv.Itoa(int(shutdown.RetryAfter / time.Second))}},
 		)
 	}

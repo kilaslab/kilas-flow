@@ -247,6 +247,10 @@ func sqliteDSN(dsn string) (string, error) {
 	pragmas.Add("_pragma", "journal_mode(WAL)")
 	pragmas.Add("_pragma", "foreign_keys(1)")
 	pragmas.Add("_pragma", "busy_timeout(5000)")
+	// A transaction takes the write lock as it begins. One that read first and
+	// then wrote did not wait for another program's lock at all: SQLite gives up
+	// at once there, since what was read could be out of date by then.
+	pragmas.Add("_txlock", "immediate")
 	pragmas.Add("_pragma", "synchronous(NORMAL)")
 	// A large run grows the WAL to many MB, and SQLite then writes over it from
 	// the start. Its frames do not line up with the pages of the file, so each
