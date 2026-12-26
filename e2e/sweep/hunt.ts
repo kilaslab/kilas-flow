@@ -157,8 +157,8 @@ export function diff(a: string, b: string): string {
 }
 
 export function scene(name: string, action: (h: Hunt) => Promise<void>) {
-	test(name, async ({ page, server, stub }) => {
-		const h = new Hunt(page, name, server, stub);
+	test(name, async ({ page, server, stub, browserName }) => {
+		const h = new Hunt(page, browserName === 'chromium' ? name : `${name}-${browserName}`, server, stub);
 		await page.addInitScript(() => {
 			try {
 				localStorage.setItem('kilasflow.whatsnew', 'x');
