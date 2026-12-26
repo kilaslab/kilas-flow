@@ -1,8 +1,0 @@
-strips: A newer revision (2) was saved elsewhere while you were editing. Reload theirs Keep mine |  
-   ERR HTTP 409 PUT /api/v1/workflows/wf_01a2b2c6-bc50-7d56-9080-4880f36ef101
-   ERR error: Failed to load resource: the server responded with a status of 409 (Conflict)
-strips: This workflow changed elsewhere while you were editing. Reload theirs Save mine anyway
-stored https://example.com/mine Last; canvas says          Last          ; url https://example.com/mine
-ok   the canvas stays as it was after keeping mine
-strips left:   / 
-errors: 2

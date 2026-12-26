@@ -1,0 +1,14 @@
+STOPPED locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="m"]')
+    - locator resolved to <div data-id="m" tabindex="0" role="group" aria-label="Manual Trigger" aria-roledescription="node" aria-describedby="kf-node-description-m svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan">…</div>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div class="flex-1 px-2 py-2">…</div> from <aside class="hidden border-r border-sidebar-border bg-sidebar lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">…</aside> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    - waiting fo
+errors: 0

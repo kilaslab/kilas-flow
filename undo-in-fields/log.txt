@@ -1,6 +1,0 @@
-ok   browser undo in a field and the document agree: {"shown":"https://example.com/a/one/tw","saved":"https://example.com/a/one/tw"}
-ok   toolbar undo to the start: https://example.com/a
-ok   open field follows undo: https://example.com/a
-ok   open field follows redo: https://example.com/zzz
-after quick undo and typing: https://example.com/zzzW saved https://example.com/zzzW
-errors: 0

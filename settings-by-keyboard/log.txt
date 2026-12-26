@@ -1,0 +1,7 @@
+ok   both are stored: {"executionTimeout":90,"timezone":"Asia/Jakarta"}
+-5: refused "Enter a number of seconds above zero." 
+0: refused "Enter a number of seconds above zero." 
+1.5: {"executionTimeout":1.5,"timezone":"Asia/Jakarta"} 
+1e3: {"executionTimeout":1000,"timezone":"Asia/Jakarta"} 
+99999999999: {"executionTimeout":99999999999,"timezone":"Asia/Jakarta"} 
+errors: 0

@@ -1,6 +1,0 @@
-moved on screen by 100
-ok   arrow keys on a box selection are saved: {"screen":100,"enabled":true,"before":{"x":800,"y":0},"after":{"x":800,"y":100}}
-ok   dragging the selection box is saved: [{"x":800,"y":100},{"x":746,"y":154}]
-ok   delete on a box selection: ["Manual Trigger","Call API","Route","Alpha","Sticky Note"]
-ok   undo brings both back: ["Manual Trigger","Call API","Route","Alpha","Beta","Gamma","Sticky Note"]
-errors: 0

@@ -1,0 +1,38 @@
+browser firefox 162.0.1
+browser webkit 27.2
+ok   typed: Dear {{ $json.name }}!
+undo gives Dear {{ $json.name }}
+--- expression
+ok   moved and wired: [{"x":240,"y":108},2]
+ok   undo
+--- drag, wire, undo
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2cf-df42-7634-bf50-9c8e03a1cd3e/run
+ok   typed: Dear {{ $json.name }}!
+undo gives Dear {{ $json.name }}
+--- expression
+ok   moved and wired: [{"x":240,"y":108},2]
+ok   undo
+--- drag, wire, undo
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2cf-e6e1-7a55-95cf-08e4d39b6422/run
+   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+
+--- run and node view
+steps Manual Trigger,Mail,Code
+--- picker, copy, paste
+--- /executions
+--- /credentials
+
+--- /datastores
+--- run and node view
+   ERR warning: Measure loop restarted more than 5 times
+--- /settings
+--- /schedules
+errors: 1
+steps Manual Trigger,Mail,Code
+--- picker, copy, paste
+--- /executions
+--- /credentials
+--- /datastores
+--- /settings
+--- /schedules
+errors: 3

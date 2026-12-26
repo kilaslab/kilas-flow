@@ -1,20 +1,60 @@
 
-Running 16 tests using 3 workers, shard 2 of 8
+Running 31 tests using 3 workers, shard 2 of 5
 
-[1/16] tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
-[2/16] tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[3/16] tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
-[4/16] tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
-[5/16] tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
-[6/16] tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
-[7/16] tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
-[8/16] tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
-[9/16] tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
-[10/16] tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
-[11/16] tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
-[12/16] tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
-[13/16] tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
-[14/16] tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
-[15/16] tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
-[16/16] tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
-  16 passed (13.9s)
+[1/31] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+[2/31] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
+[3/31] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
+[4/31] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
+[5/31] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
+[6/31] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
+[7/31] [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now
+[8/31] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[9/31] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[10/31] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[11/31] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[12/31] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[13/31] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[14/31] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[15/31] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+[16/31] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[17/31] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[18/31] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[19/31] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[20/31] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[21/31] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+  1) [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now 
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: 'E2E Opened Before', exact: true })
+
+
+      621 | 	await page.goto(`${server.baseURL}/app/workflows`);
+      622 | 	const row = (name: string) => page.getByRole('link', { name, exact: true });
+    > 623 | 	await row('E2E Opened Before').click();
+          | 	                               ^
+      624 | 	await expect(page.getByTestId('workflow-title')).toHaveText('E2E Opened Before');
+      625 | 	await page.getByRole('link', { name: 'All workflows' }).click();
+      626 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/dashboard-lists.spec.ts:623:33
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-dashboard-lists-a-wo-3564b-the-list-opens-as-it-is-now-chromium/attachments/kilasflow-server-log-549b915a1994afe469eda3ba60e70b28c87dac5d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-dashboard-lists-a-wo-3564b-the-list-opens-as-it-is-now-chromium/error-context.md
+
+
+[22/31] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[23/31] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[24/31] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[25/31] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[26/31] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[27/31] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[28/31] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[29/31] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[30/31] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[31/31] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+  1 failed
+    [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now 
+  30 passed (24.2s)

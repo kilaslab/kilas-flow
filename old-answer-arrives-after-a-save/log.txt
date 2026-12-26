@@ -1,5 +1,0 @@
-a read was started: true
-stored: https://example.com/saved
-ok   the saved edit is still on the canvas: https://example.com/saved
-ok   the next save is not refused
-errors: 0

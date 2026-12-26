@@ -1,0 +1,15 @@
+7 things to drag: a b 1.05 | daftar | 0 | id 12345678901234568 | kosong null | nama Ánh | x'y k
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json[\"a b\"] }}"}}]}
+--- drag 0
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json.daftar }}"}}]}
+--- drag 1
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json.daftar[0] }}"}}]}
+--- drag 2
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json.daftar[0].id }}"}}]}
+--- drag 3
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json.kosong }}"}}]}
+--- drag 4
+   {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal {{ $json.nama }}"}}]}
+--- drag 5
+left: {"assignments":[{"id":"1","name":"x","type":"string","value":{"mode":"expression","value":"awal "}}]}
+errors: 0
