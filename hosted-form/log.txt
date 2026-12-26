@@ -1,5 +1,0 @@
-ok   one run from a double click on Submit: ["succeeded"]
-{"$schema":"http://127.0.0.1:29941/api/schemas/ExecutionResource.json","id":"exec_01a2b2cf-6078-718b-baf5-e1328425ffed","workflowId":"wf_01a2b2cf-5f0c-748e-9e06-2f85f1e801f4","workflowVersionId":"wfv_01a2b2cf-5f0c-7824-923e-8b42f65a97ca","status":"succeeded","trigger":"webhook","triggerNodeId":"f","input":{"Catatan “panjang” 🚀":"baris satu\r\nbaris dua","Email":"a+b@contoh.id","Kota":"Sleman, DIY","Nama":"  Ánh “x” <b>🚀</b> ","Tanggal":"2026-12-29","Umur":"1.05","formMode":"production","submittedAt":"2026-12-26T14:44:24Z"},"output":{"w":[[{"json":{"Catatan “panjang” 🚀":"baris satu\r\nbaris dua","Email":"a+b@contoh.id","Kota":"Sleman, DIY","Nama":"  Ánh “x” <b>🚀</b> ","Tanggal":"2026-12-29","Umur":"1.05","formMode":"production","submittedAt":"2026-12-26T14:44:24Z"},"pairedItem":{"sourceNodeId":"f","runIndex":0,"itemIndex":0,"from":[{"nodeId":"f","port":"main","output":0,"run":0,"index
-ok   no sideways scroll at 375
-ok   no sideways scroll at 820
-errors: 0

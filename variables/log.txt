@@ -1,7 +1,10 @@
-STOPPED locator.fill: Timeout 10000ms exceeded.
-Call log:
-  - waiting for getByLabel('Key', { exact: true })
-
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/l-more.spec.ts:120:13
-    at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hunt.ts:170:4
-errors: 0
+NAMA=satu: [{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+1X=x: [{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+a b=x: [{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+EMOJI=🚀 “kutip” \ {{ $json.x }}: [{"id":"var_01a2b2d3-c17b-79a5-89eb-fe078ece9ec9","key":"EMOJI","value":"🚀 “kutip” \\ {{ $json.x }}","createdAt":"2026-12-26T14:49:11.803632887Z","updatedAt":"2026-12-26T14:49:11.803632887Z"},{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+   ERR HTTP 409 POST /api/v1/variables
+   ERR error: Failed to load resource: the server responded with a status of 409 (Conflict)
+NAMA=dua: [{"id":"var_01a2b2d3-c17b-79a5-89eb-fe078ece9ec9","key":"EMOJI","value":"🚀 “kutip” \\ {{ $json.x }}","createdAt":"2026-12-26T14:49:11.803632887Z","updatedAt":"2026-12-26T14:49:11.803632887Z"},{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+KOSONG=: [{"id":"var_01a2b2d3-c17b-79a5-89eb-fe078ece9ec9","key":"EMOJI","value":"🚀 “kutip” \\ {{ $json.x }}","createdAt":"2026-12-26T14:49:11.803632887Z","updatedAt":"2026-12-26T14:49:11.803632887Z"},{"id":"var_01a2b2d3-c5e8-7ed6-9aef-3bd1ee0eeda7","key":"KOSONG","value":"","createdAt":"2026-12-26T14:49:12.936972919Z","updatedAt":"2026-12-26T14:49:12.936972919Z"},{"id":"var_01a2b2d3-ba00-7d48-97da-d13a6c122d51","key":"NAMA","value":"satu","createdAt":"2026-12-26T14:49:09.8888712Z","updatedAt":"2026-12-26T14:49:09.8888712Z"}] | said 
+ok   no sideways scroll on a phone
+errors: 2

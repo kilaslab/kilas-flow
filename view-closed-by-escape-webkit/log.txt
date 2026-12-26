@@ -1,0 +1,34 @@
+   ERR warning: Measure loop restarted more than 5 times
+open {"view":1,"viewState":"open","overlay":1,"inspector":-1,"picker":0,"focus":"<button type=\"button\" data-testid=\"node-view-run-step\" class=\"inline-flex h-7 items-center gap-1 rounded-md bg-primary p"}
+  +30 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +150 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +300 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +600 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+after n {"view":0,"overlay":0,"inspector":-1,"picker":1,"focus":"<input id=\"node-picker-search\" class=\"focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-fo"}
+ok   n opens the picker
+open {"view":1,"viewState":"open","overlay":1,"inspector":-1,"picker":0,"focus":"<button type=\"button\" data-testid=\"node-view-run-step\" class=\"inline-flex h-7 items-center gap-1 rounded-md bg-primary p"}
+  +30 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +150 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +300 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +600 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+after n {"view":0,"overlay":0,"inspector":-1,"picker":1,"focus":"<input id=\"node-picker-search\" class=\"focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-fo"}
+ok   n opens the picker
+   ERR warning: Measure loop restarted more than 5 times
+open {"view":1,"viewState":"open","overlay":1,"inspector":-1,"picker":0,"focus":"<button type=\"button\" data-testid=\"node-view-run-step\" class=\"inline-flex h-7 items-center gap-1 rounded-md bg-primary p"}
+  +30 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +150 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +300 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +600 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+after n {"view":0,"overlay":0,"inspector":-1,"picker":1,"focus":"<input id=\"node-picker-search\" class=\"focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-fo"}
+ok   n opens the picker
+open {"view":1,"viewState":"open","overlay":1,"inspector":-1,"picker":0,"focus":"<button type=\"button\" data-testid=\"node-view-run-step\" class=\"inline-flex h-7 items-center gap-1 rounded-md bg-primary p"}
+  +30 {"view":1,"viewState":"closed","overlay":1,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +150 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +300 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+  +600 {"view":0,"overlay":0,"inspector":-1,"picker":0,"focus":"<div data-id=\"c\" class=\"svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected\" ta"}
+after n {"view":0,"overlay":0,"inspector":-1,"picker":1,"focus":"<input id=\"node-picker-search\" class=\"focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-fo"}
+ok   n opens the picker
+   ERR warning: Measure loop restarted more than 5 times
+ok   n right after Escape: {"view":0,"overlay":0,"inspector":-1,"picker":1,"focus":"<input id=\"node-picker-search\" class=\"focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-fo"}
+steps Manual Trigger,Code,Set
+errors: 3

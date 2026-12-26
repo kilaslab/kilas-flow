@@ -1,34 +1,16 @@
 
-Running 30 tests using 3 workers, shard 3 of 5
+Running 12 tests using 3 workers, shard 3 of 3
 
-[1/30] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
-[2/30] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
-[3/30] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
-[4/30] [chromium] › tests/embed-chat.spec.ts:84:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
-[5/30] [chromium] › tests/embed-chat.spec.ts:104:1 › Reset session tells the host that the waiting run ended
-[6/30] [chromium] › tests/embed-chat.spec.ts:118:1 › with no actor in the session the question is refused, and the chat says what the host has to do
-[7/30] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
-[8/30] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
-[9/30] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
-[10/30] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
-[11/30] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
-[12/30] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
-[13/30] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
-[14/30] [chromium] › tests/expression-typing.spec.ts:69:1 › = in an empty Set value opens an empty expression, and the row names its type in full
-[15/30] [chromium] › tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
-[16/30] [chromium] › tests/fields-not-json.spec.ts:88:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
-[17/30] [chromium] › tests/fields-not-json.spec.ts:108:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
-[18/30] [chromium] › tests/fields-not-json.spec.ts:123:3 › English, 1440 px › a whole list can be an expression, and its text survives the switch
-[19/30] [chromium] › tests/fields-not-json.spec.ts:149:3 › English, 1440 px › a row that is removed leaves the others and the keyboard where they are
-[20/30] [chromium] › tests/fields-not-json.spec.ts:166:3 › English, 1440 px › emptying the only name keeps its field, and removing one keeps the keyboard
-[21/30] [chromium] › tests/fields-not-json.spec.ts:194:3 › English, 1440 px › Escape closes an open list, not the panel it is in
-[22/30] [chromium] › tests/fields-not-json.spec.ts:210:3 › English, 1440 px › an output parser is a list of fields
-[23/30] [chromium] › tests/fields-not-json.spec.ts:252:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
-[24/30] [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
-[25/30] [chromium] › tests/fields-not-json.spec.ts:88:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
-[26/30] [chromium] › tests/fields-not-json.spec.ts:108:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
-[27/30] [chromium] › tests/fields-not-json.spec.ts:123:3 › Indonesian, 390 px › a whole list can be an expression, and its text survives the switch
-[28/30] [chromium] › tests/fields-not-json.spec.ts:149:3 › Indonesian, 390 px › a row that is removed leaves the others and the keyboard where they are
-[29/30] [chromium] › tests/fields-not-json.spec.ts:166:3 › Indonesian, 390 px › emptying the only name keeps its field, and removing one keeps the keyboard
-[30/30] [chromium] › tests/fields-not-json.spec.ts:194:3 › Indonesian, 390 px › Escape closes an open list, not the panel it is in
-  30 passed (28.4s)
+[1/12] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+[2/12] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[3/12] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[4/12] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[5/12] [chromium] › tests/overlays.spec.ts:129:1 › a double click on a button that opens a dialog leaves it open
+[6/12] [chromium] › tests/typing-in-fields.spec.ts:39:1 › Backspace held down empties a field and stops there
+[7/12] [chromium] › tests/typing-in-fields.spec.ts:62:1 › Delete on a button of the panel or of a window over the canvas leaves the step
+[8/12] [chromium] › tests/typing-in-fields.spec.ts:91:1 › a number typed into a row or a number field is stored as it was typed
+[9/12] [firefox] › sweep/hunt.ts:160:2 › everyday
+[10/12] [firefox] › sweep/hunt.ts:160:2 › view-closed-by-escape
+[11/12] [webkit] › sweep/hunt.ts:160:2 › everyday
+[12/12] [webkit] › sweep/hunt.ts:160:2 › view-closed-by-escape
+  12 passed (43.8s)
