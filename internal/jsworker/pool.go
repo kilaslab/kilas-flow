@@ -747,6 +747,14 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 				return failed(protocolViolation("results larger than the %d-byte output cap", job.Limits.MaxOutputBytes))
 			}
 			pipe.close()
+			runErr := m.Error.Decode()
+			if runErr != nil && ctx.Err() != nil {
+				// A cancelled run's requests end too, and the script may hear of
+				// that before its worker is stopped. The error it makes of it is
+				// not its own.
+				w.healthy = false
+				return jsrun.Result{}, context.Cause(ctx)
+			}
 			executed, err := outputsOf(m, blob)
 			if err != nil {
 				return failed(err)
@@ -771,7 +779,6 @@ func (pool *Pool) run(ctx context.Context, w *worker, job jsrun.Job, program *js
 			for _, giveBack := range append(borrowed, handBack) {
 				giveBack()
 			}
-			runErr := m.Error.Decode()
 			result, err := job.Finish(ctx, executed, runErr)
 			// A heap that hit its ceiling, an engine that faulted or a result
 			// that did not add up starts the next job in a fresh process.

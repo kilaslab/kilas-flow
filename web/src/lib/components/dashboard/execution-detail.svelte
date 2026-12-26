@@ -26,7 +26,7 @@
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { executionEvents, isTerminalStatus, latestExecutionStatus, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus, startOverKey, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -169,7 +169,7 @@
 	const startedOver = $derived(live.events.findLast(startsOver));
 	const forMemory = $derived(startedOver && waitsForMemory(startedOver) && status === 'queued');
 	// The trace that was fetched still has what the run did before that.
-	const startedOverAt = $derived(startedOver?.id);
+	const startedOverAt = $derived(startedOver && startOverKey(startedOver));
 	$effect(() => {
 		if (startedOverAt !== undefined) untrack(() => void execution.refetch());
 	});

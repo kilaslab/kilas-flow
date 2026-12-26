@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
@@ -227,6 +229,23 @@ func TestAPublishTheDatabaseDidNotAnswerForSaysWhenToRetry(t *testing.T) {
 		publisher.fails = nil
 		if recorder := callWithHeaders(t, server, keys["acme"], headers, event); recorder.Code != http.StatusAccepted {
 			t.Errorf("%s: the retry = %d %s, want 202", name, recorder.Code, recorder.Body)
+		}
+	}
+}
+
+// One event can start several workflows. When the database stores the run of the first
+// and refuses the second, only the same key keeps a repeat from starting the first again.
+func TestAPublishTheDatabaseRefusedAsksForTheSameKey(t *testing.T) {
+	publisher := &recordingPublisher{fails: fmt.Errorf("store the run: %w", &pgconn.PgError{Code: "53100", Message: "could not extend file"})}
+	server, keys := newAuthenticatedAPIWith(t, func(deps *api.Deps) {
+		wireHostEvents(t, deps, publisher)
+	}, "acme")
+	for name, headers := range map[string]map[string]string{"with a key": {"Idempotency-Key": "publish-1"}, "without one": nil} {
+		recorder := callWithHeaders(t, server, keys["acme"], headers, map[string]any{"type": "message.received"})
+		body := recorder.Body.String()
+		if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") != "5" ||
+			!strings.Contains(body, "with the same eventId or Idempotency-Key") || strings.Contains(body, "extend file") {
+			t.Errorf("%s: %d, Retry-After %q, %s, want 503 that asks for the same key", name, recorder.Code, recorder.Header().Get("Retry-After"), body)
 		}
 	}
 }

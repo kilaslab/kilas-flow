@@ -2,12 +2,16 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
 )
@@ -171,5 +175,61 @@ func TestTheWALIsCutBackAfterALargeWrite(t *testing.T) {
 	}
 	if size := write("INSERT INTO texts VALUES ('small')"); size > 8<<20 {
 		t.Errorf("the WAL still has %d bytes once it was started over", size)
+	}
+}
+
+// A transaction that reads before it writes waits for another program's write
+// lock as any write does. It used to fail at once.
+func TestATransactionWaitsForAnotherProgramsWrite(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "kilasflow.db")
+	open := func() *DB {
+		db, err := Open(context.Background(), config.Database{Driver: "sqlite", DSN: path}, discardLogger())
+		if err != nil {
+			t.Fatalf("Open() error = %v", err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		return db
+	}
+	ours, other := open(), open()
+	if err := ours.Exec("CREATE TABLE counts (n INTEGER); INSERT INTO counts VALUES (1)").Error; err != nil {
+		t.Fatal(err)
+	}
+	add := func() error {
+		return ours.Transaction(func(tx *gorm.DB) error {
+			var n int
+			if err := tx.Raw("SELECT n FROM counts").Scan(&n).Error; err != nil {
+				return err
+			}
+			return tx.Exec("UPDATE counts SET n = ?", n+1).Error
+		})
+	}
+	lock := other.Begin()
+	if err := lock.Exec("UPDATE counts SET n = 5").Error; err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(300*time.Millisecond, func() { lock.Commit() })
+	if err := add(); err != nil {
+		t.Fatalf("the transaction ended with %v, want it to wait", err)
+	}
+	var n int
+	if err := ours.Raw("SELECT n FROM counts").Scan(&n).Error; err != nil || n != 6 {
+		t.Errorf("n = %d, %v; want 6, one more than the other program wrote", n, err)
+	}
+
+	// One that waits too long is known for what it is.
+	if err := ours.Exec("PRAGMA busy_timeout = 20").Error; err != nil {
+		t.Fatal(err)
+	}
+	lock = other.Begin()
+	defer lock.Rollback()
+	if err := lock.Exec("UPDATE counts SET n = 5").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := add(); !Locked(fmt.Errorf("add: %w", err)) {
+		t.Errorf("error = %v, want one known as a lock", err)
+	}
+	if err := ours.Exec("no such statement").Error; err == nil || Locked(err) {
+		t.Errorf("a syntax error (%v) was taken for a lock", err)
 	}
 }
