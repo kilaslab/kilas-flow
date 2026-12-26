@@ -62,7 +62,7 @@ with **Convert to File**:
 
 - **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
   every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
-  sheet is read.
+  sheet is read. A CSV file that is not UTF-8 is read as Windows-1252, Excel's plain CSV.
 - **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
   to extract.
 
