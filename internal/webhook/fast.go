@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
@@ -200,12 +201,12 @@ func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, bindi
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
 	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable) ||
-		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored) || errors.Is(err, context.DeadlineExceeded)
+		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored) || errors.Is(err, context.DeadlineExceeded) || database.Refused(err)
 }
 
 // unexpected reports a refusal that whoever runs the server should hear of.
 func unexpected(err error) bool {
-	return !notStarted(err) || errors.Is(err, repository.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded)
+	return !notStarted(err) || errors.Is(err, repository.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded) || database.Refused(err)
 }
 
 // errRouteChanged is a request that found its endpoint by a route another
@@ -226,7 +227,7 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 		problem(w, http.StatusServiceUnavailable, "The workflow could not be read. Nothing was run. Try again.")
 		return
 	}
-	if errors.Is(err, engine.ErrNotStored) {
+	if errors.Is(err, engine.ErrNotStored) || database.Refused(err) {
 		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusServiceUnavailable, "The run could not be stored. Nothing was changed. Try again.")
 		return

@@ -48,3 +48,8 @@ func Locked(err error) bool {
 	var sqlite interface{ Code() int }
 	return errors.As(err, &sqlite) && slices.Contains([]int{5, 6}, sqlite.Code()&0xff)
 }
+
+// Refused reports whether the database answered that it did not write, because
+// its disk is full or another program holds its lock. Nothing of the statement or
+// its transaction is stored then, and the same write succeeds later.
+func Refused(err error) bool { return OutOfSpace(err) || Locked(err) }

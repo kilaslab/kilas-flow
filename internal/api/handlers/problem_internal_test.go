@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // A database that goes away in the middle of an insert is no fault of the row.
@@ -26,24 +27,31 @@ func TestALostConnectionIsNotTheCallersMistake(t *testing.T) {
 	}
 }
 
-// lockedDatabase is the SQLite driver's error for a database that another
-// program is writing to.
-type lockedDatabase struct{ error }
+// sqliteError is an error of the SQLite driver.
+type sqliteError struct {
+	error
+	code int
+}
 
-func (lockedDatabase) Code() int { return 5 }
+func (err sqliteError) Code() int { return err.code }
 
-// A database that another program has locked is asked for again, and is no fault
-// of the server or of the row.
-func TestALockedDatabaseAsksForTheRequestAgain(t *testing.T) {
-	cause := fmt.Errorf("store: %w", lockedDatabase{errors.New("database is locked (5) (SQLITE_BUSY)")})
-	for name, err := range map[string]error{
-		"any handler": serverProblem(t.Context(), "workflow operation failed", cause),
-		"data store":  (&Datastores{}).problem(t.Context(), cause),
+// A database that another program has locked, or whose disk is full, is asked
+// for again, and is no fault of the server or of the row.
+func TestADatabaseThatDoesNotWriteAsksForTheRequestAgain(t *testing.T) {
+	for _, cause := range []error{
+		sqliteError{errors.New("database is locked (5) (SQLITE_BUSY)"), 5},
+		sqliteError{errors.New("database or disk is full (13)"), 13},
+		&pgconn.PgError{Code: "53100", Message: "could not extend file"},
 	} {
-		var answer huma.StatusError
-		var headers huma.HeadersError
-		if !errors.As(err, &answer) || answer.GetStatus() != 503 || !errors.As(err, &headers) || headers.GetHeaders().Get("Retry-After") == "" {
-			t.Errorf("%s answers %v, want 503 with Retry-After", name, err)
+		for name, err := range map[string]error{
+			"any handler": serverProblem(t.Context(), "workflow operation failed", fmt.Errorf("store: %w", cause)),
+			"data store":  (&Datastores{}).problem(t.Context(), fmt.Errorf("store: %w", cause)),
+		} {
+			var answer huma.StatusError
+			var headers huma.HeadersError
+			if !errors.As(err, &answer) || answer.GetStatus() != 503 || !errors.As(err, &headers) || headers.GetHeaders().Get("Retry-After") == "" {
+				t.Errorf("%v: %s answers %v, want 503 with Retry-After", cause, name, err)
+			}
 		}
 	}
 }
