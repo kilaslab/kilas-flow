@@ -1616,7 +1616,7 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 // still owes the items after the one that waited and holds what the items
 // before it produced; partial carries both, and without it they would vanish
 // from the run silently. Nil for a node that runs its items as one invocation.
-func suspendWithCheckpoint(suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
+func suspendWithCheckpoint(ctx context.Context, suspended *SuspendError, node workflow.IRNode, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(node.ID, suspended.Mode, input, attempt, state, request)
 	checkpoint.StaticData = request.StaticData.carried()
 	checkpoint.Partial = partial
@@ -1632,6 +1632,10 @@ func suspendWithCheckpoint(suspended *SuspendError, node workflow.IRNode, input 
 	if err := state.memory.pause(&checkpoint); err != nil {
 		state.record(NodeRun{NodeID: node.ID, Input: input, Error: err, Attempt: attempt, ErrorCode: "node.failed"}, request)
 		return nil, nodeFailure(node, err)
+	}
+	// Turned away above, the run may start again. From here on it is kept as it is.
+	if err := request.Effects(ctx); err != nil {
+		return nil, err
 	}
 	raw, err := marshalCheckpoint(checkpoint)
 	if err != nil {
@@ -2092,7 +2096,7 @@ func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, re
 		return nil, err
 	}
 	if suspended != nil {
-		return suspendWithCheckpoint(suspended, node, input, attempt, state, request, nil, capture)
+		return suspendWithCheckpoint(ctx, suspended, node, input, attempt, state, request, nil, capture)
 	}
 	if cause != nil {
 		// A whole-batch node that ran its items one at a time and says which
@@ -2403,7 +2407,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					partial.Error = firstCause.Error()
 				}
 			}
-			return suspendWithCheckpoint(suspended, node, itemInput, attempt, state, request, partial, capture)
+			return suspendWithCheckpoint(ctx, suspended, node, itemInput, attempt, state, request, partial, capture)
 		}
 		// Every try but the last left a row of its own.
 		capture.retried += max(attempt, 1) - 1

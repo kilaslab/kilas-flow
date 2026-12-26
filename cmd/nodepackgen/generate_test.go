@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -383,5 +384,156 @@ func TestTheReportSaysTheWholeCommand(t *testing.T) {
 	rendered = renderReport(&report{Source: "spec.json", Manifest: "m.json", Out: "pack.json"})
 	if want := "\nnodepackgen -spec spec.json -manifest m.json -out pack.json\n"; !strings.Contains(rendered, want) {
 		t.Errorf("report = %s\nwant it to hold %s", rendered, want)
+	}
+}
+
+// generated runs a document of its own through the generator.
+func generated(t *testing.T, raw string) (*nodepack.Pack, *report, error) {
+	t.Helper()
+	var doc document
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatalf("parse document error = %v", err)
+	}
+	return generate(&doc, "spec.json", []byte(raw), manifest{
+		Type: "pack.shared", Version: workflow.V(1), DisplayName: "Shared", Category: "Test",
+	})
+}
+
+func findParameter(t *testing.T, pack *nodepack.Pack, key string) nodepack.Parameter {
+	t.Helper()
+	for _, parameter := range pack.Parameters {
+		if parameter.Key == key {
+			return parameter
+		}
+	}
+	t.Fatalf("the pack has no parameter %q: %#v", key, pack.Parameters)
+	return nodepack.Parameter{}
+}
+
+func sendsOf(t *testing.T, pack *nodepack.Pack, operation string) []routing.Send {
+	t.Helper()
+	for _, resource := range pack.Resources {
+		for _, one := range resource.Operations {
+			if one.Name == operation {
+				return one.Sends
+			}
+		}
+	}
+	t.Fatalf("the pack has no operation %q", operation)
+	return nil
+}
+
+// Parameters may be declared once for a path, and parameters and bodies once
+// for the whole document. An operation without them asked for an address with
+// "{id}" in it.
+func TestSharedAndReferencedParametersReachTheOperation(t *testing.T) {
+	pack, report, err := generated(t, `{
+		"openapi": "3.0.3", "info": {"title": "S", "version": "1"}, "servers": [{"url": "https://api.test"}],
+		"components": {
+			"parameters": {"Page": {"name": "page", "in": "query", "schema": {"type": "integer"}}},
+			"requestBodies": {"Note": {"content": {"application/json": {"schema": {
+				"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}, "id": {"type": "string"}}}}}}}
+		},
+		"paths": {"/notes/{id}": {
+			"parameters": [
+				{"name": "id", "in": "path", "required": true, "description": "shared", "schema": {"type": "string"}},
+				{"$ref": "#/components/parameters/Page"}
+			],
+			"get": {"operationId": "getNote", "tags": ["notes"],
+				"parameters": [{"name": "id", "in": "path", "required": true, "description": "its own", "schema": {"type": "string"}}]},
+			"put": {"operationId": "putNote", "tags": ["notes"], "requestBody": {"$ref": "#/components/requestBodies/Note"}}
+		}}
+	}`)
+	if err != nil {
+		t.Fatalf("generate() error = %v", err)
+	}
+	if len(report.Skipped) != 0 {
+		t.Fatalf("skipped = %q, want nothing left out", report.Skipped)
+	}
+	want := []routing.Send{{From: "id", Type: "path", Property: "id"}, {From: "page", Type: "query", Property: "page"}}
+	if got := sendsOf(t, pack, "Get Note"); !reflect.DeepEqual(got, want) {
+		t.Errorf("Get Note sends %#v, want %#v", got, want)
+	}
+	want = append(want, routing.Send{From: "id", Type: "body", Property: "id"}, routing.Send{From: "title", Type: "body", Property: "title"})
+	if got := sendsOf(t, pack, "Put Note"); !reflect.DeepEqual(got, want) {
+		t.Errorf("Put Note sends %#v, want %#v", got, want)
+	}
+	// Put Note takes "id" in its address and, not required, in its body.
+	id := findParameter(t, pack, "id")
+	if !id.Required {
+		t.Error("id is not required, and the address has no value without it")
+	}
+	if id.Description != "its own" {
+		t.Errorf("id says %q, want the operation's own words before the path's", id.Description)
+	}
+}
+
+func TestAnOperationWhoseAddressCannotBeFilledIsLeftOut(t *testing.T) {
+	pack, report, err := generated(t, `{
+		"openapi": "3.0.3", "info": {"title": "S", "version": "1"}, "servers": [{"url": "https://api.test"}],
+		"paths": {
+			"/notes": {"get": {"operationId": "listNotes", "tags": ["notes"]}},
+			"/notes/{id}": {"get": {"operationId": "getNote", "tags": ["notes"]}},
+			"/tags/{id}": {"get": {"operationId": "getTag", "tags": ["notes"], "parameters": [{"$ref": "#/components/parameters/Gone"}]}}
+		}
+	}`)
+	if err != nil {
+		t.Fatalf("generate() error = %v", err)
+	}
+	if len(pack.Resources) != 1 || len(pack.Resources[0].Operations) != 1 {
+		t.Fatalf("resources = %#v, want List Notes alone", pack.Resources)
+	}
+	joined := strings.Join(report.Skipped, "\n")
+	for _, want := range []string{"GET /notes/{id}: the address has {id}", `GET /tags/{id}: parameter reference "#/components/parameters/Gone"`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("skipped = %q, want a line with %q", joined, want)
+		}
+	}
+}
+
+// A node keeps "resource" and "operation" for its own pickers, and a dot is
+// part of a name of the document.
+func TestNamesTheNodeKeepsAndNamesWithADot(t *testing.T) {
+	pack, report, err := generated(t, `{
+		"openapi": "3.0.3", "info": {"title": "S", "version": "1"},
+		"servers": [{"url": "https://{region}.api.test", "variables": {"region": {"default": "eu"}}}],
+		"paths": {"/logs": {"post": {"operationId": "addLog", "tags": ["logs"],
+			"parameters": [{"name": "filter.from", "in": "query", "schema": {"type": "string"}}],
+			"requestBody": {"content": {"application/json": {"schema": {"type": "object", "required": ["operation"], "properties": {
+				"operation": {"type": "string"}, "resource": {"type": "string"}}}}}}}}}
+	}`)
+	if err != nil {
+		t.Fatalf("generate() error = %v", err)
+	}
+	if pack.RequestDefaults.BaseURL != "https://eu.api.test" {
+		t.Errorf("base URL = %q, want the server's variable at its default", pack.RequestDefaults.BaseURL)
+	}
+	if _, _, err := nodepack.Load(pack); err != nil {
+		t.Fatalf("the generated pack does not load: %v", err)
+	}
+	flat := false
+	want := []routing.Send{
+		{From: "filter.from", Type: "query", Property: "filter.from", PropertyInDotNotation: &flat},
+		{From: "operationValue", Type: "body", Property: "operation"},
+		{From: "resourceValue", Type: "body", Property: "resource"},
+	}
+	if got := sendsOf(t, pack, "Add Log"); !reflect.DeepEqual(got, want) {
+		t.Errorf("Add Log sends %#v, want %#v", got, want)
+	}
+	if joined := strings.Join(report.Notes, "\n"); !strings.Contains(joined, `"operation" is called "operationValue"`) {
+		t.Errorf("notes = %q, want the other name reported", joined)
+	}
+}
+
+func TestAnAddressOrADocumentThatGivesNoPackSaysWhy(t *testing.T) {
+	_, _, err := generated(t, `{"openapi": "3.0.3", "servers": [{"url": "/api"}],
+		"paths": {"/notes": {"get": {"operationId": "listNotes", "tags": ["notes"]}}}}`)
+	if err == nil || !strings.Contains(err.Error(), "baseUrl") {
+		t.Errorf("error = %v, want it to ask for a baseUrl", err)
+	}
+	_, _, err = generated(t, `{"openapi": "3.0.3", "servers": [{"url": "https://api.test"}],
+		"paths": {"/notes": {"get": {"operationId": "listNotes"}}}}`)
+	if err == nil || !strings.Contains(err.Error(), "GET /notes: no tag") {
+		t.Errorf("error = %v, want the reason of the operation that was left out", err)
 	}
 }

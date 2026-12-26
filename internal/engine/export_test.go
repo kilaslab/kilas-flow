@@ -64,6 +64,9 @@ func (service *Service) TurnedAwayKnownForTest() int {
 	return len(service.turnedAway.runs)
 }
 
+// TurnedAwayNeedForTest is how much a run needs room for that was turned away.
+func (service *Service) TurnedAwayNeedForTest(id string) int64 { return service.turnedAway.of(id).need }
+
 // PutBackForTest is how many runs the service knows that it put back.
 func (service *Service) PutBackForTest() int {
 	service.shortage.mu.Lock()
