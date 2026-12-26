@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -353,7 +354,7 @@ func renderLargeNumber(value any, rendering string) any {
 		switch typed := value.(type) {
 		case string:
 			number, err := strconv.ParseFloat(typed, 64)
-			if err != nil {
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
 				// Not a number this rendering can produce — a numeric NaN, or
 				// a type the map claimed wrongly. Keeping the text is the only
 				// answer that loses nothing.
