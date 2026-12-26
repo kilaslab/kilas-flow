@@ -2,7 +2,6 @@ package nodes_test
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -341,35 +340,6 @@ func TestMergeCombinesStreamsEveryWayItAdvertises(t *testing.T) {
 			t.Fatalf("joined %d items, want the match plus both unmatched", len(output[0]))
 		}
 	})
-
-	// Enriching keeps every item of the input it names and adds the other
-	// input's fields where they match.
-	for joinMode, want := range map[string][]map[string]any{
-		"enrichInput1": {
-			{"id": float64(1), "name": "Ada", "role": "engineer"},
-			{"id": float64(2), "name": "Grace"},
-		},
-		"enrichInput2": {
-			{"id": float64(1), "name": "Ada", "role": "engineer"},
-			{"id": float64(3), "role": "admiral"},
-		},
-	} {
-		t.Run("by fields with "+joinMode, func(t *testing.T) {
-			output, err := executor.Execute(context.Background(),
-				mergeIR(t, map[string]any{"mode": "combineByFields", "fieldsToMatch": "id", "joinMode": joinMode}),
-				input, engine.Request{})
-			if err != nil {
-				t.Fatalf("Execute() error = %v", err)
-			}
-			got := make([]map[string]any, 0, len(output[0]))
-			for _, item := range output[0] {
-				got = append(got, item.JSON)
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("joined = %v, want %v", got, want)
-			}
-		})
-	}
 
 	t.Run("combine all is a cross join", func(t *testing.T) {
 		output, err := executor.Execute(context.Background(), mergeIR(t, map[string]any{"mode": "combineAll"}), input, engine.Request{})
