@@ -97,6 +97,9 @@ export const EMBED_PROTOCOL_VERSION = 2;
 /** How long before expiry the host is told to refresh, in milliseconds. */
 export const EXPIRY_NOTICE_MS = 60_000;
 
+/** The soonest a session that replaced another is warned about. */
+export const RENEWED_NOTICE_MIN_MS = 5_000;
+
 /**
  * When to warn the host that this session is running out.
  *
@@ -104,11 +107,19 @@ export const EXPIRY_NOTICE_MS = 60_000;
  * the arithmetic is testable without a component tree. A session already
  * inside the warning window (or past its expiry) warns immediately — the host
  * still has a refresh to do, whenever it starts.
+ *
+ * Not so one the host has just handed over in answer to a warning (`renewed`):
+ * warned about at once, it would be answered with the next, as fast as the host
+ * can make them. A host may mint sessions of less than a minute, whose half is
+ * then the time to ask, and a reader's clock may be so far ahead that every
+ * session looks over: the server says when it is.
  */
-export function expiryNoticePlan(expiresAt: number, now: number): { delayMs: number } | null {
+export function expiryNoticePlan(expiresAt: number, now: number, renewed = false): { delayMs: number } | null {
 	if (!Number.isFinite(expiresAt)) return null;
-	const delayMs = expiresAt - EXPIRY_NOTICE_MS - now;
-	return { delayMs: Math.max(0, delayMs) };
+	const left = expiresAt - now;
+	if (left > EXPIRY_NOTICE_MS) return { delayMs: left - EXPIRY_NOTICE_MS };
+	if (!renewed) return { delayMs: 0 };
+	return left > 0 ? { delayMs: Math.max(RENEWED_NOTICE_MIN_MS, left / 2) } : null;
 }
 
 /** Reads the host's `expiresAt` (an ISO timestamp) as epoch milliseconds. */
@@ -121,6 +132,7 @@ export function parseExpiry(value: unknown): number | null {
 const MESSAGE_TYPE = 'kilasflow:embed-session';
 const READY_TYPE = 'kilasflow:embed-ready';
 const EXPIRING_TYPE = 'kilasflow:session-expiring';
+const ERROR_TYPE = 'kilasflow:error';
 
 /**
  * The parent's origin, taken from `document.referrer`.
@@ -344,6 +356,12 @@ export function embedSession(subjectOf: () => string | EmbedSubject) {
 				// A message that is not ours leaves the handshake still waiting
 				// for the real one.
 				if (accepted.notSessionMessage) return;
+				if (session) {
+					// A renewal that cannot be used says so to the host and leaves the
+					// frame as it is: what the reader has not saved is in there.
+					window.parent.postMessage({ type: ERROR_TYPE, ...subjectFields(expected), code: 'session-refused', message: accepted.error }, expectedOrigin);
+					return;
+				}
 				error = accepted.error;
 				waiting = false;
 				return;
@@ -385,11 +403,13 @@ export function embedSession(subjectOf: () => string | EmbedSubject) {
 	// can mint a replacement and `setSession` it over the same channel. A
 	// session that arrives already inside the window warns at once, and a
 	// refresh reschedules the timer for the new expiry.
+	let first: EmbedSession | null = null;
 	$effect(() => {
 		const current = session;
+		first ??= current;
 		const expiresAt = current?.expiresAt;
 		if (!current || expiresAt === null || expiresAt === undefined) return;
-		const plan = expiryNoticePlan(expiresAt, Date.now());
+		const plan = expiryNoticePlan(expiresAt, Date.now(), current !== first);
 		if (!plan) return;
 		const origin = current.origin;
 		const subject = sessionSubject(current);

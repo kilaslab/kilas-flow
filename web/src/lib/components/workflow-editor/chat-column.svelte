@@ -13,6 +13,7 @@
 	import Repeat2 from '@lucide/svelte/icons/repeat-2';
 	import Send from '@lucide/svelte/icons/send';
 
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { recallsOnKey } from '#lib/workflow-editor/chat-history.js';
 	import type { ChatSession } from '#lib/workflow-editor/chat-session.svelte.js';
@@ -61,6 +62,7 @@
 		onEscape?: () => void;
 	} = $props();
 
+	const embedded = isEmbedded();
 	let section = $state<HTMLElement>();
 	let list = $state<HTMLDivElement>();
 	let input = $state<HTMLTextAreaElement>();
@@ -234,8 +236,12 @@
 	>
 		{m.editor_chat_show_in_logs()}
 	</button>
-	<span aria-hidden="true">·</span>
-	<a class="underline-offset-2 hover:text-foreground hover:underline" href={`/executions/${executionId}`}>{m.editor_view_execution()}</a>
+	<!-- The run's page is the dashboard's: following it in a host's frame would
+	     put the editor, and what is not saved in it, out of the page. -->
+	{#if !embedded}
+		<span aria-hidden="true">·</span>
+		<a class="underline-offset-2 hover:text-foreground hover:underline" href={`/executions/${executionId}`}>{m.editor_view_execution()}</a>
+	{/if}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

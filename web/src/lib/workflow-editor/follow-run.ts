@@ -45,10 +45,15 @@ function said(status: string, forMemory: boolean): string {
 /** How long a run is followed with no answer about it: a line that drops, or a server that starts again, is back by then. */
 const PATIENCE_MS = 5 * 60 * 1000;
 
-/** Whether a look at the run failed for a reason that says nothing about the run: no answer, or one from a server or a proxy that has none to give now. */
+/**
+ * Whether a look at the run failed for a reason that says nothing about the
+ * run: no answer, one from a server or a proxy that has none to give now, or a
+ * session that ended. The host renews that, or the person signs in again
+ * beside this page.
+ */
 function mayPass(error: unknown): boolean {
 	const status = errorStatus(error);
-	return error instanceof ServerUnreachableError || status === 429 || (status !== null && status >= 500);
+	return error instanceof ServerUnreachableError || status === 401 || status === 429 || (status !== null && status >= 500);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -91,14 +96,17 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 			// own event by a commit: poll briefly rather than race a promise
 			// that is already settled, which would spin.
 			await (streamEnded ? sleep(silentSince === null ? 250 : 1000) : Promise.race([sleep(1000), ended]));
+			let signedOut = false;
 			const response = await getExecution(executionId, SHOWN_RUN).catch((error: unknown) => {
 				if (!mayPass(error)) throw error;
+				signedOut = errorStatus(error) === 401;
 			});
 			if (!response) {
 				// The run goes on without this page: it is asked again, not given up.
 				silentSince ??= Date.now();
 				if (Date.now() - silentSince > PATIENCE_MS) break;
-				options.onStatus?.(m.workflows_run_no_answer());
+				// Who must renew the session has been told where the request was refused.
+				if (!signedOut) options.onStatus?.(m.workflows_run_no_answer());
 				continue;
 			}
 			silentSince = null;

@@ -200,7 +200,7 @@ const editor = ref<KilasFlowEditorExposed | null>(null);
 | `execution-finished { executionId, status }` | A run ended. A chat run that waits for an answer has not ended. |
 | `dirty-changed { dirty }` | The canvas gained or lost unsaved edits. Use it to warn a user who leaves. |
 | `session-expiring { expiresAt }` | The session ends in 60 seconds. |
-| `unauthorized` | The server refused the session. Only a new one helps. |
+| `unauthorized` | The server refused the session. Only a new one helps. Until it comes, later refusals are sent too, at most one in 10 seconds. |
 | `execution-selected { executionId }` | The user opened a run in the run list. |
 | `error { code, message }` | A load, a save or a run failed. |
 
@@ -216,7 +216,8 @@ A refused command answers `{ ok: false, code, message }`, with a code such as `f
 `conflict` or `unknown-node`. `run` is refused with `not-ready` while
 another run goes on or the user looks at an earlier version. A command without a reply in time rejects.
 
-If you write your own client, open the session's `embedUrl` in an iframe. The frame posts
+If you write your own client, open the session's `embedUrl` in an iframe with
+`allow="clipboard-read; clipboard-write"`, which copying and pasting steps needs. The frame posts
 `kilasflow:embed-ready`, and you answer `kilasflow:embed-session` with the session's `token`,
 `scopes`, `expiresAt` and `branding`, and for a data table its `datastoreId`. A later
 `kilasflow:embed-session` renews the session. A command is
