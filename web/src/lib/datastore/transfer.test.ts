@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import * as m from '#lib/paraglide/messages.js';
 
 import {
 	exportFilename,
@@ -6,7 +8,8 @@ import {
 	filenameFromDisposition,
 	importRowsURL,
 	severityLabel,
-	summarizeReport
+	summarizeReport,
+	uploadImport
 } from './transfer';
 
 describe('exportRowsURL', () => {
@@ -96,5 +99,56 @@ describe('summarizeReport', () => {
 		expect(summarizeReport({ inserted: 2, skipped: 1, failed: [] })).toBe(
 			'2 rows imported, 1 blank line skipped'
 		);
+	});
+});
+
+describe('uploadImport', () => {
+	const fetchMock = vi.fn<typeof fetch>();
+	const file = new Blob(['name\nRina\n']);
+	const answer = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status });
+	const job = (state: string, more = {}) => ({ id: 'job_1', state, inserted: 0, updated: 0, skipped: 0, failed: [], ...more });
+	const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url).replace('/api/v1/datastores/d1/rows/', '')}`);
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', fetchMock);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		fetchMock.mockReset();
+	});
+
+	it('answers a file of ordinary size with one request', async () => {
+		fetchMock.mockImplementationOnce(answer(200, { inserted: 1, skipped: 0, failed: [] }));
+		expect(await uploadImport('d1', file)).toMatchObject({ inserted: 1 });
+		expect(calls()).toEqual(['POST import']);
+	});
+
+	it('sends a file too large for one request as a job, and follows it through a server that is away and a session that ends', async () => {
+		fetchMock
+			.mockImplementationOnce(answer(413, { detail: 'send this file with async=true' }))
+			.mockImplementationOnce(answer(202, job('queued')))
+			.mockImplementationOnce(answer(200, job('running')))
+			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockImplementationOnce(answer(401, { detail: 'the embed session has expired' }))
+			.mockImplementationOnce(answer(200, job('succeeded', { inserted: 90000, skipped: 2 })));
+		const report = uploadImport('d1', file);
+		await vi.advanceTimersByTimeAsync(4100);
+		expect(await report).toEqual({ inserted: 90000, skipped: 2, failed: [] });
+		expect(calls()).toEqual(['POST import', 'POST import?async=true', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1']);
+	});
+
+	it('gives the rows that kept a file out, or why it was not written', async () => {
+		const refused = [{ line: 2, column: 'age', severity: 'blocking', reason: 'needs a number' }];
+		fetchMock.mockImplementationOnce(answer(413, {})).mockImplementationOnce(answer(202, job('failed', { failed: refused })));
+		expect(await uploadImport('d1', file)).toEqual({ inserted: 0, skipped: 0, failed: refused });
+
+		fetchMock.mockImplementationOnce(answer(413, {})).mockImplementationOnce(answer(202, job('failed', { failed: null, error: 'the server stopped' })));
+		await expect(uploadImport('d1', file)).rejects.toThrow('the server stopped');
+	});
+
+	it('says what to do with a file too large for a job as well', async () => {
+		fetchMock.mockImplementation(answer(413, { detail: 'an import takes at most 16777216 bytes' }));
+		await expect(uploadImport('d1', file)).rejects.toThrow(m.datastores_error_file_too_large());
 	});
 });

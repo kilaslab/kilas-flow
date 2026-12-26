@@ -15,7 +15,7 @@ const markup = (of: unknown, props: Record<string, unknown>, embedded: boolean) 
 	render(Harness, { props: { of, props, embedded } as never }).body.replace(/<!--.*?-->/g, '');
 
 describe('a node\'s panel', () => {
-	const definition = { type: 'pack.shop', version: 1, displayName: 'Toko', category: 'Toko', group: [], source: 'pack', inputs: [], outputs: [], parameters: [{ key: 'path', label: 'Path', kind: 'string' }], sharedSettings: [] } as unknown as Definition;
+	const definition = { type: 'pack.shop', version: 1, displayName: 'Toko', category: 'Toko', documentationUrl: 'https://docs.example', group: [], source: 'pack', inputs: [], outputs: [], parameters: [{ key: 'path', label: 'Path', kind: 'string' }], sharedSettings: [] } as unknown as Definition;
 	const node: Node = { id: 'n', name: 'Kirim pesanan', type: 'pack.shop', typeVersion: 1, position: { x: 0, y: 0 }, parameters: {} };
 	const panel = (embedded: boolean) =>
 		markup(Panel, { client: new QueryClient(), panel: { node, definition, credentials: [], credentialsLoaded: true, onCredentialChange() {}, workflowID: 'wf', savedNode: node, active: false, readOnly: true, onChange() {} } }, embedded);
@@ -24,6 +24,11 @@ describe('a node\'s panel', () => {
 		expect(panel(true)).toContain('Toko');
 		expect(panel(true)).not.toContain('pack.shop');
 		expect(panel(false)).toContain('pack.shop');
+	});
+
+	it('links the docs in the dashboard only: a host\'s frame opens no window', () => {
+		expect(panel(true)).not.toContain('https://docs.example');
+		expect(panel(false)).toContain('https://docs.example');
 	});
 });
 

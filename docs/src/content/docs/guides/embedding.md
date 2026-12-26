@@ -200,9 +200,9 @@ const editor = ref<KilasFlowEditorExposed | null>(null);
 | `execution-finished { executionId, status }` | A run ended. A chat run that waits for an answer has not ended. |
 | `dirty-changed { dirty }` | The canvas gained or lost unsaved edits. Use it to warn a user who leaves. |
 | `session-expiring { expiresAt }` | The session ends in 60 seconds. |
-| `unauthorized` | The server refused the session. Only a new one helps. |
+| `unauthorized` | The server refused the session. Only a new one helps. Until it comes, later refusals are sent too, at most one in 10 seconds. |
 | `execution-selected { executionId }` | The user opened a run in the run list. |
-| `error { code, message }` | A load, a save or a run failed. |
+| `error { code, message }` | A load, a save or a run failed. The code `session-refused` says that the frame could not use the session given to `setSession` and keeps the one it has. |
 
 Your page can also send commands. Each returns a promise:
 
@@ -216,7 +216,8 @@ A refused command answers `{ ok: false, code, message }`, with a code such as `f
 `conflict` or `unknown-node`. `run` is refused with `not-ready` while
 another run goes on or the user looks at an earlier version. A command without a reply in time rejects.
 
-If you write your own client, open the session's `embedUrl` in an iframe. The frame posts
+If you write your own client, open the session's `embedUrl` in an iframe with
+`allow="clipboard-read; clipboard-write"`, which copying and pasting steps needs. The frame posts
 `kilasflow:embed-ready`, and you answer `kilasflow:embed-session` with the session's `token`,
 `scopes`, `expiresAt` and `branding`, and for a data table its `datastoreId`. A later
 `kilasflow:embed-session` renews the session. A command is
@@ -281,7 +282,9 @@ const grid = mountDatastore({
   session,
   async onEvent(event) {
     if (event.type === 'rows-changed') console.log(event.change, event.count);
-    if (event.type === 'session-expiring') grid.setSession(await newSession());
+    if (event.type === 'session-expiring' || event.type === 'unauthorized') {
+      grid.setSession(await newSession());
+    }
   }
 });
 
@@ -294,7 +297,8 @@ cells, add and delete rows and import a CSV. Nobody can change columns here.
 
 - **Events** are `ready`, `rows-changed`, `error`, `session-expiring` and `unauthorized`,
   each with the table's `datastoreId`. `change` is `inserted`, `updated`, `deleted` or
-  `imported`. The code of an `error` is `not-found`, `load-failed` or `write-failed`.
+  `imported`. The code of an `error` is `not-found`, `load-failed`, `write-failed` or
+  `session-refused`.
 - **`refresh()`** keeps the user's filters and answers `{ ok: true }`, or `{ ok: false }` with
   the code `refresh-failed`.
 - **The component** is `<KilasFlowDatastore>`. It adds `onRowsChanged` and `onGridError`, in
