@@ -410,6 +410,7 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	// One wait the database cannot read must not keep the others, of other
 	// tenants too, from going on. A database that answers nothing ends it.
 	var failed error
+	unsettled := 0
 	var last repository.Wait
 sweep:
 	for {
@@ -422,7 +423,9 @@ sweep:
 			last = wait
 			ended, goesOn, err := service.settleOne(ctx, wait, now)
 			if err != nil {
-				failed = errors.Join(failed, err)
+				if unsettled++; unsettled <= sweptErrors {
+					failed = errors.Join(failed, err)
+				}
 				if _, down := service.executions.ListExpiredWaits(ctx, now, repository.Wait{}, 1); down != nil {
 					break sweep
 				}
@@ -443,11 +446,18 @@ sweep:
 	if requeued {
 		service.Wake()
 	}
+	if unsettled > sweptErrors {
+		failed = errors.Join(failed, fmt.Errorf("and %d more waits", unsettled-sweptErrors))
+	}
 	return settled, failed
 }
 
-// sweptAtOnce is how many waits a sweep lists at a time.
-const sweptAtOnce = 100
+const (
+	// sweptAtOnce is how many waits a sweep lists at a time.
+	sweptAtOnce = 100
+	// sweptErrors is for how many of those it cannot settle it says why.
+	sweptErrors = 3
+)
 
 // settleInTurn settles a wait so large that its checkpoint cannot be read beside the
 // large runs of now: it takes its turn with them. The other waits do not wait for it,
