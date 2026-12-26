@@ -891,6 +891,9 @@ func mergeOptions(existing any, defaults map[string]any) map[string]any {
 // imported a `combine`-mode Merge. Every mode now has an implementation, so the
 // values travel as themselves.
 func mergeToKilas(node Node) (map[string]any, []Unsupported) {
+	if converted, issues, legacy := legacyMergeToKilas(node); legacy {
+		return converted, issues
+	}
 	issues := make([]Unsupported, 0)
 	mode := defaultString(stringParameter(node.Parameters, "mode"), "append")
 	converted := map[string]any{}
@@ -936,6 +939,13 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			converted["chooseBranch"] = float64(resolved)
 		}
 	}
+	if mode == "chooseBranch" && stringParameter(node.Parameters, "output") == "empty" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "output",
+			Reason: "this Merge waited for its inputs and passed on a single empty item; here it passes on the items of input 1. " +
+				"Put a Limit node after it if the next steps have to run once",
+		})
+	}
 	if joinMode := stringParameter(node.Parameters, "joinMode"); joinMode != "" {
 		converted["joinMode"] = joinMode
 	}
@@ -961,10 +971,7 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 			names = append(names, first)
 			if second != "" && second != first {
-				issues = append(issues, Unsupported{
-					Field:  "mergeByFields",
-					Reason: fmt.Sprintf("this Merge matched %q against %q; KilasFlow matches one field name across every input, so %q was used", first, second, first),
-				})
+				issues = append(issues, mergeFieldNames(first, second))
 			}
 		}
 		if len(names) > 0 {
@@ -983,9 +990,17 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 	// than dropping them: the keys were marked consumed, so the import report
 	// stayed clean, and the unpaired items simply disappeared from the output.
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
-		mode, unmapped := mergeJoinMode(options)
-		if mode != "" {
-			converted["joinMode"] = mode
+		joinMode, unmapped := mergeJoinMode(options)
+		if joinMode != "" {
+			converted["joinMode"] = joinMode
+		}
+		if converted["combineBy"] == "combineByPosition" || mode == "combineByPosition" {
+			// By position there is no match to keep or drop, only a longer
+			// input whose last items have no counterpart.
+			delete(converted, "joinMode")
+			if optionFlag(options, "includeUnpaired") {
+				converted["includeUnpaired"] = true
+			}
 		}
 		if unmapped != "" {
 			issues = append(issues, Unsupported{
@@ -1024,6 +1039,60 @@ func mergeToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 	return converted, issues
+}
+
+// legacyMergeToKilas carries the modes that only version 1 of n8n's Merge has,
+// or answers false for the ones it shares with the later versions. They went
+// by without a word, and the first sign was that the workflow could not be
+// activated.
+func legacyMergeToKilas(node Node) (map[string]any, []Unsupported, bool) {
+	lossy := func(field, reason string) []Unsupported {
+		return []Unsupported{{Severity: SeverityLossy, Field: field, Reason: reason}}
+	}
+	byField := func(joinMode string) (map[string]any, []Unsupported) {
+		first, second := stringParameter(node.Parameters, "propertyName1"), stringParameter(node.Parameters, "propertyName2")
+		converted := map[string]any{"mode": "combine", "combineBy": "combineByFields", "joinMode": joinMode, "fieldsToMatch": first}
+		if second != "" && second != first {
+			return converted, []Unsupported{mergeFieldNames(first, second)}
+		}
+		return converted, nil
+	}
+	switch stringParameter(node.Parameters, "mode") {
+	case "mergeByIndex":
+		converted := map[string]any{"mode": "combine", "combineBy": "combineByPosition"}
+		switch defaultString(stringParameter(node.Parameters, "join"), "left") {
+		case "inner":
+			return converted, nil, true
+		case "outer":
+			converted["includeUnpaired"] = true
+			return converted, nil, true
+		}
+		converted["includeUnpaired"] = true
+		return converted, lossy("join", "this Merge kept every item of input 1 and as many of input 2; here the last items of input 2 pass too when it is the longer one"), true
+	case "multiplex":
+		return map[string]any{"mode": "combine", "combineBy": "combineAll"}, nil, true
+	case "mergeByKey":
+		converted, issues := byField("enrichInput1")
+		reason := "when several items of input 2 match one of input 1, this Merge took the last of them; here each match gives an item of its own"
+		if overwrite := stringParameter(node.Parameters, "overwrite"); overwrite != "" && overwrite != "always" {
+			reason += ". It also kept the fields that input 1 already had, and here those of input 2 win"
+		}
+		return converted, append(issues, lossy("mode", reason)...), true
+	case "removeKeyMatches":
+		converted, issues := byField("keepNonMatches")
+		converted["outputDataFrom"] = "input1"
+		return converted, issues, true
+	}
+	return nil, nil, false
+}
+
+// mergeFieldNames says that two fields with different names are matched by the
+// first one's.
+func mergeFieldNames(first, second string) Unsupported {
+	return Unsupported{
+		Field:  "mergeByFields",
+		Reason: fmt.Sprintf("this Merge matched %q against %q; KilasFlow matches one field name across every input, so %q was used", first, second, first),
+	}
 }
 
 // mergeJoinMode reads the output choice n8n's Merge keeps under `options`, and
@@ -1090,16 +1159,28 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := map[string]any{
 		"mode": defaultString(stringParameter(node.Parameters, "mode"), "append"),
 	}
-	for _, key := range []string{"combineBy", "numberInputs", "chooseBranch", "joinMode", "outputDataFrom"} {
+	for _, key := range []string{"combineBy", "numberInputs", "joinMode", "outputDataFrom"} {
 		if value, present := node.Parameters[key]; present {
 			written[key] = value
 		}
 	}
-	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
-		written["options"] = options
-	} else {
-		written["options"] = map[string]any{}
+	// This server's node keeps the way to combine in its mode, and n8n's under
+	// a key of its own.
+	switch written["mode"] {
+	case "combineByFields", "combineByPosition", "combineAll":
+		written["mode"], written["combineBy"] = "combine", written["mode"]
 	}
+	if branch, present := node.Parameters["chooseBranch"]; present {
+		written["useDataOfInput"] = branch
+	}
+	options := map[string]any{}
+	if stored, ok := node.Parameters["options"].(map[string]any); ok {
+		maps.Copy(options, stored)
+	}
+	if node.Parameters["includeUnpaired"] == true {
+		options["includeUnpaired"] = true
+	}
+	written["options"] = options
 	if fields := stringParameter(node.Parameters, "fieldsToMatch"); fields != "" {
 		values := make([]any, 0, 2)
 		for _, name := range strings.Split(fields, ",") {
@@ -1107,6 +1188,9 @@ func mergeToN8N(node workflow.Node) (map[string]any, []Lossy) {
 				values = append(values, map[string]any{"field1": trimmed, "field2": trimmed})
 			}
 		}
+		// n8n reads the pairs only from a node set to advanced, and one list of
+		// names from any other.
+		written["advanced"] = true
 		written["mergeByFields"] = map[string]any{"values": values}
 	}
 	return written, nil

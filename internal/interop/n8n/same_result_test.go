@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -189,5 +190,80 @@ func TestAnHTMLTemplateIsFilledIn(t *testing.T) {
 	}
 	if back := exported.Document.Nodes[0].Parameters["html"]; back != template {
 		t.Errorf("exported html = %q, want the template as it came", back)
+	}
+}
+
+// The Merge says which input's items pass, and which input is enriched. Both
+// were read, neither was kept to: "new rows only" passed on the old side too.
+func TestAMergeKeepsTheItemsItsSettingsName(t *testing.T) {
+	t.Parallel()
+	left := `[{"id":1,"a":"l1","x":"L"},{"id":2,"a":"l2","x":"L"}]`
+	right := `[{"id":2,"b":"r2","x":"R"},{"id":3,"b":"r3","x":"R"}]`
+	combine := `{"mode":"combine","mergeByFields":{"values":[{"field1":"id","field2":"id"}]},"options":{}`
+	byPosition := `{"mode":"combine","combineBy":"combineByPosition"`
+	for name, test := range map[string]struct {
+		version    float64
+		parameters string
+		want       string
+	}{
+		"matches of input 1":      {2, combine + `,"outputDataFrom":"input1"}`, `[{"a":"l2","id":2,"x":"L"}]`},
+		"matches of input 2":      {2, combine + `,"outputDataFrom":"input2"}`, `[{"b":"r2","id":2,"x":"R"}]`},
+		"matches of both":         {2, combine + `,"outputDataFrom":"both"}`, `[{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"only in input 1":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input1"}`, `[{"a":"l1","id":1,"x":"L"}]`},
+		"only in input 2":         {2, combine + `,"joinMode":"keepNonMatches","outputDataFrom":"input2"}`, `[{"b":"r3","id":3,"x":"R"}]`},
+		"enrich input 1":          {2, combine + `,"joinMode":"enrichInput1"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"enrich input 2":          {2, combine + `,"joinMode":"enrichInput2"}`, `[{"a":"l2","b":"r2","id":2,"x":"L"},{"b":"r3","id":3,"x":"R"}]`},
+		"version 1 by key":        {1, `{"mode":"mergeByKey","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"},{"a":"l2","b":"r2","id":2,"x":"R"}]`},
+		"version 1 remove by key": {1, `{"mode":"removeKeyMatches","propertyName1":"id","propertyName2":"id"}`, `[{"a":"l1","id":1,"x":"L"}]`},
+		"version 1 multiplex": {1, `{"mode":"multiplex"}`,
+			`[{"a":"l1","b":"r2","id":2,"x":"R"},{"a":"l1","b":"r3","id":3,"x":"R"},{"a":"l2","b":"r2","id":2,"x":"R"},{"a":"l2","b":"r3","id":3,"x":"R"}]`},
+		"version 1 by index": {1, `{"mode":"mergeByIndex","join":"inner"}`, `[{"a":"l1","b":"r2","id":2,"x":"R"},{"a":"l2","b":"r3","id":3,"x":"R"}]`},
+		"by position":        {3, byPosition + `,"options":{}}`, `[{"a":"l1","b":"r2","id":2,"x":"R"},{"a":"l2","b":"r3","id":3,"x":"R"}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sameResult{"n8n-nodes-base.merge", test.version, test.parameters, []string{left, right}, []string{test.want}}.run(t)
+		})
+	}
+
+	longer := `[{"b":1},{"b":2},{"b":3}]`
+	paired := `[{"a":1,"b":1},{"b":2},{"b":3}]`
+	for _, test := range []sameResult{
+		{"n8n-nodes-base.merge", 3, byPosition + `,"options":{"includeUnpaired":true}}`, []string{`[{"a":1}]`, longer}, []string{paired}},
+		{"n8n-nodes-base.merge", 2, `{"mode":"combine","combinationMode":"mergeByPosition","options":{"includeUnpaired":true}}`, []string{`[{"a":1}]`, longer}, []string{paired}},
+		{"n8n-nodes-base.merge", 1, `{"mode":"mergeByIndex","join":"outer"}`, []string{`[{"a":1}]`, longer}, []string{paired}},
+		{"n8n-nodes-base.merge", 3, byPosition + `,"options":{}}`, []string{`[{"a":1}]`, longer}, []string{`[{"a":1,"b":1}]`}},
+	} {
+		if own := test.run(t); len(own.Unsupported) > 0 {
+			t.Errorf("issues = %+v, want none", own.Unsupported)
+		}
+	}
+	if _, own := importOne(t, "n8n-nodes-base.merge", 2, `{"mode":"chooseBranch","output":"empty"}`); len(own.Unsupported) != 1 || own.Unsupported[0].Field != "output" {
+		t.Errorf("issues = %+v, want the single empty item named", own.Unsupported)
+	}
+}
+
+// n8n's Merge reads the pairs of fields only when it is told to, and the
+// branch under a name of its own.
+func TestAnExportedMergeIsOneN8nRuns(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct{ parameters, want map[string]any }{
+		"by fields": {map[string]any{"mode": "combineByFields", "fieldsToMatch": "id, k", "joinMode": "keepNonMatches", "outputDataFrom": "input1"},
+			map[string]any{"mode": "combine", "combineBy": "combineByFields", "advanced": true, "joinMode": "keepNonMatches", "outputDataFrom": "input1", "options": map[string]any{},
+				"mergeByFields": map[string]any{"values": []any{map[string]any{"field1": "id", "field2": "id"}, map[string]any{"field1": "k", "field2": "k"}}}}},
+		"by position": {map[string]any{"mode": "combineByPosition", "includeUnpaired": true},
+			map[string]any{"mode": "combine", "combineBy": "combineByPosition", "options": map[string]any{"includeUnpaired": true}}},
+		"a branch": {map[string]any{"mode": "chooseBranch", "chooseBranch": 2.0},
+			map[string]any{"mode": "chooseBranch", "useDataOfInput": 2.0, "options": map[string]any{}}},
+	} {
+		document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Nodes: []workflow.Node{
+			{ID: "m", Name: "Merge", Type: "kilasflow.merge", TypeVersion: workflow.V(1), Parameters: test.parameters}}}
+		exported, err := n8n.Export(document, registry(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := exported.Document.Nodes[0].Parameters; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s = %#v\nwant %#v", name, got, test.want)
+		}
 	}
 }
