@@ -7,7 +7,7 @@ const text = (s: string) => s.replace(/\s+/g, ' ').slice(0, 600);
 
 // Links in the frame: what a click on each does under the SDK's sandbox.
 scene('embed-links', async (h) => {
-	const id = await h.make(flow('Links', [n('c', 'When chat message received', 'chatTrigger', 0, 0), n('s', 'Reply', 'set', 240, 0, { assignments: { output: 'See [our page](https://example.com/help)' } }), { ...n('t', 'Telegram', '', 480, 0), type: 'pack.telegram' } as any], [wire('c', 's')]));
+	const id = await h.make(flow('Links', [n('c', 'When chat message received', 'chatTrigger', 0, 0), n('s', 'Reply', 'set', 240, 0, { assignments: { output: 'See [our page](https://example.com/help)' } }), { ...n('t', 'Telegram', '', 480, 0), type: 'pack.telegram', disabled: true } as any], [wire('c', 's')]));
 	const { page, frames } = await openHost(h, [{ kind: 'editor', id, session: await mint(h, { workflowId: id, scopes: ALL, actor: { id: 'u1' } }) }]);
 	const f = frames[0];
 	page.context().on('page', (p) => h.log(`a new tab: ${p.url()}`));
@@ -46,4 +46,18 @@ scene('embed-review', async (h0) => {
 	h.log(JSON.stringify(await events(page)));
 	await server.close();
 	await agent.close();
+});
+
+// A frame of 900 px, as beside a host's own menu: move a step with the mouse.
+scene('embed-narrow-drag', async (h) => {
+	const id = await h.make(flow('Pindah', [n('m', 'Manual Trigger', 'manual', 0, 0), n('s', 'Set One', 'set', 240, 0, { assignments: { v: 'x' } })], [wire('m', 's')]));
+	const { page, frames } = await openHost(h, [{ kind: 'editor', id, session: await mint(h, { workflowId: id }), style: 'width:900px;height:600px' }]);
+	const node = frames[0].locator('.svelte-flow__node[data-id="s"]');
+	await node.waitFor({ timeout: 30000 });
+	await page.waitForTimeout(600);
+	const at = await h.centre(node);
+	await h.drag(at, { x: at.x, y: at.y + 90 });
+	await page.waitForTimeout(500);
+	await h.shot('after-a-drag');
+	h.log(`dialogs after a drag: ${await frames[0].getByRole('dialog').count()}`);
 });

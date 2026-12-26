@@ -52,9 +52,11 @@ export class Hunt {
 	}
 	async shot(name: string, target: Page | Locator = this.page) {
 		this.n += 1;
+		name = name.replace(/[^\w.-]+/g, '-');
 		await target.screenshot({ path: join(OUT, this.name, `${String(this.n).padStart(2, '0')}-${name}.jpg`), type: 'jpeg', quality: 72, animations: 'disabled', timeout: 5000 }).catch((e) => this.log(`   no picture ${name}: ${String(e).slice(0, 80)}`));
 	}
 	write(name: string, value: unknown) {
+		name = name.replace(/[^\w.-]+/g, '-');
 		writeFileSync(join(OUT, this.name, name), typeof value === 'string' ? value : JSON.stringify(value, null, 1));
 	}
 	get base() {

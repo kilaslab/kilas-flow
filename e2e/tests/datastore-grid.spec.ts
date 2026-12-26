@@ -233,3 +233,48 @@ test('a save that answers after another table was opened paints nothing there', 
 	await page.waitForTimeout(300);
 	await expect(cell(page, 'name', 1)).toHaveText('Person 1');
 });
+
+test('more than a hundred rows are deleted in one go', async ({ page, server }) => {
+	const id = await people(server.baseURL, 110);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await expect(rows(page)).toHaveCount(50);
+	for (const count of [100, 110]) {
+		await page.getByRole('button', { name: 'Load more' }).click();
+		await expect(rows(page)).toHaveCount(count);
+	}
+	await page.getByRole('table').getByRole('checkbox').first().click();
+	await page.getByRole('button', { name: 'Delete selected' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete rows' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(toast(page, '110 rows deleted')).toBeVisible();
+	expect((await listRows(server.baseURL, id)).items).toEqual([]);
+});
+
+test('a value that does not fit waits in its cell when another one is opened', async ({ page, server }) => {
+	const id = await people(server.baseURL, 2);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await cell(page, 'points', 1).click();
+	await page.keyboard.type('many');
+	await cell(page, 'name', 2).click();
+	await expect(page.getByRole('textbox', { name: 'Edit name in row 2' })).toBeFocused();
+	await expect(page.getByTestId('datastore-cell-refused')).toContainText('points needs a number.');
+	await page.keyboard.press('Escape');
+	await cell(page, 'points', 1).click();
+	await expect(page.getByRole('textbox', { name: 'Edit points in row 1' })).toHaveValue('many');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('datastore-cell-refused')).toHaveCount(0);
+	await expect(cell(page, 'points', 1)).toHaveText('1');
+});
+
+test('a CSV file too large for one request is imported from the dialog', async ({ page, server }) => {
+	const id = await people(server.baseURL, 0);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	const text = 'x'.repeat(2000);
+	const csv = `name,points\n${Array.from({ length: 3000 }, (_, row) => `P${row} ${text},${row}`).join('\n')}\n`;
+	await dialog.locator('input[type=file]').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+	await dialog.getByRole('button', { name: 'Upload' }).click();
+	await expect(dialog).toContainText('3000 rows imported', { timeout: 60_000 });
+	await expect(page.getByText('50 of 3000 rows')).toBeVisible();
+});
