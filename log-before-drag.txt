@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers
+
+[1/2] [firefox] › lab/look.spec.ts:113:1 › drag corner
+[2/2] [webkit] › lab/look.spec.ts:113:1 › drag corner
+  2 passed (12.5s)

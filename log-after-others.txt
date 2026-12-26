@@ -1,73 +1,73 @@
 
 Running 12 tests using 3 workers
 
-[1/12] [firefox] › tests/expression-colours.spec.ts:91:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
-[2/12] [firefox] › tests/expression-colours.spec.ts:148:1 › a one-line expression keeps its colours on its letters while the caret moves through it
-[3/12] [firefox] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
-  1) [firefox] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+[1/12] [firefox] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
+[2/12] [firefox] › tests/expression-colours.spec.ts:153:1 › a one-line expression keeps its colours on its letters while the caret moves through it
+[3/12] [firefox] › tests/expression-colours.spec.ts:96:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
+  1) [firefox] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
 
     Error: expect(received).toBeGreaterThan(expected)
 
     Expected: > 250
     Received:   28
 
-      137 | 	expect((await strayPixels(page, text)).stray).toBe(0);
-      138 | 	await drag(await corner(), 330);
-    > 139 | 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
+      142 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+      143 | 	await drag(await corner(), 330);
+    > 144 | 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
           | 	                                           ^
-      140 | 	expect((await strayPixels(page, text)).stray).toBe(0);
-      141 | 	// And typing does not put it back.
-      142 | 	const dragged = (await text.boundingBox())!.height;
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:139:45
+      145 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+      146 | 	// And typing does not put it back.
+      147 | 	const dragged = (await text.boundingBox())!.height;
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:144:45
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-firefox/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-firefox/attachments/kilasflow-server-log-d0d172e93475e348b6319c6e93b1132b84de4071.log
+    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-firefox/attachments/kilasflow-server-log-84ecfe89083b6b4234540f5cdfc68ac42ad18cf8.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-firefox/error-context.md
 
 
-[4/12] [firefox] › tests/expression-colours.spec.ts:171:1 › typing, undo, selecting and composing work as in a plain box
-[5/12] [firefox] › tests/expression-colours.spec.ts:211:1 › the parts of a template have their own colours, and forced colours keep the box itself
+[4/12] [firefox] › tests/expression-colours.spec.ts:176:1 › typing, undo, selecting and composing work as in a plain box
+[5/12] [firefox] › tests/expression-colours.spec.ts:216:1 › the parts of a template have their own colours, and forced colours keep the box itself
 [6/12] [firefox] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
-[7/12] [webkit] › tests/expression-colours.spec.ts:91:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
-[8/12] [webkit] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
-[9/12] [webkit] › tests/expression-colours.spec.ts:148:1 › a one-line expression keeps its colours on its letters while the caret moves through it
-  2) [webkit] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+[7/12] [webkit] › tests/expression-colours.spec.ts:96:1 › the coloured copy lies on the text, wrapped, scrolled and at the end of the text
+[8/12] [webkit] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit
+  2) [webkit] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
 
     Error: expect(received).toBeLessThan(expected)
 
     Expected: < 90
     Received:   250
 
-      134 | 	};
-      135 | 	await drag(await corner(), -box.height + 60);
-    > 136 | 	expect((await text.boundingBox())!.height).toBeLessThan(90);
+      139 | 	};
+      140 | 	await drag(await corner(), -box.height + 60);
+    > 141 | 	expect((await text.boundingBox())!.height).toBeLessThan(90);
           | 	                                           ^
-      137 | 	expect((await strayPixels(page, text)).stray).toBe(0);
-      138 | 	await drag(await corner(), 330);
-      139 | 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:136:45
+      142 | 	expect((await strayPixels(page, text)).stray).toBe(0);
+      143 | 	await drag(await corner(), 330);
+      144 | 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-colours.spec.ts:141:45
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-webkit/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-webkit/attachments/kilasflow-server-log-c372e4770b39f14bc8edb50d0439527070e2e1b0.log
+    lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-webkit/attachments/kilasflow-server-log-205f0b543150369010d08a12756d16a9a0f443ad.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     Error Context: lab-results/tests-expression-colours-a-3414c-ws-or-higher-than-its-limit-webkit/error-context.md
 
 
-[10/12] [webkit] › tests/expression-colours.spec.ts:171:1 › typing, undo, selecting and composing work as in a plain box
-[11/12] [webkit] › tests/expression-colours.spec.ts:211:1 › the parts of a template have their own colours, and forced colours keep the box itself
+[9/12] [webkit] › tests/expression-colours.spec.ts:153:1 › a one-line expression keeps its colours on its letters while the caret moves through it
+[10/12] [webkit] › tests/expression-colours.spec.ts:176:1 › typing, undo, selecting and composing work as in a plain box
+[11/12] [webkit] › tests/expression-colours.spec.ts:216:1 › the parts of a template have their own colours, and forced colours keep the box itself
 [12/12] [webkit] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
   2 failed
-    [firefox] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
-    [webkit] › tests/expression-colours.spec.ts:119:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
-  10 passed (34.1s)
+    [firefox] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+    [webkit] › tests/expression-colours.spec.ts:124:1 › a box dragged by its corner keeps that height, lower than its rows or higher than its limit 
+  10 passed (21.1s)
