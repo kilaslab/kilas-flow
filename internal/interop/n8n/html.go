@@ -3,6 +3,7 @@ package n8n
 import (
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -43,6 +44,12 @@ var htmlExtractionKeys = []string{"key", "cssSelector", "returnValue", "attribut
 
 func htmlToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := copyToKilas(node.Parameters, "operation", "html", "sourceData", "dataPropertyName")
+	// n8n's editor writes a template without the `=` that marks an expression
+	// everywhere else, and its node fills in what stands between the braces.
+	// Read as plain text, the page showed `{{ $json.name }}` to its readers.
+	if template, isText := converted["html"].(string); isText && strings.Contains(template, "{{") {
+		converted["html"] = expressionValue(template)
+	}
 	if wrapper, ok := node.Parameters["extractionValues"].(map[string]any); ok {
 		rows := make([]any, 0)
 		entries, _ := wrapper["values"].([]any)
@@ -69,6 +76,11 @@ func htmlToKilas(node Node) (map[string]any, []Unsupported) {
 
 func htmlToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	written := copyToN8N(node.Parameters, "operation", "html", "sourceData", "dataPropertyName")
+	// Without the mark, as n8n writes a template. With it, n8n's node gives
+	// an item without any html.
+	if template, isText := written["html"].(string); isText && expression.IsExpression(node.Parameters["html"]) {
+		written["html"] = strings.TrimPrefix(template, "=")
+	}
 	if wrapper, ok := node.Parameters["extractionValues"].(map[string]any); ok {
 		rows := make([]any, 0)
 		entries, _ := wrapper["values"].([]any)
