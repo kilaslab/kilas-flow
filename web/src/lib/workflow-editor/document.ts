@@ -689,8 +689,9 @@ export function renameNode(document: Document, nodeID: string, rawName: string):
  *
  * Ids are regenerated and names made unique, because both operations produce a
  * second copy of something that already exists and the document's identity is
- * its ids and its names. Connections are remapped through the same table, so a
- * fragment never lands pointing at the node it was copied from.
+ * its ids and its names. Connections are remapped through the same table, and
+ * so are the names its expressions read other nodes by, so a fragment never
+ * lands pointing at the node it was copied from.
  */
 export function insertNodes(
 	document: Document,
@@ -703,11 +704,13 @@ export function insertNodes(
 
 	const taken = new Set((document.nodes ?? []).map((node) => node.name));
 	const idMap = new Map<string, string>();
-	const inserted = nodes.map((node) => {
+	const renamed: { from: string; to: string }[] = [];
+	const placed = nodes.map((node) => {
 		const id = newID();
 		idMap.set(node.id, id);
 		const name = uniqueNodeName(node.name, taken);
 		taken.add(name);
+		if (name !== node.name) renamed.push({ from: node.name, to: name });
 		return {
 			...clone(node),
 			id,
@@ -715,6 +718,9 @@ export function insertNodes(
 			position: { x: node.position.x + offset.x, y: node.position.y + offset.y }
 		};
 	});
+	// The last one renamed goes first: a new name can be the old name of a node
+	// further on ("Set" and "Set1" both copied), never of one before it.
+	const inserted = placed.map((node) => renamed.reduceRight<WorkflowNode>((copy, { from, to }) => rewriteNodeReferences(copy, from, to), node));
 	const rewired = connections.flatMap<Connection>((connection) => {
 		const source = idMap.get(connection.source.nodeId);
 		const target = idMap.get(connection.target.nodeId);

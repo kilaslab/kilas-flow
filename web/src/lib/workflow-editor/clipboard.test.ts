@@ -38,6 +38,23 @@ describe('copySelection', () => {
 	});
 });
 
+describe('pasteInto a workflow that has the names already', () => {
+	it('follows a new name that is the old name of another pasted node', () => {
+		const step = (id: string, name: string, reads: string) => ({ id, name, type: 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 }, parameters: { value: reads } });
+		const target = { ...document(), nodes: [step('t', 'Set', '')], connections: [] } as Document;
+		const payload = { nodes: [step('a', 'Set', ''), step('b', 'Set1', "{{ $('Set').first() }}"), step('c', 'Use', "{{ $('Set1').first() }} {{ $('Set').first() }}")], connections: [], issues: [] } as PastePayload;
+
+		const pasted = (pasteInto(target, payload, { x: 0, y: 0 }).document.nodes ?? []).slice(1);
+
+		// Set became Set1, so Set1 became Set2: neither may be taken for the other.
+		expect(pasted.map((node) => [node.name, node.parameters?.value])).toEqual([
+			['Set1', ''],
+			['Set2', "{{ $('Set1').first() }}"],
+			['Use', "{{ $('Set2').first() }} {{ $('Set1').first() }}"]
+		]);
+	});
+});
+
 describe('readClipboard', () => {
 	it('declines text that is not workflow JSON', () => {
 		expect(readClipboard('hello world')).toBeNull();
