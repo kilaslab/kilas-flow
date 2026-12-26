@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as m from '#lib/paraglide/messages.js';
+
 import {
 	exportFilename,
 	exportRowsURL,
@@ -145,8 +147,8 @@ describe('uploadImport', () => {
 		await expect(uploadImport('d1', file)).rejects.toThrow('the server stopped');
 	});
 
-	it('says what the server says of a file too large for a job as well', async () => {
+	it('says what to do with a file too large for a job as well', async () => {
 		fetchMock.mockImplementation(answer(413, { detail: 'an import takes at most 16777216 bytes' }));
-		await expect(uploadImport('d1', file)).rejects.toThrow('at most 16777216 bytes');
+		await expect(uploadImport('d1', file)).rejects.toThrow(m.datastores_error_file_too_large());
 	});
 });
