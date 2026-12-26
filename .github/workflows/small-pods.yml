@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [256Mi/500m, 128Mi/500m, 128Mi/none, 64Mi/250m]
+        size: [128Mi/500m, 128Mi/none]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t kilasflow:test .

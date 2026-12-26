@@ -112,9 +112,6 @@ const (
 	// firstWaits is for how long the only script waits while large runs have the memory.
 	// Then it begins without: they may be waiting for this one.
 	firstWaits = 3 * time.Second
-	// turnWaits is for how long a script waits for another run that has the memory in a
-	// small container.
-	turnWaits = 10 * time.Second
 )
 
 // begin adds a place that has waited this long. There has to be memory for it, unless
@@ -157,14 +154,6 @@ func (running *running) end(place *place) {
 // enter waits for a slot, and for memory to use it. The context it returns is the
 // job's.
 func (pool *Pool) enter(ctx context.Context) (context.Context, *place, error) {
-	// Without a slot, which the run that has the memory may need.
-	for came := time.Now(); runmemory.Short() && runmemory.OthersTurn(ctx) && time.Since(came) < turnWaits; {
-		select {
-		case <-time.After(roomEvery):
-		case <-ctx.Done():
-			return nil, nil, ctx.Err()
-		}
-	}
 	place := &place{pool: pool}
 	place.ctx, place.cancel = context.WithCancel(ctx)
 	if !place.take() {

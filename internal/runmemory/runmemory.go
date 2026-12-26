@@ -81,8 +81,6 @@ type Pool struct {
 	// apart is set where a large row's input and output are saved one after
 	// the other (see Saving).
 	apart bool
-	// turns is set where one run at a time holds much data (see TakeTurns).
-	turns bool
 
 	mu sync.Mutex
 	// data is what the large runs hold, and saving what the saves under way do.
@@ -105,51 +103,6 @@ type Pool struct {
 	rooms    []*room
 	madeFor  string
 	madeMost int64
-}
-
-// TakeTurns has one run at a time hold much data. In a small container two of them and
-// a script have no room beside the server, and one after the other they are done sooner:
-// Go does not have to collect all the time. It is called before the pool is used.
-func (pool *Pool) TakeTurns() {
-	if pool != nil {
-		pool.turns = true
-	}
-}
-
-// muchShare is the part of the pool from which on a run holds much.
-const muchShare = 8
-
-// StartsAgain says that the run may be turned away at any time at which may answers
-// true: it goes back to the queue then.
-func (account *Account) StartsAgain(may func() bool) {
-	if account != nil {
-		account.again = may
-	}
-}
-
-// OthersTurn reports whether the memory is another run's for now, where they take turns.
-func OthersTurn(ctx context.Context) bool {
-	account := From(ctx)
-	if account == nil {
-		return false
-	}
-	account.pool.mu.Lock()
-	defer account.pool.mu.Unlock()
-	return !account.asks() && account.pool.takesTurns(account)
-}
-
-// takesTurns reports whether account's run has to wait for the end of another one that
-// holds much. The caller holds the lock.
-func (pool *Pool) takesTurns(account *Account) bool {
-	if !pool.turns {
-		return false
-	}
-	for other := range pool.large {
-		if other != account && !other.reader && !other.answer && !other.body && (other.asks() || other.most > pool.limit/muchShare) {
-			return true
-		}
-	}
-	return false
 }
 
 // New is a pool of limit bytes, or no pool where limit is not positive. apart
@@ -190,8 +143,6 @@ type Account struct {
 	// and run is which one it is.
 	most int64
 	run  string
-	// again reports whether the run may still start again (see StartsAgain).
-	again func() bool
 	// failed is the account of the run whose error workflow this one is.
 	failed *Account
 }
@@ -366,11 +317,6 @@ func (account *Account) take(ctx context.Context, ask Ask) (given int64, refused
 	if need := after - account.loan + ask.Save; need > pool.limit && !ask.loan {
 		pool.mu.Unlock()
 		return 0, &TooMuch{Need: need, Limit: pool.limit}
-	}
-	if ask.needed && account.again != nil && account.isNew() && pool.takesTurns(account) && account.again() {
-		// It holds its data while it waits here, but nothing in the queue.
-		pool.mu.Unlock()
-		return 0, ErrBusy
 	}
 	waiting := &waiter{account: account, ask: ask, answer: make(chan error, 1)}
 	pool.asking = append(pool.asking, waiting)
@@ -664,9 +610,7 @@ func (pool *Pool) settle() {
 		return !waiting.account.reader && !waiting.account.isNew() && give(waiting)
 	})
 	if !pool.standsStill() {
-		pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool {
-			return waiting.account.isNew() && !pool.takesTurns(waiting.account) && give(waiting)
-		})
+		pool.asking = slices.DeleteFunc(pool.asking, func(waiting *waiter) bool { return waiting.account.isNew() && give(waiting) })
 	}
 	// What the runs that still wait will need once the others are done, and the one
 	// that room is made for once it begins.

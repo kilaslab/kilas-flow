@@ -146,10 +146,3 @@ func javaScriptHeapCeiling(configuredMB int, containerMemory int64) uint64 {
 	}
 	return min(max(uint64(containerMemory)/2, smallestHeapCeiling), jsrun.DefaultHeapCeiling)
 }
-
-// roomForTwo is the container from which on two large runs and a script fit beside the
-// server.
-const roomForTwo = 192 << 20
-
-// takeTurns reports whether one large run at a time works in the container.
-func takeTurns(container int64) bool { return container > 0 && container < roomForTwo }

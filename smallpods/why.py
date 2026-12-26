@@ -67,7 +67,7 @@ def burst(port, rows, runs=30, limit=420):
 sh("docker", "rm", "-fv", "why")
 print(sh("uname", "-r"), sh("cat", "/sys/kernel/mm/transparent_hugepage/enabled"), sh("bash", "-c", "docker info 2>/dev/null | grep -i cgroup"))
 cid = sh("docker", "run", "-d", "--name", "why", "--network", "host", *(["--cpus", CPUS] if CPUS != "none" else []), "-m", MB + "m", "--memory-swap", MB + "m",
-         "--read-only", "-v", "/tmp", "-v", "/app/data", "-e", "KILASFLOW_AUTH_ENABLED=false", "-e", "KILASFLOW_SERVER_PORT=8790", "-e", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000", "kilasflow:test")
+         "--read-only", "-v", "/tmp", "-v", "/app/data", *[y for x in os.environ.get("PODENV", "").split() for y in ("-e", x)], "-e", "KILASFLOW_AUTH_ENABLED=false", "-e", "KILASFLOW_SERVER_PORT=8790", "-e", "KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE=1000000", "kilasflow:test")
 group = f"/sys/fs/cgroup/system.slice/docker-{cid}.scope/"
 samples, stop = [], False
 
