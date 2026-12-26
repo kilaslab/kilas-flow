@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -138,7 +139,7 @@ type ExecutionPage struct {
 // GORMExecutionStore is the GORM implementation of ExecutionRepository.
 type GORMExecutionStore struct {
 	db *gorm.DB
-	// crashSettled is told about each execution ClaimNext failed as crashed,
+	// crashSettled is told about each execution ClaimNext ended as crashed,
 	// after the claim transaction committed. Nil until a service registers.
 	crashSettled atomic.Pointer[func(execution.Record)]
 	// outbox routes the execution.completed and execution.failed events a
@@ -177,9 +178,10 @@ func (store *GORMExecutionStore) outboxRouter() OutboxRouter {
 // Such a row is failed inside the claim transaction and skipped, so the engine
 // never holds it: without this, the one terminal transition that happens in the
 // store would leave no trace in the server log. The record is the one persisted
-// (failed, error code execution.crashed). The function runs on the claiming
-// goroutine after the transaction has committed, so it may read the store, and
-// it must not block or fail the claim.
+// (failed, or cancelled if its caller repeats it, error code
+// execution.crashed). The function runs on the claiming goroutine after the
+// transaction has committed, so it may read the store, and it must not block
+// or fail the claim.
 func (store *GORMExecutionStore) OnCrashSettled(settled func(execution.Record)) {
 	if settled == nil {
 		store.crashSettled.Store(nil)
@@ -571,6 +573,7 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		Input: inputPayload, Output: []byte("null"), Error: []byte("null"), StartedAt: time.Now().UTC(),
 	}
 	var record execution.Record
+	committing := false
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Re-reading the workflow inside the transaction is what stops a
 		// deactivation racing a queued trigger into an execution nobody wanted.
@@ -594,9 +597,16 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		if record.CustomData, err = createStartCustomData(ctx, tx, tenant.ID, executionID); err != nil {
 			return err
 		}
-		return atcommit.Run(ctx, tx, record)
+		err := atcommit.Run(ctx, tx, record)
+		committing = err == nil
+		return err
 	})
 	if err != nil {
+		if ConnectionLost(err) && (!committing || pgconn.SafeToRetry(err)) {
+			// Without a commit nothing is queued. One that found the connection closed
+			// was not sent. One whose answer was lost may be done.
+			err = fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 		return execution.Record{}, err
 	}
 	store.wakes.executionQueued(store.db, tenant.ID, executionID)
@@ -1059,6 +1069,23 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 				return nil
 			}
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
+			called := false
+			if reclaimingExpiredLease {
+				if called, err = calledRun(tx, candidate); err != nil {
+					return err
+				}
+			}
+			if called {
+				scans++
+				crashed, err := settleCalledExecution(tx, store.outboxRouter(), candidate, now, expired)
+				if err != nil {
+					return err
+				}
+				if crashed != nil {
+					settledCrashed = append(settledCrashed, *crashed)
+				}
+				continue
+			}
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
 				scans++
 				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now, expired)
@@ -1202,8 +1229,36 @@ func (store *GORMExecutionStore) ClaimNextOf(ctx context.Context, workerID strin
 // executions this call ended.
 func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
 	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", candidate.ReclaimCount)
-	still := tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
-	return settleAsFailed(tx, router, candidate, still, now, "execution.crashed", message)
+	return settleAs(tx, router, candidate, abandoned(tx, expired), now, execution.StatusFailed, "execution.crashed", message)
+}
+
+// settleCalledExecution ends a called run whose worker died, and its caller's with it:
+// the caller had it in its own goroutine. The caller begins again and calls anew, so a
+// worker that took this one over too would do everything in it twice. That repairs it,
+// so it ends as cancelled, which alarms nobody.
+func settleCalledExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
+	return settleAs(tx, router, candidate, abandoned(tx, expired), now, execution.StatusCancelled, "execution.crashed",
+		"the server stopped during this run; the run that called it begins again and starts it anew, unless it is over")
+}
+
+// abandoned is the condition of a run whose worker is gone.
+func abandoned(tx *gorm.DB, expired time.Time) *gorm.DB {
+	return tx.Where("status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?", string(execution.StatusRunning), expired)
+}
+
+// calledRun reports whether another run waits, or waited, for the result of this one.
+// The run of an error workflow has a parent too, but one that had ended before.
+func calledRun(tx *gorm.DB, candidate executionModel) (bool, error) {
+	if candidate.ParentExecutionID == "" {
+		return false, nil
+	}
+	var callers int64
+	if err := tx.Model(&executionModel{}).
+		Where("tenant_id = ? AND id = ? AND (finished_at IS NULL OR finished_at > ?)", candidate.TenantID, candidate.ParentExecutionID, candidate.StartedAt).
+		Count(&callers).Error; err != nil {
+		return false, fmt.Errorf("read the calling execution: %w", err)
+	}
+	return callers > 0, nil
 }
 
 // loadClaimed reads what a claimed run executes. unreadable is a fault of the
@@ -1235,11 +1290,11 @@ func loadClaimed(tx *gorm.DB, candidate executionModel) (document workflow.Docum
 // settleUnreadableExecution ends a run this call has just claimed and cannot
 // read.
 func settleUnreadableExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now time.Time, cause error) (*execution.Record, error) {
-	return settleAsFailed(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now,
+	return settleAs(tx, router, candidate, tx.Where("lease_owner = ?", candidate.LeaseOwner), now, execution.StatusFailed,
 		"execution.unreadable", "the stored workflow of this execution cannot be read: "+cause.Error())
 }
 
-func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, code, message string) (*execution.Record, error) {
+func settleAs(tx *gorm.DB, router OutboxRouter, candidate executionModel, still *gorm.DB, now time.Time, status execution.Status, code, message string) (*execution.Record, error) {
 	errorPayload, err := json.Marshal(map[string]string{"code": code, "message": message})
 	if err != nil {
 		return nil, err
@@ -1247,7 +1302,7 @@ func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, 
 	result := tx.Model(&executionModel{}).
 		Where("id = ? AND tenant_id = ?", candidate.ID, candidate.TenantID).Where(still).
 		Updates(map[string]any{
-			"status":           string(execution.StatusFailed),
+			"status":           string(status),
 			"output":           []byte("null"),
 			"error":            []byte(errorPayload),
 			"finished_at":      &now,
@@ -1266,7 +1321,7 @@ func settleAsFailed(tx *gorm.DB, router OutboxRouter, candidate executionModel, 
 	if err := recordUsage(tx, candidate.TenantID, candidate.ID); err != nil {
 		return nil, err
 	}
-	candidate.Status = string(execution.StatusFailed)
+	candidate.Status = string(status)
 	candidate.Output = []byte("null")
 	candidate.Error = errorPayload
 	candidate.FinishedAt = &now
