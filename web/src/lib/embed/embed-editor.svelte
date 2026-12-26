@@ -18,6 +18,7 @@
 	import EmbedBrandBar from './embed-brand-bar.svelte';
 	import { embedControls, type EmbedSession } from './session.svelte';
 	import { runFailure } from './run-failure';
+	import { unauthorizedNotice } from './unauthorized-notice';
 	import { parseHostCommand, refuseRun, type CommandReply, type ParsedCommand } from './commands';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
@@ -162,16 +163,13 @@
 	// selection (focusNode), which only the mounted component can do.
 	let editorInstance = $state<ReturnType<typeof WorkflowEditor>>();
 
-	// The 401 latch: every request the frame makes shares one token, so the
-	// first refusal says everything later ones would repeat. A refreshed
-	// session (a new token over the same channel) re-arms it.
-	let unauthorizedAnnounced = false;
+	const unauthorized = unauthorizedNotice(() => notifyHost('unauthorized'));
 	let heldToken = untrack(() => session.token);
 	$effect(() => {
 		const token = session.token;
-		unauthorizedAnnounced = false;
 		if (token === heldToken) return;
 		heldToken = token;
+		unauthorized.renewed();
 		// The host renewed the session: what only the old one stood in the way
 		// of is asked again, and an error it caused is no longer true.
 		untrack(() => {
@@ -186,11 +184,7 @@
 	});
 
 	onMount(() => {
-		setEmbedUnauthorizedListener(() => {
-			if (unauthorizedAnnounced) return;
-			unauthorizedAnnounced = true;
-			notifyHost('unauthorized');
-		});
+		setEmbedUnauthorizedListener(unauthorized.refused);
 
 		// Host commands, protocol v2. Both checks are load-bearing: the origin
 		// is the same browser-verified parent the session came from, and
