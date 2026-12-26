@@ -2273,7 +2273,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A new HMAC Signature credential created over the API, the CLI or MCP takes the
   form's defaults for the fields it leaves out, the timestamp header included, and
   refuses an algorithm it does not know. Without the header the signature covers
-  the body alone and a captured request could be sent again. Send
+  the body alone. Send
   `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
   exist stay as they are.
 - **A new server has an owner, and asks everybody to sign in.** The first visit
@@ -2887,8 +2887,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   and a refresh no longer writes over a credential saved or deleted meanwhile.
 - **`workflow validate` reports an expression that reads a name with no value**, such as
   `{{ $foo.x }}`, and `pack validate` a credential or parameter that points at nothing.
-- A list filter that cannot be read is refused with `422`. It was left out, so the answer could
-  hold more than was asked for. `isEmpty` and `isNotEmpty` on rows take no value.
+- A list filter that cannot be read is refused with `422` and no longer left out. `isEmpty` and
+  `isNotEmpty` on rows take no value.
 - A run refuses an input that is not a JSON object, with `422`.
 - `kilasflow` prints the server's reasons for a refusal, up to 20. The MCP tools speak of their
   properties, such as `confirm`, and no longer of flags.
@@ -3113,7 +3113,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   already. A trigger that panics while it is polled fails that poll alone.
 - A sub-workflow whose output cannot be stored ends as failed. Its run stayed
   "running" and was started again when its lease ran out.
-- An MCP client is no longer told the text of a panic in a tool.
+- A tool that stops because of a bug tells an MCP client only that it failed.
 - A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
   "neither a list of items nor a list per port". A module that prints a bare list
   still works.
@@ -3481,22 +3481,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   form submissions. A caller that hangs
   up is still never written to, and event streams are still released at
   the signal.
-- A webhook body nested more than 1,000 levels deep, XML elements or JSON
-  arrays and objects, is kept as text. A deeper body decoded to an item the
-  execution store wrote but could not read back, so the delivery never
-  became a run. An MCP Server Trigger tool call whose arguments nest that
-  deep is refused before a run is queued; it used to wait out the response
-  timeout.
+- A webhook body nested more than 1,000 levels deep is kept as text, and its delivery runs like
+  any other. An MCP Server Trigger refuses a tool call whose arguments nest that deep.
 - Connect works on an OAuth credential whose refresh token has stopped
   working. Connect read the credential through the token refresh, so a Google
   (or generic OAuth2) credential whose refresh token was revoked, expired or
   rotated away answered Connect with that refresh's own error and could only
   be reconnected after editing it. Connect now reads the credential as
   stored, and replaces its tokens.
-- A number column in a data table refuses `NaN`, `Inf` and `Infinity`, from
-  CSV import and from every writer that sets a value. CSV import accepted
-  them: SQLite stored NaN as an empty value without a failure in the report,
-  and a stored infinity made every listing of the table's rows fail.
+- A number column in a data table takes finite numbers only, from CSV import and from every
+  writer that sets a value.
 - A data table with one column now exports a row whose value is empty or
   unset as `""` rather than as a blank line. CSV readers skip blank lines, so
   importing such an export, into this app or anywhere else, silently dropped
@@ -3549,12 +3543,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   switch is now a note instead of a blocking issue. A parser that was
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
-- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
-  longer runs or answers a request sent without an id. JSON-RPC makes such a
-  message a notification, which is never answered; a `tools/call` without an
-  id used to run the tool anyway, and on the trigger's endpoint it queued an
-  execution and held the connection until the response timeout. It is now
-  acknowledged with `202` and runs nothing.
+- The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) treats a request
+  without an id as the notification it is in JSON-RPC: it answers `202` and runs nothing.
 - With `webhook.require_auth` on, an open MCP Server Trigger is refused with
   the authentication modes it offers (Bearer auth or Header auth) rather than
   the Webhook node's (Basic, Header or JWT auth), which it does not have.
@@ -3750,14 +3740,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   (10,000 by default), its next delivery answers `429` with `Retry-After: 30` and nothing is
   queued. An MCP Server Trigger does the same. Schedules, polls and runs started from the
   editor or the API are not refused.
-- MCP Server Trigger: a tool that fails tells the MCP client only `The tool
-  failed. Reference: <execution id>`. Its own failure text, which can name
-  credentials, internal hosts and addresses an outbound refusal blocked, and
-  repeat an upstream's error body, used to be sent to whoever held the
-  endpoint's URL; it is now kept in the execution's AI call log on the
-  trigger's run. A tool's answer still reaches the caller unchanged, arguments
-  are checked against the published input schema and refused in its terms, a
-  workflow failure or timeout names the execution too, and a refused
+- MCP Server Trigger: a tool that fails tells the MCP client only `The tool failed. Reference:
+  <execution id>`. The reason is in the execution's AI call log, on the trigger's run. A refused
   credential is `401 Authentication failed.` whichever mode the trigger uses.
 - Errors from a model provider, an MCP server, Slack, Discord, WhatsApp or the OpenAI media
   endpoints are cleared of secrets before they are shortened, so no part of one is left.
@@ -3770,9 +3754,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   queued, the retry runs. The record is kept in the database, so the guard
   holds across server processes. A body-only signature names no single
   request, so this guard does not apply to it.
-- Expired webhook delivery claims are now swept every hour. They were only
-  cleared when the same delivery id arrived again, so the table kept every
-  retried webhook it had seen.
+- Expired webhook delivery claims are swept every hour.
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one
   at a time per workspace on PostgreSQL.
