@@ -292,23 +292,34 @@ func TestPurgeTenantNeverOrphansATableCreatedWhileItRuns(t *testing.T) {
 			var once sync.Once
 			var rival *Datastore
 			var rivalErr error
+			created := make(chan struct{})
 			eng.composeHook = func(string) {
 				once.Do(func() {
-					rival, rivalErr = rivalEngine.Create(ctx, tenant, "rival", []ColumnInput{{Name: "title", Type: "string"}})
+					go func() {
+						defer close(created)
+						rival, rivalErr = rivalEngine.Create(ctx, tenant, "rival", []ColumnInput{{Name: "title", Type: "string"}})
+					}()
+					// SQLite has the create wait until the purge is done, whose
+					// transaction holds the write lock from its beginning.
+					if drv.driver != "sqlite" {
+						<-created
+					}
 				})
 			}
 			t.Cleanup(func() { eng.composeHook = nil })
 
 			purged, purgeErr := eng.PurgeTenant(ctx, tenant)
+			<-created
+			if drv.driver == "sqlite" && purgeErr != nil {
+				t.Errorf("PurgeTenant() error = %v beside a create that waits", purgeErr)
+			}
 			if rivalErr != nil || rival == nil {
 				t.Fatalf("the concurrent Create did not commit: (%v, %v)", rival, rivalErr)
 			}
 			trackPhysical(t, db, rival.Table)
 
-			// The invariant, whatever the purge managed to do with it. SQLite
-			// can refuse the purge's own write once the create has committed
-			// on another connection, because the snapshot it read has moved
-			// under it; that failure rolls back rather than half-applying.
+			// The invariant, whatever the purge managed to do with it. A
+			// purge that is refused rolls back rather than half-applying.
 			assertNoOrphanTable(t, db, before)
 			assertTenantCatalogueComplete(t, db, tenant)
 			if purgeErr != nil {

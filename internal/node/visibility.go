@@ -345,7 +345,7 @@ func (view TenantView) visible(nodeType string) bool {
 }
 
 // Lookup implements workflow.Catalog. A type the tenant may not see is refused
-// before it is resolved, so the refusal costs no clone of the definition.
+// before it is resolved.
 func (view TenantView) Lookup(nodeType string, version workflow.TypeVersion) (workflow.NodeDefinition, bool) {
 	if !view.visible(nodeType) {
 		return workflow.NodeDefinition{}, false

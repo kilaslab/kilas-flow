@@ -39,3 +39,17 @@ func RowRefused(err error) bool {
 	var sqlite interface{ Code() int }
 	return errors.As(err, &sqlite) && slices.Contains([]int{18, 19, 20}, sqlite.Code()&0xff)
 }
+
+// Locked reports whether SQLite gave up on a write because another program held
+// the file's write lock for longer than a write waits. The same write succeeds
+// once the other is done.
+func Locked(err error) bool {
+	// SQLITE_BUSY and SQLITE_LOCKED.
+	var sqlite interface{ Code() int }
+	return errors.As(err, &sqlite) && slices.Contains([]int{5, 6}, sqlite.Code()&0xff)
+}
+
+// Refused reports whether the database answered that it did not write, because
+// its disk is full or another program holds its lock. Nothing of the statement or
+// its transaction is stored then, and the same write succeeds later.
+func Refused(err error) bool { return OutOfSpace(err) || Locked(err) }
