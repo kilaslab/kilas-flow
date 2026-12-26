@@ -34,5 +34,5 @@ Found by driving the embedded editor from a page on another origin, as a custome
 
 # Notes
 
-- A renewed session is warned about at half its life, five seconds at the least; one that looks ended already is not warned about, and the 401 asks for the next (`expiryNoticePlan`).
+- A renewed session is warned about at half its life, five seconds at the least; one that looks ended already once a minute (`expiryNoticePlan`). `unauthorized` keeps its ten seconds between two notices across renewals (`unauthorizedNotice`).
 - Tests: `e2e/tests/embed-session-renewal.spec.ts`, `embed-chat.spec.ts`, and additions to `credential-form`, `owner-setup`, `datastore-grid` and `canvas-hands-on`; vitest for `follow-run`, `session`, `unauthorized-notice`, `transfer`, `run-words` and `cron-fields`; the SDK's `browser.test.ts`.

@@ -113,7 +113,9 @@ export async function uploadImport(id: string, file: Blob): Promise<CSVImportRep
 	} catch (error) {
 		if (errorStatus(error) !== 413) throw error;
 	}
-	let { data: job } = await apiFetch<Answer<DatastoreImportJobResource>>(`${importRowsURL(id)}?async=true`, upload);
+	let { data: job } = await apiFetch<Answer<DatastoreImportJobResource>>(`${importRowsURL(id)}?async=true`, upload).catch((error: unknown) => {
+		throw errorStatus(error) === 413 ? new Error(m.datastores_error_file_too_large()) : error;
+	});
 	let answeredAt = Date.now();
 	while (job.state === 'queued' || job.state === 'running') {
 		await new Promise((resolve) => setTimeout(resolve, 1000));
