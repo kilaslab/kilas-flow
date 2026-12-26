@@ -2141,12 +2141,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   no longer takes the others with it. Migration `000069_execution_reclaimed_at`.
 - **KilasFlow fits small containers better.** It uses no more CPUs and script processes than
   their memory allows, large runs take turns, and opening a large run or going on after a Wait
-  takes much less memory. We recommend 256 MiB for real use. See
-  [Small pods](docs/src/content/docs/operate/deployment.md#small-pods).
+  takes much less memory. We recommend 256 MiB for everyday work, and 512 MiB for many large
+  runs at once on SQLite. See [Small pods](docs/src/content/docs/operate/deployment.md#small-pods).
 - **On a busy server, small runs go before older large ones** of the same workspace. A run with
   much data can start up to a minute later for that.
 - A queued run that other large runs left no memory for starts again, for up to 30 minutes,
   unless it already did something outside, such as an HTTP Request.
+- When all large runs wait for each other's memory, one that can start again gives way first,
+  so more of them get through on a full server.
 - Large request bodies are read in turns. One that gets no turn is answered `503` with
   `Retry-After`, and nothing ran. A caller who takes nothing of a large answer is cut off.
 - A run that waits with much data is saved in less space. An older version cannot go on with it.
@@ -2864,6 +2866,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **The import and export reports name what stays behind**: an extractor's optional
   attributes, *Duplicate Item*, a trigger's *Only run when*, a query's row limit and others
   went missing without a line.
+- Saving a step with a long list of small items takes less memory, and so does a Wait in such a
+  run. The memory a server sets for its large runs counts both in full now.
 - Stop and Error keeps n8n's error object, a version 1 PostgreSQL node its number format, a
   Webhook with several methods n8n's default of GET and POST, and an MCP Client Tool its time
   limit.
