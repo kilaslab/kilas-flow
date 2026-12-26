@@ -123,6 +123,10 @@ func TestCompressionStoresNothingOfAnArchiveThatIsTooLarge(t *testing.T) {
 	// The size in the archive's directory, at the end.
 	directory := bytes.LastIndex(lying, []byte("PK\x01\x02"))
 	encoding.LittleEndian.PutUint32(lying[directory+24:], 1000)
+	var bomb bytes.Buffer
+	packed := gzip.NewWriter(&bomb)
+	_, _ = packed.Write(make([]byte, 65<<20))
+	_ = packed.Close()
 	for name, test := range map[string]struct {
 		contents []byte
 		want     string
@@ -130,6 +134,7 @@ func TestCompressionStoresNothingOfAnArchiveThatIsTooLarge(t *testing.T) {
 		"too much together": {large(9, 15<<20), "larger than 134217728 bytes together"},
 		"too many files":    {large(1001, 1), "more than 1000 files"},
 		"one too large":     {large(2, 65<<20), "unpacks to more than"},
+		"a large gzip file": {bomb.Bytes(), "unpacks to more than"},
 		"says too little":   {lying, "0.txt"},
 	} {
 		store, files := fileFolder(t)
