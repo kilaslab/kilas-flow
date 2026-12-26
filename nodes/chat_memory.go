@@ -466,7 +466,8 @@ type storedChatMessage struct {
 // mapChatMessagesToStoredMessages does, so n8n reads it back as its own.
 func toStoredChatMessage(message ai.Message) (string, bool) {
 	data := map[string]any{
-		"content":           message.Content,
+		// PostgreSQL keeps no NUL character in jsonb and refuses the row.
+		"content":           strings.ReplaceAll(message.Content, "\x00", ""),
 		"additional_kwargs": map[string]any{},
 		"response_metadata": map[string]any{},
 	}
