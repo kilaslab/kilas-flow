@@ -163,3 +163,31 @@ func TestAnOldSetWritesWhatItsExpressionsGive(t *testing.T) {
 		t.Errorf("issues = %+v, want none for fixed values", own.Unsupported)
 	}
 }
+
+// n8n's editor writes the HTML node's template without the mark an expression
+// has everywhere else. The page used to show the braces.
+func TestAnHTMLTemplateIsFilledIn(t *testing.T) {
+	t.Parallel()
+	template := `<style>@media print{.a{color:red}}</style><p>Hi {{ $json.name }}, {{ $json.n + 1 }}</p>`
+	encoded, _ := json.Marshal(map[string]any{"html": template})
+	imported, own := importOne(t, "n8n-nodes-base.html", 1.2, string(encoded))
+	if len(own.Unsupported) > 0 {
+		t.Errorf("issues = %+v, want none", own.Unsupported)
+	}
+	got := outputsOf(t, imported, `[{"name":"Ada","n":1}]`)
+	var items []map[string]any
+	if err := json.Unmarshal([]byte(got[0]), &items); err != nil {
+		t.Fatal(err)
+	}
+	if want := `<style>@media print{.a{color:red}}</style><p>Hi Ada, 2</p>`; items[0]["html"] != want {
+		t.Errorf("html = %q, want %q", items[0]["html"], want)
+	}
+	document := workflow.Document{SchemaVersion: workflow.CurrentSchemaVersion, Nodes: []workflow.Node{imported}}
+	exported, err := n8n.Export(document, registry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back := exported.Document.Nodes[0].Parameters["html"]; back != template {
+		t.Errorf("exported html = %q, want the template as it came", back)
+	}
+}
