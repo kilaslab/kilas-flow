@@ -165,7 +165,7 @@ func TestASmallRunMayTakeLongerOnASlowMachine(t *testing.T) {
 		fair                     bool
 	}{
 		{8.3, 0.6, true}, {2.3, 6.33, true}, {2.2, 3.7, true}, {30 / 32.0, 10, true}, {30 / 59.0, 13.5, true},
-		{3.5, 16.9, false}, {1.5, 28.5, false}, {30 / 59.0, 57, false}, {0.1, 28.5, false}, {0, 24, true}, {0, 26, false},
+		{3.5, 16.9, false}, {1.5, 28.5, false}, {30 / 59.0, 28.5, false}, {0.1, 28.5, false}, {0, 24, true}, {0, 26, false},
 	} {
 		if fair := small.took <= patienceBeside(small.largeRunsPerSecond).Seconds(); fair != small.fair {
 			t.Errorf("%.1f s beside %.1f large runs a second pass: %v, want %v", small.took, small.largeRunsPerSecond, fair, small.fair)
