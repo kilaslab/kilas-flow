@@ -1050,6 +1050,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		const turned = expressionCapable && !typeOptions.password ? expressionFromTyping(stringValue, text, control.selectionStart ?? text.length) : null;
 		if (!turned) {
 			onChange(text);
+			void keepFocus(control);
 			return;
 		}
 		justTurned = true;
@@ -1057,12 +1058,25 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		void placeCaret(`property-${fieldID}`, turned.caret);
 	}
 
+	/**
+	 * Goes on in the box that takes over from the one being typed in: an
+	 * expression whose last `{{` is deleted becomes a plain field, a text whose
+	 * last line break is deleted a box of one line. With the focus left on the
+	 * page, the next keys were the canvas's, and Backspace held down to empty
+	 * the field went on to delete the step.
+	 */
+	async function keepFocus(control: HTMLInputElement | HTMLTextAreaElement) {
+		const caret = control.selectionStart ?? control.value.length;
+		await tick();
+		if (!control.isConnected) await placeCaret(`property-${fieldID}`, caret);
+	}
+
 	async function placeCaret(id: string, caret: number) {
 		await tick();
 		const control = document.getElementById(id);
-		if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)) return;
-		control.focus();
-		control.setSelectionRange(caret, caret);
+		control?.focus();
+		// A list to choose from has no caret, and a date takes none.
+		if (control instanceof HTMLTextAreaElement || (control instanceof HTMLInputElement && control.type === 'text')) control.setSelectionRange(caret, caret);
 	}
 
 	async function placeCaretIn(control: HTMLInputElement | HTMLTextAreaElement, caret: number) {
@@ -1249,6 +1263,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				// Rows have no box that could take over in mid-word, so they stay
 				// an expression until the switch says Fixed.
 				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
+				void keepFocus(event.currentTarget);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
 		/>
