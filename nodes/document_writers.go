@@ -31,8 +31,10 @@ type documentWriter struct {
 	users int
 }
 
-// acquire waits for the document until ctx ends.
-func (writers *documentWriters) acquire(ctx context.Context, document string) (release func(), err error) {
+// acquire waits for the document until ctx ends. A tenant waits for its own runs
+// alone: anybody may name a document that is not theirs.
+func (writers *documentWriters) acquire(ctx context.Context, tenant, document string) (release func(), err error) {
+	document = tenant + "/" + document
 	writers.mu.Lock()
 	writer := writers.held[document]
 	if writer == nil {
