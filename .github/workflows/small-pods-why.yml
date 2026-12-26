@@ -12,11 +12,11 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 14
       matrix:
         code: [main, p623]
-        load: [256 0.5 12000 warm, 256 none 12000 warm]
-        round: [1, 2, 3, 4]
+        load: [256 none 12000 warm]
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.code == 'main'
