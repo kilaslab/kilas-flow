@@ -33,7 +33,7 @@ import (
 // can name a table, a host, or a tenant's identifier.
 //
 // A database whose disk is full, or that another program has locked, is not a
-// fault of the request: the answer is a 503 that asks for it again.
+// fault of the request: the answer is a 503 that says detail and asks for it again.
 func serverProblem(ctx context.Context, detail string, err error) error {
 	slog.ErrorContext(ctx, "request failed",
 		slog.String("detail", detail),
@@ -42,7 +42,7 @@ func serverProblem(ctx context.Context, detail string, err error) error {
 	)
 	if database.Refused(err) {
 		return huma.ErrorWithHeaders(
-			huma.Error503ServiceUnavailable("The server cannot store anything right now. Try again shortly."),
+			huma.Error503ServiceUnavailable(strings.TrimSuffix(detail, ".")+". The server cannot store anything right now. Try again shortly."),
 			http.Header{"Retry-After": {"5"}})
 	}
 	return huma.Error500InternalServerError(detail)

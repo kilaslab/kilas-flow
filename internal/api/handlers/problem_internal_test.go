@@ -52,6 +52,9 @@ func TestADatabaseThatDoesNotWriteAsksForTheRequestAgain(t *testing.T) {
 			if !errors.As(err, &answer) || answer.GetStatus() != 503 || !errors.As(err, &headers) || headers.GetHeaders().Get("Retry-After") == "" {
 				t.Errorf("%v: %s answers %v, want 503 with Retry-After", cause, name, err)
 			}
+			if name == "any handler" && err.Error() != "workflow operation failed. The server cannot store anything right now. Try again shortly." {
+				t.Errorf("%s says %q, without what the handler had to say", name, err)
+			}
 		}
 	}
 }
