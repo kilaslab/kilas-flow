@@ -247,7 +247,7 @@ func (w *loopWriter) statement() {
 		if name, ok := w.variable(loopArray, false); ok {
 			switch w.IntN(4) {
 			case 0:
-				w.line("if (%s.length < 50 && %s.push) %s.push(%s);", name, name, name, w.any(1))
+				w.line("if (%s.length < 50 && %s.push) %s.push(clip(%s));", name, name, name, w.any(1))
 			case 1:
 				w.line("%s[%s & 15] %s clip(%s);", name, w.number(1), w.pick("=", "*="), w.any(1))
 			case 2:
@@ -259,7 +259,7 @@ func (w *loopWriter) statement() {
 	case 13:
 		if name, ok := w.variable(loopObject, false); ok {
 			field := name + "." + w.pick("a", "b", "count", "extra")
-			w.line("%s %s %s;", field, w.pick("=", "+=", "-="), w.any(1))
+			w.line("%s %s clip(%s);", field, w.pick("=", "+=", "-="), w.any(1))
 			w.line("if (typeof %s === 'string') %s = clip(%s);", field, field, field)
 		}
 	case 14, 15, 16:
@@ -334,7 +334,15 @@ func (w *loopWriter) loop() {
 	if w.loops > 1 {
 		passes = w.pick("2", "5", "12", "30")
 	}
-	guard := "if (--fuel < 0) break " + label + ";"
+	// Every loop burns the fuel that bounds the program, each in one of these
+	// ways, because the exit it adds decides how the loop is laid out.
+	guard, last, more := "if (--fuel < 0) break "+label+";", "", ""
+	switch w.IntN(5) {
+	case 0:
+		guard, last = "", guard
+	case 1, 2:
+		guard, more = "", " && --fuel > 0"
+	}
 	w.labels = append(w.labels, label)
 	w.line("%s:", label)
 	closing := "}"
@@ -342,10 +350,10 @@ func (w *loopWriter) loop() {
 	case 0, 1, 2:
 		keyword := w.pick("let", "let", "var")
 		step := w.pick(counter+"++", "++"+counter, counter+" += 1", counter+" += 2")
-		w.line("for (%s %s = 0; %s < %s; %s) {", keyword, counter, counter, passes, step)
+		w.line("for (%s %s = 0; %s < %s%s; %s) {", keyword, counter, counter, passes, more, step)
 		w.vars = append(w.vars, loopVar{counter, loopNumber, true})
 	case 3:
-		w.line("for (let %s = %s, n%s = 0; n%s < %s; n%s++) {", counter, w.number(1), counter, counter, passes, counter)
+		w.line("for (let %s = %s, n%s = 0; n%s < %s%s; n%s++) {", counter, w.number(1), counter, counter, passes, more, counter)
 		w.vars = append(w.vars, loopVar{counter, loopNumber, false})
 	case 4:
 		w.line("for (const %s of [1, 2.5, 'x', %s]) {", counter, w.any(0))
@@ -355,10 +363,18 @@ func (w *loopWriter) loop() {
 		w.vars = append(w.vars, loopVar{counter, loopText, true})
 	default:
 		w.line("do {")
-		closing = "} while (" + w.condition(1) + ");"
+		if last != "" {
+			guard, last = last, "" // a continue would pass it by
+		}
+		closing = "} while ((" + w.condition(1) + ")" + more + ");"
 	}
-	w.line("  %s", guard)
+	if guard != "" {
+		w.line("  %s", guard)
+	}
 	w.block(5)
+	if last != "" {
+		w.line("  %s", last)
+	}
 	w.line("%s", closing)
 	w.vars = w.vars[:held]
 	w.labels = w.labels[:len(w.labels)-1]
@@ -372,7 +388,7 @@ func writeLoops(seed uint64) string {
 	}
 	w.line("const log = [], later = []; let fuel = 3000;")
 	w.line("const special = { valueOf() { log.push('valueOf'); return 4; }, toString() { return 'S'; } };")
-	w.line("const clip = (v) => typeof v === 'string' && v.length > 200 ? 's' : v;")
+	w.line("const clip = (v) => typeof v === 'string' && v.length > 200 ? 's' : Array.isArray(v) && String(v).length > 200 ? [7] : v;")
 	outer := w.vars
 	for range w.IntN(3) {
 		name := w.name("f")
@@ -410,10 +426,8 @@ func writeLoops(seed uint64) string {
 	return w.out.String()
 }
 
-// loopLimit is how long a random program may take.
-var loopLimit = 20 * time.Second
-
-func runLoops(source string) (out string, err error) {
+// runLoops runs a program for at most the time given.
+func runLoops(source string, limit time.Duration) (out string, err error) {
 	defer func() {
 		if x := recover(); x != nil {
 			err = fmt.Errorf("panic: %v", x)
@@ -424,7 +438,7 @@ func runLoops(source string) (out string, err error) {
 		return "", err
 	}
 	r := New()
-	timer := time.AfterFunc(loopLimit, func() { r.Interrupt("too long") })
+	timer := time.AfterFunc(limit, func() { r.Interrupt("too long") })
 	defer timer.Stop()
 	v, err := r.RunProgram(program)
 	if err != nil {
@@ -460,14 +474,22 @@ func TestTranslatedLoopsAtRandom(t *testing.T) {
 	for seed := from; seed <= to; seed++ {
 		source := writeLoops(seed)
 		fastOff.Store(true)
-		want, wantErr := runLoops(source)
+		want, wantErr := runLoops(source, 2*time.Second)
 		fastOff.Store(false)
-		if _, invalid := wantErr.(*CompilerSyntaxError); invalid {
+		if _, long := wantErr.(*InterruptedError); long {
+			continue
+		}
+		if wantErr != nil {
+			// The programs are valid and catch what they throw.
+			t.Errorf("seed %d, interpreted: %v", seed, wantErr)
+			if failures++; failures >= 3 {
+				t.FailNow()
+			}
 			continue
 		}
 		for _, eager := range []bool{true, false} {
 			fastEager.Store(eager)
-			got, gotErr := runLoops(source)
+			got, gotErr := runLoops(source, 20*time.Second)
 			if got != want || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 				failures++
 				if dir := os.Getenv("FAST_SOURCE"); dir != "" {

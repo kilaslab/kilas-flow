@@ -1231,10 +1231,10 @@ var x = {};
 		is(err, nil)
 		is(count, 0)
 
-		_, err = ParseFile(nil, "/home/user/src/delme.js", src, 0, WithSourceMapLoader(loader))
+		_, err = ParseFile(nil, "/src/delme.js", src, 0, WithSourceMapLoader(loader))
 		is(err, nil)
 		is(count, 1)
-		is(requestedPath, "/home/user/src/delme.js.map")
+		is(requestedPath, "/src/delme.js.map")
 
 		count = 0
 		_, err = ParseFile(nil, "https://site.com/delme.js", src, 0, WithSourceMapLoader(loader))

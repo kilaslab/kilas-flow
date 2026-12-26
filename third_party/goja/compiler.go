@@ -1341,6 +1341,17 @@ func (c *compiler) checkIdentifierLName(name unistring.String, offset int) {
 // TODO: make sure variable lookups do not de-optimise parent scopes
 func (c *compiler) enterDummyMode() (leaveFunc func()) {
 	savedBlock, savedProgram := c.block, c.p
+	// A break or continue in the code leaves the place of its jump with the
+	// block it is for. Those places are not in the program, so the blocks
+	// around forget them again.
+	type jumps struct {
+		block         *block
+		breaks, conts int
+	}
+	var around []jumps
+	for b := savedBlock; b != nil; b = b.outer {
+		around = append(around, jumps{b, len(b.breaks), len(b.conts)})
+	}
 	if savedBlock != nil {
 		c.block = &block{
 			typ:      savedBlock.typ,
@@ -1354,6 +1365,10 @@ func (c *compiler) enterDummyMode() (leaveFunc func()) {
 	}
 	c.newScope()
 	return func() {
+		for _, held := range around {
+			held.block.breaks = held.block.breaks[:held.breaks]
+			held.block.conts = held.block.conts[:held.conts]
+		}
 		c.block, c.p = savedBlock, savedProgram
 		c.popScope()
 	}

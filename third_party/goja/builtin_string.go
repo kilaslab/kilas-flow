@@ -1086,7 +1086,9 @@ func createStringProtoTemplate() *objectTemplate {
 
 	t.putStr("at", func(r *Runtime) Value { return r.methodProp(r.stringproto_at, "at", 1) })
 	t.putStr("charAt", func(r *Runtime) Value { return r.methodProp(r.stringproto_charAt, "charAt", 1) })
-	t.putStr("charCodeAt", func(r *Runtime) Value { return r.fastMethodProp(fastCharCodeAt, r.stringproto_charCodeAt, "charCodeAt", 1) })
+	t.putStr("charCodeAt", func(r *Runtime) Value {
+		return r.fastMethodProp(fastCharCodeAt, r.stringproto_charCodeAt, "charCodeAt", 1)
+	})
 	t.putStr("codePointAt", func(r *Runtime) Value { return r.methodProp(r.stringproto_codePointAt, "codePointAt", 1) })
 	t.putStr("concat", func(r *Runtime) Value { return r.methodProp(r.stringproto_concat, "concat", 1) })
 	t.putStr("endsWith", func(r *Runtime) Value { return r.methodProp(r.stringproto_endsWith, "endsWith", 1) })

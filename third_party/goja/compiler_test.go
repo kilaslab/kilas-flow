@@ -6162,3 +6162,21 @@ func BenchmarkCompile(b *testing.B) {
 		}
 	}
 }
+
+func TestJumpsInCodeThatNeverRuns(t *testing.T) {
+	for source, want := range map[string]int64{
+		`let n = 0; for (let i = 0; i < 3; i++) { n++; if (false) { break; } } n`:                                                   3,
+		`let n = 0; for (let i = 0; i < 3; i++) { if (0) { let k = i; if (k) { continue; } } n++; } n`:                              3,
+		`let n = 0; outer: for (let i = 0; i < 3; i++) { for (;;) { if (1 < 0) { continue outer; } break; } n++; } n`:               3,
+		`let n = 0; while (n < 5) { n++; if (true) {} else { try { break; } finally { n += 100; } } } n`:                            5,
+		`let n = 0; for (let i = 0; i < 3; i++) { switch (i) { case 1: if (false) { break; } n += 10; default: n++; } } n`:          13,
+		`let n = 0; do { n++; const r = false ? (() => { for (;;) { break; } })() : 0; if (false) { continue; } } while (n < 4); n`: 4,
+	} {
+		v, err := New().RunString(source)
+		if err != nil {
+			t.Errorf("%s: %v", source, err)
+		} else if got := v.ToInteger(); got != want {
+			t.Errorf("%s = %d, want %d", source, got, want)
+		}
+	}
+}

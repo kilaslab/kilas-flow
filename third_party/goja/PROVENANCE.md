@@ -1,0 +1,43 @@
+# goja: provenance
+
+The JavaScript engine of the Code node and of expressions, with KilasFlow's changes. `go.mod` replaces `github.com/dop251/goja` with this directory, so `goja_nodejs` uses it too.
+
+## Upstream
+
+| | |
+| --- | --- |
+| Repository | <https://github.com/dop251/goja> |
+| Commit | `793a2a65c13b` (module version `v0.0.0-20260917113740-793a2a65c13b`) |
+| Licence | MIT. See `LICENSE` in this directory |
+
+The module as published is the commit before the first change here: `git log -- third_party/goja`. Left out: upstream's GitHub workflows, its command line program and two code generators.
+
+## Changes
+
+- **Hot loops run on registers.** `fast.go` says how and why it gives the same results; `fast_translate.go` and `fast_run.go` do it. Hooks: `compileAST` in `runtime.go`, `throw` and `run` in `vm.go`, and `fastMethodProp` on the built-ins a loop calls directly.
+- **Small objects keep their properties in a list,** not a map (`object_props.go`), and a function holds room for its usual ones (`func.go`).
+- **Fixed: `break` and `continue` in code that never runs,** such as `if (false) { break; }` in a loop, overwrote other instructions (`enterDummyMode` in `compiler.go`).
+- **Fixed: zero times a negative number is `-0`** (`_mul` in `vm.go`).
+- `parser/parser_test.go`: a made-up path without a home directory in it.
+
+## Tests
+
+`make goja-test` runs upstream's tests, ours and the ECMAScript conformance suite, which it downloads, once as usual and once with every loop translated at its first pass. `TestTranslatedLoopsAtRandom` compares random programs with the interpreter; `FAST_SEEDS=1-100000` runs more of them.
+
+## Taking a newer upstream
+
+Put the new files over these, carry the changes above over, and run `make goja-test`.
+
+## Files
+
+Go files are covered by the tests above. The others are upstream's:
+
+| Vendored path | Upstream path | SHA-256 |
+| --- | --- | --- |
+| `LICENSE` | `LICENSE` | `8a1266c1dd7d22027455bea83b92087f606c8d5fc701b269a8411f008ed49a99` |
+| `README.md` | `README.md` | `d69c75f2aaa000602de737534077e8df89ffae14057bed3b5395870f2a77c0ff` |
+| `.gitignore` | `.gitignore` | `4272013a4cba8a4baa7d638ed1731cfff6fbfb97a92786e8882e3f036feed62e` |
+| `.tc39_test262_checkout.sh` | `.tc39_test262_checkout.sh` | `1c8eb1aa04c7507830cf65af4ac28550eab2624ff92aa1c4cad70889e83952a6` |
+| `go.mod` | `go.mod` | `1cec9c73bec914ec10a2921e1e90c1cda38224903bb0a7cddd7a183b82e7c255` |
+| `go.sum` | `go.sum` | `586d856d78e8c53f0b7af5454b78340bc848087ba214d2640bdb67a3491b59c6` |
+| `staticcheck.conf` | `staticcheck.conf` | `a4cb7afa162754e49104845bfde17fc63d1901a0febd6be020abfe682a0fecb1` |

@@ -59,7 +59,13 @@ type funcObjectImpl interface {
 type baseFuncObject struct {
 	baseObject
 
-	lenProp valueProperty
+	lenProp  valueProperty
+	nameProp valueProperty
+
+	// Room for the properties nearly every function has and no more ("length",
+	// "name", "prototype"), so that making a function is one allocation.
+	props [3]propEntry
+	names [4]unistring.String
 }
 
 type baseJsFuncObject struct {
@@ -175,7 +181,7 @@ func (f *wrappedFuncObject) export(*objectExportCtx) interface{} {
 
 func (f *funcObject) _addProto(n unistring.String) Value {
 	if n == "prototype" {
-		if _, exists := f.values[n]; !exists {
+		if _, exists := f.values.lookup(n); !exists {
 			return f.addPrototype()
 		}
 	}
@@ -232,7 +238,7 @@ func (f *funcObject) hasOwnPropertyStr(name unistring.String) bool {
 
 func (f *funcObject) stringKeys(all bool, accum []Value) []Value {
 	if all {
-		if _, exists := f.values["prototype"]; !exists {
+		if _, exists := f.values.lookup("prototype"); !exists {
 			accum = append(accum, asciiString("prototype"))
 		}
 	}
@@ -240,7 +246,7 @@ func (f *funcObject) stringKeys(all bool, accum []Value) []Value {
 }
 
 func (f *funcObject) iterateStringKeys() iterNextFunc {
-	if _, exists := f.values["prototype"]; !exists {
+	if _, exists := f.values.lookup("prototype"); !exists {
 		f.addPrototype()
 	}
 	return f.baseFuncObject.iterateStringKeys()
@@ -518,9 +524,14 @@ func (f *baseFuncObject) init(name unistring.String, length Value) {
 
 	f.lenProp.configurable = true
 	f.lenProp.value = length
-	f._put("length", &f.lenProp)
+	f.nameProp.configurable = true
+	f.nameProp.value = stringValueFromRaw(name)
 
-	f._putProp("name", stringValueFromRaw(name), false, false, true)
+	f.props[0] = propEntry{"length", &f.lenProp}
+	f.props[1] = propEntry{"name", &f.nameProp}
+	f.values.few = f.props[:2]
+	f.names[0], f.names[1] = "length", "name"
+	f.propNames = f.names[:2]
 }
 
 func hasInstance(val *Object, v Value) bool {

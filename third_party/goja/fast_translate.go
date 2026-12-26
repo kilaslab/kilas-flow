@@ -809,6 +809,12 @@ func (t *fastTranslator) emit() bool {
 			dead = true
 		}
 	}
+	if !t.failed && !dead {
+		// A do-while loop ends by falling out of its last instruction.
+		t.settle(0, t.last)
+		op := t.add(fastExit, uint8(len(t.stack)), 0, 0, t.last+1)
+		t.region.ops[op].t = int32(t.last + 1)
+	}
 	return !t.failed && useful > 0
 }
 
