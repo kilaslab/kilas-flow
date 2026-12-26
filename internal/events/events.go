@@ -71,6 +71,7 @@ type Event struct {
 	At       time.Time `json:"at"`
 	// Data carries type-specific detail. It is redacted on publish, so a
 	// subscriber can never see credential material even if a node returned it.
+	// More than largestData is left out: the durable record has it.
 	Data json.RawMessage `json:"data,omitempty"`
 	// Redacted is Data when an execution.ItemEncoder wrote it, which spares
 	// Publish redacting it a second time. Anything else in Data is redacted.
@@ -85,6 +86,9 @@ type BrokerOptions struct {
 	SubscriberQueue int
 	// BufferPerExecution bounds the replay history kept per execution.
 	BufferPerExecution int
+	// BufferBytes bounds the event data that history holds. The latest event
+	// is always kept.
+	BufferBytes int
 	// FinishedRetention is how long a finished execution's history stays
 	// available for replay.
 	FinishedRetention time.Duration
@@ -106,9 +110,15 @@ const (
 	// are a caller waiting for one answer.
 	subscriberBuffer          = 64
 	defaultBufferPerExecution = 256
+	defaultBufferBytes        = 16 << 20
 	defaultFinishedRetention  = time.Minute
 	defaultFinishedBytes      = 64 << 20
 	defaultIdleRetention      = time.Hour
+	// largestData is the most data an event has. The history of a run keeps its
+	// latest event whatever its size, and each subscriber its queue, so a run
+	// with a step of 100 MB kept that much once more until it was over, and a
+	// while longer. An event of another process has no data either.
+	largestData = 1 << 20
 )
 
 // Broker fans standardized events out to live subscribers and retains a
@@ -195,6 +205,9 @@ func NewBroker(options BrokerOptions) *Broker {
 	if options.BufferPerExecution <= 0 {
 		options.BufferPerExecution = defaultBufferPerExecution
 	}
+	if options.BufferBytes <= 0 {
+		options.BufferBytes = defaultBufferBytes
+	}
 	if options.FinishedRetention <= 0 {
 		options.FinishedRetention = defaultFinishedRetention
 	}
@@ -222,7 +235,11 @@ func (broker *Broker) Publish(event Event) {
 		event.At = time.Now().UTC()
 	}
 	if event.Type != WebhookResponse {
+		if len(event.Data) > largestData {
+			event.Data = nil
+		}
 		event.Data = execution.RedactOnce(event.Data, event.Redacted)
+		event.Redacted = execution.Redacted{}
 	}
 
 	key := streamKey{tenantID: event.TenantID, executionID: event.ExecutionID}
@@ -236,12 +253,16 @@ func (broker *Broker) Publish(event Event) {
 	current.lastID++
 	event.ID = current.lastID
 	current.history = append(current.history, event)
-	grown := len(event.Data)
-	if overflow := len(current.history) - broker.options.BufferPerExecution; overflow > 0 {
-		for _, dropped := range current.history[:overflow] {
-			grown -= len(dropped.Data)
-		}
-		current.history = append(current.history[:0], current.history[overflow:]...)
+	grown, overflow := len(event.Data), 0
+	for overflow < len(current.history)-1 &&
+		(len(current.history)-overflow > broker.options.BufferPerExecution || current.bytes+grown > broker.options.BufferBytes) {
+		grown -= len(current.history[overflow].Data)
+		overflow++
+	}
+	if overflow > 0 {
+		kept := copy(current.history, current.history[overflow:])
+		clear(current.history[kept:])
+		current.history = current.history[:kept]
 	}
 	current.touched = now
 	current.bytes += grown

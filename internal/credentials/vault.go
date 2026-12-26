@@ -93,7 +93,7 @@ func (provider *VaultProvider) Health(ctx context.Context) error {
 		return fmt.Errorf("vault is unreachable: %w", safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
-	_, _, _ = provider.policy.ReadBody(response.Body)
+	_, _, _ = provider.policy.ReadResponse(response)
 	switch response.StatusCode {
 	case http.StatusOK, http.StatusTooManyRequests, 472, 473:
 		return nil
@@ -139,7 +139,7 @@ func (provider *VaultProvider) Fetch(ctx context.Context, key string) (string, e
 	default:
 		return "", fmt.Errorf("vault answered %q with status %d", key, response.StatusCode)
 	}
-	body, _, err := provider.policy.ReadBody(response.Body)
+	body, _, err := provider.policy.ReadResponse(response)
 	if err != nil {
 		return "", fmt.Errorf("vault response: %w", err)
 	}

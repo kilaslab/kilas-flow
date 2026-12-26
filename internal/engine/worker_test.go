@@ -59,6 +59,14 @@ func (*idleExecutionStore) Get(context.Context, repository.TenantScope, string) 
 	return execution.Record{}, nil
 }
 
+func (*idleExecutionStore) ClaimNextOf(context.Context, string, time.Time, repository.ClaimOf) (execution.Record, workflow.Document, bool, error) {
+	return execution.Record{}, workflow.Document{}, false, nil
+}
+
+func (*idleExecutionStore) PutBack(context.Context, repository.TenantScope, execution.Record) (bool, error) {
+	return true, nil
+}
+
 func (*idleExecutionStore) RanDocument(context.Context, repository.TenantScope, execution.Record) (workflow.Document, error) {
 	return workflow.Document{}, nil
 }
@@ -143,6 +151,14 @@ func (*idleExecutionStore) SettleExpiredWait(context.Context, uint, repository.E
 
 func (*idleExecutionStore) LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error) {
 	return repository.Wait{}, nil
+}
+
+func (*idleExecutionStore) WaitCheckpoint(context.Context, uint) (json.RawMessage, error) {
+	return nil, nil
+}
+
+func (*idleExecutionStore) WaitCheckpointBytes(context.Context, uint) (int64, error) {
+	return 0, nil
 }
 
 func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error) {

@@ -414,7 +414,7 @@
 											{/each}
 											</span>
 											<span class="block truncate text-2xs text-muted-foreground">
-												{relativeTime(summary.createdAt, { locale: currentLocale() })}{#if author} · {author}{/if}{#if summary.label} · {m.versions_row_revision({ revision: summary.revision })}{/if}
+												{relativeTime(summary.createdAt, { locale: currentLocale() })}{#if author}{' · '}{author}{/if}{#if summary.label}{' · '}{m.versions_row_revision({ revision: summary.revision })}{/if}
 											</span>
 										</span>
 									</button>
@@ -536,7 +536,7 @@
 								<span class="min-w-0">
 									<span class="block text-xs">{publishEventSentence(event, eventRevisionLabel(event.versionId, loaded.items))}</span>
 									<span class="block text-2xs text-muted-foreground">
-										{relativeTime(event.createdAt, { locale: currentLocale() })}{#if eventAuthor} · {eventAuthor}{/if}{#if event.reason} · {event.reason}{/if}
+										{relativeTime(event.createdAt, { locale: currentLocale() })}{#if eventAuthor}{' · '}{eventAuthor}{/if}{#if event.reason}{' · '}{event.reason}{/if}
 									</span>
 								</span>
 							</li>

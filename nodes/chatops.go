@@ -101,7 +101,7 @@ func (api *chatAPI) send(ir workflow.IRNode, httpRequest *http.Request) ([]byte,
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: %s could not be reached: %w", ir.Name, api.vendor, safehttp.RedactError(err))
 	}
-	contents, truncated, err := api.policy.ReadBody(response.Body)
+	contents, truncated, err := api.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return nil, nil, fmt.Errorf("node %q: read the %s answer: %w", ir.Name, api.vendor, err)

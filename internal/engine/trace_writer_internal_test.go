@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // heldStore keeps its first write open until released, and refuses a batch
@@ -153,4 +157,94 @@ func TestTraceWriterHoldsARunThatGetsTooFarAhead(t *testing.T) {
 			t.Errorf("%d steps stored, want %d", len(writer.written), 3*traceQueueSteps)
 		}
 	})
+}
+
+// The writer keeps the text of an output for the row of the next node, whose
+// input it is. For a large run that is up to 8 MB, which go when memory is short.
+func TestTheTraceWriterLetsGoOfTextsWhenMemoryIsShort(t *testing.T) {
+	store := &heldStore{entered: make(chan struct{}), release: make(chan struct{})}
+	close(store.release)
+	service := &Service{executions: store, events: events.NewBroker(events.BrokerOptions{}), log: slog.New(slog.DiscardHandler)}
+	pool := runmemory.New(200<<20, true)
+	rows := make([]workflow.Item, 1000)
+	for index := range rows {
+		rows[index].JSON = map[string]any{"text": strings.Repeat("x", 500)}
+	}
+	account := pool.Account()
+	defer account.Close()
+	if err := account.Take(t.Context(), runmemory.Ask{Data: 2 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	writer := &traceWriter{
+		service: service, ctx: runmemory.With(t.Context(), account), tenant: repository.TenantScope{ID: "t"}, record: execution.Record{ID: "exec_1", TenantID: "t"},
+		persist: true, written: map[int]bool{}, published: map[int]bool{},
+	}
+	defer writer.drain()
+	kept := func() bool {
+		writer.mu.Lock()
+		defer writer.mu.Unlock()
+		return writer.encoder.Keeps()
+	}
+	write := func(index int) {
+		writer.sink(index, NodeRun{NodeID: "n", Output: workflow.NodeOutput{rows}})
+		writer.mu.Lock()
+		idle := writer.idle
+		writer.mu.Unlock()
+		if idle != nil {
+			<-idle
+		}
+	}
+	write(0)
+	if !kept() {
+		t.Fatal("with memory left it keeps nothing for the next row")
+	}
+	runmemory.Container(100 << 20)
+	defer runmemory.Container(0)
+	other := pool.Account()
+	defer other.Close()
+	if err := other.Take(t.Context(), runmemory.Ask{Data: 50 << 20}); err != nil {
+		t.Fatal(err)
+	}
+	for began := time.Now(); kept(); time.Sleep(time.Millisecond) {
+		if time.Since(began) > 10*time.Second {
+			t.Fatal("it still keeps the texts once memory is short")
+		}
+	}
+	write(1)
+	if kept() {
+		t.Error("it keeps the texts of a row written while memory is short")
+	}
+}
+
+// The word that memory is short can reach a writer late, when its run is being
+// settled with the encoder. Taking the encoder's data away then failed the run.
+func TestTheTraceWriterLeavesTheEncoderToWhoeverSettlesTheRun(t *testing.T) {
+	t.Parallel()
+	service := &Service{events: events.NewBroker(events.BrokerOptions{}), log: slog.New(slog.DiscardHandler)}
+	writer := &traceWriter{
+		service: service, ctx: t.Context(), record: execution.Record{ID: "exec_1", TenantID: "t"},
+		written: map[int]bool{}, published: map[int]bool{},
+	}
+	output := workflow.NodeOutput{{{JSON: map[string]any{"text": "x"}}}}
+	writer.sink(0, NodeRun{NodeID: "n", Output: output})
+	writer.drain()
+	if !writer.encoder.Keeps() {
+		t.Fatal("the writer keeps nothing for the flush")
+	}
+	late := make(chan struct{})
+	go func() {
+		defer close(late)
+		for range 1000 {
+			writer.letGo()
+		}
+	}()
+	for range 1000 {
+		if _, err := writer.encoder.Outputs(map[string]workflow.NodeOutput{"n": output}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-late
+	if !writer.encoder.Keeps() {
+		t.Error("a late call emptied the encoder")
+	}
 }

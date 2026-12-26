@@ -1,6 +1,6 @@
 ---
 title: Queue limits
-description: How much one machine could run before it fell behind, and which settings move that point.
+description: How much one machine could run before it fell behind, how much data a run may hold, and which settings move those points.
 ---
 
 On a virtual machine with four cores, KilasFlow ran about 200 small workflows a second
@@ -111,9 +111,85 @@ share few workers.
 
 ## Runs with much data
 
-A run keeps the output of its nodes until it ends, and storing it takes several times as much memory for a
-moment: 100 items of 1 MB took about 800 MB here. A few such runs at once can fill a small server, whatever
-its nodes do. Split the data into smaller runs, or lower `execution.max_concurrent`.
+A run keeps what its steps put out until it ends. All large runs of a process share
+[`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb), by
+default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 102 of 256, 64 of 192 and 32 of 128.
+
+- A run that needs more than all of it fails at the step that went past it. The message says
+  how much memory it takes and names the setting, and the steps before it stay readable.
+  With *Continue on error* it goes on without that data.
+- A run that would fit without the others waits for them, up to two minutes. It fails when
+  that is over, or sooner when all the large runs wait for each other. Run it again then.
+  *Continue on error* does not apply to this one: a run never ends well with items missing
+  because the server was busy.
+  An error workflow that makes much data itself can be turned away too.
+- A run from the queue does not fail for that. It goes back and starts again, or goes on from its
+  last Wait, once there is memory for it, for up to 30 minutes, counted anew when the server
+  restarts. It fails after all if it already ran a step that may do something outside, which would
+  then happen twice: an HTTP Request, even a `GET`, a message, a write, a file, any MySQL query.
+  Code steps and PostgreSQL queries that only read are fine.
+- A webhook or endpoint call seldom goes through the queue, so its run can still fail this way,
+  also when the caller was answered at once.
+- Runs with less than 1 MB of data are not counted and never wait. One with an expression that hands
+  on more than that, or makes several times as much, counts while it does: from about 0.6 MB on the
+  smallest servers to 8 MB on large ones. Requests to a workflow whose last runs were small are
+  answered while large runs wait. Small runs from the queue, such as scheduled ones, go past them
+  too, one at a time. The first request to a workflow after the server starts can wait behind them,
+  and so can every run of a process that has only the worker role.
+- On a busy server, runs of workflows that carry large data can start up to a minute later than small
+  ones: a small run that has waited for 2 seconds goes before older large ones of its tenant, unless
+  one of these has waited for a minute. When small runs alone nearly fill the server, callers of
+  workflows with large data can wait longer than `webhook.response_timeout`. A process that has only
+  the worker role runs everything in the order it came.
+- A run from the queue begins once there is memory for its input. Until then it keeps its place
+  there and others go ahead. When it has waited for 30 seconds, new runs with much data wait for
+  it at times, up to 30 seconds each time.
+
+This much data, in MB, went through a single run, by the container's memory:
+
+| Workflow | 512 MB | 1 GB | 2 GB |
+| --- | ---: | ---: | ---: |
+| One step puts it out at once | 56 | 128 | 256 |
+| Two more steps hand it on, SQLite | 32 | 64 | 128 |
+| Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
+| Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+| A loop collects it, batch by batch | 56 | 128 | 256 |
+
+Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
+count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
+back when it ends.
+
+This keeps a server alive in every case we load-tested, but it is an estimate and not a
+guarantee. It leaves out:
+
+- **Many small runs at once.** Only `execution.max_concurrent` bounds them.
+- **What a script makes itself.** The items that a large run hands to a script count, with the room
+  they take there: about five times a long text, and more for many small fields. So a Code step may
+  wait as well. What the script makes of them counts once it is returned. When a small container is
+  nearly full, the script that holds the most is stopped, whichever run it belongs to. Linux may stop
+  a small one too. A Code step that has made no request and stored no file yet then runs again once.
+  If that was not enough, a run from the queue starts again once, with no other large run beside it,
+  as described above. One that begins small can still grow beside it. Otherwise the run fails with a
+  message that says so.
+
+Opening such a run takes its turn for the same memory. The editor loads up to 20 MB of a run and
+shows the size of the rest, with a button that downloads the whole run. The API answers `507` for data
+the server never has the memory for, and `503` when it had none for 30 seconds. Runs come first: while
+one waits for memory, opening another gets what is left beside it.
+
+A whole run is put together in a temporary file first. Give the container a temporary folder on a
+disk, or set `TMPDIR` to one. In a `tmpfs`, or with nowhere to write, the answer takes memory instead.
+The largest run that can be downloaded is smaller then, and a slow download is cut off when a run
+needs its memory.
+
+An endpoint's or webhook's answer over 1 MB counts too, until its caller has it. A caller who takes
+nothing for 30 seconds is cut off, and so is a slow one after 30 seconds if a run needs the memory.
+For more than that, answer with a file, which is sent from storage.
+
+Large request bodies are read in turns, from a part of the same memory. One that gets no turn within
+10 seconds is answered `503` with `Retry-After`, and nothing was run. What counts is the size once it
+is read: a list of many small objects takes about 40 times its text. A large body that arrives too
+slowly is answered `408`, sooner when others wait. Small requests never wait.
 
 ## Measure your own
 

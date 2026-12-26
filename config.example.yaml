@@ -427,9 +427,10 @@ branding:
 execution:
   # MaxConcurrent bounds how many workflow runs execute at once. The
   # PostgreSQL pool derives from it (workers plus headroom), so raising it
-  # raises the pool with it; SQLite always writes on one connection.
+  # raises the pool with it; SQLite always writes on one connection. In a
+  # container with less than 128 MiB of memory it is 4 unless it is set.
   # Env: KILASFLOW_EXECUTION_MAX_CONCURRENT
-  max_concurrent: 10
+  # max_concurrent: 10
   # DefaultTimeout bounds one workflow run end to end, for a workflow that
   # names no executionTimeout of its own. Two minutes rather than one: an
   # AI agent on a local or reasoning model routinely spends longer than a
@@ -476,6 +477,17 @@ execution:
   # bound off.
   # Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT
   max_queued_per_tenant: 10000
+  # RunMemoryMB is how much memory, in MiB, the data of large runs may take
+  # together in one process: what their steps put out, which a run keeps until
+  # it ends, the copies made while a step is saved, what a script is handed,
+  # and finished runs that are read back, which wait up to 30 seconds. A step that needs more
+  # than there is at all fails, and names this setting. One that would fit
+  # without the other large runs waits for them, up to two minutes. Runs with
+  # less than 1 MB of data never wait. Zero is 60 percent of the container's
+  # memory limit, less than that below 700 MB (256 MB of 512, 102 of 256, 32 of
+  # 128), or half of the machine's memory where there is no limit.
+  # Env: KILASFLOW_EXECUTION_RUN_MEMORY_MB
+  run_memory_mb: 0
   # MaxConsumersPerTenant bounds how many triggers of one tenant's active
   # workflows may hold a connection to a message broker open, in the whole
   # deployment. The oldest ones have the places; a newer one waits until one
@@ -896,7 +908,8 @@ code:
   javascript_timeout: 10s
   # JavaScriptMaxConcurrent bounds how many JavaScript Code nodes run at
   # once across the server, and so how many worker processes run them;
-  # more wait their turn. Zero means one per CPU.
+  # more wait their turn. Zero means one per CPU, and in a container with a
+  # memory limit no more than one per 64 MiB of it.
   # Env: KILASFLOW_CODE_JAVASCRIPT_MAX_CONCURRENT
   javascript_max_concurrent: 0
   # JavaScriptHeapCeilingMB is one worker process's live heap, in MiB, at

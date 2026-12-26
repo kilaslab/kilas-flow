@@ -80,7 +80,7 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 		return false
 	}
 	if err != nil {
-		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+		if unexpected(err) {
 			handler.logger.Error("a webhook delivery could not be started",
 				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
 		}
@@ -154,7 +154,9 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 				problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				return
 			}
-			handler.respondFromExecution(w, r, binding, record)
+			answerHeld(w, handler.holdAnswer(largestText(record)), func(w http.ResponseWriter) {
+				handler.respondFromExecution(w, r, binding, record)
+			})
 			return
 		case <-timer.C:
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
@@ -191,14 +193,19 @@ func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, bindi
 		writeWorkflowError(w)
 		return
 	}
-	writeResponse(w, handler.bound(r, response, binding, run.ID))
+	handler.answerNow(w, handler.bound(r, response, binding, run.ID))
 }
 
 // notStarted reports a run that was refused before it began, which is the
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
 	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable) ||
-		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored)
+		errors.Is(err, errRouteChanged) || errors.Is(err, engine.ErrNotStored) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// unexpected reports a refusal that whoever runs the server should hear of.
+func unexpected(err error) bool {
+	return !notStarted(err) || errors.Is(err, repository.ErrUnavailable) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // errRouteChanged is a request that found its endpoint by a route another
@@ -206,7 +213,8 @@ func notStarted(err error) bool {
 var errRouteChanged = errors.New("the endpoint has just changed")
 
 // answerNotStarted tells the caller to come back. Nothing ran, so trying again
-// repeats nothing.
+// repeats nothing. Only where the time ran out while the run was being stored is that
+// not certain, and not said.
 func answerNotStarted(w http.ResponseWriter, err error) {
 	if errors.Is(err, engine.ErrStopping) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
@@ -218,11 +226,17 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 		problem(w, http.StatusServiceUnavailable, "The workflow could not be read. Nothing was run. Try again.")
 		return
 	}
-	w.Header().Set("Retry-After", "1")
 	if errors.Is(err, engine.ErrNotStored) {
+		w.Header().Set("Retry-After", "1")
 		problem(w, http.StatusServiceUnavailable, "The run could not be stored. Nothing was changed. Try again.")
 		return
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(acceptTimeout/time.Second)))
+		problem(w, http.StatusServiceUnavailable, "This server is too busy: it could not take the request in time. Try again shortly.")
+		return
+	}
+	w.Header().Set("Retry-After", "1")
 	if errors.Is(err, errRouteChanged) {
 		problem(w, http.StatusServiceUnavailable, "This endpoint has just changed. Nothing was run. Try again.")
 		return

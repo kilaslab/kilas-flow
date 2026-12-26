@@ -63,6 +63,9 @@ type ExpressionTarget struct {
 	Run *int
 	// Item picks one item of that run's input, `$itemIndex`. Nil is the first.
 	Item *int
+	// Done is called once the evaluation has let go of the record, which can be
+	// after the caller got its answer. Nil is nothing to call.
+	Done func()
 }
 
 // EvaluateExpression evaluates one expression against a finished execution's
@@ -81,6 +84,12 @@ type ExpressionTarget struct {
 // is refused rather than answered with an empty item, which would look exactly
 // like a node that received nothing.
 func (service *Service) EvaluateExpression(ctx context.Context, record execution.Record, document workflow.Document, template string, target ExpressionTarget) (ExpressionEvaluation, error) {
+	done := target.Done
+	defer func() {
+		if done != nil {
+			done()
+		}
+	}()
 	template, target.NodeID = strings.TrimSpace(template), strings.TrimSpace(target.NodeID)
 	if template == "" {
 		return ExpressionEvaluation{}, errors.New("expression is required")
@@ -119,7 +128,12 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 	// answered at the deadline and the goroutine ends a little later.
 	roots.Done = deadline.Done()
 	answered := make(chan outcome, 1)
+	letGo := done
+	done = nil
 	go func() {
+		if letGo != nil {
+			defer letGo()
+		}
 		var result outcome
 		if err := panics.Catch(service.log, "evaluating an expression", func() error {
 			result.value, result.err = expression.Evaluate(template, roots)

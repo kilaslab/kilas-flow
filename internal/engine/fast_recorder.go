@@ -8,6 +8,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 )
 
 const (
@@ -64,6 +65,8 @@ type fastRecorder struct {
 	// any longer.
 	limit  context.Context
 	giveUp context.CancelFunc
+	// most is how many bytes may wait, fastBacklogBytes at the most.
+	most int
 }
 
 type pendingRun struct {
@@ -76,11 +79,16 @@ type pendingRun struct {
 	done func()
 }
 
-func newFastRecorder(store finishedRunStore, healthy func(context.Context) bool, log *slog.Logger) *fastRecorder {
+func newFastRecorder(store finishedRunStore, healthy func(context.Context) bool, log *slog.Logger, memory *runmemory.Pool) *fastRecorder {
 	limit, giveUp := context.WithCancel(context.Background())
 	recorder := &fastRecorder{
 		store: store, healthy: healthy, log: log, limit: limit, giveUp: giveUp,
 		kick: make(chan struct{}, 1), stop: make(chan struct{}), ended: make(chan struct{}),
+		most: fastBacklogBytes,
+	}
+	if limit := memory.Limit(); limit > 0 {
+		// The runs in it are small ones, whose data nobody counts.
+		recorder.most = int(min(fastBacklogBytes, limit/8))
 	}
 	recorder.room.L = &recorder.mu
 	go recorder.work()
@@ -110,7 +118,7 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	recorder.mu.Lock()
 	// A withdrawal holds nothing, and a sender waits for its no.
 	for !recorder.closed && !run.Withdrawn && ctx.Err() == nil && (len(recorder.pending) >= fastBacklogRuns ||
-		(recorder.bytes > 0 && recorder.bytes+entry.size > fastBacklogBytes)) {
+		(recorder.bytes > 0 && recorder.bytes+entry.size > recorder.most)) {
 		recorder.room.Wait()
 	}
 	recorder.pending = append(recorder.pending, entry)

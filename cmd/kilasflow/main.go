@@ -63,6 +63,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/signin"
@@ -217,6 +218,7 @@ func run(args []string) error {
 	if limit := limitMemory(os.DirFS("/sys/fs/cgroup")); limit > 0 {
 		log.Info("the heap is held to the container's memory", "limitMiB", limit>>20)
 	}
+	fitContainer(&cfg, containerMemory(os.DirFS("/sys/fs/cgroup")), log)
 	if expression.SetMemory(cfg.Execution.ExpressionMemoryMB) {
 		log.Warn("a few large expressions at once can fill this server's memory: execution.expression_memory_mb is more than an eighth of it",
 			"key", "execution.expression_memory_mb", "expressionMiB", cfg.Execution.ExpressionMemoryMB)
@@ -807,7 +809,9 @@ func run(args []string) error {
 	}
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
-	eventBroker := events.NewBroker(events.BrokerOptions{})
+	memory := containerMemory(os.DirFS("/sys/fs/cgroup"))
+	runmemory.Container(memory)
+	eventBroker := events.NewBroker(events.BrokerOptions{FinishedBytes: finishedHistory(memory)})
 	// What Send Event nodes publish, and the connections that listen.
 	eventStreams := eventstream.NewHub()
 	eventStreams.Limit(cfg.Webhook.MaxStreamsPerTenant, cfg.Webhook.MaxStreams)
@@ -921,6 +925,7 @@ func run(args []string) error {
 	}
 	runtime, err := engine.NewService(engine.ServiceDeps{
 		Logger:      log,
+		Memory:      runmemory.New(runMemory(cfg.Execution.RunMemoryMB, memory, machineMemory(os.DirFS("/proc"))), db.Name() == "postgres"),
 		Executions:  executions,
 		Binaries:    binaries,
 		Events:      eventBroker,

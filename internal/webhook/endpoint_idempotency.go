@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,7 +19,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/paced"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -243,6 +246,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		return
 	}
 	record, accepted := handler.acceptIdempotent(w, r, released, binding, kind, payload, upload, request, runner)
+	BodyOf(r).Done()
 	if !accepted {
 		return
 	}
@@ -257,6 +261,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		return
 	}
 	answer := newKeptAnswer(w)
+	defer answer.letGo()
 	if responseMode(binding) == modeImmediate {
 		handler.respondImmediate(answer, r, binding, kind)
 	} else {
@@ -461,7 +466,9 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer := newKeptAnswer(w)
 	answer.replayed = true
 	if kept.Status == 0 {
-		write, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
+		write, held, err := handler.answerFromRun(ctx, r, released, binding, kind, kept.ExecutionID)
+		defer held.Close()
+		answer.held = held
 		switch {
 		case errors.Is(err, repository.ErrNotFound):
 			if !fresh(false) {
@@ -484,6 +491,8 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 			return
 		}
 		write(answer)
+		// The run is not needed any more, only what it answered.
+		held.Keep(int64(answer.body.Cap()))
 		handler.keepAnswer(r, binding, request, kept.ExecutionID, answer)
 	} else {
 		if !fresh(true) {
@@ -501,40 +510,42 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 
 // answerFromRun returns what writes a run's answer to its caller, for a repeat of
 // the request that started it. That is nil while the run has not answered, and
-// the error ErrNotFound when it is not kept.
-func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (func(http.ResponseWriter), error) {
+// the error ErrNotFound when it is not kept. held is the memory that the run is
+// in, to be closed when the answer is sent, or will not be.
+func (handler *Handler) answerFromRun(ctx context.Context, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (write func(http.ResponseWriter), held *runmemory.Account, err error) {
 	mode := responseMode(binding)
 	if mode == modeImmediate {
-		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil
+		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil, nil
 	}
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	status, err := handler.executionStatus(ctx, tenant, executionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if terminal(status) {
-		finished, err := handler.runner.Get(ctx, tenant, executionID)
+		from := answerFrom{responses: mode != modeStreaming, last: true}
+		finished, held, err := handler.finishedRun(ctx, tenant, executionID, from)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if mode == modeStreaming {
-			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, nil
+			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, held, nil
 		}
-		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, nil
+		return func(w http.ResponseWriter) { handler.respondFromExecution(w, released, binding, finished) }, held, nil
 	}
 	// A Respond node answers while the run goes on, which may be for days.
 	if runs, ok := handler.runner.(RunReader); ok && mode != modeStreaming {
 		answered, err := runs.ChatMessagesAfter(ctx, tenant, executionID, 0)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if response, found := findResponse(answered); found {
 			return func(w http.ResponseWriter) {
 				writeResponse(w, handler.bound(released, response, binding, executionID))
-			}, nil
+			}, handler.holdAnswer(len(response.body)), nil
 		}
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 // keepAnswer stores an answer for the retries of its request. One that could
@@ -604,6 +615,10 @@ type keptAnswer struct {
 	// come.
 	refusal  bool
 	replayed bool
+	// held is the memory that an answer read from a stored run is in. Such an
+	// answer is held back however large it is, so the run can be let go before
+	// a caller who may be slow has it all.
+	held *runmemory.Account
 }
 
 func newKeptAnswer(to http.ResponseWriter) *keptAnswer {
@@ -627,12 +642,12 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 	if answer.status == 0 {
 		answer.status = http.StatusOK
 	}
-	if !answer.passing && answer.body.Len()+len(body) > maxKeptAnswer {
+	if !answer.passing && answer.held == nil && answer.body.Len()+len(body) > maxKeptAnswer {
 		answer.send()
 		answer.passing = true
 	}
 	if answer.passing {
-		return answer.to.Write(body)
+		return timely{answer.to}.Write(body)
 	}
 	return answer.body.Write(body)
 }
@@ -641,11 +656,16 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 // written there is not kept.
 func (answer *keptAnswer) pass() http.ResponseWriter {
 	answer.passing = true
-	if answer.replayed {
-		answer.to.Header().Set(idempotentReplayedHeader, "true")
-		exposeHeader(answer.to, idempotentReplayedHeader)
-	}
+	answer.letGo()
+	answer.markReplayed()
 	return answer.to
+}
+
+// letGo gives back the memory of the run: what is still to be sent of it is in
+// a file, or not in the run at all.
+func (answer *keptAnswer) letGo() {
+	answer.held.Close()
+	answer.held = nil
 }
 
 // whole is the answer as it is to be stored, if there is one: the caller may
@@ -677,12 +697,32 @@ func (answer *keptAnswer) send() {
 	if answer.status == 0 || answer.passing {
 		return
 	}
+	if answer.held != nil {
+		answer.sendHeld(bytes.NewReader(answer.body.Bytes()), int64(answer.body.Len()))
+		return
+	}
+	answer.markReplayed()
+	answer.to.WriteHeader(answer.status)
+	_, _ = timely{answer.to}.Write(answer.body.Bytes())
+}
+
+// sendHeld sends an answer whose memory is held, and reports whether that was
+// all. With its length, a caller that is dropped does not take what it has for
+// the whole answer.
+func (answer *keptAnswer) sendHeld(body io.Reader, size int64) bool {
+	answer.markReplayed()
+	if size > 0 {
+		answer.to.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+	answer.to.WriteHeader(answer.status)
+	return paced.Send(answer.to, body, size, answer.held)
+}
+
+func (answer *keptAnswer) markReplayed() {
 	if answer.replayed {
 		answer.to.Header().Set(idempotentReplayedHeader, "true")
 		exposeHeader(answer.to, idempotentReplayedHeader)
 	}
-	answer.to.WriteHeader(answer.status)
-	_, _ = answer.to.Write(answer.body.Bytes())
 }
 
 // headersOnly is a response nobody reads.

@@ -1140,7 +1140,7 @@ func (run youTubeRun) send(method string, target *url.URL, header http.Header, b
 	if err != nil {
 		return 0, nil, nil, youTubeTransportError{run.errorf("YouTube could not be reached: %w", safehttp.RedactError(err))}
 	}
-	contents, truncated, err := google.policy.ReadBody(response.Body)
+	contents, truncated, err := google.policy.ReadResponse(response)
 	_ = response.Body.Close()
 	if err != nil {
 		return 0, nil, nil, youTubeTransportError{run.errorf("read YouTube's answer: %w", err)}

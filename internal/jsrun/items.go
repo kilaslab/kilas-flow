@@ -1,7 +1,6 @@
 package jsrun
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -34,27 +33,33 @@ type wireOutput struct {
 	Paired json.RawMessage            `json:"paired"`
 }
 
+// encodeItems encodes one item at a time, so that there is one copy of a large
+// input here and not three.
 func encodeItems(items []workflow.Item) (string, error) {
-	wire := make([]wireInput, len(items))
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
+	encoder.SetEscapeHTML(false)
+	text.WriteByte('[')
 	for index, item := range items {
-		wire[index].JSON = item.JSON
-		if wire[index].JSON == nil {
-			wire[index].JSON = map[string]any{}
+		wire := wireInput{JSON: item.JSON}
+		if wire.JSON == nil {
+			wire.JSON = map[string]any{}
 		}
 		if len(item.Binary) > 0 {
-			wire[index].Binary = make(map[string]wireBinary, len(item.Binary))
+			wire.Binary = make(map[string]wireBinary, len(item.Binary))
 			for property, ref := range item.Binary {
-				wire[index].Binary[property] = fileOfRef(ref)
+				wire.Binary[property] = fileOfRef(ref)
 			}
 		}
+		if index > 0 {
+			text.WriteByte(',')
+		}
+		if err := encoder.Encode(wire); err != nil {
+			return "", fmt.Errorf("the node's input cannot be handed to code: %w", err)
+		}
 	}
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(wire); err != nil {
-		return "", fmt.Errorf("the node's input cannot be handed to code: %w", err)
-	}
-	return buffer.String(), nil
+	text.WriteByte(']')
+	return text.String(), nil
 }
 
 // decoder turns returned items back into workflow items, against the input

@@ -194,3 +194,16 @@ func TestRedactResponseLooksInsideABodyWrittenAsText(t *testing.T) {
 		}
 	}
 }
+
+// A number that no float can hold is valid JSON, and what is withheld beside it
+// stays withheld. The pair and the text escaped in two halves are what has the
+// payload decoded.
+func TestRedactKeepsNumbersAsTheyAreWritten(t *testing.T) {
+	t.Parallel()
+	for _, beside := range []string{`{"name":"cookie","value":"abc"}`, `"\ud83d\ude00"`} {
+		got := string(execution.Redact(json.RawMessage(`[1e400,12345678901234567890,1.50,` + beside + `,{"password":"hunter2"}]`)))
+		if strings.Contains(got, "hunter2") || strings.Contains(got, "abc") || !strings.HasPrefix(got, `[1e400,12345678901234567890,1.50,`) {
+			t.Errorf("beside %s: %s", beside, got)
+		}
+	}
+}

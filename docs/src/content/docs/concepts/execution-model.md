@@ -150,7 +150,7 @@ has not ended cannot be retried (`409`).
 | [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout) | 2 minutes | One run, unless its workflow has a limit of its own. Waiting does not count. |
 | `settings.executionTimeout` in the workflow | none | The same, in seconds. A negative number means no limit. |
 | [`execution.max_timeout`](/operate/configuration-reference/#executionmax_timeout) | 1 hour | The longest limit a workflow can choose |
-| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10 | Runs at the same time in one server process |
+| [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) | 10, or 4 in a [container below 128 MiB](/operate/deployment/#small-pods) | Runs at the same time in one server process |
 
 Change the workflow's limit under **Execution timeout** in **Workflow settings**. The server
 reads its own settings at start.
@@ -296,7 +296,8 @@ closes when the run ends. A client that reconnects sends `Last-Event-ID` and goe
 there. [Events](/reference/api/events/) lists the names, and [Get the
 results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
-Events can be missed, so read the run itself for its result. Ignore names you do not know. No
+Events can be missed, and one with more than 1 MB of data comes without it, so read the run
+itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.
 
 ### The AI call log

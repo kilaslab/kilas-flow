@@ -47,19 +47,14 @@ func matchesDecoding(t *testing.T, payload []byte) {
 		t.Fatalf("redactScan(%q) = %q, which is not JSON", payload, scanned)
 	}
 	var value any
-	if err := json.Unmarshal(scanned, &value); err != nil {
-		// Valid text the decoder refuses, such as a number out of range: the
-		// decoding path passes those through as they are.
-		return
+	decoder := json.NewDecoder(bytes.NewReader(scanned))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		t.Fatal(err)
 	}
 	got, err := json.Marshal(value)
 	if err != nil {
 		t.Fatal(err)
-	}
-	var original any
-	if err := json.Unmarshal(payload, &original); err != nil {
-		// The refused part sat under a sensitive key and is gone.
-		return
 	}
 	if want := redactDecoded(payload); !bytes.Equal(got, want) {
 		t.Fatalf("redactScan(%q)\n got %s\nwant %s", payload, got, want)

@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 
@@ -989,7 +990,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	defer cancel()
 
 	result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows, tablesOnly)
-	if err == nil || queryCtx.Err() != nil {
+	if err == nil || queryCtx.Err() != nil || runmemory.Refused(err) {
 		return result, err
 	}
 	if tablesOnly {
@@ -1002,7 +1003,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 			return fmt.Errorf("query failed: %w", answered(err))
 		}
 		defer rows.Close()
-		result, err = scanRows(rows, limits.MaxRows)
+		result, err = scanRows(ctx, rows, limits.MaxRows)
 		return err
 	})
 	if err != nil {
@@ -1035,13 +1036,14 @@ func (connection *Connection) sends(statement string) {
 // row coming back out of a transaction is normalized exactly like one coming
 // back out of a query — a driver value that became a string on one path and
 // base64 on the other would be a difference nobody could explain.
-func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
+func scanRows(ctx context.Context, rows *sql.Rows, maxRows int) (Result, error) {
 	columns, err := rows.Columns()
 	if err != nil {
 		return Result{}, fmt.Errorf("read columns: %w", err)
 	}
 
 	result := Result{Rows: make([]map[string]any, 0, 16), ColumnTypes: columnTypeNames(rows, columns)}
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for rows.Next() {
 		if len(result.Rows) >= maxRows {
 			result.Truncated = true
@@ -1058,6 +1060,9 @@ func scanRows(rows *sql.Rows, maxRows int) (Result, error) {
 		row := make(map[string]any, len(columns))
 		for index, column := range columns {
 			row[column] = normalize(values[index])
+		}
+		if err := gatherer.Add(runmemory.Size(row)); err != nil {
+			return Result{}, err
 		}
 		result.Rows = append(result.Rows, row)
 	}
@@ -1330,7 +1335,7 @@ func returningStatement(ctx context.Context, tx statements, statement Statement,
 	}
 	defer rows.Close()
 
-	result, err := scanRows(rows, maxRows)
+	result, err := scanRows(ctx, rows, maxRows)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1383,6 +1388,10 @@ func normalize(value any) any {
 func Sanitize(err error) error {
 	if err == nil {
 		return nil
+	}
+	if runmemory.Refused(err) {
+		// It is this server's own, and the engine has to know it.
+		return err
 	}
 	message := err.Error()
 	for _, scheme := range []string{"postgres://", "postgresql://", "mysql://"} {

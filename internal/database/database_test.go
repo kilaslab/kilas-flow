@@ -144,3 +144,32 @@ func TestOpenSQLiteRefusesAPathItWouldCutShort(t *testing.T) {
 		t.Fatalf("Open() left %v behind", left)
 	}
 }
+
+// A WAL that a large run grew is cut back when SQLite starts it over, so that
+// later saves do not write over pages that have to be read first.
+func TestTheWALIsCutBackAfterALargeWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kilasflow.db")
+	db, err := Open(context.Background(), config.Database{Driver: "sqlite", DSN: path}, discardLogger())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	write := func(statement string) int64 {
+		t.Helper()
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+		wal, err := os.Stat(path + "-wal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wal.Size()
+	}
+	write("CREATE TABLE texts (text BLOB)")
+	if size := write("INSERT INTO texts VALUES (zeroblob(20000000))"); size < 20_000_000 {
+		t.Fatalf("the WAL has %d bytes after a write of 20 MB", size)
+	}
+	if size := write("INSERT INTO texts VALUES ('small')"); size > 8<<20 {
+		t.Errorf("the WAL still has %d bytes once it was started over", size)
+	}
+}

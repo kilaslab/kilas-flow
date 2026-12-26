@@ -3,7 +3,6 @@ package loadoptions_test
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -457,12 +457,7 @@ func TestTheWorkflowLoaderIsBoundToAnEmbedSessionsOwnWorkflow(t *testing.T) {
 // credential is written into the URL's query, which Go's transport error
 // prints whole. Only the scheme and host may come back.
 func TestALoaderTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("Listen() error = %v", err)
-	}
-	closed := "http://" + listener.Addr().String()
-	_ = listener.Close()
+	closed := "http://" + nobody.Address(t)
 
 	resolver := loadoptions.NewResolver(openPolicy(closed), time.Minute)
 	credential := &fakeCredentials{
@@ -470,7 +465,7 @@ func TestALoaderTransportErrorDoesNotCarryAQueryCredential(t *testing.T) {
 		record: credentials.Record{ID: "cred_1", Type: "httpQueryAuth"},
 		fields: map[string]string{"name": "api_key", "value": "LOADER-QUERY-SECRET"},
 	}
-	_, err = resolver.Load(context.Background(), property.OptionsLoader{
+	_, err := resolver.Load(context.Background(), property.OptionsLoader{
 		Source: property.LoaderHTTP, Method: http.MethodGet, Endpoint: closed + "/api/sessions",
 		CredentialType: "httpQueryAuth", ValueField: "id",
 	}, loadoptions.Scope{TenantID: "t1"}, "cred_1", credential)

@@ -169,7 +169,7 @@
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
 	import { leaveOut, TILES_PER_FRAME, tilesToFollow } from '#lib/workflow-editor/draw-slices.js';
-	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport, zoomUnderWay } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -188,7 +188,7 @@
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
 	import { issuesStillThere, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import { localizeIssues, localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
-	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { beforeStartingOver, runOverlayViews, startsOver } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { nodeRunsByNode, preferredNodeRun, runStepCount, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
@@ -1098,10 +1098,19 @@
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
 
+	const zooming = zoomUnderWay();
+	/** Zooms about the middle of the canvas, for the keyboard. */
+	function zoomTo(zoom: number) {
+		const duration = canvasDuration();
+		zooming.started(duration, () => void flow?.setZoom(zoom));
+		void flow?.setZoom(zoom, { duration });
+	}
+
 	/** Brings the step the keyboard goes to into view, off the minimap too. One that is not drawn yet is jumped to, so that it can take the focus. */
 	async function revealStop(id: string, drawn: boolean) {
 		const own = nodeBox(id);
 		if (!flow || !canvasRegion || !own) return;
+		zooming.end();
 		const view = flow.getViewport();
 		const { zoom } = view;
 		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
@@ -2649,15 +2658,15 @@
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
-				void flow.setZoom(1, { duration: canvasDuration() });
+				zoomTo(1);
 				return true;
 			case 'zoom-in':
 				if (!flow) return false;
-				void flow.zoomIn({ duration: canvasDuration() });
+				zoomTo(Math.min(MAX_ZOOM, flow.getViewport().zoom * 1.2));
 				return true;
 			case 'zoom-out':
 				if (!flow) return false;
-				void flow.zoomOut({ duration: canvasDuration() });
+				zoomTo(Math.max(MIN_ZOOM, flow.getViewport().zoom / 1.2));
 				return true;
 			case 'help':
 				shortcutsOpen = true;
@@ -2915,6 +2924,15 @@
 		const onEvent = (event: ExecutionEvent) => {
 			selection.onEvent?.(event);
 			if (session !== runSession) return;
+			if (startsOver(event)) {
+				runFeed = beforeStartingOver(runFeed);
+				runLog.clear();
+				aiLog.clear();
+				for (const before of runFeed) {
+					runLog.apply(before);
+					if (before.type.startsWith('ai.')) aiLog.applyEvent(before);
+				}
+			}
 			runFeed.push(event);
 			runLog.apply(event);
 			if (event.type.startsWith('ai.')) {
@@ -3768,6 +3786,7 @@
 				name={selectedNode.name}
 				nodeKey={selectedNode.id}
 				run={selectedLastRun}
+				executionId={lastRun?.id ?? null}
 				trigger={isTriggerNode(selectedNode, definitions)}
 				canRunStep={canRunStep}
 				onRunStep={() => selectedNode && void runStep(selectedNode.id, 'inclusive')}

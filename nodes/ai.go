@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -4262,7 +4263,7 @@ func (executor *MCPClientToolExecutor) mcpCall(ctx context.Context, ir workflow.
 	}
 	defer response.Body.Close()
 	next := response.Header.Get("mcp-session-id")
-	body, err := io.ReadAll(io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy)))
+	body, err := io.ReadAll(runmemory.Reader(ctx, io.LimitReader(response.Body, mcpMaxResponseBytes(executor.policy))))
 	if err != nil {
 		return nil, "", fmt.Errorf("MCP %s: read response: %w", method, err)
 	}

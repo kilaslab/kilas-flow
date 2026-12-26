@@ -207,7 +207,7 @@ func telegramCall(ctx context.Context, policy safehttp.Policy, bot telegramBot, 
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	contents, _, err := policy.ReadBody(response.Body)
+	contents, _, err := policy.ReadResponse(response)
 	if err != nil {
 		return nil, err
 	}

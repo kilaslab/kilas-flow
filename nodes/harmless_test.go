@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -24,6 +25,41 @@ func TestHarmlessNamesNodesThatExist(t *testing.T) {
 		if !known[name] {
 			t.Errorf("no node has the type %q", name)
 		}
+	}
+}
+
+// A trigger is the first step of its run. One that is not called harmless makes every
+// run it starts one that did something already, which is then not begun again. So a new
+// trigger says here which it is.
+func TestATriggerSaysWhetherItDoesMoreThanHandOn(t *testing.T) {
+	acts := map[string]bool{
+		"kilasflow.manual": false, ScheduleType: false, APIEndpointNodeType: false, WebhookNodeType: false,
+		FormTriggerNodeType: false, ChatTriggerNodeType: false, ToolTriggerNodeType: false, HostEventNodeType: false,
+		ErrorTriggerNodeType: false, ExecuteWorkflowTriggerType: false,
+		TelegramTriggerNodeType: false, SlackTriggerNodeType: false, WhatsAppTriggerNodeType: false, EmailReadImapNodeType: false,
+		GmailTriggerNodeType: false, GoogleDriveTriggerNodeType: false, GoogleSheetsTriggerNodeType: false, GoogleCalendarTriggerNodeType: false,
+		RssFeedReadTriggerNodeType: false, KafkaTriggerNodeType: false, RabbitMQTriggerNodeType: false,
+		// Its step runs the tools that the caller asks for.
+		MCPTriggerNodeType: true,
+	}
+	registry := node.NewRegistry()
+	if err := RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	for _, definition := range registry.List() {
+		if !slices.Contains(definition.Group, node.GroupTrigger) {
+			continue
+		}
+		does, known := acts[definition.Type]
+		if !known {
+			t.Errorf("%s is a new trigger: say here and in harmless whether its step does more than hand on what it got", definition.Type)
+		} else if (definition.Harmless != nil && definition.Harmless(nil)) == does {
+			t.Errorf("%s does more than hand on: %v, and harmless says otherwise", definition.Type, does)
+		}
+		delete(acts, definition.Type)
+	}
+	for name := range acts {
+		t.Errorf("no trigger has the type %q", name)
 	}
 }
 

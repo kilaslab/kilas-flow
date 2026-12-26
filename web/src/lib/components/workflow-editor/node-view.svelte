@@ -24,6 +24,7 @@
 		name,
 		nodeKey,
 		run,
+		executionId = null,
 		canRunStep,
 		onRunStep,
 		parameters,
@@ -36,6 +37,8 @@
 		nodeKey: string;
 		/** The node's run in the last execution from this editor, if any. */
 		run: ExecutionNodeRunResource | null;
+		/** The execution that run belongs to. */
+		executionId?: string | null;
 		canRunStep: boolean;
 		onRunStep: () => void;
 		parameters: Snippet;
@@ -110,7 +113,7 @@
 				{#if !trigger}
 					<section aria-label={m.executions_input()} class="flex min-h-0 flex-col bg-muted/40 p-3" data-node-view-column="in">
 						{#if run}
-							<RunDataPane value={run.input} slot="in" {nodeKey} dragFields fill pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
+							<RunDataPane value={run.input} slot="in" {nodeKey} leftOut={run.omitted?.input} {executionId} dragFields fill pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
 						{:else}
 							{@render empty(m.ndv_no_input_title(), m.ndv_no_input_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-input', run: onRunStep })}
 						{/if}
@@ -135,7 +138,7 @@
 						</div>
 					{/if}
 					{#if run}
-						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} /></div>
+						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} leftOut={run.omitted?.output} {executionId} fill pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} /></div>
 					{:else}
 						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-empty', run: onRunStep })}
 					{/if}

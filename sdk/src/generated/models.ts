@@ -2032,6 +2032,14 @@ export interface ExecutionListResource {
   nextCursor?: string;
 }
 
+export interface OmittedNodeRunData {
+  aiLog?: number;
+  console?: number;
+  input?: number;
+  output?: number;
+  response?: number;
+}
+
 export interface ExecutionNodeRunResource {
   /** The model and tool calls an AI node (an AI Agent, a chain, or a provider app node such as OpenAI) made during this run, in the order they started. Absent for a node that called no model. Sizes are bounded: a text field keeps its first 8 KiB, and a node run keeps at most 512 KiB of call payload and 1,000 calls. Secret values of the credentials the node resolved are replaced with [redacted]; request headers and binary data are never recorded. */
   aiLog?: AICallLog;
@@ -2043,6 +2051,8 @@ export interface ExecutionNodeRunResource {
   finishedAt?: string;
   input?: unknown;
   nodeId: string;
+  /** What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. */
+  omitted?: OmittedNodeRunData;
   output?: unknown;
   response?: unknown;
   /** The Nth time this node ran in the execution, counting from zero. Distinct from attempt, which counts retries of one run. */
@@ -2115,6 +2125,11 @@ export const ExecutionResourceDestinationMode = {
   exclusive: 'exclusive',
 } as const;
 
+export interface OmittedExecutionData {
+  input?: number;
+  output?: number;
+}
+
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2143,6 +2158,8 @@ export interface ExecutionResource {
   input?: unknown;
   /** @nullable */
   nodeRuns: ExecutionNodeRunResource[] | null;
+  /** What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. */
+  omitted?: OmittedExecutionData;
   output?: unknown;
   /** The execution that called this one, for a sub-workflow run */
   parentExecutionId?: string;
@@ -3891,6 +3908,11 @@ export type ListExecutionsParams = {
 export type GetExecutionParams = {
   /** false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only */
   data?: boolean;
+  /**
+   * At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything.
+   * @minimum 0
+   */
+  maxDataBytes?: number;
 };
 
 export type GetExecutionBinaryParams = {

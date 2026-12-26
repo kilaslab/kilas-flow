@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -272,7 +271,10 @@ func (handler *Handler) readSignedBody(r *http.Request) ([]byte, int, error) {
 			return nil, http.StatusServiceUnavailable, err
 		}
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	raw, more, err := readWhole(r, handler.limits.MaxBodyBytes)
+	if refusal, refused := refusalOf(err); refused {
+		return nil, refusal.status, refusal
+	}
 	if err != nil && upload != nil {
 		refusal := unreadable(err)
 		return nil, refusal.status, refusal
@@ -280,13 +282,13 @@ func (handler *Handler) readSignedBody(r *http.Request) ([]byte, int, error) {
 	if err != nil {
 		return nil, http.StatusBadRequest, errors.New("The request body could not be read.")
 	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
+	if more {
 		if upload != nil {
 			return handler.readSignedUpload(r, upload, raw)
 		}
 		return nil, http.StatusRequestEntityTooLarge, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
 	}
 	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
+	r.Body = &wholeBody{Reader: bytes.NewReader(raw), raw: raw}
 	return raw, 0, nil
 }

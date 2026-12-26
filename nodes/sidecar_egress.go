@@ -162,7 +162,7 @@ func (egress *sidecarEgress) HTTP(ctx context.Context, call sidecar.HTTPRequest)
 	}
 	defer response.Body.Close()
 
-	contents, truncated, err := egress.policy.ReadBody(response.Body)
+	contents, truncated, err := egress.policy.ReadResponse(response)
 	if err != nil {
 		return sidecar.HTTPResponse{}, egress.refuse(fmt.Errorf("the response body could not be read: %w", err))
 	}

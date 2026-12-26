@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as m from '#lib/paraglide/messages.js';
+
 import type { ExecutionEvent } from './event-stream.svelte';
 
 const api = vi.hoisted(() => ({ getExecution: vi.fn(), cancelExecution: vi.fn() }));
@@ -39,12 +41,25 @@ const asking = { status: 'waiting', waitingChatMessage: 'Which size?' };
 describe('followRun', () => {
 	it('answers with the finished run, and stops listening', async () => {
 		records({ status: 'running' }, { status: 'succeeded' });
-		const statuses: string[] = [];
-		const following = followRun('ex_1', { current: () => true, onStatus: (status) => statuses.push(status) });
+		const said: string[] = [];
+		const following = followRun('ex_1', { current: () => true, onStatus: (text) => said.push(text) });
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
-		expect(statuses).toEqual(['running', 'succeeded']);
+		expect(said).toEqual([m.workflows_run_status({ status: 'running' }), m.workflows_run_succeeded()]);
 		expect(closed).toBe(true);
+	});
+
+	it('says why a run is in the queue again', async () => {
+		records({ status: 'queued' }, { status: 'queued' }, { status: 'running' }, { status: 'succeeded' });
+		const said: string[] = [];
+		const following = followRun('ex_1', { current: () => true, onStatus: (text) => said.push(text) });
+		await vi.advanceTimersByTimeAsync(1100);
+		emit({ type: 'execution.started', status: 'queued', data: { recovered: true } });
+		await vi.advanceTimersByTimeAsync(1000);
+		emit({ type: 'execution.started', status: 'running', data: { recovered: true } });
+		await vi.advanceTimersByTimeAsync(2100);
+		await following;
+		expect(said).toEqual([m.workflows_run_status({ status: 'queued' }), m.executions_waiting_memory(), m.workflows_run_status({ status: 'running' }), m.workflows_run_succeeded()]);
 	});
 
 	it('shows a run that waits for a person as it is read, and keeps following it', async () => {

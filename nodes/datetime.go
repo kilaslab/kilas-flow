@@ -10,6 +10,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -201,6 +202,7 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	gatherer := runmemory.Gatherer{Context: ctx}
 	for index, item := range items {
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
@@ -222,6 +224,9 @@ func executeDateTime(ctx context.Context, ir workflow.IRNode, input workflow.Nod
 		binary := item.Binary
 		if request.FromAIArguments != nil {
 			binary = nil
+		}
+		if err := gatherer.Add(runmemory.ItemOf(len(produced))); err != nil {
+			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 		out = append(out, workflow.Item{JSON: produced, Binary: binary, Paired: item.Paired})
 	}

@@ -305,7 +305,7 @@ func fetchFeed(ctx context.Context, policy safehttp.Policy, client *http.Client,
 		return nil, safehttp.RedactError(err)
 	}
 	defer response.Body.Close()
-	body, truncated, err := policy.ReadBody(response.Body)
+	body, truncated, err := policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("read the feed: %w", err)
 	}

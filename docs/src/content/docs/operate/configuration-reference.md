@@ -664,7 +664,8 @@ This section bounds workflow runs.
 
 Bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always writes on one connection.
+raises the pool with it; SQLite always writes on one connection. In a
+container with less than 128 MiB of memory it is 4 unless it is set.
 
 ### execution.default_timeout
 
@@ -726,6 +727,20 @@ retry them. A trigger that consumes from a message broker waits instead,
 and its messages with the broker. The count and the insert are separate
 statements, so concurrent deliveries can pass it by a few. Zero turns the
 bound off.
+
+### execution.run_memory_mb
+
+`KILASFLOW_EXECUTION_RUN_MEMORY_MB` (integer). Default: `0`.
+
+How much memory, in MiB, the data of large runs may take
+together in one process: what their steps put out, which a run keeps until
+it ends, the copies made while a step is saved, what a script is handed,
+and finished runs that are read back, which wait up to 30 seconds. A step that needs more
+than there is at all fails, and names this setting. One that would fit
+without the other large runs waits for them, up to two minutes. Runs with
+less than 1 MB of data never wait. Zero is 60 percent of the container's
+memory limit, less than that below 700 MB (256 MB of 512, 102 of 256, 32 of
+128), or half of the machine's memory where there is no limit.
 
 ### execution.max_consumers_per_tenant
 
@@ -1379,7 +1394,8 @@ can overrun its limit by up to this long.
 
 Bounds how many JavaScript Code nodes run at
 once across the server, and so how many worker processes run them;
-more wait their turn. Zero means one per CPU.
+more wait their turn. Zero means one per CPU, and in a container with a
+memory limit no more than one per 64 MiB of it.
 
 ### code.javascript_heap_ceiling_mb
 

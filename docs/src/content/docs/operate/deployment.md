@@ -95,6 +95,8 @@ connections each process takes.
 ### What every process needs
 
 - **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
+  Processes tell each other about new runs with `LISTEN`. Behind a pooler in transaction mode that
+  does not work, and a run queued by an `api` process waits up to 250 ms.
 - **The same clock.** Run NTP on every machine. A worker whose clock is 40 seconds ahead of
   the others takes over runs that are still going, and their HTTP calls and messages
   happen twice. The log warns at the start when a clock is 10 seconds away from the
@@ -137,24 +139,97 @@ credentials and runs.
 ## Memory
 
 Give the container a memory limit, with `--memory` or Kubernetes' `resources.limits`.
-The server then keeps itself to 70% of it where it can, and a run that needs more still
-gets it. Set `GOMEMLIMIT` to choose the number yourself.
+The server keeps itself to 70% of it, and to less while scripts need the room. Set
+`GOMEMLIMIT` to choose the number yourself.
+
+The data of large runs may take 60% of the container together, and less below 700 MiB.
+A run that needs more fails at the step that went past it, and the others go on. See [Runs with much
+data](/operate/limits/#runs-with-much-data).
 
 JavaScript code runs in worker processes beside the server, so leave room for them. There
 are up to
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
-(one per CPU by default). Each takes a few tens of MiB when idle, and up to
+(by default one per CPU, and no more than one per 64 MiB of the limit). While memory is short, the
+next script waits until there is room for it. Each takes a few tens of MiB when idle, and up to
 [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
 while it runs: 1 GiB, or half the container's limit where that is less.
 
-The limit is for one script. Two hungry ones at once can still fill a small container,
-because only `code.javascript_max_concurrent` bounds how many run. Set it so that this many
-scripts, at a quarter more than the limit each, fit beside the server. With
-`code.javascript_engine: node`, count 192 MiB more than the limit for each.
+The limit is for one script. When several nearly fill the container together, the server
+stops the one that holds the most. A run from the queue then starts again once, and any other
+fails with a message that says so. Lower
+`code.javascript_max_concurrent` if that happens often. Without a memory limit on the
+container only that setting bounds them: this many scripts, at a quarter more than the limit
+each, should fit beside the server. With `code.javascript_engine: node`, count 192 MiB more
+than the limit for each.
 
 When memory runs out on Linux, the kernel stops a script before it stops the server.
-Kubernetes from 1.28 ends the whole container instead (on cgroup v2, unless the kubelet
-has `singleProcessOOMKill`), so leave more room there.
+Kubernetes from 1.28 ends the whole container instead (on cgroup v2). The pod restarts, and its
+runs start again from the first step, or from the last wait. With `singleProcessOOMKill: true`
+in the kubelet's configuration (1.32 and later) only the script ends.
+
+## Small pods
+
+| Memory limit | What fits |
+| --- | --- |
+| 256 MiB | Everyday workflows, Code steps included. The size we recommend for real use. |
+| 128 MiB | Light loads. Many large runs with Code steps at once can still end a script. |
+| 96 MiB | Small workflows without Code steps. The server logs a warning. |
+| 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
+
+On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod, unless
+`singleProcessOOMKill` is on. See [Memory](#memory).
+
+A start with these values for Kubernetes, as part of the container's entry:
+
+```yaml
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+startupProbe:
+  httpGet: { path: /api/v1/health, port: 8080 }
+  periodSeconds: 2
+  failureThreshold: 60
+livenessProbe:
+  httpGet: { path: /api/v1/health, port: 8080 }
+  timeoutSeconds: 10
+readinessProbe:
+  httpGet: { path: /api/v1/ready, port: 8080 }
+  timeoutSeconds: 10
+volumeMounts:
+  - { name: data, mountPath: /app/data }
+  - { name: tmp, mountPath: /tmp }
+```
+
+- **CPU.** With little CPU, a busy server answers its health checks late. Kubernetes gives them
+  one second by default and restarts the pod after three misses, so set `timeoutSeconds`. A CPU
+  limit is optional.
+- **Memory.** Set a limit, because the server sizes itself by it. It uses no more CPUs and script
+  processes than one per 64 MiB, even if the machine has many. The log says so at the start.
+  `GOMAXPROCS` and `code.javascript_max_concurrent` set other numbers.
+- **Code steps.** At 256 MiB about two scripts run at once, and one at 128, so that they fit beside
+  the server. Many Code steps at a time take up to twice as long there. Call slow services with the
+  HTTP Request step, which does not take up a script.
+- **Below 128 MiB**, 4 workflows run at once instead of 10. Set `execution.max_concurrent` higher if
+  yours mostly wait for other services. Use the Execute Workflow step to call workflows of the same
+  server. Over HTTP each call takes a place of its own, and callers that wait for each other can fill
+  them all.
+- **Large runs.** A run of three steps fits about 8,000 small items at 96 and 128 MiB, and 16,000
+  at 192. With a Wait step it is half as many. One that needs more fails with a message, and the
+  server goes on. Raise `execution.run_memory_mb` if you have few runs at once, or the limit if you
+  have many.
+- **Files.** Make `tmp` an `emptyDir` on disk. With SQLite, `data` is a volume that one pod mounts, so
+  run one replica with the `Recreate` strategy. Set `fsGroup: 65532` in the pod's
+  `securityContext` so that the server may write there.
+- **More than one pod** needs PostgreSQL. See [Several processes](#several-processes), and count the
+  [database connections](/operate/deploy-for-saas/#roles-and-sizing): 19 a pod, or 13 below 128 MiB.
+  Add `lifecycle: { preStop: { sleep: { seconds: 5 } } }`, so that a pod that goes gets no more
+  calls when it stops (Kubernetes 1.30 and later).
 
 ## Logs and stored runs
 

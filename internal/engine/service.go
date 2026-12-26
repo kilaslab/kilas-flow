@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -22,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -31,6 +33,11 @@ import (
 // these repository-shaped operations.
 type ExecutionStore interface {
 	ClaimNext(context.Context, string, time.Time) (execution.Record, workflow.Document, bool, error)
+	// ClaimNextOf is ClaimNext among some of the runs, and PutBack undoes a claim,
+	// with what the run left in its trace since. It reports false when the run is not
+	// the worker's any more, or is being cancelled.
+	ClaimNextOf(context.Context, string, time.Time, repository.ClaimOf) (execution.Record, workflow.Document, bool, error)
+	PutBack(context.Context, repository.TenantScope, execution.Record) (bool, error)
 	QueueTriggered(context.Context, repository.TenantScope, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
 	// already stored files under.
@@ -78,10 +85,16 @@ type ExecutionStore interface {
 	ResumeWait(context.Context, string, string, json.RawMessage, time.Time) (repository.Wait, execution.Record, error)
 	// SettleExpiredWait consumes one expired wait the sweeper reaped.
 	SettleExpiredWait(context.Context, uint, repository.ExpiredResolution, time.Time) (repository.Wait, execution.Record, error)
-	// LoadResumeState returns the checkpoint a re-queued run resumes from.
+	// LoadResumeState returns the wait a re-queued run resumes from, without
+	// its checkpoint.
 	LoadResumeState(context.Context, repository.TenantScope, string) (repository.Wait, error)
-	// ListExpiredWaits returns unconsumed waits past their deadline.
+	// ListExpiredWaits returns unconsumed waits past their deadline, without
+	// their checkpoints.
 	ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error)
+	// WaitCheckpointBytes is how long one wait's checkpoint is, and
+	// WaitCheckpoint reads it.
+	WaitCheckpointBytes(context.Context, uint) (int64, error)
+	WaitCheckpoint(context.Context, uint) (json.RawMessage, error)
 }
 
 // StaticDataStore keeps each workflow's static data: the JSON document
@@ -145,6 +158,8 @@ type ServiceDeps struct {
 	Variables      VariableSource
 	WorkerID       string
 	DefaultTimeout time.Duration
+	// Memory is what the data of large runs may take. Nil sets no limit.
+	Memory *runmemory.Pool
 	// MaxTimeout caps the timeout a workflow asks for in its own settings
 	// (settings.executionTimeout, n8n's own EXECUTIONS_TIMEOUT_MAX). Zero
 	// applies no ceiling of its own: a workflow that names a timeout gets it,
@@ -179,8 +194,9 @@ type ServiceDeps struct {
 	// error workflow also carries a webhook or a schedule.
 	ErrorTriggerType string
 	// PollInterval bounds idle latency when no wake arrives. Non-positive
-	// keeps the 100 ms tick, which stays the fallback under every watcher:
-	// a dropped notification costs latency, never a stuck execution.
+	// keeps the 100 ms default. An idle server looks less often, at most
+	// slowestLook apart, and that stays the fallback under every watcher: a
+	// dropped notification costs latency, never a stuck execution.
 	PollInterval time.Duration
 	// SweepInterval is how often expired waits settle. Non-positive keeps
 	// one minute. There is no knob to disable it: without the sweep a
@@ -255,6 +271,8 @@ type Service struct {
 	variables              VariableSource
 	workerID               string
 	defaultTimeout         time.Duration
+	heads                  checkpointHeads
+	memory                 *runmemory.Pool
 	leaseDuration          time.Duration
 	pollInterval           time.Duration
 	sweepInterval          time.Duration
@@ -282,6 +300,16 @@ type Service struct {
 	workers      sync.WaitGroup
 	startOnce    sync.Once
 	wake         chan struct{}
+	// news is set with every wake, slowed while the queue is looked at less often than
+	// that asks for, and hurry then ends the pause. See pollQueue.
+	news, slowed atomic.Bool
+	hurry        chan struct{}
+	// shortage is set while a run waits in the queue for memory.
+	shortage shortage
+	// turnedAway has the runs that found no memory once they had begun.
+	turnedAway turnedAway
+	// largeWait is set while a wait takes its turn (see settleInTurn).
+	largeWait atomic.Bool
 	// claimFailures says which failed looks for work are logged as errors.
 	claimFailures seldom
 	log           *slog.Logger
@@ -354,6 +382,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		variables:              deps.Variables,
 		workerID:               deps.WorkerID,
 		defaultTimeout:         deps.DefaultTimeout,
+		memory:                 deps.Memory,
 		leaseDuration:          deps.LeaseDuration,
 		pollInterval:           pollInterval,
 		sweepInterval:          sweepInterval,
@@ -367,6 +396,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		errorTriggerType:       deps.ErrorTriggerType,
 		active:                 make(map[string]context.CancelFunc),
 		wake:                   make(chan struct{}, 1),
+		hurry:                  make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
 	}
@@ -398,7 +428,7 @@ func (service *Service) DiscardBinaries(tenantID, executionID string) error {
 // the application worker loop and deterministic integration tests share the
 // exact same processing path.
 func (service *Service) RunOnce(ctx context.Context) (bool, error) {
-	return service.runOnce(ctx, ctx, service.workerID)
+	return service.runOnce(ctx, ctx, service.workerID, anyRun, service.shortage.claimOf())
 }
 
 // Get reads the durable execution record and its deterministic node-run log. A
@@ -478,14 +508,22 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
-func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
+//
+// what is what its place is for (see acquireWorkers), and of which runs it claims.
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what string, of repository.ClaimOf) (worked bool, err error) {
+	var place *runPlace
 	if service.inline != nil {
 		// A worker's run and an inline one share the process's places. The wait for
 		// one can be long, so it comes before the leases are looked at.
-		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
+		if err := service.inline.places.acquireWorkers(claimCtx, what); err != nil {
 			return false, err
 		}
-		defer service.inline.places.release(workersPlace)
+		if what == smallRuns {
+			// Which those are may have changed while it waited.
+			of = service.smallRuns()
+		}
+		place = service.inline.places.placeOf(workersPlace, "")
+		defer place.free()
 	}
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
@@ -499,31 +537,18 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		return false, err
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
-	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, leaseUntil.UTC())
+	claim := service.executions.ClaimNext
+	if of := service.smallFirst(of); !of.Any() {
+		claim = func(ctx context.Context, workerID string, leaseUntil time.Time) (execution.Record, workflow.Document, bool, error) {
+			return service.executions.ClaimNextOf(ctx, workerID, leaseUntil, of)
+		}
+	}
+	record, document, claimed, err := claim(claimCtx, workerID, leaseUntil.UTC())
 	if err != nil || !claimed {
 		return claimed, err
 	}
-	// A database that took most of the lease to answer the claim may have given
-	// the run to another worker since. The first step waits until that is known.
-	for lease := service.leaseDurationOrDefault(); time.Until(leaseUntil.Round(0)) < lease/3; {
-		until := time.Now().Add(lease)
-		held, err := service.renewClaim(ctx, record, until)
-		switch {
-		case err == nil && !held:
-			return true, nil
-		case err == nil:
-			leaseUntil = until
-		case ctx.Err() != nil:
-			return true, err
-		default:
-			// Nothing has run yet, and giving the run up would cost it one of its
-			// attempts. The database says in the end whose it is.
-			service.log.Debug("execution lease renewal failed", "execution", record.ID, "error", err)
-			select {
-			case <-ctx.Done():
-			case <-time.After(lease / 12):
-			}
-		}
+	if place != nil {
+		place.workflow = record.WorkflowID
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -537,11 +562,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// Where there was one there may be more: a burst queued faster than wakes
 	// are taken leaves a single token, and another process's burst leaves none.
 	service.Wake()
-	// The claim is the one moment queue latency is knowable: StartedAt is the
-	// queue time, and the claim is the first instant a worker held it.
-	if service.metrics != nil {
-		service.metrics.ExecutionClaimed(record.TenantID, string(record.Trigger), time.Since(record.StartedAt))
-	}
 	tenant := repository.TenantScope{ID: record.TenantID}
 	// From here on the execution is this worker's, and it must end in a
 	// terminal write or a suspension whatever happens to ctx. A cancellation
@@ -553,7 +573,11 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// before its first node and the write below records it cancelled with the
 	// lease released.
 	claimedCtx := context.WithoutCancel(ctx)
-	if record.Status == execution.StatusCancelling {
+	account := service.memory.Account()
+	defer account.Close()
+	defer account.Input(record.Input)()
+	ctx = runmemory.With(ctx, account)
+	cancelled := func() (bool, error) {
 		now := time.Now().UTC()
 		record.Status = execution.StatusCancelled
 		record.Output = json.RawMessage("null")
@@ -567,13 +591,52 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.applySaving(claimedCtx, recovered, &document)
 		return true, nil
 	}
+	if record.Status == execution.StatusCancelling {
+		return cancelled()
+	}
 	// A re-queued wait carries its checkpoint beside the execution row. Fresh
 	// executions have no wait rows and read as not-found, which simply means
 	// a fresh run. Anything else fails the claim loudly rather than running
 	// the graph from the start and firing every non-idempotent node twice.
+	//
+	// Reading it, and its data, can take longer than the lease. So the lease is
+	// renewed from here until this worker has settled the execution: through the
+	// run, and through the trace write that used to fall outside the lease. Losing
+	// the fence ends the run. The execution has been reclaimed, so it is somebody
+	// else's work now, and every node this one still executed would be a side effect
+	// performed twice.
+	fence, lost := context.WithCancel(context.Background())
+	defer lost()
+	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, lost)
+	defer heartbeat.Stop()
 	resumeState, err := service.loadResumeState(claimedCtx, tenant, record.ID)
 	if err != nil {
 		return true, err
+	}
+	admitted, need, err := service.admit(runmemory.With(claimedCtx, account), record, resumeState)
+	if errors.Is(err, errNotNow) {
+		heartbeat.Stop()
+		became, err := service.putBack(claimedCtx, record, need, account)
+		if err != nil || became != toBeCancelled {
+			return true, err
+		}
+		return cancelled()
+	}
+	if err != nil {
+		// Not the run's failure: it is tried again when the lease runs out.
+		return true, err
+	}
+	// A database that took most of the lease to answer the claim, or these reads, may
+	// have given the run to another worker since. The first step waits until that is
+	// known.
+	if held, err := heartbeat.confirm(ctx); !held {
+		return true, err
+	}
+	service.shortage.done(record.ID)
+	// The claim is the one moment queue latency is knowable: StartedAt is the
+	// queue time, and this is the first instant a worker began it.
+	if service.metrics != nil {
+		service.metrics.ExecutionClaimed(record.TenantID, string(record.Trigger), time.Since(record.StartedAt))
 	}
 	seqBase := 0
 	if resumeState != nil {
@@ -595,9 +658,10 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
 		Type: events.ExecutionStarted, Status: execution.StatusRunning,
 	}
-	if record.Recovered {
+	if record.Recovered || !service.turnedAway.of(record.ID).first.IsZero() {
 		// Said on the event so a live consumer that showed the dead worker's
-		// output as it streamed knows that output is about to come again.
+		// output as it streamed knows that output is about to come again. The same
+		// goes for a run that was turned away.
 		started.Data = events.RecoveredStartData()
 	}
 	service.publish(started)
@@ -605,16 +669,11 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
 	runCtx, cancel := service.runBudget(ctx, document)
+	runCtx = place.during(runCtx)
 	service.activeMu.Lock()
 	service.active[record.ID] = cancel
 	service.activeMu.Unlock()
-	// Renewed from the moment the claim lands until this worker has settled the
-	// execution — through the run, and through the trace write that used to
-	// fall outside the lease. Losing the fence cancels the run: the execution
-	// has been reclaimed, so it is somebody else's work now, and every node
-	// this one still executed would be a side effect performed twice.
-	heartbeat := service.startLeaseHeartbeat(ctx, tenant, record, leaseUntil, cancel)
-	defer heartbeat.Stop()
+	defer context.AfterFunc(fence, cancel)()
 	// Cross-process cancellation floor. Cancel persists cancelling in the
 	// row; a holder in another process finds it here and interrupts the run
 	// between nodes (see the runner's ctx check), without waiting for the
@@ -630,30 +689,44 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// effort by design — the terminal flush below writes the same rows from the
 	// result in memory — so a failure here costs a live update, never a trace.
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
+	trace.acted = new(atomic.Bool)
 	result, runErr := service.guarded(record, func() (Result, error) {
 		if resumeState != nil {
-			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
+			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, resumeState, admitted, resume, trace)
 		}
-		return service.run(runCtx, record, document, resume, trace)
+		return service.run(runCtx, record, document, admitted, resume, trace)
 	})
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
 	// led to it.
+	place.ran(account.Large())
+	if runErr == nil || errorWorkflowID(document) == "" {
+		place.over(account.Large())
+	}
 	trace.drain()
 	service.activeMu.Lock()
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	if service.startsAgain(ctx, record, runErr, trace.acted) {
+		heartbeat.Stop()
+		became, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
+		if err != nil {
+			return true, err
+		}
+		if became == queuedAgain {
+			service.wentBack(record)
+			return true, nil
+		}
+		if became == anothers {
+			service.turnedAway.over(record.ID)
+			return true, nil
+		}
+		runErr = fmt.Errorf("the run was cancelled while it waited for memory: %w", context.Canceled)
+	}
+	service.turnedAway.over(record.ID)
 	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
-}
-
-// renewClaim renews the lease of a run that has not started. A drain does not
-// interrupt it.
-func (service *Service) renewClaim(ctx context.Context, record execution.Record, until time.Time) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	return service.executions.ExtendLease(ctx, repository.TenantScope{ID: record.TenantID}, record.ID, record.LeaseOwner, until.UTC())
 }
 
 // guarded runs an execution on a goroutine of its own, so that nothing its
@@ -710,33 +783,8 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 			return true, nil
 		}
 	}
-	rows, err := service.unwrittenRows(record, nodeTypes, seqBase, result.NodeRuns, trace)
-	if err != nil {
+	if err := service.flushRows(persistCtx, tenant, record, nodeTypes, seqBase, result.NodeRuns, trace); err != nil {
 		return service.failPersist(persistCtx, tenant, record, &document, err)
-	}
-	// One transaction for the whole trace. Written row by row this was a
-	// round trip per node inside the window where the lease had to survive,
-	// and the write of row 40 of 100 could already have outlived the claim.
-	// Idempotent by row identity too, so a run whose trace was partly written
-	// before a crash cannot collide with itself here (BUG-hfhzq6).
-	runs := make([]execution.NodeRun, 0, len(rows))
-	announce := make(map[int]events.Event, len(rows))
-	for _, row := range rows {
-		runs = append(runs, row.run)
-		announce[row.run.Sequence] = row.event
-	}
-	created, err := service.executions.CreateNodeRuns(persistCtx, tenant, runs)
-	if err != nil {
-		return service.failPersist(persistCtx, tenant, record, &document, fmt.Errorf("persist execution trace: %w", err))
-	}
-	// Only the rows this write added are announced: a row the live writer
-	// already persisted — and already published — comes back as a duplicate and
-	// stays silent, so one node is never published twice. Keyed by sequence,
-	// because a repaired run index is not the index the row arrived with.
-	for _, row := range created {
-		if event, known := announce[row.Sequence]; known && !trace.announced(row.Sequence) {
-			service.publish(event)
-		}
 	}
 	finishedAt := time.Now().UTC()
 	if runErr != nil {
@@ -781,6 +829,8 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 		service.applySaving(persistCtx, updated, &document)
 		return true, nil
 	}
+	saved := saveLarge(persistCtx, 0, outputsText(result.Output))
+	defer saved()
 	// The writer has ended, and its encoder has the last nodes' items already.
 	output, err := trace.encoder.Outputs(result.Output)
 	if err != nil {
@@ -795,6 +845,7 @@ func (service *Service) settleRun(ctx context.Context, record execution.Record, 
 	record.Error = json.RawMessage("null")
 	record.FinishedAt = &finishedAt
 	updated, err := service.executions.UpdateRuntime(persistCtx, tenant, record)
+	saved()
 	if err != nil {
 		return true, err
 	}
@@ -941,6 +992,24 @@ func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, 
 	return held, nil
 }
 
+// confirm renews the lease if less than half of it is left, however long that takes,
+// and reports whether the execution is still this worker's. Nothing of it may have run
+// yet: giving it up would cost it one of its attempts, and going on without knowing
+// could do it twice.
+func (beat *leaseHeartbeat) confirm(ctx context.Context) (bool, error) {
+	for {
+		held, err := beat.renew(context.WithoutCancel(ctx), true)
+		if err == nil || ctx.Err() != nil {
+			return held, err
+		}
+		beat.service.log.Debug("execution lease renewal failed", "execution", beat.executionID, "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(beat.service.leaseDurationOrDefault() / 12):
+		}
+	}
+}
+
 // renewOverdueLeases renews the leases of this process that its heartbeats
 // have fallen behind on, before the process looks for expired ones.
 //
@@ -1066,28 +1135,76 @@ func (service *Service) traceRows(record execution.Record, nodeTypes map[string]
 	return rows, nil
 }
 
-// unwrittenRows renders the rows the live writer has not already stored.
+// flushRows stores the rows the live writer has not already stored, and
+// announces them.
 //
 // The store would recognise the others and skip them, but only after each had
 // been encoded, redacted and sent through a transaction a second time, which
 // for a run over many items was as much work as running it.
-func (service *Service) unwrittenRows(record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) ([]traceRow, error) {
-	var rows []traceRow
+//
+// One transaction for the whole trace. Written row by row this was a round trip
+// per node inside the window where the lease had to survive, and the write of
+// row 40 of 100 could already have outlived the claim. Idempotent by row
+// identity too, so a run whose trace was partly written before a crash cannot
+// collide with itself here (BUG-hfhzq6). Only a trace of much data is stored in
+// parts, as the live writer stores it, because all of it at once is the run's
+// data a few times over.
+func (service *Service) flushRows(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, trace *traceWriter) error {
 	encoder := &execution.ItemEncoder{}
 	if trace != nil {
 		encoder = &trace.encoder // its goroutine has ended: see drain
 	}
-	for index := range runs {
+	for index := 0; index < len(runs); {
+		next, err := service.flushSome(ctx, tenant, record, nodeTypes, seqBase, runs, index, trace, encoder)
+		if err != nil {
+			return err
+		}
+		index = next
+	}
+	return nil
+}
+
+// flushSome is flushRows for about traceBatchBytes, from the row at index on. It
+// answers where the rest starts.
+func (service *Service) flushSome(ctx context.Context, tenant repository.TenantScope, record execution.Record, nodeTypes map[string]string, seqBase int, runs []NodeRun, index int, trace *traceWriter, encoder *execution.ItemEncoder) (int, error) {
+	bytes, batch, end := 0, newRowBatch(ctx), index
+	for end < len(runs) && (trace.wrote(seqBase+end+1) || batch.add(runs[end])) {
+		end++
+	}
+	defer batch.save()()
+	var stored []execution.NodeRun
+	announce := make(map[int]events.Event)
+	for ; index < end && bytes < traceBatchBytes; index++ {
 		if trace.wrote(seqBase + index + 1) {
 			continue
 		}
 		rendered, err := service.traceRows(record, nodeTypes, seqBase+index, runs[index:index+1], encoder)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		rows = append(rows, rendered...)
+		row := rendered[0]
+		bytes += rowBytes(row.run)
+		stored = append(stored, row.run)
+		announce[row.run.Sequence] = row.event
 	}
-	return rows, nil
+	created, err := service.executions.CreateNodeRuns(ctx, tenant, stored)
+	if err != nil {
+		return 0, fmt.Errorf("persist execution trace: %w", err)
+	}
+	// Only the rows this write added are announced: a row the live writer
+	// already persisted — and already published — comes back as a duplicate and
+	// stays silent, so one node is never published twice. Keyed by sequence,
+	// because a repaired run index is not the index the row arrived with.
+	for _, row := range created {
+		if event, known := announce[row.Sequence]; known && !trace.announced(row.Sequence) {
+			service.publish(event)
+		}
+	}
+	return index, nil
+}
+
+func rowBytes(row execution.NodeRun) int {
+	return len(row.Input) + len(row.Output) + len(row.Error) + len(row.Response) + len(row.Console) + len(row.AILog)
 }
 
 // runTimes is when one node run started and finished, as the runner stamped
@@ -1168,11 +1285,18 @@ type traceWriter struct {
 	// stored is the record the rows are written beside, when it is not the one
 	// the run began with. It is set while nothing works the queue off.
 	stored *execution.Record
-	// encoder belongs to that goroutine; two never run at once.
-	encoder   execution.ItemEncoder
+	// encoder belongs to that goroutine, two of which never run at once, and
+	// once drained to whoever settles the run.
+	encoder execution.ItemEncoder
+	drained bool
+	// spared ends the offer to let go of what it keeps (see spareEncoded).
+	spared    func()
 	idle      chan struct{}
 	written   map[int]bool
 	published map[int]bool
+	// acted is set once the run did something that must not happen twice. It is nil
+	// where a run does not start again (see startsAgain).
+	acted *atomic.Bool
 }
 
 // traceStep is one thing handed over: an event to announce, such as a node
@@ -1343,6 +1467,34 @@ func (writer *traceWriter) drain() {
 	if idle != nil {
 		<-idle
 	}
+	if writer.spared != nil {
+		writer.spared()
+	}
+	// A call to letGo may be on its way already.
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.drained = true
+}
+
+// spareEncoded lets go of what the encoder keeps of a large run for the next
+// row, which is up to encoderHeldBytes, once memory is short. Nobody counts it,
+// because it can go at any time.
+func (writer *traceWriter) spareEncoded(account *runmemory.Account) {
+	if runmemory.Short() {
+		writer.encoder.Forget()
+	} else if writer.spared == nil && account.Large() {
+		writer.spared = runmemory.Spare(writer.letGo)
+	}
+}
+
+// letGo has the encoder forget what it keeps, unless somebody works with it.
+// While rows are stored, the next look at Short comes soon.
+func (writer *traceWriter) letGo() {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	if writer.idle == nil && !writer.drained {
+		writer.encoder.Forget()
+	}
 }
 
 // announcement is an event of a batch, with the sequence of the row that has
@@ -1362,6 +1514,13 @@ func (writer *traceWriter) store(steps []traceStep) int {
 	taken, bytes := 0, 0
 	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
+	batch, rowsOf := newRowBatch(writer.ctx), 0
+	for rowsOf < len(steps) && batch.rows < traceBatchRows && (steps[rowsOf].event != nil || batch.add(steps[rowsOf].run)) {
+		rowsOf++
+	}
+	steps = steps[:rowsOf]
+	defer writer.spareEncoded(batch.account)
+	defer batch.save()()
 	for taken < len(steps) && len(runs) < traceBatchRows && bytes < traceBatchBytes {
 		step := steps[taken]
 		taken++
@@ -1378,7 +1537,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 		rows[0].event.At = step.at
 		row := rows[0].run
 		announce = append(announce, announcement{event: rows[0].event, sequence: row.Sequence})
-		bytes += len(row.Input) + len(row.Output) + len(row.Error) + len(row.Response) + len(row.Console) + len(row.AILog)
+		bytes += rowBytes(row)
 	}
 	stored := writer.persist
 	if writer.persist && len(runs) > 0 {
@@ -1493,6 +1652,20 @@ func (service *Service) Start(ctx context.Context, maxConcurrent int) error {
 			}()
 		}
 		go service.pollQueue(claimCtx, maxConcurrent)
+		if service.inline != nil {
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.smallWorker(claimCtx, runCtx)
+			}()
+		}
+		if service.memory != nil {
+			service.workers.Add(1)
+			go func() {
+				defer service.workers.Done()
+				service.makeRoom(claimCtx, runCtx)
+			}()
+		}
 		// The sweep re-queues and fails waits: new work for the pool, which a
 		// draining process has stopped taking, so it ends with the claiming.
 		go service.sweepLoop(claimCtx)
@@ -1696,27 +1869,8 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 		if claimCtx.Err() != nil {
 			return
 		}
-		worked, err := service.runOnce(claimCtx, runCtx, workerID)
-		// Logged rather than discarded. This error was assigned to _, and the
-		// silence is what let a PostgreSQL type mismatch repeat every
-		// customer's workflow once a minute without a line anywhere at any
-		// severity: the write of the terminal status was rejected, the lease
-		// expired, the row was reclaimed, and the whole thing ran again.
-		//
-		// Not fatal, and not a reason to stop the worker: a failure to record
-		// one execution's outcome must not stop the others from running. The
-		// point is only that it stops being invisible — during a shutdown
-		// too, where a settlement that failed is the line an operator needs.
-		// A claim the stop itself interrupted is not a failure and stays quiet.
-		if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
-			// A database that is away fails every look for work, many times a
-			// second.
-			level := slog.LevelError
-			if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
-				level = slog.LevelDebug
-			}
-			service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
-		}
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, anyRun, service.shortage.claimOf())
+		service.logIteration(claimCtx, workerID, worked, err)
 		if worked {
 			continue
 		}
@@ -1728,29 +1882,102 @@ func (service *Service) worker(claimCtx, runCtx context.Context, workerID string
 	}
 }
 
-// idlePollsPerInterval is how many times one process looks at an idle queue in
-// a poll interval, once its pool has that many workers.
+// logIteration says what went wrong in one round of a worker.
+func (service *Service) logIteration(claimCtx context.Context, workerID string, worked bool, err error) {
+	// Logged rather than discarded. This error was assigned to _, and the
+	// silence is what let a PostgreSQL type mismatch repeat every
+	// customer's workflow once a minute without a line anywhere at any
+	// severity: the write of the terminal status was rejected, the lease
+	// expired, the row was reclaimed, and the whole thing ran again.
+	//
+	// Not fatal, and not a reason to stop the worker: a failure to record
+	// one execution's outcome must not stop the others from running. The
+	// point is only that it stops being invisible — during a shutdown
+	// too, where a settlement that failed is the line an operator needs.
+	// A claim the stop itself interrupted is not a failure and stays quiet.
+	if err != nil && (claimCtx.Err() == nil || !errors.Is(err, context.Canceled)) {
+		// A database that is away fails every look for work, many times a
+		// second.
+		level := slog.LevelError
+		if !worked && !service.claimFailures.due(err.Error(), time.Now()) {
+			level = slog.LevelDebug
+		}
+		service.log.Log(context.Background(), level, "worker iteration failed", "worker", workerID, "error", err)
+	}
+}
+
+// smallWorker is a worker beside the others, for the time in which large runs wait for
+// memory. The others get none of the places that those left, and may all be busy with
+// such a run, so a small one in the queue would wait as long as they do. This one
+// begins on such a place, one run at a time.
+//
+// It does not keep large runs from their turn: it begins only where they could not, and
+// when a small run gives its place back, the other workers are asked first.
+func (service *Service) smallWorker(claimCtx, runCtx context.Context) {
+	workerID := service.workerID + "-small"
+	for claimCtx.Err() == nil {
+		worked, err := service.runOnce(claimCtx, runCtx, workerID, smallRuns, repository.ClaimOf{})
+		service.logIteration(claimCtx, workerID, worked, err)
+		if worked {
+			continue
+		}
+		// The wakes are for the others.
+		select {
+		case <-claimCtx.Done():
+		case <-time.After(service.pollIntervalOrDefault()):
+		}
+	}
+}
+
+// smallRuns is which runs are small as far as is known: they start with little, their
+// workflow had no large run lately, and they were not put back.
+func (service *Service) smallRuns() repository.ClaimOf {
+	of := service.shortage.claimOf()
+	of.Text, of.NotOf = lightRun, service.inline.places.large()
+	return of
+}
+
+// idlePollsPerInterval is how many times one process looks at the queue in a poll
+// interval, once its pool has that many workers.
 //
 // Every idle worker used to look for itself, so a pool of 32 asked an empty
 // queue 320 times a second, and that was most of what an idle server cost its
 // database. Work queued in this process wakes a worker at once; the poll finds
 // what another process queued, and four looks per interval keep that wait as
 // short as a pool of four had it.
-const idlePollsPerInterval = 4
+//
+// With nothing to find the looks come further and further apart, down to one in
+// slowestLook, which costs an idle server a tenth. Every wake and every run found
+// brings the pace back.
+const (
+	idlePollsPerInterval = 4
+	slowestLook          = 250 * time.Millisecond
+)
 
-// pollQueue wakes one idle worker at a steady pace until claimCtx ends. With
+// pollQueue wakes one idle worker, again and again, until claimCtx ends. With
 // every worker busy the wake waits for the first to come free, which looks at
 // the queue again anyway.
 func (service *Service) pollQueue(claimCtx context.Context, workers int) {
-	ticker := time.NewTicker(max(service.pollIntervalOrDefault()/time.Duration(min(max(workers, 1), idlePollsPerInterval)), time.Millisecond))
-	defer ticker.Stop()
+	fastest := max(service.pollIntervalOrDefault()/time.Duration(min(max(workers, 1), idlePollsPerInterval)), time.Millisecond)
+	pause := fastest
+	timer := time.NewTimer(pause)
+	defer timer.Stop()
 	for {
 		select {
 		case <-claimCtx.Done():
 			return
-		case <-ticker.C:
-			service.Wake()
+		case <-service.hurry:
+			pause = fastest
+		case <-timer.C:
+			if service.news.Swap(false) {
+				pause = fastest
+			} else {
+				pause = max(min(pause+pause/4, slowestLook), fastest)
+			}
+			service.wakeOne()
 		}
+		service.slowed.Store(pause > fastest)
+		timer.Reset(pause)
 	}
 }
 
@@ -1821,6 +2048,18 @@ func (service *Service) Events() *events.Broker {
 
 // Wake asks idle workers to poll immediately after an API queues work.
 func (service *Service) Wake() {
+	service.news.Store(true)
+	service.wakeOne()
+	if service.slowed.Load() {
+		// More may have come than the one that is woken takes.
+		select {
+		case service.hurry <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (service *Service) wakeOne() {
 	select {
 	case service.wake <- struct{}{}:
 	default:
@@ -1851,8 +2090,8 @@ func (service *Service) Capacity() int {
 	return service.capacity
 }
 
-func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, resume resumeURLs, trace *traceWriter) (Result, error) {
-	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, resume, trace)
+func (service *Service) run(ctx context.Context, record execution.Record, document workflow.Document, admitted admission, resume resumeURLs, trace *traceWriter) (Result, error) {
+	return service.runWithStack(ctx, record, document, []string{record.WorkflowID}, &admitted, resume, trace)
 }
 
 // compile turns a stored document into a plan under the catalogue the
@@ -1882,12 +2121,12 @@ func (service *Service) compile(record execution.Record, document workflow.Docum
 //
 // A top-level run's stack is just itself; a sub-workflow's carries every
 // workflow above it, which is what lets the next call refuse a cycle by name.
-func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, resume resumeURLs, trace *traceWriter) (Result, error) {
+func (service *Service) runWithStack(ctx context.Context, record execution.Record, document workflow.Document, stack []string, admitted *admission, resume resumeURLs, trace *traceWriter) (Result, error) {
 	ir, err := service.compile(record, document)
 	if err != nil {
 		return Result{}, err
 	}
-	item, err := inputItem(record.Input)
+	item, counted, err := admitted.item(ctx, record.Input)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1895,7 +2134,7 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
 		return Result{}, err
 	}
-	request.Input = item
+	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
 	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
 		return Result{}, err
@@ -1974,7 +2213,19 @@ func (service *Service) QueueWebhook(ctx context.Context, binding repository.Web
 	if err != nil {
 		return execution.Record{}, err
 	}
-	return service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+	record, err := service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+	if err != nil && ctx.Err() != nil {
+		// The time may have run out after the run was stored. Only here is it known
+		// under which ID.
+		look, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if stored, readErr := service.GetOutline(look, repository.TenantScope{ID: binding.TenantID}, executionID); readErr == nil {
+			service.Wake()
+			return stored, nil
+		}
+		return execution.Record{}, fmt.Errorf("%w: %w", context.Cause(ctx), err)
+	}
+	return record, err
 }
 
 // QueueWebhookClaimed is QueueWebhook under an execution ID the caller minted
@@ -1991,6 +2242,8 @@ func (service *Service) QueueWebhookClaimed(ctx context.Context, executionID str
 	if err != nil {
 		return execution.Record{}, err
 	}
+	// Whoever sent it waits for the run, maybe for long, and needs no text of it.
+	record.Input = nil
 	return record, nil
 }
 
@@ -2255,7 +2508,9 @@ func (service *Service) runErrorWorkflow(ctx context.Context, tenant repository.
 		service.log.Warn("no error trigger type is configured; the error workflow starts from every root",
 			"execution", record.ID, "errorWorkflow", target)
 	}
-	invoked, err := service.invokeWorkflow(ctx, ExecutionContext{
+	account := runmemory.From(ctx).ForErrorWorkflow()
+	defer account.Close()
+	invoked, err := service.invokeWorkflow(runmemory.With(ctx, account), ExecutionContext{
 		ID: record.ID, Mode: string(record.Trigger), Test: record.Test, TenantID: record.TenantID,
 		WorkflowID: record.WorkflowID, Stack: []string{record.WorkflowID},
 	}, WorkflowCall{WorkflowID: target, Items: []workflow.Item{item}}, service.errorTriggerSelector, true)
@@ -2422,8 +2677,13 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	}
 
 	tenant := repository.TenantScope{ID: parent.TenantID}
+	handed, err := handOver(ctx, call)
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
 	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
 	if err != nil {
+		handed()
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
 	}
 	leaseUntil := time.Now().Add(service.leaseDurationOrDefault())
@@ -2433,9 +2693,11 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		LeaseOwner: service.workerID, LeaseUntil: leaseUntil.UTC(),
 		Test: parent.Test,
 	})
+	handed()
 	if err != nil {
 		return WorkflowCallResult{}, err
 	}
+	defer runmemory.From(ctx).Input(record.Input)()
 	// A child runs inline in this goroutine but is still a durable execution
 	// with a lease of its own, and a workflow whose executionTimeout is longer
 	// than the lease would otherwise outlive its own claim mid-call and be
@@ -2457,8 +2719,10 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
 	result, runErr := service.guarded(record, func() (Result, error) {
-		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), nil, resumeURLs{}, nil)
 	})
+	// What the caller is handed counts as the output of the node that called.
+	defer result.memory.release()
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		runErr = refuseSuspendInChild(target, suspended)
@@ -2508,6 +2772,11 @@ func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionConte
 	if err := service.AdmitWebhook(ctx, parent.TenantID); err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("start the sub-workflow in the background: %w", err)
 	}
+	handed, err := handOver(ctx, call)
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	defer handed()
 	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
 	if err != nil {
 		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
@@ -2569,10 +2838,32 @@ func checkCallStack(stack []string, target string) error {
 // settles a child it fails for.
 func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, result Result, runErr error) error {
 	// One transaction, like the top-level trace: a sub-workflow is a whole
-	// execution and its child lease has to survive its trace write too.
+	// execution and its child lease has to survive its trace write too. Much
+	// data is stored in parts here as well (see flushRows).
 	rows := make([]execution.NodeRun, 0, len(result.NodeRuns))
 	encoder := &execution.ItemEncoder{}
+	bytes, end, saved := 0, 0, func() {}
+	defer func() { saved() }()
+	store := func() error {
+		_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
+		saved()
+		rows, bytes = rows[:0:0], 0
+		if err != nil {
+			return fmt.Errorf("persist sub-workflow trace: %w", err)
+		}
+		return nil
+	}
 	for sequence, run := range result.NodeRuns {
+		if bytes >= traceBatchBytes || sequence == end {
+			if err := store(); err != nil {
+				return err
+			}
+			batch := newRowBatch(ctx)
+			for end = sequence; end < len(result.NodeRuns) && batch.add(result.NodeRuns[end]); {
+				end++
+			}
+			saved = batch.save()
+		}
 		var stored execution.NodeRun
 		if err := encodeTrace(&stored, encoder, "", run); err != nil {
 			return err
@@ -2599,10 +2890,10 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		stored.Status, stored.Error = status, errorPayload
 		stored.Response, stored.Console, stored.AILog = run.Response, run.Console, run.AILog
 		stored.StartedAt, stored.FinishedAt, stored.LeaseOwner = startedAt, finishedAt, record.LeaseOwner
-		rows = append(rows, stored)
+		rows, bytes = append(rows, stored), bytes+rowBytes(stored)
 	}
-	if _, err := service.executions.CreateNodeRuns(ctx, tenant, rows); err != nil {
-		return fmt.Errorf("persist sub-workflow trace: %w", err)
+	if err := store(); err != nil {
+		return err
 	}
 
 	finishedAt := time.Now().UTC()
@@ -2615,6 +2906,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 			record.Error = structuredError("execution.cancelled", runErr)
 		}
 	} else {
+		defer saveLarge(ctx, 0, outputsText(result.Output))()
 		output, err := encoder.Outputs(result.Output)
 		if err != nil {
 			return fmt.Errorf("marshal sub-workflow output: %w", err)

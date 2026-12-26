@@ -300,7 +300,7 @@ func (management *SupabaseManagement) get(ctx context.Context, record Record, fi
 		return 0, nil, fmt.Errorf("Supabase's Management API could not be reached: %w", safehttp.RedactError(err))
 	}
 	defer response.Body.Close()
-	body, truncated, err := management.policy.ReadBody(response.Body)
+	body, truncated, err := management.policy.ReadResponse(response)
 	if err != nil {
 		return 0, nil, errors.New("Supabase's answer could not be read")
 	}

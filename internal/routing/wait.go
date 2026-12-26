@@ -80,7 +80,7 @@ func (executor *Executor) askAndWait(
 	// this node throws away would leave a question out with nobody waiting for
 	// its answer, and a retry would ask it again.
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		contents, _, _ := executor.policy.ReadBody(response.Body)
+		contents, _, _ := executor.policy.ReadResponse(response)
 		return refusedCall(ir, attempt, response.StatusCode, parameters, contents)
 	}
 

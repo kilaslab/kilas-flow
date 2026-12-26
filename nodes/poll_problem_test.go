@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/nobody"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/triggerproblem"
@@ -53,6 +54,14 @@ func refusingIMAP(t *testing.T, greeting, refuses string) *fakeNodesIMAP {
 	return &fakeNodesIMAP{listener: listener}
 }
 
+// noListener has only an address.
+type noListener struct {
+	net.Listener
+	address net.Addr
+}
+
+func (away noListener) Addr() net.Addr { return away.address }
+
 // What a polling trigger shows of its failure is the kind of failure, whichever
 // service it asks.
 func TestAPollThatFailsNamesItsProblem(t *testing.T) {
@@ -65,8 +74,11 @@ func TestAPollThatFailsNamesItsProblem(t *testing.T) {
 			return err
 		}
 	}
-	closed := refusingIMAP(t, "", "")
-	_ = closed.listener.Close()
+	address, err := net.ResolveTCPAddr("tcp", nobody.Address(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := &fakeNodesIMAP{listener: noListener{address: address}}
 	feed := func(policy safehttp.Policy, status int, body string) func(*testing.T) error {
 		return func(t *testing.T) error {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -84,7 +96,7 @@ func TestAPollThatFailsNamesItsProblem(t *testing.T) {
 		poll func(*testing.T) error
 		want triggerproblem.Code
 	}{
-		"a mail server that is away":           {imap(closed), triggerproblem.Unreachable},
+		"a mail server that is away":           {imap(away), triggerproblem.Unreachable},
 		"a mail server that refuses the login": {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN")), triggerproblem.LoginRefused},
 		"a mail server that cannot check it":   {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN:[UNAVAILABLE] Temporary authentication failure")), triggerproblem.ServiceError},
 		"a mail server with others in it":      {imap(refusingIMAP(t, "* OK ready\r\n", "LOGIN:[ALERT] Too many simultaneous connections. (Failure)")), triggerproblem.RateLimited},

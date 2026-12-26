@@ -36,7 +36,7 @@ func TestFastSlotsNeverHandOutMoreThanThereAre(t *testing.T) {
 					// Some give up at about the moment they are let in.
 					go cancel()
 				}
-				err := slots.acquire(ctx, tenant, limits[tenant], time.Duration(turn%5)*time.Millisecond)
+				err := slots.acquire(ctx, tenant, "", limits[tenant], time.Duration(turn%5)*time.Millisecond)
 				if err != nil {
 					refused.Add(1)
 					cancel()
@@ -82,13 +82,13 @@ func waitForLine(t *testing.T, slots *fastSlots, count int) {
 func TestFastSlotsTakeTurnsBetweenTenants(t *testing.T) {
 	t.Parallel()
 	slots := newFastSlots(1)
-	if err := slots.acquire(context.Background(), "flood", 0, time.Second); err != nil {
+	if err := slots.acquire(context.Background(), "flood", "", 0, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	served := make(chan string, 16)
 	wait := func(tenant string) {
 		go func() {
-			if slots.acquire(context.Background(), tenant, 0, 10*time.Second) == nil {
+			if slots.acquire(context.Background(), tenant, "", 0, 10*time.Second) == nil {
 				served <- tenant
 			}
 		}()
@@ -116,22 +116,22 @@ func TestFastSlotsTakeTurnsBetweenTenants(t *testing.T) {
 func TestFastSlotsPassOverATenantAtItsLimitAndRefuseALongLine(t *testing.T) {
 	t.Parallel()
 	slots := newFastSlots(2)
-	if err := slots.acquire(context.Background(), "small", 1, time.Second); err != nil {
+	if err := slots.acquire(context.Background(), "small", "", 1, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if err := slots.acquire(context.Background(), "small", 1, time.Millisecond); !errors.Is(err, ErrFastBusy) {
+	if err := slots.acquire(context.Background(), "small", "", 1, time.Millisecond); !errors.Is(err, ErrFastBusy) {
 		t.Errorf("a second run of a tenant limited to one got %v", err)
 	}
-	if err := slots.acquire(context.Background(), "other", 0, 0); err != nil {
+	if err := slots.acquire(context.Background(), "other", "", 0, 0); err != nil {
 		t.Errorf("the free place was kept from another tenant: %v", err)
 	}
 	slots.maxWaiting = 1
 	ended, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() { _ = slots.acquire(ended, "other", 0, time.Minute) }()
+	go func() { _ = slots.acquire(ended, "other", "", 0, time.Minute) }()
 	waitForLine(t, slots, 1)
 	began := time.Now()
-	if err := slots.acquire(context.Background(), "third", 0, 5*time.Second); !errors.Is(err, ErrFastBusy) || time.Since(began) > time.Second {
+	if err := slots.acquire(context.Background(), "third", "", 0, 5*time.Second); !errors.Is(err, ErrFastBusy) || time.Since(began) > time.Second {
 		t.Errorf("a full line answered %v after %s, want a refusal at once", err, time.Since(began))
 	}
 }
@@ -146,7 +146,7 @@ func TestAFloodCostsTheOtherTenantsNothing(t *testing.T) {
 	for range 200 {
 		flood.Go(func() {
 			for ended.Err() == nil {
-				if slots.acquire(ended, "flood", 0, time.Second) != nil {
+				if slots.acquire(ended, "flood", "", 0, time.Second) != nil {
 					time.Sleep(100 * time.Microsecond)
 					continue
 				}
@@ -157,7 +157,7 @@ func TestAFloodCostsTheOtherTenantsNothing(t *testing.T) {
 	}
 	waitForLine(t, slots, slots.maxWaiting)
 	for range 100 {
-		if err := slots.acquire(context.Background(), "quiet", 0, time.Second); err != nil {
+		if err := slots.acquire(context.Background(), "quiet", "", 0, time.Second); err != nil {
 			t.Fatalf("beside a flood another tenant got %v", err)
 		}
 		slots.release("quiet")
@@ -169,14 +169,14 @@ func TestAFloodCostsTheOtherTenantsNothing(t *testing.T) {
 	}
 
 	for range 6 {
-		if err := slots.acquire(context.Background(), "slow", 100, 0); err != nil {
+		if err := slots.acquire(context.Background(), "slow", "", 100, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := slots.acquire(context.Background(), "slow", 100, time.Millisecond); !errors.Is(err, ErrFastBusy) {
+	if err := slots.acquire(context.Background(), "slow", "", 100, time.Millisecond); !errors.Is(err, ErrFastBusy) {
 		t.Errorf("one tenant took more than three quarters of the places: %v", err)
 	}
-	if err := slots.acquire(context.Background(), "quiet", 0, 0); err != nil {
+	if err := slots.acquire(context.Background(), "quiet", "", 0, 0); err != nil {
 		t.Errorf("a tenant of slow runs left no place: %v", err)
 	}
 }
@@ -255,7 +255,7 @@ func finishedRun(id string) repository.FinishedRun {
 }
 
 func recorderOn(store *ledger) *fastRecorder {
-	return newFastRecorder(store, store.healthy, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newFastRecorder(store, store.healthy, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 }
 
 func closeRecorder(t *testing.T, recorder *fastRecorder, within time.Duration) int {

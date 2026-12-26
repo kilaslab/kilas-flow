@@ -692,7 +692,7 @@ func runServiceAccountTest(ctx context.Context, credentialType Type, record Reco
 		return "", fmt.Errorf("Google issued a token, but the Sheets API could not be reached")
 	}
 	defer response.Body.Close()
-	_, _, _ = policy.ReadBody(response.Body)
+	_, _, _ = policy.ReadResponse(response)
 	switch {
 	case response.StatusCode < 300, response.StatusCode == http.StatusNotFound:
 		return "Google issued a token for the service account, and the Sheets API accepted it", nil

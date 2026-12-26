@@ -80,6 +80,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 | --- | --- | --- | --- |
 | `id` | path | string, required | Execution identifier. |
 | `data` | query | boolean | false leaves out what the run and its steps took in and gave out, for a caller that waits for the run to end or wants its steps only. |
+| `maxDataBytes` | query | integer | At most this much data in the answer. If the run has more, inputs, outputs and other data of its steps are left out, the largest first, until the rest fits. omitted then says what is missing and how large it is. Without it the answer has everything. |
 
 **Answers** `200`:
 
@@ -137,6 +138,13 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
       "finishedAt": "2026-01-02T15:04:05Z",
       "input": null,
       "nodeId": "string",
+      "omitted": {
+        "aiLog": 0,
+        "console": 0,
+        "input": 0,
+        "output": 0,
+        "response": 0
+      },
       "output": null,
       "response": null,
       "runIndex": 0,
@@ -145,6 +153,10 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
       "status": "string"
     }
   ],
+  "omitted": {
+    "input": 0,
+    "output": 0
+  },
   "output": null,
   "parentExecutionId": "string",
   "resumeAt": "2026-01-02T15:04:05Z",
@@ -163,7 +175,7 @@ curl "$KILASFLOW_HOST/api/v1/executions/{id}" \
 }
 ```
 
-Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
+Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl`, `cancellationRequestedAt`, `customData`, `destinationMode`, `destinationNodeId`, `draft`, `error`, `finishedAt`, `input`, `omitted`, `output`, `parentExecutionId`, `resumeAt`, `resumeUrl`, `retryOf`, `reusedExecutionId`, `test`, `triggerNodeId`, `waitingChatMessage`, `waitingQuestion`.
 
 | Field | Description |
 | --- | --- |
@@ -176,6 +188,7 @@ Can be missing: `actorId`, `actorKeyId`, `actorKind`, `actorLabel`, `approvalUrl
 | `destinationMode` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). One of `inclusive` or `exclusive`. |
 | `destinationNodeId` | The node a partial manual run stopped at: only that node and what it needed ran. Absent for a run of the whole graph. |
 | `draft` | True when the run executed an unsaved draft. workflowVersionId then names the revision that was the latest when it was queued; GET /executions/{id}/document returns the document that ran. |
+| `omitted` | What was left out because of maxDataBytes, with the size of each in bytes. Absent when nothing was. |
 | `parentExecutionId` | The execution that called this one, for a sub-workflow run. |
 | `resumeAt` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit. |
 | `resumeUrl` | The link a call resumes a waiting run with. Absent for an embed session and a scoped API key. |
