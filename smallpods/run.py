@@ -237,7 +237,8 @@ for size in SIZES:
         print("one server killed          ", load(port, small, 5, 30, kill(name)), pods(name), flush=True)
         if not size.startswith("64"):
             count = 12000 if size.startswith("256") else 5000
-            print(f"30 runs of {count:,} rows    ", burst(port, count), pods(name), flush=True)
+            for _ in range(int(os.environ.get("BURSTS", "1"))):
+                print(f"30 runs of {count:,} rows    ", burst(port, count), pods(name), flush=True)
         stored = call(port, "GET", "/api/v1/workflows?limit=50")
         print("workflows still there      ", len(stored if isinstance(stored, list) else stored["items"]), "| events:", sh("bash", "-c", f"kubectl get events | grep '{name}-' | grep -iE 'unhealthy|oom|backoff' | awk '{{$1=\"\"; print}}' | sort | uniq -c | head -4", ok=False), flush=True)
         k("delete", "deployment", name)

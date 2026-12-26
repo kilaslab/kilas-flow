@@ -13,9 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [256Mi/500m, 128Mi/500m, 128Mi/none]
+        size: [256Mi/500m]
+        code: [main, p623]
+        round: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.code == 'main'
+        run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- internal cmd
       - run: docker build -t kilasflow:test .
       - run: |
           kind version; docker info | grep -i cgroup
@@ -23,5 +27,6 @@ jobs:
           kind load docker-image kilasflow:test
           kubectl version
       - run: python3 -u smallpods/run.py ${{ matrix.size }}
+        env: { BURSTS: '3' }
       - if: always()
         run: kubectl get pods; kubectl get events | tail -40
