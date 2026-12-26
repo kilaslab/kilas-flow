@@ -22,31 +22,55 @@ scene('undo-every-edit', async (h) => {
 	const p = h.page;
 	const panel = (name: string) => p.getByRole('region', { name: `${name} properties` });
 	await h.shot('start');
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'typing in a url', async () => {
 		await h.node('http').click();
 		await panel('Call API').getByRole('textbox', { name: 'URL', exact: true }).click();
 		await p.keyboard.press('End');
 		await p.keyboard.type('/more', { delay: 40 });
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'moving a node', async () => {
 		const at = await h.centre(h.node('b').locator('.kf-node-tile'));
 		await h.drag(at, { x: at.x + 40, y: at.y + 70 });
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'moving with arrow keys', async () => {
 		await h.node('b').click();
 		await h.node('b').focus();
 		for (let i = 0; i < 4; i += 1) await p.keyboard.press('Shift+ArrowDown');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'delete a wired node', async () => {
 		await h.node('http').click();
 		await h.node('http').focus();
 		await p.keyboard.press('Delete');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'delete the switch', async () => {
 		await h.node('route').click();
 		await h.node('route').focus();
 		await p.keyboard.press('Backspace');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'rename a node used by an expression', async () => {
 		await h.node('http').click();
 		await h.node('http').focus();
@@ -54,41 +78,77 @@ scene('undo-every-edit', async (h) => {
 		await p.locator('#node-rename-input').fill('Fetch it');
 		await p.keyboard.press('Enter');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'tidy up', () => p.getByTestId('tidy-up').click());
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'sticky text', async () => {
 		await h.node('note').getByTestId('sticky-note').dblclick();
 		await p.getByTestId('sticky-note-field').fill('# changed\n\n- one');
 		await h.clear();
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'add sticky', async () => {
 		await h.clear();
 		await p.keyboard.press('Shift+S');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'disable', async () => {
 		await h.node('b').click();
 		await h.node('b').focus();
 		await p.keyboard.press('d');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'remove first switch rule', async () => {
 		await h.node('route').click();
 		await panel('Route').locator('[data-field="rules"] [data-remove-row]').first().click();
 	});
 	await h.shot('after-rule');
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'add switch rule', async () => {
 		await h.node('route').click();
 		await panel('Route').locator('[data-field="rules"]').getByRole('button', { name: /^Add / }).last().click();
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'duplicate', async () => {
 		await h.node('b').click();
 		await h.node('b').focus();
 		await p.keyboard.press('ControlOrMeta+d');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'select all and delete', async () => {
 		await h.clear();
 		await p.keyboard.press('ControlOrMeta+a');
 		await p.waitForTimeout(200);
 		await p.keyboard.press('Delete');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'workflow name', async () => {
 		await p.getByTestId('workflow-title').click();
 		await p.getByTestId('workflow-title-input').fill('Another name');
@@ -191,28 +251,48 @@ scene('json-code-and-list-undo', async (h) => {
 	);
 	await h.open(id);
 	const p = h.page;
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'code', async () => {
 		await h.node('code').click();
 		await p.locator('.cm-content').first().click();
 		await p.keyboard.press('ControlOrMeta+End');
 		await p.keyboard.type(' // more');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'set value', async () => {
 		await h.node('set').click();
 		const panel = p.getByRole('region', { name: 'Shape properties' });
 		await panel.getByRole('textbox').nth(1).fill('changed');
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'set type', async () => {
 		await h.node('set').click();
 		const panel = p.getByRole('region', { name: 'Shape properties' });
 		await panel.getByRole('combobox', { name: /field type/ }).first().click();
 		await p.getByRole('option', { name: 'Boolean', exact: true }).click();
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'remove set row', async () => {
 		await h.node('set').click();
 		const panel = p.getByRole('region', { name: 'Shape properties' });
 		await panel.getByRole('button', { name: /^Remove/ }).first().click();
 	});
+	await p.keyboard.press('Escape');
+	await h.clear();
+	await p.keyboard.press('1');
+	await p.waitForTimeout(250);
 	await h.undoable(id, 'if operator', async () => {
 		await h.node('if').click();
 		const panel = p.getByRole('region', { name: 'Check properties' });

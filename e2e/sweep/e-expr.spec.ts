@@ -1,6 +1,8 @@
 import type { Locator } from '@playwright/test';
 
-import { flow, n, scene, wire, type Hunt } from './hunt';
+import { flow, n, scene, test, wire, type Hunt } from './hunt';
+
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-lcd-text'] } });
 
 const expression = (value: string) => ({ mode: 'expression', value });
 const TEXTS: Record<string, string> = {
