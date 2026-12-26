@@ -33,7 +33,7 @@ type Tenant struct {
 	IdempotencyKey string
 	IdempotentRun  string // the execution id the first call answered with
 	ResumeURL      string // the wait that is resumed after the upgrade
-	ApprovalRun    string
+	DecisionURL    string // the approval that is answered after the upgrade
 }
 
 // installation is a seeded deployment.
@@ -255,6 +255,13 @@ func seedWorkflows(ctx context.Context, seeded *installation, tenant *Tenant) er
 		{"approval", chain("Approval", webhookNode("approval", "POST", "immediate"),
 			much(1500), node("pause", "kilasflow.wait", object{"resume": "webhook"}), stillMuch("made", 1500, 0),
 			callStub("tell", stub, "approval", "$('hook').first().json.body.key", 0)), true},
+		// A person's decision, and one with a time limit, which 0.1.0 kept as a timer.
+		{"decision", chain("Decision", webhookNode("decision", "POST", "immediate"),
+			node("pause", "kilasflow.wait", object{"resume": "form"}),
+			callStub("tell", stub, "decision", "$('hook').first().json.body.key + ':' + $json.approved", 0)), true},
+		{"limited", chain("Decision with a limit", webhookNode("limited", "POST", "immediate"),
+			node("pause", "kilasflow.wait", object{"resume": "form", "limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": reminderWait, "limitUnit": "seconds"}),
+			callStub("tell", stub, "limited", "$json.body.key", 0)), true},
 		{"failing", chain("Always fails", webhookNode("failing", "POST", "immediate"), node("stop", "kilasflow.stopAndError", object{"errorMessage": expr("'no stock for ' + $json.body.sku")})), true},
 		{"route", branch, true},
 		{"events", chain("On order event", node("event", "kilasflow.hostEvent", object{"events": []string{"order.created"}}), callStub("tell", stub, "event", "$execution.id", 0)), true},
@@ -500,18 +507,21 @@ const (
 )
 
 // seedPending leaves work in every unfinished state: a run suspended on a
-// timer, one suspended on a call, runs a worker holds and runs still queued.
+// timer, one suspended on a call, two on a person's decision, runs a worker
+// holds and runs still queued.
 // It returns the keys whose effect must happen once.
 func seedPending(ctx context.Context, seeded *installation) error {
 	for _, tenant := range seeded.Tenants {
 		if _, err := deliver(ctx, tenant, "reminder", object{"key": tenant.ID, "seconds": reminderWait}); err != nil {
 			return err
 		}
-		if _, err := deliver(ctx, tenant, "approval", object{"key": tenant.ID}); err != nil {
-			return err
+		for _, name := range []string{"approval", "decision", "limited"} {
+			if _, err := deliver(ctx, tenant, name, object{"key": tenant.ID}); err != nil {
+				return err
+			}
 		}
 		if err := eventually(ctx, 20*time.Second, func() error {
-			for _, name := range []string{"reminder", "approval"} {
+			for name, resumeURL := range map[string]*string{"reminder": nil, "approval": &tenant.ResumeURL, "decision": &tenant.DecisionURL, "limited": nil} {
 				answer, err := tenant.Client.call(ctx, http.MethodGet, "/executions?status=waiting&workflowId="+tenant.Workflows[name], nil)
 				if err != nil {
 					return err
@@ -520,17 +530,16 @@ func seedPending(ctx context.Context, seeded *installation) error {
 				if len(runs) != 1 {
 					return fmt.Errorf("%s has %d waiting runs, want 1", name, len(runs))
 				}
-				if name == "approval" {
-					tenant.ApprovalRun = text(runs[0], "id")
+				if resumeURL == nil {
+					continue
 				}
-			}
-			run, err := tenant.Client.call(ctx, http.MethodGet, "/executions/"+tenant.ApprovalRun, nil)
-			if err != nil {
-				return err
-			}
-			tenant.ResumeURL = text(run, "resumeUrl")
-			if tenant.ResumeURL == "" {
-				return fmt.Errorf("the waiting run carries no resumeUrl")
+				run, err := tenant.Client.call(ctx, http.MethodGet, "/executions/"+text(runs[0], "id"), nil)
+				if err != nil {
+					return err
+				}
+				if *resumeURL = text(run, "resumeUrl"); *resumeURL == "" {
+					return fmt.Errorf("the waiting run of %s carries no resumeUrl", name)
+				}
 			}
 			return nil
 		}); err != nil {
