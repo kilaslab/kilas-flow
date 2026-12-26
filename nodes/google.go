@@ -80,6 +80,12 @@ type googleAuth struct {
 	scope          string
 }
 
+// googleMedia is a request body of a file's bytes.
+type googleMedia struct {
+	mediaType string
+	contents  []byte
+}
+
 func irFromNode(node workflow.Node) workflow.IRNode {
 	return workflow.IRNode{
 		ID: node.ID, Name: node.Name, Type: node.Type, TypeVersion: node.TypeVersion,
@@ -204,6 +210,9 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 	case []byte:
 		payload = bytes.NewReader(typed)
 		contentType = "application/octet-stream"
+	case googleMedia:
+		payload = bytes.NewReader(typed.contents)
+		contentType = typed.mediaType
 	default:
 		encoded, marshalErr := json.Marshal(typed)
 		if marshalErr != nil {
