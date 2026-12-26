@@ -341,7 +341,8 @@ func coerceDateOnly(column string, value any) (any, error) {
 		return v.Format(dateOnlyLayout), nil
 	case string:
 		parsed, err := time.Parse(dateOnlyLayout, strings.TrimSpace(v))
-		if err != nil {
+		if err != nil || parsed.Year() == 0 {
+			// PostgreSQL has no year 0000.
 			return nil, fmt.Errorf("datastore: column %q is a date without a time, written YYYY-MM-DD; %q is not one", column, v)
 		}
 		return parsed.Format(dateOnlyLayout), nil

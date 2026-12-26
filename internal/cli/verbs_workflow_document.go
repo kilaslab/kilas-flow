@@ -81,7 +81,7 @@ func registerRunDraftFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.destinationMode, "destination-mode", "", "with --destination-node: inclusive (the default) runs that node, exclusive stops before it")
 	fs.BoolVar(&flags.test, "test", false, "mark the run as a test run")
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")
-	fs.DurationVar(&flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
+	durationFlag(fs, &flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
 
 	return flags
 }

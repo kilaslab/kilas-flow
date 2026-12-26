@@ -259,6 +259,60 @@ func TestARunThatIsTurnedAwayAfterAWaitGoesOnFromThere(t *testing.T) {
 	}
 }
 
+// A Wait does nothing outside its run. A run that finds no memory at one, to keep what
+// it has, starts again as at any other such step. It fails if it sent something before.
+func TestAWaitWithoutMemoryStartsAgain(t *testing.T) {
+	for name, test := range map[string]struct {
+		before string
+		others int64
+		want   execution.Status
+	}{
+		"no room to begin": {"look test.little", 52 * megabyte, execution.StatusQueued},
+		"no room to write": {"look test.little", 50 * megabyte, execution.StatusQueued},
+		"something sent":   {"look test.send", 50 * megabyte, execution.StatusFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := crowded(t, 64*megabyte, 1)
+			other := setup.pool.Account()
+			setup.between = func(ctx context.Context) error { return setup.crowdOutBy(ctx, other, test.others) }
+			document := chainOf("Pauses", test.before, "first test.fill 3", "meet test.pause", "hold kilasflow.wait", "end test.little")
+			document.Nodes[4].Parameters = map[string]any{"resume": "timeInterval", "amount": 0.05, "unit": "seconds"}
+			run := setup.queue(t, setup.save(t, document))
+			_, _ = setup.service.RunOnce(t.Context())
+			if record := setup.read(t, run); record.Status != test.want || (test.want == execution.StatusFailed && !strings.Contains(string(record.Error), `node \"hold\"`)) {
+				t.Fatalf("the run is %s with %s and %v, want it %s at its Wait", record.Status, record.Error, steps(record), test.want)
+			}
+			setup.between = nil
+			if test.want == execution.StatusQueued {
+				// With less room than it missed it would only come to its Wait again.
+				if need := setup.service.TurnedAwayNeedForTest(run); need < 6*megabyte {
+					t.Errorf("it is to begin with room for %d bytes, want its data and the text of that", need)
+				}
+			}
+			other.Close()
+			if test.want == execution.StatusFailed {
+				setup.idle(t)
+				return
+			}
+			setup.worksUntil(t, 1, []string{run}, execution.StatusWaiting)
+			// It goes on from the Wait and not from its start.
+			time.Sleep(60 * time.Millisecond)
+			if count, err := setup.service.SweepWaits(t.Context()); err != nil || count != 1 {
+				t.Fatalf("SweepWaits() = %d, %v", count, err)
+			}
+			setup.together(t, 1)
+			record := setup.read(t, run)
+			if got, want := steps(record), succeeded("manual", "look", "first", "meet", "hold", "end"); record.Status != execution.StatusSucceeded || !slices.Equal(got, want) {
+				t.Errorf("the run is %s with %s, and its trace is %v, want %v", record.Status, record.Error, got, want)
+			}
+			if tries := setup.fills["first"].Load(); tries != 2 {
+				t.Errorf("it began %d times, want 2", tries)
+			}
+			setup.idle(t)
+		})
+	}
+}
+
 // One that is cancelled before it is back in the queue is cancelled, and not failed.
 func TestARunIsCancelledWhileItIsTurnedAway(t *testing.T) {
 	setup := crowded(t, 64*megabyte, 1)
@@ -366,8 +420,12 @@ func neverWakes(time.Duration, func()) *time.Timer { return time.NewTimer(time.H
 
 // crowdOut has other take most, and wait for the rest before the run asks for more.
 func (setup *limited) crowdOut(ctx context.Context, other *runmemory.Account) error {
-	other.Hold(52 * megabyte)
-	go func() { _ = other.Take(context.WithoutCancel(ctx), runmemory.Ask{Data: 8 * megabyte}) }()
+	return setup.crowdOutBy(ctx, other, 52*megabyte)
+}
+
+func (setup *limited) crowdOutBy(ctx context.Context, other *runmemory.Account, holds int64) error {
+	other.Hold(holds)
+	go func() { _ = other.Take(context.WithoutCancel(ctx), runmemory.Ask{Data: 60*megabyte - holds}) }()
 	for !other.Wanted() && ctx.Err() == nil {
 		time.Sleep(time.Millisecond)
 	}

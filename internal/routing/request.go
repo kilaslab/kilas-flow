@@ -1,7 +1,9 @@
 package routing
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -27,6 +29,8 @@ type plan struct {
 	// multipart; there is no separate flag, because a flag could be set on a
 	// request that ends up sending no file.
 	files map[string]workflow.BinaryRef
+	// jsonFields are the parameters whose field is a JSON editor.
+	jsonFields map[string]bool
 }
 
 // buildPlan walks the node's properties in declaration order and folds each
@@ -48,7 +52,7 @@ func buildPlan(
 	item workflow.Item,
 	base expression.Context,
 ) (plan, error) {
-	built := plan{request: cloneRequest(description.Defaults)}
+	built := plan{request: cloneRequest(description.Defaults), jsonFields: map[string]bool{}}
 	// The defaults are templates too — a pack whose base URL comes from the
 	// credential writes `{{ $credentials.baseUrl }}` there, which is how one
 	// pack serves every self-hosted instance of the same product.
@@ -94,6 +98,7 @@ func buildPlan(
 			value = resolved
 		}
 		visible[declared.Key] = value
+		built.jsonFields[declared.Key] = declared.Kind == property.KindJSON
 	}
 
 	built.shown = visible
@@ -174,6 +179,9 @@ func (built *plan) apply(routing Routing, value any, visible map[string]any, ite
 		if !shown {
 			continue
 		}
+		if built.jsonFields[instruction.From] && instruction.Value == "" && (instruction.Type == "" || instruction.Type == "body") {
+			source = parsedJSON(source)
+		}
 		if err := built.send(instruction, source, item, templateEvaluator(withValue(base, source))); err != nil {
 			return fmt.Errorf("sends %q: %w", instruction.From, err)
 		}
@@ -191,6 +199,33 @@ func (built *plan) apply(routing Routing, value any, visible map[string]any, ite
 		built.wait = routing.Wait
 	}
 	return nil
+}
+
+// parsedJSON is the list or object that a JSON field holds as text. The editor
+// stores a fixed value parsed, but an expression such as
+// {"url": "{{ $json.link }}"} gives text, and so does a workflow from n8n. The
+// service takes a list or an object there, not a text that spells one. Any
+// other text is what it says and stays as it is.
+func parsedJSON(value any) any {
+	text, ok := value.(string)
+	if !ok {
+		return value
+	}
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return value
+	}
+	decoder := json.NewDecoder(strings.NewReader(trimmed))
+	// A long ID stays the digits it was written with.
+	decoder.UseNumber()
+	var parsed any
+	if decoder.Decode(&parsed) != nil {
+		return value
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return value
+	}
+	return parsed
 }
 
 // send places one property's value into the body or the query string.
