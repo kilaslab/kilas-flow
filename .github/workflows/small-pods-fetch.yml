@@ -1,0 +1,41 @@
+# Test branch only: what is in a small container's memory while it fetches files.
+name: Small pods fetch
+on:
+  push:
+    branches: [test/small-pods-k8s]
+    paths: [.github/workflows/small-pods-fetch.yml]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    name: fetches 128 0.5
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 8f6d48c7bc8d943d906de47701b65aa01505269a, path: code }
+      - run: docker build -t kilasflow:test code
+      - run: |
+          uname -r; sysctl net.ipv4.tcp_rmem vm.dirty_ratio vm.dirty_background_ratio; lsblk; mount | grep -E ' / |docker'
+          cat > /tmp/watch.sh <<'S'
+          while true; do
+            for d in /sys/fs/cgroup/system.slice/docker-*.scope; do
+              [ "$(cat $d/memory.max 2>/dev/null)" = 134217728 ] || continue
+              echo "$(date +%T.%N | cut -c1-12) now $(( $(cat $d/memory.current) / 1048576 )) $(awk '/^(anon|file|kernel|sock|shmem|file_dirty|file_writeback|slab|inactive_file|active_file) /{printf "%s %d ", $1, $2/1048576}' $d/memory.stat) $(tr '\n' ' ' < $d/memory.events)"
+            done
+            sleep 0.1
+          done
+          S
+          sudo bash /tmp/watch.sh > /tmp/watch.out 2>/dev/null &
+      - run: python3 -u smallpods/day.py kilasflow:test 128 0.5 pg fetches,fetches,fetches,fetches,fetches,fetches
+        if: always()
+      - run: python3 -u smallpods/day.py kilasflow:test 128 0.5 sqlite fetches,fetches,fetches
+        if: always()
+      - run: sudo dmesg | grep -v audit | tail -400 | cut -c1-220
+        if: always()
+      - run: awk '{split($1,t,"."); c=$4+0; if (NR%12==1 || $0 !~ last) print; last="oom_kill " $(NF-2)}' /tmp/watch.out | head -900
+        if: always()
+      # The database is a container beside it, whose files are written too.
+      - run: grep -B12 "now" /tmp/watch.out | sort -t' ' -k3,3n | awk '{print $3,$5,$7,$9,$11,$15,$17}' | sort -n | tail -40
+        if: always()
