@@ -154,7 +154,8 @@ a Code node. Your code may notice these:
   take ten times longer or more. Reshaping 1,000 items takes about 20 ms. The server can
   use [Node.js](#the-nodejs-engine) instead.
 - **The Function and Function Item nodes are not imported.** Move their code into a Code
-  node that runs once for all items (Function) or once for each item (Function Item).
+  node that runs once for all items (Function) or once for each item (Function Item). In a
+  Function Item, `item` was the item's fields, so begin that code with `const item = $json;`.
 - **`moment` is not there.** Use Luxon. `NODE_FUNCTION_ALLOW_BUILTIN` and
   `NODE_FUNCTION_ALLOW_EXTERNAL` have no counterpart.
 - **Luxon's `toRelative()` answers in English**, and `Intl.RelativeTimeFormat` is

@@ -332,3 +332,24 @@ func TestASendAndWaitCustomFormExpiredPageIsGone(t *testing.T) {
 		t.Errorf("answer expiring at resume = %d %s, want 410", answer.Code, answer.Body)
 	}
 }
+
+// A form that nobody answered until its limit is over, and was not answered. One that
+// somebody answered reads like a wrong link once its time is over too.
+func TestAFormPastItsLimitSaysSo(t *testing.T) {
+	for answered, want := range map[bool]int{false: http.StatusGone, true: http.StatusNotFound} {
+		waits := newCustomFormWaits(t, webhook.Form{})
+		page, err := json.Marshal(map[string]any{"version": 1, "suspendNode": "wait", "page": webhook.FormPage{Form: webhook.Form{Fields: []webhook.FormField{{Label: "Name", Kind: "text"}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		limit := time.Now().Add(-time.Minute)
+		consumed := limit
+		if answered {
+			consumed = limit.Add(-time.Second)
+		}
+		waits.wait.Checkpoint, waits.wait.ExpiresAt, waits.wait.ConsumedAt = page, limit, &consumed
+		if shown := customFormRequest(t, webhook.NewFormWaiting(waits, webhook.Limits{}), http.MethodGet, nil, nil); shown.Code != want {
+			t.Errorf("answered %t: the page = %d %s, want %d", answered, shown.Code, shown.Body, want)
+		}
+	}
+}

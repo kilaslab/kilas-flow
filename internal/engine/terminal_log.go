@@ -85,7 +85,8 @@ type crashSettlements interface {
 // watchCrashSettlements logs the executions the store ends as crashed.
 //
 // A run whose worker died past the reclaim cap is failed inside ClaimNext and
-// skipped, so it never reaches runOnce and none of the paths above sees it.
+// skipped, and one that its caller calls anew is cancelled there, so neither
+// reaches runOnce and none of the paths above sees it.
 // The store reports each one after its transaction commits; it is logged here
 // and deliberately not published, as it never was. A store without the hook
 // (a test fake) has no such transition to report.
@@ -96,8 +97,8 @@ func (service *Service) watchCrashSettlements() {
 	}
 	store.OnCrashSettled(func(record execution.Record) {
 		service.logTerminal(context.Background(), record, "")
-		// A crashed run is a failed one, and its workflow's save settings
-		// decide whether it is kept like any other failure's.
+		// Its workflow's save settings decide whether it is kept, as for any
+		// other run that failed or was cancelled.
 		service.applySaving(context.Background(), record, nil)
 	})
 }
