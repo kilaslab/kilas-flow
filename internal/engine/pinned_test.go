@@ -533,6 +533,14 @@ func TestAPartialRunReusesWhatStillHoldsFromTheLastRun(t *testing.T) {
 		t.Errorf("node a produced %v, want the earlier run's trigger item carried", outputs["a"])
 	}
 
+	// Also below the first step: what it made of the old input is not fed.
+	seventh := queue(repository.ManualRun{DestinationNodeID: "c", Input: json.RawMessage(`{"customer":"Grace"}`)})
+	statuses, outputs = ranAs(t, service, executions, tenant, seventh.ID)
+	want = map[string]execution.Status{"manual": execution.StatusSucceeded, "a": execution.StatusSucceeded, "b": execution.StatusSucceeded, "c": execution.StatusSucceeded}
+	if !maps.Equal(statuses, want) || outputs["c"]["customer"] != "Grace" {
+		t.Errorf("run with another input = %v and c produced %v, want every node to run on the new input", statuses, outputs["c"])
+	}
+
 	// A retry of a draft run runs the draft again, not the revision beside it.
 	finished, err := executions.Get(ctx, tenant, third.ID)
 	if err != nil {

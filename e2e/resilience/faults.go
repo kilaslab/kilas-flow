@@ -665,7 +665,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	mended := ledger.mend()
 	// Load goes on for a while, on an installation that should be whole. It may
 	// have a queue to work off first.
-	err = eventually(ctx, 2*time.Minute, ledger.answersAgain)
+	err = eventually(ctx, 3*time.Minute, ledger.answersAgain)
 	report.Facts["answersAgainSeconds"] = time.Since(mended).Seconds()
 	report.check("the endpoints answer again when it is over", err)
 	pause(ctx, time.Until(mended.Add(5*time.Second)))

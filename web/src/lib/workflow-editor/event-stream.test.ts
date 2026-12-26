@@ -215,12 +215,14 @@ describe('runOverlayViews', () => {
 		expect(views.edges.has('a-b')).toBe(false);
 	});
 
-	it('shows a timer wait with when it resumes, and an approval wait with no time', () => {
+	it('shows a timer wait with when it resumes, and an approval wait only when the run goes on without it', () => {
 		const timer = [event({ id: 1, type: 'execution.waiting', nodeId: 'b', status: 'waiting', data: { nodeId: 'b', mode: 'interval', expiresAt: '2026-09-05T02:00:00Z' } })];
 		expect(runOverlayViews(document, definitions, null, timer).nodes.get('b')).toEqual({ status: 'waiting', resumeAt: '2026-09-05T02:00:00Z' });
 		// The approval registry publishes the event without a status.
 		const approval = [event({ id: 1, type: 'execution.waiting', nodeId: 'b', data: { nodeId: 'b', mode: 'approval', expiresAt: '2026-09-05T02:00:00Z' } })];
 		expect(runOverlayViews(document, definitions, null, approval).nodes.get('b')).toEqual({ status: 'waiting' });
+		const limited = [event({ id: 1, type: 'execution.waiting', nodeId: 'b', data: { nodeId: 'b', mode: 'approval', expiresAt: '2026-09-05T02:00:00Z', continuesAtLimit: true } })];
+		expect(runOverlayViews(document, definitions, null, limited).nodes.get('b')).toEqual({ status: 'waiting', resumeAt: '2026-09-05T02:00:00Z' });
 	});
 
 	it('ends a wait when the node finishes, and settles it as cancelled when the run is stopped there', () => {

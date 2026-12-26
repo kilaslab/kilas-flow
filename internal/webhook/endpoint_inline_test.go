@@ -714,3 +714,170 @@ func TestAReportedFailureIsStoredBeforeItsAnswer(t *testing.T) {
 		}
 	})
 }
+
+// fullStore takes no writes of a run that goes on while it is full, and answers reads.
+type fullStore struct {
+	*repository.GORMExecutionStore
+	full atomic.Bool
+}
+
+type noRoom struct{ error }
+
+func (noRoom) Code() int { return 13 }
+
+func (store *fullStore) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
+	if store.full.Load() {
+		return nil, noRoom{errors.New("database or disk is full")}
+	}
+	return store.GORMExecutionStore.CreateNodeRuns(ctx, tenant, runs)
+}
+
+func (store *fullStore) UpdateRuntime(ctx context.Context, tenant repository.TenantScope, record execution.Record) (execution.Record, error) {
+	if store.full.Load() {
+		return execution.Record{}, noRoom{errors.New("database or disk is full")}
+	}
+	return store.GORMExecutionStore.UpdateRuntime(ctx, tenant, record)
+}
+
+// A run that has done everything waits for a database without room and is written then.
+// Requests that need no writing are answered meanwhile, on a server with one place too.
+func TestAnInlineRunThatIsOverWaitsForRoomWithoutItsPlace(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &fullStore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+			deps.Executions = store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		h.reading(t)
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			// Long enough to be shown, after which it is written as a worker's run is.
+			time.Sleep(1200 * time.Millisecond)
+			store.full.Store(true)
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		slow := h.activate(t, endpointDocument("Slow", automaticEndpoint("/slow", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+		h.activate(t, endpointDocument("Quick", automaticEndpoint("/quick", nil), readingNode("look"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		if response := call(router, base+"/v1/slow"); response.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", response.Code, response.Body)
+		}
+		eventually(t, "the place is free", func() bool { return call(router, base+"/v1/quick").Code == http.StatusOK })
+		if row := h.rows(t, slow.ID)[0]; row.Status != "running" || row.LeaseOwner == "" {
+			t.Errorf("without room the run is %q of %q, want it still running", row.Status, row.LeaseOwner)
+		}
+		store.full.Store(false)
+		eventually(t, "the run is written", func() bool {
+			row := h.rows(t, slow.ID)[0]
+			return row.Status == "succeeded" && row.LeaseOwner == ""
+		})
+		if acts.calls.Load() != 1 {
+			t.Errorf("the node ran %d times", acts.calls.Load())
+		}
+	})
+}
+
+// Only so many runs wait like that. Each holds its data, and the next ones would end
+// and wait too for as long as the database has no room.
+func TestFewRunsWaitForADatabaseWithoutRoom(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &fullStore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+			deps.Executions = store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: 10 * time.Second})
+		h.reading(t)
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			time.Sleep(1200 * time.Millisecond)
+			store.full.Store(true)
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		const all = 6
+		var flows [all]string
+		for index := range flows {
+			path := fmt.Sprintf("/slow-%d", index)
+			flows[index] = h.activate(t, endpointDocument("Slow "+path, automaticEndpoint(path, nil), acts.node("act"), respondNode(`{"ok":true}`, 200))).ID
+		}
+		router, base := h.endpointServer(t)
+		var calls sync.WaitGroup
+		for index := range flows {
+			calls.Go(func() { call(router, fmt.Sprintf("%s/v1/slow-%d", base, index)) })
+		}
+		// Long enough for all of them, one after the other.
+		time.Sleep((all + 1) * 1200 * time.Millisecond)
+		// One has the place, and two may be away from it.
+		if begun := acts.calls.Load(); begun < 1 || begun > 3 {
+			t.Errorf("%d runs began without room for what they did, want 3 at most", begun)
+		}
+		store.full.Store(false)
+		acts.do = nil
+		calls.Wait()
+		eventually(t, "all that began are written", func() bool {
+			for _, flow := range flows {
+				for _, row := range h.rows(t, flow) {
+					if row.Status != "succeeded" || row.LeaseOwner != "" {
+						return false
+					}
+				}
+			}
+			return true
+		})
+		if acts.calls.Load() > all {
+			t.Errorf("the nodes ran %d times for %d calls", acts.calls.Load(), all)
+		}
+	})
+}
+
+// awayBefore is a database that is gone before a run reads its variables, and until told.
+type awayBefore struct {
+	servingStore
+	away atomic.Bool
+}
+
+func (store *awayBefore) VariablesFor(context.Context, repository.TenantScope) (map[string]any, error) {
+	if store.away.Load() {
+		return nil, errors.New("unexpected EOF")
+	}
+	return map[string]any{}, nil
+}
+
+func (store *awayBefore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	if store.away.Load() {
+		return "", false, errors.New("connection refused")
+	}
+	return store.GORMExecutionStore.ExecutionState(ctx, tenant, id)
+}
+
+// A run whose caller was answered at once is left to a worker when the database goes away
+// before its first step. A caller that waits is told to try again.
+func TestAnInlineRunThatTheDatabaseLeavesBeforeItsFirstStep(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &awayBefore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.servingStore = servingStore{deps.Executions.(*repository.GORMExecutionStore)}
+			deps.Executions, deps.Variables = store, store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+		accepted := h.activate(t, webhookDocument("Accepted", map[string]any{"path": "accepted", "httpMethod": http.MethodPost, "responseMode": "immediate"}, acts.node("act")))
+		waiting := h.activate(t, endpointDocument("Waiting", automaticEndpoint("/waiting", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		store.away.Store(true)
+		if response := call(router, base+"/v1/waiting"); response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+			t.Errorf("a caller that waits gets %d %s, want to be told to try again", response.Code, response.Body)
+		}
+		if response := h.serve(http.MethodPost, h.url(t, accepted)); response.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", response.Code, response.Body)
+		}
+		time.Sleep(time.Second)
+		rows := h.rows(t, accepted.ID)
+		if len(rows) != 1 || rows[0].Status != "running" || len(h.rows(t, waiting.ID)) != 0 {
+			t.Fatalf("the runs are %+v and %+v, want one that is not over", rows, h.rows(t, waiting.ID))
+		}
+		store.away.Store(false)
+		if err := h.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Second), rows[0].ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "a worker does the run", func() bool { return h.rows(t, accepted.ID)[0].Status == "succeeded" })
+		if acts.calls.Load() != 1 {
+			t.Errorf("the step ran %d times", acts.calls.Load())
+		}
+	})
+}

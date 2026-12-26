@@ -3,7 +3,9 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -154,8 +156,12 @@ func TestASweepGoesPastWaitsItCannotSettle(t *testing.T) {
 	const count, refused = 110, 105
 	setup, store, _, _ := waitingRuns(t, count)
 	store.refused = refused
-	if settled, err := setup.service.SweepWaits(t.Context()); err == nil || settled != count-refused {
+	settled, err := setup.service.SweepWaits(t.Context())
+	if err == nil || settled != count-refused {
 		t.Errorf("SweepWaits() = %d, %v, want the %d others and an error", settled, err, count-refused)
+	}
+	if lines := strings.Split(fmt.Sprint(err), "\n"); len(lines) != 4 || lines[3] != "and 102 more waits" {
+		t.Errorf("the error has %d lines: %v, want three waits and how many more there are", len(lines), err)
 	}
 	if asked := store.asked.Load(); asked != count {
 		t.Errorf("%d waits took %d tries", count, asked)

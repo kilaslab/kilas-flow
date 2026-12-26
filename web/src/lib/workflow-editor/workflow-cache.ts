@@ -26,12 +26,23 @@ export type WorkflowQueryEnvelope = getWorkflowResponseSuccess;
  * from the revision *before* the save, and the save after that reverted it —
  * the user's own work overwritten by their own stale copy.
  *
+ * A read of the workflow that is still on its way is dropped: it can carry the
+ * revision before this answer, and landing after it would put that one back on
+ * the canvas and have the next save refused as somebody else's change.
+ *
  * The list is invalidated rather than patched: its rows show a revision and an
  * active flag that a save or an activation both move, and it is a cheap
  * background refetch.
  */
 export function cacheWorkflow(queryClient: QueryClient, workflow: WorkflowResource): void {
 	const envelope: WorkflowQueryEnvelope = { status: 200, data: workflow, headers: new Headers() };
-	queryClient.setQueryData<WorkflowQueryEnvelope>(getGetWorkflowQueryKey(workflow.id), envelope);
+	const queryKey = getGetWorkflowQueryKey(workflow.id);
+	queryClient.setQueryData<WorkflowQueryEnvelope>(queryKey, envelope);
+	void queryClient.cancelQueries({ queryKey, exact: true });
 	void queryClient.invalidateQueries({ queryKey: getListWorkflowsQueryKey() });
+}
+
+/** Has the next look at a workflow ask the server, after a change whose answer is not at hand. */
+export function forgetWorkflow(queryClient: QueryClient, id: string): void {
+	queryClient.removeQueries({ queryKey: getGetWorkflowQueryKey(id), exact: true });
 }
