@@ -80,8 +80,8 @@ type running struct {
 	places map[*place]time.Time
 	// line has those that wait for memory to begin, in the order they came.
 	line []*place
-	// moved is closed when one of them has ended or left the line, if anybody
-	// waits for that.
+	// moved is closed when one has ended, or has given up its place in line, if
+	// anybody waits for that.
 	moved chan struct{}
 	// largest is the most that one held with its process, and at when. It counts for
 	// rememberedFor.
@@ -167,12 +167,14 @@ func (running *running) giveUp(place *place) {
 	running.mu.Lock()
 	defer running.mu.Unlock()
 	running.leaveLine(place)
+	running.moves()
 }
 
+// leaveLine wakes nobody. When a place begins, the next one looks again only after
+// roomEvery: the memory that the first one's process takes shows by then.
 func (running *running) leaveLine(place *place) {
 	if at := slices.Index(running.line, place); at >= 0 {
 		running.line = slices.Delete(running.line, at, at+1)
-		running.moves()
 	}
 }
 

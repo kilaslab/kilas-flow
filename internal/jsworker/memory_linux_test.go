@@ -134,11 +134,20 @@ func TestScriptsThatWaitForMemoryBeginInOrder(t *testing.T) {
 		t.Fatal("two begin beside a script that takes all the memory")
 	}
 	pool.running.end(places["a"])
-	if begins("d") || begins("c") {
+	if begins("d") {
 		t.Error("one begins before the first in line")
+	}
+	next = pool.running.begin(places["c"], time.Minute)
+	if next == nil {
+		t.Fatal("the second in line begins before the first")
 	}
 	if !begins("b") {
 		t.Error("the first in line does not begin")
+	}
+	select {
+	case <-next:
+		t.Error("the next one looks again before the memory of the first one's process shows")
+	default:
 	}
 	// It comes back after it gave its place up for memory of its own.
 	pool.running.end(places["b"])
