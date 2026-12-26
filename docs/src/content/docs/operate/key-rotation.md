@@ -29,8 +29,10 @@ you keep backups from before the rotation: they open with nothing else.
    environment, so in a container run the server's image with this flag:
 
    ```sh
-   kilasflow -config config.yaml -reseal-credentials
+   kilasflow -reseal-credentials
    ```
+
+   If your server starts with `-config`, add the same `-config` here.
 
    It has to report `unopenable=0` on both lines.
 5. Run it once more. It has to report `resealed=0`.
