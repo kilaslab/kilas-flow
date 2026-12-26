@@ -147,8 +147,8 @@ Give the container a memory limit, with `--memory` or Kubernetes' `resources.lim
 The server keeps itself to 70% of it, and to less while scripts need the room. Set
 `GOMEMLIMIT` to choose the number yourself.
 
-From 1 GiB on, it uses up to a quarter of the container to work faster (an eighth of the
-machine without a container). `GOGC=100` turns that off.
+From 1 GiB on, it uses up to a quarter of the container to work faster. `GOGC=100` turns
+that off.
 
 The data of large runs may take 60% of the container together, and less below 700 MiB.
 A run that needs more fails at the step that went past it, and the others go on. See [Runs with much
