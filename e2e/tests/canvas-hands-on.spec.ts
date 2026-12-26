@@ -294,3 +294,19 @@ test('arrow keys move the steps in a selection box for good, and an emptied name
 	await expect(title).toHaveValue('First');
 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
 });
+
+test('in a narrow window a step is moved without its panel covering the canvas', async ({ page, server }) => {
+	await page.setViewportSize({ width: 900, height: 800 });
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const from = await centre(node$(page, 'third').locator('.kf-node-tile'));
+	await drag(page, from, { x: from.x, y: from.y + 80 });
+	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await saved(page, server.baseURL, workflow.id);
+	const stored = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
+	expect(stored.latestVersion.document.nodes.find((step: any) => step.id === 'third').position.y).toBeGreaterThan(220);
+
+	await node$(page, 'third').locator('.kf-node-tile').click();
+	await expect(page.getByRole('dialog', { name: 'Third properties' })).toBeVisible();
+});
