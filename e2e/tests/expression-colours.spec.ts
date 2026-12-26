@@ -13,6 +13,9 @@ const LINES = Array.from({ length: 30 }, (_, index) => `${index + 1}. {{ $json.i
 
 const COPY = '[data-template-colours]';
 
+// Real scrollbars, which headless Chromium hides: they take width from the text.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 async function open(page: Page, baseURL: string, parameters: Record<string, unknown>) {
 	const workflow = await createWorkflow(baseURL, {
 		schemaVersion: 1,
@@ -58,7 +61,7 @@ async function strayPixels(page: Page, box: Locator): Promise<{ ink: number; str
 	};
 	const own = await shoot(`${COPY}{visibility:hidden!important} textarea,input{color:#000!important;background:#fff!important}`);
 	const copy = await shoot(`textarea,input{color:transparent!important;background:#fff!important} ${COPY},${COPY} *{color:#000!important}`);
-	return page.evaluate(
+	const result = await page.evaluate(
 		async ([first, second]) => {
 			const read = async (data: string) => {
 				const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: 'image/png' }));
@@ -78,9 +81,14 @@ async function strayPixels(page: Page, box: Locator): Promise<{ ink: number; str
 		},
 		[own, copy] as const
 	);
+	if (result.stray > 0) {
+		await test.info().attach('own text', { body: Buffer.from(own, 'base64'), contentType: 'image/png' });
+		await test.info().attach('coloured copy', { body: Buffer.from(copy, 'base64'), contentType: 'image/png' });
+	}
+	return result;
 }
 
-test('the coloured copy lies on the text, wrapped, scrolled, dragged and at the end of the text', async ({ page, server }) => {
+test('the coloured copy lies on the text, wrapped, scrolled and at the end of the text', async ({ page, server }) => {
 	await open(page, server.baseURL, { subject: expression(LONG), text: expression(LINES) });
 	const region = await panel(page, 'mail', 'Mail');
 
@@ -100,7 +108,18 @@ test('the coloured copy lies on the text, wrapped, scrolled, dragged and at the 
 	await text.evaluate((element) => (element.scrollTop = element.scrollHeight));
 	expect((await strayPixels(page, text)).stray).toBe(0);
 
-	// Dragged by its corner, lower than its rows and higher than its limit.
+	// A line opened at the end takes its place in both.
+	await subject.press('ControlOrMeta+End');
+	await subject.press('Enter');
+	await subject.press('Enter');
+	await expect(subject).toHaveValue(`${LONG}\n\n`);
+	expect((await strayPixels(page, subject)).stray).toBe(0);
+});
+
+test('a box dragged by its corner keeps that height, lower than its rows or higher than its limit', async ({ page, server }) => {
+	await open(page, server.baseURL, { text: expression(LINES) });
+	const region = await panel(page, 'mail', 'Mail');
+	const text = region.getByRole('combobox', { name: 'Text', exact: true });
 	const box = (await text.boundingBox())!;
 	const drag = async (from: { x: number; y: number }, by: number) => {
 		await page.mouse.move(from.x, from.y);
@@ -119,13 +138,11 @@ test('the coloured copy lies on the text, wrapped, scrolled, dragged and at the 
 	await drag(await corner(), 330);
 	expect((await text.boundingBox())!.height).toBeGreaterThan(box.height);
 	expect((await strayPixels(page, text)).stray).toBe(0);
-
-	// A line opened at the end takes its place in both.
-	await subject.press('ControlOrMeta+End');
-	await subject.press('Enter');
-	await subject.press('Enter');
-	await expect(subject).toHaveValue(`${LONG}\n\n`);
-	expect((await strayPixels(page, subject)).stray).toBe(0);
+	// And typing does not put it back.
+	const dragged = (await text.boundingBox())!.height;
+	await text.press('ControlOrMeta+End');
+	await text.press('Enter');
+	expect((await text.boundingBox())!.height).toBe(dragged);
 });
 
 test('a one-line expression keeps its colours on its letters while the caret moves through it', async ({ page, server }) => {

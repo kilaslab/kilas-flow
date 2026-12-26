@@ -5,7 +5,7 @@ import { createWorkflow, manualWorkflowDocument } from '../helpers/seed';
 // asks another origin for one. Criterion 4's half that only a browser can
 // show: tabular digits are one width at every weight the UI uses.
 
-const FAMILIES = { sans: 'Atkinson Hyperlegible Next Variable', mono: 'Atkinson Hyperlegible Mono Variable' };
+const FAMILIES = { sans: 'Atkinson Hyperlegible Next Variable', mono: 'JetBrains Mono Variable' };
 
 test('the fonts and their licences are served by the binary, and no request leaves it', async ({ page, server }) => {
 	const requests: string[] = [];
@@ -42,8 +42,8 @@ test('the fonts and their licences are served by the binary, and no request leav
 	}
 	expect(fonts.reduce((sum, font) => sum + font.bytes, 0)).toBeLessThanOrEqual(120 * 1024);
 
-	for (const name of ['next', 'mono']) {
-		const licence = await page.request.get(`${server.baseURL}/vendor/fonts/atkinson-hyperlegible-${name}-LICENSE.txt`);
+	for (const name of ['atkinson-hyperlegible-next', 'jetbrains-mono']) {
+		const licence = await page.request.get(`${server.baseURL}/vendor/fonts/${name}-LICENSE.txt`);
 		expect(licence.status()).toBe(200);
 		expect(await licence.text()).toContain('SIL OPEN FONT LICENSE Version 1.1');
 	}

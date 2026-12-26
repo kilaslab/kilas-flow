@@ -183,7 +183,7 @@ export const codeEditorTheme = EditorView.theme({
 		height: '100%'
 	},
 	'&.cm-focused': { outline: 'none' },
-	'.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.25rem', overflow: 'auto' },
+	'.cm-scroller': { fontFamily: 'var(--font-mono)', fontVariantLigatures: 'none', lineHeight: '1.25rem', overflow: 'auto' },
 	'.cm-content': { caretColor: 'var(--foreground)', padding: '0.375rem 0' },
 	'.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
 	'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection': {

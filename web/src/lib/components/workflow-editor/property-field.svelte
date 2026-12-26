@@ -575,6 +575,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	 * paraglide reads that as a variable reference of its own.
 	 */
 	const expressionExample = '{{ $json.id }}';
+	const templateProblem = $derived(expressionHint(template));
 	// The field was fixed text until a typed {{ turned it into an expression:
 	// the box that takes its place opens its suggestions as it takes focus.
 	let justTurned = $state(false);
@@ -1263,8 +1264,13 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		{:else if expressionMode && preview === 'not-run'}
 			<p class="text-2xs leading-4 text-muted-foreground" data-testid="expression-result-unavailable">{m.properties_result_not_run()}</p>
 		{/if}
-		<p id={`property-${fieldID}-hint`} class="text-2xs leading-4 {expressionHint(template) ? 'text-destructive' : 'text-muted-foreground'}">
-			{expressionHint(template) ?? m.properties_expression_hint_default({ example: expressionExample })}
+		<p id={`property-${fieldID}-hint`} class="text-2xs leading-4 {templateProblem ? 'text-destructive' : 'text-muted-foreground'}">
+			{#if templateProblem}
+				{templateProblem}
+			{:else}
+				{@const [before, after] = m.properties_expression_hint_default({ example: expressionExample }).split(expressionExample)}
+				{before}<code class="font-mono whitespace-nowrap">{expressionExample}</code>{after}
+			{/if}
 		</p>
 		{#if mapperIsExpression}
 			<!-- Which columns one expression produces is only known when it
