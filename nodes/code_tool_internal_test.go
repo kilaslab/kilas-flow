@@ -225,6 +225,12 @@ func TestCodeToolRefusesPythonAndBrokenCode(t *testing.T) {
 			t.Errorf("%s: validation accepted it", name)
 		}
 	}
+	// The place is the author's, also on the line that the wrapper begins.
+	for code, place := range map[string]string{"return (;": "[line 1, column 9]", "\n  return (;": "[line 2, column 11]"} {
+		if err := AnalyzeCodeTool(code); err == nil || !strings.Contains(err.Error(), place) {
+			t.Errorf("AnalyzeCodeTool(%q) = %v, want %s", code, err, place)
+		}
+	}
 	err := validateCodeToolConfiguration(workflow.Node{Parameters: map[string]any{
 		"toolDescription": "Runs.", "language": CodeToolLanguagePython,
 	}})
@@ -360,6 +366,16 @@ func TestCodeToolTreatsTheModelsInputAsData(t *testing.T) {
 	probe := codeToolOf(t, javaScript, map[string]any{"jsCode": "return [typeof process, typeof Deno, typeof fetch, typeof Function('return this')().process].join(',')"})
 	if answer, err := probe.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`)); err != nil || answer != "undefined,undefined,undefined,undefined" {
 		t.Errorf("host globals = %q, %v; want none of them", answer, err)
+	}
+}
+
+// What only the engine finds names the author's place too.
+func TestCodeToolNamesTheColumnOfWhatTheEngineRefuses(t *testing.T) {
+	t.Parallel()
+
+	tool := codeToolOf(t, localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{}), map[string]any{"jsCode": "let a = 1; let a = 2; return 'x'"})
+	if _, err := tool.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`)); err == nil || !strings.Contains(err.Error(), "[line 1, column 16]") {
+		t.Fatalf("Invoke() error = %v, want [line 1, column 16]", err)
 	}
 }
 
