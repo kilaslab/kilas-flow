@@ -857,10 +857,12 @@ func TestAFastRunIsCountedAndItsFailureCanBeRead(t *testing.T) {
 // workflow.
 type unreadableVersions struct {
 	*repository.GORMExecutionStore
-	away atomic.Bool
+	away  atomic.Bool
+	reads atomic.Int64
 }
 
 func (store *unreadableVersions) RanDocument(ctx context.Context, tenant repository.TenantScope, record execution.Record) (workflow.Document, error) {
+	store.reads.Add(1)
 	if store.away.Load() {
 		return workflow.Document{}, errors.New("read the version: connection refused")
 	}
@@ -896,6 +898,30 @@ func TestAFastEndpointAsksToTryAgainWhileTheDatabaseIsAway(t *testing.T) {
 	store.away.Store(false)
 	if answer := call(router, base+"/v1/away"); answer.Code != http.StatusOK {
 		t.Errorf("with the database back = %d %s", answer.Code, answer.Body)
+	}
+}
+
+// A workflow there is no memory to keep is read for each run, and runs like any
+// other.
+func TestAWorkflowThatIsNotKeptRunsAllTheSame(t *testing.T) {
+	for name, limit := range map[string]struct{ memory, most int64 }{"kept": {1 << 20, 1}, "not kept": {1, 3}} {
+		t.Run(name, func(t *testing.T) {
+			store := &unreadableVersions{}
+			h, driven := newFastHarness(t, engine.FastOptions{}, func(deps *engine.ServiceDeps) {
+				store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+				deps.Executions, deps.CompiledMemory = store, limit.memory
+			})
+			h.activate(t, endpointDocument("Kept", fastEndpoint("/kept", nil), driven.node("work"), respondNode(`{"ok":true}`, 200)))
+			router, base := h.endpointServer(t)
+			for range 3 {
+				if answer := call(router, base+"/v1/kept"); answer.Code != http.StatusOK || strings.TrimSpace(answer.Body.String()) != `{"ok":true}` {
+					t.Fatalf("answer = %d %s", answer.Code, answer.Body)
+				}
+			}
+			if reads := store.reads.Load(); limit.most == 3 && reads != 3 || limit.most == 1 && reads == 3 {
+				t.Errorf("the workflow was read %d times for 3 runs, want %d", reads, limit.most)
+			}
+		})
 	}
 }
 

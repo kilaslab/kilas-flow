@@ -160,6 +160,9 @@ type ServiceDeps struct {
 	DefaultTimeout time.Duration
 	// Memory is what the data of large runs may take. Nil sets no limit.
 	Memory *runmemory.Pool
+	// CompiledMemory is what the compiled workflows that are kept between runs
+	// may take, in bytes. Zero sets no limit.
+	CompiledMemory int64
 	// MaxTimeout caps the timeout a workflow asks for in its own settings
 	// (settings.executionTimeout, n8n's own EXECUTIONS_TIMEOUT_MAX). Zero
 	// applies no ceiling of its own: a workflow that names a timeout gets it,
@@ -254,6 +257,8 @@ type tenantQueueCounter interface {
 type Service struct {
 	// timezones is the zone of each workflow version a trigger asked about.
 	timezones *freshcache.Cache[string]
+	// versions are the workflows that ran a moment ago, compiled.
+	versions *freshcache.Cache[fastVersion]
 
 	executions             ExecutionStore
 	binaries               binary.Store
@@ -366,31 +371,33 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		unsavedGrace = DefaultUnsavedGrace
 	}
 	service := &Service{
-		metrics:                deps.Metrics,
-		log:                    logger,
-		executionLogLevel:      normalizeExecutionLogLevel(deps.ExecutionLogLevel),
-		executions:             deps.Executions,
-		binaries:               deps.Binaries,
-		catalog:                deps.Catalog,
-		runner:                 deps.Runner,
-		credentials:            deps.Credentials,
-		staticData:             deps.StaticData,
-		dedupe:                 deps.Dedupe,
-		eventStreams:           deps.EventStreams,
-		customData:             deps.CustomData,
-		workflowManager:        deps.WorkflowManager,
-		events:                 deps.Events,
-		environment:            environment,
-		variables:              deps.Variables,
-		workerID:               deps.WorkerID,
-		defaultTimeout:         deps.DefaultTimeout,
-		memory:                 deps.Memory,
-		leaseDuration:          deps.LeaseDuration,
-		pollInterval:           pollInterval,
-		sweepInterval:          sweepInterval,
-		maxTimeout:             deps.MaxTimeout,
-		defaultTimezone:        strings.TrimSpace(deps.DefaultTimezone),
-		timezones:              freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		metrics:           deps.Metrics,
+		log:               logger,
+		executionLogLevel: normalizeExecutionLogLevel(deps.ExecutionLogLevel),
+		executions:        deps.Executions,
+		binaries:          deps.Binaries,
+		catalog:           deps.Catalog,
+		runner:            deps.Runner,
+		credentials:       deps.Credentials,
+		staticData:        deps.StaticData,
+		dedupe:            deps.Dedupe,
+		eventStreams:      deps.EventStreams,
+		customData:        deps.CustomData,
+		workflowManager:   deps.WorkflowManager,
+		events:            deps.Events,
+		environment:       environment,
+		variables:         deps.Variables,
+		workerID:          deps.WorkerID,
+		defaultTimeout:    deps.DefaultTimeout,
+		memory:            deps.Memory,
+		leaseDuration:     deps.LeaseDuration,
+		pollInterval:      pollInterval,
+		sweepInterval:     sweepInterval,
+		maxTimeout:        deps.MaxTimeout,
+		defaultTimezone:   strings.TrimSpace(deps.DefaultTimezone),
+		timezones:         freshcache.New[string](timezoneCacheTime, timezoneCacheEntries),
+		versions: freshcache.New[fastVersion](fastCacheTime, fastCacheEntries).
+			Holding(deps.CompiledMemory, func(version fastVersion) int64 { return version.bytes }),
 		relayPrefix:            deps.RelayPrefix,
 		relaySend:              deps.RelaySend,
 		publicBaseURL:          strings.TrimSuffix(deps.PublicBaseURL, "/"),
