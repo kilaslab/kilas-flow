@@ -826,3 +826,58 @@ func TestFewRunsWaitForADatabaseWithoutRoom(t *testing.T) {
 		}
 	})
 }
+
+// awayBefore is a database that is gone before a run reads its variables, and until told.
+type awayBefore struct {
+	servingStore
+	away atomic.Bool
+}
+
+func (store *awayBefore) VariablesFor(context.Context, repository.TenantScope) (map[string]any, error) {
+	if store.away.Load() {
+		return nil, errors.New("unexpected EOF")
+	}
+	return map[string]any{}, nil
+}
+
+func (store *awayBefore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
+	if store.away.Load() {
+		return "", false, errors.New("connection refused")
+	}
+	return store.GORMExecutionStore.ExecutionState(ctx, tenant, id)
+}
+
+// A run whose caller was answered at once is left to a worker when the database goes away
+// before its first step. A caller that waits is told to try again.
+func TestAnInlineRunThatTheDatabaseLeavesBeforeItsFirstStep(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &awayBefore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.servingStore = servingStore{deps.Executions.(*repository.GORMExecutionStore)}
+			deps.Executions, deps.Variables = store, store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
+		accepted := h.activate(t, webhookDocument("Accepted", map[string]any{"path": "accepted", "httpMethod": http.MethodPost, "responseMode": "immediate"}, acts.node("act")))
+		waiting := h.activate(t, endpointDocument("Waiting", automaticEndpoint("/waiting", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		store.away.Store(true)
+		if response := call(router, base+"/v1/waiting"); response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+			t.Errorf("a caller that waits gets %d %s, want to be told to try again", response.Code, response.Body)
+		}
+		if response := h.serve(http.MethodPost, h.url(t, accepted)); response.Code != http.StatusOK {
+			t.Fatalf("status = %d %s", response.Code, response.Body)
+		}
+		time.Sleep(time.Second)
+		rows := h.rows(t, accepted.ID)
+		if len(rows) != 1 || rows[0].Status != "running" || len(h.rows(t, waiting.ID)) != 0 {
+			t.Fatalf("the runs are %+v and %+v, want one that is not over", rows, h.rows(t, waiting.ID))
+		}
+		store.away.Store(false)
+		if err := h.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-time.Second), rows[0].ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "a worker does the run", func() bool { return h.rows(t, accepted.ID)[0].Status == "succeeded" })
+		if acts.calls.Load() != 1 {
+			t.Errorf("the step ran %d times", acts.calls.Load())
+		}
+	})
+}

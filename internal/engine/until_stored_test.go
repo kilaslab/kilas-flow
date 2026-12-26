@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -73,8 +74,13 @@ func (site chatLimitSite) queueActing(t *testing.T) string {
 }
 
 func (site chatLimitSite) process(t *testing.T, worker string, store engine.ExecutionStore, lease time.Duration) *engine.Service {
+	return site.processWith(t, worker, store, lease, nil)
+}
+
+func (site chatLimitSite) processWith(t *testing.T, worker string, store engine.ExecutionStore, lease time.Duration, variables engine.VariableSource) *engine.Service {
 	t.Helper()
 	service, err := engine.NewService(engine.ServiceDeps{
+		Variables: variables,
 		Executions: store, Catalog: site.catalog, Runner: engine.NewRunner(site.executors), WorkerID: worker,
 		DefaultTimeout: time.Minute, LeaseDuration: lease, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		PollInterval: 20 * time.Millisecond, SweepInterval: 50 * time.Millisecond,
@@ -287,6 +293,55 @@ func (store *endsAfterAWrite) CreateNodeRuns(ctx context.Context, tenant reposit
 		store.away.Store(false)
 	}
 	return created, err
+}
+
+// A run that the database left before its first step, or before the first one after a
+// wait, has not failed: it begins once the database answers.
+func TestARunThatTheDatabaseLeavesBeforeItsFirstStepBegins(t *testing.T) {
+	const lease = 500 * time.Millisecond
+	for name, at := range map[string]int64{"at its start": 1, "after a wait": 2} {
+		t.Run(name, func(t *testing.T) {
+			eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+				cut := &outage{kind: refuses}
+				cut.register(t, site.db)
+				var acts atomic.Int64
+				actingRun(t, site, false, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+					acts.Add(1)
+					return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(lease)}
+				})
+				id := site.queueActing(t)
+				variables := &leavingVariables{db: site.db, leave: func(call int64) {
+					if call == at {
+						cut.away.Store(true)
+						time.AfterFunc(4*lease, func() { cut.away.Store(false) })
+					}
+				}}
+				ctx, stop := context.WithCancel(site.ctx)
+				defer stop()
+				if err := site.processWith(t, "w", site.store, lease, variables).Start(ctx, 1); err != nil {
+					t.Fatal(err)
+				}
+				if record := site.settled(t, id); record.Status != execution.StatusSucceeded || len(record.NodeRuns) != 2 {
+					t.Errorf("the run is %q %s with %d steps, want it as if nothing had been", record.Status, record.Error, len(record.NodeRuns))
+				}
+				if acts.Load() != 1 {
+					t.Errorf("the step ran %d times", acts.Load())
+				}
+			})
+		})
+	}
+}
+
+// leavingVariables reads the variables of the database, and has something happen before.
+type leavingVariables struct {
+	db    *database.DB
+	calls atomic.Int64
+	leave func(call int64)
+}
+
+func (source *leavingVariables) VariablesFor(ctx context.Context, tenant repository.TenantScope) (map[string]any, error) {
+	source.leave(source.calls.Add(1))
+	return repository.NewVariableStore(source.db.DB).VariablesFor(ctx, tenant)
 }
 
 // Stopping does not wait for the database past its time, and the run is not lost.

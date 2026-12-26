@@ -103,6 +103,44 @@ func (service *Service) takesWrites(ctx context.Context, record execution.Record
 	return err == nil
 }
 
+// notBegun is why a run could not begin: the database did not answer what is read
+// before the first step. Nothing of the run was done, so it is not over. It begins
+// once its lease has run out, as that of a process that stopped.
+type notBegun struct {
+	execution string
+	cause     error
+}
+
+func (err *notBegun) Error() string { return err.cause.Error() }
+func (err *notBegun) Unwrap() error { return err.cause }
+
+// hasNotBegun reports whether that is how this run ended, and not one that it called.
+func hasNotBegun(record execution.Record, err error) bool {
+	var not *notBegun
+	return errors.As(err, &not) && not.execution == record.ID
+}
+
+// beforeSteps reads what a run needs before its first step, a few times if it has to.
+// The error is the run's own only if the database answers other questions.
+func (service *Service) beforeSteps(ctx context.Context, record execution.Record, read func() error) error {
+	err, away := read(), false
+	for tries, pause := 1, storePause; err != nil && ctx.Err() == nil; tries, pause = tries+1, 2*pause {
+		away = away || database.Passing(err) || !service.storeAnswers(ctx)
+		if tries == storeTries {
+			if away {
+				return &notBegun{execution: record.ID, cause: err}
+			}
+			return err
+		}
+		select {
+		case <-time.After(pause):
+		case <-ctx.Done():
+		}
+		err = read()
+	}
+	return err
+}
+
 // storeEnd stores how a run ended.
 func (service *Service) storeEnd(ctx context.Context, tenant repository.TenantScope, record execution.Record) (updated execution.Record, err error) {
 	err = service.untilStored(ctx, record, func() (err error) {

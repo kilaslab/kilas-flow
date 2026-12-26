@@ -661,7 +661,7 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 		return failedResume(checkpoint, err)
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
-	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return failedResume(checkpoint, err)
 	}
 	// The resumed run starts from the same trigger with the same input: the
@@ -672,11 +672,6 @@ func (service *Service) resumeRun(ctx context.Context, record execution.Record, 
 	}
 	request.Input, request.inputCounted = item, admitted.input > 0
 	request.TriggerNodeID = record.TriggerNodeID
-	// A partial run that suspended resumes as the same partial run: the graph
-	// the checkpoint was taken in is the narrowed one.
-	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
-		return failedResume(checkpoint, err)
-	}
 	return service.runner.Resume(ctx, ir, request, checkpoint, output)
 }
 

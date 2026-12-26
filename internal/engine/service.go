@@ -721,6 +721,9 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	if hasNotBegun(record, runErr) {
+		return true, runErr
+	}
 	if service.startsAgain(ctx, record, runErr, trace.acted) {
 		heartbeat.Stop()
 		became, err := service.putBack(claimedCtx, record, service.turnedAway.of(record.ID).need, account)
@@ -2146,15 +2149,25 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 		return Result{}, err
 	}
 	request := service.newRequest(record, document, stack, resume, trace)
-	if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+	if err := service.readFor(ctx, record, document, &request); err != nil {
 		return Result{}, err
 	}
 	request.Input, request.inputCounted = item, counted
 	request.TriggerNodeID = record.TriggerNodeID
-	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
-		return Result{}, err
-	}
 	return service.runner.Run(ctx, ir, request)
+}
+
+// readFor has the request carry what is read of the database before the first step.
+func (service *Service) readFor(ctx context.Context, record execution.Record, document workflow.Document, request *Request) error {
+	return service.beforeSteps(ctx, record, func() (err error) {
+		if request.Vars, err = service.variablesFor(ctx, record.TenantID); err != nil {
+			return err
+		}
+		// A partial run that suspended resumes as the same partial run: the graph
+		// its checkpoint was taken in is the narrowed one.
+		request.Partial, err = service.partialFor(ctx, record, document)
+		return err
+	})
 }
 
 // tenantCredentials binds credential resolution to the tenant that owns the
