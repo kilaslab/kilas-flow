@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -706,7 +707,7 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	if err != nil {
 		env.t.Fatalf("CreateImportJob(datastore %s) error = %v", id, err)
 	}
-	if _, err := env.engine.RunImportJob(ctx, id, store.ID, job.ID, "", []map[string]any{{"cell": "imported-" + id}}, 0); err != nil {
+	if _, err := env.engine.RunImportJob(ctx, id, store.ID, job.ID, "", slices.Values([]map[string]any{{"cell": "imported-" + id}}), 0); err != nil {
 		env.t.Fatalf("RunImportJob(datastore %s) error = %v", id, err)
 	}
 

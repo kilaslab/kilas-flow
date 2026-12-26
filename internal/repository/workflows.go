@@ -40,7 +40,8 @@ type TenantScope struct {
 var ErrNotFound = errors.New("repository record not found")
 
 // ErrUnavailable is a lookup the database did not answer: it is away, or the
-// query failed. It says nothing about whether the record exists, so a caller
+// query failed. So is a run that was not queued because the connection was lost
+// before its commit. It says nothing about whether the record exists, so a caller
 // that turns a missing record into a refusal (404 at the webhook boundary, 401
 // at the API gate) must not turn this into one: a sender told 404 stops
 // sending, and a host told 401 believes its key was revoked.
