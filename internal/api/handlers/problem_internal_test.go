@@ -31,7 +31,7 @@ func TestADatabaseEncodingRefusalIsTheCallersMistake(t *testing.T) {
 	if err := serverProblem(t.Context(), "schedule operation failed", fmt.Errorf("create schedule: %w", long)); !errors.As(err, &answer) || answer.GetStatus() != 422 {
 		t.Errorf("an overlong value is answered %v, want 422", err)
 	}
-	fault := &pgconn.PgError{Code: "53100", Message: "disk full"}
+	fault := &pgconn.PgError{Code: "XX000", Message: "internal error"}
 	answer = nil
 	if err := serverProblem(t.Context(), "workflow operation failed", fault); !errors.As(err, &answer) || answer.GetStatus() != 500 {
 		t.Errorf("a real driver fault is answered %v, want 500", err)
