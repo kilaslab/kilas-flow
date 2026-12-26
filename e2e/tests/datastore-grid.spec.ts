@@ -233,3 +233,19 @@ test('a save that answers after another table was opened paints nothing there', 
 	await page.waitForTimeout(300);
 	await expect(cell(page, 'name', 1)).toHaveText('Person 1');
 });
+
+test('more than a hundred rows are deleted in one go', async ({ page, server }) => {
+	const id = await people(server.baseURL, 110);
+	await page.goto(`${server.baseURL}/datastores/${id}`);
+	await expect(rows(page)).toHaveCount(50);
+	for (const count of [100, 110]) {
+		await page.getByRole('button', { name: 'Load more' }).click();
+		await expect(rows(page)).toHaveCount(count);
+	}
+	await page.getByRole('table').getByRole('checkbox').first().click();
+	await page.getByRole('button', { name: 'Delete selected' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete rows' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(toast(page, '110 rows deleted')).toBeVisible();
+	expect((await listRows(server.baseURL, id)).items).toEqual([]);
+});

@@ -138,6 +138,8 @@
 	} = $props();
 
 	const PAGE_SIZE = 50;
+	// The most conditions one filter may hold, and so the most rows one request deletes.
+	const MAX_FILTER_CONDITIONS = 100;
 	// The most rows read again in one go to put a change on screen.
 	const MAX_RELOADED_ROWS = DRAIN_PAGE_LIMIT;
 
@@ -800,27 +802,29 @@
 		if (targets.length === 0) return;
 		removingRows = true;
 		try {
-			const response = await deleteDatastoreRows(id, {
-				filter: {
-					type: 'or',
-					filters: targets.map((rowID) => ({
-						columnName: 'id',
-						condition: 'eq',
-						value: Number(rowID)
-					}))
-				}
-			});
-			if (response.status !== 200) throw new Error(m.datastores_error_row_delete_response());
+			for (let from = 0; from < targets.length; from += MAX_FILTER_CONDITIONS) {
+				const batch = targets.slice(from, from + MAX_FILTER_CONDITIONS);
+				const response = await deleteDatastoreRows(id, {
+					filter: {
+						type: 'or',
+						filters: batch.map((rowID) => ({
+							columnName: 'id',
+							condition: 'eq',
+							value: Number(rowID)
+						}))
+					}
+				});
+				if (response.status !== 200) throw new Error(m.datastores_error_row_delete_response());
+				onRowsChanged?.('deleted', batch.length);
+				// The rows go from what is loaded: the cursor Load more resumes from
+				// does not move when rows above it are gone.
+				const gone = new Set(batch);
+				rows = { ...rows, items: rows.items.filter((row) => !gone.has(String(row.id))) };
+				if (total !== null) total = Math.max(0, total - batch.length);
+			}
 			confirmingRows = false;
-			const count = targets.length;
-			toast.success(m.datastores_rows_deleted({ count }));
-			onRowsChanged?.('deleted', count);
-			// The rows go from what is loaded: the cursor Load more resumes from
-			// does not move when rows above it are gone.
-			const gone = new Set(targets);
-			rows = { ...rows, items: rows.items.filter((row) => !gone.has(String(row.id))) };
+			toast.success(m.datastores_rows_deleted({ count: targets.length }));
 			checkState = {};
-			if (total !== null) total = Math.max(0, total - count);
 			if (rows.items.length === 0 && canLoadMore(rows)) await load(id);
 		} catch (error) {
 			headerError = message(error);
