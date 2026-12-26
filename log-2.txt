@@ -1,0 +1,203 @@
+
+Running 17 tests using 3 workers, shard 2 of 2
+
+[1/17] [chromium] › sweep/hunt.ts:160:2 › pic-row-limit
+[2/17] [chromium] › sweep/hunt.ts:160:2 › pic-merge
+[3/17] [chromium] › sweep/hunt.ts:160:2 › embed-links
+[4/17] [chromium] › sweep/hunt.ts:160:2 › embed-review
+[5/17] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
+[6/17] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
+[7/17] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+[8/17] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
+[9/17] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
+[10/17] [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for
+[11/17] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[12/17] [chromium] › tests/embed-chat.spec.ts:87:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[13/17] [chromium] › tests/embed-chat.spec.ts:107:1 › Reset session tells the host that the waiting run ended
+[14/17] [chromium] › tests/embed-chat.spec.ts:121:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[15/17] [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable
+  1) [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('dialog').getByRole('status').filter({ hasText: 'failed' })
+    Expected: 0
+    Received: 1
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('dialog').getByRole('status').filter({ hasText: 'failed' }) with timeout 10000ms
+      - waiting for getByRole('dialog').getByRole('status').filter({ hasText: 'failed' })
+        24 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      260 | 	await edit('E2E Other');
+      261 | 	await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('E2E Other');
+    > 262 | 	await expect(failed).toHaveCount(0);
+          | 	                     ^
+      263 | });
+      264 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/credential-form.spec.ts:262:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/attachments/kilasflow-server-log-236f04d03fc3a168dda0f60a19f1df6be01fe4ca.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-credential-form-a-fa-23a33--credential-it-was-made-for-chromium/error-context.md
+
+
+[16/17] [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session
+  2) [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('#e2e-frame').contentFrame().getByTestId('workflow-chat-messages').getByRole('link')
+    Expected: 0
+    Received: 2
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('#e2e-frame').contentFrame().getByTestId('workflow-chat-messages').getByRole('link') with timeout 10000ms
+      - waiting for locator('#e2e-frame').contentFrame().getByTestId('workflow-chat-messages').getByRole('link')
+        24 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      73 | 	// A reply leads to its logs in the frame, never to a page of the dashboard.
+      74 | 	await expect(chat.frame.getByTestId('workflow-chat-show-run').last()).toBeVisible();
+    > 75 | 	await expect(chat.frame.getByTestId('workflow-chat-messages').getByRole('link')).toHaveCount(0);
+         | 	                                                                                 ^
+      76 | 	expect(replies).toHaveLength(1);
+      77 | 	expect(replies[0].body).toMatchObject({ chatInput: 'Large' });
+      78 | 	expect(replies[0].token).toBe(second.token);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-chat.spec.ts:75:83
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/attachments/kilasflow-server-log-c9325674c3f89f859fd82ad01a999307c8b667df.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-embed-chat-the-embed-cb64c-he-host-refreshed-meanwhile-chromium/error-context.md
+
+
+[17/17] [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save
+  3) [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save 
+
+    Error: expect(received).toMatchObject(expected)
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "dirty": false,
+        "ok": true,
+        "revision": 1,
+    -   "saved": false,
+    +   "saved": true,
+      }
+
+      88 | 			server.baseURL
+      89 | 		);
+    > 90 | 	expect(await save()).toMatchObject({ ok: true, saved: false, dirty: false, revision: 1 });
+         | 	                     ^
+      91 | 	await node.press('ArrowRight');
+      92 | 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
+      93 | 	expect(await save()).toMatchObject({ ok: true, saved: true, dirty: false, revision: 2 });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:90:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/attachments/kilasflow-server-log-c7a3282e0f510363d083687502d320c7a73dcd3c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-embed-session-renewa-3d1f2-there-was-something-to-save-chromium/error-context.md
+
+
+  4) [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('#e2e-frame').contentFrame().getByTestId('credential-select')
+    Expected substring: "Shop key"
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" locator('#e2e-frame').contentFrame().getByTestId('credential-select') with timeout 10000ms
+      - waiting for locator('#e2e-frame').contentFrame().getByTestId('credential-select')
+
+
+      42 | 	const http = frame.locator('.svelte-flow__node[data-id="http"]');
+      43 | 	await http.click();
+    > 44 | 	await expect(frame.getByTestId('credential-select')).toContainText('Shop key');
+         | 	                                                     ^
+      45 |
+      46 | 	await http.press('ArrowRight');
+      47 | 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:44:55
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/attachments/kilasflow-server-log-ee0d751424a24942181faf7069750d085409242f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-embed-session-renewa-dcf24--when-a-renewal-is-unusable-chromium/error-context.md
+
+
+  5) [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('#e2e-frame').contentFrame().getByTestId('embed-execution-row')
+    Expected: 1
+    Received: 0
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('#e2e-frame').contentFrame().getByTestId('embed-execution-row') with timeout 10000ms
+      - waiting for locator('#e2e-frame').contentFrame().getByTestId('embed-execution-row')
+        24 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      59 | 	await expect(frame.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 30_000 });
+      60 | 	await renew(page, server, { token: runs.token, scopes: runs.scopes });
+    > 61 | 	await expect(frame.getByTestId('embed-execution-row')).toHaveCount(1);
+         | 	                                                       ^
+      62 |
+      63 | 	const store = await createDatastore(server.baseURL, uniqueName('Contacts'));
+      64 | 	await addColumn(server.baseURL, store.id, 'name', 'string');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/embed-session-renewal.spec.ts:61:57
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/attachments/kilasflow-server-log-f7a9b944bf0f5e16f33e8751f0ccf06372d2ed7e.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/tests-embed-session-renewa-78b28-the-host-renews-the-session-chromium/error-context.md
+
+
+  5 failed
+    [chromium] › tests/credential-form.spec.ts:249:1 › a failed test stays with the credential it was made for 
+    [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile 
+    [chromium] › tests/embed-session-renewal.spec.ts:26:1 › an editor opened with an ended session has everything once the host renews it, and keeps its edits when a renewal is unusable 
+    [chromium] › tests/embed-session-renewal.spec.ts:54:1 › the run list and the data table read again when the host renews the session 
+    [chromium] › tests/embed-session-renewal.spec.ts:74:1 › the host's save says whether there was something to save 
+  12 passed (39.4s)

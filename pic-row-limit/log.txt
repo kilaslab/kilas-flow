@@ -1,0 +1,3 @@
+{"database":"kilasflow","host":"127.0.0.1","password":"••••••••","port":"5432","sslMode":"disable","user":"kilas"}
+Skip to content K English Export orders Add step Save Test run Execute Editor Executions Inactive All changes saved 1 item 1 Manual Trigger 10000 Read orders executeQuery Svelte Flow Execute workflow Run succeeded. View execution (Opens in a new tab)
+errors: 0
