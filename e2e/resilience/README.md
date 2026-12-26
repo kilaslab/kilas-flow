@@ -80,7 +80,9 @@ who ask for a large answer and never read it, runs that all hand much data to a
 script, callers who all send a large body, and 30 large runs that start at the
 same moment. The server keeps to its memory, a
 run that finds none says so, nobody is told that a run failed that did not, and
-small runs are answered all the while. They read what
+small runs are answered all the while. For the 30 runs only the server is judged,
+without its scripts: it has the settings of a 512 MB container there, but doesn't
+know of one, and so holds back no script. They read what
 the processes take from `/proc`, so they need Linux, and `memory-bodies` alone
 writes about 4 GB under `-work-dir`, which stay there.
 

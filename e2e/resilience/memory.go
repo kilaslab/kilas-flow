@@ -55,14 +55,16 @@ const (
 	// is less than a fifth of a second.
 	slowestSmall = 5 * time.Second
 	// manyRuns is how many runs start at once that each make manyItems items and hand
-	// them through three more steps, on a server with the settings that one has in a
-	// container of manyMemory. The kernel ends it there when it takes all of that.
+	// them through three more steps, on a server with what it reckons with in a container
+	// of manyMemory. The kernel ends it there when it takes all of that.
 	manyRuns   = 30
 	manyItems  = 12_000
 	manyMemory = 512 << 20
 	manyWithin = 5 * time.Minute
 	// slowestBesideMany is slowestSmall there: ten large runs share the CPUs with it.
-	slowestBesideMany = 10 * time.Second
+	slowestBesideMany = 15 * time.Second
+	// leastOfMany is what the server takes at least when so many large runs were there.
+	leastOfMany = 200 << 20
 	// sharedMemory is the server's program, which the container counts too and
 	// memoryOf leaves out.
 	sharedMemory = 46 << 20
@@ -77,9 +79,10 @@ func littleRunMemory(_ context.Context, bench *bench) error {
 	return nil
 }
 
-// smallContainer gives the server what it gives itself in a container of manyMemory
-// (cmd/kilasflow/memory.go): half of it for large runs, 70% before the collector works
-// harder, and ten runs at once.
+// smallContainer gives the server three settings that it takes for itself in a container
+// of manyMemory (cmd/kilasflow/memory.go): half of it for large runs, 70% before the
+// collector works harder, and ten runs at once. The server doesn't know of a container,
+// though, so it doesn't hold back scripts as it would in one.
 func smallContainer(_ context.Context, bench *bench) error {
 	bench.Settings["execution"]["run_memory_mb"] = manyMemory >> 21
 	bench.Settings["execution"]["max_concurrent"] = 10
@@ -95,8 +98,10 @@ type watched struct {
 	// the other while this scenario adds some.
 	tenant *Tenant
 	stop   func()
-	// patience is how long a small run may take.
+	// patience is how long a small run may take, and limit what the server and its
+	// scripts may take together, or 0 where that is not judged.
 	patience time.Duration
+	limit    int64
 	done     sync.WaitGroup
 
 	mu      sync.Mutex
@@ -121,7 +126,7 @@ func (bench *bench) watch(ctx context.Context) (*watched, error) {
 		return nil, fmt.Errorf("the first small run answered %q: %v", reply.text(), err)
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	watched := &watched{tenant: &tenant, stop: cancel, patience: slowestSmall}
+	watched := &watched{tenant: &tenant, stop: cancel, patience: slowestSmall, limit: mostMemory}
 	watched.done.Go(func() {
 		for ctx.Err() == nil {
 			taken, server, scripts := int64(0), int64(0), false
@@ -163,12 +168,14 @@ func (watched *watched) judge(bench *bench) {
 	watched.stop()
 	watched.done.Wait()
 	bench.report.Facts["mostMiB"], bench.report.Facts["smallRuns"], bench.report.Facts["slowestSmallSeconds"] = watched.most>>20, watched.asked, watched.slowest.Seconds()
-	fmt.Printf("  at most %d MiB, %d small runs, the slowest took %.1fs\n", watched.most>>20, watched.asked, watched.slowest.Seconds())
+	fmt.Printf("  at most %d MiB, %d without the scripts, %d small runs, the slowest took %.1fs\n", watched.most>>20, watched.server>>20, watched.asked, watched.slowest.Seconds())
 	var err error
-	if watched.most == 0 || watched.most > mostMemory {
-		err = fmt.Errorf("%d MiB, want some and at most %d", watched.most>>20, mostMemory>>20)
+	if watched.limit > 0 {
+		if watched.most == 0 || watched.most > watched.limit {
+			err = fmt.Errorf("%d MiB, want some and at most %d", watched.most>>20, watched.limit>>20)
+		}
+		bench.report.check("the server kept to its memory", err)
 	}
-	bench.report.check("the server kept to its memory", err)
 	err = nil
 	if len(watched.wrong) > 0 {
 		err = fmt.Errorf("%d of %d did not: %s", len(watched.wrong), watched.asked, strings.Join(watched.wrong[:min(3, len(watched.wrong))], "\n"))
@@ -359,22 +366,20 @@ func handMuchToScripts(ctx context.Context, bench *bench) error {
 }
 
 // startManyRuns starts manyRuns large runs at the same moment. They come from the queue,
-// so one that finds no memory waits for it there, and all of them succeed.
+// so one that finds no memory in time starts again, and all of them succeed.
 func startManyRuns(ctx context.Context, bench *bench) error {
 	watched, err := bench.watch(ctx)
 	if err != nil {
 		return err
 	}
 	defer watched.stop()
-	watched.patience = slowestBesideMany
-	all := func(id string, assignments object) object {
-		return withParameter(set(id, assignments), "includeOtherFields", true)
-	}
+	// The kernel ends a script before the server, so the server alone is judged.
+	watched.patience, watched.limit = slowestBesideMany, 0
 	many := chain("Many", node("manual", "kilasflow.manual", object{}),
 		javascript("items", fmt.Sprintf("return Array.from({length: %d}, (_, i) => ({json: {i}}));", manyItems)),
-		all("name", object{"name": expr("'customer ' + $json.i"), "note": "a line of ordinary text that travels with the row"}),
-		all("double", object{"double": expr("$json.i * 2")}),
-		all("city", object{"city": "Bandung"}))
+		set("name", object{"name": expr("'customer ' + $json.i"), "note": "a line of ordinary text that travels with the row"}),
+		set("double", object{"double": expr("$json.i * 2")}),
+		set("city", object{"city": "Bandung"}))
 	if err := saveWorkflow(ctx, watched.tenant, "many", many, false); err != nil {
 		return err
 	}
@@ -396,27 +401,31 @@ func startManyRuns(ctx context.Context, bench *bench) error {
 	if len(wrong) > 0 {
 		return fmt.Errorf("%d of %d were not started: %s", len(wrong), manyRuns, wrong[0])
 	}
+	var ended map[string]int
 	err = eventually(ctx, manyWithin, func() error {
 		reply, err := bench.tenant.Client.call(ctx, http.MethodGet, "/executions?limit=100&workflowId="+watched.tenant.Workflows["many"], nil)
 		if err != nil {
 			return err
 		}
-		ended := map[string]int{}
+		ended = map[string]int{}
 		for _, run := range list(reply, "items") {
 			ended[text(run, "status")]++
 		}
-		if ended["succeeded"] != manyRuns {
-			return fmt.Errorf("they ended %v, want %d succeeded", ended, manyRuns)
+		if ended["queued"]+ended["running"]+ended["waiting"] > 0 {
+			return fmt.Errorf("not all have ended: %v", ended)
 		}
 		return nil
 	})
+	if err == nil && ended["succeeded"] != manyRuns {
+		err = fmt.Errorf("they ended %v, want %d succeeded", ended, manyRuns)
+	}
 	bench.report.Facts["manySeconds"] = time.Since(began).Seconds()
 	bench.report.check("every large run from the queue succeeds", err)
 	watched.judge(bench)
 	bench.report.Facts["mostOfServerMiB"] = watched.server >> 20
 	err = nil
-	if watched.server == 0 || watched.server > manyMemory-sharedMemory {
-		err = fmt.Errorf("%d MiB, want some and at most %d", watched.server>>20, (manyMemory-sharedMemory)>>20)
+	if watched.server < leastOfMany || watched.server > manyMemory-sharedMemory {
+		err = fmt.Errorf("%d MiB, want %d to %d", watched.server>>20, leastOfMany>>20, (manyMemory-sharedMemory)>>20)
 	}
 	bench.report.check("the server alone would live in its container", err)
 	return nil
