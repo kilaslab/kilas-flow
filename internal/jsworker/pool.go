@@ -182,7 +182,7 @@ func New(options Options) *Pool {
 		concurrent = runtime.GOMAXPROCS(0)
 	}
 	pool.slots = make(chan struct{}, concurrent)
-	pool.running.places, pool.running.ended = map[*place]time.Time{}, make(chan struct{}, 1)
+	pool.running.places = map[*place]time.Time{}
 	protectServer()
 	// The server's own runner only prepares jobs: it encodes the input and
 	// checks the caps. It never compiles or runs code.

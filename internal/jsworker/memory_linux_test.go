@@ -107,6 +107,64 @@ func TestIdleWorkersGiveWayToLargeRuns(t *testing.T) {
 	}
 }
 
+// Scripts that wait for memory begin in the order they came. One that comes just as
+// there is room again used to go before those that had waited.
+func TestScriptsThatWaitForMemoryBeginInOrder(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 4})
+	runmemory.Container(100 * mb)
+	t.Cleanup(func() { runmemory.Container(0) })
+	places := map[string]*place{}
+	begins := func(name string) bool {
+		if places[name] == nil {
+			places[name] = &place{pool: pool.Pool}
+		}
+		return pool.running.begin(places[name], time.Minute) == nil
+	}
+	if !begins("a") {
+		t.Fatal("the only script does not begin")
+	}
+	next := pool.running.begin(&place{pool: pool.Pool}, 0)
+	pool.running.giveUp(pool.running.line[0]) // It was cancelled.
+	select {
+	case <-next:
+	default:
+		t.Error("nobody is told that one has left the line")
+	}
+	if begins("b") || begins("c") {
+		t.Fatal("two begin beside a script that takes all the memory")
+	}
+	pool.running.end(places["a"])
+	if begins("d") {
+		t.Error("one begins before the first in line")
+	}
+	next = pool.running.begin(places["c"], time.Minute)
+	if next == nil {
+		t.Fatal("the second in line begins before the first")
+	}
+	if !begins("b") {
+		t.Error("the first in line does not begin")
+	}
+	select {
+	case <-next:
+		t.Error("the next one looks again before the memory of the first one's process shows")
+	default:
+	}
+	// It comes back after it gave its place up for memory of its own.
+	pool.running.end(places["b"])
+	places["b"].begun = true
+	if !begins("b") {
+		t.Error("a script that has begun waits in line")
+	}
+	pool.running.end(places["b"])
+	pool.running.giveUp(places["c"])
+	if !begins("d") {
+		t.Error("the next one waits for one that gave up")
+	}
+	if left := len(pool.running.line); left != 0 {
+		t.Errorf("%d are still in line", left)
+	}
+}
+
 // A script that begins beside another needs room for what both may come to hold. One
 // that has run for a while without taking it no longer keeps others out.
 func TestAScriptBeginsOnceThereIsRoomForIt(t *testing.T) {

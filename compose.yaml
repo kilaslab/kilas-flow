@@ -94,8 +94,7 @@ services:
 
     # There is no healthcheck here, and that is a limitation rather than an
     # oversight worth hiding. The runtime image is distroless: no shell, no curl,
-    # no wget, and the binary itself has no probe subcommand — its flags are
-    # `-config`, `-version`, `-role` and `-worker-id`. Every healthcheck
+    # no wget, and the binary itself has no probe subcommand. Every healthcheck
     # expressible against this image would either fail always (a missing binary)
     # or pass immediately (the binary exists), and the second is worse than none,
     # because a `depends_on: service_healthy` pointing at it would report a
