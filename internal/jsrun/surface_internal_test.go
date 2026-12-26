@@ -311,11 +311,10 @@ func walksGoja(t *testing.T) {
 	}
 }
 
-// goja_nodejs keeps a Go value behind each URL, URLSearchParams and their
-// iterator, and one behind Buffer under a symbol of its own; its functions
-// find them again by exporting the object. Such a value may reach a script
-// only as an opaque handle: no Go field or method of it, or of any other Go
-// value, may be readable or callable. Buffer's handle once offered WrapBytes,
+// goja_nodejs keeps a Go value behind Buffer under a symbol of its own; its
+// functions find it again by exporting the object. Such a value may reach a
+// script only as an opaque handle: no Go field or method of it, or of any other
+// Go value, may be readable or callable. Buffer's handle once offered WrapBytes,
 // which copies an array-like of any length in one uninterruptible call, past
 // every time limit (BUG-h6tj4e).
 func TestNoGoFieldOrMethodIsReachable(t *testing.T) {
