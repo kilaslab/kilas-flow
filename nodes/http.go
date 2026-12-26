@@ -612,11 +612,18 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	}
 	defer response.Body.Close()
 
+	format := textValue(parameters["responseFormat"], "autodetect")
+	responseType := response.Header.Get("Content-Type")
+	failed := !boolValue(parameters["neverError"]) && response.StatusCode >= 400
+	if !failed && storesAFile(format, responseType, request.Binaries != nil) {
+		return executor.storeFile(ir, request, parameters, target, response)
+	}
+
 	contents, truncated, err := executor.policy.ReadResponse(response)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: read response: %w", ir.Name, err)
 	}
-	if !boolValue(parameters["neverError"]) && response.StatusCode >= 400 {
+	if failed {
 		// The body read above is what the service said went wrong, so the
 		// error carries it, with the request it answered.
 		return nil, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
@@ -628,16 +635,14 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
 	}
 
-	format := textValue(parameters["responseFormat"], "autodetect")
-	responseType := response.Header.Get("Content-Type")
-
-	if !storesAFile(format, responseType, request.Binaries != nil) {
-		if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
-			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-		}
-		return decodeItems(response, contents, format, responseType, parameters), nil
+	if err := runmemory.Gather(ctx, unpackedBody(contents, format, responseType)); err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
+	return decodeItems(response, contents, format, responseType, parameters), nil
+}
 
+// storeFile stores the answer as it arrives, so a large file is never in memory.
+func (executor *HTTPExecutor) storeFile(ir workflow.IRNode, request engine.Request, parameters map[string]any, target *url.URL, response *http.Response) ([]workflow.Item, error) {
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -645,7 +650,12 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		return nil, fmt.Errorf("node %q: %w", ir.Name, binary.ErrNotConfigured)
 	}
 	fileName := responseFileName(response, target)
-	reference, err := request.Binaries.Put(fileName, binary.MediaType(mediaType(responseType), fileName, contents), bytes.NewReader(contents))
+	file := executor.policy.File(response.Body, "the response")
+	media, body := binary.Identify(mediaType(response.Header.Get("Content-Type")), fileName, file)
+	reference, err := request.Binaries.Put(fileName, media, body)
+	if file.Err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, file.Err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store response: %w", ir.Name, err)
 	}

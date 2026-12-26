@@ -559,6 +559,44 @@ func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
 	return contents, false, nil
 }
 
+// File is a body that goes straight to where files are stored. It ends with an error
+// after MaxResponseBytes, and never as if a part of it were the whole file.
+type File struct {
+	body    io.Reader
+	left    int64
+	tooMuch error
+	// Err is why the body could not be read whole, to tell it from a failure to
+	// store it.
+	Err error
+}
+
+// File reads a body that a step stores and does not keep. what names it in the error
+// for one that is too large.
+func (policy Policy) File(body io.Reader, what string) *File {
+	return &File{body: body, left: policy.responseLimit(), tooMuch: policy.TooLarge(what)}
+}
+
+func (file *File) Read(into []byte) (int, error) {
+	if file.Err != nil {
+		return 0, file.Err
+	}
+	// One byte past the limit is asked for, since that is how it shows.
+	if int64(len(into)) > file.left+1 {
+		into = into[:file.left+1]
+	}
+	count, err := file.body.Read(into)
+	if int64(count) > file.left {
+		file.Err = file.tooMuch
+		return int(file.left), file.Err
+	}
+	file.left -= int64(count)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("read response: %w", err)
+		file.Err = err
+	}
+	return count, err
+}
+
 // ReadResponse is ReadBody for the answer to a request. What a workflow's step
 // reads this way it keeps, so it counts for the step's run as it comes in.
 func (policy Policy) ReadResponse(response *http.Response) ([]byte, bool, error) {
