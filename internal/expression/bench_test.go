@@ -15,7 +15,7 @@ func BenchmarkOrdinaryExpressions(b *testing.B) {
 		{"text", "Hello {{ $json.name }}, you have {{ $json.count }} items"},
 		{"arithmetic", "{{ $json.count * $json.price / 100 }}"},
 		{"conditional", "{{ $json.count > 2 ? $json.name.toUpperCase() : 'none' }}"},
-		{"node", "{{ $('Get User').item.json.id }}"},
+		{"node", "{{ $('Get User').first().json.id }}"},
 		{"map", "{{ $json.rows.map(row => row.n * 2).join(',') }}"},
 		{"object", "{{ { id: $json.count, name: $json.name, tags: $json.tags } }}"},
 		{"template", "{{ `${$json.name} (${$json.count})` }}"},
