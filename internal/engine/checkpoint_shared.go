@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"hash/maphash"
@@ -79,8 +80,14 @@ func dataSize(value any, most int) int {
 // visit answers in its place. The maps and lists around the data are the
 // checkpoint's own (see snapshotCheckpoint).
 func (checkpoint *Checkpoint) eachData(visit func(map[string]any) (map[string]any, error)) error {
+	return checkpoint.eachItem(visit, func(int64) {})
+}
+
+// eachItem is eachData that also says about how long the origin of each item is.
+func (checkpoint *Checkpoint) eachItem(visit func(map[string]any) (map[string]any, error), origin func(int64)) error {
 	items := func(items []workflow.Item) error {
 		for index := range items {
+			origin(runmemory.Origin(items[index].Paired))
 			data, err := visit(items[index].JSON)
 			if err != nil {
 				return err
@@ -183,6 +190,7 @@ func (checkpoint *Checkpoint) eachData(visit func(map[string]any) (map[string]an
 							return err
 						}
 						item["json"] = data
+						origin(runmemory.TextOf(item["pairedItem"]))
 					}
 				}
 			}
@@ -208,7 +216,7 @@ func (checkpoint *Checkpoint) large() bool {
 // data once.
 func (checkpoint *Checkpoint) text() int64 {
 	size, seen := int64(0), map[uintptr]struct{}{}
-	_ = checkpoint.eachData(func(data map[string]any) (map[string]any, error) {
+	_ = checkpoint.eachItem(func(data map[string]any) (map[string]any, error) {
 		address := reflect.ValueOf(data).Pointer()
 		if _, known := seen[address]; !known {
 			seen[address] = struct{}{}
@@ -216,7 +224,7 @@ func (checkpoint *Checkpoint) text() int64 {
 		}
 		size += sharedItemFrom
 		return data, nil
-	})
+	}, func(origin int64) { size += origin })
 	return size
 }
 
@@ -326,6 +334,9 @@ func marshalShared(checkpoint Checkpoint) ([]byte, error) {
 	// All at once: growing doubles it, and for a while holds both.
 	size := checkpoint.text()
 	list.text = append(make([]byte, 0, size+size/50), sharedPrefix...)
+	// An item is in several of the checkpoint's lists, and is the same reference
+	// in each: nobody changes them.
+	var references []map[string]any
 	err := checkpoint.eachData(func(data map[string]any) (map[string]any, error) {
 		if _, named := data[sharedKey]; !named && dataSize(data, sharedItemFrom) <= sharedItemFrom {
 			return data, nil
@@ -334,7 +345,10 @@ func marshalShared(checkpoint Checkpoint) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{sharedKey: place}, nil
+		if place == len(references) {
+			references = append(references, map[string]any{sharedKey: place})
+		}
+		return references[place], nil
 	})
 	if err != nil {
 		return nil, err
@@ -344,13 +358,21 @@ func marshalShared(checkpoint Checkpoint) ([]byte, error) {
 		return json.Marshal(checkpoint)
 	}
 	checkpoint.Version = checkpointVersionShared
-	rest, err := json.Marshal(checkpoint)
-	if err != nil {
+	// The rest is an object: its fields go on behind the list. They are written
+	// there at once, since for many small items they are longer than their data.
+	list.text = append(list.text, ']')
+	begins := len(list.text)
+	if err := jsonv2.MarshalWrite(list, checkpoint, json.DefaultOptionsV1()); err != nil {
 		return nil, err
 	}
-	// The rest is an object: its fields go on behind the list.
-	list.text = append(list.text, `],`...)
-	return append(list.text, rest[1:]...), nil
+	list.text[begins] = ','
+	return list.text, nil
+}
+
+// Write adds to the text, for an encoder.
+func (list *sharedList) Write(text []byte) (int, error) {
+	list.text = append(list.text, text...)
+	return len(text), nil
 }
 
 // sharedData is the list of a checkpoint that was read. A piece of data is

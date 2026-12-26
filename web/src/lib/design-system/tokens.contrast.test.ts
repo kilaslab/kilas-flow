@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { appTokenSheet } from './app-css';
 import { composite, contrast, deltaEOK } from './color';
-import { ALIAS_PAIRS, HOST_ACCENTS, PAGE_PAIRS, RUN_STATE_PAIRS, STATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
+import { ALIAS_PAIRS, HOST_ACCENTS, PAGE_PAIRS, RUN_STATE_PAIRS, STATE_PAIRS, TEMPLATE_PAIRS, TOKEN_PAIRS, type ContrastPair } from './contrast-pairs';
 import { tokenEnv, type Theme, type TokenEnv } from './css-tokens';
 
 // FEAT-p75n7j criterion 2: every token pair in contrast-pairs.ts clears its
@@ -127,6 +127,18 @@ describe('pairs the design budget found on live pages (FEAT-egm8bf AC3)', () => 
 		const env = tokenEnv(sheet, theme);
 		const rows = PAGE_PAIRS.map((pair) => measure(env, theme, pair));
 		expect(failures(rows)).toBe('');
+	});
+});
+
+describe('the parts of an expression', () => {
+	it.each(THEMES)('read in the box and in its suggestions in %s', (theme) => {
+		const env = tokenEnv(sheet, theme);
+		expect(failures(TEMPLATE_PAIRS.map((pair) => measure(env, theme, pair)))).toBe('');
+	});
+
+	it.each(THEMES.flatMap((theme) => HOST_ACCENTS.map((accent) => [theme, accent] as const)))('%s: the braces read in the box under a host accent of %s', (theme, accent) => {
+		const env = tokenEnv(sheet, theme, { '--kf-accent-src': accent });
+		expect(failures([measure(env, theme, TEMPLATE_PAIRS[0])])).toBe('');
 	});
 });
 

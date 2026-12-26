@@ -119,7 +119,8 @@ default 60% of the container's memory. Below 700 MB it is less: 256 MB of 512, 1
   how much memory it takes and names the setting, and the steps before it stay readable.
   With *Continue on error* it goes on without that data.
 - A run that would fit without the others waits for them, up to two minutes. It fails when
-  that is over, or sooner when all the large runs wait for each other. Run it again then.
+  that is over, or sooner when all the large runs wait for each other: then one that can start
+  again goes back to the queue first (see below). Run a failed one again.
   *Continue on error* does not apply to this one: a run never ends well with items missing
   because the server was busy.
   An error workflow that makes much data itself can be turned away too.
@@ -152,15 +153,19 @@ This much data, in MB, went through a single run, by the container's memory:
 | One step puts it out at once | 56 | 128 | 256 |
 | Two more steps hand it on, SQLite | 32 | 64 | 128 |
 | Two more steps hand it on, PostgreSQL | 48 | 96 | 192 |
-| Several steps of 14 MB, a Wait after each | 64 | 128 | 256 |
+| Several steps of 14 MB, a Wait after each | 48 | 128 | 256 |
 | A loop collects it, batch by batch | 56 | 128 | 256 |
+
+These are runs with a few long texts. Many small rows get much less far, above all with a Wait.
 
 Keep large files out of the items: a [file](/guides/files/) is stored on disk and does not
 count. For long lists, work in pages, and start a sub-workflow for each: it gives its memory
 back when it ends.
 
-This keeps a server alive in every case we load-tested, but it is an estimate and not a
-guarantee. It leaves out:
+This is an estimate and no guarantee: with little memory, many large runs at once can still end a
+server, on SQLite more easily than on PostgreSQL. Once it is back, unfinished runs
+carry on. Give it [more memory](/operate/deployment/#small-pods), or lower `execution.max_concurrent`.
+The estimate leaves out:
 
 - **Many small runs at once.** Only `execution.max_concurrent` bounds them.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room

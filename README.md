@@ -537,6 +537,6 @@ tickets in [`.pine/tickets/`](.pine/tickets), committed with the code.
 
 ## License
 
-[Apache-2.0](LICENSE). The editor's fonts, Atkinson Hyperlegible Next and Mono, are
-under the SIL Open Font License 1.1; a running instance serves both licence texts
+[Apache-2.0](LICENSE). The editor's fonts, Atkinson Hyperlegible Next and JetBrains Mono,
+are under the SIL Open Font License 1.1; a running instance serves both licence texts
 at `/vendor/fonts/`.

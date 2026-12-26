@@ -529,3 +529,31 @@ func TestAQueuedRunWithoutRoomGoesBackToTheQueue(t *testing.T) {
 		t.Errorf("a run that never fits is %s with %s", record.Status, record.Error)
 	}
 }
+
+// What a run asks for to save a step is what the step takes, also where its items
+// are small and say more about where they come from than they hold. Half of that
+// was asked for, and a server saved twice as many steps at once as fit.
+func TestSavingManySmallItemsAsksForWhatTheyTake(t *testing.T) {
+	setup := newLimited(t, 256*megabyte)
+	setup.fillBytes = 100
+	var checked atomic.Int64
+	setup.store.saveRows = func(ctx context.Context, rows []execution.NodeRun) error {
+		account := runmemory.From(ctx)
+		takes := int64(0)
+		for _, row := range rows {
+			if len(row.Output) > megabyte {
+				checked.Add(1)
+			}
+			takes += account.Saving(int64(len(row.Input)), int64(len(row.Output)))
+		}
+		if asked := setup.pool.Taken() - account.Data(); takes > megabyte && (asked < takes*95/100 || asked > takes*130/100) {
+			t.Errorf("%d bytes are asked for to save %s, which takes %d", asked, rows[0].NodeID, takes)
+		}
+		return nil
+	}
+	record := setup.runManual(t, setup.save(t, chainOf("Small items", "rows test.fill 12000", "same test.same", "again kilasflow.noOp", "after test.little")), `{}`)
+	if record.Status != execution.StatusSucceeded || checked.Load() < 3 {
+		t.Fatalf("the run is %s with %s, and %d large steps were looked at", record.Status, record.Error, checked.Load())
+	}
+	setup.idle(t)
+}

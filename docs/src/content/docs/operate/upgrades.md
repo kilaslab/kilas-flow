@@ -190,8 +190,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   message says which file to move.
 - [ ] **`outbound.allowed_hosts` covers every request.** If you set it, add mail servers and token
   addresses such as `oauth2.googleapis.com`.
-- [ ] **More internal addresses are refused**: `0.0.0.0/8`, and IPv6 ranges that carry an IPv4
-  address. If you need one, name its `host:port` in `outbound.allowed_private_endpoints`.
+- [ ] **More internal addresses are refused.** If a workflow needs [one of
+  them](/concepts/safety-boundaries/#outbound-http), name its `host:port` in
+  `outbound.allowed_private_endpoints`.
 - [ ] **Simple Memory is kept in the database**, up to 100,000 messages per tenant, and the oldest
   conversations go first. `ai.memory_store: memory` brings the old way back, and
   `ai.max_memory_messages_per_tenant` changes the limit.
@@ -205,10 +206,12 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Large runs have a limit.** Their data shares a part of the server's memory. A run that needs
   more than all of it fails at that step, and the message names
   [`execution.run_memory_mb`](/operate/configuration-reference/#executionrun_memory_mb). Look at loops
-  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). Raise the setting, or give
-  the container more memory.
+  that collect much data: [how much fits](/operate/limits/#runs-with-much-data). On a small server a run
+  that went through before can fail now, above all one with a Wait: such a run could end the server.
+  Raise the setting, or give the container more memory.
 - [ ] **A container below 128 MiB runs 4 workflows at once**, not 10. Set `execution.max_concurrent` for
-  another number. We recommend 256 MiB for real use: see [Small pods](/operate/deployment/#small-pods).
+  another number. We recommend 256 MiB for everyday work, and 512 MiB for many large runs at once on
+  SQLite: see [Small pods](/operate/deployment/#small-pods).
 - [ ] **Expressions have limits.** One that holds more than 128 MiB of its own, or hands back more than
   256 MiB, now fails its node, and the message says why. A server under 2 GiB allows less. Set
   [`execution.expression_memory_mb`](/operate/configuration-reference/#executionexpression_memory_mb) if a
@@ -333,7 +336,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
   `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. Put words in single quotes, because more letters are
   [tokens](/reference/expression-grammar/#format-tokens) now. The changelog has [every expression that
-  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
+  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#dates-in-expressions).
 - [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
   workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
   a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a

@@ -179,7 +179,7 @@ export function expressionBodies(text: string): string[] {
 }
 
 /** Port of the server's `closingBraces`: the index of the `}}` that ends a body. */
-function closingBraces(text: string, start: number): number {
+export function closingBraces(text: string, start: number): number {
 	let depth = 0;
 	for (let index = start; index < text.length; index++) {
 		const char = text[index];
