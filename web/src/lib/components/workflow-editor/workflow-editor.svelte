@@ -363,8 +363,8 @@
 		onDirtyChange?: (dirty: boolean) => void;
 		/** Replace the draft with the server's newer revision. */
 		onReloadConflict?: () => void;
-		/** Keep this draft and store it over the newer revision. */
-		onOverwriteConflict?: () => void;
+		/** Store the draft, as it is on the canvas now, over the newer revision. */
+		onOverwriteConflict?: (draft: WorkflowDocumentInput) => void;
 		/**
 		 * Whether a node's credential picker may make a new credential in place.
 		 * The dashboard says yes; an embedded editor keeps to what its host lists.
@@ -3384,7 +3384,7 @@
 		<div role="alert" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1 text-xs">
 			<span class="min-w-0 flex-1">{m.editor_conflict_notice()}</span>
 			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onReloadConflict?.()}>{m.workflows_reload_theirs()}</button>
-			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onOverwriteConflict?.()}>{m.editor_save_mine_anyway()}</button>
+			<button type="button" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => onOverwriteConflict?.(toWorkflowInput(draft))}>{m.editor_save_mine_anyway()}</button>
 		</div>
 	{/if}
 	<!-- One banner per failure: a conflict is explained above, and the server's

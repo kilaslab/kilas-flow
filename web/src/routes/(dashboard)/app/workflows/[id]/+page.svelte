@@ -206,8 +206,6 @@
 		openReport: () => (reportOpen = true)
 	}));
 
-	/** The draft the last save carried, kept for the overwrite answer. */
-	let pendingSave = $state<WorkflowDocumentInput | null>(null);
 	let pollingRun = 0;
 
 	/**
@@ -389,12 +387,9 @@
 		}
 	}
 
-	/** Re-sends the draft without a base revision, which is what overwriting means. */
-	async function overwriteTheirs() {
-		if (!pendingSave) return;
-		saveConflict = false;
-		saveError = null;
-		await save(pendingSave, { force: true });
+	/** Sends the draft without a base revision, which is what overwriting means. */
+	async function overwriteTheirs(draft: WorkflowDocumentInput) {
+		await save(draft, { force: true });
 	}
 
 	async function save(document: WorkflowDocumentInput, options: { force?: boolean } = {}) {
@@ -407,7 +402,6 @@
 		activationIssues = [];
 		// Like the issues, about the revision this save replaces.
 		activationError = null;
-		pendingSave = document;
 		try {
 			const response = await updateWorkflow(currentWorkflow.id, {
 				...document,
@@ -423,6 +417,8 @@
 			// save's own answer as a revision to rebuild from.
 			noteCanvasRevision(response.data);
 			currentWorkflow = response.data;
+			// What was saved is the newest: there is nothing left to reload.
+			newerRevision = null;
 			cacheWorkflow(queryClient, response.data);
 		} catch (error) {
 			saveError = message(error);
@@ -756,7 +752,7 @@
 				hostIssues={[...runIssues, ...activationIssues]}
 				onDirtyChange={(value) => (editorDirty = value)}
 				onReloadConflict={() => void reloadTheirs()}
-				onOverwriteConflict={() => void overwriteTheirs()}
+				onOverwriteConflict={(draft) => void overwriteTheirs(draft)}
 				onSave={save}
 				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
