@@ -1,16 +1,16 @@
 
-Running 12 tests using 3 workers, shard 1 of 3
+Running 12 tests using 3 workers, shard 1 of 1
 
-[1/12] [chromium] › tests/dashboard-lists.spec.ts:29:1 › the executions list pages by cursor and says what it holds
-[2/12] [chromium] › sweep/hunt.ts:160:2 › arrow-keys-many-times
-[3/12] [chromium] › sweep/hunt.ts:160:2 › variables
-[4/12] [chromium] › tests/dashboard-lists.spec.ts:45:1 › a run is opened from its row, retried, filtered by start date and deleted
-[5/12] [chromium] › tests/dashboard-lists.spec.ts:124:1 › the execution page retries on either revision, links the run it retries and deletes
-[6/12] [chromium] › tests/dashboard-lists.spec.ts:147:1 › the editor links to its own workflow's executions
-[7/12] [chromium] › tests/dashboard-lists.spec.ts:162:1 › auto-refresh keeps working while more pages exist
-[8/12] [chromium] › tests/dashboard-lists.spec.ts:185:1 › auto-refresh does not cut a list that was loaded to its end
-[9/12] [chromium] › tests/dashboard-lists.spec.ts:229:1 › auto-refresh pauses while the tab is hidden and resumes when it is shown
-[10/12] [chromium] › tests/dashboard-lists.spec.ts:261:1 › auto-refresh keeps running after a poll that finds nothing new
-[11/12] [chromium] › tests/dashboard-lists.spec.ts:286:1 › the workflows heading counts the workspace and the list header counts the search
-[12/12] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
-  12 passed (34.3s)
+[1/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-plain
+[2/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
+[3/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-click
+[4/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
+[5/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-plain
+[6/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-click
+[7/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
+[8/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
+[9/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-plain
+[10/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-click
+[11/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
+[12/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
+  12 passed (47.1s)

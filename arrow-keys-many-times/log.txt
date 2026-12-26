@@ -1,2 +1,0 @@
-ok   fifteen moves with the arrow keys: 0 did nothing
-errors: 0
