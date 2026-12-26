@@ -96,7 +96,7 @@ const (
 
 // Do is client.Do for a step that waits. It does so until the body of the answer has
 // come or was closed. The time for that may be limited, and no part of it is lost
-// waiting for a place.
+// waiting for a place, unless there is no memory left for what comes.
 func Do(client *http.Client, request *http.Request) (*http.Response, error) {
 	run := of(request.Context())
 	sent := request.ContentLength
@@ -156,7 +156,8 @@ func (body *body) Close() error {
 
 func (body *body) end() {
 	if body.done != nil {
-		body.done()
+		done := body.done
 		body.done = nil
+		done()
 	}
 }

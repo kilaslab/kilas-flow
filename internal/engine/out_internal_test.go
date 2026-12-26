@@ -353,6 +353,89 @@ func TestManyRunsThatComeBackWaitForTheirPlaces(t *testing.T) {
 	})
 }
 
+// Answers with much that come all at once are not all read at once.
+func TestManyAnswersWithMuchAreReadByAFew(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const places, each, parts = 4, 896 << 10, 28
+		slots, pool := outSlots(places, 500), runmemory.New(32*megabytes, true)
+		slots.share, slots.maxWaiting = places, 1000
+		var received, most atomic.Int64
+		var over sync.WaitGroup
+		began := time.Now()
+		for range 200 {
+			over.Go(func() {
+				place := placeFor(t, slots, "a", "list")
+				defer place.free()
+				account := pool.Account()
+				defer account.Close()
+				run := waitingRun{place, place.during(runmemory.With(t.Context(), account))}
+				done := run.Waits(0)
+				time.Sleep(max(time.Second, time.Until(began.Add(5*time.Second))))
+				for range parts {
+					time.Sleep(10 * time.Millisecond)
+					if now := received.Add(each / parts); now > most.Load() {
+						most.Store(now)
+					}
+					run.Got(each / parts)
+				}
+				done()
+				received.Add(-each)
+			})
+		}
+		over.Wait()
+		// A quarter of the memory, at twice their size, and a run for each that has a place
+		// or left it to a small one.
+		if limit := int64(32*megabytes/4/2 + 3*places*each); most.Load() > limit {
+			t.Errorf("%d KB are there at once, and %d may be", most.Load()>>10, limit>>10)
+		}
+		slots.empty(t, places)
+	})
+}
+
+// A step that ends beside another one says that nothing is left of what came, and what the
+// other one puts away is not taken off twice.
+func TestWhatAStepReceivedIsNeverLessThanNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		place := placeFor(t, outSlots(1, 10), "a", "agent")
+		ctx := place.during(t.Context())
+		awaiting.Got(ctx, 6*megabytes)
+		awaiting.Kept(ctx)
+		awaiting.Got(ctx, -6*megabytes)
+		if place.got != 0 {
+			t.Errorf("it has %d bytes", place.got)
+		}
+		place.free()
+	})
+}
+
+// Once as many go on without a place as there are places, more do only now and then.
+func TestFewGoOnWithoutAPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slots := outSlots(4, 500)
+		slots.share, slots.maxWaiting = 4, 1000
+		var working, most atomic.Int64
+		var over sync.WaitGroup
+		for range 60 {
+			over.Go(func() {
+				place := placeFor(t, slots, "a", "long")
+				defer place.free()
+				asks(place.during(t.Context()), 30*time.Second)
+				if now := working.Add(1); now > most.Load() {
+					most.Store(now)
+				}
+				time.Sleep(2 * time.Minute)
+				working.Add(-1)
+			})
+		}
+		over.Wait()
+		// 4 have places, 4 more go on soon, and then one each 15 s.
+		if most.Load() > 4+4+2*60/15+1 {
+			t.Errorf("%d runs work at once in 4 places", most.Load())
+		}
+		slots.empty(t, 4)
+	})
+}
+
 // A run whose time was up while it waited has no place. What follows waits for one.
 func TestARunWithoutAPlaceWaitsForOneAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

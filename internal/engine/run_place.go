@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,6 +48,8 @@ type runPlace struct {
 	holds, got int64
 	// aside is what counts for the run while it is out.
 	aside *runmemory.Aside
+	// budgets is the time that the run, and those within it, have left.
+	budgets []*runBudget
 }
 
 type placeState int
@@ -146,7 +149,8 @@ func (run waitingRun) Got(bytes int64) {
 	place := run.place
 	place.mu.Lock()
 	defer place.mu.Unlock()
-	place.got += bytes
+	// Another step may have ended meanwhile, for which nothing was left (see Kept).
+	place.got = max(0, place.got+bytes)
 	if place.is == out && bytes > 0 && !place.aside.Got(bytes) {
 		place.comeBack(run.ctx)
 	}
@@ -190,9 +194,11 @@ func (place *runPlace) goOut(ctx context.Context) {
 		return
 	}
 	aside.End()
-	// The place is still of use to a small run.
-	place.slots.goAway(place.tenant, place.workflow, takes <= lightWait)
-	place.is, place.service = away, true
+	// The place is still of use to a small run, as long as only a few leave theirs so:
+	// what this one receives from now on counts for nothing.
+	if place.slots.goAside(place.tenant, place.workflow, takes <= lightWait) {
+		place.is, place.service = away, true
+	}
 }
 
 // takes is what the run holds beside the data of its steps while it waits. The caller
@@ -218,9 +224,19 @@ func (place *runPlace) comeBack(ctx context.Context) {
 	}
 	if was := place.is; was == away || was == out {
 		place.is, place.arrived = coming, make(chan struct{})
+		var still []*runBudget
+		if place.service {
+			still = slices.Clone(place.budgets)
+		}
+		for _, budget := range still {
+			budget.stand()
+		}
 		place.mu.Unlock()
 		has := place.slots.comeBack(ctx, place.tenant, was == out, place.service)
 		place.mu.Lock()
+		for _, budget := range still {
+			budget.goOn()
+		}
 		if place.is = placeless; has {
 			place.is = placed
 		}

@@ -291,6 +291,22 @@ func (slots *fastSlots) outOf(tenant string) int {
 func (slots *fastSlots) goAway(tenant, workflow string, small bool) {
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
+	slots.goesAway(tenant, workflow, small)
+}
+
+// goAside is goAway for a run that could as well keep its place. It does once as many are
+// away as may be for others to begin.
+func (slots *fastSlots) goAside(tenant, workflow string, small bool) bool {
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if slots.away >= slots.maxAway {
+		return false
+	}
+	slots.goesAway(tenant, workflow, small)
+	return true
+}
+
+func (slots *fastSlots) goesAway(tenant, workflow string, small bool) {
 	if !small {
 		slots.note(workflow, true)
 	}
@@ -371,7 +387,8 @@ func (slots *fastSlots) back(waiter *fastWaiter) {
 
 const (
 	// stuckAfter is how long a run waits for its place until it goes on beside those that
-	// work. Once one had to, another does each stuckNext, for stuckFor.
+	// work. Once one had to, another does each stuckNext, for stuckFor, unless as many
+	// already work without a place as there are places.
 	stuckAfter = 15 * time.Second
 	stuckNext  = 2 * time.Second
 	stuckFor   = time.Minute
@@ -384,7 +401,10 @@ const (
 func (slots *fastSlots) unstick(waiter *fastWaiter, waited time.Duration) {
 	most := stuckAfter
 	if since := time.Since(slots.stuck); !slots.stuck.IsZero() && since < stuckFor {
-		if most = stuckNext; since < stuckNext {
+		if slots.free > -slots.maxAway/2 {
+			most = stuckNext
+		}
+		if since < most {
 			return
 		}
 	}

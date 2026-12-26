@@ -213,3 +213,26 @@ func TestErrorWorkflowsHavePlaces(t *testing.T) {
 		t.Errorf("%d error workflows work at once in 2 places", most.Load())
 	}
 }
+
+// Runs whose service answers them all at once wait for their places as they would have
+// waited in the queue, where their time does not count.
+func TestTheTimeOfRunsThatWaitForTheirPlacesDoesNotCount(t *testing.T) {
+	setup := newLimited(t, 64*megabyte)
+	setup.waitingRuns = 100
+	setup.serve(t, setup.pool, "worker")
+	setup.between = func(ctx context.Context) error { return awaiting.Pause(ctx, time.Second/2) }
+	document := chainOf("Slow", "ask test.pause", "after test.work")
+	document.Settings["executionTimeout"] = 3.0
+	slow := setup.save(t, document)
+	var runs []string
+	for range 24 {
+		runs = append(runs, setup.queue(t, slow))
+	}
+	setup.works(t, 2)
+	for _, run := range runs {
+		setup.until(t, run, func(record execution.Record) bool { return record.FinishedAt != nil })
+		if record := setup.read(t, run); record.Status != execution.StatusSucceeded {
+			t.Errorf("a run ended as %s: %s", record.Status, record.Error)
+		}
+	}
+}
