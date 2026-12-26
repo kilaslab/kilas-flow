@@ -122,6 +122,10 @@ func TestARegularExpressionIsReadAsJavaScriptReadsIt(t *testing.T) {
 		"'a😀b'.replace(/[^a-z]/gu, '_')": `"a_b"`,
 		"'a😀b'.match(/./gu)":             `["a","😀","b"]`,
 		"'café'.replace(/\\p{L}/gu, '')": `""`,
+		// A match taken apart, and a copy of one, which is a plain list.
+		"(({ index, groups: { n }, 0: all }) => [index, n, all])('ab12'.match(/b(?<n>\\d)/))": `[1,"1","b1"]`,
+		"[...'ab'.match(/b/)].index ?? 'none'":                                                `"none"`,
+		"'ab'.match(/b/).concat('c')":                                                         `["b","c"]`,
 	})
 	refuses(t, ctx, map[string]string{
 		"'ab'.replace(/a(?=b)/, '')":    "looks ahead",
@@ -209,6 +213,8 @@ func TestStatementsStayInsideAFunction(t *testing.T) {
 		"$json.list.map(x => {}).length":       `3`,
 		"$json.list.map(typeof => typeof + 1)": `[4,2,3]`,
 		"$json.list.map(new => new / 1)":       `[3,1,2]`,
+		// What an object holds under the name of a method is a field.
+		"[typeof $json.o.first, typeof $json.o.keys, typeof $json.o?.a]": `["undefined","undefined","number"]`,
 	})
 	refuses(t, ctx, map[string]string{
 		"const a = 1":    "unsupported syntax",
@@ -231,6 +237,37 @@ func TestStatementsStayInsideAFunction(t *testing.T) {
 		"new Set([$json.o]).has($json.o)":                     "whether two objects are one",
 		"typeof $json.list.map":                               "ask for the type of the value",
 		"[...$json.list.keys()]":                              "keys() needs an object",
+	})
+}
+
+// Nothing an expression does changes what other items and nodes read, by whatever
+// name it calls a function.
+func TestTheItemStaysAsItIs(t *testing.T) {
+	t.Parallel()
+	list, object := []any{3.0, 1.0, 2.0}, map[string]any{"a": 1.0}
+	ctx := expression.Context{JSON: map[string]any{"list": list, "o": object}}
+	for body, want := range map[string]string{
+		"[Object].map(o => o.assign($json.o, { b: 2 }))":            `[{"a":1,"b":2}]`,
+		"(true ? Object : 0).assign($json.o, { self: $json.o })":    `{"a":1,"self":{"a":1}}`,
+		"[DateTime.DATE_MED].map(d => [Object][0].assign(d, {}).x)": `[null]`,
+		"$json.list.sort().concat($json.list.reverse())":            `[1,2,3,2,1,3]`,
+		"[...$json.list].fill(0).concat($json.list)":                `[0,0,0,3,1,2]`,
+		"$json.o.removeField('a')":                                  `{}`,
+	} {
+		answers(t, ctx, map[string]string{body: want})
+		if left, _ := json.Marshal(ctx.JSON); string(left) != `{"list":[3,1,2],"o":{"a":1}}` {
+			t.Fatalf("%s left %s", body, left)
+		}
+	}
+}
+
+func TestTooManyNamesAreRefused(t *testing.T) {
+	t.Parallel()
+	names := "a" + strings.Repeat(", a", 1_000)
+	refuses(t, expression.Context{}, map[string]string{
+		"((" + names + ") => 1)()":     "more than 1000 parameters",
+		"(({ " + names + " }) => 1)()": "more than 1000 parameters",
+		"(() => { " + strings.Repeat("{ const a = 1 } ", 10) + "const [" + names + "] = []; })()": "more than 1000 parameters",
 	})
 }
 

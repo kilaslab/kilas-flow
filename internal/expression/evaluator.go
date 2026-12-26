@@ -56,11 +56,11 @@ type keptWork struct {
 	// pattern is the last one match() was given, compiled.
 	pattern matchPattern
 	// made is the last regular expression that was made of texts, and madeOnce
-	// whether for one match only. compiled is the last one that was matched.
-	made, compiled *pattern
-	madeOnce       bool
-	// matches are the lists that matches gave, by their first entry.
-	matches map[*any]madeMatch
+	// whether for one match only. matched is the last one that was matched, and
+	// compiled what became of it.
+	made, matched *pattern
+	madeOnce      bool
+	compiled      compiledPattern
 	// grown is the last long text that was added to (see grow).
 	grown []byte
 }
@@ -427,10 +427,8 @@ func (e *evaluator) member(expression memberNode) (any, error) {
 		}
 		return value, e.holdView(value)
 	case []any:
-		if e.kept != nil && e.kept.matches != nil {
-			if value, found := e.matchField(typed, expression.name); found {
-				return value, nil
-			}
+		if value, found, err := e.matchField(typed, expression.name); found {
+			return value, err
 		}
 	case float64:
 		if call, isCall := expression.object.(callNode); isCall && durationUnit(expression.name) != "" {
@@ -527,9 +525,9 @@ func (e *evaluator) index(expression indexNode) (any, error) {
 		}
 		return value, e.holdView(value)
 	case []any:
-		if name, ok := key.(string); ok && e.kept != nil && e.kept.matches != nil {
-			if value, found := e.matchField(typed, name); found {
-				return value, nil
+		if name, ok := key.(string); ok {
+			if value, found, err := e.matchField(typed, name); found {
+				return value, err
 			}
 		}
 	case dateValue, time.Time:

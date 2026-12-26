@@ -187,13 +187,6 @@ type matcher struct {
 }
 
 func (e *evaluator) matcher(of *pattern, text string) (*matcher, error) {
-	// Compiling it counts once in an evaluation, whoever had it done.
-	if kept := e.keep(); kept.compiled != of {
-		if err := e.charge(20 + of.parts); err != nil {
-			return nil, err
-		}
-		kept.compiled = of
-	}
 	if err := e.charge(1); err != nil {
 		return nil, err
 	}
@@ -207,14 +200,22 @@ func (e *evaluator) matcher(of *pattern, text string) (*matcher, error) {
 		// JavaScript finds a \B between the two halves of a character, flag or not.
 		return nil, errHalfCharacter
 	}
-	made := &matcher{e: e, pattern: of, text: text}
-	if of.single == nil {
-		var err error
-		if made.compiled, err = compiledPatterns.get(of); err != nil {
+	kept := e.keep()
+	if kept.matched != of {
+		// Compiling it counts whoever had it done.
+		if err := e.charge(20 + of.parts); err != nil {
 			return nil, err
 		}
+		kept.matched, kept.compiled = of, compiledPattern{}
+		if of.single == nil {
+			var err error
+			if kept.compiled, err = compiledPatterns.get(of); err != nil {
+				kept.matched = nil
+				return nil, err
+			}
+		}
 	}
-	return made, nil
+	return &matcher{e: e, pattern: of, compiled: kept.compiled, text: text}, nil
 }
 
 // halfAt is whether a position is between the two halves of a character.
@@ -381,10 +382,11 @@ func (reader *patternReader) settle() error {
 		return reader.err
 	}
 	// All the parts of a pattern can be in question at once, at every character,
-	// and each remembers where every group began and ended.
+	// and each remembers where every group began and ended. The place after the
+	// last character is one more.
 	of := reader.matcher.pattern
 	parts := times(of.parts, 1+len(of.names)/8)
-	reader.err = reader.matcher.e.charge(1 + reader.read/2 + times(reader.read, parts)/40)
+	reader.err = reader.matcher.e.charge(1 + reader.read/2 + times(reader.read+1, parts)/40)
 	reader.read = 0
 	return reader.err
 }
@@ -419,10 +421,15 @@ func (m *matcher) groups(found []int) ([]any, error) {
 	if m.pattern.lost {
 		return nil, fmt.Errorf("%s has a group inside a repeat that not every turn fills, which expressions cannot tell; put the repeat into one group", brief(m.pattern.String()))
 	}
-	if err := m.e.holdList(len(found) / 2); err != nil {
+	count := len(found) / 2
+	if err := m.e.charge(count / entryRate); err != nil {
 		return nil, err
 	}
-	list := make([]any, len(found)/2)
+	if err := m.e.holdList(count); err != nil {
+		return nil, err
+	}
+	// The place after the last is for matched.
+	list := make([]any, count, count+1)
 	for index := range list {
 		var err error
 		if list[index], err = m.group(found, index); err != nil {
@@ -449,10 +456,16 @@ func (m *matcher) position(at int) (float64, error) {
 	return float64(m.counted), nil
 }
 
-// named is the groups with a name as an object, or undefined without any.
-func (of *pattern) namedGroups(groups []any) any {
+// namedGroups is the groups with a name as an object, or undefined without any.
+func (e *evaluator) namedGroups(of *pattern, groups []any) (any, error) {
 	if !of.named {
-		return Undefined
+		return Undefined, nil
+	}
+	if err := e.charge(len(groups) / 2); err != nil {
+		return nil, err
+	}
+	if err := e.holdFields(len(groups)); err != nil {
+		return nil, err
 	}
 	named := make(map[string]any, len(groups))
 	for index, name := range of.names {
@@ -460,18 +473,29 @@ func (of *pattern) namedGroups(groups []any) any {
 			named[name] = groups[index]
 		}
 	}
-	return named
+	return named, nil
 }
 
-// madeMatch is a list that a match gave, with what it has beside its entries.
+// madeMatch is what the list of a match has beside its entries. It stands in the
+// list, one place past its end: it lasts as long as the list does, and a copy of
+// the list has none, as in JavaScript.
 type madeMatch struct {
 	pattern *pattern
 	text    string
 	at      float64
 }
 
-// matched is the list of a match. An expression that asks for its groups or its
-// index finds them by the list (see matchField).
+// matchOf is what a list has beside its entries, or nil where no match gave it.
+func matchOf(list []any) *madeMatch {
+	if len(list) == cap(list) {
+		return nil
+	}
+	made, _ := list[:len(list)+1][len(list)].(*madeMatch)
+	return made
+}
+
+// matched is the list of a match, with what an expression may ask for beside its
+// entries.
 func (m *matcher) matched(found []int) (any, error) {
 	list, err := m.groups(found)
 	if err != nil || !m.pattern.readsMatch {
@@ -481,32 +505,26 @@ func (m *matcher) matched(found []int) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	kept := m.e.keep()
-	if kept.matches == nil {
-		kept.matches = map[*any]madeMatch{}
-	}
-	kept.matches[&list[0]] = madeMatch{pattern: m.pattern, text: m.text, at: at}
-	return list, m.e.charge(5)
+	list[:len(list)+1][len(list)] = &madeMatch{pattern: m.pattern, text: m.text, at: at}
+	return list, m.e.holdText(collectionSize)
 }
 
 // matchField is `groups`, `index` or `input` of a match.
-func (e *evaluator) matchField(list []any, name string) (value any, found bool) {
-	if len(list) == 0 {
-		return nil, false
-	}
-	made, isMatch := e.kept.matches[&list[0]]
-	if !isMatch {
-		return nil, false
+func (e *evaluator) matchField(list []any, name string) (value any, found bool, err error) {
+	made := matchOf(list)
+	if made == nil {
+		return nil, false, nil
 	}
 	switch name {
 	case "groups":
-		return made.pattern.namedGroups(list), true
+		value, err = e.namedGroups(made.pattern, list)
+		return value, true, err
 	case "index":
-		return made.at, true
+		return made.at, true, nil
 	case "input":
-		return made.text, true
+		return made.text, true, nil
 	}
-	return nil, false
+	return nil, false, nil
 }
 
 // each calls visit for every match, or for the first one without the flag g.
@@ -795,7 +813,11 @@ func (e *evaluator) replacement(with any, m *matcher) (func(found []int, write f
 			}
 			args := append(groups, at, m.text)
 			if m.pattern.named {
-				args = append(args, m.pattern.namedGroups(groups))
+				named, err := e.namedGroups(m.pattern, groups)
+				if err != nil {
+					return err
+				}
+				args = append(args, named)
 			}
 			answer, err := e.replaceWith(fn, args)
 			e.live = before
@@ -846,6 +868,9 @@ func (e *evaluator) replaceWith(fn closure, args []any) (string, error) {
 func (m *matcher) fill(template string, found []int, write func(string) error) error {
 	groups := len(found)/2 - 1
 	for template != "" {
+		if err := m.e.charge(1); err != nil {
+			return err
+		}
 		at := strings.IndexByte(template, '$')
 		if at < 0 || at+1 == len(template) {
 			return write(template)
@@ -886,6 +911,9 @@ func (m *matcher) fill(template string, found []int, write func(string) error) e
 			}
 			name := template[at+2 : at+end]
 			length = end + 1
+			if err := m.e.charge(len(m.pattern.names) / entryRate); err != nil {
+				return err
+			}
 			for index, known := range m.pattern.names {
 				if index > 0 && known == name {
 					from, to, isGroup = found[2*index], found[2*index+1], true

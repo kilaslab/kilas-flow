@@ -439,18 +439,19 @@ func (e *evaluator) replaceBy(fn closure, text, search string, most int) (any, e
 		return nil, err
 	}
 	var made strings.Builder
-	begin := 0
+	begin, position := 0, 0
 	for ; most != 0; most-- {
 		found := strings.Index(text[begin:], search)
 		if found < 0 {
 			break
 		}
-		found += begin
 		if err := e.scan(found, copyRate/2); err != nil {
 			return nil, err
 		}
+		position += utf8.RuneCountInString(text[begin : begin+found])
+		found += begin
 		before := e.live
-		answer, err := e.replaceWith(fn, []any{search, float64(utf8.RuneCountInString(text[:found])), text})
+		answer, err := e.replaceWith(fn, []any{search, float64(position), text})
 		if e.live = before; err != nil {
 			return nil, err
 		}
@@ -462,7 +463,7 @@ func (e *evaluator) replaceBy(fn closure, text, search string, most int) (any, e
 		}
 		made.WriteString(text[begin:found])
 		made.WriteString(answer)
-		begin = found + len(search)
+		begin, position = found+len(search), position+utf8.RuneCountInString(search)
 	}
 	if begin == 0 {
 		return text, nil

@@ -77,7 +77,14 @@ func registerLocal() {
 			return typed, nil
 		case float64, int, int64:
 			number, _ := numberValue(typed)
-			return localNumber(number, args)
+			text, err := localNumber(number, args)
+			if err != nil {
+				return nil, err
+			}
+			if err := e.scan(len(text), convertRate/4); err != nil {
+				return nil, err
+			}
+			return text, e.holdText(len(text))
 		case dateValue, time.Time:
 			// Luxon's takes the options first.
 			date, _ := needDate(receiver, "toLocaleString")
@@ -136,6 +143,9 @@ func (e *evaluator) localJSDate(date *jsDate, args []any, want, always string) (
 	}
 	return e.localDate(date.local(), args, want, always)
 }
+
+// plainBase64 writes the other alphabet of Base64 in the usual one, on one line.
+var plainBase64 = strings.NewReplacer("-", "+", "_", "/", "\n", "", "\r", "", " ", "")
 
 func registerTextExtensions() {
 	registerE("toLocaleUpperCase", fixed(0), changeCase("toLocaleUpperCase", strings.ToUpper))
@@ -241,7 +251,7 @@ func registerTextExtensions() {
 		if err := e.holdText(len(text)); err != nil {
 			return nil, err
 		}
-		plain := strings.TrimRight(strings.NewReplacer("-", "+", "_", "/", "\n", "", "\r", "", " ", "").Replace(text), "=")
+		plain := strings.TrimRight(plainBase64.Replace(text), "=")
 		decoded, err := base64.RawStdEncoding.DecodeString(plain)
 		if err != nil || !utf8.Valid(decoded) {
 			return nil, fmt.Errorf("base64Decode() was given something that is no text in Base64")
@@ -451,12 +461,13 @@ func registerObjectExtensions() {
 		return kept, nil
 	})
 	namespaceFuncs["Object"]["assign"] = builtinFunc{bounds: arity{min: 1, max: -1}, call: func(e *evaluator, args []any) (any, error) {
-		// The parser made sure that nothing else has the first one.
-		into, ok := args[0].(map[string]any)
-		if !ok {
+		if _, ok := args[0].(map[string]any); !ok {
 			return nil, fmt.Errorf("Object.assign() needs objects")
 		}
-		for _, from := range args[1:] {
+		// The parser wants a new object for the first one, and cannot tell where the
+		// function is called by another name: whatever it is, it stays as it was.
+		into := map[string]any{}
+		for _, from := range args {
 			if err := e.copyFields(into, from); err != nil {
 				return nil, err
 			}

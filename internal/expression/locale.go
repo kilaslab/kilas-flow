@@ -136,9 +136,14 @@ func localNumber(value float64, args []any) (string, error) {
 		fraction = fraction[:len(fraction)-1]
 	}
 	if grouped {
-		for at := len(whole) - 3; at > 0; at -= 3 {
-			whole = whole[:at] + "," + whole[at:]
+		var groups strings.Builder
+		for index, digit := range whole {
+			if index > 0 && (len(whole)-index)%3 == 0 {
+				groups.WriteByte(',')
+			}
+			groups.WriteRune(digit)
 		}
+		whole = groups.String()
 	}
 	if fraction != "" {
 		whole += "." + fraction

@@ -37,6 +37,14 @@ func itemsContext(count, size int) expression.Context {
 
 func number(index int) any { return float64(index) }
 
+func namedGroups(count int) string {
+	var pattern strings.Builder
+	for index := range count {
+		fmt.Fprintf(&pattern, "(?<g%d>)", index)
+	}
+	return pattern.String()
+}
+
 func customer(index int) any {
 	return map[string]any{
 		"id": float64(index), "name": fmt.Sprintf("Customer %d", index), "url": fmt.Sprintf("https://shop.example/%d", index),
@@ -148,6 +156,10 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		{"a pattern in every row", many, "$json.rows.filter(r => /(x+x+)+y/.test($json.text)).length", steps},
 		{"a pattern with groups", many, "$json.text.replace(/(x?)(x?)(x?)(x?)(x?)(x?)(x?)(x?)(x?){900}y/g, '$1').length", steps},
 		{"a pattern for each row", many, "$json.rows.map(r => new RegExp('[а-я]{999}' + r, 'i').test('x')).length", steps},
+		{"many groups in an empty text", many, "$json.rows.map(r => $json.rows.map(s => ''.search(/" + strings.Repeat("()", 900) + "a{900}/))).length", steps},
+		{"a long pattern in every row", many, "$json.rows.map(r => $json.rows.map(s => /a{990}b{990}c{990}/.test('a'))).length", steps},
+		{"many groups by name", many, "(m => $json.rows.map(r => $json.rows.map(s => m.groups.g1)).length)(''.match(/" + namedGroups(900) + "/))", steps},
+		{"the texts of many matches", many, "$json.rows.map(r => ($json.text + r).match(/x/)).map(m => m.input.length).length", memory},
 		{"many places to replace", large("x"), "$json.text.replace(/x/g, () => 'y').length", stopped},
 		{"many places to cut", large("x"), "$json.text.split(/x/).length", stopped},
 		{"many matches", large("x"), "[...$json.text.matchAll(/(x)/g)].length", stopped},
@@ -168,6 +180,8 @@ func TestAnExpressionStopsAtItsLimits(t *testing.T) {
 		// Functions with statements.
 		{"a function with statements that calls itself", small, "(() => { const f = g => { const x = g(g); return x; }; return f(f); })()", "call each other too deep"},
 		{"blocks in blocks that call themselves", small, "(() => { const f = g => " + strings.Repeat("{ if (1) ", 200) + "{ return g(g) }" + strings.Repeat("}", 200) + "; return f(f); })()", "call each other too deep"},
+		{"many names for every row", many, "$json.rows.map(({ a" + strings.Repeat(", a", 900) + " }) => 1).length + $json.rows.map(r => $json.rows.map(({ a" + strings.Repeat(", a", 900) + " }) => 1)).length", steps},
+		{"numbers with many digits", many, "$json.rows.map(r => $json.rows.map(s => 1e308.toLocaleString())).length", stopped},
 		{"constants for every row", many, "$json.rows.map(r => { const t = $json.text + r; return t; }).length", stopped},
 		{"a hash of every row", many, "$json.rows.map(r => $json.text.hash('sha512')).length", steps},
 		{"a list for every date", many, "$json.rows.map(r => $json.rows.map(s => new Date(s).toLocaleString('en-US', { month: 'long' }))).length", steps},
@@ -242,6 +256,8 @@ func TestLargeOrdinaryExpressionsAreNotStopped(t *testing.T) {
 		{"a date for each row", customers, "$json.rows.map(r => new Date(2024, 0, r.id).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })).length", rows * 1.0},
 		{"rows spread into new ones", customers, "$json.rows.map((r, i) => ({ ...r, i, [`k${i}`]: i })).length", rows * 1.0},
 		{"a row at a time in statements", customers, "$json.rows.map(r => { const { name, id } = r; if (id % 2 === 0) { return name } return `${name}!` }).length", rows * 1.0},
+		{"where a long text has a match", some, "$json.rows.map(r => (r.note.repeat(20) + r.id).match(/n\\d/).index).length", 1_500.0},
+		{"each character with a function", expression.Context{JSON: map[string]any{"text": strings.Repeat("é", 500_000)}}, "$json.text.replaceAll('é', () => 'e').length", 500_000.0},
 		{"names without doubles", customers, "[...new Set($json.rows.map(r => r.name))].length", rows * 1.0},
 		{"few large items", bodies(30, 5<<20), "$input.all().map(i => i.json.data).filter(d => d.length > 1).length", 30.0},
 		{"large items in a list", bodies(50_000, 3_000), "$input.all().filter(i => ['a', i.json.data].includes('a')).length", 50_000.0},
@@ -401,6 +417,30 @@ func TestArrayFromTakesAFunction(t *testing.T) {
 	} {
 		if got, err := expression.Evaluate("{{ "+source+" }}", expression.Context{}); err != nil || got != want {
 			t.Errorf("%s = %v (%v), want %q", source, got, err, want)
+		}
+	}
+}
+
+// Reading an expression takes a time that follows its length.
+func TestALongExpressionIsReadInOneGo(t *testing.T) {
+	t.Parallel()
+	var object, constants strings.Builder
+	for index := range 9_000 {
+		fmt.Fprintf(&object, "a%d: 1, ", index)
+	}
+	for index := range 900 {
+		fmt.Fprintf(&constants, "const a%d = %d; ", index, index)
+	}
+	for name, body := range map[string]string{
+		"an object": "{ " + object.String() + "}",
+		"constants": "(() => { " + constants.String() + strings.Repeat("{ const x = String(1); } ", 4_000) + "return a1; })()",
+	} {
+		started := time.Now()
+		if _, err := expression.Evaluate("{{ "+body+" }}", expression.Context{}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if took := time.Since(started); took > time.Second {
+			t.Errorf("%s of %d bytes took %s", name, len(body), took)
 		}
 	}
 }

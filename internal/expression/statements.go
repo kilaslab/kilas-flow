@@ -204,11 +204,28 @@ func (e *evaluator) typeOf(operand node) (any, error) {
 	if member, ok := operand.(memberNode); ok && IsUndefined(value) {
 		// Reading a method without calling it gives nothing here, and a function
 		// in JavaScript.
-		if _, isMethod := methods[member.name]; isMethod {
+		if _, isMethod := methods[member.name]; isMethod && !e.isField(member) {
 			return nil, fmt.Errorf("typeof cannot tell whether there is a function %s(); ask for the type of the value", member.name)
 		}
 	}
 	return typeName(value), nil
+}
+
+// isField is whether a name can only be a field of what it is read of: an object
+// has none of the methods here but these, and `typeof $json.first` asks for a
+// field.
+func (e *evaluator) isField(member memberNode) bool {
+	switch member.name {
+	case "toString", "toLocaleString", "valueOf", "hasOwnProperty":
+		return false
+	}
+	owner, err := e.eval(member.object)
+	if err != nil {
+		return false
+	}
+	_, isNode := nodeReadOf(owner)
+	_, isObject := owner.(map[string]any)
+	return isObject && !isNode
 }
 
 func typeName(value any) string {
@@ -340,7 +357,7 @@ func (e *evaluator) apart(body apartNode) (value any, err error) {
 
 // bind gives the names of a binding their values.
 func (e *evaluator) bind(to *binding, value any, here *scope) error {
-	if err := e.charge(1); err != nil {
+	if err := e.charge(1 + len(here.params)/16); err != nil {
 		return err
 	}
 	var err error
@@ -414,7 +431,10 @@ func (e *evaluator) bindFields(to *binding, value any, here *scope) error {
 				err = e.holdView(part)
 			}
 		case []any:
-			part, err = readIndex(value, field.key)
+			found := false
+			if part, found, err = e.matchField(typed, field.key); !found {
+				part, err = readIndex(value, field.key)
+			}
 		default:
 			part, err = readMember(value, field.key)
 		}

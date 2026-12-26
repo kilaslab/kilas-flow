@@ -84,6 +84,18 @@ func (p *parser) listOf(value node) node {
 	return it.list
 }
 
+// maxNames is how many names of its own an expression may have in scope at a
+// place. Each one it reads is looked for among them.
+const maxNames = 1000
+
+// checkNames refuses to have that many more names in scope.
+func (p *parser) checkNames(more int) error {
+	if len(p.names)+more > maxNames {
+		return fmt.Errorf("expression has more than %d parameters and constants in one place", maxNames)
+	}
+	return nil
+}
+
 // scope puts names in scope until the function it returns is called.
 func (p *parser) scope(names ...string) func() {
 	before := len(p.names)
@@ -318,7 +330,9 @@ func (p *parser) parseObject() (node, error) {
 	for !p.accept("}") {
 		part := objectPart{}
 		key := p.peek()
-		unreadable := fmt.Errorf("expression has an unreadable object key at %q", strings.TrimSpace(p.source[key.pos:]))
+		unreadable := func() error {
+			return fmt.Errorf("expression has an unreadable object key at %q", strings.TrimSpace(p.source[key.pos:]))
+		}
 		switch {
 		case key.kind == tokenIdent, key.kind == tokenString:
 			part.key = key.text
@@ -327,7 +341,7 @@ func (p *parser) parseObject() (node, error) {
 			part.key = jsNumber(key.number)
 			p.pos++
 		case plain:
-			return nil, unreadable
+			return nil, unreadable()
 		case p.accept("..."):
 			part.spread = true
 		case p.accept("["):
@@ -340,7 +354,7 @@ func (p *parser) parseObject() (node, error) {
 			}
 			part.computed = computed
 		default:
-			return nil, unreadable
+			return nil, unreadable()
 		}
 		if !plain && key.kind == tokenIdent && (p.at(",") || p.at("}")) {
 			// `{ name }`
@@ -540,12 +554,17 @@ func (p *parser) parseFallback(of *binding) (err error) {
 // one for each parameter that is not a plain name, and is nil without any.
 func (p *parser) parseParameters() (params []string, patterns []*binding, err error) {
 	params = []string{}
+	count := 0
 	for !p.accept(")") {
 		if p.at("...") {
 			return nil, nil, fmt.Errorf("expression arrow function parameters must be names, got %q", strings.TrimSpace(p.source[p.peek().pos:]))
 		}
 		param, err := p.parseBinding()
 		if err != nil {
+			return nil, nil, err
+		}
+		count += len(param.names(nil))
+		if err := p.checkNames(count); err != nil {
 			return nil, nil, err
 		}
 		if param.name == "" || param.fallback != nil {
@@ -815,7 +834,11 @@ func (p *parser) parseDeclaration(word string) ([]node, error) {
 		} else if word == "const" || to.name == "" {
 			return nil, fmt.Errorf("expression declares %s without a value", brief(word))
 		}
-		for _, name := range to.names(nil) {
+		names := to.names(nil)
+		if err := p.checkNames(len(names)); err != nil {
+			return nil, err
+		}
+		for _, name := range names {
 			if notNames[name] {
 				return nil, fmt.Errorf("expression cannot give a value the name %s", brief(name))
 			}
