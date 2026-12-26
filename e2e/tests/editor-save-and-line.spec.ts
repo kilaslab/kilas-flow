@@ -8,10 +8,10 @@ import { createWorkflow } from '../helpers/seed';
 // what is saved, and a run that goes on is not called failed.
 
 const step = (id: string, name: string, type: string, x: number, parameters: Record<string, unknown> = {}) => ({ id, name, type: `kilasflow.${type}`, typeVersion: 1, position: { x, y: 0 }, parameters });
-const document = (parameters: Record<string, unknown> = { mode: 'runOnceForAllItems', jsCode: 'await new Promise((resolve) => setTimeout(resolve, 2500)); return items' }) => ({
+const document = () => ({
 	schemaVersion: 1,
 	name: 'Save and line',
-	nodes: [step('manual', 'Manual Trigger', 'manual', 0), step('http', 'Call API', 'httpRequest', 240, { method: 'GET', url: 'https://example.com/first' }), step('slow', 'Slow', 'jsCode', 240, parameters)],
+	nodes: [step('manual', 'Manual Trigger', 'manual', 0), step('http', 'Call API', 'httpRequest', 240, { method: 'GET', url: 'https://example.com/first' }), step('slow', 'Slow', 'jsCode', 240, { mode: 'runOnceForAllItems', jsCode: 'await new Promise((resolve) => setTimeout(resolve, 2500)); return items' })],
 	connections: [{ id: 'c1', kind: 'main', source: { nodeId: 'manual', port: 'main' }, target: { nodeId: 'slow', port: 'main' } }],
 	settings: {}
 });
@@ -42,7 +42,9 @@ test('"Save mine anyway" saves what is on the canvas now, not what was refused',
 });
 
 test('looks at a run that get no answer do not end it', async ({ page, server }) => {
-	await open(page, server.baseURL);
+	const { nodes, ...rest } = document();
+	const { id } = await createWorkflow(server.baseURL, { ...rest, nodes: nodes.filter((node) => node.id !== 'http') });
+	await page.goto(`${server.baseURL}/app/workflows/${id}`);
 	let refused = 0;
 	await page.route(/\/api\/v1\/executions\/exec_[^/?]+(\?|$)/, async (route) => {
 		refused += 1;
