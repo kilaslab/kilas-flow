@@ -119,9 +119,9 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	// for it.
 	appendsAtOnce := operation == SheetsOperationAppend && boolValue(sheetsMap(first["options"])["useAppend"])
 	if operation != SheetsOperationRead && !appendsAtOnce {
-		release, err := sheetsWriters.acquire(ctx, docID)
+		release, err := sheetsWriters.acquire(ctx, request.Execution.TenantID, docID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("node %q: other runs are writing this spreadsheet: %w", ir.Name, err)
 		}
 		defer release()
 	}

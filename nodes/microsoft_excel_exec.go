@@ -650,9 +650,9 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		if target, err = excelSheetPath(first); err != nil {
 			return nil, err
 		}
-		release, err := excelWriters.acquire(ctx, target)
+		release, err := excelWriters.acquire(ctx, request.Execution.TenantID, target)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("node %q: other runs are writing this sheet: %w", first.Name, err)
 		}
 		defer release()
 		answer, err := executor.graph.object(ctx, first, request, box, http.MethodGet, target+"/usedRange", nil, nil, "read the sheet's used range")
