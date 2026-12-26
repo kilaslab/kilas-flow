@@ -200,6 +200,9 @@ func TestValidateRejectsBadConfig(t *testing.T) {
 		"port out of range": func(c *Config) { c.Server.Port = 0 },
 		"unknown driver":    func(c *Config) { c.Database.Driver = "mongodb" },
 		"empty dsn":         func(c *Config) { c.Database.DSN = "" },
+		// Without a place no run can start, so the server could not either.
+		"no concurrent runs":       func(c *Config) { c.Execution.MaxConcurrent = 0 },
+		"negative concurrent runs": func(c *Config) { c.Execution.MaxConcurrent = -1 },
 		// A public URL that names no http(s) origin would make every
 		// own-origin check refuse the instance's own pages, silently.
 		"public url without a scheme":    func(c *Config) { c.Server.PublicURL = "flows.example.com" },

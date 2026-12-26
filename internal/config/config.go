@@ -2359,6 +2359,12 @@ func (c Config) Validate() error {
 	if c.Database.DSN == "" {
 		return fmt.Errorf("database.dsn is required")
 	}
+	// Said here, by the setting's name: the engine refuses to start with no
+	// place for a run, in words that name nothing an operator can look up.
+	if c.Execution.MaxConcurrent < 1 {
+		return fmt.Errorf("execution.max_concurrent is %d; it must be at least 1, or remove it for the default of %d",
+			c.Execution.MaxConcurrent, Default().Execution.MaxConcurrent)
+	}
 
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
 		return err
