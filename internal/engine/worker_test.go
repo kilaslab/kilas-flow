@@ -161,6 +161,6 @@ func (*idleExecutionStore) WaitCheckpointBytes(context.Context, uint) (int64, er
 	return 0, nil
 }
 
-func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, int) ([]repository.Wait, error) {
+func (*idleExecutionStore) ListExpiredWaits(context.Context, time.Time, repository.Wait, int) ([]repository.Wait, error) {
 	return nil, nil
 }

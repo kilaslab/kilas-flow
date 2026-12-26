@@ -201,6 +201,8 @@ func (service *Service) sweepLoop(ctx context.Context) {
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	// What ended while no server ran goes on at once.
+	service.sweepWaits(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -318,29 +320,69 @@ func (service *Service) clock() time.Time {
 	return time.Now()
 }
 
+// settledAtOnce is how many timers may settle their waits side by side. Many waits
+// can end in the same second, and the runs that go on need the database too.
+const settledAtOnce = 4
+
 // armWaitTimer arms the exact wake-up for one suspension. The delay is taken
 // from the deadline the wait row was written with, so the wake-up and the row
 // can never disagree about when the wait ends.
-func (service *Service) armWaitTimer(expiresAt time.Time) {
-	delay := expiresAt.Sub(service.clock())
-	if delay < 0 {
-		delay = 0
-	}
-	service.waitTimers.arm(delay, service.settleDueWaits)
+func (service *Service) armWaitTimer(wait repository.Wait) {
+	// Kept until the wait ends, so without what the run holds.
+	wait.Checkpoint, wait.ResumeOutput = nil, nil
+	delay := max(wait.ExpiresAt.Sub(service.clock()), 0)
+	service.waitTimers.arm(delay, func() { service.settleDueWait(wait) })
 }
 
-// settleDueWaits runs the sweep for one armed timer. It uses the sweep loop's
-// lifetime when there is one, so the work a process still owes is cancelled by
-// the shutdown that stops the loop; without a loop the timer carries its own
-// bounded context, which is what a single RunOnce in a test needs.
-func (service *Service) settleDueWaits() {
+// settleDueWait settles the wait of one timer, and no other: with a sweep for each,
+// a thousand waits that end together would be gone through a thousand times. It uses
+// the sweep loop's lifetime when there is one, so the work a process still owes is
+// cancelled by the shutdown that stops the loop; without a loop the timer carries its
+// own bounded context, which is what a single RunOnce in a test needs.
+func (service *Service) settleDueWait(wait repository.Wait) {
 	ctx := service.waitTimers.context()
 	if ctx == nil {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 	}
-	service.sweepWaits(ctx)
+	select {
+	case service.settling <- struct{}{}:
+		defer func() { <-service.settling }()
+	case <-ctx.Done():
+		return
+	}
+	err := panics.Catch(service.log, "settling a due wait", func() error {
+		now := service.clock().UTC()
+		if now.Before(wait.ExpiresAt) {
+			// The clock was set back meanwhile.
+			service.armWaitTimer(wait)
+			return nil
+		}
+		_, goesOn, err := service.settleOne(ctx, wait, now)
+		if goesOn {
+			service.Wake()
+		}
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		// The sweep tries it again.
+		service.log.Error("settling a due wait", "execution", wait.ExecutionID, "error", err)
+	}
+}
+
+// settleOne settles a wait past its deadline, unless it was settled meanwhile or is
+// so large that it takes its turn.
+func (service *Service) settleOne(ctx context.Context, wait repository.Wait, now time.Time) (settled, goesOn bool, err error) {
+	goesOn, err = service.settleExpired(ctx, wait, now, (*runmemory.Account).TryTake)
+	switch {
+	case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound):
+		return false, false, nil
+	case errors.Is(err, runmemory.ErrBusy):
+		service.settleInTurn(wait)
+		return false, false, nil
+	}
+	return err == nil, goesOn, err
 }
 
 // sweepWaits is SweepWaits on a goroutine of the service's own, where nobody
@@ -363,34 +405,39 @@ func (service *Service) sweepWaits(ctx context.Context) {
 // moves on rather than failing an execution twice.
 func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	now := service.clock().UTC()
-	waits, err := service.executions.ListExpiredWaits(ctx, now, 0)
-	if err != nil {
-		return 0, fmt.Errorf("list expired waits: %w", err)
-	}
 	settled := 0
 	requeued := false
 	// One wait the database cannot read must not keep the others, of other
 	// tenants too, from going on. A database that answers nothing ends it.
 	var failed error
-	failing := func(err error) bool {
-		failed = errors.Join(failed, err)
-		_, down := service.executions.ListExpiredWaits(ctx, now, 1)
-		return down != nil
-	}
+	var last repository.Wait
 sweep:
-	for _, wait := range waits {
-		goesOn, err := service.settleExpired(ctx, wait, now, (*runmemory.Account).TryTake)
-		switch {
-		case errors.Is(err, repository.ErrWaitConsumed) || errors.Is(err, repository.ErrWaitNotFound):
-		case errors.Is(err, runmemory.ErrBusy):
-			service.settleInTurn(wait)
-		case err != nil:
-			if failing(err) {
-				break sweep
+	for {
+		waits, err := service.executions.ListExpiredWaits(ctx, now, last, sweptAtOnce)
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("list expired waits: %w", err))
+			break
+		}
+		for _, wait := range waits {
+			last = wait
+			ended, goesOn, err := service.settleOne(ctx, wait, now)
+			if err != nil {
+				failed = errors.Join(failed, err)
+				if _, down := service.executions.ListExpiredWaits(ctx, now, repository.Wait{}, 1); down != nil {
+					break sweep
+				}
 			}
-		default:
-			settled++
+			if ended {
+				settled++
+			}
 			requeued = requeued || goesOn
+		}
+		if len(waits) < sweptAtOnce {
+			break
+		}
+		if requeued {
+			// They need not wait for the rest.
+			service.Wake()
 		}
 	}
 	if requeued {
@@ -398,6 +445,9 @@ sweep:
 	}
 	return settled, failed
 }
+
+// sweptAtOnce is how many waits a sweep lists at a time.
+const sweptAtOnce = 100
 
 // settleInTurn settles a wait so large that its checkpoint cannot be read beside the
 // large runs of now: it takes its turn with them. The other waits do not wait for it,
@@ -884,7 +934,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	// for it: waiting for the periodic sweep instead made a two-second pause
 	// cost up to a minute and made every webhook whose workflow waits answer
 	// 504 before the wait ever ended.
-	service.armWaitTimer(wait.ExpiresAt)
+	service.armWaitTimer(wait)
 	data, _ := json.Marshal(map[string]any{
 		"nodeId":    wait.NodeID,
 		"mode":      wait.Mode,
