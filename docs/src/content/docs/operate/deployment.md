@@ -172,12 +172,17 @@ in the kubelet's configuration (1.32 and later) only the script ends.
 | Memory limit | What fits |
 | --- | --- |
 | 256 MiB | Everyday workflows, Code steps included. The size we recommend for real use. |
-| 128 MiB | Light loads. Many large runs with Code steps at once can still end a script. |
+| 128 MiB | Small workflows, Code steps included. Many large runs at once can end a script or the server. |
 | 96 MiB | Small workflows without Code steps. The server logs a warning. |
 | 64 MiB | The same, without Hash password and Verify password. Larger runs can end the server. |
 
 On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod, unless
 `singleProcessOOMKill` is on. See [Memory](#memory).
+
+If you must run large workflows in 128 MiB, set
+[`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) to 1.
+They then finish one after the other, and sooner than side by side. But a run that waits for
+a slow service holds up all others.
 
 A start with these values for Kubernetes, as part of the container's entry:
 
