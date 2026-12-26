@@ -216,7 +216,8 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 		run() {
 			// No default timeout: a run resolves at its terminal state, which
 			// is however long the workflow takes. The frame always replies.
-			return frame.sendCommand<RunResult>('run', {}, options.commandTimeoutMs);
+			// Zero says so: undefined would mean the default of the others.
+			return frame.sendCommand<RunResult>('run', {}, options.commandTimeoutMs ?? 0);
 		},
 		focusNode(nodeId: string) {
 			return frame.sendCommand<FocusResult>('focusNode', { nodeId });
