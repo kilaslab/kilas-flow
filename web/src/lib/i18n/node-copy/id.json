@@ -326,7 +326,7 @@
 		"Batch size": "Isi per kelompok",
 		"How many items each iteration receives.": "Berapa item yang diterima tiap putaran.",
 		"Maximum iterations": "Maksimal putaran",
-		"Fails the execution rather than looping forever. A truncated loop that reported success would be worse.": "Otomasinya gagal kalau melewati batas ini, supaya tidak berputar terus.",
+		"A list with more batches than this fails the run. Lower it to stop a list that is longer than you expect.": "Otomasinya gagal kalau daftarnya punya kelompok lebih banyak dari ini. Kecilkan untuk menghentikan daftar yang lebih panjang dari perkiraan.",
 		"Manual Trigger": "Jalankan manual",
 		"Starts the workflow when you run it by hand.": "Memulai otomasi saat Anda menjalankannya sendiri.",
 		"Merge": "Gabungkan",
