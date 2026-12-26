@@ -214,9 +214,9 @@ func TestARunWhoseTraceAloneIsRefusedEnds(t *testing.T) {
 			acts.Add(1)
 			time.Sleep(200 * time.Millisecond) // The first step is stored by now.
 			store.full.Store(true)
-			store.away.Store(true)
 			ended = time.Now()
-			time.AfterFunc(3*time.Second, func() { store.away.Store(false) })
+			time.AfterFunc(500*time.Millisecond, func() { store.away.Store(true) })
+			time.AfterFunc(3500*time.Millisecond, func() { store.away.Store(false) })
 			return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
 		})
 		id := site.queueActing(t)
@@ -229,7 +229,8 @@ func TestARunWhoseTraceAloneIsRefusedEnds(t *testing.T) {
 		if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), "execution.persist_failed") {
 			t.Errorf("the run is %q %s, want it failed because it could not be stored", record.Status, record.Error)
 		}
-		if took := time.Since(ended); took < 4*time.Second {
+		// The first try after the outage comes after 5s, and the next one 2s later.
+		if took := time.Since(ended); took < 6*time.Second {
 			t.Errorf("it ended after %s, want the outage of 3s not counted", took)
 		}
 		if acts.Load() != 1 {
