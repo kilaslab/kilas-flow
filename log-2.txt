@@ -1,0 +1,239 @@
+
+Running 108 tests using 3 workers, shard 2 of 5
+
+[1/108] [chromium] › tests/dashboard-styled-controls.spec.ts:139:1 › the executions filters are styled selects a keyboard drives, and the URL follows
+[2/108] [chromium] › tests/dashboard-styled-controls.spec.ts:189:1 › a workflow's Executions status filter is a styled select a keyboard drives
+[3/108] [chromium] › tests/dashboard-styled-controls.spec.ts:209:1 › the n8n import dialog opens its file picker from the keyboard and maps a called workflow by keyboard
+[4/108] [chromium] › tests/dashboard-styled-controls.spec.ts:258:1 › the CSV import opens its file picker from the keyboard
+[5/108] [chromium] › tests/dashboard-styled-controls.spec.ts:281:1 › the datastore list right-aligns its column counts in tabular figures
+[6/108] [chromium] › tests/dashboard-styled-controls.spec.ts:293:1 › the data table grid's row form, filter and column dialog are styled selects
+[7/108] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+[8/108] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[9/108] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[10/108] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[11/108] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[12/108] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[13/108] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[14/108] [chromium] › tests/datastore-grid.spec.ts:237:1 › more than a hundred rows are deleted in one go
+[15/108] [chromium] › tests/datastore-grid.spec.ts:253:1 › a value that does not fit waits in its cell when another one is opened
+[16/108] [chromium] › tests/datastore-pg.spec.ts:37:1 › the datastore path holds on postgres: create, verbatim columns, node writes, CSV round trip
+[17/108] [chromium] › tests/datastore-pg.spec.ts:133:1 › a second tenant reads nothing on postgres (404, indistinguishable)
+[18/108] [chromium] › tests/datastore-pg.spec.ts:203:1 › rename-table holds on postgres via API and node
+[19/108] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
+[20/108] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
+[21/108] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
+[22/108] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[23/108] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
+[24/108] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
+[25/108] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
+[26/108] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[27/108] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
+[28/108] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[29/108] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
+[30/108] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[31/108] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[32/108] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
+[33/108] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[34/108] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[35/108] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[36/108] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[37/108] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[38/108] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[39/108] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[40/108] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[41/108] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[42/108] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[43/108] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[44/108] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[45/108] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[46/108] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[47/108] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[48/108] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[49/108] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[50/108] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[51/108] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[52/108] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[53/108] [chromium] › tests/editor-placement-picker.spec.ts:143:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[54/108] [chromium] › tests/editor-placement-picker.spec.ts:162:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[55/108] [chromium] › tests/editor-placement-picker.spec.ts:182:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[56/108] [chromium] › tests/editor-placement-picker.spec.ts:233:1 › the API and the CLI serve the same aliases the picker searches
+[57/108] [chromium] › tests/editor-placement-picker.spec.ts:246:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[58/108] [chromium] › tests/editor-placement-picker.spec.ts:279:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[59/108] [chromium] › tests/editor-save-and-line.spec.ts:29:1 › "Save mine anyway" saves what is on the canvas now, not what was refused
+[60/108] [chromium] › tests/editor-save-and-line.spec.ts:44:1 › looks at a run that get no answer do not end it
+[61/108] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
+[62/108] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[63/108] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
+[64/108] [chromium] › tests/embed-branding.spec.ts:54:1 › one host accent recolours every accent use inside the embed shell
+[65/108] [chromium] › tests/embed-chat.spec.ts:40:1 › the embedded chat answers a question a run asks, with a token the host refreshed meanwhile
+[66/108] [chromium] › tests/embed-chat.spec.ts:84:1 › an answer after the limit of its question starts a new run, and the host hears of no failure
+[67/108] [chromium] › tests/embed-chat.spec.ts:104:1 › Reset session tells the host that the waiting run ended
+[68/108] [chromium] › tests/embed-chat.spec.ts:118:1 › with no actor in the session the question is refused, and the chat says what the host has to do
+[69/108] [chromium] › tests/embed-executions.spec.ts:55:1 › the embedded run list opens a read-only trace and tells the host which run
+[70/108] [chromium] › tests/embed-executions.spec.ts:123:1 › ?execution= opens one run directly, and another workflow's run is refused by name
+[71/108] [chromium] › tests/embed-executions.spec.ts:149:1 › the run list follows the session locale
+[72/108] [chromium] › tests/embed-executions.spec.ts:171:1 › on a phone, a run's start time stays clear of its duration
+[73/108] [chromium] › tests/embed-quickstart.spec.ts:74:1 › the embed quickstart works as written: a workflow is saved and run in the editor a host on another origin embeds
+[74/108] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[75/108] [chromium] › tests/embed-theme.spec.ts:46:1 › a light theme, serif font and square corners reach the shell, the canvas and portalled dialogs
+[76/108] [chromium] › tests/embed-theme.spec.ts:81:1 › system follows the viewer, and an omitted theme keeps the dark default
+[77/108] [chromium] › tests/embed-theme.spec.ts:97:1 › a stored theme choice reaches an embed with no theme and never overrides a host that named one
+[78/108] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
+[79/108] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
+[80/108] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
+[81/108] [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent
+[82/108] [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified
+[83/108] [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported
+[84/108] [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing
+[85/108] [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres
+[86/108] [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK
+[87/108] [chromium] › tests/epic-machinery.spec.ts:52:1 › no-Node predicate: names are compared as whole basenames, not substrings
+[88/108] [chromium] › tests/epic-machinery.spec.ts:66:1 › no-Node predicate: a container whose comm is a thread name is still flagged from its args
+[89/108] [chromium] › tests/epic-machinery.spec.ts:98:1 › no-Node predicate: a node process whose comm is a full path is flagged (robustness: comm is not always a basename)
+[90/108] [chromium] › tests/epic-machinery.spec.ts:112:1 › no-Node predicate: a node process reached through a shell child is flagged
+[91/108] [chromium] › tests/epic-machinery.spec.ts:130:1 › no-Node predicate: an unrelated node process outside the server subtree is ignored
+[92/108] [chromium] › tests/epic-machinery.spec.ts:146:1 › no-Node predicate: no resolved server pid is reported, never silently clean
+[93/108] [chromium] › tests/epic-machinery.spec.ts:155:1 › no-Node predicate: the process table parser reads pid, ppid and comm rows only
+[94/108] [chromium] › tests/epic-machinery.spec.ts:168:1 › docker top parsing: Docker Desktop and Linux table shapes
+[95/108] [chromium] › tests/epic-machinery.spec.ts:196:1 › container verdict: a stack containing a node process fails naming the container
+[96/108] [chromium] › tests/epic-machinery.spec.ts:238:1 › classification: an activation 502 with an unhealthy re-probe is unavailable and with a healthy re-probe is failed
+[97/108] [chromium] › tests/epic-machinery.spec.ts:271:1 › classification: image pull errors
+[98/108] [chromium] › tests/epic-machinery.spec.ts:290:1 › classification: npm errors
+[99/108] [chromium] › tests/epic-machinery.spec.ts:302:1 › redaction: bot token, api keys, webhook routes and bearer values never reach a report
+[100/108] [chromium] › tests/epic-machinery.spec.ts:315:1 › report: exit code is 0 all passed, 1 any failed or a missing record, 2 only unavailable
+[101/108] [chromium] › tests/epic-machinery.spec.ts:348:1 › report: a skipped proof carries its reason and recovery command in the markdown
+[102/108] [chromium] › tests/epic-machinery.spec.ts:378:1 › corpus: names match the Go loader and join baseline.json rows
+[103/108] [chromium] › tests/epic-machinery.spec.ts:417:1 › capstone config: the image default is a published coordinate and the credential gates name what is missing
+[104/108] [chromium] › tests/epic-machinery.spec.ts:479:1 › docs coverage: the operator page names exactly the capstone knobs the suite reads
+[105/108] [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths
+[106/108] [chromium] › tests/epic-machinery.spec.ts:578:1 › capstone config: sides, tunnel, model base and Telegram inbound default and parse
+[107/108] [chromium] › tests/epic-machinery.spec.ts:603:1 › tunnel: the quick-tunnel address is read out of cloudflared output, nothing else is
+[108/108] [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity
+[109/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:77:2 › epic acceptance › proof 1 — a Telegram bot answers through an AI agent (retry #1)
+[110/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:85:2 › epic acceptance › proof 2 — the WAHA chatting template serves two tenants, HMAC-verified (retry #1)
+[111/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:98:2 › epic acceptance › proof 3 — a datastore is created, edited, workflow-written and n8n-imported (retry #1)
+[112/108] (retries) [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths (retry #1)
+[113/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:103:2 › epic acceptance › proof 3 — a second tenant reads nothing (retry #1)
+  1) [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths 
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-registry-U5Jlv2
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-26T14_58_09_798Z-debug-0.log
+
+
+    Error Context: test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-registry-K5jWCA
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-26T14_58_10_622Z-debug-0.log
+
+
+    Error Context: test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-machinery-registry-mo-79620-y-and-resolves-all-subpaths-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[114/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:108:2 › epic acceptance › proof 3 — the datastore path holds on postgres (retry #1)
+[115/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK (retry #1)
+  2) [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK 
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-external-XJrwze
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-26T14_58_08_934Z-debug-0.log
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Command failed: npm pack /home/runner/work/kilas-flow/kilas-flow/sdk --pack-destination /tmp/epic-external-pFhXWJ
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    npm warn Unknown env config "verify-deps-before-run". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+    sh: 1: tsc: not found
+    npm error code 127
+    npm error path /home/runner/work/kilas-flow/kilas-flow/sdk
+    npm error command failed
+    npm error command sh -c npm run build
+    npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-26T14_58_11_425Z-debug-0.log
+
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/epic-acceptance-epic-accep-0a6c0-Flow-through-the-packed-SDK-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[116/108] (retries) [chromium] › tests/epic-acceptance.spec.ts:127:2 › epic acceptance › report — versions, catalogue and corpus fidelity (retry #1)
+  2 failed
+    [chromium] › tests/epic-acceptance.spec.ts:119:2 › epic acceptance › proof 4 — an external app with no checkout drives KilasFlow through the packed SDK 
+    [chromium] › tests/epic-machinery.spec.ts:497:1 › registry mode: the scratch project installs from a fake registry and resolves all subpaths 
+  6 skipped
+  1 did not run
+  99 passed (1.3m)

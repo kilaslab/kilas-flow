@@ -1,16 +1,114 @@
 
-Running 12 tests using 3 workers, shard 1 of 1
+Running 109 tests using 3 workers, shard 1 of 5
 
-[1/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[2/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[3/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-click
-[4/12] [chromium] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-[5/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[6/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-click
-[7/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[8/12] [firefox] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-[9/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-plain
-[10/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-click
-[11/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run
-[12/12] [webkit] › sweep/hunt.ts:160:2 › escape-then-n-refused-run-click
-  12 passed (47.1s)
+[1/109] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[2/109] [chromium] › tests/accessibility.spec.ts:184:1 › the owner setup and the sign-in page have no serious accessibility problem that axe can see
+[3/109] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[4/109] [chromium] › tests/accessibility.spec.ts:215:1 › a workflow is read, connected and left with the keyboard alone
+[5/109] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
+[6/109] [chromium] › tests/activation-switch.spec.ts:39:1 › two switches pressed one after the other both take
+[7/109] [chromium] › tests/agent-key.spec.ts:12:1 › a key for an AI agent is made in Settings, with the command to connect it
+[8/109] [chromium] › tests/agent-key.spec.ts:84:1 › a server that asks nobody to sign in offers to connect no agent
+[9/109] [chromium] › tests/agent-tool.spec.ts:10:1 › a specialist has inputs of its own, and its calls are nested in the run’s logs
+[10/109] [chromium] › tests/ai-agent-ollama.spec.ts:360:1 › an agent calls a tool the local model chose, and streams the reply
+[11/109] [chromium] › tests/ai-agent-ollama.spec.ts:400:1 › memory persists within one session across executions and isolates another
+[12/109] [chromium] › tests/ai-agent-ollama.spec.ts:445:1 › a chain makes one model call per incoming item
+[13/109] [chromium] › tests/ai-agent-ollama.spec.ts:498:1 › a failing tool leaves a terminal execution with a tool-failed diagnostic
+[14/109] [chromium] › tests/ai-agent-ollama.spec.ts:523:1 › a sub-node wired to the wrong port kind is refused at run time
+[15/109] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
+[16/109] [chromium] › tests/ai-agent-ollama.spec.ts:556:1 › an agent with no language model names the missing port
+[17/109] [chromium] › tests/api-endpoint-docs.spec.ts:17:1 › a published reference renders under its sandbox
+[18/109] [chromium] › tests/api-endpoint-docs.spec.ts:54:1 › the published document is the one callers meet
+[19/109] [chromium] › tests/api-endpoint-docs.spec.ts:74:1 › an unpublished reference is any unknown path
+[20/109] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
+[21/109] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[22/109] [chromium] › tests/brand-error-state.spec.ts:46:1 › a Gmail node looks failed only when it failed, on the editor canvas and on the replay
+[23/109] [chromium] › tests/brand-error-state.spec.ts:89:1 › an invalid Gmail node shows its mark and says why, before a run and beside the badge of one
+[24/109] [chromium] › tests/brand-marks.spec.ts:8:1 › brand nodes draw their logos on the canvas and in the picker, generic nodes keep a large glyph
+[25/109] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[26/109] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[27/109] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[28/109] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[29/109] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[30/109] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
+[31/109] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[32/109] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
+[33/109] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[34/109] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[35/109] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[36/109] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[37/109] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[38/109] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
+[39/109] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
+[40/109] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
+[41/109] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
+[42/109] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
+[43/109] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Home pressed while the canvas zooms ends on the first step, in sight
+[44/109] [chromium] › tests/canvas-every-node.spec.ts:125:1 › a pan that the wheel cuts short does not bring the focus back later
+[45/109] [chromium] › tests/canvas-every-node.spec.ts:149:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
+[46/109] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 360 px wide the toolbar of a step is whole
+[47/109] [chromium] › tests/canvas-every-node.spec.ts:167:2 › on a phone 390 px wide the toolbar of a step is whole
+[48/109] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
+[49/109] [chromium] › tests/canvas-every-node.spec.ts:230:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
+[50/109] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[51/109] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[52/109] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[53/109] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[54/109] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[55/109] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[56/109] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[57/109] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[58/109] [chromium] › tests/canvas-hands-on.spec.ts:264:1 › arrow keys move the steps in a selection box for good, and an emptied name keeps the old one
+[59/109] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[60/109] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
+[61/109] [chromium] › tests/code-editor.spec.ts:35:1 › a Go body pasted into the Code node keeps its lines, takes Enter, compiles and runs
+[62/109] [chromium] › tests/code-editor.spec.ts:84:1 › workflow JSON pasted into a code editor is code, not nodes for the canvas
+[63/109] [chromium] › tests/code-editor.spec.ts:110:1 › moving between two nodes whose code fields share a key never carries one node's code or undo into the other
+[64/109] [chromium] › tests/code-placeholder-suggestion.spec.ts:10:1 › an imported Python Code node shows the importer's suggestion in its panel
+[65/109] [chromium] › tests/coding-agent.spec.ts:28:2 › switched on › the fields follow the permission and the agent
+[66/109] [chromium] › tests/coding-agent.spec.ts:49:2 › switched on › a run shows the answer, the files and what the agent did
+[67/109] [chromium] › tests/coding-agent.spec.ts:65:2 › switched on › a chat talks to it, one conversation per session
+[68/109] [chromium] › tests/coding-agent.spec.ts:104:2 › switched on › what is connected to it reaches the agent, and its tool calls are logged
+[69/109] [chromium] › tests/coding-agent.spec.ts:139:1 › a server that never switched it on does not offer it and refuses a run
+[70/109] [chromium] › tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
+[71/109] [chromium] › tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
+[72/109] [chromium] › tests/connected-apps.spec.ts:117:1 › an app connects with a sign-in, and Settings disconnects it
+[73/109] [chromium] › tests/connected-apps.spec.ts:129:1 › a page that was shown to another account sends no answer
+[74/109] [chromium] › tests/connected-apps.spec.ts:163:1 › an app of before can be disconnected after signing in was turned off
+[75/109] [chromium] › tests/control-shortcuts.spec.ts:19:1 › toolbar and canvas controls show their shortcut and carry it for assistive tech
+[76/109] [chromium] › tests/credential-form.spec.ts:41:1 › the credential form renders selects, number inputs and switches
+[77/109] [chromium] › tests/credential-form.spec.ts:104:1 › HTTP Custom Auth JSON is a readable editor that refuses invalid JSON
+[78/109] [chromium] › tests/credential-form.spec.ts:145:1 › a refusal sits under its field, names it by its label, and goes when the field is edited
+[79/109] [chromium] › tests/credential-form.spec.ts:208:1 › the JWT form shows the key fields of the chosen key type only
+[80/109] [chromium] › tests/credential-form.spec.ts:231:1 › a stored value outside the options survives an edit
+[81/109] [chromium] › tests/credential-picker-names.spec.ts:8:1 › the credential picker tells same-name credentials apart and keeps long names inside the panel
+[82/109] [chromium] › tests/dashboard-lists.spec.ts:29:1 › the executions list pages by cursor and says what it holds
+[83/109] [chromium] › tests/dashboard-lists.spec.ts:45:1 › a run is opened from its row, retried, filtered by start date and deleted
+[84/109] [chromium] › tests/dashboard-lists.spec.ts:124:1 › the execution page retries on either revision, links the run it retries and deletes
+[85/109] [chromium] › tests/dashboard-lists.spec.ts:147:1 › the editor links to its own workflow's executions
+[86/109] [chromium] › tests/dashboard-lists.spec.ts:162:1 › auto-refresh keeps working while more pages exist
+[87/109] [chromium] › tests/dashboard-lists.spec.ts:185:1 › auto-refresh does not cut a list that was loaded to its end
+[88/109] [chromium] › tests/dashboard-lists.spec.ts:229:1 › auto-refresh pauses while the tab is hidden and resumes when it is shown
+[89/109] [chromium] › tests/dashboard-lists.spec.ts:261:1 › auto-refresh keeps running after a poll that finds nothing new
+[90/109] [chromium] › tests/dashboard-lists.spec.ts:286:1 › the workflows heading counts the workspace and the list header counts the search
+[91/109] [chromium] › tests/dashboard-lists.spec.ts:310:1 › an empty workspace offers the bundled samples and opens the one that is used
+[92/109] [chromium] › tests/dashboard-lists.spec.ts:333:1 › the import dialog fetches an n8n export from a URL
+[93/109] [chromium] › tests/dashboard-lists.spec.ts:364:1 › the Help menu links the documentation, shows what is new and names the running version
+[94/109] [chromium] › tests/dashboard-lists.spec.ts:386:1 › the schedule form puts each refusal under its field and clears it on edit
+[95/109] [chromium] › tests/dashboard-lists.spec.ts:448:1 › the schedule form searches activated workflows and previews the cron in its zone
+[96/109] [chromium] › tests/dashboard-lists.spec.ts:518:1 › the Overview leads an empty workspace to its first workflow and counts a used one
+[97/109] [chromium] › tests/dashboard-lists.spec.ts:552:1 › the theme choice applies at once and is already there on the next load
+[98/109] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist offers the way back instead of a retry
+[99/109] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /app/workflows/wf_doesnotexist/executions offers the way back instead of a retry
+[100/109] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /executions/exec_doesnotexist offers the way back instead of a retry
+[101/109] [chromium] › tests/dashboard-lists.spec.ts:609:2 › /datastores/ds_doesnotexist offers the way back instead of a retry
+[102/109] [chromium] › tests/dashboard-lists.spec.ts:619:1 › a workflow renamed and switched on in the list opens as it is now
+[103/109] [chromium] › tests/dashboard-smooth.spec.ts:15:1 › a one-time key is copied from a dialog that keeps its buttons, and a long value keeps the page in the window
+[104/109] [chromium] › tests/dashboard-smooth.spec.ts:34:1 › the executions list keeps its rows while it reads, and comes back by itself after the server was away
+[105/109] [chromium] › tests/dashboard-smooth.spec.ts:73:1 › back from a run lands on the same rows, at the same place
+[106/109] [chromium] › tests/dashboard-smooth.spec.ts:95:1 › a run opens with its workflow as the title and its whole canvas in the window
+[107/109] [chromium] › tests/dashboard-smooth.spec.ts:110:1 › a workflow is switched on in place, with a word and with focus kept
+[108/109] [chromium] › tests/dashboard-smooth.spec.ts:129:2 › in Jakarta, in Indonesian › dates and the list summary are Indonesian, and a new schedule starts in the reader’s zone
+[109/109] [chromium] › tests/dashboard-styled-controls.spec.ts:66:1 › the workflow list filters are styled selects a keyboard drives, and the URL follows
+  4 skipped
+  105 passed (3.0m)

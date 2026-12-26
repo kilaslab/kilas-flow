@@ -1,4 +1,0 @@
-ok   n opens the picker
-ok   n opens the picker
-ok   n opens the picker
-errors: 0

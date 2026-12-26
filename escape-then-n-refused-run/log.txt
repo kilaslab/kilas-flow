@@ -1,6 +1,0 @@
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2b2d7-dcd9-7d44-a1a3-7b5bbf37ad41/run
-   ERR error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-ok   n opens the picker
-ok   n opens the picker
-ok   n opens the picker
-errors: 2

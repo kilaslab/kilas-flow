@@ -1,0 +1,301 @@
+
+Running 113 tests using 3 workers, shard 4 of 5
+
+[1/113] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › ai-agent matches its live-n8n export
+[2/113] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › http-stub matches its live-n8n export
+[3/113] [chromium] › tests/library-import.spec.ts:340:3 › live n8n library exports (env-gated) › unsupported-node matches its live-n8n export
+[4/113] [chromium] › tests/live-backend-api.spec.ts:114:1 › a workflow authored over REST answers as a JSON API
+[5/113] [chromium] › tests/live-backend-api.spec.ts:168:1 › four REST-shaped CRUD endpoints over one datastore share their rows
+[6/113] [chromium] › tests/live-backend-api.spec.ts:318:1 › the builder lifecycle: conflict, versions, restore, publish, delete, paging
+[7/113] [chromium] › tests/live-backend-api.spec.ts:408:1 › a workflow is published, called and withdrawn as a tool
+[8/113] [chromium] › tests/live-backend-api.spec.ts:470:1 › the event subscriptions follow the active workflows
+[9/113] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
+[10/113] [chromium] › tests/live-backend-datastore.spec.ts:185:1 › a workflow node writes and reads the same rows the REST surface serves
+[11/113] [chromium] › tests/live-backend-datastore.spec.ts:245:1 › a workflow reaches an external postgres through its credential
+[12/113] [chromium] › tests/live-backend-http-auth.spec.ts:48:1 › query auth reaches the API key in the query string
+[13/113] [chromium] › tests/live-backend-http-auth.spec.ts:72:1 › custom auth sends every header and query parameter in its template
+[14/113] [chromium] › tests/live-backend-queue.spec.ts:52:1 › a manual run queues, executes, feeds events, and pages
+[15/113] [chromium] › tests/live-backend-queue.spec.ts:103:1 › a parked execution accepts a cancellation and reports it on the feed
+[16/113] [chromium] › tests/live-backend-queue.spec.ts:136:1 › an activated schedule fires on the scheduler tick, and the schedule rows are manageable over REST
+[17/113] [chromium] › tests/live-backend-queue.spec.ts:191:1 › a timed wait resumes by itself once its interval elapses
+[18/113] [chromium] › tests/live-backend-webhook.spec.ts:68:1 › an endpoint that cannot route is refused at activation, and deactivation unbinds it
+[19/113] [chromium] › tests/live-backend-webhook.spec.ts:109:1 › jwtAuth verifies deliveries from its credential and refuses every other caller
+[20/113] [chromium] › tests/live-backend-webhook.spec.ts:202:1 › basic auth refuses a nameless caller and admits the credential holder
+[21/113] [chromium] › tests/live-backend-webhook.spec.ts:228:1 › header auth refuses a wrong key and admits the configured one
+[22/113] [chromium] › tests/live-backend-webhook.spec.ts:247:1 › response modes answer the caller immediately, from the last node, or from Respond
+[23/113] [chromium] › tests/live-backend-webhook.spec.ts:323:1 › a repeated delivery with the same identifier runs the workflow once
+[24/113] [chromium] › tests/live-backend-webhook.spec.ts:373:1 › routing answers the bound method, the CORS preflight, and the body ceiling
+[25/113] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[26/113] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[27/113] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[28/113] [chromium] › tests/model-selector.spec.ts:9:1 › each item is answered by the model its rule names
+[29/113] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
+[30/113] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
+[31/113] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
+[32/113] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
+[33/113] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
+[34/113] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
+[35/113] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[36/113] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+[37/113] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[38/113] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[39/113] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[40/113] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[41/113] [chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
+[chromium] › tests/n8n-compare.spec.ts:193:1 › the executable-node matrix names every live catalogue entry in exactly one tier
+n8n-compare matrix: 174 catalogue entries (60 stub-executed, 69 editor-validated, 0 live-service, 42 excluded) across 4 live comparison cases
+
+[42/113] [chromium] › tests/n8n-compare.spec.ts:215:1 › core data-flow nodes run to success and record their outputs
+[43/113] [chromium] › tests/n8n-compare.spec.ts:261:1 › branching and merging nodes route items onto named ports
+[44/113] [chromium] › tests/n8n-compare.spec.ts:334:1 › data-shaping nodes transform a stream end to end
+[45/113] [chromium] › tests/n8n-compare.spec.ts:364:1 › rename keys and compare datasets run end to end
+[46/113] [chromium] › tests/n8n-compare.spec.ts:407:1 › the file and format nodes convert data end to end
+[47/113] [chromium] › tests/n8n-compare.spec.ts:493:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[48/113] [chromium] › tests/n8n-compare.spec.ts:579:1 › trigger nodes fire on a manual run
+[49/113] [chromium] › tests/n8n-compare.spec.ts:642:1 › the error workflow pair and the hosted form run against the binary
+[50/113] [chromium] › tests/n8n-compare.spec.ts:648:1 › a loop iterates, notes stay inert, sub-workflows call out, datastores round-trip, and packs reach the stub
+[51/113] [chromium] › tests/n8n-compare.spec.ts:765:1 › a set node is configured in the editor, saved, and run to its execution record
+[52/113] [chromium] › tests/n8n-compare.spec.ts:797:1 › a postgres node asks for its credential in the picker instead of crashing
+[53/113] [chromium] › tests/n8n-compare.spec.ts:819:1 › the editor-validated tier refuses with user-facing diagnostics
+[54/113] [chromium] › tests/n8n-compare.spec.ts:1055:1 › an imported n8n webhook binds, delivers, and records
+[55/113] [chromium] › tests/n8n-compare.spec.ts:1094:1 › a telegram trigger activates and deactivates through its lifecycle
+[56/113] [chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
+[chromium] › tests/n8n-compare.spec.ts:1132:1 › the live-n8n gate reports its state and the comparison catalogue
+live n8n comparison at http://localhost:5678: SKIPPED 4 cases (kilasflow.set@1 — set assigns literal fields; kilasflow.if@1 — if routes on a field predicate; kilasflow.httpRequest@1 — http posts to the stub; kilasflow.webhook@1 — webhook delivers an inbound POST) — live n8n unavailable: N8N_EMAIL/N8N_PASSWORD are not set (N8N_URL is http://localhost:5678); provision with `export N8N_URL="http://localhost:5678" N8N_EMAIL="operator@example.com" N8N_PASSWORD="the-operator-password"` and rerun to execute this case against the reference instance
+
+[57/113] [chromium] › tests/n8n-compare.spec.ts:1150:1 › the output comparison agrees modulo the documented divergences
+[58/113] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.set@1 matches n8n-nodes-base.set: set assigns literal fields
+[59/113] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.if@1 matches n8n-nodes-base.if: if routes on a field predicate
+[60/113] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.httpRequest@1 matches n8n-nodes-base.httpRequest: http posts to the stub
+[61/113] [chromium] › tests/n8n-compare.spec.ts:1204:3 › live n8n counterpart comparison › kilasflow.webhook@1 matches n8n-nodes-base.webhook: webhook delivers an inbound POST
+[62/113] [chromium] › tests/n8n-compare.spec.ts:1252:2 › live n8n counterpart comparison › credential-gated nodes refuse on both engines without a credential
+[63/113] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
+[64/113] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
+[65/113] [chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
+[66/113] [chromium] › tests/node-coverage.spec.ts:458:1 › manual, set, filter, limit and no-op run headless
+[chromium] › tests/node-coverage.spec.ts:435:1 › the coverage report names every catalogue entry this suite touches
+node coverage: 174 catalogue entries
+kilasflow.agent@1 [builtin]
+kilasflow.agentSkill@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.agentTool@1 [builtin]
+kilasflow.aggregate@1 [builtin]
+kilasflow.airtable@1 [builtin]
+kilasflow.airtableTool@1 [builtin]
+kilasflow.apiEndpoint@1 [builtin]
+kilasflow.apiTemplateIo@1 [builtin]
+kilasflow.calculator@1 [builtin]
+kilasflow.calculatorTool@1 [builtin]
+kilasflow.chainLlm@1 [builtin]
+kilasflow.chainRetrievalQa@1 [builtin]
+kilasflow.chainSummarization@1 [builtin]
+kilasflow.chainSummarization@2 [builtin]
+kilasflow.characterTextSplitter@1 [builtin]
+kilasflow.chatModel@1 [builtin]
+kilasflow.chatTrigger@1 [builtin]
+kilasflow.code@1 [builtin]
+kilasflow.codeTool@1 [builtin]
+kilasflow.codingAgent@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.compareDatasets@1 [builtin]
+kilasflow.compression@1 [builtin]
+kilasflow.convertToFile@1 [builtin]
+kilasflow.crypto@1 [builtin]
+kilasflow.databaseTransaction@1 [builtin]
+kilasflow.datastore@1 [builtin]
+kilasflow.datastoreTool@1 [builtin]
+kilasflow.dateTime@1 [builtin]
+kilasflow.dateTimeTool@1 [builtin]
+kilasflow.discord@2 [builtin]
+kilasflow.documentLoader@1 [builtin]
+kilasflow.editImage@1 [builtin]
+kilasflow.emailReadImap@1 [builtin]
+kilasflow.emailSend@1 [builtin]
+kilasflow.embeddings@1 [builtin]
+kilasflow.embeddingsAwsBedrock@1 [builtin]
+kilasflow.embeddingsAzureOpenAi@1 [builtin]
+kilasflow.embeddingsCohere@1 [builtin]
+kilasflow.embeddingsGoogleVertex@1 [builtin]
+kilasflow.embeddingsHuggingFaceInference@1 [builtin]
+kilasflow.embeddingsMistralCloud@1 [builtin]
+kilasflow.errorTrigger@1 [builtin]
+kilasflow.executeCommand@1 [builtin] unavailable: commands run here once everybody has to sign in, because whoever reaches a server without that could run programs on it. Create the server's owner account, or set KILASFLOW_AUTH_ENABLED=true; or, where nobody else can reach the server, set KILASFLOW_COMMANDS_MODE=on
+kilasflow.executeWorkflow@1 [builtin]
+kilasflow.executeWorkflowTrigger@1 [builtin]
+kilasflow.executionData@1 [builtin]
+kilasflow.extractFromFile@1 [builtin]
+kilasflow.facebookGraphApi@1 [builtin]
+kilasflow.filter@1 [builtin]
+kilasflow.foreignCode@1 [builtin]
+kilasflow.form@1 [builtin]
+kilasflow.formTrigger@1 [builtin]
+kilasflow.github@1 [builtin]
+kilasflow.gmail@1 [builtin]
+kilasflow.gmailTool@1 [builtin]
+kilasflow.gmailTrigger@1 [builtin]
+kilasflow.googleAnalytics@1 [builtin]
+kilasflow.googleCalendar@1 [builtin]
+kilasflow.googleCalendarTool@1 [builtin]
+kilasflow.googleCalendarTrigger@1 [builtin]
+kilasflow.googleDocs@1 [builtin]
+kilasflow.googleDocsTool@1 [builtin]
+kilasflow.googleDrive@1 [builtin]
+kilasflow.googleDriveTrigger@1 [builtin]
+kilasflow.googleGemini@1 [builtin]
+kilasflow.googleSheets@1 [builtin]
+kilasflow.googleSheetsTool@1 [builtin]
+kilasflow.googleSheetsTrigger@1 [builtin]
+kilasflow.googleTasks@1 [builtin]
+kilasflow.googleTasksTool@1 [builtin]
+kilasflow.hackerNews@1 [builtin]
+kilasflow.hostEvent@1 [builtin]
+kilasflow.html@1 [builtin]
+kilasflow.httpRequest@1 [builtin]
+kilasflow.httpTool@1 [builtin]
+kilasflow.humanReview@1 [builtin]
+kilasflow.if@1 [builtin]
+kilasflow.informationExtractor@1 [builtin]
+kilasflow.jsCode@1 [builtin]
+kilasflow.jwt@1 [builtin]
+kilasflow.kafkaTrigger@1 [builtin]
+kilasflow.kilasflow@1 [builtin]
+kilasflow.limit@1 [builtin]
+kilasflow.linkedIn@1 [builtin]
+kilasflow.lmChatAnthropic@1 [builtin]
+kilasflow.lmChatAzureOpenAi@1 [builtin]
+kilasflow.lmChatOpenAi@1 [builtin]
+kilasflow.lmChatOpenRouter@1 [builtin]
+kilasflow.lmOpenHuggingFaceInference@1 [builtin]
+kilasflow.loop@1 [builtin]
+kilasflow.manual@1 [builtin]
+kilasflow.markdown@1 [builtin]
+kilasflow.mcpClientTool@1 [builtin]
+kilasflow.mcpTrigger@1 [builtin]
+kilasflow.memoryBuffer@1 [builtin]
+kilasflow.memoryManager@1 [builtin]
+kilasflow.memoryPostgresChat@1 [builtin]
+kilasflow.memoryRedisChat@1 [builtin]
+kilasflow.merge@1 [builtin]
+kilasflow.microsoftExcel@1 [builtin]
+kilasflow.microsoftOutlook@1 [builtin]
+kilasflow.modelSelector@1 [builtin]
+kilasflow.mysql@1 [builtin]
+kilasflow.mysql@2 [builtin]
+kilasflow.noOp@1 [builtin]
+kilasflow.notion@1 [builtin]
+kilasflow.openAi@1 [builtin]
+kilasflow.openWeatherMap@1 [builtin]
+kilasflow.outputParser@1 [builtin]
+kilasflow.postgres@1 [builtin]
+kilasflow.postgres@2 [builtin]
+kilasflow.postgresTool@2 [builtin]
+kilasflow.rabbitmqTrigger@1 [builtin]
+kilasflow.readWriteFile@1 [builtin]
+kilasflow.reddit@1 [builtin]
+kilasflow.redis@1 [builtin]
+kilasflow.removeDuplicates@1 [builtin]
+kilasflow.renameKeys@1 [builtin]
+kilasflow.rerankerCohere@1 [builtin]
+kilasflow.respondToChat@1 [builtin]
+kilasflow.respondToWebhook@1 [builtin]
+kilasflow.retrieverVectorStore@1 [builtin]
+kilasflow.rssFeedRead@1 [builtin]
+kilasflow.rssFeedReadTool@1 [builtin]
+kilasflow.rssFeedReadTrigger@1 [builtin]
+kilasflow.schedule@1 [builtin]
+kilasflow.sendEvent@1 [builtin]
+kilasflow.sentimentAnalysis@1 [builtin]
+kilasflow.sentimentAnalysis@2 [builtin]
+kilasflow.serpApiTool@1 [builtin]
+kilasflow.set@1 [builtin]
+kilasflow.slack@2 [builtin]
+kilasflow.slackTool@2 [builtin]
+kilasflow.slackTrigger@1 [builtin]
+kilasflow.sort@1 [builtin]
+kilasflow.splitOut@1 [builtin]
+kilasflow.sqlite@1 [builtin]
+kilasflow.stickyNote@1 [builtin]
+kilasflow.stopAndError@1 [builtin]
+kilasflow.summarize@1 [builtin]
+kilasflow.supabase@1 [builtin]
+kilasflow.supabaseTool@1 [builtin]
+kilasflow.switch@1 [builtin]
+kilasflow.telegramTrigger@1 [builtin]
+kilasflow.textClassifier@1 [builtin]
+kilasflow.textSplitter@1 [builtin]
+kilasflow.thinkTool@1 [builtin]
+kilasflow.tokenTextSplitter@1 [builtin]
+kilasflow.toolTrigger@1 [builtin]
+kilasflow.unsupported@1 [builtin]
+kilasflow.unsupported@2 [builtin]
+kilasflow.unsupported@4 [builtin]
+kilasflow.unsupported@8 [builtin]
+kilasflow.vectorStore@1 [builtin]
+kilasflow.vectorStorePGVector@1 [builtin]
+kilasflow.vectorStorePinecone@1 [builtin]
+kilasflow.vectorStoreQdrant@1 [builtin]
+kilasflow.vectorStoreSupabase@1 [builtin]
+kilasflow.vectorStoreTool@1 [builtin]
+kilasflow.wait@1 [builtin]
+kilasflow.webhook@1 [builtin]
+kilasflow.whatsApp@1 [builtin]
+kilasflow.whatsAppTrigger@1 [builtin]
+kilasflow.wikipediaTool@1 [builtin]
+kilasflow.wordpress@1 [builtin]
+kilasflow.workflowTool@1 [builtin]
+kilasflow.xml@1 [builtin]
+kilasflow.youTube@1 [builtin]
+pack.telegram@1 [pack]
+pack.telegramTool@1 [pack]
+pack.waha@202409 [pack]
+pack.waha@202502 [pack]
+pack.wahaTrigger@202409 [pack]
+pack.wahaTrigger@202502 [pack]
+
+[67/113] [chromium] › tests/node-coverage.spec.ts:511:1 › branching and merging nodes route items onto named ports
+[68/113] [chromium] › tests/node-coverage.spec.ts:591:1 › data-shaping nodes transform a stream end to end
+[69/113] [chromium] › tests/node-coverage.spec.ts:624:1 › rename keys renames a field and compare datasets sorts two inputs onto four outputs
+[70/113] [chromium] › tests/node-coverage.spec.ts:667:1 › the file and format nodes convert data end to end
+[71/113] [chromium] › tests/node-coverage.spec.ts:786:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[72/113] [chromium] › tests/node-coverage.spec.ts:919:1 › trigger nodes fire on a manual run
+[73/113] [chromium] › tests/node-coverage.spec.ts:1024:1 › the error workflow pair and the hosted form run against the binary
+[74/113] [chromium] › tests/node-coverage.spec.ts:1030:1 › rss read parses the stub feed and the feed trigger fires on a manual run
+[75/113] [chromium] › tests/node-coverage.spec.ts:1066:1 › a loop iterates its body and collects on done
+[76/113] [chromium] › tests/node-coverage.spec.ts:1092:1 › a sticky note saves and runs without affecting the result
+[77/113] [chromium] › tests/node-coverage.spec.ts:1106:1 › execution data tags the run, and the executions API filters by it
+[78/113] [chromium] › tests/node-coverage.spec.ts:1136:1 › the KilasFlow node lists and reads the workspace's own workflows
+[79/113] [chromium] › tests/node-coverage.spec.ts:1162:1 › a sub-workflow call runs the published callee
+[80/113] [chromium] › tests/node-coverage.spec.ts:1182:1 › pack action nodes reach the stub through the outbound policy
+[81/113] [chromium] › tests/node-coverage.spec.ts:1241:1 › import capsules save but refuse to run
+[82/113] [chromium] › tests/node-coverage.spec.ts:1268:1 › the agent cluster fails closed without wiring or credentials
+[83/113] [chromium] › tests/node-coverage.spec.ts:1520:1 › datastore rows insert and read back headless
+[84/113] [chromium] › tests/node-coverage.spec.ts:1544:1 › embeddings refuse without text; the internal vector store runs on SQLite
+[85/113] [chromium] › tests/node-coverage.spec.ts:1586:1 › document loader and text splitter run as a cluster
+[86/113] [chromium] › tests/node-coverage.spec.ts:1630:1 › extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs
+[87/113] [chromium] › tests/node-coverage.spec.ts:1705:1 › remote database nodes fail closed without their credential
+[88/113] [chromium] › tests/node-coverage.spec.ts:1729:1 › an API endpoint answers at its /endpoints address from its Respond node
+[89/113] [chromium] › tests/node-coverage.spec.ts:1759:1 › a Send Event node reaches a caller connected to an event stream
+[90/113] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[91/113] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[92/113] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[93/113] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[94/113] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[95/113] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[96/113] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[97/113] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[98/113] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[99/113] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[100/113] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[101/113] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[102/113] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[103/113] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[104/113] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[105/113] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[106/113] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[107/113] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[108/113] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[109/113] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[110/113] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[111/113] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[112/113] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[113/113] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+  9 skipped
+  104 passed (1.5m)
