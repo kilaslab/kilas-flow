@@ -1,5 +1,5 @@
 import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
-import { expressionFromTyping, isExpression, type ExpressionValue } from './parameter';
+import { exactNumber, expressionFromTyping, isExpression, type ExpressionValue } from './parameter';
 
 /**
  * Reading and writing a resource mapper — the control that types the columns
@@ -298,16 +298,10 @@ export function flipColumnExpression(value: unknown, control: ReturnType<typeof 
 	return fixedColumn(value.value, control);
 }
 
-/**
- * Typed text as a fixed value: a number once it is one, and kept as typed until
- * then. A whole number too long to be kept exactly stays text, so that it is
- * refused instead of saved as its neighbour.
- */
+/** Typed text as a fixed value: a number once it is one, and kept as typed until then. */
 function fixedColumn(text: string, control: ReturnType<typeof columnControl>): unknown {
 	if (control !== 'number' || text.trim() === '') return text;
-	const parsed = Number(text);
-	const exact = Number.isFinite(parsed) && (!Number.isInteger(parsed) || Number.isSafeInteger(parsed));
-	return exact ? parsed : text;
+	return exactNumber(text);
 }
 
 /**

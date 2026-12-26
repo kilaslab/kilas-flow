@@ -495,7 +495,11 @@
 							event.currentTarget.blur();
 						}
 					}}
-					onchange={(event) => onRename?.(event.currentTarget.value)}
+					onchange={(event) => {
+						// Left empty, it shows the name the node still has.
+						if (event.currentTarget.value.trim() === '') event.currentTarget.value = node.name;
+						else onRename?.(event.currentTarget.value);
+					}}
 				/>
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>

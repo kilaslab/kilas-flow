@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue } from './key-value';
+import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue, shownKeyValue, typedValue } from './key-value';
 
 describe('key/value editor helpers', () => {
 	it('keeps the existing value until a field-name edit is committed', () => {
@@ -45,5 +45,42 @@ describe('a field that may hold one name several times', () => {
 		expect(repeatedNameValue('["a","b"]', ['a', 'b'])).toBe('["a","b"]');
 		expect(repeatedNameValue('7', 7)).toBe('7');
 		expect(repeatedNameValue('[]', [])).toBe('[]');
+	});
+});
+
+describe('a value typed letter by letter', () => {
+	/** What the box shows and what is stored after each key, the box drawn from the stored value as the editor does. */
+	function type(text: string) {
+		let shown = '';
+		let stored: unknown = '';
+		for (const key of text) {
+			const typed = shown + key;
+			stored = typedValue(typed);
+			shown = shownKeyValue(typed, stored);
+		}
+		return { shown, stored };
+	}
+
+	it.each([
+		['1.05', 1.05],
+		['10.05', 10.05],
+		['-0.5', -0.5],
+		['1.0', 1],
+		['007', '007'],
+		['true', true],
+		['null', null],
+		['{"a": 1, "b": 2}', { a: 1, b: 2 }]
+	])('%s stays what was typed', (text, stored) => {
+		expect(type(text)).toEqual({ shown: text, stored });
+	});
+
+	it('keeps an ID too long for a number as text, digit for digit', () => {
+		expect(type('1234567890123456789')).toEqual({ shown: '1234567890123456789', stored: '1234567890123456789' });
+	});
+
+	it('shows what is stored once that is something else', () => {
+		expect(shownKeyValue('1.0', 2)).toBe('2');
+		expect(shownKeyValue(undefined, { a: 1 })).toBe('{"a":1}');
+		expect(shownKeyValue('x', 'y')).toBe('y');
 	});
 });

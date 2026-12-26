@@ -34,6 +34,22 @@ describe('publishing a mutation answer into the query cache', () => {
 		expect(cached?.data.latestVersion.document.name).toBe('After');
 	});
 
+	it('is not undone by a read that was under way before it', async () => {
+		const client = new QueryClient();
+		const queryKey = getGetWorkflowQueryKey('wf-1');
+		let answer: (envelope: WorkflowQueryEnvelope) => void = () => {};
+		const read = client
+			.fetchQuery({ queryKey, queryFn: () => new Promise<WorkflowQueryEnvelope>((resolve) => (answer = resolve)) })
+			.catch(() => undefined);
+
+		cacheWorkflow(client, workflow(4, 'After'));
+		answer({ status: 200, data: workflow(3, 'Before'), headers: new Headers() });
+		await read;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(client.getQueryData<WorkflowQueryEnvelope>(queryKey)?.data.latestVersion.revision).toBe(4);
+	});
+
 	it('refreshes the list, whose rows carry the revision and the active flag', () => {
 		const client = new QueryClient();
 		client.setQueryData(getListWorkflowsQueryKey(), { status: 200, data: [], headers: new Headers() });

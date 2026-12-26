@@ -542,6 +542,21 @@ describe('canvas authoring helpers', () => {
 		expect(duplicateNodes(original, [], { x: 0, y: 0 }).document).toBe(original);
 	});
 
+	it('has the copies read each other where the originals did', () => {
+		const step = (id: string, name: string, reads: string) => ({ id, name, type: set.type, typeVersion: 1, position: { x: 0, y: 0 }, parameters: { assignments: { x: { mode: 'expression', value: reads } } } });
+		const original = {
+			id: 'wf', name: 'Copies', schemaVersion: 1, connections: [], settings: {},
+			nodes: [step('a', 'Set', "{{ $('Start').item.json.id }}"), step('b', 'Set1', "{{ $('Set').item.json.x }}"), step('c', 'Use', `{{ $node["Set1"].json.x + $('Set').item.json.x }}`)]
+		} as unknown as Document;
+		let next = 0;
+		const { document: copied } = duplicateNodes(original, ['a', 'b', 'c'], undefined, () => `copy-${next++}`);
+		const reads = (copied.nodes ?? []).map((node) => [node.name, ((node.parameters?.assignments as { x: { value: string } }).x).value]);
+
+		expect(reads.slice(0, 3)).toEqual([['Set', "{{ $('Start').item.json.id }}"], ['Set1', "{{ $('Set').item.json.x }}"], ['Use', `{{ $node["Set1"].json.x + $('Set').item.json.x }}`]]);
+		// "Set2" is the copy of "Set", "Set3" that of "Set1". What was not copied is still read by its name.
+		expect(reads.slice(3)).toEqual([['Set2', "{{ $('Start').item.json.id }}"], ['Set3', "{{ $('Set2').item.json.x }}"], ['Use1', `{{ $node["Set3"].json.x + $('Set2').item.json.x }}`]]);
+	});
+
 	it('shares the untouched nodes when one property changes', () => {
 		const original = savedDocument();
 		const next = updateNodeProperty(original, 'set-1', 'parameters', 'assignments', { status: 'queued' });
