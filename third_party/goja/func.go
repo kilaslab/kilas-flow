@@ -124,6 +124,9 @@ type nativeFuncObject struct {
 
 	f         func(FunctionCall) Value
 	construct func(args []Value, newTarget *Object) *Object
+
+	// fast names the function for a translated loop, see fast_run.go.
+	fast uint8
 }
 
 type wrappedFuncObject struct {

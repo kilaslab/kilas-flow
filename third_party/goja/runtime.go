@@ -1375,6 +1375,7 @@ func compileAST(prg *js_ast.Program, strict, inGlobal bool, evalVm *vm) (p *Prog
 
 	c.compile(prg, strict, inGlobal, evalVm)
 	p = c.p
+	installFast(p)
 	return
 }
 
@@ -3206,6 +3207,13 @@ func assertCallable(v Value) (func(FunctionCall) Value, bool) {
 // This method will panic with an *Exception if a JavaScript exception is thrown in the process. Use Runtime.Try to catch these.
 func (r *Runtime) InstanceOf(left Value, right *Object) (res bool) {
 	return instanceOfOperator(left, right)
+}
+
+// fastMethodProp is methodProp for a function a translated loop knows.
+func (r *Runtime) fastMethodProp(fast uint8, f func(FunctionCall) Value, name unistring.String, nArgs int) Value {
+	function := r.newNativeFunc(f, name, nArgs)
+	function.self.(*nativeFuncObject).fast = fast
+	return valueProp(function, true, false, true)
 }
 
 func (r *Runtime) methodProp(f func(FunctionCall) Value, name unistring.String, nArgs int) Value {

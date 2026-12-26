@@ -383,6 +383,12 @@ type vm struct {
 	curAsyncRunner *asyncRunner
 
 	profTracker *profTracker
+
+	// The registers of translated loops, see fast.go. While fastPanics is set
+	// throw panics, so that the loop can store its registers first.
+	fastFrames []*fastFrame
+	fastDepth  int
+	fastPanics bool
 }
 
 type instruction interface {
@@ -611,6 +617,7 @@ func (vm *vm) halted() bool {
 }
 
 func (vm *vm) run() {
+	vm.fastPanics = false
 	if vm.profTracker != nil && !vm.runWithProfiler() {
 		return
 	}
@@ -846,6 +853,9 @@ func (vm *vm) handleThrow(arg interface{}) *Exception {
 // Calls to this method must be made from the run() loop and must be the last statement before 'return'.
 // In all other cases exceptions must be thrown using panic().
 func (vm *vm) throw(v interface{}) {
+	if vm.fastPanics {
+		panic(v)
+	}
 	if ex := vm.handleThrow(v); ex != nil {
 		panic(ex)
 	}
@@ -1365,7 +1375,7 @@ func (_mul) exec(vm *vm) {
 	case valueInt:
 		switch right := right.(type) {
 		case valueInt:
-			if left == 0 && right == -1 || left == -1 && right == 0 {
+			if left == 0 && right < 0 || left < 0 && right == 0 {
 				result = _negativeZero
 				goto end
 			}
