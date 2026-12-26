@@ -4803,6 +4803,10 @@ type enterFinally struct{}
 func (enterFinally) exec(vm *vm) {
 	tf := &vm.tryStack[len(vm.tryStack)-1]
 	tf.finallyPos = -1
+	if tf.catchPos >= 0 {
+		// The try block has ended, so its catch is not for what finally throws.
+		tf.catchPos = -1
+	}
 	vm.pc++
 }
 

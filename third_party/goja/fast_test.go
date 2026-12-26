@@ -251,6 +251,12 @@ func TestManyLoopsCompileQuickly(t *testing.T) {
 
 // A value a loop let go of can be collected while the loop still runs.
 func TestTranslatedLoopsLetGoOfValues(t *testing.T) {
+	for _, value := range []string{"0", "null"} {
+		t.Run(value, func(t *testing.T) { testLoopLetsGo(t, value) })
+	}
+}
+
+func testLoopLetsGo(t *testing.T, value string) {
 	r := New()
 	freed := make(chan struct{})
 	r.Set("big", func() *Object {
@@ -267,15 +273,15 @@ func TestTranslatedLoopsLetGoOfValues(t *testing.T) {
 			return false
 		}
 	})
-	v, err := r.RunString(`(function () {
+	v, err := r.RunString(`(function (letGo) {
 		let held = big(), n = 0;
 		for (let i = 0; i < 100000; i++) {
-			if (i === 50) held = 0;
+			if (i === 50) held = letGo;
 			n += i & 1;
 			if (i > 5000 && i % 5000 === 0 && done()) return 'freed';
 		}
 		return 'held' + held;
-	})()`)
+	})(` + value + `)`)
 	if err != nil || v.String() != "freed" {
 		t.Errorf("got %v, %v", v, err)
 	}

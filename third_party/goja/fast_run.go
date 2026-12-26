@@ -156,6 +156,13 @@ func (r *fastRegion) enter(vm *vm, point fastPoint) bool {
 		c := &r.consts[i]
 		f.n[c.reg], f.v[c.reg] = c.num, c.ref
 	}
+	// The stack would keep what the loop overwrites; store puts it back.
+	for _, p := range r.stored {
+		stack[origin+int(p)] = nil
+	}
+	for _, arg := range r.storedArgs {
+		stack[vm.sb+arg.arg] = nil
+	}
 	vm.sp = origin + r.top
 	run := fastRun{vm: vm, r: r, f: f, origin: origin, sb: vm.sb, outer: vm.fastPanics}
 	defer run.leave()

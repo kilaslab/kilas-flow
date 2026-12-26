@@ -6204,3 +6204,19 @@ func TestArgumentsInArrowFunctions(t *testing.T) {
 		}
 	}
 }
+
+func TestFinallyThrowsPastItsOwnCatch(t *testing.T) {
+	const SCRIPT = `
+	const log = [];
+	try {
+		try { log.push('try') } catch (e) { log.push('wrong ' + e) } finally { log.push('finally'); throw 'x' }
+	} catch (e) { log.push('outer ' + e) }
+	log.join();
+	`
+	testScript(SCRIPT, asciiString(`try,finally,outer x`), t)
+}
+
+func TestIntegerConversionOfLargeNumbers(t *testing.T) {
+	testScript(`[1e20 | 0, ~1e25, Math.imul(1e20, 3), new Int32Array([1e20])[0], new Uint16Array([-1e20])[0], -1e20 | 0, 1e20 >>> 0, 2 ** 31 | 0, 2 ** 63 | 0, NaN | 0, Infinity | 0].join()`,
+		asciiString("1661992960,2147483647,691011584,1661992960,0,-1661992960,1661992960,-2147483648,0,0,0"), t)
+}

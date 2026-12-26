@@ -1008,6 +1008,19 @@ func (r *Runtime) checkObjectCoercible(v Value) {
 	}
 }
 
+// wrapFloat is the integer part of a number modulo 2^32, whose low bits are what
+// the integer conversions keep. Go leaves the conversion of a float that an int64
+// can't hold to the processor.
+func wrapFloat(f float64) int64 {
+	if f > -1<<63 && f < 1<<63 {
+		return int64(f)
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+	return int64(math.Mod(f, 1<<32))
+}
+
 func toInt8(v Value) int8 {
 	v = v.ToNumber()
 	if i, ok := v.(valueInt); ok {
@@ -1015,10 +1028,7 @@ func toInt8(v Value) int8 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return int8(int64(f))
-		}
+		return int8(wrapFloat(float64(f)))
 	}
 	return 0
 }
@@ -1030,10 +1040,7 @@ func toUint8(v Value) uint8 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return uint8(int64(f))
-		}
+		return uint8(wrapFloat(float64(f)))
 	}
 	return 0
 }
@@ -1084,10 +1091,7 @@ func toInt16(v Value) int16 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return int16(int64(f))
-		}
+		return int16(wrapFloat(float64(f)))
 	}
 	return 0
 }
@@ -1099,10 +1103,7 @@ func toUint16(v Value) uint16 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return uint16(int64(f))
-		}
+		return uint16(wrapFloat(float64(f)))
 	}
 	return 0
 }
@@ -1114,10 +1115,7 @@ func toInt32(v Value) int32 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return int32(int64(f))
-		}
+		return int32(wrapFloat(float64(f)))
 	}
 	return 0
 }
@@ -1129,10 +1127,7 @@ func toUint32(v Value) uint32 {
 	}
 
 	if f, ok := v.(valueFloat); ok {
-		f := float64(f)
-		if !math.IsNaN(f) && !math.IsInf(f, 0) {
-			return uint32(int64(f))
-		}
+		return uint32(wrapFloat(float64(f)))
 	}
 	return 0
 }
