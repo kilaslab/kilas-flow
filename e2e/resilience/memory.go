@@ -96,9 +96,9 @@ func smallContainer(_ context.Context, bench *bench) error {
 // runs a second. All places may be taken when it comes, by runs that began together
 // and end together. That takes longer on a slow machine, and is no fault of the
 // server's. One that has to wait until all large ones are through takes much longer.
-// Below fewestBodies there is no more patience: that may be the server's fault.
+// Below half a run a second there is no more patience: that may be the server's fault.
 func patienceBeside(largeRunsPerSecond float64) time.Duration {
-	return slowestSmall + time.Duration(places/max(largeRunsPerSecond, fewestBodies)*float64(time.Second))
+	return slowestSmall + time.Duration(places/max(largeRunsPerSecond, 0.5)*float64(time.Second))
 }
 
 // watched is what goes on beside a scenario: the most memory that the server

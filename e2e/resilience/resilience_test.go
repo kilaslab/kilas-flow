@@ -156,16 +156,16 @@ func TestPrunedSizesAreComparedOnceTheySettle(t *testing.T) {
 	}
 }
 
-// What took so long is from GitHub's machines. The fair ones are from runs without a
-// fault, the others are from a server on which small runs waited for all large ones, or
-// show that patience ends.
+// What took so long is from GitHub's machines, and 59 seconds for 30 runs from a slower
+// one. The fair ones are from runs without a fault, the others are from a server on which
+// small runs waited for all large ones, or show that patience ends.
 func TestASmallRunMayTakeLongerOnASlowMachine(t *testing.T) {
 	for _, small := range []struct {
 		largeRunsPerSecond, took float64
 		fair                     bool
 	}{
-		{8.3, 0.6, true}, {2.3, 6.33, true}, {2.2, 3.7, true}, {30 / 32.0, 10, true},
-		{3.5, 16.9, false}, {1.5, 28.5, false}, {0.1, 28.5, false}, {0, 14, true}, {0, 16, false},
+		{8.3, 0.6, true}, {2.3, 6.33, true}, {2.2, 3.7, true}, {30 / 32.0, 10, true}, {30 / 59.0, 13.5, true},
+		{3.5, 16.9, false}, {1.5, 28.5, false}, {30 / 59.0, 57, false}, {0.1, 28.5, false}, {0, 24, true}, {0, 26, false},
 	} {
 		if fair := small.took <= patienceBeside(small.largeRunsPerSecond).Seconds(); fair != small.fair {
 			t.Errorf("%.1f s beside %.1f large runs a second pass: %v, want %v", small.took, small.largeRunsPerSecond, fair, small.fair)
