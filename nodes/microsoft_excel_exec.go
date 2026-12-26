@@ -239,6 +239,14 @@ type excelRange struct {
 	Values  [][]any `json:"values"`
 }
 
+// empty reports the used range of an empty sheet, which Graph gives as the one
+// cell A1 with nothing in it. A sheet whose only cell is a heading has the same
+// address.
+func (used excelRange) empty() bool {
+	return !strings.Contains(excelAddressCells(used.Address), ":") &&
+		(len(used.Values) == 0 || len(used.Values[0]) == 0 || excelCellText(used.Values[0][0]) == "")
+}
+
 // rangeAnswer reads a range Graph answered with, keeping the whole answer for
 // RAW output.
 func excelRangeAnswer(ir workflow.IRNode, answer map[string]any, action string) (excelRange, error) {
@@ -642,6 +650,11 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		if target, err = excelSheetPath(first); err != nil {
 			return nil, err
 		}
+		release, err := excelWriters.acquire(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 		answer, err := executor.graph.object(ctx, first, request, box, http.MethodGet, target+"/usedRange", nil, nil, "read the sheet's used range")
 		if err != nil {
 			return nil, err
@@ -649,7 +662,7 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		if used, err = excelRangeAnswer(first, answer, "read the sheet's used range"); err != nil {
 			return nil, err
 		}
-		if !strings.Contains(excelAddressCells(used.Address), ":") && mode != ExcelDataModeRaw {
+		if used.empty() && mode != ExcelDataModeRaw {
 			return nil, fmt.Errorf("node %q: the sheet is empty, so it has no header row to map the items to: write its first rows in Raw mode", first.Name)
 		}
 		if len(used.Values) > 0 {
@@ -694,7 +707,7 @@ func (executor *MicrosoftExcelExecutor) appendRows(ctx context.Context, resolved
 		}
 		answer, err = executor.graph.object(ctx, first, request, box, http.MethodPost, target+"/rows/add", nil, body, "add the rows to the table")
 	} else {
-		address, rangeErr := excelAppendRange(used.Address, len(values[0]), len(values))
+		address, rangeErr := excelAppendRange(used, len(values[0]), len(values))
 		if rangeErr != nil {
 			return nil, fmt.Errorf("node %q: %w", first.Name, rangeErr)
 		}
@@ -796,9 +809,9 @@ func excelAddressCells(address string) string {
 
 // excelAppendRange is where rows go below a used range: from its first column
 // on the row after its last, as wide and as tall as the rows. A sheet that is
-// empty, whose used range is the one cell A1, takes the rows from that cell.
-func excelAppendRange(used string, columns, rows int) (string, error) {
-	cells := excelAddressCells(used)
+// empty takes them from its first cell.
+func excelAppendRange(used excelRange, columns, rows int) (string, error) {
+	cells := excelAddressCells(used.Address)
 	from, to, _ := strings.Cut(cells, ":")
 	if to == "" {
 		to = from
@@ -806,11 +819,11 @@ func excelAppendRange(used string, columns, rows int) (string, error) {
 	start := excelCell.FindStringSubmatch(from)
 	end := excelCell.FindStringSubmatch(to)
 	if start == nil || end == nil {
-		return "", fmt.Errorf("the sheet's used range %q is not a block of cells", truncateUTF8(used, 60))
+		return "", fmt.Errorf("the sheet's used range %q is not a block of cells", truncateUTF8(used.Address, 60))
 	}
 	lastRow, _ := strconv.Atoi(end[2])
 	row := lastRow + 1
-	if strings.EqualFold(from, to) {
+	if used.empty() {
 		row = lastRow
 	}
 	first := strings.ToUpper(start[1])

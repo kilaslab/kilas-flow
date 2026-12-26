@@ -175,6 +175,27 @@ func TestExcelWorksheetAppendOnAnEmptySheet(t *testing.T) {
 	}
 }
 
+// A sheet with one heading and no rows has the used range of an empty sheet,
+// A1, and the heading is neither missed nor written over.
+func TestExcelWorksheetAppendBelowASingleHeading(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"autoMap", "raw"} {
+		fake := newFakeGraph(t, func(call outlookCall, _ string) (int, any) {
+			if call.Method == http.MethodGet {
+				return http.StatusOK, map[string]any{"address": "Sheet1!A1", "values": []any{[]any{"email"}}}
+			}
+			return http.StatusOK, map[string]any{"address": "Sheet1!A2", "values": call.Body["values"]}
+		})
+		_, err := runExcel(t, fake, map[string]any{
+			"resource": "worksheet", "operation": "append", "dataMode": mode, "data": `[["a@b.c"]]`, "workbook": "WB1", "worksheet": "Sheet1",
+		}, excelItems(map[string]any{"email": "a@b.c"}), engine.Request{})
+		if err != nil {
+			t.Fatalf("%s: Execute() error = %v", mode, err)
+		}
+		checkOutlookCalls(t, fake.received(), "GET "+excelSheet+"/usedRange", "PATCH "+excelSheet+"/range(address='A2:A2')")
+	}
+}
+
 // The append range follows the used range's first column even when the sheet
 // name holds a !, and stops at the sheet's last column.
 func TestExcelWorksheetAppendRangeEdges(t *testing.T) {
