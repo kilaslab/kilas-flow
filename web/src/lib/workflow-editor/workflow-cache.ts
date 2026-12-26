@@ -41,3 +41,8 @@ export function cacheWorkflow(queryClient: QueryClient, workflow: WorkflowResour
 	void queryClient.cancelQueries({ queryKey, exact: true });
 	void queryClient.invalidateQueries({ queryKey: getListWorkflowsQueryKey() });
 }
+
+/** Has the next look at a workflow ask the server, after a change whose answer is not at hand. */
+export function forgetWorkflow(queryClient: QueryClient, id: string): void {
+	queryClient.removeQueries({ queryKey: getGetWorkflowQueryKey(id), exact: true });
+}
