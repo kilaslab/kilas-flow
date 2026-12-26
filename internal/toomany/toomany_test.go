@@ -75,10 +75,58 @@ func TestARateLimitIsWaitedOut(t *testing.T) {
 }
 
 func TestAWaitEndsWithTheRun(t *testing.T) {
-	server, _ := refusing(t, 1, "50")
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := post(t, ctx, server, 0); !errors.Is(err, context.DeadlineExceeded) {
+	server, bodies := refusing(t, 1, "50")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	if _, err := post(t, ctx, server, 0); !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want the end of the run", err)
+	}
+
+	// A run whose time is up before the wait is over hears of the limit, and
+	// does not use up its time.
+	*bodies = nil
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	started := time.Now()
+	if status, err := post(t, ctx, server, 0); err != nil || status != http.StatusTooManyRequests || time.Since(started) > 5*time.Second {
+		t.Errorf("status %d, error %v after %v, want the refusal at once", status, err, time.Since(started))
+	}
+}
+
+// Every run that waits has one of the few places runs have, so a service that
+// refuses everybody holds up only some of them.
+func TestFewWaitLongAtOnce(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "50")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(server.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	refused, ended := make(chan int, 10), make(chan error, 10)
+	for range 10 {
+		go func() {
+			status, err := post(t, ctx, server, 0)
+			if err != nil {
+				ended <- err
+				return
+			}
+			refused <- status
+		}()
+	}
+	for range 7 {
+		select {
+		case <-refused:
+		case <-time.After(10 * time.Second):
+			t.Fatal("more than three calls wait, want the others to hear of the limit")
+		}
+	}
+	cancel()
+	for range 3 {
+		if err := <-ended; !errors.Is(err, context.Canceled) {
+			t.Errorf("error = %v, want the end of the run", err)
+		}
+	}
+	if len(longWaits) != 0 {
+		t.Errorf("%d places are still taken", len(longWaits))
 	}
 }
