@@ -94,6 +94,11 @@ writes, for longer than a lease lasts, with workers full of long runs. Nobody
 may take a run from a worker that could not renew its lease because the database
 was gone, so none of their steps happens twice.
 
+The scenarios `kill-waiting-runs` and `kill-waiting-runs-on-workers` start 150
+runs that call a service which takes ten seconds, and kill a server while more
+of them wait at once than there are places for runs that work. Each of them goes
+on after the kill and ends, and the other runs go on beside them.
+
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
 

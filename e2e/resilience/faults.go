@@ -43,6 +43,8 @@ type scenario struct {
 	kills    bool // ends the process that serves the API without a warning
 	settings map[string]object
 	prepare  func(ctx context.Context, bench *bench) error
+	// waiting gives the scenario a workflow for startWaitingRuns.
+	waiting bool
 	// long gives the scenario a workflow for startLongRuns, and the server the
 	// patience for its first step.
 	long bool
@@ -79,6 +81,8 @@ type bench struct {
 	// runsOfLong tells how the one run of a workflow with a long expression
 	// ends.
 	runsOfLong map[string]string
+	// waiting are the keys of the runs that startWaitingRuns started.
+	waiting []string
 	// told is what callers learned about the runs of the workflows that may be
 	// refused for want of memory, by workflow.
 	told map[string]told
@@ -175,6 +179,38 @@ func scenarios() []scenario {
 			act: func(ctx context.Context, bench *bench) error {
 				for range 10 {
 					pause(ctx, 3*time.Second+rand.N(time.Second))
+					processes := slices.DeleteFunc(bench.Processes(), func(process *Process) bool { return process.Role == "api" })
+					victim := processes[rand.IntN(len(processes))]
+					victim.Kill()
+					if err := bench.replace(ctx, victim); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "kill-waiting-runs", breaks: "SIGKILL of the only process, twice, while 150 runs wait for a slow service at once", kills: true, waiting: true,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 2 {
+					if err := bench.startWaitingRuns(ctx, 0); err != nil {
+						return err
+					}
+					bench.Kill()
+					if err := bench.Start(ctx, bench.binary); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		},
+		{
+			name: "kill-waiting-runs-on-workers", breaks: "SIGKILL of one worker of two, twice, while 150 runs wait for a slow service at once", postgres: true, workers: 2, kills: true, waiting: true,
+			act: func(ctx context.Context, bench *bench) error {
+				for range 2 {
+					if err := bench.startWaitingRuns(ctx, places); err != nil {
+						return err
+					}
 					processes := slices.DeleteFunc(bench.Processes(), func(process *Process) bool { return process.Role == "api" })
 					victim := processes[rand.IntN(len(processes))]
 					victim.Kill()
@@ -449,7 +485,64 @@ func panicForAWhile(ctx context.Context, bench *bench) error {
 	return nil
 }
 
-// places is how many runs a worker takes at a time.
+// leaseProcess is the process of a lease in PostgreSQL: its owner without the worker.
+const leaseProcess = "regexp_replace(lease_owner, '-(in)?[0-9]+/.*$', '')"
+
+// waitingRuns is how many runs startWaitingRuns starts, and slowService how long the
+// service takes that they all call first. A server that began them ten at a time would
+// need two and a half minutes for that.
+const (
+	waitingRuns = 150
+	slowService = 10 * time.Second
+)
+
+// startWaitingRuns starts runs that wait for a slow service, and returns once more of
+// them do so at the same time than there are places for runs that work. Where least is
+// not 0, two workers have more than so many of them each.
+func (bench *bench) startWaitingRuns(ctx context.Context, least int) error {
+	before, round := len(bench.stub.Calls("slow-first")), len(bench.waiting)/waitingRuns
+	var starts sync.WaitGroup
+	var mu sync.Mutex
+	var refused error
+	began := time.Now()
+	for number := range waitingRuns {
+		key := fmt.Sprintf("slow-%d-%03d", round, number)
+		bench.waiting = append(bench.waiting, key)
+		starts.Go(func() {
+			if _, err := deliver(ctx, bench.tenant, "slow", object{"key": key}); err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				refused = errors.Join(refused, err)
+			}
+		})
+	}
+	starts.Wait()
+	if refused != nil {
+		return refused
+	}
+	// Until then the service has answered none of them.
+	if err := eventually(ctx, time.Until(began.Add(slowService-time.Second)), func() error {
+		if begun := len(bench.stub.Calls("slow-first")) - before; begun < waitingRuns/2 {
+			return fmt.Errorf("%d of %d runs wait for the service", begun, waitingRuns)
+		}
+		return nil
+	}); err != nil || least == 0 {
+		return err
+	}
+	db, err := bench.openDatabase()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	owners, err := column(ctx, db, fmt.Sprintf("SELECT "+leaseProcess+" FROM executions WHERE status = 'running' AND workflow_id = '%s' GROUP BY 1 HAVING COUNT(*) > %d", bench.tenant.Workflows["slow"], least))
+	if err == nil && len(owners) < 2 {
+		err = fmt.Errorf("only %v holds more than %d of the runs that wait", owners, least)
+	}
+	return err
+}
+
+// places is how many runs work at a time in one process, unless it is told otherwise.
+// Those that only wait for a service come on top.
 const places = 10
 
 // longRuns is how many runs startLongRuns starts, and longStep how long the
@@ -476,7 +569,7 @@ func (bench *bench) startLongRuns(ctx context.Context) error {
 			return err
 		}
 		defer db.Close()
-		owners, err := column(ctx, db, "SELECT DISTINCT regexp_replace(lease_owner, '-[0-9]+/.*$', '') FROM executions WHERE status = 'running' AND workflow_id = '"+bench.tenant.Workflows["long"]+"'")
+		owners, err := column(ctx, db, "SELECT DISTINCT "+leaseProcess+" FROM executions WHERE status = 'running' AND workflow_id = '"+bench.tenant.Workflows["long"]+"'")
 		if err == nil && len(owners) < 2 {
 			err = fmt.Errorf("only %v holds long runs", owners)
 		}
@@ -613,7 +706,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	}()
 	bench.Split, bench.Workers = scenario.workers > 0, scenario.workers
 	reach(bench.Deployment, stub)
-	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": places, "wait_sweep_interval": "1s"}
+	bench.Settings["execution"] = object{"default_timeout": "15s", "wait_sweep_interval": "1s"}
 	maps.Copy(bench.Settings, scenario.settings)
 	if scenario.clock {
 		if bench.binary, err = buildWithClock(ctx, bench.Dir); err != nil {
@@ -818,6 +911,9 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		// request again with it until it is answered.
 		"once": chain("Once", endpointNode("/once", "POST", ""), callStub("first", stub, "once-first", fromHook, 300),
 			callStub("last", stub, "once-last", fromHook, 0), set("answer", object{"key": expr(fromHook)})),
+	}
+	if bench.scenario.waiting {
+		workflows["slow"] = chain("Slow service", webhookNode("slow", "POST", "immediate"), callStub("first", stub, "slow-first", fromHook, int(slowService.Milliseconds())), callStub("last", stub, "slow-last", fromHook, 0))
 	}
 	if bench.scenario.long {
 		// Its first step outlasts the outage.
@@ -1360,6 +1456,9 @@ func (ledger *ledger) runs(name string) map[string]map[string]int {
 
 // judge holds what happened against what was promised.
 func (ledger *ledger) judge(ctx context.Context, report *Report) {
+	if waiting := ledger.bench.waiting; len(waiting) > 0 {
+		ledger.accepted["slow"] = waiting
+	}
 	accepted := map[string]int{}
 	for name, keys := range ledger.accepted {
 		accepted[name] = len(keys)
@@ -1368,7 +1467,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "form": "form-last", "merge": "merge-last", "loop": "loop-last", "rounds": "rounds-last", "much": "much-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last", "form": "form-last", "merge": "merge-last", "loop": "loop-last", "rounds": "rounds-last", "much": "much-last", "slow": "slow-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -1448,7 +1547,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last", "form-last", "merge-last", "loop-step", "loop-last", "rounds-step", "rounds-last", "much-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last", "form-last", "merge-last", "loop-step", "loop-last", "rounds-step", "rounds-last", "much-last", "slow-first", "slow-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {

@@ -102,7 +102,7 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		}
 		deployment.Settings["outbound"]["allowed_private_endpoints"] = []string{stub.Endpoint, fmt.Sprintf("%s:%d", config.Host, config.Port)}
 	}
-	deployment.Settings["execution"] = object{"max_concurrent": 10, "retention": "20m", "wait_sweep_interval": "5s"}
+	deployment.Settings["execution"] = object{"retention": "20m", "wait_sweep_interval": "5s"}
 	deployment.Settings["history"] = object{"retention": "1h", "max_versions": 20}
 	deployment.Settings["idempotency"] = object{"retention": "1h"}
 	deployment.Settings["notifications"] = object{"retention": "1h"}
