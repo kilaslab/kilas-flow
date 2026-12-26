@@ -201,6 +201,93 @@ func TestARunKeptForTooLongIsNotStoredOverAnothers(t *testing.T) {
 	}
 }
 
+// A disk can take a small row for good and none that is larger. A run whose trace is
+// refused like that ends, and says so, when the time for it is over. The time in which
+// the database takes no write at all is not counted.
+func TestARunWhoseTraceAloneIsRefusedEnds(t *testing.T) {
+	defer engine.StoreKeepsForTest(time.Second)()
+	eachChatLimitSite(t, func(t *testing.T, site chatLimitSite) {
+		store := &onlySmall{cutOff: cutOff{ExecutionStore: site.store}}
+		var acts atomic.Int64
+		var ended time.Time
+		actingRun(t, site, false, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			acts.Add(1)
+			time.Sleep(200 * time.Millisecond) // The first step is stored by now.
+			store.full.Store(true)
+			store.away.Store(true)
+			ended = time.Now()
+			time.AfterFunc(3*time.Second, func() { store.away.Store(false) })
+			return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
+		})
+		id := site.queueActing(t)
+		ctx, stop := context.WithCancel(site.ctx)
+		defer stop()
+		if err := site.process(t, "w", store, 10*time.Second).Start(ctx, 1); err != nil {
+			t.Fatal(err)
+		}
+		record := site.settled(t, id)
+		if record.Status != execution.StatusFailed || !strings.Contains(string(record.Error), "execution.persist_failed") {
+			t.Errorf("the run is %q %s, want it failed because it could not be stored", record.Status, record.Error)
+		}
+		if took := time.Since(ended); took < 4*time.Second {
+			t.Errorf("it ended after %s, want the outage of 3s not counted", took)
+		}
+		if acts.Load() != 1 {
+			t.Errorf("the step ran %d times", acts.Load())
+		}
+	})
+}
+
+// onlySmall is a cutOff whose disk takes no rows of steps while it is full.
+type onlySmall struct {
+	cutOff
+	full atomic.Bool
+}
+
+func (store *onlySmall) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
+	if store.full.Load() && !store.away.Load() {
+		return nil, noRoom{errors.New("database or disk is full")}
+	}
+	return store.cutOff.CreateNodeRuns(ctx, tenant, runs)
+}
+
+// An outage can end between a write that it refused and the next one of the lease. That
+// write is not one that a working database refused.
+func TestAnOutageThatEndsRightAfterAWrite(t *testing.T) {
+	site := chatLimitSite{}
+	site.ctx, site.db, site.store, site.catalog, site.executors, site.tenant = waitTestSetup(t)
+	store := &endsAfterAWrite{cutOff: cutOff{ExecutionStore: site.store}}
+	store.left.Store(6)
+	actingRun(t, site, false, func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+		time.Sleep(200 * time.Millisecond) // The first step is stored by now.
+		store.away.Store(true)
+		return workflow.NodeOutput{{{JSON: map[string]any{}}}}, nil
+	})
+	id := site.queueActing(t)
+	ctx, stop := context.WithCancel(site.ctx)
+	defer stop()
+	if err := site.process(t, "w", store, 10*time.Second).Start(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if record := site.settled(t, id); record.Status != execution.StatusSucceeded || len(record.NodeRuns) != 2 {
+		t.Errorf("the run is %q %s with %d steps, want it as it ended", record.Status, record.Error, len(record.NodeRuns))
+	}
+}
+
+// endsAfterAWrite is a cutOff whose outage is over after so many rows were refused.
+type endsAfterAWrite struct {
+	cutOff
+	left atomic.Int64
+}
+
+func (store *endsAfterAWrite) CreateNodeRuns(ctx context.Context, tenant repository.TenantScope, runs []execution.NodeRun) ([]execution.NodeRun, error) {
+	created, err := store.cutOff.CreateNodeRuns(ctx, tenant, runs)
+	if err != nil && store.left.Add(-1) == 0 {
+		store.away.Store(false)
+	}
+	return created, err
+}
+
 // Stopping does not wait for the database past its time, and the run is not lost.
 func TestStoppingEndsTheTriesToStoreARun(t *testing.T) {
 	const lease = 500 * time.Millisecond

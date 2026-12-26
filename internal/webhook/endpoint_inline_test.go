@@ -775,3 +775,54 @@ func TestAnInlineRunThatIsOverWaitsForRoomWithoutItsPlace(t *testing.T) {
 		}
 	})
 }
+
+// Only so many runs wait like that. Each holds its data, and the next ones would end
+// and wait too for as long as the database has no room.
+func TestFewRunsWaitForADatabaseWithoutRoom(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		store := &fullStore{}
+		h, acts := fastHarness(t, newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+			store.GORMExecutionStore = deps.Executions.(*repository.GORMExecutionStore)
+			deps.Executions = store
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1, Wait: 10 * time.Second})
+		h.reading(t)
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			time.Sleep(1200 * time.Millisecond)
+			store.full.Store(true)
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		const all = 6
+		var flows [all]string
+		for index := range flows {
+			path := fmt.Sprintf("/slow-%d", index)
+			flows[index] = h.activate(t, endpointDocument("Slow "+path, automaticEndpoint(path, nil), acts.node("act"), respondNode(`{"ok":true}`, 200))).ID
+		}
+		router, base := h.endpointServer(t)
+		var calls sync.WaitGroup
+		for index := range flows {
+			calls.Go(func() { call(router, fmt.Sprintf("%s/v1/slow-%d", base, index)) })
+		}
+		// Long enough for all of them, one after the other.
+		time.Sleep((all + 1) * 1200 * time.Millisecond)
+		// One has the place, and two may be away from it.
+		if begun := acts.calls.Load(); begun < 1 || begun > 3 {
+			t.Errorf("%d runs began without room for what they did, want 3 at most", begun)
+		}
+		store.full.Store(false)
+		acts.do = nil
+		calls.Wait()
+		eventually(t, "all that began are written", func() bool {
+			for _, flow := range flows {
+				for _, row := range h.rows(t, flow) {
+					if row.Status != "succeeded" || row.LeaseOwner != "" {
+						return false
+					}
+				}
+			}
+			return true
+		})
+		if acts.calls.Load() > all {
+			t.Errorf("the nodes ran %d times for %d calls", acts.calls.Load(), all)
+		}
+	})
+}

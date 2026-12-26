@@ -400,7 +400,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if visible {
 		if runErr == nil || errorWorkflowID(version.document) == "" {
 			place.over(result.memory.large())
-			ctx = storesUntil(ctx, place.free)
+			ctx = storesUntil(ctx, place.goAway)
 		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)

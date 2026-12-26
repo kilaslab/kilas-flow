@@ -925,7 +925,7 @@ func (service *Service) suspend(ctx context.Context, tenant repository.TenantSco
 	saved := saveCheckpoint(ctx, int64(len(suspended.Checkpoint)))
 	var wait repository.Wait
 	var suspendedRecord execution.Record
-	err = service.untilStored(ctx, record.ID, func() (err error) {
+	err = service.untilStored(ctx, record, func() (err error) {
 		wait, suspendedRecord, err = service.executions.SuspendExecution(ctx, tenant, repository.SuspendWaitParams{
 			ExecutionID: record.ID, LeaseOwner: record.LeaseOwner,
 			WorkflowID: record.WorkflowID, NodeID: suspended.NodeID, Mode: mode,
@@ -1006,7 +1006,7 @@ func (service *Service) persistTraceRow(ctx context.Context, tenant repository.T
 		TenantID: record.TenantID, ExecutionID: record.ID, NodeID: run.NodeID, Attempt: attemptOf(run), RunIndex: run.RunIndex, Sequence: sequence,
 		Status: status, Input: input, Output: output, Error: errorPayload, Response: run.Response, Console: run.Console, AILog: run.AILog, StartedAt: startedAt, FinishedAt: finishedAt, LeaseOwner: record.LeaseOwner,
 	}
-	if err := service.untilStored(ctx, record.ID, func() error {
+	if err := service.untilStored(ctx, record, func() error {
 		_, err := service.executions.CreateNodeRun(ctx, tenant, row)
 		return err
 	}); err != nil {

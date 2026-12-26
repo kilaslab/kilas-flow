@@ -707,7 +707,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 	place.ran(account.Large())
 	if runErr == nil || errorWorkflowID(document) == "" {
 		place.over(account.Large())
-		ctx = storesUntil(ctx, place.free)
+		ctx = storesUntil(ctx, place.goAway)
 	}
 	trace.drain()
 	service.activeMu.Lock()
@@ -1193,7 +1193,7 @@ func (service *Service) flushSome(ctx context.Context, tenant repository.TenantS
 		announce[row.run.Sequence] = row.event
 	}
 	var created []execution.NodeRun
-	if err := service.untilStored(ctx, record.ID, func() (err error) {
+	if err := service.untilStored(ctx, record, func() (err error) {
 		created, err = service.executions.CreateNodeRuns(ctx, tenant, stored)
 		return err
 	}); err != nil {
@@ -2853,7 +2853,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 	bytes, end, saved := 0, 0, func() {}
 	defer func() { saved() }()
 	store := func() error {
-		err := service.untilStored(ctx, record.ID, func() error {
+		err := service.untilStored(ctx, record, func() error {
 			_, err := service.executions.CreateNodeRuns(ctx, tenant, rows)
 			return err
 		})
