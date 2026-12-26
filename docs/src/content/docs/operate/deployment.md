@@ -181,8 +181,8 @@ On Kubernetes with cgroup v2, a script that ends this way restarts the whole pod
 
 If you must run large workflows in 128 MiB, set
 [`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent) to 1.
-They then finish one after the other, and sooner than side by side. But a run that waits for
-a slow service holds up all others.
+They then finish one after the other, sooner than side by side, and the server ends far less
+often. But a run that waits for a slow service holds up all others.
 
 A start with these values for Kubernetes, as part of the container's entry:
 
