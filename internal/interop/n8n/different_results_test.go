@@ -26,8 +26,8 @@ func followed(nodeType string, version float64, parameters, extra, nextType stri
 // allow it and no others, and never keeps the workflow from running.
 func TestAnImportNamesResultsThatDiffer(t *testing.T) {
 	t.Parallel()
-	const http, sorting, html, compare = "n8n-nodes-base.httpRequest", "n8n-nodes-base.sort", "n8n-nodes-base.html", "n8n-nodes-base.compareDatasets"
-	const set, noOp = "n8n-nodes-base.set", "n8n-nodes-base.noOp"
+	const sorting, html, compare = "n8n-nodes-base.sort", "n8n-nodes-base.html", "n8n-nodes-base.compareDatasets"
+	const set = "n8n-nodes-base.set"
 	extract := func(selector, more string) string {
 		return `{"operation":"extractHtmlContent","dataPropertyName":"page","extractionValues":{"values":[{"key":"k","cssSelector":"` + selector + `"` + more + `}]},"options":{}}`
 	}
@@ -40,16 +40,9 @@ func TestAnImportNamesResultsThatDiffer(t *testing.T) {
 		parameters, extra  string
 		next, field, words string
 	}{
-		"http":                         {http, 4.2, `{"url":"http://h"}`, "", set, "", "empty list"},
-		"http, json":                   {http, 3, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"json"}}}}`, "", noOp, "", "empty list"},
-		"http, sends":                  {http, 4.2, `{"method":"POST","url":"http://h"}`, "", set, "", ""},
-		"http, whole response":         {http, 4.2, `{"url":"http://h","options":{"response":{"response":{"fullResponse":true}}}}`, "", set, "", ""},
-		"http, text":                   {http, 4.2, `{"url":"http://h","options":{"response":{"response":{"responseFormat":"text"}}}}`, "", set, "", ""},
-		"http, n8n goes on too":        {http, 4.2, `{"url":"http://h"}`, `,"alwaysOutputData":true`, set, "", ""},
-		"http, a Code node reads it":   {http, 4.2, `{"url":"http://h"}`, "", "n8n-nodes-base.code", "", ""},
-		"http, switched off":           {http, 4.2, `{"url":"http://h"}`, `,"disabled":true`, set, "", ""},
 		"sort":                         {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, "", set, "sortFieldsUi", "ignores case"},
 		"sort, random":                 {sorting, 1, `{"type":"random"}`, "", set, "", ""},
+		"sort, switched off":           {sorting, 1, `{"sortFieldsUi":{"sortField":[{"fieldName":"name"}]}}`, `,"disabled":true`, set, "", ""},
 		"html":                         {html, 1.2, extract("a", ""), "", set, "extractionValues", "takes the first"},
 		"html, a list":                 {html, 1.2, extract("a", `,"returnArray":true`), "", set, "", ""},
 		"html, an attribute":           {html, 1.2, extract("a", `,"returnValue":"attribute","attribute":"href"`), "", set, "", ""},

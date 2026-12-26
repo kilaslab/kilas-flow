@@ -10,21 +10,11 @@ import (
 // another result than n8n's did, though every setting of it crossed: nothing else
 // in the report, and nothing in a run, tells the reader.
 //
-// Each needs the right data to show (an empty list, a text with a capital letter),
+// Each needs the right data to show (a text with a capital letter, an empty list),
 // which an import cannot see. So a line is written only for the settings that
 // allow the difference, never for a node on its own, and always in the same words,
 // so that a report shows it once with every node it is about.
-func differentResultIssues(nodes []workflow.Node, connections []workflow.Connection, sourceByID map[string]Node) []Unsupported {
-	byID := make(map[string]workflow.Node, len(nodes))
-	for _, candidate := range nodes {
-		byID[candidate.ID] = candidate
-	}
-	next := map[string][]workflow.Node{}
-	for _, connection := range connections {
-		if target := byID[connection.Target.NodeID]; connection.Kind == workflow.ConnectionMain && !target.Disabled {
-			next[connection.Source.NodeID] = append(next[connection.Source.NodeID], target)
-		}
-	}
+func differentResultIssues(nodes []workflow.Node, sourceByID map[string]Node) []Unsupported {
 	issues := make([]Unsupported, 0)
 	for _, candidate := range nodes {
 		source, found := sourceByID[candidate.ID]
@@ -33,8 +23,6 @@ func differentResultIssues(nodes []workflow.Node, connections []workflow.Connect
 		}
 		var field, reason string
 		switch candidate.Type {
-		case "kilasflow.httpRequest":
-			field, reason = emptyListDifference(source, candidate, next[candidate.ID])
 		case SortNodeType:
 			field, reason = sortCaseDifference(candidate)
 		case HTMLNodeType:
@@ -55,31 +43,6 @@ func differentResultIssues(nodes []workflow.Node, connections []workflow.Connect
 		}
 	}
 	return issues
-}
-
-// emptyListDifference is about a request that reads something: an answer of [] is
-// one empty item here and no item in n8n, which ends the branch. A step that
-// looks at the item before anything happens is where a reader handles that, so a
-// request that only leads to such steps is left out.
-func emptyListDifference(source Node, request workflow.Node, next []workflow.Node) (field, reason string) {
-	if source.TypeVersion < 3 || request.Settings["alwaysOutputData"] == true || request.Parameters["fullResponse"] == true {
-		return "", ""
-	}
-	if method := textOf(request.Parameters["method"]); method != "" && !strings.EqualFold(method, "GET") {
-		return "", ""
-	}
-	if format := textOf(request.Parameters["responseFormat"]); format == "text" || format == "file" {
-		return "", ""
-	}
-	for _, step := range next {
-		switch step.Type {
-		case "kilasflow.if", FilterNodeType, SwitchNodeType, JSCodeNodeType, SplitOutNodeType:
-			continue
-		}
-		return "", "when the answer is an empty list, the next step runs once here, with an empty item; in n8n it does not run. " +
-			"If the service can answer with an empty list, put a Filter after this node that asks for a field every item has"
-	}
-	return "", ""
 }
 
 func sortCaseDifference(sorted workflow.Node) (field, reason string) {
