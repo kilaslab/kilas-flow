@@ -124,7 +124,9 @@ func TestServeAnswersNotificationsWithNothing(t *testing.T) {
 // negotiation is the client's version when it is one this server speaks, and the
 // newest this server speaks otherwise.
 func TestNegotiateEchoesASupportedVersionAndFallsBackToTheNewest(t *testing.T) {
-	for _, version := range SupportedVersions {
+	// Written out, not read from the list: a client that knows only one of these
+	// ends the connection when it is answered with another.
+	for _, version := range []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"} {
 		if got := negotiate(version); got != version {
 			t.Errorf("negotiate(%q) = %q, want it echoed", version, got)
 		}

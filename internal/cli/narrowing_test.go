@@ -200,6 +200,7 @@ func TestVerboseNeverPrintsAPasswordDocument(t *testing.T) {
 func TestANotFoundPointsAtTheNearestListing(t *testing.T) {
 	for path, want := range map[string]string{
 		"endpoint keys delete": "`kilasflow endpoint keys list`",
+		"schedule create":      "`kilasflow workflow list`",
 		"tenant users disable": "`kilasflow tenant users <tenant id>`",
 		"workflow get":         "`kilasflow workflow list`",
 	} {

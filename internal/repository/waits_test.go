@@ -242,7 +242,7 @@ func TestSettleExpiredWaitFailsByName(t *testing.T) {
 	db := openWaitsSQLite(t)
 	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-d", "wait_wf_d")
 	deadline := time.Now().UTC().Add(time.Hour)
-	_, wait := suspendWaitFixture(t, store, tenant, record, deadline)
+	token, wait := suspendWaitFixture(t, store, tenant, record, deadline)
 	ctx := context.Background()
 
 	settled, failed, err := store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{}, deadline.Add(time.Minute))
@@ -268,13 +268,14 @@ func TestSettleExpiredWaitFailsByName(t *testing.T) {
 	if _, _, err := store.SettleExpiredWait(ctx, wait.ID, repository.ExpiredResolution{}, deadline.Add(2*time.Minute)); !errors.Is(err, repository.ErrWaitConsumed) {
 		t.Errorf("second settle = %v, want ErrWaitConsumed", err)
 	}
+	refusedAsExpired(t, store, token, deadline.Add(2*time.Minute))
 }
 
 func TestSettleExpiredWaitRequeuesTimers(t *testing.T) {
 	db := openWaitsSQLite(t)
 	tenant, store, record := queueAndClaimWaitFixture(t, db, "wait-tenant-e", "wait_wf_e")
 	deadline := time.Now().UTC().Add(time.Hour)
-	_, wait := suspendWaitFixture(t, store, tenant, record, deadline)
+	token, wait := suspendWaitFixture(t, store, tenant, record, deadline)
 	ctx := context.Background()
 
 	expired, err := store.ListExpiredWaits(ctx, deadline.Add(time.Minute), repository.Wait{}, 10)
@@ -300,6 +301,19 @@ func TestSettleExpiredWaitRequeuesTimers(t *testing.T) {
 	}
 	if string(resume.ResumeOutput) != `{"timer":"fired"}` {
 		t.Errorf("resume output = %s, want the timer payload", resume.ResumeOutput)
+	}
+	refusedAsExpired(t, store, token, deadline.Add(2*time.Minute))
+}
+
+// refusedAsExpired answers a wait that was over at its limit. Nobody had answered it,
+// so whoever comes late hears of the limit.
+func refusedAsExpired(t *testing.T, store *repository.GORMExecutionStore, token string, now time.Time) {
+	t.Helper()
+	if _, _, err := store.ResumeWait(t.Context(), "", repository.HashWaitToken(token), json.RawMessage(`{}`), now); !errors.Is(err, repository.ErrWaitExpired) {
+		t.Errorf("ResumeWait() after the limit was settled = %v, want ErrWaitExpired", err)
+	}
+	if wait, err := store.FindWaitByToken(t.Context(), repository.HashWaitToken(token)); err != nil || !wait.TimedOut() {
+		t.Errorf("TimedOut() = %v, %v, want true", wait.TimedOut(), err)
 	}
 }
 

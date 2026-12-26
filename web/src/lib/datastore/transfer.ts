@@ -1,5 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
-import { apiDownload, apiFetch } from '#lib/api/http.js';
+import { getDatastoreImport } from '#lib/api/generated/datastore-rows/datastore-rows.js';
+import type { DatastoreImportJobResource } from '#lib/api/generated/models/index.js';
+import { apiDownload, apiFetch, errorStatus } from '#lib/api/http.js';
 
 /**
  * CSV transfer for one datastore: the download and upload the detail page's
@@ -92,13 +94,48 @@ export async function downloadExport(
 	return { filename };
 }
 
-/** Uploads a CSV file and returns the server's import report. */
+type Answer<T> = { data: T; status: number; headers: Headers };
+
+/** How long an import job may go without an answer about it. */
+const JOB_PATIENCE_MS = 5 * 60 * 1000;
+
+/**
+ * Uploads a CSV file and returns the server's import report.
+ *
+ * A file too large to be written while the request waits is sent again as a
+ * job, which takes a larger one, and followed until it has ended. The person
+ * who picked the file has no `async=true` to add.
+ */
 export async function uploadImport(id: string, file: Blob): Promise<CSVImportReport> {
-	const response = await apiFetch<{ data: CSVImportReport; status: number; headers: Headers }>(
-		importRowsURL(id),
-		{ method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: file }
-	);
-	return response.data;
+	const upload = { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: file };
+	try {
+		return (await apiFetch<Answer<CSVImportReport>>(importRowsURL(id), upload)).data;
+	} catch (error) {
+		if (errorStatus(error) !== 413) throw error;
+	}
+	let { data: job } = await apiFetch<Answer<DatastoreImportJobResource>>(`${importRowsURL(id)}?async=true`, upload).catch((error: unknown) => {
+		throw errorStatus(error) === 413 ? new Error(m.datastores_error_file_too_large()) : error;
+	});
+	let answeredAt = Date.now();
+	while (job.state === 'queued' || job.state === 'running') {
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		try {
+			const response = await getDatastoreImport(id, job.id);
+			if (response.status !== 200) throw new Error(m.common_request_failed());
+			job = response.data;
+			answeredAt = Date.now();
+		} catch (error) {
+			// No answer says nothing about the job, and nor does a session that
+			// ended, which a host renews: called failed, the file would be sent
+			// again, and its rows would be there twice.
+			const status = errorStatus(error);
+			const mayPass = status === null || status === 401 || status === 429 || status >= 500;
+			if (!mayPass || Date.now() - answeredAt > JOB_PATIENCE_MS) throw error;
+		}
+	}
+	const failed = job.failed ?? [];
+	if (job.state === 'failed' && failed.length === 0) throw new Error(job.error || m.common_request_failed());
+	return { inserted: job.inserted, skipped: job.skipped, failed };
 }
 
 /**

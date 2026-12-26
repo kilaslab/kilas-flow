@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, holdPage, message, ServerUnreachableError, setEmbedToken, setEmbedUnauthorizedListener, setSignedOutListener } from './http';
+import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, holdPage, message, ServerUnreachableError, onEmbedUnauthorized, setEmbedToken, setSignedOutListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -104,14 +104,34 @@ describe('apiFetch', () => {
 		fetchMock.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused);
 
 		const unauthorized = vi.fn();
-		setEmbedUnauthorizedListener(unauthorized);
+		const forget = onEmbedUnauthorized(unauthorized);
 		try {
 			await expect(apiFetch('/api/v1/workflows/wf-1')).rejects.toMatchObject({ status: 401 });
 			await expect(apiDownload('/api/v1/datastores/ds-1/rows/export')).rejects.toMatchObject({ status: 401 });
 			expect(unauthorized).toHaveBeenCalledTimes(2);
 		} finally {
-			setEmbedUnauthorizedListener(null);
+			forget();
 			setEmbedToken(null);
+		}
+	});
+
+	it('tells the surface below again once the one opened over it is closed', async () => {
+		setEmbedToken('tok-401', 'https://host.example');
+		fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }));
+		const list = vi.fn();
+		const trace = vi.fn();
+		const forgetList = onEmbedUnauthorized(list);
+		const forgetTrace = onEmbedUnauthorized(trace);
+		try {
+			await expect(apiFetch('/api/v1/executions/ex-1')).rejects.toMatchObject({ status: 401 });
+			expect([list.mock.calls.length, trace.mock.calls.length]).toEqual([0, 1]);
+			forgetTrace();
+			await expect(apiFetch('/api/v1/executions')).rejects.toMatchObject({ status: 401 });
+			expect([list.mock.calls.length, trace.mock.calls.length]).toEqual([1, 1]);
+		} finally {
+			forgetList();
+			setEmbedToken(null);
+			fetchMock.mockReset();
 		}
 	});
 
@@ -124,12 +144,12 @@ describe('apiFetch', () => {
 		);
 
 		const unauthorized = vi.fn();
-		setEmbedUnauthorizedListener(unauthorized);
+		const forget = onEmbedUnauthorized(unauthorized);
 		try {
 			await expect(apiFetch('/api/v1/workflows/wf-1')).rejects.toMatchObject({ status: 401 });
 			expect(unauthorized).not.toHaveBeenCalled();
 		} finally {
-			setEmbedUnauthorizedListener(null);
+			forget();
 		}
 	});
 });

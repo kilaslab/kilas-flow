@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"iter"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,7 +226,7 @@ func coerceColumnValue(col ColumnDef, value any) (any, error) {
 	case ColumnDate:
 		switch v := value.(type) {
 		case time.Time:
-			return v.UTC(), nil
+			return storableDate(col.Name, v)
 		case string:
 			return parseDateValue(col.Name, v)
 		case []byte:
@@ -298,12 +300,38 @@ var dateLayouts = []string{
 }
 
 func parseDateValue(column, raw string) (time.Time, error) {
+	got, err := parseDateText(column, raw)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return storableDate(column, got)
+}
+
+func parseDateText(column, raw string) (time.Time, error) {
 	for _, layout := range dateLayouts {
 		if got, err := time.Parse(layout, raw); err == nil {
-			return got.UTC(), nil
+			return got, nil
 		}
 	}
 	return time.Time{}, fmt.Errorf("datastore: column %q value %q is not a date", column, raw)
+}
+
+// inJSONYears reports whether a time can be written as JSON, which has four
+// digits for the year.
+func inJSONYears(t time.Time) bool {
+	year := t.UTC().Year()
+	return year >= 0 && year <= 9999
+}
+
+// storableDate is a date as it is bound: in UTC, and inside the years a read
+// can answer with. The last hours of 9999 west of Greenwich, which is what
+// .NET's largest date gives, are in 10000 there, and one of them kept a whole
+// table from being listed.
+func storableDate(column string, t time.Time) (time.Time, error) {
+	if !inJSONYears(t) {
+		return time.Time{}, fmt.Errorf("datastore: column %q takes a date in the years 0000 to 9999 in UTC, and %s is outside them", column, t.Format(time.RFC3339))
+	}
+	return t.UTC(), nil
 }
 
 // canonicalValues resolves caller-supplied keys against the catalogue's live
@@ -403,6 +431,11 @@ func normaliseValue(name string, col ColumnDef, raw any) any {
 		return boolOf(raw)
 	case ColumnDate:
 		if t, ok := deref(raw).(time.Time); ok {
+			if !inJSONYears(t) {
+				// Stored before such dates were refused. As text it leaves
+				// the rest of the table readable.
+				return t.UTC().Format(time.RFC3339Nano)
+			}
 			return t
 		}
 		if t, err := parseDateValue(name, stringOf(raw)); err == nil {
@@ -525,7 +558,7 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	// Both bounds refuse before any value is bound to SQL: the byte bound is
 	// free to check, and the row probe stops at the limit-th row rather than
 	// scanning the table behind SQLite's single connection.
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
@@ -632,7 +665,14 @@ func (e *BatchRowError) Unwrap() error { return e.Err }
 // batch inside the same transaction, so a batch that would cross it is
 // refused before any row is written. It answers how many rows it wrote.
 func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any) (int, error) {
-	return e.insertAll(ctx, tenantID, dsID, rows, nil)
+	return e.InsertEach(ctx, tenantID, dsID, slices.Values(rows))
+}
+
+// InsertEach is InsertAll for rows that are made one at a time, so that a large
+// batch is never in memory whole. It goes through them twice, and they must be the
+// same both times.
+func (e *Engine) InsertEach(ctx context.Context, tenantID, dsID string, rows iter.Seq[map[string]any]) (int, error) {
+	return e.insertEach(ctx, tenantID, dsID, rows, nil)
 }
 
 // batchCommitHook runs as the last statement of a batch write's transaction,
@@ -640,29 +680,22 @@ func (e *Engine) InsertAll(ctx context.Context, tenantID, dsID string, rows []ma
 // at all. An import job writes its success through one.
 type batchCommitHook func(tx *gorm.DB, count KeyedUpsertCount) error
 
-func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []map[string]any, onCommit batchCommitHook) (int, error) {
+func (e *Engine) insertEach(ctx context.Context, tenantID, dsID string, rows iter.Seq[map[string]any], onCommit batchCommitHook) (int, error) {
 	_, cols, table, err := e.gatedLookup(ctx, tenantID, dsID)
 	if err != nil {
 		return 0, err
 	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	bound := make([]map[string]any, len(rows))
-	for index, values := range rows {
-		canonical, err := canonicalValues(cols, values)
+	batch, err := e.checkBatch(ctx, tenantID, dsID, cols, rows, func(values map[string]any) (map[string]any, error) {
+		bound, err := canonicalValues(cols, values)
 		if err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
+			return nil, err
 		}
-		if err := checkRequired(cols, canonical, true); err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
+		if err := checkRequired(cols, bound, true); err != nil {
+			return nil, err
 		}
-		if err := checkValueSizes(canonical, e.limits.MaxValueBytes); err != nil {
-			return 0, &BatchRowError{Index: index, Err: err}
-		}
-		bound[index] = canonical
-	}
-	if err := e.checkReferences(ctx, tenantID, dsID, cols, bound); err != nil {
+		return bound, e.checkValues(bound)
+	})
+	if err != nil || batch.size == 0 {
 		return 0, err
 	}
 	limits, err := e.limitsFor(ctx, tenantID)
@@ -671,25 +704,69 @@ func (e *Engine) insertAll(ctx context.Context, tenantID, dsID string, rows []ma
 	}
 	dialect := e.dialect()
 	err = e.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := e.checkRowRoom(tx, table, limits.MaxRowsPerDatastore, len(bound)); err != nil {
+		if err := e.checkRowRoom(tx, table, limits.MaxRowsPerDatastore, batch.size); err != nil {
 			return err
 		}
-		for index, values := range bound {
+		if err := batch.each(func(values map[string]any) error {
 			statement, args := insertStatement(dialect, table, cols, values)
 			e.emit(statement)
 			if err := tx.Exec(statement, args...).Error; err != nil {
-				return &BatchRowError{Index: index, Err: e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)}
+				return e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
 			}
+			return nil
+		}); err != nil {
+			return err
 		}
 		if onCommit != nil {
-			return onCommit(tx, KeyedUpsertCount{Inserted: len(bound)})
+			return onCommit(tx, KeyedUpsertCount{Inserted: batch.size})
 		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	return len(bound), nil
+	return batch.size, nil
+}
+
+// checkedBatch is a batch of rows that passed every check that needs no write.
+type checkedBatch struct {
+	size int
+	rows iter.Seq[map[string]any]
+	bind func(values map[string]any) (map[string]any, error)
+}
+
+// checkBatch goes through the rows once. bind checks one and makes the values
+// that are written of it.
+func (e *Engine) checkBatch(ctx context.Context, tenantID, dsID string, cols []ColumnDef, rows iter.Seq[map[string]any], bind func(values map[string]any) (map[string]any, error)) (checkedBatch, error) {
+	batch, wanted := checkedBatch{rows: rows, bind: bind}, wantedReferences{}
+	for values := range rows {
+		bound, err := bind(values)
+		if err != nil {
+			return checkedBatch{}, &BatchRowError{Index: batch.size, Err: err}
+		}
+		wanted.add(cols, batch.size, bound)
+		batch.size++
+	}
+	return batch, e.checkReferences(ctx, tenantID, dsID, cols, wanted)
+}
+
+// each hands every row to write, which writes it. An error is the row's.
+func (batch checkedBatch) each(write func(values map[string]any) error) error {
+	index := 0
+	for values := range batch.rows {
+		bound, err := batch.bind(values)
+		if err == nil {
+			err = write(bound)
+		}
+		if err != nil {
+			return &BatchRowError{Index: index, Err: err}
+		}
+		index++
+	}
+	if index != batch.size {
+		return fmt.Errorf("datastore: a batch of %d rows had %d when they were written", batch.size, index)
+	}
+	return nil
 }
 
 // Get returns one row by id.
@@ -853,7 +930,7 @@ func (e *Engine) Update(ctx context.Context, tenantID, dsID string, filter *Filt
 	}
 	// An update binds values too, so the byte bound applies here as well —
 	// still before any SQL is composed.
-	if err := checkValueSizes(bound, e.limits.MaxValueBytes); err != nil {
+	if err := e.checkValues(bound); err != nil {
 		return nil, err
 	}
 	if err := e.checkRowReferences(ctx, tenantID, dsID, cols, bound); err != nil {
@@ -1045,20 +1122,28 @@ func (e *Engine) Clear(ctx context.Context, tenantID, dsID string) (int64, error
 	return deleted, nil
 }
 
+// rowsByIDsChunk is how many ids one statement names: SQLite takes 32,766 bound
+// values and PostgreSQL 65,535.
+const rowsByIDsChunk = 10_000
+
 // rowsByIDs reads the given ids back in id order for committed
-// after-images.
+// after-images. The ids are in ascending order.
 func (e *Engine) rowsByIDs(ctx context.Context, dialect, table string, cols []ColumnDef, ids []int64) ([]Row, error) {
-	if len(ids) == 0 {
-		return []Row{}, nil
+	out := make([]Row, 0, len(ids))
+	for chunk := range slices.Chunk(ids, rowsByIDsChunk) {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		holders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		rows, err := e.selectProjection(ctx, dialect, table, cols,
+			" WHERE "+quoteIdent(dialect, "id")+" IN ("+holders+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
 	}
-	holders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		holders[i] = "?"
-		args[i] = id
-	}
-	return e.selectProjection(ctx, dialect, table, cols,
-		" WHERE "+quoteIdent(dialect, "id")+" IN ("+strings.Join(holders, ",")+") ORDER BY "+quoteIdent(dialect, "id")+" ASC", args...)
+	return out, nil
 }
 
 // countRows returns the row count for tests and smoke evidence.

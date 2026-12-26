@@ -3,6 +3,7 @@ package api_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -128,4 +129,32 @@ func startStatus(handler http.Handler, credentialID string) int {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder.Code
+}
+
+// Whoever presses Cancel at the provider comes back with an error and the
+// state. The popup closes itself, so the editor has to be told why.
+func TestARefusalAtTheProviderReachesTheEditor(t *testing.T) {
+	fake := newFakeGoogle(t)
+	handler, _ := oauthAPI(t, "https://app.test", fake)
+	created := storeCredential(t, handler, "Drive", credentials.GoogleDriveOAuthType, map[string]string{
+		"clientId": "tenant-cid", "clientSecret": "tenant-csec",
+	})
+	start := startConnect(t, handler, fake, created.ID)
+
+	refused := func(state string) string {
+		request := httptest.NewRequest(http.MethodGet, handlers.OAuthCallbackPath+"?error=access_denied&state="+url.QueryEscape(state), nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder.Body.String()
+	}
+	page := refused(start.state())
+	if !strings.Contains(page, `postMessage(payload, "https://editor.example")`) || !strings.Contains(page, `"ok":false`) {
+		t.Errorf("page = %s, want the editor told that it failed", page)
+	}
+	if !strings.Contains(page, "the sign-in was cancelled") {
+		t.Errorf("page = %s, want it to say that the sign-in was cancelled", page)
+	}
+	if page := refused("not-a-state"); strings.Contains(page, "postMessage") || !strings.Contains(page, "the sign-in was cancelled") {
+		t.Errorf("page = %s, want nobody told on a state this server did not sign", page)
+	}
 }

@@ -256,8 +256,10 @@ added. Every row needs an id, and each id may come once in a file.
 
 In a CSV:
 
-- An empty cell is `null`. In a `string` column it is empty text. In a required column
-  it takes the default, or the row is refused when there is none.
+- The file is UTF-8 text (in Excel, save it as **CSV UTF-8**). Cells are separated by commas,
+  or by semicolons or tabs when the header is.
+- An empty cell is `null`. In a `string` column it is empty text, unless the column is unique.
+  In a required column it takes the default, or the row is refused when there is none.
 - A day is written `2026-12-31`, a reference is a row id, and a `json` cell is JSON
   text, such as `{"a":1}` or `"text"` with its quotes.
 - A `file` cell must be empty. Upload the file to its row afterwards. This also goes for
@@ -283,6 +285,7 @@ curl -X POST "$KILASFLOW_HOST/api/v1/datastores/$ID/rows/import?async=true&upser
 and `failed` lists the refused rows. `records`, `inserted`, `updated` and `skipped` are
 counts. Importing and reading a job both need the `datastore:write` scope.
 
-A tenant may have 3 imports pending at once, and a server 8. The next one gets `429`
-until one ends. If the server stops during an import, the job reads `failed`, and you
+A tenant may have 3 imports pending at once, and a server 8. In a container, the files
+also share an eighth of its memory, though one file is always taken. The next one gets
+`429` until one ends. If the server stops during an import, the job reads `failed`, and you
 can send the file again. Finished jobs are kept for 7 days.

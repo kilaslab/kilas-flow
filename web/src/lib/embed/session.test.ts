@@ -306,6 +306,18 @@ describe('accepting the host session', () => {
 			expect(expiryNoticePlan(Number.NaN, now)).toBeNull();
 		});
 
+		// Warned about at once, a renewed session was renewed again, as fast as
+		// the host could make them.
+		it('never asks at once for the next of a session the host has just renewed', () => {
+			const now = Date.parse('2026-10-25T16:00:00.000Z');
+			expect(expiryNoticePlan(now + 15 * 60_000, now, true)).toEqual({ delayMs: 14 * 60_000 });
+			// Sessions of half a minute, as the host mints them.
+			expect(expiryNoticePlan(now + 30_000, now, true)).toEqual({ delayMs: 15_000 });
+			expect(expiryNoticePlan(now + 1_000, now, true)).toEqual({ delayMs: 5_000 });
+			// A clock that runs ahead by more than a session lasts.
+			expect(expiryNoticePlan(now - 45 * 60_000, now, true)).toEqual({ delayMs: 60_000 });
+		});
+
 		it('names the protocol the frame speaks', () => {
 			// The version is what tells a host which half of the vocabulary it
 			// may use; bumping it is a protocol event, not a refactor.

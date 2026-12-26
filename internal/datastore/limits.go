@@ -3,7 +3,11 @@ package datastore
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 	"gorm.io/gorm"
@@ -153,6 +157,40 @@ func valueBytes(value any) (int, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// checkValues refuses a value the database cannot take, before any SQL is
+// composed: one past the byte bound, and text PostgreSQL has no way to store.
+func (e *Engine) checkValues(values map[string]any) error {
+	if err := checkValueSizes(values, e.limits.MaxValueBytes); err != nil {
+		return err
+	}
+	if e.dialect() != "postgres" {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if err := checkPostgresText(name, values[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkPostgresText refuses text PostgreSQL does not store: with a NUL
+// character in it, or not UTF-8. The statement would fail with an error that
+// reads as the server's fault.
+func checkPostgresText(column string, value any) error {
+	text, ok := value.(string)
+	if !ok {
+		return nil
+	}
+	if strings.ContainsRune(text, 0) {
+		return fmt.Errorf("datastore: the text for column %q has a NUL character (\\u0000) in it, which PostgreSQL cannot store; take it out first", column)
+	}
+	if !utf8.ValidString(text) {
+		return fmt.Errorf("datastore: the text for column %q is not UTF-8", column)
+	}
+	return nil
 }
 
 // checkValueSizes refuses one write whose single value exceeds the byte
