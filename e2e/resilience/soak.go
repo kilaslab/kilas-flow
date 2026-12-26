@@ -32,9 +32,11 @@ type soakOptions struct {
 	Split    bool
 	Duration time.Duration
 	Rate     float64 // scales every arrival rate; 1 is about 17 runs a second
-	WorkDir  string
-	Out      string
-	Admin    *postgresAdmin
+	// MaxConcurrent is set in the configuration if it is not 0.
+	MaxConcurrent int
+	WorkDir       string
+	Out           string
+	Admin         *postgresAdmin
 }
 
 const soakTenants = 4
@@ -103,6 +105,9 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		deployment.Settings["outbound"]["allowed_private_endpoints"] = []string{stub.Endpoint, fmt.Sprintf("%s:%d", config.Host, config.Port)}
 	}
 	deployment.Settings["execution"] = object{"retention": "20m", "wait_sweep_interval": "5s"}
+	if options.MaxConcurrent > 0 {
+		deployment.Settings["execution"]["max_concurrent"] = options.MaxConcurrent
+	}
 	deployment.Settings["history"] = object{"retention": "1h", "max_versions": 20}
 	deployment.Settings["idempotency"] = object{"retention": "1h"}
 	deployment.Settings["notifications"] = object{"retention": "1h"}
