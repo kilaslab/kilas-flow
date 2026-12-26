@@ -96,12 +96,14 @@ type pausedCall struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments,omitempty"`
+	// ProviderData is a string for the reason ReasoningBlocks is.
+	ProviderData string `json:"providerData,omitempty"`
 }
 
 func pauseCalls(calls []ToolCall) []pausedCall {
 	paused := make([]pausedCall, len(calls))
 	for index, call := range calls {
-		paused[index] = pausedCall{ID: call.ID, Name: call.Name, Arguments: string(call.Arguments)}
+		paused[index] = pausedCall{ID: call.ID, Name: call.Name, Arguments: string(call.Arguments), ProviderData: string(call.ProviderData)}
 	}
 	return paused
 }
@@ -115,6 +117,9 @@ func resumeCalls(paused []pausedCall) []ToolCall {
 		calls[index] = ToolCall{ID: call.ID, Name: call.Name}
 		if call.Arguments != "" {
 			calls[index].Arguments = json.RawMessage(call.Arguments)
+		}
+		if call.ProviderData != "" {
+			calls[index].ProviderData = json.RawMessage(call.ProviderData)
 		}
 	}
 	return calls

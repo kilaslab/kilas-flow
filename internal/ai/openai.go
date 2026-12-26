@@ -163,7 +163,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 
 	var content, reasoning strings.Builder
 	assembled := ModelResponse{Message: Message{Role: RoleAssistant}}
-	toolCalls := map[int]*ToolCall{}
+	var toolCalls streamedToolCalls
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	// A stream that ends without the provider saying it is done was cut off:
@@ -225,23 +225,10 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 				onChunk(text)
 			}
 		}
-		// Tool calls arrive in fragments keyed by index, so they are assembled
-		// rather than replaced.
+		// Tool calls arrive in fragments, so they are assembled rather than
+		// replaced.
 		for _, delta := range choice.Delta.ToolCalls {
-			call, found := toolCalls[delta.Index]
-			if !found {
-				call = &ToolCall{}
-				toolCalls[delta.Index] = call
-			}
-			if delta.ID != "" {
-				call.ID = delta.ID
-			}
-			if delta.Function.Name != "" {
-				call.Name = delta.Function.Name
-			}
-			if delta.Function.Arguments != "" {
-				call.Arguments = append(call.Arguments, delta.Function.Arguments...)
-			}
+			toolCalls.add(delta)
 		}
 	}
 	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
@@ -256,14 +243,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	assembled.Message.Content = content.String()
 	assembled.Message.Reasoning = reasoning.String()
 	assembled.Message = withoutLeakedReasoning(assembled.Message)
-	for index := 0; index < len(toolCalls); index++ {
-		call, found := toolCalls[index]
-		if !found || call.Name == "" {
-			continue
-		}
-		call.Arguments = toolCallArguments(string(call.Arguments))
-		assembled.Message.ToolCalls = append(assembled.Message.ToolCalls, *call)
-	}
+	assembled.Message.ToolCalls = toolCalls.complete()
 	return assembled, nil
 }
 
@@ -677,7 +657,7 @@ func wireMessageFrom(message Message) wireMessage {
 		}
 		wire.ToolCalls = append(wire.ToolCalls, wireToolCall{
 			ID: call.ID, Type: "function",
-			Function: wireToolCallFunction{Name: call.Name, Arguments: arguments},
+			Function: wireToolCallFunction{Name: call.Name, Arguments: arguments}, ExtraContent: call.ProviderData,
 		})
 	}
 	return wire
@@ -695,7 +675,8 @@ func (wire wireMessage) toMessage() Message {
 	}
 	for _, call := range wire.ToolCalls {
 		message.ToolCalls = append(message.ToolCalls, ToolCall{
-			ID: call.ID, Name: call.Function.Name, Arguments: toolCallArguments(call.Function.Arguments),
+			ID: toolCallID(call.ID), Name: call.Function.Name, Arguments: toolCallArguments(call.Function.Arguments),
+			ProviderData: providerData(call.ExtraContent),
 		})
 	}
 	return withoutLeakedReasoning(message)
@@ -779,6 +760,118 @@ type wireToolCall struct {
 	ID       string               `json:"id"`
 	Type     string               `json:"type"`
 	Function wireToolCallFunction `json:"function"`
+	// ExtraContent is what a provider adds to a call and wants back with it.
+	// Gemini puts its thought signature here and refuses the tool's result
+	// when the call comes back without it.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
+}
+
+// toolCallDelta is one fragment of a streamed tool call.
+type toolCallDelta struct {
+	// Index is nil when the provider sent none.
+	Index    *int   `json:"index"`
+	ID       string `json:"id"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+	ExtraContent json.RawMessage `json:"extra_content"`
+}
+
+// streamedToolCalls puts the fragments of a turn's tool calls together, in the
+// order the calls began.
+//
+// OpenAI numbers the calls and repeats the number on every fragment. Compatible
+// servers do not all keep to that: some number every call 0, some send no
+// number, and some start at 1 or leave a number out. So the number only says
+// which call a fragment continues, never how many calls there are, and a
+// fragment that plainly opens a call is not joined to the one before it.
+type streamedToolCalls []*streamedToolCall
+
+type streamedToolCall struct {
+	index     int
+	id, name  string
+	arguments []byte
+	extra     json.RawMessage
+}
+
+func (calls *streamedToolCalls) add(delta toolCallDelta) {
+	var call *streamedToolCall
+	// The last call of a number: a number used twice belongs to the later one.
+	for position := len(*calls) - 1; position >= 0; position-- {
+		if delta.Index == nil || (*calls)[position].index == *delta.Index {
+			call = (*calls)[position]
+			break
+		}
+	}
+	if call == nil || call.endsBefore(delta) {
+		call = &streamedToolCall{index: len(*calls)}
+		if delta.Index != nil {
+			call.index = *delta.Index
+		}
+		*calls = append(*calls, call)
+	}
+	if delta.ID != "" {
+		call.id = delta.ID
+	}
+	if delta.Function.Name != "" {
+		call.name = delta.Function.Name
+	}
+	call.arguments = append(call.arguments, delta.Function.Arguments...)
+	if extra := providerData(delta.ExtraContent); extra != nil {
+		call.extra = extra
+	}
+}
+
+// endsBefore reports whether delta opens another call although it carries this
+// one's number, or none. Only a fragment that names a tool can: a server that
+// repeats the name on every fragment of one call repeats the id with it, and
+// its arguments are not whole until the last.
+func (call *streamedToolCall) endsBefore(delta toolCallDelta) bool {
+	if delta.Function.Name == "" {
+		return false
+	}
+	otherID := delta.ID != "" && call.id != "" && delta.ID != call.id
+	if otherID && call.name != "" && delta.Function.Name != call.name {
+		return true
+	}
+	whole := bytes.HasPrefix(bytes.TrimSpace(call.arguments), []byte("{")) && json.Valid(call.arguments)
+	return whole && (otherID || strings.TrimSpace(delta.Function.Arguments) != "")
+}
+
+// complete is the assembled calls. A call that never got a name cannot be run
+// and is left out.
+func (calls streamedToolCalls) complete() []ToolCall {
+	var assembled []ToolCall
+	for _, call := range calls {
+		if call.name == "" {
+			continue
+		}
+		assembled = append(assembled, ToolCall{
+			ID: toolCallID(call.id), Name: call.name, Arguments: toolCallArguments(string(call.arguments)),
+			ProviderData: call.extra,
+		})
+	}
+	return assembled
+}
+
+// toolCallID is the call's id, or a new one when the provider sent none: a
+// result is matched to its call by id, and a provider that forgets to send one
+// may still refuse to be answered without it.
+func toolCallID(id string) string {
+	if id != "" {
+		return id
+	}
+	return fmt.Sprintf("call_%016x", rand.Uint64())
+}
+
+// providerData is what a provider sent beside a tool call, nil when it sent
+// nothing.
+func providerData(raw json.RawMessage) json.RawMessage {
+	if raw = bytes.TrimSpace(raw); len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	return raw
 }
 
 type wireToolCallFunction struct {
@@ -808,17 +901,10 @@ type chatCompletion struct {
 type chatCompletionChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content          string `json:"content"`
-			Reasoning        string `json:"reasoning"`
-			ReasoningContent string `json:"reasoning_content"`
-			ToolCalls        []struct {
-				Index    int    `json:"index"`
-				ID       string `json:"id"`
-				Function struct {
-					Name      string `json:"name"`
-					Arguments string `json:"arguments"`
-				} `json:"function"`
-			} `json:"tool_calls"`
+			Content          string          `json:"content"`
+			Reasoning        string          `json:"reasoning"`
+			ReasoningContent string          `json:"reasoning_content"`
+			ToolCalls        []toolCallDelta `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
