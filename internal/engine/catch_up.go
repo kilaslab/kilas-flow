@@ -98,10 +98,12 @@ func (unwritten *unwrittenRuns) each(tenantID string, name func(executionID stri
 }
 
 // each names the tenant's runs that wait to be written and have no row until then.
+// Those being written now may be in the database's count already, so they are left
+// out: a tenant is not refused for a run that was counted twice.
 func (recorder *fastRecorder) each(tenantID string, name func(executionID string)) {
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
-	for _, entry := range recorder.pending[recorder.stored:] {
+	for _, entry := range recorder.pending[recorder.writing:] {
 		if record := entry.run.Record; record.TenantID == tenantID && !entry.prompt() && !entry.run.Withdrawn {
 			name(record.ID)
 		}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -387,33 +386,29 @@ func TestASlowCountIsUsedOnceItIsThere(t *testing.T) {
 	}
 }
 
-// Of a batch that is written in parts, those that have their row by now are in the
-// database's count and not in this process's.
-func TestARunIsNotCountedTwiceWhileItsBatchIsWritten(t *testing.T) {
-	recorder := &fastRecorder{log: slog.New(slog.DiscardHandler), healthy: func(context.Context) bool { return true }}
-	for _, id := range []string{"a", "b", "bad", "d"} {
+// The rows of a batch can be seen before its writer hears that they are stored, so
+// those are in the database's count and not in this process's.
+func TestARunIsNotCountedTwiceWhileItIsWritten(t *testing.T) {
+	month := newMonthFixture(3)
+	recorder := &fastRecorder{log: slog.New(slog.DiscardHandler), limit: context.Background()}
+	month.fast = &fastRuns{recorder: recorder}
+	add := func(id string) {
 		recorder.pending = append(recorder.pending, pendingRun{run: repository.FinishedRun{Record: execution.Record{ID: id, TenantID: "acme"}}})
 	}
-	var seen [][]string
+	add("a")
+	add("b")
 	recorder.store = finishedRuns(func(runs []repository.FinishedRun) error {
-		if len(runs) == 1 {
-			var left []string
-			recorder.each("acme", func(id string) { left = append(left, id) })
-			seen = append(seen, left)
-		}
-		for _, run := range runs {
-			if run.Record.ID == "bad" {
-				return errors.New("its workflow is gone")
-			}
+		month.store.runs["2026-12"] += int64(len(runs))
+		if refused := month.refused(t); refused != nil {
+			t.Errorf("refused = %v after 2 of 3 runs", refused)
 		}
 		return nil
 	})
-	if done, reached := recorder.write(context.Background(), recorder.pending); done != 4 || !reached {
-		t.Fatalf("write() = %d, %v", done, reached)
-	}
-	want := [][]string{{"bad", "d"}, {"bad", "d"}, {"d"}}
-	if !reflect.DeepEqual(seen, want) {
-		t.Errorf("without a row = %v, want %v", seen, want)
+	recorder.flush()
+	add("c")
+	month.at = month.at.Add(monthCountedFor)
+	if month.refused(t) == nil {
+		t.Error("admitted after 3 of 3 runs, one of them still to be written")
 	}
 }
 
