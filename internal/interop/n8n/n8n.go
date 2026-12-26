@@ -2259,6 +2259,7 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 	// the connections to know whether it calls tools at all.
 	unsupported = append(unsupported, boundUnversionedToolLoops(nodes, connections, sourceByID)...)
 	unsupported = append(unsupported, respondToChatOutputIssues(nodes, connections, sourceByID)...)
+	unsupported = append(unsupported, differentResultIssues(nodes, connections, sourceByID)...)
 	// A hasOutputParser flag whose parser survived as its own node with an
 	// ai_outputParser edge is answered by that edge: the converter reports
 	// the flag because it sees one node, but the workflow as a whole kept
