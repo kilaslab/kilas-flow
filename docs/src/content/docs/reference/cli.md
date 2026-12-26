@@ -572,7 +572,8 @@ kilasflow node icon kilasflow.openAi --theme dark --out icon.svg
   the credential types each can use. `--category Triggers` keeps to one category.
 - `describe` answers with the newest version. A short name that two node types share exits
   2 and names both.
-- `options` and `schema` need `--property`. A field with several modes needs `--mode list`.
+- `options` and `schema` need `--property`. For a field with
+  several modes, `--mode` picks the list; without it, you get the first one it has.
 - `--credential` is for a list from an outside service, such as the models of a chat model.
 - Some lists depend on other fields, such as `baseUrl`. Set each with
   `--param name=value`, which always sends a string, or all of them as JSON with
