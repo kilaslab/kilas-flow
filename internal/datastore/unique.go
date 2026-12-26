@@ -195,6 +195,16 @@ func (e *Engine) SetColumnUnique(ctx context.Context, tenantID, id, name string,
 			Update("is_unique", unique).Error; err != nil {
 			return err
 		}
+		if unique && sharesPosition(existing, *target) {
+			// Tables from before positions stopped repeating: the index of the
+			// other column may have the name this one's would get.
+			target.Position = nextPosition(existing)
+			if err := tx.Model(&datastoreColumnModel{}).
+				Where("tenant_id = ? AND datastore_id = ? AND name = ?", tenantID, id, target.Name).
+				Update("position", target.Position).Error; err != nil {
+				return err
+			}
+		}
 		statement := dropUniqueIndexStatement(dialect, e.prefix, row.Surrogate, *target)
 		if unique {
 			statement = createUniqueIndexStatement(dialect, e.prefix, row.Surrogate, *target)
@@ -208,6 +218,17 @@ func (e *Engine) SetColumnUnique(ctx context.Context, tenantID, id, name string,
 		}
 		return nil
 	})
+}
+
+// sharesPosition reports whether another column of the table has target's
+// position.
+func sharesPosition(cols []ColumnDef, target ColumnDef) bool {
+	for _, col := range cols {
+		if col.Position == target.Position && col.Name != target.Name {
+			return true
+		}
+	}
+	return false
 }
 
 // uniqueAddressed reports the unique column and value a filter addresses
