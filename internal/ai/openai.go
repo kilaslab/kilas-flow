@@ -140,8 +140,15 @@ func (model *OpenAICompatible) Complete(ctx context.Context, request ModelReques
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return ModelResponse{}, fmt.Errorf("decode model response: %w", err)
 	}
-	if len(payload.Choices) == 0 {
-		return ModelResponse{}, fmt.Errorf("model returned no choices")
+	if len(payload.Choices) == 0 || payload.Choices[0].FinishReason == "error" {
+		// Some gateways answer 200 and put the provider's failure in the body.
+		if err := payload.failure("model request", body); err != nil {
+			return ModelResponse{}, err
+		}
+		if len(payload.Choices) == 0 {
+			return ModelResponse{}, fmt.Errorf("model returned no choices")
+		}
+		return ModelResponse{}, fmt.Errorf("model request failed: the provider ended the answer with finish reason error")
 	}
 	return ModelResponse{
 		Message:      payload.Choices[0].Message.toMessage(),
@@ -175,12 +182,20 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 	// sends the usage frame between the two, so a stream cut off there has the
 	// whole answer and only lacks its token count.
 	finished := false
+	// notStream is what came before any data line: a server that fails before
+	// it starts to stream may answer 200 with the error as a plain body.
+	var notStream bytes.Buffer
+	streaming := false
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if !strings.HasPrefix(line, "data:") {
+			if !streaming && notStream.Len()+len(line) < 64*1024 {
+				notStream.WriteString(line)
+			}
 			continue
 		}
+		streaming = true
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
 			finished = true
@@ -195,7 +210,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 		// A provider that fails after the response has started cannot change
 		// the status, so it says so in a frame; the stream then usually ends,
 		// often with [DONE], and what came before it is not an answer.
-		if err := chunk.streamFailure([]byte(payload)); err != nil {
+		if err := chunk.failure("model stream", []byte(payload)); err != nil {
 			return ModelResponse{}, err
 		}
 		if chunk.Usage != nil {
@@ -219,7 +234,7 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 			reasoning.WriteString(text)
 			assembled.Message.ReasoningField = wireReasoningContent
 		}
-		if text := choice.Delta.Content; text != "" {
+		if text := string(choice.Delta.Content); text != "" {
 			content.WriteString(text)
 			if onChunk != nil {
 				onChunk(text)
@@ -232,6 +247,12 @@ func (model *OpenAICompatible) Stream(ctx context.Context, request ModelRequest,
 		}
 	}
 	if err := streamEndError(ctx, scanner.Err(), finished); err != nil {
+		var refused providerError
+		if errors.Is(err, errStreamCutOff) && json.Unmarshal(notStream.Bytes(), &refused) == nil {
+			if failure := refused.failure("model request", notStream.Bytes()); failure != nil {
+				return ModelResponse{}, failure
+			}
+		}
 		return ModelResponse{}, err
 	}
 	// OpenRouter ends an answer its upstream failed with finish_reason
@@ -571,7 +592,7 @@ type streamOptions struct {
 
 type wireMessage struct {
 	Role       string         `json:"role"`
-	Content    string         `json:"content,omitempty"`
+	Content    wireText       `json:"content,omitempty"`
 	Name       string         `json:"name,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
@@ -583,6 +604,34 @@ type wireMessage struct {
 	// Images never carry their own JSON: MarshalJSON folds them into the
 	// content parts, and a decoded response has none.
 	Images []string `json:"-"`
+}
+
+// wireText is a turn's content. It is sent as a string and read as either form
+// the API has: a string, or a list of parts, which Mistral's reasoning models
+// and some gateways answer with. Only text parts are the answer; a part that
+// holds thinking is not.
+type wireText string
+
+func (text *wireText) UnmarshalJSON(data []byte) error {
+	if len(data) == 0 || data[0] != '[' {
+		return json.Unmarshal(data, (*string)(text))
+	}
+	var parts []struct {
+		Type string          `json:"type"`
+		Text json.RawMessage `json:"text"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	var joined strings.Builder
+	for _, part := range parts {
+		var words string
+		if (part.Type == "text" || part.Type == "") && json.Unmarshal(part.Text, &words) == nil {
+			joined.WriteString(words)
+		}
+	}
+	*text = wireText(joined.String())
+	return nil
 }
 
 // The wire names a provider's thinking arrives under, as
@@ -635,7 +684,7 @@ func (wire wireMessage) MarshalJSON() ([]byte, error) {
 
 func wireMessageFrom(message Message) wireMessage {
 	wire := wireMessage{
-		Role: string(message.Role), Content: message.Content,
+		Role: string(message.Role), Content: wireText(message.Content),
 		Name: message.Name, ToolCallID: message.ToolCallID,
 		Images: message.Images,
 	}
@@ -665,7 +714,7 @@ func wireMessageFrom(message Message) wireMessage {
 
 func (wire wireMessage) toMessage() Message {
 	message := Message{
-		Role: Role(wire.Role), Content: wire.Content,
+		Role: Role(wire.Role), Content: string(wire.Content),
 		Name: wire.Name, ToolCallID: wire.ToolCallID,
 	}
 	if wire.Reasoning != "" {
@@ -896,12 +945,13 @@ type chatCompletion struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage wireUsage `json:"usage"`
+	providerError
 }
 
 type chatCompletionChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content          string          `json:"content"`
+			Content          wireText        `json:"content"`
 			Reasoning        string          `json:"reasoning"`
 			ReasoningContent string          `json:"reasoning_content"`
 			ToolCalls        []toolCallDelta `json:"tool_calls"`
@@ -909,18 +959,23 @@ type chatCompletionChunk struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage"`
-	// Error is a failure reported inside the stream. It stays raw because
-	// providers disagree on its shape: OpenAI and OpenRouter send an object,
-	// some gateways a bare string.
+	providerError
+}
+
+// providerError is a failure reported in an answer whose status said nothing
+// of it: a frame of a stream, or the body of a 200.
+type providerError struct {
+	// Error stays raw because providers disagree on its shape: OpenAI and
+	// OpenRouter send an object, some gateways a bare string.
 	Error json.RawMessage `json:"error"`
 }
 
-// streamFailure is the error a stream frame reports, or nil for an ordinary
-// frame. Besides an `error` field it knows vLLM's older form, the error
-// response itself as the frame: {"object":"error","message":…}.
-func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
+// failure is the error payload reports, or nil for an ordinary answer. what
+// names the thing that failed. Besides an `error` field it knows vLLM's older
+// form, the error response itself: {"object":"error","message":…}.
+func (reported providerError) failure(what string, payload []byte) error {
 	var kind, message string
-	raw := bytes.TrimSpace(chunk.Error)
+	raw := bytes.TrimSpace(reported.Error)
 	switch {
 	case len(raw) > 0 && raw[0] == '"':
 		_ = json.Unmarshal(raw, &message)
@@ -938,7 +993,7 @@ func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
 				kind = code
 			}
 		}
-	case len(chunk.Choices) == 0:
+	case bytes.Contains(payload, []byte(`"error"`)):
 		var legacy struct {
 			Object  string `json:"object"`
 			Message string `json:"message"`
@@ -958,17 +1013,17 @@ func (chunk chatCompletionChunk) streamFailure(payload []byte) error {
 	}
 	switch {
 	case kind != "" && message != "":
-		return fmt.Errorf("model stream failed: %s: %s", kind, message)
+		return fmt.Errorf("%s failed: %s: %s", what, kind, message)
 	case message != "":
-		return fmt.Errorf("model stream failed: %s", message)
+		return fmt.Errorf("%s failed: %s", what, message)
 	case kind != "":
-		return fmt.Errorf("model stream failed: %s", kind)
-	case chunk.Error != nil:
+		return fmt.Errorf("%s failed: %s", what, kind)
+	case reported.Error != nil:
 		// An `error` key that names nothing — null, "", {} — is not a
 		// failure: an ordinary frame that carries it must not end the run.
 		return nil
 	}
-	return fmt.Errorf("model stream failed")
+	return fmt.Errorf("%s failed", what)
 }
 
 // errStreamCutOff is a streamed answer that stopped arriving before the
