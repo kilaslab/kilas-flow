@@ -48,14 +48,16 @@ export function joinCronZone(zone: string, fields: string): string {
  * An instant as a clock in `zone` reads it, ending in the zone's own short
  * name ("Mon, Sep 7, 09:00 AM GMT+7"), so a run time is never shown without
  * saying whose time it is. Without a zone it is the browser's. Seconds appear
- * only when the instant has them. A zone this browser does not know falls
- * back to UTC, which the label then says.
+ * only when the instant has them, and the year only when it is another one. A
+ * zone this browser does not know falls back to UTC, which the label then
+ * says.
  */
 export function formatRunTime(value: string, zone?: string, locale?: string): string {
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return value;
 	const options: Intl.DateTimeFormatOptions = {
 		weekday: 'short',
+		year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
 		month: 'short',
 		day: 'numeric',
 		hour: '2-digit',

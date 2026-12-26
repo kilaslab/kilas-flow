@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
+import { contrast, parseCssColor } from '../../web/src/lib/design-system/color';
 import { expect, test } from '../fixtures';
 import { deliver, mintWebhookWorkflows } from '../fixtures/live-backend';
 import { usedWithoutSignIn } from '../helpers/owner';
@@ -94,6 +95,9 @@ test('a session that ends while a workflow is being edited keeps the edits', asy
 		await context.clearCookies();
 		await page.getByTestId('toolbar-save').click();
 		const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'You were signed out' });
+		// What says that nothing is lost can be read, in the dark theme too.
+		const [text, back] = await notice.evaluate((toast) => [getComputedStyle(toast.querySelector('[data-description]')!).color, getComputedStyle(toast).backgroundColor]);
+		expect(contrast(parseCssColor(text), parseCssColor(back))).toBeGreaterThanOrEqual(4.5);
 		const opened = context.waitForEvent('page');
 		await notice.getByRole('button', { name: 'Sign in' }).click();
 		const signIn = await opened;

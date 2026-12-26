@@ -51,6 +51,8 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// over is asked in place of store, where a test has one of its own.
+	over engine.ExecutionStore
 	// harmless is set before serve for steps that a run may take twice. Then only
 	// test.send does something outside its run.
 	harmless bool
@@ -68,6 +70,9 @@ type memoryStore struct {
 	saveRows   func(context.Context, []execution.NodeRun) error
 	checkpoint func(uint) error
 	putBack    func(execution.Record) error
+	// inputs counts those that were read apart from the run they are of, and noInput
+	// is how many of these reads fail first.
+	inputs, noInput atomic.Int64
 	// state is told of a run when somebody looks how it stands.
 	state func(id string)
 	// queued is told of a run once it is stored, or before with stored false.
@@ -105,6 +110,16 @@ func (store *memoryStore) PutBack(ctx context.Context, tenant repository.TenantS
 		}
 	}
 	return store.GORMExecutionStore.PutBack(ctx, tenant, record)
+}
+
+func (store *memoryStore) LoadData(ctx context.Context, tenant repository.TenantScope, id, nodeRunID string, text repository.RunData, size int64) ([]byte, error) {
+	if text == repository.RunInput && nodeRunID == "" {
+		store.inputs.Add(1)
+		if store.noInput.Add(-1) >= 0 {
+			return nil, errors.New("the database is away")
+		}
+	}
+	return store.GORMExecutionStore.LoadData(ctx, tenant, id, nodeRunID, text, size)
 }
 
 func (store *memoryStore) ExecutionState(ctx context.Context, tenant repository.TenantScope, id string) (execution.Status, bool, error) {
@@ -188,6 +203,11 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 			}
 			return workflow.NodeOutput{items}, nil
 		},
+		// test.count says how long the text of its first item is.
+		"test.count": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+			text, _ := input["main"][0].JSON["text"].(string)
+			return workflow.NodeOutput{{{JSON: map[string]any{"count": len(text)}}}}, nil
+		},
 		"test.little": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
 			return workflow.NodeOutput{{{JSON: map[string]any{"count": float64(len(input["main"]))}}}}, nil
 		},
@@ -243,6 +263,9 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
+	}
+	if setup.over != nil {
+		deps.Executions = setup.over
 	}
 	if setup.events != nil {
 		deps.Events = setup.events

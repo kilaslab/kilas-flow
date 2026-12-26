@@ -91,6 +91,14 @@ export function waitsForMemory(event: ExecutionEvent): boolean {
 	return startsOver(event) && event.status === 'queued';
 }
 
+/**
+ * Which start over an event is, to tell one from the next. A server that restarts
+ * numbers its events from 1 again, so the number alone can be that of an earlier one.
+ */
+export function startOverKey(event: ExecutionEvent): string {
+	return `${event.id} ${event.at}`;
+}
+
 /** The events that still describe the run once it starts over. */
 export function beforeStartingOver(events: ExecutionEvent[]): ExecutionEvent[] {
 	return events.slice(0, events.findLastIndex((event) => event.type === 'execution.waiting') + 1);
@@ -284,9 +292,10 @@ export function runOverlayViews(
 		}
 		if (!event.nodeId) continue;
 		if (event.type === 'execution.waiting') {
-			const detail = (event.data ?? {}) as { mode?: unknown; expiresAt?: unknown };
-			const timer = typeof detail.mode === 'string' && TIMER_WAIT_MODES[detail.mode] === true && typeof detail.expiresAt === 'string';
-			live.set(event.nodeId, timer ? { status: 'waiting', resumeAt: detail.expiresAt as string } : { status: 'waiting' });
+			const detail = (event.data ?? {}) as { mode?: unknown; expiresAt?: unknown; continuesAtLimit?: unknown };
+			// A person's answer can have a limit too, at which the run goes on without it.
+			const goesOn = (typeof detail.mode === 'string' && TIMER_WAIT_MODES[detail.mode] === true) || detail.continuesAtLimit === true;
+			live.set(event.nodeId, goesOn && typeof detail.expiresAt === 'string' ? { status: 'waiting', resumeAt: detail.expiresAt as string } : { status: 'waiting' });
 			continue;
 		}
 		if (event.type.startsWith('node.') && event.status) live.set(event.nodeId, { status: event.status });

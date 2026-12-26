@@ -90,7 +90,6 @@ type inlineRuns struct {
 	places      *fastSlots
 	recorder    *fastRecorder
 	leases      *inlineLeases
-	compiled    *freshcache.Cache[fastVersion]
 	variables   *freshcache.Cache[map[string]any]
 	credentials *freshcache.Cache[Credential]
 	// unstored counts the runs that are in memory only.
@@ -118,7 +117,6 @@ func (service *Service) EnableInline(options InlineOptions) error {
 		options: options, places: newFastSlots(options.Concurrency),
 		recorder:    newFastRecorder(store, service.storeAnswers, service.log, service.memory),
 		leases:      newInlineLeases(store, service.workerID+"/"+owner, service.leaseDurationOrDefault(), service.pollIntervalOrDefault(), service.log.Debug),
-		compiled:    freshcache.New[fastVersion](fastCacheTime, fastCacheEntries),
 		variables:   freshcache.New[map[string]any](fastCacheTime, fastCacheEntries).Following(options.Changes),
 		credentials: freshcache.New[Credential](fastCacheTime, fastCacheEntries).Following(options.Changes),
 	}
@@ -177,11 +175,11 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		Status: execution.StatusRunning, Trigger: execution.TriggerWebhook, TriggerNodeID: binding.NodeID,
 		Input: payload.Text,
 	}
-	version, err := service.cachedVersion(ctx, inline.compiled, record)
+	version, err := service.cachedVersion(ctx, record)
 	if err != nil {
 		return nil, err
 	}
-	if version.pauses {
+	if version.mayPause(binding.NodeID) {
 		return nil, ErrNotInline
 	}
 	runCtx, finish, ok := service.lifecycle.enter(&service.workers)
@@ -221,6 +219,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	run := &inlineRun{service: service, record: record, accepted: accepted,
 		FastRun: &FastRun{ID: record.ID, payload: payload, answered: make(chan struct{}), done: make(chan struct{})}}
 	service.inline.unstored.Add(1)
+	runCtx = storesUntil(runCtx, nil)
 	cancellable, cancel := context.WithCancel(runmemory.With(runCtx, account))
 	run.cancel = cancel
 	if accepted {
@@ -298,6 +297,20 @@ func (run *inlineRun) refusal() error {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	return run.notStored
+}
+
+func (run *inlineRun) isStored() bool {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return run.stored
+}
+
+// leave has a worker begin the run once its lease has run out. A caller that still
+// waits is answered from the row.
+func (run *inlineRun) leave() {
+	run.letGo()
+	run.parked = true
+	close(run.done)
 }
 
 // letGo ends what store began.
@@ -383,6 +396,15 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if refused := run.refusal(); refused != nil {
 		result, runErr = Result{}, refused
 	}
+	if record := run.current(); hasNotBegun(record, runErr) {
+		if run.isStored() {
+			run.trace.drain()
+			run.cancel()
+			run.leave()
+			return
+		}
+		runErr = fmt.Errorf("%w: %w", ErrNotStored, runErr)
+	}
 	var suspended *SuspendError
 	if !visible && errors.As(runErr, &suspended) {
 		// Nothing in the workflow said it would wait. It is parked like a
@@ -399,6 +421,7 @@ func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, resu
 	if visible {
 		if runErr == nil || errorWorkflowID(version.document) == "" {
 			place.over(result.memory.large())
+			ctx = storesUntil(ctx, place.goAway)
 		}
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
@@ -419,8 +442,11 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 		return Result{}, err
 	}
 	request := service.newRequest(record, version.document, []string{record.WorkflowID}, resume, run.trace)
-	if request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
-		return service.variablesFor(ctx, record.TenantID)
+	if err := service.beforeSteps(ctx, record, func() (err error) {
+		request.Vars, err = service.inline.variables.Get(ctx, record.TenantID, func(ctx context.Context) (map[string]any, error) {
+			return service.variablesFor(ctx, record.TenantID)
+		})
+		return err
 	}); err != nil {
 		return Result{}, err
 	}

@@ -50,12 +50,22 @@ func TurnedAwayForTest(longest time.Duration) (restore func()) {
 	return func() { turnedAwayFor = before }
 }
 
+// StoreKeepsForTest has a write that alone fails tried for so long.
+func StoreKeepsForTest(longest time.Duration) (restore func()) {
+	before := storeKeeps
+	storeKeeps = longest
+	return func() { storeKeeps = before }
+}
+
 // TurnedAwayKnownForTest is of how many runs the service knows that they were.
 func (service *Service) TurnedAwayKnownForTest() int {
 	service.turnedAway.mu.Lock()
 	defer service.turnedAway.mu.Unlock()
 	return len(service.turnedAway.runs)
 }
+
+// TurnedAwayNeedForTest is how much a run needs room for that was turned away.
+func (service *Service) TurnedAwayNeedForTest(id string) int64 { return service.turnedAway.of(id).need }
 
 // PutBackForTest is how many runs the service knows that it put back.
 func (service *Service) PutBackForTest() int {

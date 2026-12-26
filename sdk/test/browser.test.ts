@@ -89,6 +89,8 @@ describe('mountWorkflowEditor', () => {
 		expect(sandbox).toContain('allow-same-origin');
 		expect(sandbox).not.toContain('allow-top-navigation');
 		expect(sandbox).not.toContain('allow-popups');
+		// Copy and paste of steps, and the copy buttons.
+		expect(mounted.iframe.getAttribute('allow')).toBe('clipboard-read; clipboard-write');
 	});
 
 	it('sends the session only after the editor announces itself, to its exact origin', () => {
@@ -417,6 +419,24 @@ describe('mountWorkflowEditor protocol v2', () => {
 		await expect(second.mounted.run()).rejects.toThrow(/protocol/);
 		await expect(second.mounted.focusNode('x')).rejects.toThrow(/protocol/);
 		second.mounted.unmount();
+	});
+
+	it('waits for a run as long as the workflow takes, unless the host sets a limit', async () => {
+		vi.useFakeTimers();
+		const { mounted, frameWindow } = mount();
+		announce(frameWindow);
+		let ended: unknown;
+		void mounted.run().then((result) => (ended = result), (error) => (ended = error));
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(ended).toBeUndefined();
+		mounted.unmount();
+
+		const limited = mount({ commandTimeoutMs: 1000 });
+		announce(limited.frameWindow);
+		const refused = expect(limited.mounted.run()).rejects.toThrow(/did not answer the run command within 1000ms/);
+		await vi.advanceTimersByTimeAsync(1500);
+		await refused;
+		limited.mounted.unmount();
 	});
 
 	it('rejects commands sent before the handshake and pending ones on unmount', async () => {

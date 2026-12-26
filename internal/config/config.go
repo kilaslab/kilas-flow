@@ -532,7 +532,8 @@ type Auth struct {
 	// remove.
 	BootstrapEmail string `koanf:"bootstrap_email"`
 	// BootstrapPasswordEnv names the variable holding the first account's
-	// password. The password never comes from the file, and it is used once.
+	// password, which needs at least 8 characters. The password never comes
+	// from the file, and it is used once.
 	BootstrapPasswordEnv string `koanf:"bootstrap_password_env"`
 	// OperatorKeyEnv names the variable holding the operator's API key: the
 	// one credential that may provision customers. It is registered at boot
@@ -592,7 +593,11 @@ type OutboundHTTP struct {
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
 	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
-	// also the largest message a trigger takes from a message broker.
+	// also the largest message a trigger takes from a message broker. A run
+	// holds what it starts with several times over: raise this to no more than
+	// a sixteenth of execution.run_memory_mb, which is 2 MB on a server with
+	// 128 MB, 6 with 256 and 16 with 512. A larger one is accepted, and its
+	// run may fail for want of memory.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
 	// MaxUploadBytes is the largest request that brings files to an API
@@ -827,11 +832,9 @@ type Execution struct {
 	// until this key existed it had no way to do at all.
 	// Env: KILASFLOW_EXECUTION_RETENTION. Default: 0 (keep everything).
 	Retention time.Duration `koanf:"retention"`
-	// WaitSweepInterval is how often expired durable waits are settled when no
-	// exact timer is armed for them. The wait suspender arms an exact timer
-	// in-process for a wait it is holding, so this is the restart-recovery
-	// floor: a wait whose process died is settled within one interval of the
-	// next boot.
+	// WaitSweepInterval is how often the server looks for waits that are over and
+	// whose own timer is lost: a wait goes on at its exact time, unless the server that
+	// held the timer has gone. The server looks once when it starts, too.
 	// Env: KILASFLOW_EXECUTION_WAIT_SWEEP_INTERVAL. Default: 10s.
 	WaitSweepInterval time.Duration `koanf:"wait_sweep_interval"`
 	// MaxTimeout is the ceiling a workflow's own settings.executionTimeout is

@@ -40,7 +40,8 @@ type TenantScope struct {
 var ErrNotFound = errors.New("repository record not found")
 
 // ErrUnavailable is a lookup the database did not answer: it is away, or the
-// query failed. It says nothing about whether the record exists, so a caller
+// query failed. So is a run that was not queued because the connection was lost
+// before its commit. It says nothing about whether the record exists, so a caller
 // that turns a missing record into a refusal (404 at the webhook boundary, 401
 // at the API gate) must not turn this into one: a sender told 404 stops
 // sending, and a host told 401 believes its key was revoked.
@@ -221,6 +222,24 @@ func (store *GORMWorkflowStore) SaveDraft(ctx context.Context, tenant TenantScop
 	return store.saveDraft(ctx, tenant, document, draftExtras{})
 }
 
+// WorkflowDraftGuard is a store that saves a draft only over the revision its
+// author had open.
+type WorkflowDraftGuard interface {
+	// SaveDraftFrom is SaveDraft for a document edited from one revision. When
+	// that is no longer the workflow's latest, it saves nothing and answers
+	// ErrRevisionChanged.
+	SaveDraftFrom(ctx context.Context, tenant TenantScope, baseVersionID string, document workflow.Document) (workflow.StoredWorkflow, error)
+}
+
+var _ WorkflowDraftGuard = (*GORMWorkflowStore)(nil)
+
+// SaveDraftFrom appends a revision, but only on top of baseVersionID. The
+// check holds the row lock the append takes, so of several saves at once from
+// one revision a single one is kept.
+func (store *GORMWorkflowStore) SaveDraftFrom(ctx context.Context, tenant TenantScope, baseVersionID string, document workflow.Document) (workflow.StoredWorkflow, error) {
+	return store.saveDraft(ctx, tenant, document, draftExtras{baseVersionID: baseVersionID})
+}
+
 // draftExtras is what one append path writes beside the revision, in the same
 // transaction: the import report an import keeps with it, and the host
 // metadata a create or a duplicate starts the workflow with.
@@ -230,6 +249,8 @@ type draftExtras struct {
 	// An ordinary save leaves it alone: metadata is not part of a revision.
 	metadata    map[string]string
 	setMetadata bool
+	// baseVersionID, when set, is the revision the latest one has to be.
+	baseVersionID string
 }
 
 // saveDraft is the one append path for an ordinary save and an imported one.
@@ -268,6 +289,9 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			Where("tenant_id = ? AND id = ?", tenant.ID, document.ID).
 			First(&model).Error
 		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound) && extras.baseVersionID != "":
+			// Deleted since its author opened it: not to be made anew.
+			return mapNotFound(err, "workflow")
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			model = workflowModel{
 				ID:             document.ID,
@@ -280,6 +304,18 @@ func (store *GORMWorkflowStore) saveDraft(ctx context.Context, tenant TenantScop
 			}
 		case err != nil:
 			return fmt.Errorf("find workflow: %w", err)
+		}
+
+		if extras.baseVersionID != "" {
+			var latest int64
+			if err := tx.Model(&workflowVersionModel{}).
+				Where("tenant_id = ? AND workflow_id = ? AND revision = ? AND id = ?", tenant.ID, model.ID, model.LatestRevision, extras.baseVersionID).
+				Count(&latest).Error; err != nil {
+				return fmt.Errorf("read the latest revision: %w", err)
+			}
+			if latest == 0 {
+				return ErrRevisionChanged
+			}
 		}
 
 		version, err := appendVersion(tx, tenant, model, definition, document, extras.diagnostics, nil, ActorFrom(ctx))

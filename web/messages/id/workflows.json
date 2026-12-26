@@ -198,6 +198,7 @@
   "workflows_run_succeeded": "Proses berhasil.",
   "workflows_run_status": "Proses {status}…",
   "workflows_execution_status": "Run {status}.",
+  "workflows_run_no_answer": "Server tidak menjawab. Proses tetap berjalan, dan editor ini terus menanyakannya…",
   "workflows_run_watch_stopped": "Editor ini berhenti memantau proses yang masih berjalan. Periksa riwayat run untuk keadaan akhirnya.",
   "workflows_run_chat_wait_cancelled": "Proses ini berhenti di node Respond to Chat yang menunggu balasan, yang hanya bisa dikirim dari panel Chat, jadi proses ini dibatalkan. Kirim pesannya dari panel Chat untuk menjawabnya.",
   "workflows_export_n8n": "Ekspor sebagai n8n JSON",

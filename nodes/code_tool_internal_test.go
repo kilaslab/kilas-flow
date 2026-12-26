@@ -71,6 +71,29 @@ func TestCodeToolRunsTheDefaultBodyOnTheQuery(t *testing.T) {
 	}
 }
 
+// A model that is asked for a text sends a number now and then. The code gets
+// it as text, and never an empty text in its place.
+func TestCodeToolReadsAQueryThatIsNoText(t *testing.T) {
+	t.Parallel()
+
+	tool := codeToolOf(t, localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{}), map[string]any{"jsCode": "return typeof query + ' ' + query"})
+	for arguments, want := range map[string]string{
+		`{"query":5}`:                    "string 5",
+		`{"query":62812345678901234567}`: "string 62812345678901234567",
+		`{"query":true}`:                 "string true",
+		`{"query":{"order": 5}}`:         `string {"order":5}`,
+		`{"query":null,"input":7}`:       "string 7",
+		`{"query":null}`:                 "string ",
+		`{"other":1}`:                    "string ",
+		`2026`:                           "string 2026",
+		``:                               "string ",
+	} {
+		if answer, err := tool.Invoke(context.Background(), json.RawMessage(arguments)); err != nil || answer != want {
+			t.Errorf("Invoke(%s) = %q, %v; want %q", arguments, answer, err, want)
+		}
+	}
+}
+
 // n8n turns a number into a string and refuses everything else; the number's
 // text is JavaScript's, not Go's.
 func TestCodeToolCoercesTheResultAsN8NDoes(t *testing.T) {
@@ -200,6 +223,12 @@ func TestCodeToolRefusesPythonAndBrokenCode(t *testing.T) {
 		parameters["toolDescription"] = "Runs."
 		if err := validateCodeToolConfiguration(workflow.Node{Name: "Code Tool", Parameters: parameters}); err == nil {
 			t.Errorf("%s: validation accepted it", name)
+		}
+	}
+	// The place is the author's, also on the line that the wrapper begins.
+	for code, place := range map[string]string{"return (;": "[line 1, column 9]", "\n  return (;": "[line 2, column 11]"} {
+		if err := AnalyzeCodeTool(code); err == nil || !strings.Contains(err.Error(), place) {
+			t.Errorf("AnalyzeCodeTool(%q) = %v, want %s", code, err, place)
 		}
 	}
 	err := validateCodeToolConfiguration(workflow.Node{Parameters: map[string]any{
@@ -337,6 +366,16 @@ func TestCodeToolTreatsTheModelsInputAsData(t *testing.T) {
 	probe := codeToolOf(t, javaScript, map[string]any{"jsCode": "return [typeof process, typeof Deno, typeof fetch, typeof Function('return this')().process].join(',')"})
 	if answer, err := probe.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`)); err != nil || answer != "undefined,undefined,undefined,undefined" {
 		t.Errorf("host globals = %q, %v; want none of them", answer, err)
+	}
+}
+
+// What only the engine finds names the author's place too.
+func TestCodeToolNamesTheColumnOfWhatTheEngineRefuses(t *testing.T) {
+	t.Parallel()
+
+	tool := codeToolOf(t, localJavaScript(safehttp.DefaultPolicy(), jsrun.Limits{}), map[string]any{"jsCode": "let a = 1; let a = 2; return 'x'"})
+	if _, err := tool.Invoke(context.Background(), json.RawMessage(`{"query":"x"}`)); err == nil || !strings.Contains(err.Error(), "[line 1, column 16]") {
+		t.Fatalf("Invoke() error = %v, want [line 1, column 16]", err)
 	}
 }
 

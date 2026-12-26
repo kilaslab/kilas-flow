@@ -973,12 +973,9 @@ func (handler *Workflows) Update(ctx context.Context, input *updateWorkflowInput
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	if base := input.baseVersion(); base != "" && base != stored.LatestVersion.ID {
-		return nil, &huma.ErrorModel{
-			Status: http.StatusConflict,
-			Title:  "Conflict",
-			Detail: "This workflow changed since you loaded it (expected revision " + base + ", latest is " + stored.LatestVersion.ID + "). Reload and save again.",
-		}
+	base := input.baseVersion()
+	if base != "" && base != stored.LatestVersion.ID {
+		return nil, staleSaveProblem(base, stored.LatestVersion.ID)
 	}
 	document := input.Body.document(input.ID)
 	// A confined caller is refused before the compiler is consulted: what it
@@ -991,11 +988,38 @@ func (handler *Workflows) Update(ctx context.Context, input *updateWorkflowInput
 	if err := workflow.ValidateDraft(document); err != nil {
 		return nil, draftProblem(err)
 	}
-	saved, err := handler.workflows.SaveDraft(audited(ctx, input.SkillsUsed), handler.tenant(ctx), document)
+	saved, err := handler.saveOver(audited(ctx, input.SkillsUsed), handler.tenant(ctx), base, document)
+	if errors.Is(err, repository.ErrRevisionChanged) {
+		// Somebody saved between the check above and this save.
+		latest := "a newer one"
+		if stored, err := handler.workflows.Get(ctx, handler.tenant(ctx), input.ID); err == nil {
+			latest = stored.LatestVersion.ID
+		}
+		return nil, staleSaveProblem(base, latest)
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &workflowOutput{Body: workflowResource(ctx, saved)}, nil
+}
+
+// saveOver saves an edit. With the revision it was made from, the store holds
+// it to that one while it saves: a check before the save lets two people who
+// save at the same moment both pass it.
+func (handler *Workflows) saveOver(ctx context.Context, tenant repository.TenantScope, base string, document workflow.Document) (workflow.StoredWorkflow, error) {
+	if guard, ok := handler.workflows.(repository.WorkflowDraftGuard); ok && base != "" {
+		return guard.SaveDraftFrom(ctx, tenant, base, document)
+	}
+	return handler.workflows.SaveDraft(ctx, tenant, document)
+}
+
+// staleSaveProblem refuses a save made from a revision that is not the latest.
+func staleSaveProblem(base, latest string) error {
+	return &huma.ErrorModel{
+		Status: http.StatusConflict,
+		Title:  "Conflict",
+		Detail: "This workflow changed since you loaded it (expected revision " + base + ", latest is " + latest + "). Reload and save again.",
+	}
 }
 
 // baseVersion prefers the header form; the body field covers generated clients

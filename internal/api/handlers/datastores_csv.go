@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"mime"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -135,13 +137,6 @@ type importDatastoreRowsOutput struct {
 // taking it back would point a row at a file it was never given.
 const fileImportRefusal = "the column is a file column, which an import cannot fill: leave its cells empty (or leave the column out) and upload each file to its row afterwards"
 
-// csvDecodedRow is one validated record ready for Insert, carrying its
-// one-based file line number for refusals raised mid-import.
-type csvDecodedRow struct {
-	line   int
-	values map[string]any
-}
-
 // registerDatastoreTransfer wires the CSV import and export beside the JSON
 // row operations. The export pre-seeds its text/csv response the way the SSE
 // adapter pre-seeds text/event-stream: a streamed Body function leaves no
@@ -179,6 +174,7 @@ func (handler *Datastores) registerDatastoreTransfer(api huma.API) {
 		Tags:            []string{"Datastore rows"},
 		MaxBodyBytes:    importAsyncMaxBodyBytes,
 		BodyReadTimeout: importBodyReadTimeout,
+		Middlewares:     huma.Middlewares{handler.holdImport},
 		// The application/json entry would otherwise have huma parse and
 		// validate the body as a JSON document, refusing CSV as an unknown
 		// type before the handler runs. The handler reads every format itself.
@@ -282,8 +278,16 @@ func (handler *Datastores) ExportRows(ctx context.Context, input *exportDatastor
 					Cursor: page.NextCursor,
 					Limit:  csvExportPageSize,
 				})
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return // the client left
+				}
 				if err != nil {
-					return
+					// The answer began with 200. Ending it here would hand
+					// over a file that looks whole and is not, which may be
+					// somebody's backup, so the connection is cut instead.
+					slog.ErrorContext(ctx, "data table export stopped before its end",
+						slog.String("datastore", input.ID), slog.String("error", err.Error()))
+					panic(http.ErrAbortHandler)
 				}
 				page = next
 			}
@@ -323,55 +327,43 @@ func (handler *Datastores) ImportRows(ctx context.Context, input *importDatastor
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
-	// A file with more records than the table may hold can never import, so
-	// the readers stop at that count rather than hold the whole file
-	// decoded: a 16 MiB file of tiny rows decodes to hundreds of megabytes.
-	maxValueBytes, maxRecords := limits.MaxValueBytes, limits.MaxRowsPerDatastore
-	var rows []csvDecodedRow
-	var skipped int
-	var failed []CSVImportIssue
-	switch format {
-	case importFormatCSV:
-		rows, skipped, failed, err = decodeCSVImport(input.RawBody, definition.Columns, maxValueBytes, maxRecords)
-	default:
-		rows, skipped, failed, err = decodeJSONImport(input.RawBody, definition.Columns, maxValueBytes, maxRecords, format == importFormatNDJSON)
-	}
-	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+	file := importFile{
+		format: format, body: input.RawBody, columns: definition.Columns,
+		maxValueBytes: limits.MaxValueBytes, maxRecords: limits.MaxRowsPerDatastore,
 	}
 	var key datastore.ColumnDef
 	if input.UpsertOn != "" {
 		if key, err = importUpsertColumn(input.UpsertOn, definition.Columns); err != nil {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
-		if format == importFormatCSV {
-			if err := csvHeaderCarries(input.RawBody, key); err != nil {
-				return nil, huma.Error422UnprocessableEntity(err.Error())
-			}
-		}
-		failed = append(failed, csvUpsertKeyIssues(key, rows)...)
+	}
+	checked, err := file.check(key)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	if input.Async {
-		return handler.startImport(ctx, tenant, input.ID, format, key.Name, rows, skipped, failed)
+		return handler.startImport(ctx, tenant, input.ID, key.Name, file, checked)
 	}
-	if len(failed) > 0 {
-		return importReport(CSVImportReport{Failed: failed, Skipped: skipped}), nil
-	}
-	if input.UpsertOn != "" {
-		return handler.importByKey(ctx, tenant, input.ID, key, rows, skipped)
-	}
-	values := make([]map[string]any, len(rows))
-	for index, decoded := range rows {
-		values[index] = decoded.values
+	if len(checked.failed) > 0 {
+		return importReport(CSVImportReport{Failed: checked.failed, Skipped: checked.skipped}), nil
 	}
 	// One transaction for the whole file: validation already passed, so only
 	// the row ceiling or a concurrent writer can refuse here, and either way
 	// nothing from the file is left behind.
-	inserted, err := handler.store.InsertAll(ctx, tenant, input.ID, values)
-	if err != nil {
-		return nil, csvWriteRefusal(ctx, err, rows)
+	if input.UpsertOn == "" {
+		inserted, err := handler.store.InsertEach(ctx, tenant, input.ID, file.rows())
+		if err != nil {
+			return nil, csvWriteRefusal(ctx, err, file)
+		}
+		return importReport(CSVImportReport{Inserted: inserted, Skipped: checked.skipped}), nil
 	}
-	return importReport(CSVImportReport{Inserted: inserted, Skipped: skipped, Failed: []CSVImportIssue{}}), nil
+	// Each row is a single INSERT ... ON CONFLICT statement on the key column, so
+	// two imports of the same file racing each other still leave one row per key.
+	count, err := handler.store.UpsertEachOnUnique(ctx, tenant, input.ID, key.Name, file.rows())
+	if err != nil {
+		return nil, csvWriteRefusal(ctx, err, file)
+	}
+	return importReport(CSVImportReport{Inserted: count.Inserted, Updated: count.Updated, Skipped: checked.skipped}), nil
 }
 
 // importReport answers a synchronous import.
@@ -382,31 +374,13 @@ func importReport(report CSVImportReport) *importDatastoreRowsOutput {
 	return &importDatastoreRowsOutput{Status: http.StatusOK, Body: report}
 }
 
-// importByKey upserts every validated row on the key column in one
-// transaction. Each row is a single INSERT ... ON CONFLICT statement on that
-// column, so two imports of the same file racing each other still leave one
-// row per key, and a row refused while writing leaves nothing from the file.
-func (handler *Datastores) importByKey(ctx context.Context, tenant, datastoreID string, key datastore.ColumnDef, rows []csvDecodedRow, skipped int) (*importDatastoreRowsOutput, error) {
-	values := make([]map[string]any, len(rows))
-	for index, decoded := range rows {
-		values[index] = decoded.values
-	}
-	count, err := handler.store.UpsertAllOnUnique(ctx, tenant, datastoreID, key.Name, values)
-	if err != nil {
-		return nil, csvWriteRefusal(ctx, err, rows)
-	}
-	return importReport(CSVImportReport{
-		Inserted: count.Inserted, Updated: count.Updated, Skipped: skipped, Failed: []CSVImportIssue{},
-	}), nil
-}
-
 // csvWriteRefusal turns a refused batch write into the 422 the import
 // answers: the file line of the refused row when the engine names one, and
 // in every case that nothing from the file was written. A failure underneath
 // the engine is a server fault, answered 500 without the driver's text, the
 // way problem answers it.
-func csvWriteRefusal(ctx context.Context, err error, rows []csvDecodedRow) error {
-	message, internal := importRefusalMessage(ctx, err, rows)
+func csvWriteRefusal(ctx context.Context, err error, file importFile) error {
+	message, internal := importRefusalMessage(ctx, err, file)
 	if internal {
 		return serverProblem(ctx, message, err)
 	}
@@ -420,15 +394,15 @@ func csvWriteRefusal(ctx context.Context, err error, rows []csvDecodedRow) error
 // is never the caller's to fix: the message is then generic and the caller
 // logs the cause. A reference refusal seen by an embed session leaves out the
 // referenced table's name, which that session is not told.
-func importRefusalMessage(ctx context.Context, err error, rows []csvDecodedRow) (string, bool) {
+func importRefusalMessage(ctx context.Context, err error, file importFile) (string, bool) {
 	err = confineReferenceError(ctx, err)
 	if !importRefusalTyped(err) && (internalFailure(err) || connectionLost(err)) {
 		return "the import could not be written; no rows were imported", true
 	}
 	var rowErr *datastore.BatchRowError
-	if errors.As(err, &rowErr) && rowErr.Index >= 0 && rowErr.Index < len(rows) {
+	if errors.As(err, &rowErr) && file.line(rowErr.Index) > 0 {
 		return fmt.Sprintf("import refused at file line %d: %s; no rows were imported",
-			rows[rowErr.Index].line, strings.TrimPrefix(rowErr.Err.Error(), "datastore: ")), false
+			file.line(rowErr.Index), strings.TrimPrefix(rowErr.Err.Error(), "datastore: ")), false
 	}
 	return fmt.Sprintf("import refused: %s; no rows were imported", strings.TrimPrefix(err.Error(), "datastore: ")), false
 }
@@ -483,8 +457,7 @@ func importUpsertColumn(name string, cols []datastore.ColumnDef) (datastore.Colu
 // every row needs its value to find the row it updates. A JSON row names its
 // columns itself, so a row without the key is reported per row instead.
 func csvHeaderCarries(body []byte, key datastore.ColumnDef) error {
-	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
-	header, err := csv.NewReader(bytes.NewReader(body)).Read()
+	header, err := csvImportReader(body).Read()
 	if err != nil {
 		return fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
 	}
@@ -496,29 +469,28 @@ func csvHeaderCarries(body []byte, key datastore.ColumnDef) error {
 	return fmt.Errorf("upsertOn column %q is not in the file's header: every row needs its value to find the row it updates", key.Name)
 }
 
-// csvUpsertKeyIssues refuses rows that cannot key an upsert: an empty key
-// matches nothing and would insert a row the next run cannot find again, and
-// a key the file repeats would have its later row silently overwrite the
-// earlier one. Each issue names the line to fix.
-func csvUpsertKeyIssues(key datastore.ColumnDef, rows []csvDecodedRow) []CSVImportIssue {
-	var issues []CSVImportIssue
-	firstLine := map[string]int{}
-	for _, row := range rows {
-		value, present := row.values[key.Name]
-		if !present || value == nil || value == "" {
-			issues = append(issues, CSVImportIssue{Line: row.line, Column: key.Name, Severity: "blocking",
-				Reason: "the upsertOn column is empty, so the row has no key to match"})
-			continue
-		}
-		spelled := fmt.Sprint(value)
-		if first, repeated := firstLine[spelled]; repeated {
-			issues = append(issues, CSVImportIssue{Line: row.line, Column: key.Name, Severity: "blocking",
-				Reason: fmt.Sprintf("the upsertOn value %q already appears on line %d; the file may name each key once", spelled, first)})
-			continue
-		}
-		firstLine[spelled] = row.line
+// importKeys refuses rows that cannot key an upsert: an empty key matches
+// nothing and would insert a row the next run cannot find again, and a key the
+// file repeats would have its later row silently overwrite the earlier one.
+type importKeys struct {
+	column    string
+	firstLine map[string]int
+}
+
+// issue names the line to fix, or is nil for a row that can be keyed.
+func (keys importKeys) issue(line int, values map[string]any) *CSVImportIssue {
+	value := values[keys.column]
+	if value == nil || value == "" {
+		return &CSVImportIssue{Line: line, Column: keys.column, Severity: "blocking",
+			Reason: "the upsertOn column is empty, so the row has no key to match"}
 	}
-	return issues
+	spelled := fmt.Sprint(value)
+	if first, repeated := keys.firstLine[spelled]; repeated {
+		return &CSVImportIssue{Line: line, Column: keys.column, Severity: "blocking",
+			Reason: fmt.Sprintf("the upsertOn value %q already appears on line %d; the file may name each key once", spelled, first)}
+	}
+	keys.firstLine[spelled] = line
+	return nil
 }
 
 // csvExportDisposition names the download after the table, the way n8n names
@@ -700,35 +672,63 @@ func csvRenderCell(value any) string {
 	}
 }
 
-// decodeCSVImport parses and validates a whole upload before any row is
-// written. It returns the rows ready for Insert, the count of blank lines
-// passed over, and one issue per failed record. Structural failures — no
-// header, a reserved or unknown column — are errors; per-record failures are
-// issues, so the caller reports every bad row in one answer instead of the
-// first.
-func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int) ([]csvDecodedRow, int, []CSVImportIssue, error) {
-	// Excel writes UTF-8 CSV with a leading byte-order mark that encoding/csv
-	// does not strip. Left in place it glues itself to the first header cell,
-	// which then matches no column and shifts every value one place — with no
-	// error anywhere, so the customer finds it in their own data weeks later.
+// importTextProblem refuses a file that is not UTF-8. Excel's plain "CSV" is
+// saved in the computer's own code page, and its "Unicode text" in UTF-16: read
+// as UTF-8, every accented letter of the first would be stored broken, with
+// nothing to tell anybody.
+func importTextProblem(body []byte) error {
+	if utf8.Valid(body) {
+		return nil
+	}
+	return errors.New("the file is not UTF-8 text, so letters such as é would be stored wrong; save it as UTF-8 (in Excel: \"CSV UTF-8\") and import it again")
+}
+
+// csvImportReader reads an uploaded CSV file.
+//
+// Excel writes UTF-8 CSV with a leading byte-order mark that encoding/csv
+// does not strip. Left in place it glues itself to the first header cell,
+// which then matches no column.
+//
+// Where the comma is the decimal separator, as in Indonesia and much of
+// Europe, Excel separates the cells with semicolons. No column name has a
+// semicolon or a tab in it, so a header with one and no comma is separated by
+// it.
+func csvImportReader(body []byte) *csv.Reader {
 	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf"))
 	reader := csv.NewReader(bytes.NewReader(body))
 	reader.FieldsPerRecord = -1
+	header, _, _ := bytes.Cut(bytes.TrimLeft(body, "\r\n"), []byte("\n"))
+	switch {
+	case bytes.ContainsRune(header, ','):
+	case bytes.ContainsRune(header, ';'):
+		reader.Comma = ';'
+	case bytes.ContainsRune(header, '\t'):
+		reader.Comma = '\t'
+	}
+	return reader
+}
+
+// eachCSVRow reads and validates a CSV file and hands every record to each, as
+// importFile.each does. Structural failures (no header, a reserved or unknown
+// column) are errors. A record's own failures are issues, so the caller reports
+// every bad row in one answer instead of the first.
+func eachCSVRow(body []byte, cols []datastore.ColumnDef, maxValueBytes, maxRecords int, each eachImportRow) (skipped int, err error) {
+	reader := csvImportReader(body)
 	header, err := reader.Read()
 	if err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, 0, nil, errors.New("csv import needs a header row naming the datastore's columns, but the file is empty")
+			return 0, errors.New("csv import needs a header row naming the datastore's columns, but the file is empty")
 		}
-		return nil, 0, nil, fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
+		return 0, fmt.Errorf("csv import cannot read the header row: %s", csvParseDetail(err))
 	}
 	targets := make([]datastore.ColumnDef, len(header))
 	seen := map[string]string{}
 	for index, cell := range header {
 		if cell == "" {
-			return nil, 0, nil, fmt.Errorf("csv import header column %d is empty: every header cell must name a column", index+1)
+			return 0, fmt.Errorf("csv import header column %d is empty: every header cell must name a column", index+1)
 		}
 		if canonical, reserved := csvReservedColumns[strings.ToLower(cell)]; reserved {
-			return nil, 0, nil, fmt.Errorf("csv import header carries reserved column %q (system column %q): system columns are never imported", cell, canonical)
+			return 0, fmt.Errorf("csv import header carries reserved column %q (system column %q): system columns are never imported", cell, canonical)
 		}
 		var match *datastore.ColumnDef
 		for i := range cols {
@@ -738,11 +738,11 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, max
 			}
 		}
 		if match == nil {
-			return nil, 0, nil, fmt.Errorf("csv import header names unknown column %q", cell)
+			return 0, fmt.Errorf("csv import header names unknown column %q", cell)
 		}
 		lowered := strings.ToLower(match.Name)
 		if first, dup := seen[lowered]; dup {
-			return nil, 0, nil, fmt.Errorf("csv import header names column %q twice (as %q and %q): one header cell per column", match.Name, first, cell)
+			return 0, fmt.Errorf("csv import header names column %q twice (as %q and %q): one header cell per column", match.Name, first, cell)
 		}
 		seen[lowered] = cell
 		targets[index] = *match
@@ -752,17 +752,14 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, max
 		// there unless the column has a default, which is a fault of the
 		// file's shape, not of any one row.
 		if _, carried := seen[strings.ToLower(col.Name)]; !carried && col.Required && col.Default == nil {
-			return nil, 0, nil, fmt.Errorf("csv import header does not name required column %q: every row needs a value in it", col.Name)
+			return 0, fmt.Errorf("csv import header does not name required column %q: every row needs a value in it", col.Name)
 		}
 	}
-	var rows []csvDecodedRow
-	var failed []CSVImportIssue
-	skipped := 0
-	for {
+	for records := 0; ; {
 		record, err := reader.Read()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				break
+				return skipped, nil
 			}
 			// A parse error names its own start line; the record is nil on
 			// this path, so FieldPos has nothing to point at.
@@ -771,7 +768,7 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, max
 			if errors.As(err, &parseErr) {
 				line = parseErr.StartLine
 			}
-			return nil, 0, nil, fmt.Errorf("csv import cannot read file line %d: %s", line, csvParseDetail(err))
+			return 0, fmt.Errorf("csv import cannot read file line %d: %s", line, csvParseDetail(err))
 		}
 		line := csvRecordLine(reader, record)
 		if len(record) < len(header) && csvRecordBlank(record) {
@@ -784,23 +781,14 @@ func decodeCSVImport(body []byte, cols []datastore.ColumnDef, maxValueBytes, max
 			skipped++
 			continue
 		}
-		if len(rows)+len(failed) >= maxRecords {
-			return nil, 0, nil, tooManyImportRecords(maxRecords)
+		if records++; records > maxRecords {
+			return 0, tooManyImportRecords(maxRecords)
 		}
 		values, issue := csvDecodeRecord(line, record, header, targets, maxValueBytes)
-		if issue != nil {
-			failed = append(failed, *issue)
-			continue
+		if err := each(line, values, issue); err != nil {
+			return 0, err
 		}
-		rows = append(rows, csvDecodedRow{line: line, values: values})
 	}
-	if rows == nil {
-		rows = []csvDecodedRow{}
-	}
-	if failed == nil {
-		failed = []CSVImportIssue{}
-	}
-	return rows, skipped, failed, nil
 }
 
 // csvDecodeRecord validates one record against the header. A short record
@@ -826,6 +814,13 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 		// marker still attached.
 		cell = csvUnneutraliseCell(cell)
 		if column.Type == datastore.ColumnString {
+			if cell == "" && column.Unique && !column.Required {
+				// CSV writes a cell that holds nothing as empty text. In a
+				// unique column two of those would be a repeat, so a table
+				// could not take its own export back.
+				values[column.Name] = nil
+				continue
+			}
 			if size := len(cell); size > maxValueBytes {
 				return fail(column.Name, fmt.Sprintf("value is %d bytes, past the maximum %d", size, maxValueBytes))
 			}
@@ -834,9 +829,13 @@ func csvDecodeRecord(line int, record, header []string, targets []datastore.Colu
 		}
 		text := strings.TrimSpace(cell)
 		if text == "" {
-			// CSV cannot tell an empty field from a missing one. Numbers,
-			// booleans and dates read it as NULL; strings keep the empty
-			// text, which is the only spelling that round-trips.
+			// The cell holds nothing. A row that is there says so, or an
+			// optional column would take its default, or keep its old value
+			// in an upsert, where the export had null. A required column
+			// takes its default, and a file cell is never written.
+			if !column.Required && column.Type != datastore.ColumnFile {
+				values[column.Name] = nil
+			}
 			continue
 		}
 		switch column.Type {

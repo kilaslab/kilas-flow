@@ -26,7 +26,7 @@
 	import { SHOWN_RUN } from '#lib/workflow-editor/shown-run.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { executionEvents, isTerminalStatus, latestExecutionStatus, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
+	import { executionEvents, isTerminalStatus, latestExecutionStatus, startOverKey, startsOver, waitsForMemory } from '#lib/workflow-editor/event-stream.svelte.js';
 	import { executionDurationMs, formatDuration, formatTimestamp, triggerLabel, waitingNotice } from '#lib/workflow-editor/execution.js';
 
 	/**
@@ -169,7 +169,7 @@
 	const startedOver = $derived(live.events.findLast(startsOver));
 	const forMemory = $derived(startedOver && waitsForMemory(startedOver) && status === 'queued');
 	// The trace that was fetched still has what the run did before that.
-	const startedOverAt = $derived(startedOver?.id);
+	const startedOverAt = $derived(startedOver && startOverKey(startedOver));
 	$effect(() => {
 		if (startedOverAt !== undefined) untrack(() => void execution.refetch());
 	});
@@ -342,6 +342,7 @@
 					<h2 class="text-sm font-medium">{m.executions_waiting_approval()}</h2>
 					<p class="mt-1 text-xs leading-5 text-muted-foreground">
 						{m.executions_waiting_approval_body()}
+						{#if waiting.resumeAt}{m.executions_waiting_until({ time: formatTimestamp(waiting.resumeAt) })}.{/if}
 					</p>
 					<div class="mt-3 flex flex-wrap gap-2">
 						<Button variant="outline" href={waiting.approvalUrl}>{m.executions_open_approval_page()}</Button>

@@ -656,6 +656,10 @@ func gmailFilterKey(ir workflow.IRNode) string {
 	if q := gmailQuery(ir, time.UTC); q != "" {
 		asked.Set("q", q)
 	}
+	// With nothing else asked for, history has the spam too.
+	if len(asked) > 0 && boolValue(filters["includeSpamTrash"]) {
+		asked.Set("includeSpamTrash", "true")
+	}
 	return asked.Encode()
 }
 
@@ -832,8 +836,8 @@ func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.
 // messageItem fetches one new message whole and shapes it as the Gmail
 // node's Get does: simplified by default, Gmail's own message when simple is
 // off. A message deleted between the listing and the fetch reports not found
-// and is skipped, as is one of the mailbox's own; any other failure fails the tick, which keeps its cursor so
-// the next tick tries again.
+// and is skipped, as is one of the mailbox's own, or spam nobody asked for; any
+// other failure fails the tick, which keeps its cursor so the next tick tries again.
 func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.Claim, ir workflow.IRNode, id string) (workflow.Item, bool, error) {
 	fetcher := GmailExecutor{google: pollerHandler.google}
 	raw, err := fetcher.fetchRawMessage(ctx, ir, claim.Request, id)
@@ -843,13 +847,25 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 		}
 		return workflow.Item{}, false, err
 	}
-	if gmailOwnMail(ir, raw) {
+	if gmailOwnMail(ir, raw) || gmailLeftOut(ir, raw) {
 		return workflow.Item{}, false, nil
 	}
 	if gmailSimple(ir.Parameters) {
 		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
 	}
 	return workflow.Item{JSON: raw}, true, nil
+}
+
+// gmailLeftOut is true for spam and trash in a trigger that takes every new mail
+// and has "Include spam and trash" off. Its history lists them, where a search,
+// which is how a trigger with other filters reads, leaves them out by itself.
+func gmailLeftOut(ir workflow.IRNode, raw map[string]any) bool {
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	if gmailFiltered(ir) || boolValue(filters["includeSpamTrash"]) {
+		return false
+	}
+	labels := stringList(raw["labelIds"])
+	return slices.Contains(labels, "SPAM") || slices.Contains(labels, "TRASH")
 }
 
 // gmailOwnMail is true for a draft, and for a message this mailbox sent, unless
@@ -925,6 +941,9 @@ func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller
 	}
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	gmailLabelFilter(params, filters)
+	if boolValue(filters["includeSpamTrash"]) {
+		params.Set("includeSpamTrash", "true")
+	}
 	params.Set("maxResults", strconv.Itoa(limit))
 	out := make([]gmailListedMessage, 0)
 	for range gmailPollListPages {

@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 // apiRequest is one call to the API, as a verb describes it.
@@ -47,6 +51,24 @@ func (ctx *Context) send(request apiRequest, primary string) error {
 	}
 
 	return nil
+}
+
+// notJSON says where a document stops being JSON, as ": line 3, column 7:
+// <what is wrong there>". A caller with a long file cannot find it otherwise.
+func notJSON(raw []byte) string {
+	var ignored json.RawMessage
+	var syntax *json.SyntaxError
+	if !errors.As(json.Unmarshal(raw, &ignored), &syntax) {
+		return ""
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return ": it is empty"
+	}
+	// The offset counts the bytes read, the wrong one included.
+	before := raw[:max(0, min(int(syntax.Offset)-1, len(raw)))]
+	line := bytes.Count(before, []byte("\n")) + 1
+	column := utf8.RuneCount(before[bytes.LastIndexByte(before, '\n')+1:]) + 1
+	return fmt.Sprintf(": line %d, column %d: %s", line, column, syntax)
 }
 
 // jsonFlag resolves a flag that holds a JSON value: the value itself, @<file>,

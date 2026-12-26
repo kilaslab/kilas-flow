@@ -2,20 +2,19 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
-	"database/sql/driver"
 	"errors"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
 // serverProblem logs the cause of an internal failure and answers with the
@@ -30,12 +29,31 @@ import (
 //
 // detail is written for the caller and never includes err: a driver message
 // can name a table, a host, or a tenant's identifier.
+//
+// A database whose disk is full, or that another program has locked, is not a
+// fault of the request: the answer is a 503 that says detail and asks for it again.
 func serverProblem(ctx context.Context, detail string, err error) error {
+	// A value the database refuses for what it is came with the request, so the
+	// caller is told. The log keeps the cause as a warning: a value this server
+	// made itself can be too long as well, and nobody would find that otherwise.
+	if valueNotStorable(err) {
+		slog.WarnContext(ctx, "the database refused a value",
+			slog.String("detail", detail),
+			slog.String("request_id", middleware.RequestIDFrom(ctx)),
+			slog.String("error", err.Error()),
+		)
+		return huma.Error422UnprocessableEntity("a value cannot be stored: it is too long, or it contains a character such as a NUL byte or invalid UTF-8; shorten it or remove the character and retry")
+	}
 	slog.ErrorContext(ctx, "request failed",
 		slog.String("detail", detail),
 		slog.String("request_id", middleware.RequestIDFrom(ctx)),
 		slog.String("error", err.Error()),
 	)
+	if database.Refused(err) {
+		return huma.ErrorWithHeaders(
+			huma.Error503ServiceUnavailable(strings.TrimSuffix(detail, ".")+". The server cannot store anything right now. Try again shortly."),
+			http.Header{"Retry-After": {"5"}})
+	}
 	return huma.Error500InternalServerError(detail)
 }
 
@@ -160,18 +178,22 @@ func internalFailure(err error) bool {
 }
 
 // connectionLost reports whether err is a database connection that ended in the
-// middle of a statement. The drivers report that with the standard library's
-// own errors, which internalFailure takes for the caller's, so a client whose
-// insert met a restarting database was told that its row was invalid. It is
-// asked only where err cannot come from reading the request.
-func connectionLost(err error) bool {
-	for _, lost := range []error{io.EOF, io.ErrUnexpectedEOF, driver.ErrBadConn, sql.ErrConnDone, sql.ErrTxDone, net.ErrClosed} {
-		if errors.Is(err, lost) {
-			return true
-		}
+// middle of a statement, or a database that did not write (see serverProblem). The
+// drivers report the first with the standard library's own errors, which
+// internalFailure takes for the caller's, so a client whose insert met a
+// restarting database was told that its row was invalid. It is asked only where
+// err cannot come from reading the request.
+func connectionLost(err error) bool { return repository.ConnectionLost(err) || database.Refused(err) }
+
+// valueNotStorable reports whether err is PostgreSQL refusing a value for what
+// it is: longer than its column (22001), or with a character it cannot hold,
+// such as a NUL (22021, 22P05). SQLite takes both.
+func valueNotStorable(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "22001" || pgErr.Code == "22021" || pgErr.Code == "22P05"
 	}
-	var network *net.OpError
-	return errors.As(err, &network)
+	return false
 }
 
 // errorTypePath is the package path of the type behind an error, following

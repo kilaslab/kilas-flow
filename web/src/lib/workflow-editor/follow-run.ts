@@ -1,4 +1,5 @@
 import { cancelExecution, getExecution } from '#lib/api/generated/executions/executions.js';
+import { errorStatus, ServerUnreachableError } from '#lib/api/http.js';
 import type { ExecutionResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -41,6 +42,20 @@ function said(status: string, forMemory: boolean): string {
 	return forMemory && status === 'queued' ? m.executions_waiting_memory() : m.workflows_run_status({ status });
 }
 
+/** How long a run is followed with no answer about it: a line that drops, or a server that starts again, is back by then. */
+const PATIENCE_MS = 5 * 60 * 1000;
+
+/**
+ * Whether a look at the run failed for a reason that says nothing about the
+ * run: no answer, one from a server or a proxy that has none to give now, or a
+ * session that ended. The host renews that, or the person signs in again
+ * beside this page.
+ */
+function mayPass(error: unknown): boolean {
+	const status = errorStatus(error);
+	return error instanceof ServerUnreachableError || status === 401 || status === 429 || (status !== null && status >= 500);
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -70,16 +85,33 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 		options.after ?? 0
 	);
 	let streamEnded = false;
+	/** Since when the server has not answered. */
+	let silentSince: number | null = null;
 	const ended = watch.terminal.then(() => {
 		streamEnded = true;
 	});
 	try {
-		while (options.current() && Date.now() < deadline) {
+		// A laptop that slept past the deadline is still told how the run ended,
+		// once the server answers it again.
+		while (options.current() && (Date.now() < deadline || silentSince !== null)) {
 			// Once the stream has said the run ended, the trace may lag its
 			// own event by a commit: poll briefly rather than race a promise
 			// that is already settled, which would spin.
-			await (streamEnded ? sleep(250) : Promise.race([sleep(1000), ended]));
-			const response = await getExecution(executionId, SHOWN_RUN);
+			await (streamEnded ? sleep(silentSince === null ? 250 : 1000) : Promise.race([sleep(1000), ended]));
+			let signedOut = false;
+			const response = await getExecution(executionId, SHOWN_RUN).catch((error: unknown) => {
+				if (!mayPass(error)) throw error;
+				signedOut = errorStatus(error) === 401;
+			});
+			if (!response) {
+				// The run goes on without this page: it is asked again, not given up.
+				silentSince ??= Date.now();
+				if (Date.now() - silentSince > PATIENCE_MS) break;
+				// Who must renew the session has been told where the request was refused.
+				if (!signedOut) options.onStatus?.(m.workflows_run_no_answer());
+				continue;
+			}
+			silentSince = null;
 			if (response.status !== 200) throw new Error(m.workflows_unexpected_execution());
 			const execution = response.data;
 			options.onStatus?.(said(execution.status, forMemory));

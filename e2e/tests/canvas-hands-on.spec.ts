@@ -260,3 +260,59 @@ test('the last step keeps its + in sight beside the panel it opens', async ({ pa
 		await page.keyboard.press('Escape');
 	}
 });
+
+test('arrow keys move the steps in a selection box for good, and an emptied name keeps the old one', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const second = (await node$(page, 'second').boundingBox())!;
+	const third = (await node$(page, 'third').boundingBox())!;
+	await page.keyboard.down('Shift');
+	await drag(page, { x: second.x - 20, y: second.y - 20 }, { x: third.x + third.width + 40, y: third.y + third.height + 10 });
+	await page.keyboard.up('Shift');
+	await expect(page.locator('.svelte-flow__selection-wrapper')).toBeFocused();
+	for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowDown');
+	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+	const stored = async () => (await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`)).latestVersion.document.nodes;
+	const at = (nodes: any[], id: string) => nodes.find((step) => step.id === id).position;
+	const moved = await stored();
+	expect(at(moved, 'second').y).toBeGreaterThan(0);
+	expect(at(moved, 'third').y - at(moved, 'second').y).toBe(220);
+	expect(at(moved, 'first')).toEqual({ x: 280, y: 0 });
+
+	await page.keyboard.press('Escape');
+	await node$(page, 'first').click();
+	await page.keyboard.press('F2');
+	await page.locator('#node-rename-input').fill('  ');
+	await page.keyboard.press('Enter');
+	await expect(page.locator('#node-rename-input')).toHaveCount(0);
+	await expect(node$(page, 'first')).toContainText('First');
+	const title = page.getByRole('region', { name: 'First properties' }).getByLabel('Node name');
+	await title.fill('');
+	await title.press('Enter');
+	await expect(title).toHaveValue('First');
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+});
+
+test('in a narrow window a step is moved without its panel covering the canvas', async ({ page, server }) => {
+	await page.setViewportSize({ width: 900, height: 800 });
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const from = await centre(node$(page, 'third').locator('.kf-node-tile'));
+	await drag(page, from, { x: from.x, y: from.y + 80 });
+	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await saved(page, server.baseURL, workflow.id);
+	const stored = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
+	expect(stored.latestVersion.document.nodes.find((step: any) => step.id === 'third').position.y).toBeGreaterThan(220);
+
+	// A click whose pointer slips a little is still a click.
+	const tile = await centre(node$(page, 'third').locator('.kf-node-tile'));
+	await page.mouse.move(tile.x, tile.y);
+	await page.mouse.down();
+	await page.mouse.move(tile.x + 2, tile.y + 2);
+	await page.mouse.move(tile.x + 3, tile.y + 2);
+	await page.mouse.up();
+	await expect(page.getByRole('dialog', { name: 'Third properties' })).toBeVisible();
+});
