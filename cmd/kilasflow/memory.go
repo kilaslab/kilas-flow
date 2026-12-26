@@ -110,6 +110,10 @@ func finishedHistory(container int64) int {
 // between runs may take. One that is not kept is compiled again for its next run.
 const compiledShare = 16
 
+// settledBelow is the size of a container that files on their way to the disk could
+// fill.
+const settledBelow = 1 << 30
+
 // machineMemory is how much memory the machine has, in bytes, as Linux says it
 // in proc's meminfo, or 0.
 func machineMemory(proc fs.FS) int64 {
