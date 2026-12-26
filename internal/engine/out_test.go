@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -17,17 +18,19 @@ type aService struct {
 	asked, answer chan struct{}
 }
 
+var errAnswered = errors.New("the service answered")
+
 func (setup *limited) aService() *aService {
 	service := &aService{make(chan struct{}, 100), make(chan struct{})}
 	setup.between = func(ctx context.Context) error {
-		defer awaiting.Begin(ctx)()
 		service.asked <- struct{}{}
-		select {
-		case <-service.answer:
+		waits, stop := context.WithCancelCause(ctx)
+		defer stop(nil)
+		go func() { <-service.answer; stop(errAnswered) }()
+		if _ = awaiting.Pause(waits, time.Hour); errors.Is(context.Cause(waits), errAnswered) {
 			return nil
-		case <-ctx.Done():
-			return ctx.Err()
 		}
+		return ctx.Err()
 	}
 	return service
 }
@@ -48,13 +51,13 @@ func (service *aService) hears(runs int, within time.Duration) bool {
 // Many more runs of the queue than there are workers wait for a service at once, and
 // others go on beside them. Each has a worker of its own meanwhile, and in the end only
 // those of the pool are left.
-func TestRunsOfTheQueueWaitForAServiceBesideTheOthers(t *testing.T) {
-	for _, kind := range []string{"with requests", "workers only"} {
+func TestRunsOfTheQueueWaitBeside(t *testing.T) {
+	for _, kind := range []string{"requests", "workers"} {
 		t.Run(kind, func(t *testing.T) {
 			setup := newLimited(t, 64*megabyte)
 			setup.waitingRuns = 40
 			setup.serve(t, setup.pool, "worker")
-			if kind == "with requests" {
+			if kind == "requests" {
 				if err := setup.service.EnableInline(engine.InlineOptions{Concurrency: 2}); err != nil {
 					t.Fatal(err)
 				}
@@ -121,7 +124,7 @@ func TestTheNumberOfRunsThatWasSetHolds(t *testing.T) {
 
 // A run that waits for a service without a place can be cancelled, and a server that
 // stops waits for it.
-func TestRunsThatWaitForAServiceAreCancelledAndDrained(t *testing.T) {
+func TestRunsThatWaitCancelledAndDrained(t *testing.T) {
 	setup := newLimited(t, 64*megabyte)
 	setup.waitingRuns = 40
 	setup.serve(t, setup.pool, "worker")

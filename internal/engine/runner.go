@@ -3341,18 +3341,7 @@ func retryPolicy(settings map[string]any) retry {
 // sleepBetweenAttempts waits, and reports false when the execution was
 // cancelled instead — a retry loop must not outlive the run it belongs to.
 func sleepBetweenAttempts(ctx context.Context, wait time.Duration) bool {
-	if wait <= 0 {
-		return ctx.Err() == nil
-	}
-	defer awaiting.Begin(ctx)()
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return awaiting.Pause(ctx, wait) == nil
 }
 
 // ErrorItemKey is the field a tolerated failure writes on each item it emits.

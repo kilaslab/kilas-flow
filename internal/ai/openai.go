@@ -407,7 +407,7 @@ func sendModelRequest(ctx context.Context, client *http.Client, scope *safehttp.
 			httpRequest.Header.Set("Accept", "text/event-stream")
 		}
 
-		response, err := client.Do(httpRequest)
+		response, err := awaiting.Do(client, httpRequest)
 		if err != nil {
 			cancel()
 			// The transport error prints the URL, which a provider's base URL
@@ -514,15 +514,7 @@ var waitBeforeRetry = func(ctx context.Context, delay time.Duration) error {
 	if delay <= 0 {
 		return nil
 	}
-	defer awaiting.Begin(ctx)()
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return awaiting.Pause(ctx, delay)
 }
 
 // retryableStatus reports a refusal worth sending again.

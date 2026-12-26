@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -90,7 +89,6 @@ func sleepWithContext(ctx context.Context, wait time.Duration) error {
 	if wait <= 0 {
 		return ctx.Err()
 	}
-	defer awaiting.Begin(ctx)()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {

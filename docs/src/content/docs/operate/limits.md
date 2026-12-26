@@ -168,7 +168,7 @@ carry on. Give it [more memory](/operate/deployment/#small-pods), or lower `exec
 The estimate leaves out:
 
 - **Many small runs at once.** `execution.max_concurrent` bounds those that work. Those that wait for
-  another service share a quarter of `execution.run_memory_mb`. The rest wait in the queue.
+  an HTTP Request step or an AI model share a quarter of `execution.run_memory_mb`. The rest wait in the queue.
 - **What a script makes itself.** The items that a large run hands to a script count, with the room
   they take there: about five times a long text, and more for many small fields. So a Code step may
   wait as well. What the script makes of them counts once it is returned. When a small container is

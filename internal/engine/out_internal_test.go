@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 const kb = 1 << 10
@@ -22,11 +24,22 @@ func outSlots(places, most int) *fastSlots {
 	return slots
 }
 
+// waiters is how many runs have left their place, once nothing moves.
+func (slots *fastSlots) waiters() (out, away int) {
+	synctest.Wait()
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	return slots.out, slots.away
+}
+
 // asks has a step of the run wait so long for a service.
-func asks(ctx context.Context, took time.Duration) {
-	answered := awaiting.Begin(ctx)
+func asks(ctx context.Context, took time.Duration) { _ = awaiting.Pause(ctx, took) }
+
+// sends is asks for a step that holds so many bytes meanwhile.
+func (place *runPlace) sends(ctx context.Context, bytes int64, took time.Duration) {
+	done := waitingRun{place, ctx}.Waits(bytes)
 	time.Sleep(took)
-	answered()
+	done()
 }
 
 // A run that waits for another service leaves its place to any other, once it has waited
@@ -163,7 +176,7 @@ func TestRunsThatWaitForServicesHoldALimitedSum(t *testing.T) {
 			slots.mu.Unlock()
 			over.Wait()
 			slots.empty(t, 10)
-			if back, _, ok := pool.Account().Aside(limit / 5); !ok {
+			if back, _, ok := pool.Account().Aside(limit/5, 0); !ok {
 				t.Error("what they took is still counted")
 			} else {
 				back()
@@ -174,29 +187,105 @@ func TestRunsThatWaitForServicesHoldALimitedSum(t *testing.T) {
 
 const megabytes = 1 << 20
 
-// Those that have places may all wait for what a run without one holds, such as a lock.
-// It goes on after a while, and with it the others.
+// Those that have places may all wait for what a run without one holds, such as a lock,
+// and others that also wait for it may be before that run. It goes on some time.
 func TestARunGoesOnThatAllOthersWaitFor(t *testing.T) {
+	for _, first := range []time.Duration{0, time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			slots := outSlots(2, 60)
+			slots.share, slots.maxWaiting = 2, 100
+			lock := make(chan bool, 1) // Time goes on in the test while one waits for this.
+			var over sync.WaitGroup
+			began := time.Now()
+			for run := range 30 {
+				over.Go(func() {
+					place := placeFor(t, slots, string(rune('a'+run%3)), "locked")
+					defer place.free()
+					ctx := place.during(t.Context())
+					if first > 0 {
+						asks(ctx, first)
+					}
+					lock <- true
+					defer func() { <-lock }()
+					asks(ctx, 100*time.Millisecond)
+				})
+			}
+			over.Wait()
+			if took := time.Since(began); took > 2*time.Minute {
+				t.Errorf("they took %s", took)
+			}
+			slots.empty(t, 2)
+		})
+	}
+}
+
+// What is on its way counts for a run that waits, as what its steps have does: what it
+// sends, what it has received, and a workflow that it alone has in memory.
+func TestARunThatWaitsCountsWhatItHolds(t *testing.T) {
+	const limit = 128 * megabytes // Of which those that wait may have 32.
+	large := workflow.Document{Nodes: []workflow.Node{{Parameters: map[string]any{"code": strings.Repeat("x", megabytes)}}}}
+	for name, hold := range map[string]func(place *runPlace, ctx context.Context){
+		"it sends 3 MB": func(place *runPlace, ctx context.Context) { place.sends(ctx, 3*megabytes, time.Second) },
+		"it received 1.5 MB": func(place *runPlace, ctx context.Context) {
+			waitingRun{place, ctx}.Got(3 * megabytes / 2)
+			asks(ctx, time.Second)
+		},
+		"its workflow has 1 MB": func(place *runPlace, ctx context.Context) { asks(ctx, time.Second) },
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			slots, pool := outSlots(40, 500), runmemory.New(limit, true)
+			slots.share = 40
+			var over sync.WaitGroup
+			for range 40 {
+				over.Go(func() {
+					place := placeFor(t, slots, "a", "large")
+					defer place.free()
+					if name == "its workflow has 1 MB" {
+						place.document = &large
+					}
+					account := pool.Account()
+					defer account.Close()
+					hold(place, place.during(runmemory.With(t.Context(), account)))
+				})
+			}
+			time.Sleep(time.Second / 2)
+			synctest.Wait()
+			slots.mu.Lock()
+			if slots.out < 8 || slots.out > 15 {
+				t.Errorf("%s: %d such runs wait without a place", name, slots.out)
+			}
+			slots.mu.Unlock()
+			over.Wait()
+			slots.empty(t, 40)
+		})
+	}
+}
+
+// A step that begins to send while its run is out for another step has the run come back,
+// since it went out with less than that.
+func TestARunComesBackForWhatAnotherStepSends(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		slots := outSlots(2, 10)
-		slots.share = 2
-		lock := make(chan bool, 1) // Time goes on in the test while one waits for this.
-		var over sync.WaitGroup
-		began := time.Now()
-		for range 12 {
-			over.Go(func() {
-				place := placeFor(t, slots, "a", "locked")
-				defer place.free()
-				lock <- true
-				defer func() { <-lock }()
-				asks(place.during(t.Context()), time.Second)
-			})
+		slots, pool := outSlots(1, 10), runmemory.New(32*megabytes, true)
+		slots.share = 1
+		place, account := placeFor(t, slots, "a", "beside"), pool.Account()
+		ctx := place.during(runmemory.With(t.Context(), account))
+		go asks(ctx, time.Minute)
+		time.Sleep(time.Second)
+		if out, _ := slots.waiters(); out != 1 {
+			t.Fatal("it does not wait without a place")
 		}
-		over.Wait()
-		if took := time.Since(began); took < 12*time.Second || took > 12*(time.Second+2*stuckAfter) {
-			t.Errorf("they took %s", took)
+		go place.sends(ctx, 9*megabytes, time.Second)
+		time.Sleep(outAfter * 2)
+		if out, away := slots.waiters(); out != 0 || away != 1 {
+			t.Errorf("%d runs are out and %d away while one sends more than may be", out, away)
 		}
-		slots.empty(t, 2)
+		time.Sleep(2 * time.Second)
+		if out, _ := slots.waiters(); out != 1 {
+			t.Error("it is not out again once that is sent")
+		}
+		time.Sleep(time.Hour)
+		place.free()
+		slots.empty(t, 1)
 	})
 }
 
@@ -238,12 +327,7 @@ func randomRuns(t *testing.T, seed uint64, runs, beside int, unit time.Duration)
 						case 0:
 							_ = account.Take(ctx, runmemory.Ask{Data: int64(random.IntN(20 * megabytes))})
 						case 1:
-							answered := awaiting.Begin(ctx)
-							select {
-							case <-time.After(time.Duration(random.IntN(1500)) * unit):
-							case <-ctx.Done():
-							}
-							answered()
+							_ = awaiting.Pause(ctx, time.Duration(random.IntN(1500))*unit)
 						default:
 							// The steps of an agent work on while one of them waits.
 							if now := working.Add(1); beside == 1 && ctx.Err() == nil && now > int64(places) {
@@ -264,7 +348,7 @@ func randomRuns(t *testing.T, seed uint64, runs, beside int, unit time.Duration)
 	}
 	over.Wait()
 	slots.empty(t, places)
-	back, _, ok := pool.Account().Aside(20 * megabytes)
+	back, _, ok := pool.Account().Aside(20*megabytes, 0)
 	if !ok || pool.Taken() != 0 {
 		t.Fatalf("seed %d: something is still held", seed)
 	}

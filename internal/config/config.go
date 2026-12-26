@@ -805,8 +805,8 @@ type AI struct {
 // Execution bounds workflow runs.
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs work at once. Runs with
-	// little data that only wait for another service to answer do not count,
-	// unless this is set: then it bounds all runs under way. The
+	// little data that wait for an HTTP Request step or an AI model do not
+	// count, unless this is set: then it bounds all runs under way. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
 	// raises the pool with it; SQLite always writes on one connection. In a
 	// container with less than 128 MiB of memory it is 4 unless it is set.

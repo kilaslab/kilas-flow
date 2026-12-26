@@ -561,7 +561,7 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID, what st
 		return claimed, err
 	}
 	if place != nil {
-		place.workflow, place.text = record.WorkflowID, len(record.Input)
+		place.workflow, place.text, place.document = record.WorkflowID, len(record.Input), &document
 		place.standIn = service.standIn
 	}
 	defer func() {

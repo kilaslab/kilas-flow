@@ -7,6 +7,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/runmemory"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // runPlace is the place of one run among those that work at once, or nil where
@@ -22,8 +23,10 @@ type runPlace struct {
 	tenant string
 	// workflow is whose run it is, which a worker knows once it has claimed one.
 	workflow string
-	// text is the size of what the run was started with.
-	text int
+	// text is the size of what the run was started with, and document the workflow, if
+	// it was read for this run alone.
+	text     int
+	document *workflow.Document
 	// standIn is called when the run waits for a service, whose worker does so too.
 	standIn func()
 
@@ -35,6 +38,9 @@ type runPlace struct {
 	// memory. soon ends the moment for which the run keeps its place while some do.
 	serving, asking int
 	soon            *time.Timer
+	// holds is what those steps hold that wait for a service, and got what all steps
+	// have received so far.
+	holds, got int64
 	// unaside is set while the run is out, and has its data no longer counted for it.
 	unaside func()
 }
@@ -69,9 +75,9 @@ func (slots *fastSlots) placeOf(tenant, workflow string) *runPlace {
 // to wait for memory. The tools of an agent that work beside each other share the
 // place: while one of them waits, the others work on without it.
 func (place *runPlace) leave(ctx context.Context) (back func()) {
-	place.goAway()
 	place.mu.Lock()
 	defer place.mu.Unlock()
+	place.goAwayLocked()
 	place.asking++
 	return func() {
 		place.mu.Lock()
@@ -88,27 +94,50 @@ func (place *runPlace) goAway() {
 	}
 	place.mu.Lock()
 	defer place.mu.Unlock()
+	place.goAwayLocked()
+}
+
+func (place *runPlace) goAwayLocked() {
 	if place.is == placed {
 		place.slots.goAway(place.tenant, place.workflow, false)
 		place.is, place.service = away, false
 	}
 }
 
-// await is leave for a step that waits for another service. The run keeps its place for
-// a moment, and then leaves it to any other.
-func (place *runPlace) await(ctx context.Context) (answered func()) {
+// waitingRun is the run of a place for its steps that wait for another service.
+type waitingRun struct {
+	place *runPlace
+	ctx   context.Context
+}
+
+// Waits is leave for a step that waits for a service. The run keeps its place for a
+// moment, and then leaves it to any other.
+func (run waitingRun) Waits(holds int64) (done func()) {
+	place, ctx := run.place, run.ctx
 	place.mu.Lock()
 	defer place.mu.Unlock()
-	if place.serving++; place.serving == 1 {
+	place.serving++
+	place.holds += holds
+	if place.is == out && holds > 0 {
+		// It went out with less than that.
+		place.comeBack(ctx)
+	} else if place.serving == 1 {
 		place.goSoon(ctx)
 	}
 	return func() {
 		place.mu.Lock()
 		defer place.mu.Unlock()
 		place.serving--
+		place.holds -= holds
 		place.soon.Stop()
 		place.comeBack(ctx)
 	}
+}
+
+func (run waitingRun) Got(bytes int64) {
+	run.place.mu.Lock()
+	defer run.place.mu.Unlock()
+	run.place.got += bytes
 }
 
 // goSoon has the run leave its place in a moment, if a step of it waits then. The caller
@@ -134,7 +163,7 @@ func (place *runPlace) goOut(ctx context.Context) {
 	case place.serving == 0:
 		return
 	}
-	back, takes, ok := runmemory.From(ctx).Aside(int64(place.text))
+	back, takes, ok := runmemory.From(ctx).Aside(place.takes(), place.got)
 	if ok && place.slots.goOut(place.tenant) {
 		place.is, place.service, place.unaside = out, true, back
 		if place.standIn != nil {
@@ -148,6 +177,20 @@ func (place *runPlace) goOut(ctx context.Context) {
 	// The place is still of use to a small run.
 	place.slots.goAway(place.tenant, place.workflow, takes <= lightWait)
 	place.is, place.service = away, true
+}
+
+// takes is what the run holds beside the data of its steps while it waits. The caller
+// holds the lock.
+func (place *runPlace) takes() int64 {
+	if place.document != nil {
+		var nodes []workflow.Item
+		for _, node := range place.document.Nodes {
+			nodes = append(nodes, workflow.Item{JSON: node.Parameters}, workflow.Item{JSON: node.Settings})
+		}
+		// It is there as it was read, and compiled.
+		place.text, place.document = place.text+int(2*runmemory.Room(nodes)), nil
+	}
+	return int64(place.text) + place.holds
 }
 
 // comeBack waits for the place that the run gave up, if it did. The caller holds the
@@ -188,7 +231,7 @@ func (place *runPlace) serves(ctx context.Context) context.Context {
 	if place.slots.maxOut == 0 {
 		return ctx
 	}
-	return awaiting.With(ctx, func() func() { return place.await(ctx) })
+	return awaiting.With(ctx, waitingRun{place, ctx})
 }
 
 // ran is called when all steps of the run are done, with whether it was large.

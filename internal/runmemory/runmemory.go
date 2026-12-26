@@ -298,11 +298,12 @@ const (
 // Aside is asked before a run gives its place up to any other, because it only waits
 // for another service. back is called when it goes on. A run with little data is not
 // counted, since only a few work at once. How many wait is not bounded like that, so
-// here their sum is, with text for what the run came with.
+// here their sum is. holds is what the run has beside the data of its steps, and got
+// what it has received, which may be in no step's data yet.
 //
 // It reports false for a run that is counted, and where the others leave no room. Then
 // bytes is what the run takes.
-func (account *Account) Aside(text int64) (back func(), bytes int64, ok bool) {
+func (account *Account) Aside(holds, got int64) (back func(), bytes int64, ok bool) {
 	if account == nil {
 		return func() {}, 0, true
 	}
@@ -310,7 +311,7 @@ func (account *Account) Aside(text int64) (back func(), bytes int64, ok bool) {
 	pool.mu.Lock()
 	defer pool.mu.Unlock()
 	// Its steps are kept as text as well, to be saved when it ends.
-	bytes = 2*account.data + text + asideRun
+	bytes = 2*max(account.data, got) + holds + asideRun
 	aside := pool.aside + bytes
 	if account.counted() || aside > pool.limit/asideShare || aside+pool.data+pool.saving > pool.limit {
 		return nil, bytes, false
