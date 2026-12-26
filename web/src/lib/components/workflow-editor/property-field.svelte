@@ -28,7 +28,7 @@
 	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 	// Self-import rather than <svelte:self>, which Svelte 5 deprecates.
 	import PropertyField from './property-field.svelte';
-	import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
+	import { keyValueObject, keyValueRows, renameKeyValue, repeatedNameValue, shownKeyValue, typedValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
 	import {
 		ASSIGNMENT_TYPES,
 		defaultForType,
@@ -106,7 +106,7 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, pickerColor, readMarked, choiceAfterMove, exactNumber, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
 	import SchemaEditor from './schema-editor.svelte';
@@ -199,6 +199,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		onChange({ mode: 'expression', value: stringValue ? `${stringValue} ${text}` : text });
 	}
 
+	const ROW_KINDS = new Set(['fixedCollection', 'keyValue', 'assignmentCollection', 'conditions']);
 	const expressionCapable = $derived(
 		(property.kind === 'string' && property.typeOptions?.editor !== 'code') ||
 			property.kind === 'number' ||
@@ -625,6 +626,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		return () => scheduler.cancel();
 	});
 	const stringValue = $derived(shownText(value));
+	/** What was typed last into the box of a number: `-0` and `1.0` are on their way to other numbers, and drawing the stored one back dropped the sign and the point. */
+	let typedNumber = $state<{ owner: string; text: string }>();
+	const numberShown = $derived(typeof value === 'number' ? columnDraft(typedNumber?.owner === ownerID ? typedNumber.text : undefined, value) : stringValue);
 	// Said while the text is there, not refused: "-" and "1." are on their way
 	// to being numbers, and a stored word is what the field holds.
 	const numberInvalid = $derived(property.kind === 'number' && typeof value === 'string' && !['', '-', '.', '-.'].includes(value.trim()) && Number.isNaN(Number(value)));
@@ -836,12 +840,26 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		updateAssignment(index, { value: text });
 	}
 
-	function keyValueText(item: unknown): string {
-		return isExpression(item) ? expressionTemplate(item) : displayValue(item);
+	/** What was typed last into a row's box, for shownKeyValue. */
+	let typedKeyValue = $state<{ owner: string; index: number; text: string }>();
+
+	function keyValueText(item: unknown, index: number): string {
+		if (isExpression(item)) return expressionTemplate(item);
+		return shownKeyValue(typedKeyValue?.owner === ownerID && typedKeyValue.index === index ? typedKeyValue.text : undefined, item);
+	}
+
+	/** A row that is left shows what is stored. A box that another takes over from, or that a save lets go of, has the focus back by then. */
+	function leaveKeyValue(event: FocusEvent & { currentTarget: HTMLElement }) {
+		const row = event.currentTarget;
+		setTimeout(() => {
+			if (!row.contains(document.activeElement)) typedKeyValue = undefined;
+		});
 	}
 
 	/** Whether a name on two rows is two values, as two Set-Cookie headers are. */
 	const repeatedNames = $derived(property.typeOptions?.repeatedNames === true);
+	/** HTTP Request's rows that leave as text, whatever they are stored as. */
+	const sentAsText = $derived(property.key === 'headers' || property.key === 'queryParameters');
 	const keyValues = $derived(keyValueRows(objectValue, repeatedNames));
 
 	function changeKeyValue(index: number, change: Partial<KeyValueRow>) {
@@ -856,17 +874,19 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	function keyValueInput(index: number, item: unknown, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		const control = event.currentTarget;
 		const text = control.value;
+		const before = keyValueText(item, index);
+		typedKeyValue = { owner: ownerID, index, text };
 		if (isExpression(item)) {
 			changeKeyValue(index, { value: { mode: 'expression', value: text } });
 			return;
 		}
-		const turned = expressionFromTyping(keyValueText(item), text, control.selectionStart ?? text.length);
+		const turned = expressionFromTyping(before, text, control.selectionStart ?? text.length);
 		if (turned) {
 			changeKeyValue(index, { value: turned.value });
 			if (turned.value.value !== text) void placeCaretIn(control, turned.caret);
 			return;
 		}
-		const parsed = parseValue(text);
+		const parsed = typedValue(text, sentAsText);
 		const literal = repeatedNames && (item === null || typeof item !== 'object');
 		changeKeyValue(index, { value: literal ? repeatedNameValue(text, parsed) : parsed });
 	}
@@ -1050,6 +1070,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		const turned = expressionCapable && !typeOptions.password ? expressionFromTyping(stringValue, text, control.selectionStart ?? text.length) : null;
 		if (!turned) {
 			onChange(text);
+			void keepFocus(control);
 			return;
 		}
 		justTurned = true;
@@ -1057,12 +1078,25 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		void placeCaret(`property-${fieldID}`, turned.caret);
 	}
 
+	/**
+	 * Goes on in the box that takes over from the one being typed in: an
+	 * expression whose last `{{` is deleted becomes a plain field, a text whose
+	 * last line break is deleted a box of one line. With the focus left on the
+	 * page, the next keys were the canvas's, and Backspace held down to empty
+	 * the field went on to delete the step.
+	 */
+	async function keepFocus(control: HTMLInputElement | HTMLTextAreaElement) {
+		const caret = control.selectionStart ?? control.value.length;
+		await tick();
+		if (!control.isConnected) await placeCaret(`property-${fieldID}`, caret);
+	}
+
 	async function placeCaret(id: string, caret: number) {
 		await tick();
 		const control = document.getElementById(id);
-		if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)) return;
-		control.focus();
-		control.setSelectionRange(caret, caret);
+		control?.focus();
+		// A list to choose from has no caret, and a date takes none.
+		if (control instanceof HTMLTextAreaElement || (control instanceof HTMLInputElement && control.type === 'text')) control.setSelectionRange(caret, caret);
 	}
 
 	async function placeCaretIn(control: HTMLInputElement | HTMLTextAreaElement, caret: number) {
@@ -1107,14 +1141,6 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 
 	function isObject(candidate: unknown): candidate is Record<string, unknown> {
 		return candidate !== null && typeof candidate === 'object' && !Array.isArray(candidate);
-	}
-
-	function parseValue(input: string): unknown {
-		try {
-			return JSON.parse(input);
-		} catch {
-			return input;
-		}
 	}
 
 	function displayValue(input: unknown): string {
@@ -1248,7 +1274,8 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 				const next = event.currentTarget.value;
 				// Rows have no box that could take over in mid-word, so they stay
 				// an expression until the switch says Fixed.
-				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
+				onChange(next.includes('{{') || ROW_KINDS.has(property.kind) ? { mode: 'expression', value: next } : next);
+				void keepFocus(event.currentTarget);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
 		/>
@@ -1285,9 +1312,10 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	<!-- Raw text while typing, coerced on blur: Number() on every keystroke
 	     turns a leading '-' into NaN (cloned to null), clearing the field
 	     before a negative value can be finished. -->
-	<input id={`property-${fieldID}`} type="text" inputmode="decimal" value={stringValue} aria-invalid={numberInvalid || missing || undefined} aria-describedby={numberInvalid ? `property-${fieldID}-number-error` : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" oninput={(event) => {
+	<input id={`property-${fieldID}`} type="text" inputmode="decimal" value={numberShown} aria-invalid={numberInvalid || missing || undefined} aria-describedby={numberInvalid ? `property-${fieldID}-number-error` : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" oninput={(event) => {
 		const text = event.currentTarget.value;
-		const turned = expressionFromTyping(stringValue, text, event.currentTarget.selectionStart ?? text.length);
+		const turned = expressionFromTyping(numberShown, text, event.currentTarget.selectionStart ?? text.length);
+		typedNumber = { owner: ownerID, text };
 		if (turned) {
 			justTurned = true;
 			onChange(turned.value);
@@ -1295,14 +1323,12 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			return;
 		}
 		if (text === '' || text === '-' || text === '.' || text === '-.') onChange(text);
-		else {
-			const numeric = Number(text);
-			onChange(Number.isNaN(numeric) ? text : numeric);
-		}
+		else onChange(exactNumber(text));
 	}} onblur={(event) => {
 		// Typing {{ swapped this input for the expression editor; a blur
 		// from the input on its way out must not write over the expression.
 		if (isExpression(value)) return;
+		typedNumber = undefined;
 		const text = event.currentTarget.value.trim();
 		if (text === '') onChange(undefined);
 		else {
@@ -1541,13 +1567,13 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			     another moves up beside it, and by position the caret would stay
 			     behind in whatever row took its place. -->
 			{#each keyValues as { name: key, value: item }, index (`${key}#${keyValues.slice(0, index).filter((row) => row.name === key).length}`)}
-				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row onfocusout={leaveKeyValue}>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(index, event.currentTarget.value)} />
 						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(index), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
-						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(index, item, event)} onpick={(next) => changeKeyValue(index, { value: { mode: 'expression', value: next } })} />
+						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item, index)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(index, item, event)} onpick={(next) => changeKeyValue(index, { value: { mode: 'expression', value: next } })} />
 						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>

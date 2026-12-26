@@ -679,7 +679,7 @@ export function renameNode(document: Document, nodeID: string, rawName: string):
 		...(pinData === document.pinData ? {} : { pinData }),
 		nodes: (document.nodes ?? []).map((node) => {
 			if (node.id === nodeID) return { ...node, name };
-			return rewriteNodeReferences(node, target.name, name);
+			return rewriteNodeReferences(node, new Map([[target.name, name]]));
 		})
 	};
 }
@@ -689,8 +689,9 @@ export function renameNode(document: Document, nodeID: string, rawName: string):
  *
  * Ids are regenerated and names made unique, because both operations produce a
  * second copy of something that already exists and the document's identity is
- * its ids and its names. Connections are remapped through the same table, so a
- * fragment never lands pointing at the node it was copied from.
+ * its ids and its names. Connections are remapped through the same table, and
+ * so are the names its expressions read other nodes by, so a fragment never
+ * lands pointing at the node it was copied from.
  */
 export function insertNodes(
 	document: Document,
@@ -703,11 +704,13 @@ export function insertNodes(
 
 	const taken = new Set((document.nodes ?? []).map((node) => node.name));
 	const idMap = new Map<string, string>();
-	const inserted = nodes.map((node) => {
+	const renamed = new Map<string, string>();
+	const placed = nodes.map((node) => {
 		const id = newID();
 		idMap.set(node.id, id);
 		const name = uniqueNodeName(node.name, taken);
 		taken.add(name);
+		if (name !== node.name) renamed.set(node.name, name);
 		return {
 			...clone(node),
 			id,
@@ -715,6 +718,9 @@ export function insertNodes(
 			position: { x: node.position.x + offset.x, y: node.position.y + offset.y }
 		};
 	});
+	// All names in one pass: a new name can be the old name of another copy
+	// ("Set" and "Set1" both copied), and must not be renamed once more.
+	const inserted = renamed.size === 0 ? placed : placed.map((node) => rewriteNodeReferences(node, renamed));
 	const rewired = connections.flatMap<Connection>((connection) => {
 		const source = idMap.get(connection.source.nodeId);
 		const target = idMap.get(connection.target.nodeId);
@@ -817,25 +823,25 @@ export function setPinnedData(document: Document, pins: ReadonlyMap<string, Item
 	return { ...document, pinData: entries };
 }
 
-function rewriteNodeReferences(node: WorkflowNode, from: string, to: string): WorkflowNode {
+function rewriteNodeReferences(node: WorkflowNode, names: ReadonlyMap<string, string>): WorkflowNode {
 	const next = clone(node);
 	for (const scope of ['parameters', 'settings'] as const) {
 		const values = next[scope] as Record<string, unknown> | undefined;
 		if (!values) continue;
 		const rewritten: Record<string, unknown> = {};
 		for (const [key, value] of Object.entries(values)) {
-			rewritten[key] = key === 'original' ? value : rewriteValue(value, from, to);
+			rewritten[key] = key === 'original' ? value : rewriteValue(value, names);
 		}
 		next[scope] = rewritten as never;
 	}
 	return next;
 }
 
-function rewriteValue(value: unknown, from: string, to: string): unknown {
-	if (typeof value === 'string') return rewriteReferencesInText(value, from, to);
-	if (Array.isArray(value)) return value.map((item) => rewriteValue(item, from, to));
+function rewriteValue(value: unknown, names: ReadonlyMap<string, string>): unknown {
+	if (typeof value === 'string') return rewriteReferencesInText(value, names);
+	if (Array.isArray(value)) return value.map((item) => rewriteValue(item, names));
 	if (value !== null && typeof value === 'object') {
-		return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, rewriteValue(item, from, to)]));
+		return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, rewriteValue(item, names)]));
 	}
 	return value;
 }
@@ -857,25 +863,28 @@ const REFERENCE_MEMBER = /(?<![\w$])(?<!(?<!\.\.)\.)(\$node\s*)(\??)\.\s*([$_\p{
 const IDENTIFIER = /^[$_\p{L}][$_\p{L}\p{Nd}]*$/u;
 
 /**
- * Rewrites each reference to node `from` in a text to node `to`, in every form
- * the reader reads (expression-grammar.ts, referencedNodeNames): `$('Name')`
+ * Rewrites each reference in a text to a node in `names`, old name to new, in
+ * every form the reader reads (expression-grammar.ts, referencedNodeNames): `$('Name')`
  * and `$items('Name')`, with any space before the parenthesis, `$node['Name']`
  * and `$node?.['Name']`, and `$node.Name` and `$node?.Name`. A quoted name
  * keeps its quote, escaped for it; a member becomes `$node['New name']` when
  * the new name is not one the server reads after a `.`. A name is compared
  * decoded, so `'O\'Brien'` is the node O'Brien.
  */
-function rewriteReferencesInText(text: string, from: string, to: string): string {
+function rewriteReferencesInText(text: string, names: ReadonlyMap<string, string>): string {
 	if (!text.includes('$')) return text;
 	const quoted = (all: string, prefix: string, quote: string, raw: string) => {
 		if (quote === '`' && hasPlaceholder(raw)) return all;
-		return decodeEscapes(raw) === from ? `${prefix}${quote}${escapeForQuote(to, quote)}${quote}` : all;
+		const name = decodeEscapes(raw);
+		const to = name === null ? undefined : names.get(name);
+		return to === undefined ? all : `${prefix}${quote}${escapeForQuote(to, quote)}${quote}`;
 	};
 	return text
 		.replace(REFERENCE_CALL, quoted)
 		.replace(REFERENCE_INDEX, quoted)
 		.replace(REFERENCE_MEMBER, (all: string, root: string, optional: string, name: string) => {
-			if (name !== from) return all;
+			const to = names.get(name);
+			if (to === undefined) return all;
 			if (IDENTIFIER.test(to)) return `${root}${optional}.${to}`;
 			const quote = to.includes("'") && !to.includes('"') ? '"' : "'";
 			return `${root}${optional ? '?.' : ''}[${quote}${escapeForQuote(to, quote)}${quote}]`;

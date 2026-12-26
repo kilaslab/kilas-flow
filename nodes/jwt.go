@@ -168,7 +168,9 @@ func executeJWT(ctx context.Context, ir workflow.IRNode, input workflow.NodeInpu
 		if built.JSON == nil {
 			built.JSON = map[string]any{}
 		}
-		setPath(built.JSON, cryptoText(parameters["dataPropertyName"], name), result)
+		if err := setPath(built.JSON, cryptoText(parameters["dataPropertyName"], name), result); err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+		}
 		out = append(out, built)
 	}
 	return workflow.NodeOutput{out}, nil
