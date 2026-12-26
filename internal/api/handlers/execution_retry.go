@@ -134,11 +134,13 @@ var filesKeys = map[string]string{
 // A stored file belongs to one execution, so the retry gets files of its own:
 // deleting the original, by hand or by retention, then takes nothing from the
 // retry, and deleting the retry leaves the original whole. Only a webhook run
-// of the triggers in filesKeys names files this way: others (Telegram, an MCP
-// tool) take the sender's own fields as their item, and one of those under the
-// same key is that sender's data, retried as it arrived.
+// of the triggers in filesKeys names files this way, and a called workflow's run
+// (see nodes.NamesCallFiles): others (Telegram, an MCP tool) take the sender's own
+// fields as their item, and one of those under the same key is that sender's data,
+// retried as it arrived.
 func (handler *Executions) queueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions) (execution.Record, error) {
-	if original.Trigger != execution.TriggerWebhook ||
+	called := nodes.NamesCallFiles(string(original.Trigger), original.RetryOf)
+	if original.Trigger != execution.TriggerWebhook && !called ||
 		!chatfiles.Carried(original.Input, chatfiles.Key) && !chatfiles.Carried(original.Input, chatfiles.RequestKey) {
 		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	}
@@ -149,6 +151,12 @@ func (handler *Executions) queueRetry(ctx context.Context, tenant repository.Ten
 	key := ""
 	if index := slices.IndexFunc(document.Nodes, func(node workflow.Node) bool { return node.ID == original.TriggerNodeID }); index >= 0 {
 		key = filesKeys[document.Nodes[index].Type]
+		if called {
+			key = ""
+			if document.Nodes[index].Type == nodes.ExecuteWorkflowTriggerType {
+				key = chatfiles.RequestKey
+			}
+		}
 	}
 	if key == "" || !chatfiles.Carried(original.Input, key) {
 		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))

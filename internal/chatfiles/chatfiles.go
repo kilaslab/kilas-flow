@@ -22,6 +22,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
@@ -40,8 +42,8 @@ import (
 const Key = "$chatFiles"
 
 // RequestKey is the reserved key of the input of a run that an API request
-// with files started. It names them as Key does, each with the binary property
-// it is on the trigger's item. It never held contents.
+// with files started, or a call of another workflow. It names them as Key does, each
+// with the binary property it is on the trigger's item. It never held contents.
 const RequestKey = "$files"
 
 // ErrGone reports a file that is named by a run's input and is no longer in
@@ -63,8 +65,11 @@ type File struct {
 // of the run, and is nil otherwise.
 type Entry struct {
 	Property string
+	// Item is which of the called workflow's items the file is on.
+	Item     int
 	Name     string
 	MimeType string
+	Size     int64
 	ID       string
 	Data     []byte
 }
@@ -80,6 +85,8 @@ func Read(value any) (Entry, bool) {
 	entry.Name, _ = record["fileName"].(string)
 	entry.MimeType, _ = record["mimeType"].(string)
 	entry.Property, _ = record["property"].(string)
+	entry.Size = whole(record["fileSize"])
+	entry.Item = int(whole(record["item"]))
 	if entry.ID, _ = record["id"].(string); entry.ID != "" {
 		return entry, true
 	}
@@ -95,6 +102,24 @@ func Read(value any) (Entry, bool) {
 	return entry, true
 }
 
+// whole reads a count, whichever way the input was decoded. What is none is -1, and
+// what is not there is 0.
+func whole(value any) int64 {
+	switch number := value.(type) {
+	case nil:
+		return 0
+	case float64:
+		return int64(number)
+	case int64:
+		return number
+	case json.Number:
+		if count, err := number.Int64(); err == nil {
+			return count
+		}
+	}
+	return -1
+}
+
 func reference(stored workflow.BinaryRef, property string) map[string]any {
 	named := map[string]any{
 		"fileName": stored.FileName, "mimeType": stored.MediaType, "fileSize": stored.Size, "id": stored.ID,
@@ -103,6 +128,27 @@ func reference(stored workflow.BinaryRef, property string) map[string]any {
 		named["property"] = property
 	}
 	return named
+}
+
+// itemReference is reference for a file of one item among several.
+func itemReference(stored workflow.BinaryRef, property string, item int) map[string]any {
+	named := reference(stored, property)
+	if item > 0 {
+		named["item"] = item
+	}
+	return named
+}
+
+// OfItems names the files on the items one workflow hands to another, for the called
+// one's input under RequestKey.
+func OfItems(items []workflow.Item) []any {
+	var entries []any
+	for index, item := range items {
+		for _, property := range slices.Sorted(maps.Keys(item.Binary)) {
+			entries = append(entries, itemReference(item.Binary[property], property, index))
+		}
+	}
+	return entries
 }
 
 // Queue stores files under an execution that does not exist yet and queues it.
@@ -205,7 +251,7 @@ func Carry(store binary.Store, from, to binary.Scope, input json.RawMessage, key
 		if err != nil {
 			return nil, fmt.Errorf("%w (file %d): %w", ErrStorage, index+1, err)
 		}
-		copies = append(copies, reference(stored, entry.Property))
+		copies = append(copies, itemReference(stored, entry.Property, entry.Item))
 	}
 	return join(fields, key, copies)
 }

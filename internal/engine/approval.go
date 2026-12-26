@@ -206,7 +206,7 @@ type SuspendError struct {
 	// of its own until it resumes, and the chat may be answered from another
 	// process. Empty for every other wait.
 	ChatMessage string
-	// ContinueAtLimit marks a chat wait whose deadline is a limit its author
+	// ContinueAtLimit marks a chat or approval wait whose deadline is a limit its author
 	// set: when it passes unanswered the run goes on with the items the node
 	// was given, as a timer wait does, instead of failing. A flag rather than
 	// a timer mode, because the wait is still the chat's: only the chat's next
