@@ -20,3 +20,8 @@ func TestIncrementGivesAnInteger(t *testing.T) {
 	[[up].includes(1), [down].includes(-1), [half].includes(2), seen.get(1), new Set([down]).has(-1), Object.is(up, 1), one[1]].join()`,
 		asciiString("true,true,true,one,true,true,1"), t)
 }
+
+func TestMathSignGivesANumber(t *testing.T) {
+	testScript(`["x", undefined, null, false, "", -0, "-3", 7].map((v) => { const s = Math.sign(v); return typeof s + (Object.is(s, -0) ? "-0" : s); }).join()`,
+		asciiString("numberNaN,numberNaN,number0,number0,number0,number-0,number-1,number1"), t)
+}
