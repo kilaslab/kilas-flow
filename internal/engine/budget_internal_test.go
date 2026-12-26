@@ -92,3 +92,17 @@ func TestABudgetIsAContext(t *testing.T) {
 		t.Error("what is over is kept")
 	}
 }
+
+// What was cancelled before it began has no time at all.
+func TestABudgetOfWhatIsOverIsOver(t *testing.T) {
+	place := placeFor(t, outSlots(1, 10), "a", "any")
+	for range 100 {
+		parent, cancelParent := context.WithCancel(place.with(t.Context()))
+		cancelParent()
+		ctx, cancel := withBudget(parent, time.Hour)
+		if ctx.Err() != context.Canceled {
+			t.Fatal("it is not over")
+		}
+		cancel()
+	}
+}

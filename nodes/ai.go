@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -1506,7 +1507,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the whole
 		// node finished.
-		runCtx, cancel := context.WithTimeout(ctx, executor.runTimeout())
+		runCtx, cancel := awaiting.Limit(ctx, executor.runTimeout())
 		stream := newDeltaCoalescer(ir.ID, request, func(event ai.Event) {
 			events = append(events, event)
 			request.Events.Emit(engine.NodeEvent{
@@ -1874,7 +1875,7 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 	}
 	for attempt := 1; attempt <= attempts; attempt++ {
 		modelRequest.Messages = messages
-		runCtx, cancel := context.WithTimeout(ctx, executor.models.runTimeout())
+		runCtx, cancel := awaiting.Limit(ctx, executor.models.runTimeout())
 		// The first attempt asks for the answer and every later one repairs
 		// it, so the log tells the two apart without counting rows.
 		purpose := ai.CallAnswer

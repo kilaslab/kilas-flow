@@ -1,11 +1,13 @@
 package nodes_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/awaiting"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -22,6 +24,10 @@ func (run *countedRun) Waits(int64) func() {
 }
 
 func (run *countedRun) Got(bytes int64) { run.got.Add(bytes) }
+
+func (*countedRun) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
 
 func (*countedRun) Kept() {}
 

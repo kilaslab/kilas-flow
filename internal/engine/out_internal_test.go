@@ -214,7 +214,7 @@ func TestARunGoesOnThatAllOthersWaitFor(t *testing.T) {
 				})
 			}
 			over.Wait()
-			if took := time.Since(began); took > 3*time.Minute {
+			if took := time.Since(began); took > 5*time.Minute {
 				t.Errorf("they took %s", took)
 			}
 			slots.empty(t, 2)
@@ -428,8 +428,8 @@ func TestFewGoOnWithoutAPlace(t *testing.T) {
 			})
 		}
 		over.Wait()
-		// 4 have places, 4 more go on soon, and then one each 15 s.
-		if most.Load() > 4+4+2*60/15+1 {
+		// 4 have places, 4 more go on soon, and then one each 5 s.
+		if most.Load() > 4+4+2*60/5+1 {
 			t.Errorf("%d runs work at once in 4 places", most.Load())
 		}
 		slots.empty(t, 4)

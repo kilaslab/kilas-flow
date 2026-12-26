@@ -156,6 +156,10 @@ func (run waitingRun) Got(bytes int64) {
 	}
 }
 
+func (run waitingRun) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return run.place.limit(ctx, most)
+}
+
 func (run waitingRun) Kept() {
 	run.place.mu.Lock()
 	defer run.place.mu.Unlock()

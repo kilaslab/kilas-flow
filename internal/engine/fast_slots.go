@@ -387,10 +387,11 @@ func (slots *fastSlots) back(waiter *fastWaiter) {
 
 const (
 	// stuckAfter is how long a run waits for its place until it goes on beside those that
-	// work. Once one had to, another does each stuckNext, for stuckFor, unless as many
-	// already work without a place as there are places.
+	// work. Once one had to, another does each stuckNext, for stuckFor, or each stuckMany
+	// while as many work without a place as there are places.
 	stuckAfter = 15 * time.Second
 	stuckNext  = 2 * time.Second
+	stuckMany  = 5 * time.Second
 	stuckFor   = time.Minute
 )
 
@@ -401,8 +402,8 @@ const (
 func (slots *fastSlots) unstick(waiter *fastWaiter, waited time.Duration) {
 	most := stuckAfter
 	if since := time.Since(slots.stuck); !slots.stuck.IsZero() && since < stuckFor {
-		if slots.free > -slots.maxAway/2 {
-			most = stuckNext
+		if most = stuckNext; slots.free <= -slots.maxAway/2 {
+			most = stuckMany
 		}
 		if since < most {
 			return

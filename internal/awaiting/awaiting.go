@@ -24,6 +24,8 @@ type Run interface {
 	// Got is called with what a step has received and holds from now on, or no longer
 	// where bytes is negative.
 	Got(bytes int64)
+	// Limit is context.WithTimeout without the time that the run waits for its place.
+	Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc)
 	// Kept is called once a step is over. What it received is in its data or gone.
 	Kept()
 }
@@ -55,6 +57,15 @@ func Got(ctx context.Context, bytes int64) {
 	if run := of(ctx); run != nil {
 		run.Got(bytes)
 	}
+}
+
+// Limit is context.WithTimeout for something that waits more than once. The time that
+// the run waits for its place in between is not counted.
+func Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	if run := of(ctx); run != nil {
+		return run.Limit(ctx, most)
+	}
+	return context.WithTimeout(ctx, most)
 }
 
 // Kept is called once the step of ctx is over.

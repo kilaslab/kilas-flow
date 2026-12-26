@@ -2,6 +2,9 @@ package ai_test
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,6 +23,10 @@ func (run *countedRun) Waits(int64) func() {
 }
 
 func (*countedRun) Got(int64) {}
+
+func (*countedRun) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
 
 func (*countedRun) Kept() {}
 
@@ -43,5 +50,28 @@ func TestAnAgentSaysThatItsRunWaitsForTheModel(t *testing.T) {
 	}
 	if result.Output != "done" || run.all.Load() != 2 || run.waits.Load() != 0 {
 		t.Errorf("the agent said %q after %d waits, and %d go on", result.Output, run.all.Load(), run.waits.Load())
+	}
+}
+
+// lateRun has its place only a while after a step has waited.
+type lateRun struct{ countedRun }
+
+func (*lateRun) Waits(int64) func() { return func() { time.Sleep(300 * time.Millisecond) } }
+
+// An answer that has come is one, also if the run then waits for its place for longer than
+// the model may be silent.
+func TestAnAnswerIsNoSilenceWhileTheRunWaitsForItsPlace(t *testing.T) {
+	for _, end := range []string{"", "data: [DONE]\n\n"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, `data: {"choices":[{"index":0,"delta":{"content":"hello"}}]}`+"\n\n"+
+				`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\n"+end)
+		}))
+		ctx := awaiting.With(t.Context(), &lateRun{})
+		answer, err := ai.NewOpenAICompatible(server.Client(), server.URL, "key").Stream(ctx, ai.ModelRequest{Model: "small", Timeout: 100 * time.Millisecond}, nil)
+		if err != nil || answer.Message.Content != "hello" {
+			t.Errorf("ending with %q: %q, %v", end, answer.Message.Content, err)
+		}
+		server.Close()
 	}
 }

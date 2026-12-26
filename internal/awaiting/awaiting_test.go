@@ -38,6 +38,10 @@ func (run *watched) Got(bytes int64) {
 	run.got += bytes
 }
 
+func (*watched) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
+
 func (run *watched) Kept() { run.Got(-run.got) }
 
 func (run *watched) waits() bool {

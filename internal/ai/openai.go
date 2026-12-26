@@ -966,7 +966,8 @@ func (body *idleBody) Read(buffer []byte) (int, error) {
 	if n > 0 {
 		body.deadline.timer.Reset(body.deadline.window)
 	}
-	if err != nil && body.deadline.expired() {
+	// The end is no silence, however long the run then waited for its place.
+	if err != nil && err != io.EOF && body.deadline.expired() {
 		err = fmt.Errorf("model stream was silent for %s (raise the model node's Timeout option to allow a longer pause): %w", body.deadline.window, err)
 	}
 	return n, err

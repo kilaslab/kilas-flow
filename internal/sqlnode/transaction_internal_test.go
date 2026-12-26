@@ -1,6 +1,7 @@
 package sqlnode
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -15,6 +16,10 @@ func (run run) Waits(int64) func() {
 }
 
 func (run) Got(int64) {}
+
+func (run) Limit(ctx context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, most)
+}
 
 func (run) Kept() {}
 

@@ -2887,7 +2887,7 @@ func nodeContext(parent context.Context, node workflow.IRNode) (context.Context,
 		return parent, func() {}, 0, nil
 	}
 	timeout := time.Duration(seconds * float64(time.Second))
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := awaiting.Limit(parent, timeout)
 	return ctx, cancel, timeout, nil
 }
 

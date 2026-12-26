@@ -7,12 +7,16 @@ import (
 	"time"
 )
 
-// withBudget is context.WithTimeout for a run. The time does not go on while the run
-// waits for its place after a service answered: it would have waited in the queue
-// instead, had it kept the place, and there nothing counts.
+// withBudget is context.WithTimeout for a run, and limit for a part of it. The time does
+// not go on while the run waits for its place after a service answered: it would have
+// waited in the queue instead, had it kept the place, and there nothing counts.
 func withBudget(parent context.Context, most time.Duration) (context.Context, context.CancelFunc) {
 	place, _ := parent.Value(runPlaceKey{}).(*runPlace)
-	if place == nil || place.slots.maxOut == 0 {
+	return place.limit(parent, most)
+}
+
+func (place *runPlace) limit(parent context.Context, most time.Duration) (context.Context, context.CancelFunc) {
+	if place == nil || place.slots.maxOut == 0 || parent.Err() != nil {
 		return context.WithTimeout(parent, most)
 	}
 	budget := &runBudget{Context: parent, done: make(chan struct{}), until: time.Now().Add(most)}
@@ -23,8 +27,11 @@ func withBudget(parent context.Context, most time.Duration) (context.Context, co
 	place.mu.Lock()
 	place.budgets = append(place.budgets, budget)
 	place.mu.Unlock()
-	return budget, func() {
+	// Contexts made of one of the package's own cost less.
+	ctx, cancel := context.WithCancel(budget)
+	return ctx, func() {
 		leave()
+		cancel()
 		budget.end(context.Canceled, false)
 		place.mu.Lock()
 		defer place.mu.Unlock()
@@ -65,8 +72,8 @@ func (budget *runBudget) Deadline() (time.Time, bool) {
 	return until, true
 }
 
-// AfterFunc is what the context package looks for, so that it needs no goroutine for
-// each context made of this one.
+// AfterFunc is what the context package looks for, so that it needs no goroutine to hear
+// of the end.
 func (budget *runBudget) AfterFunc(do func()) (stop func() bool) {
 	budget.mu.Lock()
 	defer budget.mu.Unlock()

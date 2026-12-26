@@ -217,12 +217,29 @@ func TestErrorWorkflowsHavePlaces(t *testing.T) {
 // Runs whose service answers them all at once wait for their places as they would have
 // waited in the queue, where their time does not count.
 func TestTheTimeOfRunsThatWaitForTheirPlacesDoesNotCount(t *testing.T) {
+	for _, of := range []string{"run", "node"} {
+		t.Run(of, func(t *testing.T) { timeStandsStill(t, of == "node") })
+	}
+}
+
+func timeStandsStill(t *testing.T, ofNode bool) {
 	setup := newLimited(t, 64*megabyte)
 	setup.waitingRuns = 100
 	setup.serve(t, setup.pool, "worker")
-	setup.between = func(ctx context.Context) error { return awaiting.Pause(ctx, time.Second/2) }
+	setup.between = func(ctx context.Context) error {
+		for range 3 {
+			if err := awaiting.Pause(ctx, 150*time.Millisecond); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	document := chainOf("Slow", "ask test.pause", "after test.work")
-	document.Settings["executionTimeout"] = 3.0
+	if ofNode {
+		document.Nodes[1].Settings = map[string]any{"timeoutSeconds": 1.0}
+	} else {
+		document.Settings["executionTimeout"] = 3.0
+	}
 	slow := setup.save(t, document)
 	var runs []string
 	for range 24 {
