@@ -5,7 +5,7 @@
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
-	import { errorStatus, message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
+	import { errorStatus, message, onEmbedUnauthorized } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -169,7 +169,7 @@
 		const token = session.token;
 		if (token === heldToken) return;
 		heldToken = token;
-		unauthorized.renewed();
+		unauthorized.settled();
 		// The host renewed the session: what only the old one stood in the way
 		// of is asked again, and an error it caused is no longer true.
 		untrack(() => {
@@ -184,7 +184,7 @@
 	});
 
 	onMount(() => {
-		setEmbedUnauthorizedListener(unauthorized.refused);
+		const forget = onEmbedUnauthorized(unauthorized.refused);
 
 		// Host commands, protocol v2. Both checks are load-bearing: the origin
 		// is the same browser-verified parent the session came from, and
@@ -198,7 +198,8 @@
 		window.addEventListener('message', onMessage);
 
 		return () => {
-			setEmbedUnauthorizedListener(null);
+			forget();
+			unauthorized.settled();
 			window.removeEventListener('message', onMessage);
 		};
 	});

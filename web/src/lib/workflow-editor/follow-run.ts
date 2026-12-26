@@ -91,7 +91,9 @@ export async function followRun(executionId: string, options: FollowOptions): Pr
 		streamEnded = true;
 	});
 	try {
-		while (options.current() && Date.now() < deadline) {
+		// A laptop that slept past the deadline is still told how the run ended,
+		// once the server answers it again.
+		while (options.current() && (Date.now() < deadline || silentSince !== null)) {
 			// Once the stream has said the run ended, the trace may lag its
 			// own event by a commit: poll briefly rather than race a promise
 			// that is already settled, which would spin.

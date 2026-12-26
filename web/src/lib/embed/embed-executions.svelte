@@ -43,7 +43,10 @@
 	 */
 	let { session }: { session: EmbedSession } = $props();
 
-	linkToHost(() => session, 'executions', undefined, () => failure !== null && void load(filters));
+	linkToHost(() => session, 'executions', undefined, () => {
+		if (pagingFailure) void loadMore();
+		else if (failure !== null) void load(filters);
+	});
 
 	const filters = $derived(parseEmbedRunFilters(route.url.searchParams));
 	const opened = $derived(parseExecutionParam(route.url.searchParams));

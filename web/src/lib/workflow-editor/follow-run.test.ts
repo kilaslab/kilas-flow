@@ -93,6 +93,21 @@ describe('followRun', () => {
 		expect(said).toEqual([m.workflows_run_status({ status: 'running' }), m.workflows_run_succeeded()]);
 	});
 
+	it('has the end of a run that a laptop slept through, once the session is renewed', async () => {
+		records({ status: 'running' });
+		const following = followRun('ex_1', { current: () => true });
+		await vi.advanceTimersByTimeAsync(1100);
+		vi.setSystemTime(Date.now() + 8 * 3_600_000);
+		const answers: (() => unknown)[] = [
+			() => Promise.reject(new ApiError(401, 'the embed session has expired')),
+			() => Promise.reject(new ApiError(401, 'the embed session has expired')),
+			() => ({ status: 200, data: { id: 'ex_1', status: 'succeeded' } })
+		];
+		api.getExecution.mockImplementation(async () => answers.shift()!());
+		await vi.advanceTimersByTimeAsync(3100);
+		expect(await following).toMatchObject({ kind: 'finished', execution: { status: 'succeeded' } });
+	});
+
 	it('gives up on a server that stays away, and at once on a run it may not read', async () => {
 		api.getExecution.mockRejectedValue(new ServerUnreachableError(new TypeError('Failed to fetch')));
 		const following = followRun('ex_1', { current: () => true });

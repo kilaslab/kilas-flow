@@ -315,7 +315,7 @@ describe('accepting the host session', () => {
 			expect(expiryNoticePlan(now + 30_000, now, true)).toEqual({ delayMs: 15_000 });
 			expect(expiryNoticePlan(now + 1_000, now, true)).toEqual({ delayMs: 5_000 });
 			// A clock that runs ahead by more than a session lasts.
-			expect(expiryNoticePlan(now - 60_000, now, true)).toBeNull();
+			expect(expiryNoticePlan(now - 45 * 60_000, now, true)).toEqual({ delayMs: 60_000 });
 		});
 
 		it('names the protocol the frame speaks', () => {

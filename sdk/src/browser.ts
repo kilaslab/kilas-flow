@@ -134,7 +134,11 @@ export type EditorEvent =
 	 * the id here.
 	 */
 	| { type: 'execution-selected'; workflowId: string; executionId: string }
-	/** Something the editor tried failed; `code` names the family. */
+	/**
+	 * Something the editor tried failed; `code` names the family.
+	 * `session-refused` says that the frame could not use the session given to
+	 * `setSession`, and goes on with the one it has.
+	 */
 	| { type: 'error'; workflowId: string; code: string; message?: string };
 
 /** A command the host sent was refused; `code` names the refusal. */
@@ -315,9 +319,11 @@ export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported
  * - `unauthorized`: the server refused the token outright; mint a new session
  *   and `setSession` it, or unmount.
  * - `error`: something the grid tried failed. `code` is `not-found` (the table
- *   is gone), `load-failed` (the definition or the rows could not be read) or
+ *   is gone), `load-failed` (the definition or the rows could not be read),
  *   `write-failed` (a cell edit, a new row, a delete or an import was
- *   refused). The grid shows the failure itself; this is for the host's logs.
+ *   refused) or `session-refused` (the frame could not use the session given
+ *   to `setSession`). The grid shows the first three itself; this is for the
+ *   host's logs.
  */
 export type DatastoreEvent =
 	| { type: 'ready'; datastoreId: string; protocol: number }

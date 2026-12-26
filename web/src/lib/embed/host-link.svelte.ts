@@ -11,7 +11,7 @@
 
 import { untrack } from 'svelte';
 
-import { setEmbedUnauthorizedListener } from '#lib/api/http.js';
+import { onEmbedUnauthorized } from '#lib/api/http.js';
 import { COMMAND_RESULT_TYPE, parseHostCommand, refuseOutsideEditor, type CommandReply, type ParsedCommand } from './commands';
 import { sessionSubject, subjectFields, type EmbedSession } from './session.svelte';
 import { unauthorizedNotice } from './unauthorized-notice';
@@ -30,8 +30,7 @@ export function notifyHost(session: EmbedSession, type: string, detail: Record<s
  *
  * Called from a component's script: it installs effects. `session` is read
  * through a getter because a token refresh swaps the session object while the
- * surface stays mounted, and the 401 latch re-arms on the new token exactly as
- * the editor's does.
+ * surface stays mounted.
  */
 export function linkToHost(
 	session: () => EmbedSession,
@@ -51,12 +50,12 @@ export function linkToHost(
 		const token = session().token;
 		if (token === heldToken) return;
 		heldToken = token;
-		unauthorized.renewed();
+		unauthorized.settled();
 		untrack(() => renewed?.());
 	});
 
 	$effect(() => {
-		setEmbedUnauthorizedListener(unauthorized.refused);
+		const forget = onEmbedUnauthorized(unauthorized.refused);
 
 		// Both checks are load-bearing, as they are in the editor: the origin
 		// is the parent the session came from, and only that window's
@@ -80,7 +79,8 @@ export function linkToHost(
 		window.addEventListener('message', onMessage);
 
 		return () => {
-			setEmbedUnauthorizedListener(null);
+			forget();
+			unauthorized.settled();
 			window.removeEventListener('message', onMessage);
 		};
 	});

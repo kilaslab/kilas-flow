@@ -111,15 +111,16 @@ export const RENEWED_NOTICE_MIN_MS = 5_000;
  * Not so one the host has just handed over in answer to a warning (`renewed`):
  * warned about at once, it would be answered with the next, as fast as the host
  * can make them. A host may mint sessions of less than a minute, whose half is
- * then the time to ask, and a reader's clock may be so far ahead that every
- * session looks over: the server says when it is.
+ * then the time to ask. A reader's clock may be so far ahead that every session
+ * looks over: the host is asked once a minute, since when it is over can't be
+ * told from here.
  */
 export function expiryNoticePlan(expiresAt: number, now: number, renewed = false): { delayMs: number } | null {
 	if (!Number.isFinite(expiresAt)) return null;
 	const left = expiresAt - now;
 	if (left > EXPIRY_NOTICE_MS) return { delayMs: left - EXPIRY_NOTICE_MS };
 	if (!renewed) return { delayMs: 0 };
-	return left > 0 ? { delayMs: Math.max(RENEWED_NOTICE_MIN_MS, left / 2) } : null;
+	return { delayMs: left > 0 ? Math.max(RENEWED_NOTICE_MIN_MS, left / 2) : EXPIRY_NOTICE_MS };
 }
 
 /** Reads the host's `expiresAt` (an ISO timestamp) as epoch milliseconds. */

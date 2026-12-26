@@ -92,3 +92,35 @@ test('the host\'s save says whether there was something to save', async ({ page,
 	await expect(frame.getByTestId('toolbar-save')).toBeEnabled();
 	expect(await save()).toMatchObject({ ok: true, saved: true, dirty: false, revision: 2 });
 });
+
+test('a host that hands over one ended session after the other is not asked without end', async ({ page, server, stub }) => {
+	const { id } = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Gone', nodes: [step('manual', 'Manual Trigger', 'manual', 0)], connections: [], settings: {} });
+	const session = await createEmbedSession(server.baseURL, { workflowId: id, origin: stub.origin });
+	// Answers as the SDK's guide shows: each time the frame asks.
+	await page.addInitScript(() => {
+		if (window !== window.top) return;
+		(window as any).asked = 0;
+		window.addEventListener('message', (event) => {
+			if (event.data?.type !== 'kilasflow:unauthorized' && event.data?.type !== 'kilasflow:session-expiring') return;
+			const token = `ended-${++(window as any).asked}`;
+			(event.source as Window).postMessage({ type: 'kilasflow:embed-session', token, scopes: ['workflow:read', 'workflow:write'], expiresAt: new Date(Date.now() - 3_600_000).toISOString() }, event.origin);
+		});
+	});
+	const frame = await open(page, server, stub, { workflow: id }, { ...session, token: ENDED });
+	await expect(frame.getByRole('alert')).toBeVisible({ timeout: 30_000 });
+	await page.waitForTimeout(5_000);
+	expect(await page.evaluate(() => (window as any).asked)).toBeLessThanOrEqual(2);
+});
+
+test('the run list asks for a session again after one of its runs was open', async ({ page, server, stub }) => {
+	const { id } = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Runs', nodes: [step('manual', 'Manual Trigger', 'manual', 0)], connections: [], settings: {} });
+	await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, id));
+	const runs = await createEmbedSession(server.baseURL, { workflowId: id, origin: stub.origin, scopes: ['workflow:read'] });
+	const frame = await open(page, server, stub, { workflow: id, surface: 'executions' }, runs);
+	await frame.getByTestId('embed-open-execution').click({ timeout: 30_000 });
+	await frame.getByRole('button', { name: 'All runs' }).click();
+	await expect(frame.getByTestId('embed-execution-row')).toHaveCount(1);
+	await renew(page, server, { token: ENDED, scopes: runs.scopes });
+	await frame.getByRole('button', { name: 'Refresh' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).__e2eEvents.filter((event: any) => event.type === 'kilasflow:unauthorized').length)).toBe(1);
+});
