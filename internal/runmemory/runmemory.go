@@ -145,6 +145,8 @@ type Account struct {
 	run  string
 	// failed is the account of the run whose error workflow this one is.
 	failed *Account
+	// again reports whether the run starts again when it is refused (see Again).
+	again func() bool
 }
 
 // Ask is what a run asks for.
@@ -448,6 +450,17 @@ func (account *Account) holds() (data int64) {
 	return data
 }
 
+// Again says when the run is not lost by being refused, because it starts again.
+// may is called with the pool locked.
+func (account *Account) Again(may func() bool) {
+	if account == nil {
+		return
+	}
+	account.pool.mu.Lock()
+	defer account.pool.mu.Unlock()
+	account.again = may
+}
+
 // gives reports whether something is given back when the run ends.
 func (account *Account) gives() bool {
 	for ; account != nil; account = account.failed {
@@ -627,20 +640,37 @@ func (pool *Pool) settle() {
 		return waiting.account.reader && (needed == 0 || needed+pool.read+waiting.ask.Data <= pool.limit) && give(waiting)
 	})
 	for len(pool.asking) > 0 && pool.saving == 0 && len(pool.savers) == 0 && pool.stuck() {
-		// The last to come is refused, and with it the other steps of its run
-		// that wait. Refusing a run that holds nothing would give nothing back.
-		for index, waiting := range slices.Backward(pool.asking) {
-			if waiting.account.gives() {
-				pool.asking = slices.Delete(pool.asking, index, index+1)
-				waiting.account.wait(-1)
-				// Known at once, and not once its step has heard it: what it gives back
-				// is not for a new run (see standsStill).
-				waiting.account.busy = waiting.account.busy || waiting.ask.needed
-				waiting.answer <- ErrBusy
-				break
-			}
+		// One is refused, and with it the other steps of its run that wait.
+		index := pool.refused()
+		if index < 0 {
+			break
 		}
+		waiting := pool.asking[index]
+		pool.asking = slices.Delete(pool.asking, index, index+1)
+		waiting.account.wait(-1)
+		// Known at once, and not once its step has heard it: what it gives back
+		// is not for a new run (see standsStill).
+		waiting.account.busy = waiting.account.busy || waiting.ask.needed
+		waiting.answer <- ErrBusy
 	}
+}
+
+// refused is which of those who wait goes when all of them do: the last to come
+// whose run starts again, and otherwise the last. Refusing a run that holds
+// nothing would give nothing back. It is -1 if there is none.
+func (pool *Pool) refused() int {
+	last := -1
+	for index, waiting := range slices.Backward(pool.asking) {
+		account := waiting.account
+		if !account.gives() {
+			continue
+		}
+		if account.again != nil && account.again() {
+			return index
+		}
+		last = max(last, index)
+	}
+	return last
 }
 
 // giveWay takes back of the run's loans what a firm ask of the run itself would

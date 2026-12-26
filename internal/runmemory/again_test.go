@@ -68,6 +68,57 @@ func TestWhatARefusedRunGivesBackIsForThoseWhoWait(t *testing.T) {
 	})
 }
 
+// A run that starts again loses nothing by being refused. So it goes before one that
+// came later and would be lost.
+func TestARunThatStartsAgainIsRefusedFirst(t *testing.T) {
+	for name, test := range map[string]struct {
+		again [3]bool
+		want  int
+	}{
+		"none starts again": {want: 2},
+		"the first does":    {again: [3]bool{true, false, false}, want: 0},
+		"two do":            {again: [3]bool{true, true, false}, want: 1},
+		"all do":            {again: [3]bool{true, true, true}, want: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				pool := New(100*mb, true)
+				var runs []*Account
+				var asked []chan error
+				for index := range 3 {
+					run := pool.Account()
+					run.Again(func() bool { return test.again[index] })
+					if err := take(t, run, 25*mb, 10*mb); err != nil {
+						t.Fatal(err)
+					}
+					runs, asked = append(runs, run), append(asked, make(chan error, 1))
+				}
+				for index, run := range runs {
+					go func() { asked[index] <- run.Need(t.Context(), Ask{Data: 40 * mb, Save: 10 * mb}) }()
+					synctest.Wait()
+				}
+				for index := range runs {
+					select {
+					case err := <-asked[index]:
+						if index != test.want || !errors.Is(err, ErrBusy) {
+							t.Errorf("run %d got %v, want run %d refused", index, err, test.want)
+						}
+					default:
+						if index == test.want {
+							t.Errorf("run %d still waits", index)
+						}
+					}
+				}
+				for _, run := range runs {
+					run.Close()
+				}
+				synctest.Wait()
+				pool.idle(t)
+			})
+		})
+	}
+}
+
 // A new run that waits already gets nothing in the moment between the refusal and the
 // end of the refused run.
 func TestANewRunIsNotFasterThanTheEndOfTheRefused(t *testing.T) {
