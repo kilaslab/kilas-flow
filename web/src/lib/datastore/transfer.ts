@@ -123,10 +123,12 @@ export async function uploadImport(id: string, file: Blob): Promise<CSVImportRep
 			job = response.data;
 			answeredAt = Date.now();
 		} catch (error) {
-			// No answer says nothing about the job: called failed, it would be
-			// sent again, and its rows would be there twice.
+			// No answer says nothing about the job, and nor does a session that
+			// ended, which a host renews: called failed, the file would be sent
+			// again, and its rows would be there twice.
 			const status = errorStatus(error);
-			if ((status !== null && status < 500) || Date.now() - answeredAt > JOB_PATIENCE_MS) throw error;
+			const mayPass = status === null || status === 401 || status === 429 || status >= 500;
+			if (!mayPass || Date.now() - answeredAt > JOB_PATIENCE_MS) throw error;
 		}
 	}
 	const failed = job.failed ?? [];

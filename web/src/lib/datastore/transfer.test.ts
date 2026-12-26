@@ -122,17 +122,18 @@ describe('uploadImport', () => {
 		expect(calls()).toEqual(['POST import']);
 	});
 
-	it('sends a file too large for one request as a job, and follows it through a server that is away', async () => {
+	it('sends a file too large for one request as a job, and follows it through a server that is away and a session that ends', async () => {
 		fetchMock
 			.mockImplementationOnce(answer(413, { detail: 'send this file with async=true' }))
 			.mockImplementationOnce(answer(202, job('queued')))
 			.mockImplementationOnce(answer(200, job('running')))
 			.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+			.mockImplementationOnce(answer(401, { detail: 'the embed session has expired' }))
 			.mockImplementationOnce(answer(200, job('succeeded', { inserted: 90000, skipped: 2 })));
 		const report = uploadImport('d1', file);
-		await vi.advanceTimersByTimeAsync(3100);
+		await vi.advanceTimersByTimeAsync(4100);
 		expect(await report).toEqual({ inserted: 90000, skipped: 2, failed: [] });
-		expect(calls()).toEqual(['POST import', 'POST import?async=true', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1']);
+		expect(calls()).toEqual(['POST import', 'POST import?async=true', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1', 'GET import/job_1']);
 	});
 
 	it('gives the rows that kept a file out, or why it was not written', async () => {
