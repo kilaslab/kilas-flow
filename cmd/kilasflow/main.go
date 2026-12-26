@@ -140,6 +140,15 @@ func reportFatal(err error) {
 	fmt.Fprintf(os.Stderr, "kilasflow: %v\n", err)
 }
 
+// serverUsage is what -help prints. The flags belong to the server; the
+// commands of the same binary have a help of their own, which nobody finds who
+// is not told of it.
+func serverUsage(flags *flag.FlagSet) {
+	_, _ = fmt.Fprint(flags.Output(), "kilasflow [flags] starts the server.\n"+
+		"kilasflow help lists the commands that work with a running one.\n\nFlags of the server:\n")
+	flags.PrintDefaults()
+}
+
 // run wires the application from constructors, so every dependency is explicit
 // and there is no global service locator to unpick later.
 //
@@ -157,6 +166,7 @@ func run(args []string) error {
 		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
 	resetPassword := flag.String("reset-password", "",
 		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
+	flag.Usage = func() { serverUsage(flag.CommandLine) }
 	_ = flag.CommandLine.Parse(args)
 
 	// A leftover argument is a mistake, and answering it by starting a server is

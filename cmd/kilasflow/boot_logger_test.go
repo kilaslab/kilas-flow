@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"io"
 	"log/slog"
 	"os"
@@ -52,6 +53,20 @@ func TestALogLevelThatIsNoneIsSaid(t *testing.T) {
 		}
 		if got := strings.Contains(string(said), "log.level is not a level") && strings.Contains(string(said), "level="+level); got != warned {
 			t.Errorf("log.level %q: the log says %q, want a warning: %v", level, said, warned)
+		}
+	}
+}
+
+// The commands of the binary have a help of their own, and -help says so.
+func TestTheServersHelpNamesTheCommandsHelp(t *testing.T) {
+	flags := flag.NewFlagSet("kilasflow", flag.ContinueOnError)
+	flags.String("config", "config.yaml", "path to the configuration file")
+	var out bytes.Buffer
+	flags.SetOutput(&out)
+	serverUsage(flags)
+	for _, want := range []string{"kilasflow help", "-config"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the help is %q, want it to name %q", out.String(), want)
 		}
 	}
 }
