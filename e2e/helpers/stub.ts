@@ -196,7 +196,7 @@ const OLD_HOST = `<!doctype html><body style="margin:0"><div id=c style="height:
 	window.events = []; window.failed = 0;
 	const mint = () => fetch('/mint').then((r) => { if (!r.ok) throw new Error('away'); return r.json(); });
 	window.mint = mint;
-	window.editor = mountWorkflowEditor({ container: document.getElementById('c'), baseUrl: new URLSearchParams(location.search).get('server'), session: await mint(), onEvent: async (event) => {
+	window.editor = mountWorkflowEditor({ container: document.getElementById('c'), commandTimeoutMs: 0, baseUrl: new URLSearchParams(location.search).get('server'), session: await mint(), onEvent: async (event) => {
 		window.events.push(event);
 		if (event.type === 'session-expiring' || event.type === 'unauthorized') { try { window.editor.setSession(await mint()); } catch { window.failed++; } }
 	}});

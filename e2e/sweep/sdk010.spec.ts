@@ -78,7 +78,9 @@ test('SDK 0.1.0, a laptop asleep for eight hours in the middle of a run', async 
 	await h.node.click({ timeout: 30_000 });
 	await h.node.press('ArrowRight');
 	const run = page.evaluate(() => (window as any).editor.run().catch((e: Error) => e.message));
+	await page.waitForTimeout(300);
 	await page.clock.fastForward('08:00:00');
+	await page.clock.runFor(5_000);
 	note('sdk010-asleep', { run: await run, mints: h.log.mints, events: await h.events() });
 	expect(await run).toMatchObject({ ok: true, status: 'succeeded' });
 });
