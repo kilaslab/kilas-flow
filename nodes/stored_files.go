@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -20,10 +21,16 @@ type stepMemory struct {
 	held, asked int64
 }
 
+// take asks for the memory of something the step is about to make. Where that has to
+// wait, work that is within holding starts again once there is room for all of it.
 func (memory *stepMemory) take(bytes int64) error {
 	if more := memory.held + bytes - memory.asked; more > 0 {
-		if err := runmemory.Gather(memory.ctx, more); err != nil {
-			return err
+		if memory.asked == 0 {
+			if err := runmemory.Gather(memory.ctx, more); err != nil {
+				return err
+			}
+		} else if err := runmemory.TryGather(memory.ctx, more); err != nil {
+			return &needsMore{memory: memory, bytes: memory.held + bytes, err: err}
 		}
 		memory.asked += more
 	}
@@ -32,6 +39,37 @@ func (memory *stepMemory) take(bytes int64) error {
 }
 
 func (memory *stepMemory) letGo(bytes int64) { memory.held -= bytes }
+
+// needsMore ends work that would have to wait for memory while it holds some, which
+// runs that do so could do for good.
+type needsMore struct {
+	memory *stepMemory
+	bytes  int64
+	err    error
+}
+
+func (more *needsMore) Error() string { return more.err.Error() }
+func (more *needsMore) Unwrap() error { return more.err }
+
+// holding does work that takes memory in several places. When there is no room for the
+// next, it lets go of all it has, waits for as much as it now knows it needs, and
+// starts again. So work may change nothing before it has all of its memory.
+func (memory *stepMemory) holding(work func() error) error {
+	for {
+		memory.held = 0
+		err := work()
+		var more *needsMore
+		if !errors.As(err, &more) || more.memory != memory {
+			return err
+		}
+		runmemory.Return(memory.ctx, memory.asked)
+		memory.held, memory.asked = 0, 0
+		if more.err = runmemory.Gather(memory.ctx, more.bytes); more.err != nil {
+			return err
+		}
+		memory.asked = more.bytes
+	}
+}
 
 // putWritten stores a file as write makes it, so the file is never in memory whole.
 func putWritten(store engine.BinaryStore, name, mediaType string, write func(io.Writer) error) (workflow.BinaryRef, error) {
@@ -42,15 +80,17 @@ func putWritten(store engine.BinaryStore, name, mediaType string, write func(io.
 		_ = into.CloseWithError(err) // io.EOF without one
 		written <- err
 	}()
+	defer body.Close() // also where the store panics
 	reference, err := store.Put(name, mediaType, body)
 	// Ends a writer whose file nobody reads any more.
 	_ = body.Close()
-	failed := <-written
-	if err != nil {
-		return workflow.BinaryRef{}, err
+	if failed := <-written; failed != nil && !errors.Is(failed, io.ErrClosedPipe) {
+		return workflow.BinaryRef{}, failed
 	}
-	// The store read all there was, so this is no broken pipe.
-	return reference, failed
+	if err != nil {
+		return workflow.BinaryRef{}, fmt.Errorf("store %s: %w", name, err)
+	}
+	return reference, nil
 }
 
 // storedFile is a stored file that can be read from any place in it.

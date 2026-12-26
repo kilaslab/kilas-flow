@@ -11,6 +11,7 @@ import (
 	"math"
 
 	"golang.org/x/image/draw"
+	"golang.org/x/image/tiff"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -40,10 +41,15 @@ func openImageFile(ctx context.Context, store engine.BinaryStore, item workflow.
 // readImageHeader reads a picture's format and size without decoding its
 // pixels, and refuses one whose pixels would not fit the limit. A few hundred
 // bytes can claim a picture of any size, so this runs before every decode.
-func readImageHeader(file io.ReadSeeker, name string) (image.Config, string, error) {
-	config, format, err := image.DecodeConfig(file)
-	if err == nil {
-		_, err = file.Seek(0, io.SeekStart)
+func readImageHeader(file storedFile, name string) (image.Config, string, error) {
+	var config image.Config
+	var err error
+	format := "tiff"
+	if isTIFF(file) {
+		// image.DecodeConfig would read the whole file into memory.
+		config, err = tiff.DecodeConfig(file)
+	} else {
+		config, format, err = image.DecodeConfig(io.NewSectionReader(file, 0, file.Size()))
 	}
 	if err != nil {
 		return image.Config{}, "", fmt.Errorf("%s is not a picture Edit Image reads (PNG, JPEG, GIF, BMP, TIFF or WebP): %w", name, err)
@@ -54,20 +60,32 @@ func readImageHeader(file io.ReadSeeker, name string) (image.Config, string, err
 	return config, format, nil
 }
 
-// decodeImage reads a picture as its format has it. held is the memory it takes.
-func decodeImage(memory *stepMemory, file io.ReadSeeker, name string) (decoded image.Image, format string, held int64, err error) {
+func isTIFF(file io.ReaderAt) bool {
+	start := make([]byte, 4)
+	_, _ = file.ReadAt(start, 0)
+	return string(start) == "II\x2A\x00" || string(start) == "MM\x00\x2A"
+}
+
+// decodeImage reads a picture as its format has it. held is the memory it takes. With
+// toEdit it also asks for the canvas that is made from it next.
+func decodeImage(memory *stepMemory, file storedFile, name string, toEdit bool) (decoded image.Image, format string, held int64, err error) {
 	config, format, err := readImageHeader(file, name)
 	if err != nil {
 		return nil, "", 0, err
 	}
-	most, err := decodingBytes(file, config, format)
-	if err != nil {
-		return nil, "", 0, fmt.Errorf("%s could not be decoded: %w", name, err)
+	most, canvas := decodingBytes(file, config, format), int64(0)
+	if toEdit {
+		canvas = canvasBytes(config.Width, config.Height)
 	}
-	if err := memory.take(most); err != nil {
+	if err := memory.take(most + canvas); err != nil {
 		return nil, "", 0, noRoomForPicture(name, config.Width, config.Height, err)
 	}
-	decoded, format, err = image.Decode(file)
+	memory.letGo(canvas)
+	if format == "tiff" {
+		decoded, err = tiff.Decode(file)
+	} else {
+		decoded, _, err = image.Decode(io.NewSectionReader(file, 0, file.Size()))
+	}
 	if err != nil {
 		memory.letGo(most)
 		return nil, "", 0, fmt.Errorf("%s could not be decoded: %w", name, err)
@@ -81,59 +99,68 @@ func noRoomForPicture(name string, width, height int, err error) error {
 	return fmt.Errorf("%s of %d by %d pixels: %w", name, width, height, err)
 }
 
-// decodingBytes is about what it takes to decode a picture.
-func decodingBytes(file io.ReadSeeker, config image.Config, format string) (int64, error) {
-	pixels := int64(config.Width) * int64(config.Height)
-	switch format {
-	case "jpeg":
-		samples, progressive := jpegSamples(bufio.NewReader(file))
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			return 0, err
-		}
-		bytes := int64(samples * float64(pixels))
-		if progressive {
-			bytes *= 1 + 4 // What each pass adds to is kept in four bytes a sample.
-		}
-		return bytes, nil
-	case "gif":
-		return pixels, nil
-	case "webp", "tiff": // These are read whole first.
-		size, err := file.Seek(0, io.SeekEnd)
-		if err == nil {
-			_, err = file.Seek(0, io.SeekStart)
-		}
-		return size + 8*pixels, err
-	}
+// decodingBytes is about what it takes to decode a picture. The factors are measured,
+// see TestDecodingAPictureAsksForWhatItTakes.
+func decodingBytes(file storedFile, config image.Config, format string) int64 {
+	width, pixels := int64(config.Width), int64(config.Width)*int64(config.Height)
+	each := int64(4)
 	switch model := config.ColorModel; {
 	case model == color.RGBA64Model, model == color.NRGBA64Model, model == color.Gray16Model:
-		return 8 * pixels, nil
+		each = 8
 	default:
 		if _, paletted := model.(color.Palette); paletted {
-			return pixels, nil
+			each = 1
 		}
-		return 4 * pixels, nil
+	}
+	switch format {
+	case "jpeg":
+		return int64(jpegBytes(bufio.NewReader(io.NewSectionReader(file, 0, file.Size()))) * float64(pixels))
+	case "gif":
+		return 2 * pixels // The rows of one that is interlaced are put in order in a copy.
+	case "tiff":
+		// Up to the whole picture is unpacked in one piece, in a buffer that grows.
+		return each * pixels * 7 / 2
+	case "webp":
+		// The file is read whole. One without loss also has tables for its parts, which
+		// a small file can have many of.
+		kind := make([]byte, 4)
+		_, _ = file.ReadAt(kind, 12)
+		tables := int64(0)
+		if string(kind) != "VP8 " {
+			tables = min(140*file.Size(), 16<<20)
+		}
+		return file.Size() + 8*pixels + tables
+	case "png":
+		interlaced := make([]byte, 1)
+		_, _ = file.ReadAt(interlaced, 28)
+		if interlaced[0] != 0 { // It comes in seven pictures.
+			pixels = pixels * 7 / 4
+		}
+		return each*pixels + 2*8*width
+	default:
+		return each * pixels
 	}
 }
 
-// jpegSamples reads from the header of a JPEG picture how many bytes a pixel of it has
-// once decoded, and whether it comes in passes. It is careful with a header that it
-// does not understand.
-func jpegSamples(file *bufio.Reader) (perPixel float64, progressive bool) {
-	const unknown = 4
+// jpegBytes reads from the header of a JPEG picture how many bytes a pixel of it takes
+// to decode. It is careful with a header that it does not understand.
+func jpegBytes(file *bufio.Reader) float64 {
+	const unknown = 4*(1+4) + 4
 	if _, err := file.Discard(2); err != nil {
-		return unknown, true
+		return unknown
 	}
+	plain := false // Its three colours may be red, green and blue as they are.
 	for {
 		marker, err := file.ReadByte()
 		if err != nil {
-			return unknown, true
+			return unknown
 		}
 		if marker != 0xFF {
 			continue
 		}
 		for marker == 0xFF {
 			if marker, err = file.ReadByte(); err != nil {
-				return unknown, true
+				return unknown
 			}
 		}
 		if marker == 0 || marker == 1 || marker >= 0xD0 && marker <= 0xD8 {
@@ -141,38 +168,62 @@ func jpegSamples(file *bufio.Reader) (perPixel float64, progressive bool) {
 		}
 		var length [2]byte
 		if _, err := io.ReadFull(file, length[:]); err != nil {
-			return unknown, true
+			return unknown
 		}
 		left := int(length[0])<<8 + int(length[1]) - 2
-		if marker != 0xC0 && marker != 0xC1 && marker != 0xC2 {
-			if left < 0 || marker == 0xDA {
-				return unknown, true
-			}
+		if left < 0 || marker == 0xDA {
+			return unknown
+		}
+		if marker != 0xC0 && marker != 0xC1 && marker != 0xC2 && marker != 0xEE {
 			if _, err := file.Discard(left); err != nil {
-				return unknown, true
+				return unknown
 			}
 			continue
 		}
-		frame := make([]byte, max(left, 0))
-		if _, err := io.ReadFull(file, frame); err != nil || len(frame) < 6 || len(frame) < 6+3*int(frame[5]) {
-			return unknown, true
+		part := make([]byte, left)
+		if _, err := io.ReadFull(file, part); err != nil {
+			return unknown
 		}
-		parts := int(frame[5])
-		across, down, samples := 0, 0, 0
-		for part := range parts {
-			sampling := frame[7+3*part]
-			horizontal, vertical := int(sampling>>4), int(sampling&15)
-			across, down, samples = max(across, horizontal), max(down, vertical), samples+horizontal*vertical
+		if marker == 0xEE {
+			plain = plain || len(part) >= 12 && string(part[:5]) == "Adobe" && part[11] == 0
+			continue
 		}
-		if across == 0 || down == 0 {
-			return unknown, true
-		}
-		perPixel = float64(samples) / float64(across*down)
-		if parts == 4 || parts == 3 && frame[6] == 'R' {
-			perPixel += 4 // It is put together again as one picture.
-		}
-		return perPixel, marker == 0xC2
+		return frameBytes(part, marker == 0xC2, plain, unknown)
 	}
+}
+
+// frameBytes is what a pixel takes going by the part of the header with the colours
+// and how finely each is stored.
+func frameBytes(frame []byte, progressive, plain bool, unknown float64) float64 {
+	if len(frame) < 6 || len(frame) < 6+3*int(frame[5]) {
+		return unknown
+	}
+	colours := int(frame[5])
+	across, down, samples := 0, 0, 0
+	for colour := range colours {
+		sampling := frame[7+3*colour]
+		horizontal, vertical := int(sampling>>4), int(sampling&15)
+		across, down, samples = max(across, horizontal), max(down, vertical), samples+horizontal*vertical
+	}
+	if across == 0 || down == 0 {
+		return unknown
+	}
+	stored := float64(samples) / float64(across*down)
+	total := stored
+	if colours == 3 {
+		first, second, third := frame[7], frame[10], frame[13]
+		usual := second == third && int(first>>4) == across && int(first&15) == down
+		if second != 0x11 || !usual || down > 2 || across == 3 {
+			total = max(total, 3) // It is spread to full size as it is read.
+		}
+	}
+	if progressive {
+		total += 4 * stored // What each pass adds to is kept in four bytes a sample.
+	}
+	if colours == 4 || colours == 3 && (plain || frame[6] == 'R') {
+		total += 4 // It is put together again as one picture.
+	}
+	return total
 }
 
 // pictureBytes is what a decoded picture takes.
@@ -188,6 +239,16 @@ func pictureBytes(picture image.Image) int64 {
 		return int64(len(typed.Pix))
 	case *image.Gray:
 		return int64(len(typed.Pix))
+	case *image.CMYK:
+		return int64(len(typed.Pix))
+	case *image.Gray16:
+		return int64(len(typed.Pix))
+	case *image.RGBA64:
+		return int64(len(typed.Pix))
+	case *image.NRGBA64:
+		return int64(len(typed.Pix))
+	case *image.NYCbCrA:
+		return int64(len(typed.Y) + len(typed.Cb) + len(typed.Cr) + len(typed.A))
 	default:
 		return math.MaxInt64
 	}
@@ -202,6 +263,18 @@ func newCanvas(memory *stepMemory, width, height int) (*image.RGBA, error) {
 		return nil, noRoomForPicture("a picture", width, height, err)
 	}
 	return image.NewRGBA(image.Rect(0, 0, width, height)), nil
+}
+
+// encodingBytes is about what it takes to write a picture as a file, beside the file.
+func encodingBytes(canvas *image.RGBA, format string) int64 {
+	switch format {
+	case "gif":
+		return pictureBytes(canvas) / 4
+	case "tiff": // All of the file is packed before its first byte is written.
+		return pictureBytes(canvas) * 5 / 2
+	default: // A few of its rows, which counts for a picture of one row.
+		return 6 * int64(canvas.Stride)
+	}
 }
 
 func canvasBytes(width, height int) int64 { return 4 * int64(width) * int64(height) }

@@ -397,8 +397,11 @@ func executeEditImage(ctx context.Context, ir workflow.IRNode, input workflow.No
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		memory.held = 0 // The picture before is stored.
-		built, err := editImageItem(ctx, memory, parameters, item, request.Binaries)
+		var built workflow.Item
+		err = memory.holding(func() (err error) {
+			built, err = editImageItem(ctx, memory, parameters, item, request.Binaries)
+			return err
+		})
 		if err != nil {
 			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
@@ -458,7 +461,7 @@ func editImageItem(ctx context.Context, memory *stepMemory, parameters map[strin
 		if err != nil {
 			return workflow.Item{}, err
 		}
-		decoded, decodedFormat, held, err := decodeImage(memory, file, name)
+		decoded, decodedFormat, held, err := decodeImage(memory, file, name, steps[0].operation != EditImageResize)
 		_ = file.Close()
 		if err != nil {
 			return workflow.Item{}, err
@@ -507,10 +510,8 @@ func editImageItem(ctx context.Context, memory *stepMemory, parameters map[strin
 	if fileName == "" {
 		fileName = "image." + format
 	}
-	if format == "gif" { // It has a copy of a byte a pixel.
-		if err := memory.take(pictureBytes(canvas) / 4); err != nil {
-			return workflow.Item{}, noRoomForPicture("a picture", canvas.Rect.Dx(), canvas.Rect.Dy(), err)
-		}
+	if err := memory.take(encodingBytes(canvas, format)); err != nil {
+		return workflow.Item{}, noRoomForPicture("a picture", canvas.Rect.Dx(), canvas.Rect.Dy(), err)
 	}
 	quality := jpeg.DefaultQuality
 	if format == "jpeg" {
@@ -523,7 +524,7 @@ func editImageItem(ctx context.Context, memory *stepMemory, parameters map[strin
 		return encodeImage(file, canvas, format, quality)
 	})
 	if err != nil {
-		return workflow.Item{}, fmt.Errorf("store %s: %w", fileName, err)
+		return workflow.Item{}, err
 	}
 	built := cloneItem(item)
 	if built.JSON == nil {
@@ -759,13 +760,13 @@ func applyImageStep(ctx context.Context, memory *stepMemory, canvas *image.RGBA,
 		return blurImage(ctx, memory, canvas, reach, sigma)
 
 	case EditImageDraw:
-		if err := drawImagePrimitive(canvas, fields); err != nil {
+		if err := drawImagePrimitive(memory, canvas, fields); err != nil {
 			return nil, err
 		}
 		return canvas, nil
 
 	case EditImageText:
-		if err := drawImageText(canvas, fields); err != nil {
+		if err := drawImageText(memory, canvas, fields); err != nil {
 			return nil, err
 		}
 		return canvas, nil
@@ -790,13 +791,17 @@ func applyImageStep(ctx context.Context, memory *stepMemory, canvas *image.RGBA,
 		if err != nil {
 			return nil, err
 		}
-		overlay, _, held, err := decodeImage(memory, file, name)
+		overlay, _, held, err := decodeImage(memory, file, name, false)
 		_ = file.Close()
 		if err != nil {
 			return nil, err
 		}
-		area := image.Rectangle{Max: overlay.Bounds().Size()}.Add(image.Pt(left, top))
-		draw.Draw(canvas, area, overlay, overlay.Bounds().Min, draw.Over)
+		from := overlay.Bounds()
+		line := image.NewRGBA(image.Rect(0, 0, from.Dx(), 1))
+		for y := range from.Dy() {
+			draw.Draw(line, line.Rect, overlay, from.Min.Add(image.Pt(0, y)), draw.Src)
+			draw.Draw(canvas, line.Rect.Add(image.Pt(left, top+y)), line, image.Point{}, draw.Over)
+		}
 		memory.letGo(held)
 		return canvas, nil
 	}
@@ -932,8 +937,8 @@ func rotateImage(memory *stepMemory, source *image.RGBA, degrees float64, backgr
 }
 
 // blurImage is a Gaussian blur, run across the rows and then down the columns.
-// The kernel reaches `reach` pixels each way; a reach of 0 takes three sigmas,
-// past which a Gaussian adds nothing visible.
+// It overwrites the picture. The kernel reaches `reach` pixels each way; a reach of 0
+// takes three sigmas, past which a Gaussian adds nothing visible.
 func blurImage(ctx context.Context, memory *stepMemory, source *image.RGBA, reach, sigma float64) (*image.RGBA, error) {
 	half := int(math.Ceil(reach))
 	if half == 0 {
@@ -956,10 +961,6 @@ func blurImage(ctx context.Context, memory *stepMemory, source *image.RGBA, reac
 		return nil, err
 	}
 	defer memory.letGo(pictureBytes(across))
-	blurred, err := newCanvas(memory, width, height)
-	if err != nil {
-		return nil, err
-	}
 	// pass blurs along one axis: `along` is the distance in bytes between
 	// neighbours on that axis, and `count` how many pixels the axis holds.
 	pass := func(from, to *image.RGBA, along, count int, position func(x, y int) int) error {
@@ -992,10 +993,10 @@ func blurImage(ctx context.Context, memory *stepMemory, source *image.RGBA, reac
 	if err := pass(source, across, 4, width, func(x, _ int) int { return x }); err != nil {
 		return nil, err
 	}
-	if err := pass(across, blurred, source.Stride, height, func(_, y int) int { return y }); err != nil {
+	if err := pass(across, source, source.Stride, height, func(_, y int) int { return y }); err != nil {
 		return nil, err
 	}
-	return blurred, nil
+	return source, nil
 }
 
 // editImageFont is Go Regular, parsed once. The typeface ships inside
@@ -1005,7 +1006,7 @@ var editImageFont = sync.OnceValues(func() (*opentype.Font, error) {
 	return opentype.Parse(goregular.TTF)
 })
 
-func drawImageText(canvas *image.RGBA, fields map[string]any) error {
+func drawImageText(memory *stepMemory, canvas *image.RGBA, fields map[string]any) error {
 	size, err := imageNumber(fields, "fontSize", 18)
 	if err != nil {
 		return err
@@ -1033,6 +1034,12 @@ func drawImageText(canvas *image.RGBA, fields map[string]any) error {
 	if err != nil {
 		return fmt.Errorf("the built-in typeface could not be read: %w", err)
 	}
+	// The largest letter is drawn on its own first.
+	letter := int64(9 * size * size)
+	if err := memory.take(letter); err != nil {
+		return err
+	}
+	defer memory.letGo(letter)
 	// At 72 dots an inch a point is a pixel, so the size is in pixels.
 	face, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
 	if err != nil {

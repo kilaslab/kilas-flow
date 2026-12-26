@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	encoding "encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/runmemory"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -146,4 +148,103 @@ func TestCompressionStoresNothingOfAnArchiveThatIsTooLarge(t *testing.T) {
 			t.Errorf("%s: %d files are stored beside the archive", name, left-1)
 		}
 	}
+}
+
+// The list of files in an archive has no limit of its own, and takes several times its
+// length.
+func TestCompressionAsksForTheListOfAnArchive(t *testing.T) {
+	var archive bytes.Buffer
+	packed := zip.NewWriter(&archive)
+	for index := range 30_000 {
+		_, _ = packed.Create(fmt.Sprintf("%d/", index))
+	}
+	_ = packed.Close()
+	store, _ := fileFolder(t)
+	reference, err := store.Put("files.zip", "application/zip", bytes.NewReader(archive.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+	for megabytes, fits := range map[int64]bool{4: false, 32: true} {
+		account := runmemory.New(megabytes<<20, false).Account()
+		ctx, _ := runmemory.Begin(t.Context(), account)
+		taken := allocated(func() {
+			_, err = executeCompression(ctx, workflow.IRNode{Name: "Files", Parameters: map[string]any{"operation": "decompress"}},
+				workflow.NodeInput{"main": {item}}, engine.Request{Binaries: store})
+		})
+		if fits && (err != nil || account.Data() < taken/2) {
+			t.Errorf("%v, %d KB asked for and %d taken", err, account.Data()>>10, taken>>10)
+		}
+		if !fits && !runmemory.Refused(err) {
+			t.Errorf("%v, want a refusal", err)
+		}
+		account.Close()
+	}
+}
+
+// closings is a store that counts its files that are open.
+type closings struct {
+	engine.BinaryStore
+	open int
+}
+
+type openFile struct {
+	*io.SectionReader
+	body  io.Closer
+	store *closings
+}
+
+func (file openFile) Close() error { file.store.open--; return file.body.Close() }
+
+func (store *closings) Get(id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	body, meta, err := store.BinaryStore.Get(id)
+	if err != nil {
+		return nil, meta, err
+	}
+	store.open++
+	return openFile{io.NewSectionReader(body.(io.ReaderAt), 0, 1<<30), body, store}, meta, nil
+}
+
+func TestCompressionClosesItsFiles(t *testing.T) {
+	files, _ := fileFolder(t)
+	store := &closings{BinaryStore: files}
+	for _, parameters := range []map[string]any{{"operation": "compress"}, {"operation": "decompress"}} {
+		_, _ = compression(t, store, []byte("no archive"), parameters)
+		if store.open != 0 {
+			t.Errorf("%v: %d files are left open", parameters, store.open)
+		}
+	}
+}
+
+// A file whose making fails is not stored, and what failed is told as it is.
+func TestAFileThatIsNotWrittenToItsEndIsNotStored(t *testing.T) {
+	failure := errors.New("no more")
+	store, files := fileFolder(t)
+	if _, err := putWritten(store, "a.txt", "text/plain", func(file io.Writer) error {
+		_, _ = file.Write(make([]byte, 100_000))
+		return failure
+	}); err != failure {
+		t.Errorf("%v, want %v", err, failure)
+	}
+	if _, err := putWritten(store, "a.txt", "text/plain", func(io.Writer) error { panic("a fault") }); err == nil {
+		t.Error("a fault goes unseen")
+	}
+	if _, err := putWritten(refusing{store}, "a.txt", "text/plain", func(file io.Writer) error {
+		_, err := file.Write(make([]byte, 100_000))
+		return err
+	}); !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "a.txt") {
+		t.Errorf("%v, want the store's error with the name", err)
+	}
+	if left := files(); left != 0 {
+		t.Errorf("%d files are stored", left)
+	}
+}
+
+var errDiskFull = errors.New("the disk is full")
+
+type refusing struct{ engine.BinaryStore }
+
+func (refusing) Put(_, _ string, body io.Reader) (workflow.BinaryRef, error) {
+	_, _ = body.Read(make([]byte, 10))
+	return workflow.BinaryRef{}, errDiskFull
 }

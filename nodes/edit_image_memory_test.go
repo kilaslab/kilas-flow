@@ -3,19 +3,27 @@ package nodes
 import (
 	"bufio"
 	"bytes"
+	"compress/zlib"
 	"context"
+	binaryorder "encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
+	"image/color/palette"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"math/rand/v2"
 	"runtime"
 	"strings"
 	"testing"
 
+	"golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
+	"golang.org/x/image/tiff"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -159,40 +167,207 @@ func TestAPictureWithoutRoomIsRefusedByItsSize(t *testing.T) {
 	}
 }
 
-// Each operation asks for what it takes.
-func TestEditImageAsksForWhatItTakes(t *testing.T) {
-	var photo, screenshot bytes.Buffer
-	picture := patternPicture(1600, 1200, false)
-	if err := jpeg.Encode(&photo, picture, nil); err != nil {
-		t.Fatal(err)
+// allocated is all the memory that work takes on its way.
+func allocated(work func()) int64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	work()
+	runtime.ReadMemStats(&after)
+	return int64(after.TotalAlloc - before.TotalAlloc)
+}
+
+func TestDecodingAPictureAsksForWhatItTakes(t *testing.T) {
+	const width, height = 1500, 1000
+	size := image.Rect(0, 0, width, height)
+	write := func(encode func(io.Writer) error) []byte {
+		var file bytes.Buffer
+		if err := encode(&file); err != nil {
+			t.Fatal(err)
+		}
+		return file.Bytes()
 	}
-	if err := png.Encode(&screenshot, patternPicture(1600, 1200, true)); err != nil {
-		t.Fatal(err)
+	asPNG := func(picture image.Image) []byte {
+		return write(func(file io.Writer) error { return png.Encode(file, picture) })
 	}
-	for name, file := range map[string][]byte{"photo": photo.Bytes(), "screenshot": screenshot.Bytes()} {
-		for _, parameters := range []map[string]any{
-			{"operation": "resize", "width": 3000.0, "height": 3000.0},
-			{"operation": "blur", "blur": 1.0}, {"operation": "rotate", "rotate": 90.0}, {"operation": "rotate", "rotate": 30.0},
-			{"operation": "border"}, {"operation": "text", "text": "hello"},
-			{"operation": "crop", "width": 1000.0, "height": 1000.0, "options": map[string]any{"format": "gif"}},
-		} {
-			t.Run(fmt.Sprint(name, parameters["operation"], parameters["rotate"]), func(t *testing.T) {
-				account := runmemory.New(1<<30, false).Account()
-				defer account.Close()
-				ctx, _ := runmemory.Begin(t.Context(), account)
-				var before, after runtime.MemStats
-				runtime.ReadMemStats(&before)
-				if _, err := editPicture(t, ctx, file, parameters); err != nil {
+	asTIFF := func(picture image.Image) []byte {
+		return write(func(file io.Writer) error {
+			return tiff.Encode(file, picture, &tiff.Options{Compression: tiff.Deflate})
+		})
+	}
+	photo := write(func(file io.Writer) error { return jpeg.Encode(file, patternPicture(width, height, false), nil) })
+	// The same file, said to have its colours as they are.
+	plain := append([]byte{0xFF, 0xD8, 0xFF, 0xEE, 0, 14, 'A', 'd', 'o', 'b', 'e', 0, 100, 0, 0, 0, 0, 0}, photo[2:]...)
+	paletted := image.NewPaletted(size, palette.Plan9)
+	still := write(func(file io.Writer) error { return gif.Encode(file, paletted, nil) })
+	interlaced := bytes.Clone(still)
+	interlaced[bytes.Index(interlaced, []byte{0x2C, 0, 0, 0, 0})+9] |= 0x40
+	for name, test := range map[string]struct {
+		file []byte
+		most float64 // how much more than it takes may be asked for
+	}{
+		"photo":                    {photo, 1.1},
+		"photo with plain colours": {plain, 1.1},
+		"PNG":                      {asPNG(patternPicture(width, height, true)), 1.1},
+		"PNG of 16 bits":           {asPNG(image.NewNRGBA64(size)), 1.1},
+		"PNG with a palette":       {asPNG(paletted), 1.1},
+		"interlaced PNG":           {interlacedPNG(width, height), 1.1},
+		"GIF":                      {still, 2.1},
+		"interlaced GIF":           {interlaced, 1.1},
+		"TIFF":                     {asTIFF(patternPicture(width, height, true)), 1.2},
+		"TIFF of 16 bits":          {asTIFF(image.NewNRGBA64(size)), 1.2},
+		"BMP":                      {write(func(file io.Writer) error { return bmp.Encode(file, patternPicture(width, height, false)) }), 1.1},
+	} {
+		account := runmemory.New(1<<30, false).Account()
+		ctx, _ := runmemory.Begin(t.Context(), account)
+		memory := &stepMemory{ctx: ctx}
+		var picture image.Image
+		var held int64
+		taken := allocated(func() {
+			var err error
+			if picture, _, held, err = decodeImage(memory, inMemory{bytes.NewReader(test.file)}, name, false); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		})
+		asked := account.Data()
+		// Up to a fifth of what is taken is let go on the way, and more where a buffer grows.
+		letGo := 1.2
+		if strings.HasPrefix(name, "TIFF") {
+			letGo = 2
+		}
+		if float64(taken) > letGo*float64(asked)+1<<20 || float64(asked) > test.most*float64(taken)+1<<20 {
+			t.Errorf("%s: %d KB were asked for, and %d taken", name, asked>>10, taken>>10)
+		}
+		if held < pictureBytes(picture)*9/10 || held > pictureBytes(picture) || memory.held != held {
+			t.Errorf("%s: %d KB are held for a picture of %d", name, memory.held>>10, pictureBytes(picture)>>10)
+		}
+		account.Close()
+	}
+}
+
+// interlacedPNG is an empty picture that comes in seven passes.
+func interlacedPNG(width, height int) []byte {
+	file := []byte("\x89PNG\r\n\x1a\n")
+	chunk := func(kind string, contents []byte) {
+		file = binaryorder.BigEndian.AppendUint32(file, uint32(len(contents)))
+		body := append([]byte(kind), contents...)
+		file = binaryorder.BigEndian.AppendUint32(append(file, body...), crc32.ChecksumIEEE(body))
+	}
+	header := binaryorder.BigEndian.AppendUint32(binaryorder.BigEndian.AppendUint32(nil, uint32(width)), uint32(height))
+	chunk("IHDR", append(header, 8, 6, 0, 0, 1))
+	var rows bytes.Buffer
+	packed := zlib.NewWriter(&rows)
+	for _, pass := range [][4]int{{8, 8, 0, 0}, {8, 8, 4, 0}, {4, 8, 0, 4}, {4, 4, 2, 0}, {2, 4, 0, 2}, {2, 2, 1, 0}, {1, 2, 0, 1}} {
+		across, down := (width-pass[2]+pass[0]-1)/pass[0], (height-pass[3]+pass[1]-1)/pass[1]
+		_, _ = packed.Write(make([]byte, down*(1+4*across)))
+	}
+	_ = packed.Close()
+	chunk("IDAT", rows.Bytes())
+	chunk("IEND", nil)
+	return file
+}
+
+func TestWritingAPictureAsksForWhatItTakes(t *testing.T) {
+	noise, random := image.NewRGBA(image.Rect(0, 0, 1500, 1000)), rand.New(rand.NewPCG(1, 2))
+	for index := range noise.Pix {
+		noise.Pix[index] = uint8(random.Uint32())
+	}
+	for _, format := range []string{"gif", "tiff", "png", "bmp", "jpeg"} {
+		for _, canvas := range []*image.RGBA{noise, image.NewRGBA(image.Rect(0, 0, 60_000, 2))} {
+			asked := encodingBytes(canvas, format)
+			taken := allocated(func() {
+				if err := encodeImage(io.Discard, canvas, format, 75); err != nil {
 					t.Fatal(err)
 				}
-				runtime.ReadMemStats(&after)
-				// The test reads the result, and what is let go on the way counts here.
-				asked, taken := account.Data(), int64(after.TotalAlloc-before.TotalAlloc)
-				t.Logf("%d MB asked for, %d taken in all", asked>>20, taken>>20)
-				if taken > 3*asked {
-					t.Errorf("%d MB were asked for, and %d taken in all", asked>>20, taken>>20)
-				}
 			})
+			letGo := 1.4
+			if format == "tiff" { // Its buffer grows.
+				letGo = 2.8
+			}
+			if float64(taken) > letGo*float64(asked)+2<<20 {
+				t.Errorf("%s of %v: %d KB are asked for, and %d taken", format, canvas.Rect.Max, asked>>10, taken>>10)
+			}
+		}
+	}
+}
+
+// What an operation asks for, in bytes for each pixel of the picture it starts with.
+func TestEditImageAsksForWhatItTakes(t *testing.T) {
+	const width, height = 800, 600
+	var photo, screenshot bytes.Buffer
+	if err := jpeg.Encode(&photo, patternPicture(width, height, false), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(&screenshot, patternPicture(width, height, true)); err != nil {
+		t.Fatal(err)
+	}
+	const inPhoto, inScreenshot, canvas = 1.5, 4, 4
+	format := func(name string) map[string]any { return map[string]any{"format": name} }
+	for _, test := range []struct {
+		name              string
+		parameters        map[string]any
+		photo, screenshot float64
+	}{
+		{"half the size", map[string]any{"operation": "resize", "width": 400.0, "height": 400.0}, inPhoto + 1, inScreenshot + 1},
+		{"twice the size", map[string]any{"operation": "resize", "width": 1600.0, "height": 1600.0}, inPhoto + 16, inScreenshot + 16},
+		{"blur", map[string]any{"operation": "blur", "blur": 1.0}, 2 * canvas, 2 * canvas},
+		{"a quarter turn", map[string]any{"operation": "rotate", "rotate": 90.0}, 2 * canvas, 2 * canvas},
+		{"crop", map[string]any{"operation": "crop", "width": 800.0, "height": 300.0}, 1.5 * canvas, inScreenshot + canvas},
+		{"a shape over all", map[string]any{"operation": "draw", "startPositionX": 0.0, "startPositionY": 0.0, "endPositionX": 800.0, "endPositionY": 600.0}, canvas + 8, canvas + 8},
+		{"text", map[string]any{"operation": "text", "text": "hello", "options": format("png")}, inPhoto + canvas, inScreenshot + canvas},
+		{"as TIFF", map[string]any{"operation": "text", "text": "hello", "options": format("tiff")}, canvas + 10, canvas + 10},
+	} {
+		for source, file := range map[string][]byte{"photo": photo.Bytes(), "screenshot": screenshot.Bytes()} {
+			account := runmemory.New(1<<30, false).Account()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			if _, err := editPicture(t, ctx, file, test.parameters); err != nil {
+				t.Fatal(err)
+			}
+			want := test.photo
+			if source == "screenshot" {
+				want = test.screenshot
+			}
+			if asked := float64(account.Data()) / (width * height); asked < want-0.01 || asked > want+0.6 {
+				t.Errorf("%s, %s: %.2f bytes a pixel were asked for, want %.2f", source, test.name, asked, want)
+			}
+			account.Close()
+		}
+	}
+}
+
+// Runs whose pictures fit one at a time go on one after another. None waits for
+// another's memory while it holds some that the other waits for.
+func TestRunsThatEditPicturesWaitForEachOther(t *testing.T) {
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, patternPicture(800, 600, false), nil); err != nil {
+		t.Fatal(err)
+	}
+	store, err := binary.NewFileStore(t.TempDir(), 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const need = 800 * 600 * 8
+	pool := runmemory.New(need*5/4, false)
+	const runs = 6
+	ended := make(chan error, runs)
+	for run := range runs {
+		files := binary.For(store, "tenant-1", fmt.Sprint("exec-", run))
+		reference, err := files.Put("photo", "image/jpeg", bytes.NewReader(photo.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		item := workflow.Item{JSON: map[string]any{}, Binary: map[string]workflow.BinaryRef{"data": reference}}
+		go func() {
+			account := pool.Account()
+			defer account.Close()
+			ctx, _ := runmemory.Begin(t.Context(), account)
+			_, err := executeEditImage(ctx, workflow.IRNode{Name: "Edit", Parameters: map[string]any{"operation": "rotate", "rotate": 90.0}},
+				workflow.NodeInput{"main": {item, item, item}}, engine.Request{Binaries: files})
+			ended <- err
+		}()
+	}
+	for range runs {
+		if err := <-ended; err != nil {
+			t.Error(err)
 		}
 	}
 }
@@ -209,33 +384,38 @@ func TestScalingAVeryNarrowPictureIsAskedFor(t *testing.T) {
 }
 
 func TestJPEGHeaderSaysWhatDecodingTakes(t *testing.T) {
-	header := func(marker byte, parts ...byte) []byte {
-		frame := []byte{8, 0, 10, 0, 10, byte(len(parts))}
-		for index, sampling := range parts {
+	const unknown = 24
+	header := func(marker byte, colours ...byte) []byte {
+		frame := []byte{8, 0, 10, 0, 10, byte(len(colours))}
+		for index, sampling := range colours {
 			frame = append(frame, byte(index+1), sampling, 0)
 		}
 		comment := []byte{0xFF, 0xD8, 0xFF, 0xFE, 0, 4, 0xFF, 0xC2} // A comment that looks like a frame.
 		return append(append(comment, 0xFF, marker, 0, byte(len(frame)+2)), frame...)
 	}
+	adobe := func(kind byte, file []byte) []byte {
+		return append([]byte{0xFF, 0xD8, 0xFF, 0xEE, 0, 14, 'A', 'd', 'o', 'b', 'e', 0, 100, 0, 0, 0, 0, kind}, file[2:]...)
+	}
 	for name, test := range map[string]struct {
-		file        []byte
-		samples     float64
-		progressive bool
+		file []byte
+		want float64
 	}{
-		"half the colour":    {header(0xC0, 0x22, 0x11, 0x11), 1.5, false},
-		"all the colour":     {header(0xC0, 0x11, 0x11, 0x11), 3, false},
-		"in passes":          {header(0xC2, 0x22, 0x11, 0x11), 1.5, true},
-		"grey":               {header(0xC0, 0x11), 1, false},
-		"four colours":       {header(0xC0, 0x11, 0x11, 0x11, 0x11), 8, false},
-		"no sampling":        {header(0xC0, 0, 0, 0), 4, true},
-		"cut off":            {header(0xC0, 0x22, 0x11, 0x11)[:20], 4, true},
-		"nothing":            {nil, 4, true},
-		"a length of nought": {[]byte{0xFF, 0xD8, 0xFF, 0xC0, 0, 0}, 4, true},
-		"no frame":           {[]byte{0xFF, 0xD8, 0xFF, 0xDA, 0, 2}, 4, true},
+		"half the colour":            {header(0xC0, 0x22, 0x11, 0x11), 1.5},
+		"all the colour":             {header(0xC0, 0x11, 0x11, 0x11), 3},
+		"in passes":                  {header(0xC2, 0x22, 0x11, 0x11), 1.5 + 6},
+		"grey":                       {header(0xC0, 0x11), 1},
+		"four colours":               {header(0xC0, 0x11, 0x11, 0x11, 0x11), 4 + 4},
+		"red, green and blue":        {adobe(0, header(0xC0, 0x22, 0x11, 0x11)), 1.5 + 4},
+		"the usual colours by Adobe": {adobe(1, header(0xC0, 0x22, 0x11, 0x11)), 1.5},
+		"unusual sampling":           {header(0xC0, 0x24, 0x11, 0x11), 3},
+		"no sampling":                {header(0xC0, 0, 0, 0), unknown},
+		"cut off":                    {header(0xC0, 0x22, 0x11, 0x11)[:20], unknown},
+		"nothing":                    {nil, unknown},
+		"a length of nought":         {[]byte{0xFF, 0xD8, 0xFF, 0xC0, 0, 0}, unknown},
+		"no frame":                   {[]byte{0xFF, 0xD8, 0xFF, 0xDA, 0, 2}, unknown},
 	} {
-		samples, progressive := jpegSamples(bufio.NewReader(bytes.NewReader(test.file)))
-		if samples != test.samples || progressive != test.progressive {
-			t.Errorf("%s: %v, %v, want %v, %v", name, samples, progressive, test.samples, test.progressive)
+		if got := jpegBytes(bufio.NewReader(bytes.NewReader(test.file))); got != test.want {
+			t.Errorf("%s: %v bytes a pixel, want %v", name, got, test.want)
 		}
 	}
 }

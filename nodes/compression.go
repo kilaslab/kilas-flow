@@ -191,11 +191,8 @@ func compressItem(ctx context.Context, parameters map[string]any, item workflow.
 	// Each file goes to the store as it is made, and none is in memory whole.
 	put := func(property, name, mediaType string, write func(io.Writer) error) error {
 		reference, err := putWritten(store, name, mediaType, write)
-		if err != nil {
-			return fmt.Errorf("store %s: %w", name, err)
-		}
 		built.Binary[property] = reference
-		return nil
+		return err
 	}
 	var err error
 	switch operation := textValue(parameters["operation"], CompressionDecompress); operation {
@@ -330,7 +327,7 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 		}
 		switch {
 		case bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")):
-			entries, err := zipEntries(file, compressionMaxEntries-count, compressionMaxTotal-total)
+			entries, err := zipEntries(ctx, file, compressionMaxEntries-count, compressionMaxTotal-total)
 			if err != nil {
 				return err
 			}
@@ -368,8 +365,10 @@ func decompressFiles(ctx context.Context, files []compressionInput, prefix strin
 
 // zipEntries are the files in an archive. What the archive says of them is checked
 // before the first is unpacked, and that they keep to it while they are.
-func zipEntries(file compressionInput, most int, room int64) ([]*zip.File, error) {
-	reader, err := zip.NewReader(file.contents, file.contents.Size())
+func zipEntries(ctx context.Context, file compressionInput, most int, room int64) ([]*zip.File, error) {
+	directory := &zipDirectory{ReaderAt: file.contents, memory: &stepMemory{ctx: ctx}}
+	reader, err := zip.NewReader(directory, file.contents.Size())
+	directory.read = true
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a readable ZIP archive: %w", file.name, err)
 	}
@@ -390,6 +389,23 @@ func zipEntries(file compressionInput, most int, room int64) ([]*zip.File, error
 		entries = append(entries, entry)
 	}
 	return entries, nil
+}
+
+// zipDirectory is an archive whose list of files is being read, which takes several
+// times its length and has no limit. It asks for that as the list is read.
+type zipDirectory struct {
+	io.ReaderAt
+	memory *stepMemory
+	read   bool
+}
+
+func (directory *zipDirectory) ReadAt(into []byte, from int64) (int, error) {
+	if !directory.read {
+		if err := directory.memory.take(5 * int64(len(into))); err != nil {
+			return 0, err
+		}
+	}
+	return directory.ReaderAt.ReadAt(into, from)
 }
 
 func mediaTypeByName(name string) string {
