@@ -776,7 +776,7 @@ func TestTenantViewAddsNoAllocationToLookup(t *testing.T) {
 			}
 		})
 		if hidden != 0 {
-			t.Errorf("a refused lookup allocates %v times, want none: it should not resolve and clone the definition first", hidden)
+			t.Errorf("a refused lookup allocates %v times, want none: it should not resolve the definition first", hidden)
 		}
 	})
 }

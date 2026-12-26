@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +166,44 @@ func TestCancellingTheExecutionStopsItsRequests(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
 		t.Fatalf("Run() error = %v after %v, want the cancellation", err, time.Since(start))
 	}
+}
+
+// A script that hears of its cancelled request before its worker is stopped
+// makes an error of it. What the job ends with is the cancellation all the same.
+func TestACancelledScriptEndsWithTheCancellation(t *testing.T) {
+	pool := newTestPool(t, Options{})
+	ctx := &endedContext{Context: context.Background()}
+	_, err := pool.Run(ctx, jsrun.Task{
+		Roots:  jsrun.Roots{Helpers: &endedHelpers{ctx: ctx}},
+		Source: "await this.helpers.httpRequest({ url: 'https://never.example.com' })\nreturn []",
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run() error = %v, want the cancellation", err)
+	}
+}
+
+// endedContext is cancelled, and whoever waits for that has not woken up yet.
+type endedContext struct {
+	context.Context
+	ended atomic.Bool
+}
+
+func (ctx *endedContext) Err() error {
+	if ctx.ended.Load() {
+		return context.Canceled
+	}
+	return nil
+}
+
+// endedHelpers is the request that is the first to end.
+type endedHelpers struct {
+	serverHelpers
+	ctx *endedContext
+}
+
+func (helpers *endedHelpers) HTTPRequest(context.Context, jsrun.HTTPRequest, []byte) (jsrun.HTTPResponse, []byte, error) {
+	helpers.ctx.ended.Store(true)
+	return jsrun.HTTPResponse{}, nil, context.Canceled
 }
 
 // A worker that asks more of the server than its code could have is not
