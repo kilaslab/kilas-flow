@@ -1,11 +1,15 @@
 import { addColumn, createDatastore, insertRow, uniqueName } from '../fixtures/datastore';
 import { runWorkflow, waitForExecution } from '../helpers/seed';
-import { flow, n, scene, wire } from './hunt';
+import { startServer } from '../helpers/server';
+import { flow, Hunt, n, scene, wire } from './hunt';
 import { audit, frames } from './lib';
 
 const text = (s: string) => s.replace(/\s+/g, ' ').slice(0, 700);
 
-scene('ten-thousand-runs', async (h) => {
+scene('ten-thousand-runs', async (h0) => {
+	process.env.KILASFLOW_RATELIMIT_RUN_PER_MINUTE = '1000000';
+	const server = await startServer({});
+	const h = new Hunt(h0.page, h0.name, server, h0.stub);
 	const p = h.page;
 	const id = await h.make(flow('Sering jalan', [n('m', 'Manual Trigger', 'manual', 0, 0)]));
 	let made = 0;
@@ -22,6 +26,7 @@ scene('ten-thousand-runs', async (h) => {
 	await time('overview', async () => { await p.goto(`${h.base}/overview`); await p.waitForTimeout(100); await p.waitForLoadState('networkidle'); });
 	await h.shot('overview');
 	await time('editor', async () => { await p.goto(`${h.base}/app/workflows/${id}`); await p.getByTestId('toolbar-save').waitFor(); });
+	await server.close();
 });
 
 scene('wide-and-long-table', async (h) => {
@@ -33,8 +38,8 @@ scene('wide-and-long-table', async (h) => {
 	const cols = Array.from({ length: 49 }, (_, c) => `kolom_${c}`);
 	const line = (r: number) => cols.map((_, c) => (c % 4 === 1 ? r : c % 4 === 2 ? 'true' : c % 4 === 3 ? '2026-12-01T00:00:00Z' : `isi ${r}-${c}`)).join(',');
 	const t1 = Date.now();
-	for (let part = 0; part < 10; part += 1) {
-		const csv = [cols.join(','), ...Array.from({ length: 10000 }, (_, r) => line(part * 10000 + r))].join('\n');
+	for (let part = 0; part < 12; part += 1) {
+		const csv = [cols.join(','), ...Array.from({ length: 8500 }, (_, r) => line(part * 8500 + r))].join('\n');
 		const form = new FormData();
 		form.set('file', new Blob([csv], { type: 'text/csv' }), 'x.csv');
 		const res = await fetch(`${h.base}/api/v1/datastores/${store.id}/rows/import`, { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } });
@@ -62,7 +67,7 @@ scene('wide-and-long-table', async (h) => {
 scene('run-with-a-thousand-node-runs', async (h) => {
 	const p = h.page;
 	const id = await h.make(
-		flow('Loop', [n('m', 'Manual Trigger', 'manual', 0, 0), n('c', 'Make rows', 'code', 200, 0, { jsCode: 'return Array.from({length: 500}, (_, i) => ({json: {i, nama: "Orang " + i}}))' }), n('l', 'Loop Over Items', 'loopOverItems', 400, 0, { batchSize: 1 }), n('s', 'Set One', 'set', 640, 120, { assignments: { v: 'x' } })], [wire('m', 'c'), wire('c', 'l'), wire('l', 's', 'loop'), wire('s', 'l')])
+		flow('Loop', [n('m', 'Manual Trigger', 'manual', 0, 0), n('c', 'Make rows', 'jsCode', 200, 0, { mode: 'runOnceForAllItems', jsCode: 'return Array.from({length: 500}, (_, i) => ({json: {i, nama: "Orang " + i}}))' }), n('l', 'Loop Over Items', 'loop', 400, 0, { batchSize: 1, maxIterations: 600 }), n('s', 'Set One', 'set', 640, 120, { assignments: { v: 'x' } })], [wire('m', 'c'), wire('c', 'l'), wire('l', 's', 'loop'), wire('s', 'l')])
 	);
 	const run = await waitForExecution(h.base, await runWorkflow(h.base, id));
 	h.log(`${run.status} ${JSON.stringify(run.error ?? '').slice(0, 300)}`);
@@ -78,7 +83,7 @@ scene('run-with-a-thousand-node-runs', async (h) => {
 });
 
 scene('zoom-motion-contrast', async (h) => {
-	const id = await h.make(flow('Tampilan', [n('m', 'Manual Trigger', 'manual', 0, 0), n('s', 'Set One', 'set', 240, 0, { assignments: { v: 'x' } }), n('i', 'If', 'if', 480, 0)], [wire('m', 's'), wire('s', 'i')]));
+	const id = await h.make(flow('Tampilan', [n('m', 'Manual Trigger', 'manual', 0, 0), n('s', 'Set One', 'set', 240, 0, { assignments: { v: 'x' } })], [wire('m', 's')]));
 	const store = await createDatastore(h.base, uniqueName('T'));
 	await addColumn(h.base, store.id, 'nama', 'string');
 	await insertRow(h.base, store.id, { nama: 'Rina' });

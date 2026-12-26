@@ -90,7 +90,7 @@ scene('long-texts', async (h) => {
 	for (const name of [long, spaced, 'المبيعات اليومية 📦 日報', 'B']) ids.push(await h.make(flow(name, [n('m', 'Manual Trigger', 'manual', 0, 0), n('s', long.slice(0, 90), 'set', 240, 0, { assignments: { v: 'x' } })], [wire('m', 's')])));
 	await h.step('tags', async () => {
 		const d = await h.stored(ids[0]);
-		await h.api('PUT', `/workflows/${ids[0]}`, { ...d, tags: [long.slice(0, 30), spaced.slice(0, 30), 'a', 'b', 'c', 'd', 'e'] });
+		await h.api('PUT', `/workflows/${ids[0]}`, { schemaVersion: 1, name: d.name, nodes: d.nodes, connections: d.connections, settings: d.settings ?? {}, tags: [long.slice(0, 30), spaced.slice(0, 30), 'a', 'b', 'c', 'd', 'e'] });
 	});
 	await h.api('POST', '/credentials', { name: long, type: 'httpHeaderAuth', fields: { name: 'X', value: 'a' } }, 201);
 	await h.api('POST', '/schedules', { workflowId: ids[0], cron: '*/5 * * * *', active: true }, 201).catch((e) => h.log(String(e).slice(0, 200)));

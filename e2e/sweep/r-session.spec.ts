@@ -80,7 +80,7 @@ scene('session-ends', async (h) => {
 	await h.step('list, then a data table being edited', async () => {
 		const s = await api(p, server.baseURL, 'POST', '/datastores', { name: 'Kontak' });
 		await api(p, server.baseURL, 'POST', `/datastores/${s.id}/columns`, { name: 'nama', type: 'string' });
-		await api(p, server.baseURL, 'POST', `/datastores/${s.id}/rows`, { nama: 'Rina' });
+		await api(p, server.baseURL, 'POST', `/datastores/${s.id}/rows`, { values: { nama: 'Rina' } });
 		await p.goto(`${server.baseURL}/datastores/${s.id}`);
 		await p.waitForTimeout(500);
 		await p.getByRole('button', { name: /^Edit nama/ }).first().click();
@@ -107,7 +107,7 @@ scene('session-ends', async (h) => {
 	await h.step('signed out in another tab', async () => {
 		const t = await c.newPage();
 		await t.goto(`${server.baseURL}/settings`);
-		await t.getByRole('button', { name: 'Sign out' }).click();
+		await t.getByRole('button', { name: 'Sign out' }).first().click();
 		await t.waitForURL(/\/login/);
 		await t.goto(`${server.baseURL}/login`);
 		await p.getByRole('link', { name: 'Credentials' }).first().click();
