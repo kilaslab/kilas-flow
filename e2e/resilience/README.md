@@ -38,12 +38,13 @@ logs are in the directory the first line names.
 ## What is checked
 
 **Upgrade.** An installation of two workspaces is filled through 0.1.0's own
-API: users, keys, credentials, variables, data tables, about eighteen workflows
+API: users, keys, credentials, variables, data tables, about twenty workflows
 with their history, finished runs with files, and work that is queued, waiting
 or executing at the moment 0.1.0 stops. Then the new binary starts on it.
 
 - Everything the API and the tables showed before reads the same after.
-- Queued and waiting runs finish, each once.
+- Queued and waiting runs finish, each once, also those that wait for a
+  person's approval, answered after the upgrade or left until their limit.
 - Old webhook addresses, forms, chats, embed tokens, sessions, API keys,
   idempotency keys and schedules still work, and so does `flow-sdk` 0.1.0.
 - `-reseal-credentials` and `security.legacy_seals: refuse` work.

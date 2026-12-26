@@ -106,6 +106,10 @@ func finishedHistory(container int64) int {
 	return int(container / 32)
 }
 
+// compiledShare is the part of the container that the compiled workflows kept
+// between runs may take. One that is not kept is compiled again for its next run.
+const compiledShare = 16
+
 // machineMemory is how much memory the machine has, in bytes, as Linux says it
 // in proc's meminfo, or 0.
 func machineMemory(proc fs.FS) int64 {
