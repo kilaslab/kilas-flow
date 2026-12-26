@@ -544,7 +544,7 @@ type GmailPoller struct {
 
 // NewGmailPoller builds the Gmail trigger poll handler.
 func NewGmailPoller(policy safehttp.Policy) *GmailPoller {
-	return &GmailPoller{google: NewGoogleClient(policy)}
+	return &GmailPoller{google: newGooglePollClient(policy)}
 }
 
 type gmailPollCursor struct {

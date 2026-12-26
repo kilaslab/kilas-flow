@@ -81,6 +81,10 @@ type ToolCall struct {
 	// replaced, so the runtime can answer the call with the parse error; code
 	// that needs JSON checks it first.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// ProviderData is what the provider sent beside the call and has to get
+	// back with it, kept as received: Gemini's thought signature. Kept out of
+	// JSON for the reason ReasoningBlocks are.
+	ProviderData json.RawMessage `json:"-"`
 }
 
 // ToolDefinition describes a tool to a model.
@@ -426,7 +430,9 @@ func (request AgentRequest) Validate() error {
 		}
 		return nil
 	}
-	if strings.TrimSpace(request.Input) == "" {
+	// A picture on its own is a question too: it is what a chat sends when its
+	// visitor attaches one and writes nothing.
+	if strings.TrimSpace(request.Input) == "" && len(request.Images) == 0 {
 		return fmt.Errorf("an agent needs input")
 	}
 	if request.Memory != nil && !request.Session.Valid() {

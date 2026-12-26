@@ -12,7 +12,10 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"mime"
+	"mime/multipart"
 	"net"
+	"net/mail"
 	"reflect"
 	"slices"
 	"strings"
@@ -878,5 +881,80 @@ func TestTheImapTriggerEmitsItsInputOnAManualRun(t *testing.T) {
 	}
 	if len(output) != 1 || output[0][0].JSON["chatInput"] != "hello" {
 		t.Fatalf("output = %#v, want the trigger's input item", output)
+	}
+}
+
+// TestAPartsBoundaryMayBeginLikeTheOneAroundIt: a boundary stands on a line of
+// its own, so the inner "b-1" does not end a part of "b".
+func TestAPartsBoundaryMayBeginLikeTheOneAroundIt(t *testing.T) {
+	t.Parallel()
+	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
+	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
+	handler := nodes.NewEmailImapPoller(localPolicy())
+	_, cursor, err := handler.Poll(context.Background(), imapPollClaim(t, server, resolver, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.deliver(2, "From: r@example.test\r\nSubject: Hi\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n"+
+		"--b\r\nContent-Type: multipart/alternative; boundary=\"b-1\"\r\n\r\n"+
+		"--b-1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCafé --b 5\r\n"+
+		"--b-1\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Café</p>\r\n--b-1--\r\n--b--\r\n")
+	items, _, err := handler.Poll(context.Background(), imapPollClaim(t, server, resolver, cursor))
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Poll() = %v, %v, want the new message", items, err)
+	}
+	for key, want := range map[string]string{"textPlain": "Café --b 5", "textHtml": "<p>Café</p>"} {
+		if got := items[0].JSON[key]; got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestSendEmailEncodesNamesThatAreNotPlain: a mail header is ASCII. A name sent
+// as it is arrives as other characters, or the message is refused.
+func TestSendEmailEncodesNamesThatAreNotPlain(t *testing.T) {
+	t.Parallel()
+	server := startFakeMailSMTP(t)
+	store := binaryStore(t)
+	report, err := store.Put("résumé.csv", "text/csv; charset=utf-8", strings.NewReader("a,b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = runEmailSend(t, map[string]any{
+		"fromEmail": "René <rene@example.test>", "toEmail": "a@example.test", "text": "hi",
+		"options": map[string]any{"replyTo": "Zoë <zoe@example.test>, b@example.test", "fileAttachments": "report"},
+	}, smtpCredential(appendMap(server.hostPort(), "secure", "false")),
+		workflow.NodeInput{"main": {{Binary: map[string]workflow.BinaryRef{"report": report}}}}, engine.Request{Binaries: store})
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	sent := server.delivered()[0]
+	for _, char := range sent {
+		if char > 127 {
+			t.Fatalf("the message holds %q as it is:\n%s", char, sent)
+		}
+	}
+	parsed, err := mail.ReadMessage(strings.NewReader(sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := parsed.Header.AddressList("From")
+	if err != nil || from[0].Name != "René" || from[0].Address != "rene@example.test" {
+		t.Errorf("From = %v, %v", from, err)
+	}
+	if reply, err := parsed.Header.AddressList("Reply-To"); err != nil || len(reply) != 2 || reply[0].Name != "Zoë" {
+		t.Errorf("Reply-To = %v, %v", reply, err)
+	}
+	_, parameters, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	parts := multipart.NewReader(parsed.Body, parameters["boundary"])
+	_, _ = parts.NextPart()
+	part, err := parts.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kind, parameters, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+	if err != nil || part.FileName() != "résumé.csv" || kind != "text/csv" || parameters["charset"] != "utf-8" || parameters["name"] != "résumé.csv" {
+		t.Errorf("the attachment is %q of %s %v (%v)", part.FileName(), kind, parameters, err)
 	}
 }
