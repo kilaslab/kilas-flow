@@ -645,24 +645,24 @@ func resumedWait(db *gorm.DB, tenantID, executionID string) *gorm.DB {
 		Order("id DESC")
 }
 
-// defaultExpiredWaitPage bounds one sweep so a fleet of forgotten approvals
-// cannot hold the sweeper past its tick.
+// defaultExpiredWaitPage is how many waits are listed at once.
 const defaultExpiredWaitPage = 100
 
 // ListExpiredWaits returns unconsumed waits past their deadline, oldest
-// deadline first, for the sweeper to settle. Internal: no tenant scope, the
-// sweeper settles every tenant's expired waits on its period.
+// deadline first, for the sweeper to settle. after is the last of the ones it had
+// before, or nothing. Internal: no tenant scope, the sweeper settles every tenant's
+// expired waits on its period.
 //
-// They come without their checkpoints, which hold all the data of their runs:
-// the sweeper reads one at a time (see WaitCheckpoint).
-func (store *GORMExecutionStore) ListExpiredWaits(ctx context.Context, now time.Time, limit int) ([]Wait, error) {
+// They come with what is needed to settle them. The checkpoint is not in that: it
+// holds all the data of a run, and the sweeper reads one at a time (see
+// WaitCheckpoint). Nor is what the row has behind it, since SQLite reads through the
+// whole checkpoint to get there. The deadline is, but comes from the index.
+func (store *GORMExecutionStore) ListExpiredWaits(ctx context.Context, now time.Time, after Wait, limit int) ([]Wait, error) {
 	if limit <= 0 {
 		limit = defaultExpiredWaitPage
 	}
 	var models []executionWaitModel
-	if err := store.db.WithContext(ctx).Omit("checkpoint", "resume_output").
-		Where("consumed_at IS NULL AND expires_at <= ?", now.UTC()).
-		Order("expires_at ASC, id ASC").Limit(limit).Find(&models).Error; err != nil {
+	if err := expiredWaits(store.db.WithContext(ctx), now, after, limit).Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("list expired waits: %w", err)
 	}
 	waits := make([]Wait, 0, len(models))
@@ -670,6 +670,16 @@ func (store *GORMExecutionStore) ListExpiredWaits(ctx context.Context, now time.
 		waits = append(waits, waitFromModel(model))
 	}
 	return waits, nil
+}
+
+func expiredWaits(db *gorm.DB, now time.Time, after Wait, limit int) *gorm.DB {
+	query := db.Model(&executionWaitModel{}).
+		Select("id", "tenant_id", "execution_id", "workflow_id", "node_id", "mode", "expires_at").
+		Where("consumed_at IS NULL AND expires_at <= ?", now.UTC())
+	if after.ID != 0 {
+		query = query.Where("(expires_at > ? OR (expires_at = ? AND id > ?))", after.ExpiresAt.UTC(), after.ExpiresAt.UTC(), after.ID)
+	}
+	return query.Order("expires_at ASC, id ASC").Limit(limit)
 }
 
 // rewriting makes room for an update of a wait. SQLite writes a row whole

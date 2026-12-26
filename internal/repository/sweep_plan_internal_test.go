@@ -51,6 +51,12 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 		{"the waits that point at a run", "idx_execution_waits_execution_id", func(tx *gorm.DB) *gorm.DB {
 			return tx.Model(&executionWaitModel{}).Where("execution_id = ?", ids[0]).Pluck("execution_id", &[]string{})
 		}},
+		{"the waits that are over", "idx_execution_waits_expiry", func(tx *gorm.DB) *gorm.DB {
+			return expiredWaits(tx, time.Now().UTC(), Wait{}, 100).Find(&[]executionWaitModel{})
+		}},
+		{"the next page of them", "idx_execution_waits_expiry", func(tx *gorm.DB) *gorm.DB {
+			return expiredWaits(tx, time.Now().UTC(), Wait{ID: 7, ExpiresAt: time.Now().UTC()}, 100).Find(&[]executionWaitModel{})
+		}},
 		{"the node runs of a run", "uidx_node_runs_", func(tx *gorm.DB) *gorm.DB {
 			return tx.Model(&executionNodeRunModel{}).Where("tenant_id = ? AND execution_id = ?", "tenant", ids[0]).Pluck("id", &[]string{})
 		}},

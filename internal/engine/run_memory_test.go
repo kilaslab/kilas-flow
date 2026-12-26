@@ -51,6 +51,8 @@ type limited struct {
 	// between is called by test.pause nodes.
 	between func(context.Context) error
 	store   *memoryStore
+	// over is asked in place of store, where a test has one of its own.
+	over engine.ExecutionStore
 	// harmless is set before serve for steps that a run may take twice. Then only
 	// test.send does something outside its run.
 	harmless bool
@@ -243,6 +245,9 @@ func (setup *limited) serve(t *testing.T, pool *runmemory.Pool, worker string) *
 		Executions: setup.store, Catalog: setup.catalog, Runner: engine.NewRunner(executors),
 		WorkerID: worker, LeaseDuration: setup.lease, DefaultTimeout: 30 * time.Second, SubworkflowTriggerType: nodes.ExecuteWorkflowTriggerType,
 		Memory: pool, ErrorTriggerType: nodes.ErrorTriggerNodeType,
+	}
+	if setup.over != nil {
+		deps.Executions = setup.over
 	}
 	if setup.events != nil {
 		deps.Events = setup.events
