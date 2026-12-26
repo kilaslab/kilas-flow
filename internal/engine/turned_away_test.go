@@ -93,6 +93,27 @@ func TestARunThatIsTurnedAwayStartsAgain(t *testing.T) {
 	setup.idle(t)
 }
 
+// More runs than there are workers for, each with a step that takes little and one
+// that takes much to save. The workers begin the next run whenever one was turned away, and
+// yet it does not get what that one gave back: few runs begin twice.
+func TestRunsAreDoneBeforeNewOnesTakeTheirMemory(t *testing.T) {
+	const runs, workers = 12, 8
+	setup := crowded(t, 128*megabyte, workers)
+	id := setup.save(t, chainOf("Many", "first test.fill 11", "same test.same"))
+	var queued []string
+	for range runs {
+		queued = append(queued, setup.queue(t, id))
+	}
+	setup.works(t, workers)
+	for _, run := range queued {
+		setup.ends(t, run, time.Minute)
+	}
+	if tries := setup.fills["first"].Load(); tries == runs || tries > 2*runs {
+		t.Errorf("%d runs began %d times", runs, tries)
+	}
+	setup.idle(t)
+}
+
 // One that did something outside itself is not begun again, and neither is one that
 // was for too long. They fail with the reason, and start their error workflow.
 func TestARunThatCannotStartAgainFails(t *testing.T) {

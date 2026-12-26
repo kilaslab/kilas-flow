@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -304,6 +305,9 @@ type player struct {
 	// most is the size of its largest output.
 	most    int64
 	refused *atomic.Int64
+	// letIn is how many runs were let in for much. The little that they hold beside
+	// it is counted too, though they do not ask for it.
+	letIn *atomic.Int64
 }
 
 func (player player) work() { time.Sleep(time.Duration(player.IntN(1000)) * time.Millisecond) }
@@ -392,8 +396,30 @@ func (player player) script(ctx context.Context) error {
 	return Gather(ctx, player.Int64N(player.most/2))
 }
 
+// getIn is the start of a run that was turned away before: it begins once there is
+// room for what it needs, which is made for it after a while, as the engine does.
+func (player player) getIn() {
+	pool, most, began := player.run.pool, player.Int64N(player.run.pool.limit), time.Now()
+	id := began.String() + strconv.Itoa(player.Int())
+	player.run.Run(id)
+	player.letIn.Add(1)
+	for player.run.GoOn(Ask{}, most) != nil {
+		time.Sleep(50 * time.Millisecond)
+		pool.mu.Lock()
+		others := pool.madeFor != ""
+		pool.mu.Unlock()
+		if !others && time.Since(began) > 30*time.Second {
+			pool.MakeRoom(id, most)
+			defer pool.MakeRoom("", 0)
+		}
+	}
+}
+
 func (player player) play(ctx context.Context) {
 	defer player.run.Close()
+	if player.IntN(4) == 0 {
+		player.getIn()
+	}
 	written := make(chan struct{})
 	go func() {
 		defer close(written)
@@ -451,7 +477,7 @@ func TestEveryWaitEnds(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					random := rand.New(rand.NewPCG(uint64(seed), 2))
 					pool := New(64*mb, seed%2 == 0)
-					began := time.Now()
+					began, letIn := time.Now(), atomic.Int64{}
 					var runs sync.WaitGroup
 					if testing.Verbose() {
 						t.Logf("seed %d", seed)
@@ -472,7 +498,7 @@ func TestEveryWaitEnds(t *testing.T) {
 							defer cancel()
 						}
 						one := player{T: t, Rand: rand.New(rand.NewPCG(random.Uint64(), 3)), run: run, rows: make(chan int64, 100),
-							careless: test.careless, places: places, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused}
+							careless: test.careless, places: places, most: []int64{3 * mb, 12 * mb, 40 * mb}[random.IntN(3)], refused: &refused, letIn: &letIn}
 						start := time.Duration(random.IntN(2000)) * time.Millisecond
 						runs.Go(func() {
 							time.Sleep(start)
@@ -493,7 +519,7 @@ func TestEveryWaitEnds(t *testing.T) {
 									return
 								default:
 								}
-								if taken := pool.Taken(); taken > pool.limit {
+								if taken := pool.Taken(); taken > pool.limit+letIn.Load()*small {
 									t.Errorf("seed %d: %d MB are taken of 64", seed, taken/mb)
 									return
 								}
