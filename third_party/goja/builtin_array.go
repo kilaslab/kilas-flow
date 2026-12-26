@@ -1796,9 +1796,7 @@ func (a *arraySortCtx) sortCompare(x, y Value) int {
 		if f < 0 {
 			return -1
 		}
-		if math.Signbit(f) {
-			return -1
-		}
+		// -0 is 0 as well: "(a - b) * -1" gives it for two that are equal.
 		return 0
 	}
 	return x.toString().CompareTo(y.toString())
