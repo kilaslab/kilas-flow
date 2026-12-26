@@ -1273,8 +1273,9 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
-	// choose is set on a Model Selector, which is no model itself: it picks
-	// the one that answers an item (forItem).
+	// choose is set on a Model Selector, which is no model itself, and on a
+	// model whose parameters hold expressions: it gives the one that answers an
+	// item (forItem).
 	choose func(scope expression.Context) (resolvedModel, error)
 	// fallback answers when this model fails. Only the nodes with a Fallback
 	// Model input set it.
@@ -1288,6 +1289,9 @@ type resolvedModel struct {
 func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request) (resolvedModel, error) {
 	if textValue(descriptor["kind"], "") == modelSelectorKind {
 		return backend.resolveSelector(ctx, nodeName, descriptor, request)
+	}
+	if written, expressions := descriptor[modelWrittenKey].(map[string]any); expressions {
+		return backend.resolveWrittenModel(ctx, nodeName, descriptor, written, request)
 	}
 	credentialID, _ := descriptor["credentialId"].(string)
 	// No credential is the local-endpoint case: the request goes out with no

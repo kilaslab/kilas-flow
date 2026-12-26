@@ -47,8 +47,6 @@ var readsAsWritten = nodeTypeSet(
 	nodes.LimitNodeType, nodes.LoopNodeType, nodes.AggregateNodeType, nodes.SortNodeType, nodes.SplitOutNodeType,
 	nodes.SummarizeNodeType, nodes.RenameKeysNodeType, nodes.CompareDatasetsNodeType, "kilasflow.merge",
 	nodes.WebhookNodeType, nodes.FormTriggerNodeType,
-	nodes.ChatModelNodeType, nodes.OpenAIChatModelNodeType, nodes.OpenRouterChatModelNodeType,
-	nodes.AnthropicChatModelNodeType, nodes.AzureOpenAIChatModelNodeType, nodes.HuggingFaceInferenceModelNodeType,
 	nodes.EmbeddingsNodeType, nodes.AzureOpenAIEmbeddingsNodeType, nodes.CohereEmbeddingsNodeType,
 	nodes.HuggingFaceEmbeddingsNodeType, nodes.MistralCloudEmbeddingsNodeType, nodes.AWSBedrockEmbeddingsNodeType,
 	nodes.GoogleVertexEmbeddingsNodeType,

@@ -67,11 +67,11 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MySQLExecutorID:                  NewDatabaseExecutor(sqlnode.DriverMySQL, "mysql", databaseGuard, settings.databaseCeiling),
 		MySQLV2ExecutorID:                NewMySQLV2Executor(databaseGuard, settings.databaseCeiling),
 		SQLiteExecutorID:                 NewDatabaseExecutor(sqlnode.DriverSQLite, "sqlite", databaseGuard, settings.databaseCeiling),
-		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModel),
-		OpenAIChatModelExecutorID:        executeProviderChatModel(openAIChatModelProvider()),
-		OpenRouterChatModelExecutorID:    executeProviderChatModel(openRouterChatModelProvider()),
-		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeAnthropicChatModel),
-		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeAzureOpenAIChatModel),
+		ChatModelExecutorID:              engine.ExecutorFunc(executeChatModelNode),
+		OpenAIChatModelExecutorID:        engine.ExecutorFunc(executeChatModelNode),
+		OpenRouterChatModelExecutorID:    engine.ExecutorFunc(executeChatModelNode),
+		AnthropicChatModelExecutorID:     engine.ExecutorFunc(executeChatModelNode),
+		AzureOpenAIChatModelExecutorID:   engine.ExecutorFunc(executeChatModelNode),
 		ProviderEmbeddingsExecutorID:     engine.ExecutorFunc(executeProviderEmbeddings),
 		RerankerCohereExecutorID:         engine.ExecutorFunc(executeRerankerCohere),
 		OpenAIAppExecutorID:              NewAppModelExecutor(openAIAppProvider(), httpPolicy, settings.modelTimeoutCeiling).withTools(agent),
@@ -193,7 +193,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 
 		// Hugging Face's router, over the OpenAI-compatible adapter.
-		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeHuggingFaceInferenceModel),
+		HuggingFaceInferenceModelExecutorID: engine.ExecutorFunc(executeChatModelNode),
 		APITemplateIoExecutorID:             NewAPITemplateIoExecutor(httpPolicy),
 	} {
 		if err := registry.Register(id, executor); err != nil {
